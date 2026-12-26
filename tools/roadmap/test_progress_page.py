@@ -248,6 +248,31 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(set(pp.THEME_IDS), {name for name, _ in roadmap.THEMES})
 
 
+class StateLineTest(unittest.TestCase):
+    """REPO-022: written but not tested tasks on the page."""
+
+    def page(self, prs):
+        state = "  - Состояние: код есть, не проверено · 2026-12-26 · проверить <b>Mac</b>\n"
+        tasks = roadmap.parse(section("UI", task("UI-001") + state, task("UI-002")))
+        return pp.build(tasks, None, pp.prs_from_json(prs), repo=REPO, sha=SHA, generated="now")
+
+    def test_shown_in_words_and_shade(self):
+        page = self.page([])
+        self.assertEqual(status(page, "UI-001"), pp.TODO)
+        self.assertEqual(page.written["Система"], 1)
+        md, html = pp.render_markdown(page), pp.render_html(page)
+        self.assertIn("0% (0/2) + 50% написано, не проверено (1)", md)
+        self.assertIn("код есть, не проверено · 2026-12-26 · проверить &lt;b&gt;Mac", md)
+        self.assertIn('class="f-code" style="width:50.00%"', html)
+        self.assertIn("написано, не проверено: 1", html)
+        self.assertNotIn("<b>Mac", html)
+
+    def test_a_task_in_work_is_counted_once_in_its_theme(self):
+        page = self.page([{"number": 1, "title": "x [UI-001]"}])
+        self.assertEqual(status(page, "UI-001"), pp.WIP)
+        self.assertEqual(pp.written(page.entries), 0)
+
+
 class CommandTest(unittest.TestCase):
     def test_page_command_writes_files(self):
         with tempfile.TemporaryDirectory() as d:
