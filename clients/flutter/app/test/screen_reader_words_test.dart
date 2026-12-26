@@ -4,6 +4,8 @@
 // is chosen, «Кто смотрит?» has one button for a person, and «О программе»
 // claims only what is true in every build.
 
+import 'dart:io';
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
@@ -113,6 +115,19 @@ void main() {
         expect(text.toLowerCase(), isNot(contains(claim)), reason: lang);
       }
       expect(text, contains(needed), reason: lang);
+    }
+  });
+
+  test('neither does the text for the Linux software centres', () {
+    final text = File('../../../packaging/app/linux/app.kinolune.metainfo.xml')
+        .readAsStringSync();
+    for (final (no, yes) in [
+      ('Everything runs', 'Your library and playback run on your device'),
+      ('Всё работает', 'Медиатека и просмотр работают на вашем устройстве'),
+      ('Усе працює', 'Медіатека та перегляд працюють на вашому пристрої'),
+    ]) {
+      expect(text, isNot(contains(no)));
+      expect(text, contains(yes));
     }
   });
 }

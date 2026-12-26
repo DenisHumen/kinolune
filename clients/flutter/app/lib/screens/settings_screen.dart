@@ -1614,8 +1614,10 @@ List<_Entry> _settingsEntries(BuildContext context) {
     _Entry(
       SettingsGroup.profile,
       const _PrivacySection(),
-      // BUG-402: the notice about the count of installs sends people here.
-      advanced: services.installCount == null,
+      // BUG-402: the notices about the count of installs and about passwords
+      // in a file send people here.
+      advanced:
+          services.installCount == null && !services.secretStorage.isFallback,
       terms: [
         l.settingsPrivacyTitle,
         if (services.installCount != null) l.settingsInstallCount,

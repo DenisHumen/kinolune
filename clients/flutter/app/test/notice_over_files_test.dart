@@ -189,6 +189,8 @@ void main() {
       final bar = t.getRect(_key('now-playing-bar'));
       final upload = t.getRect(_key('files-upload'));
       expect(card.overlaps(bar), isFalse);
+      // BUG-402: the room of the mini player is counted once.
+      expect(bar.top - card.bottom, inInclusiveRange(8, 40));
       expect(upload.overlaps(card), isFalse);
       expect(upload.overlaps(bar), isFalse);
       expect(_key('files-upload').hitTestable(), findsOneWidget);

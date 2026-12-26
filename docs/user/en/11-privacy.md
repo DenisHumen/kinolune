@@ -20,7 +20,7 @@ Until an administrator is created on the server, it can be managed only from the
 
 ## Where passwords are kept
 
-Network folder passwords, media server keys, and your Twitch and OpenSubtitles sign-ins are kept in the system's secure storage: Keychain (macOS), Android Keystore, Windows Credential Manager, Secret Service (Linux). If Linux has no such storage, Kinolune uses an encrypted file and tells you once. Settings → Privacy → Where passwords are stored shows which one is used.
+Network folder passwords, media server keys, and your Twitch and OpenSubtitles sign-ins are kept in the system's secure storage: Keychain (macOS), Android Keystore, Windows Credential Manager, Secret Service (Linux). If Linux has no such storage, Kinolune uses an encrypted file and tells you once. Settings → Profile → Privacy → Where passwords are stored shows which one is used.
 
 ## Which services the app contacts
 
@@ -44,7 +44,7 @@ Your network sources (NAS, Jellyfin, Emby, Subsonic) and sync between devices st
 ## What else you can do
 
 - Settings → Profile → Personal picks — turn [For you now](15-for-you.md) off or clear its history. It is kept on this device only.
-- Settings → Privacy → Clear search history.
+- Settings → Profile → Privacy → Clear search history.
 - Settings → Storage → Clear image cache.
 - Settings → Diagnostics → Keep logs and crash reports — turn it off and the logs are deleted. Logs are never sent anywhere (see [Troubleshooting](12-troubleshooting.md)).
 - Keep private videos in [Personal](05-personal-and-files.md) behind a PIN or password.

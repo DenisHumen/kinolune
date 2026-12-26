@@ -13,9 +13,9 @@
     <p>Kinolune plays your movies, shows and music from local folders, network shares (SMB, NFS, WebDAV) and media servers. It recognises what you have, adds posters and descriptions, remembers where you stopped and works offline.</p>
     <p xml:lang="ru">Kinolune воспроизводит фильмы, сериалы и музыку из локальных папок, сетевых дисков (SMB, NFS, WebDAV) и медиасерверов. Он сам узнаёт, что у вас есть, добавляет постеры и описания, помнит, где вы остановились, и работает без интернета.</p>
     <p xml:lang="uk">Kinolune відтворює фільми, серіали та музику з локальних тек, мережевих дисків (SMB, NFS, WebDAV) і медіасерверів. Він сам розпізнає, що у вас є, додає постери й описи, пам’ятає, де ви зупинилися, і працює без інтернету.</p>
-    <p>Everything runs on your device and is free; no account is needed.</p>
-    <p xml:lang="ru">Всё работает на вашем устройстве и бесплатно, аккаунт не нужен.</p>
-    <p xml:lang="uk">Усе працює на вашому пристрої та безкоштовно, обліковий запис не потрібен.</p>
+    <p>Your library and playback run on your device, free of charge and without an account.</p>
+    <p xml:lang="ru">Медиатека и просмотр работают на вашем устройстве, бесплатно и без аккаунта.</p>
+    <p xml:lang="uk">Медіатека та перегляд працюють на вашому пристрої, безкоштовно й без облікового запису.</p>
   </description>
   <launchable type="desktop-id">app.kinolune.desktop</launchable>
   <icon type="stock">app.kinolune</icon>
