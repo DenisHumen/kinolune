@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.19"
+    "version": "1.20"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -8035,6 +8035,13 @@
             "format": "int64",
             "description": "Modification time, Unix ms."
           },
+          "oshash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "OSHash (OpenSubtitles hash: the size and 64 KiB of each end, 16 hex\ndigits), once the scan has computed it. A client that has the same\nfile from elsewhere knows it by this without reading it."
+          },
           "path": {
             "type": "string",
             "description": "Path inside the library, `/`-separated, without a leading `/`."
@@ -8552,6 +8559,13 @@
           "path"
         ],
         "properties": {
+          "content_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the file is (`<size>:<OSHash>`), when the scan has hashed it:\nequal on two servers for the same file. Movies and episodes."
+          },
           "library_id": {
             "type": "integer",
             "format": "int64",

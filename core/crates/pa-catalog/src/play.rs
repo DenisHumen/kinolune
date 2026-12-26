@@ -115,8 +115,22 @@ impl Catalog {
     /// [`Version::rel_path`](crate::Version::rel_path)) as one movie: every
     /// part of its split file or DVD title set in order, from part 1 even
     /// if `rel_path` is a later part; the file alone otherwise. Missing
-    /// parts are left out. Empty for an unknown or missing file.
+    /// parts are left out. Empty for an unknown or missing file. A local
+    /// file that is not there while another source has it (LIB-034) comes
+    /// without its [`local_path`](PlayPart::local_path): play it through the
+    /// stream proxy.
     pub fn play_parts(&self, source_id: i64, rel_path: &str) -> Result<Vec<PlayPart>, Error> {
-        play_parts(&self.lock(), source_id, rel_path)
+        let mut parts = play_parts(&self.lock(), source_id, rel_path)?;
+        // LIB-034: the disk is unplugged and the same file is elsewhere: it
+        // goes through the stream proxy, which finds it there.
+        if let [part] = parts.as_mut_slice()
+            && let Some(local) = &part.local_path
+            && !std::path::Path::new(local).exists()
+            && let Ok(path) = pa_vfs::VfsPath::parse(&part.rel_path)
+            && !self.other_ways(source_id, &path)?.is_empty()
+        {
+            part.local_path = None;
+        }
+        Ok(parts)
     }
 }

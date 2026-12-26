@@ -47,6 +47,10 @@ class CorePlayPart {
 
 /// A subtitle file next to a video, found by the folder analysis (LIB-007).
 class CoreSidecarSubtitle {
+  /// The source it is in: the video's, or another one with the same file
+  /// (LIB-034).
+  final PlatformInt64 sourceId;
+
   /// Path relative to the source root; network files play through the
   /// stream proxy like the video.
   final String relPath;
@@ -67,6 +71,7 @@ class CoreSidecarSubtitle {
   final bool isDefault;
 
   const CoreSidecarSubtitle({
+    required this.sourceId,
     required this.relPath,
     this.localPath,
     this.lang,
@@ -77,6 +82,7 @@ class CoreSidecarSubtitle {
 
   @override
   int get hashCode =>
+      sourceId.hashCode ^
       relPath.hashCode ^
       localPath.hashCode ^
       lang.hashCode ^
@@ -89,6 +95,7 @@ class CoreSidecarSubtitle {
       identical(this, other) ||
       other is CoreSidecarSubtitle &&
           runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
           relPath == other.relPath &&
           localPath == other.localPath &&
           lang == other.lang &&

@@ -942,6 +942,7 @@ class AppServices extends ChangeNotifier {
     preferences: preferences,
     profileId: _activeSyncId,
     libraryTracks: () => libraryTrackRequests(library),
+    trackNow: (id) async => (await library.item(id))?.id,
   );
 
   /// Music continues on another device of the family (MUS-015).
