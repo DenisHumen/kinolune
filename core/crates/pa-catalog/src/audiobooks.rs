@@ -26,7 +26,7 @@
 //! a device with the same first file finds the same book.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use pa_library::progress::{self as lib_progress};
 use pa_library::rusqlite::Connection;
@@ -37,6 +37,7 @@ use crate::book_names::{NameInfo, author_name, generic, name_info, person_like, 
 use crate::items::{Item, ItemRef};
 use crate::music::{MusicTrack, music_tracks};
 use crate::progress::profile;
+use crate::ways::TrackAt;
 use crate::{Catalog, Error};
 
 /// A chapter of a book.
@@ -162,6 +163,37 @@ FROM music_tracks t
 JOIN files f ON f.id = t.file_id AND f.missing_since_ms IS NULL
 JOIN file_content_kinds k ON k.file_id = f.id AND k.kind = 'audiobook'";
 
+/// A folder of an album, as the lists show the album: a folder may hold
+/// several books.
+type AlbumFolder = (Option<i64>, i64, String);
+
+/// Where the book of a folder is, when some of its files are played from
+/// another source (LIB-034): the place most of them are.
+fn moved_books(moved: &[(TrackAt, TrackAt)]) -> HashMap<AlbumFolder, (i64, String)> {
+    let albums = crate::ways::merged_albums(moved);
+    let mut places: HashMap<AlbumFolder, BTreeMap<(i64, String), usize>> = HashMap::new();
+    for (left, shown) in moved {
+        let album = left.album.map(|a| *albums.get(&a).unwrap_or(&a));
+        let from = (left.source, book_folder(&left.path).to_owned());
+        let to = (shown.source, book_folder(&shown.path).to_owned());
+        if from != to {
+            *places
+                .entry((album, from.0, from.1))
+                .or_default()
+                .entry(to)
+                .or_default() += 1;
+        }
+    }
+    places
+        .into_iter()
+        .filter_map(|(from, to)| {
+            let most = *to.values().max()?;
+            let (place, _) = to.into_iter().find(|(_, n)| *n == most)?;
+            Some((from, place))
+        })
+        .collect()
+}
+
 fn book_files(conn: &Connection) -> Result<Vec<BookFile>, Error> {
     let mut extra: HashMap<i64, (Option<String>, Option<String>)> = HashMap::new();
     let mut stmt = conn.prepare_cached(BOOK_FILES_SQL)?;
@@ -170,16 +202,7 @@ fn book_files(conn: &Connection) -> Result<Vec<BookFile>, Error> {
         extra.insert(r.get(0)?, (r.get(1)?, r.get(2)?));
     }
     drop(rows);
-    let books_at: HashMap<(i64, String), (i64, String)> = crate::ways::moved_tracks(conn)?
-        .into_iter()
-        .map(|(left, shown)| {
-            (
-                (left.source, book_folder(&left.path).to_owned()),
-                (shown.source, book_folder(&shown.path).to_owned()),
-            )
-        })
-        .filter(|(left, shown)| left != shown)
-        .collect();
+    let books_at = moved_books(&crate::ways::moved_tracks(conn)?);
     let mut out = Vec::new();
     for track in music_tracks(conn)? {
         let ItemRef::Track(id) = track.item.id else {
@@ -193,6 +216,7 @@ fn book_files(conn: &Connection) -> Result<Vec<BookFile>, Error> {
         };
         let (chapters, mut tags) = embedded(json.as_deref());
         let at = (
+            track.album_id,
             track.item.source_id,
             book_folder(&track.item.rel_path).to_owned(),
         );

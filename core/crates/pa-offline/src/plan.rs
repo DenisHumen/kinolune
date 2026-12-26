@@ -259,7 +259,9 @@ pub(crate) fn plan_in_group(
     };
     if matches!(found.kind, ItemKind::Movie | ItemKind::Episode) {
         for part in &part_paths {
-            for s in catalog.sidecar_subtitles(source_id, part)? {
+            // One download reads one source.
+            let subtitles = catalog.sidecar_subtitles(source_id, part)?;
+            for s in subtitles.iter().filter(|s| s.source_id == source_id) {
                 push(&mut files, abs(&s.rel_path), FileRole::Subtitle, None);
             }
         }

@@ -361,6 +361,8 @@ fn the_better_way_goes_first() {
         .unwrap();
     assert_eq!(kinds(&h), ["smb", "dropbox", "kinolune"]);
     assert_eq!(h.movie("Heat").source_id, ids["smb"]);
+    assert_eq!(h.episodes()[0].source_id, ids["smb"]);
+    assert_eq!(h.cat.shows().unwrap()[0].source_id, ids["smb"]);
 }
 
 #[test]
@@ -650,18 +652,23 @@ fn what_the_user_corrected_holds_for_the_same_file_elsewhere() {
 
 /// A minimal WAV with an `INFO` list: artist, album, title, number.
 fn song(root: &Path, rel: &str, album: &str, n: u32) {
-    let mut info = b"INFO".to_vec();
-    let title = format!("Song {n}");
-    let number = n.to_string();
-    for (id, text) in [
+    let (title, number) = (format!("Song {n}"), n.to_string());
+    let tags = [
         (b"IART", "Ann"),
         (b"IPRD", album),
         (b"INAM", title.as_str()),
         (b"ITRK", number.as_str()),
-    ] {
+    ];
+    wav(root, rel, &tags, n);
+}
+
+/// A minimal WAV of the sound `n` with an `INFO` list.
+fn wav(root: &Path, rel: &str, tags: &[(&[u8; 4], &str)], n: u32) {
+    let mut info = b"INFO".to_vec();
+    for (id, text) in tags {
         let mut v = text.as_bytes().to_vec();
         v.push(0);
-        info.extend_from_slice(id);
+        info.extend_from_slice(*id);
         info.extend_from_slice(&(v.len() as u32).to_le_bytes());
         info.extend_from_slice(&v);
         if v.len() % 2 == 1 {
@@ -737,8 +744,323 @@ fn an_album_from_two_places_is_one_album() {
     assert_eq!(h.cat.favorites(false).unwrap().len(), 1);
 }
 
-/// 20 000 files in two sources: lists stay as quick as with one. Prints the
-/// times; the bound is far from them, for a busy machine.
+/// Songs without any tag, `<folder>/<number> Song<number>.wav`.
+fn untagged(root: &Path, folder: &str, songs: &[u32]) {
+    for n in songs {
+        wav(root, &format!("{folder}/{n:02} Song{n}.wav"), &[], *n);
+    }
+}
+
+/// Every listed song: its folder, its name and its album id, by path.
+fn albums(h: &Home) -> Vec<(String, i64)> {
+    let mut out: Vec<_> = h
+        .cat
+        .music_tracks()
+        .unwrap()
+        .into_iter()
+        .map(|t| (t.item.rel_path, t.album_id.unwrap()))
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn one_common_song_does_not_make_two_albums_one() {
+    let h = Home::new();
+    let share = h.dir.path().join("share");
+    let server = h.dir.path().join("server");
+    untagged(&share, "Ann/Blue", &[1, 2, 3, 4, 5]);
+    untagged(&share, "Bob/Mixed", &[11, 12, 13]);
+    // A party folder with one song of «Blue», another album with the name of
+    // «Mixed» and one song of it, and a part of «Red» alone.
+    untagged(&server, "Various/Party", &[3, 8]);
+    untagged(&server, "Cid/Mixed", &[13, 14]);
+    untagged(&share, "Dan/Red", &[21, 22, 23]);
+    untagged(&server, "Dan/Red", &[22]);
+    let (smb, _) = h.add("smb", &share);
+    h.scan();
+    let before = albums(&h);
+    let blue = before[0].1;
+    h.add("kinolune", &server);
+    h.scan();
+    let after = albums(&h);
+    let of = |folder: &str| -> Vec<i64> {
+        after
+            .iter()
+            .filter(|(path, _)| path.starts_with(folder))
+            .map(|(_, album)| *album)
+            .collect()
+    };
+    assert_eq!(of("Ann/Blue/"), [blue; 5], "{after:?}");
+    let party = of("Various/Party/");
+    assert_eq!(party.len(), 2);
+    assert!(party[0] == party[1] && party[0] != blue);
+    let (bob, cid) = (of("Bob/Mixed/"), of("Cid/Mixed/"));
+    assert_eq!((bob.len(), cid.len()), (3, 2), "{after:?}");
+    assert_ne!(bob[0], cid[0]);
+    // The one song of «Red» the server has is all of its album there.
+    let red = of("Dan/Red/");
+    assert_eq!(red.len(), 3, "{after:?}");
+    assert!(red.iter().all(|a| *a == red[0]));
+
+    // The same for books: a file of one book in a folder of excerpts.
+    h.sql()
+        .execute_batch(
+            "INSERT OR REPLACE INTO file_content_kinds
+                 (file_id, kind, detected, version, score, reasons_json, classified_at_ms)
+             SELECT file_id, 'audiobook', 'audiobook', 1, 1, '[]', 1 FROM music_tracks",
+        )
+        .unwrap();
+    let books: Vec<_> = h
+        .cat
+        .audiobooks()
+        .unwrap()
+        .into_iter()
+        .map(|b| (b.rel_path, b.parts.len()))
+        .collect();
+    let has = |path: &str, parts: usize| books.contains(&(path.to_owned(), parts));
+    assert!(has("Ann/Blue", 5) && has("Various/Party", 2), "{books:?}");
+    assert!(has("Bob/Mixed", 3) && has("Cid/Mixed", 2), "{books:?}");
+    assert!(has("Dan/Red", 3), "{books:?}");
+    assert_eq!(books.len(), 5, "{books:?}");
+    let _ = smb;
+}
+
+#[test]
+fn a_second_way_is_not_a_new_film() {
+    let h = Home::new();
+    let root = h.media();
+    song(&root, "Music/Ann/Blue/01.wav", "Blue", 31);
+    let new = "Movies/Alien (1979)/Alien.1979.mkv";
+    put(&root, new, 9);
+    h.add("smb", &root);
+    h.scan();
+    h.sql()
+        .execute(
+            "UPDATE files SET added_at_ms = CASE WHEN path = ?1 THEN 5000 ELSE 1000 END",
+            [format!("/{new}")],
+        )
+        .unwrap();
+    let dates = |h: &Home| {
+        use pa_catalog::ItemKind::{Episode, Movie, Show, Track};
+        [Movie, Show, Episode, Track].map(|kind| {
+            h.cat
+                .recently_added(kind, 10)
+                .unwrap()
+                .into_iter()
+                .map(|i| (i.title, i.added_at_ms))
+                .collect::<Vec<_>>()
+        })
+    };
+    let before = dates(&h);
+    assert_eq!(before[0][0], ("Alien".to_owned(), Some(5000)));
+    assert_eq!(before[0][1], ("Dune".to_owned(), Some(1000)));
+    h.add("kinolune", &root);
+    h.scan();
+    assert_eq!(dates(&h), before);
+    // The grid sorts by the same date.
+    let mut query = pa_catalog::LibraryQuery::new(pa_catalog::ItemKind::Movie);
+    query.sort = pa_catalog::LibrarySort {
+        field: pa_catalog::SortField::Added,
+        descending: true,
+    };
+    let page = h.cat.query(&query, 0, 10).unwrap();
+    assert_eq!(page.items[0].title, "Alien", "{:?}", page.items);
+    // A film that came with the server is new.
+    put(&root, "Movies/Up (2009)/Up.2009.mkv", 10);
+    h.scan();
+    assert_eq!(dates(&h)[0][0].0, "Up");
+}
+
+#[test]
+fn a_known_song_is_not_opened_on_the_server() {
+    let h = Home::new();
+    let root = h.dir.path().join("media");
+    for n in 1..=5 {
+        song(&root, &format!("Ann/Blue/{n:02}.wav"), "Blue", n);
+    }
+    untagged(&root, "Bob/Red", &[6, 7]);
+    let (smb, _) = h.add("smb", &root);
+    h.scan();
+    h.probed();
+    let (srv, server) = h.add("kinolune", &root);
+    // One the server has not hashed yet: read once for the hash, no more.
+    server
+        .unhashed
+        .lock()
+        .unwrap()
+        .push("Ann/Blue/02.wav".to_owned());
+    h.scan();
+    assert_eq!(server.mood.opened.load(Ordering::SeqCst), 1);
+    let rows = |source: i64| -> Vec<String> {
+        let sql = h.sql();
+        let mut stmt = sql
+            .prepare(
+                "SELECT json_array(f.path, t.title, t.track_number, t.duration_ms, t.codec,
+                            t.sample_rate_hz, t.tags_failed, a.title,
+                            (SELECT group_concat(ar.name) FROM music_track_artists ta
+                               JOIN music_artists ar ON ar.id = ta.artist_id
+                              WHERE ta.track_id = t.id))
+                 FROM music_tracks t JOIN files f ON f.id = t.file_id
+                 JOIN music_albums a ON a.id = t.album_id
+                 WHERE f.source_id = ?1 ORDER BY f.path",
+            )
+            .unwrap();
+        stmt.query_map([source], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    assert_eq!(rows(srv).len(), 7);
+    assert_eq!(rows(srv), rows(smb));
+    let tracks = h.cat.music_tracks().unwrap();
+    assert_eq!(tracks.len(), 7);
+    assert!(tracks.iter().all(|t| t.item.source_id == srv));
+
+    // Nothing is guessed: an untagged song in another folder is another
+    // album there, and only the file can say so.
+    let other = h.dir.path().join("other");
+    wav(&other, "Eve/Green/06 Song6.wav", &[], 6);
+    let (_, second) = h.add("kinolune", &other);
+    h.scan();
+    assert_eq!(second.mood.opened.load(Ordering::SeqCst), 1);
+    assert!(albums(&h).iter().any(|(path, _)| path.starts_with("Eve/")));
+}
+
+#[test]
+fn a_track_id_from_before_finds_the_song() {
+    let h = Home::new();
+    let root = h.dir.path().join("media");
+    for n in 1..=3 {
+        song(&root, &format!("Ann/Blue/{n:02}.wav"), "Blue", n);
+    }
+    h.add("smb", &root);
+    h.scan();
+    let old = h.cat.music_tracks().unwrap();
+    let (srv, _) = h.add("kinolune", &root);
+    h.scan();
+    let now = h.cat.music_tracks().unwrap();
+    for (old, now) in old.iter().zip(&now) {
+        assert_ne!(old.item.id, now.item.id);
+        let found = h.cat.item(old.item.id).unwrap().unwrap();
+        assert_eq!((found.id, found.source_id), (now.item.id, srv));
+    }
+}
+
+#[test]
+fn subtitles_next_to_the_other_way_are_offered() {
+    let h = Home::new();
+    let share = h.media();
+    let server = h.dir.path().join("server");
+    put(&server, DUNE, 1);
+    let folder = "Movies/Dune (2021)";
+    let sub = |root: &Path, tail: &str| {
+        std::fs::write(
+            root.join(format!("{folder}/Dune.2021.1080p.{tail}.srt")),
+            "1\n00:00:01,000 --> 00:00:02,000\nHi\n",
+        )
+        .unwrap();
+    };
+    sub(&share, "ru");
+    sub(&share, "en");
+    sub(&server, "en");
+    let (smb, _) = h.add("smb", &share);
+    let (srv, _) = h.add("kinolune", &server);
+    h.scan();
+    let dune = h.movie("Dune");
+    assert_eq!((dune.source_id, dune.version_count), (srv, 1));
+    let offered = |h: &Home| -> Vec<(Option<String>, i64)> {
+        h.cat
+            .sidecar_subtitles(srv, &dune.rel_path)
+            .unwrap()
+            .into_iter()
+            .map(|s| (s.lang, s.source_id))
+            .collect()
+    };
+    let (en, ru) = (Some("eng".to_owned()), Some("rus".to_owned()));
+    assert_eq!(offered(&h), [(en.clone(), srv), (ru, smb)]);
+    // Not from a source that is switched off.
+    h.sql()
+        .execute("UPDATE sources SET enabled = 0 WHERE id = ?1", [smb])
+        .unwrap();
+    assert_eq!(offered(&h), [(en, srv)]);
+}
+
+#[test]
+fn the_correction_report_counts_a_file_once() {
+    let h = Home::new();
+    let root = h.media();
+    h.add("smb", &root);
+    h.add("kinolune", &root);
+    h.scan();
+    let ItemRef::Movie(work) = h.movie("Heat").id else {
+        panic!("a film");
+    };
+    assert_eq!(h.cat.fix_report(work).unwrap().files, 1);
+}
+
+#[test]
+fn a_home_video_is_in_its_library_once() {
+    use pa_catalog::{ContentType, PersonalFilter, PersonalSort};
+    let h = Home::new();
+    let root = h.dir.path().join("home");
+    put(&root, "Sea/one.mkv", 1);
+    put(&root, "Sea/two.mkv", 2);
+    // A copy the user keeps in another folder is theirs to keep.
+    put(&root, "Best/one.mkv", 1);
+    let library = h
+        .cat
+        .create_personal_library("Home", &pa_catalog::Lock::None)
+        .unwrap()
+        .id;
+    let mut ids = Vec::new();
+    for kind in ["smb", "kinolune"] {
+        let id = h.add(kind, &root).0;
+        h.cat
+            .set_source_content(id, ContentType::Personal, Some(library))
+            .unwrap();
+        ids.push(id);
+    }
+    h.scan();
+    let items = |h: &Home| -> Vec<(String, i64)> {
+        h.cat
+            .personal_items(library, &PersonalFilter::default(), PersonalSort::Title)
+            .unwrap()
+            .into_iter()
+            .map(|i| (i.title, i.source_id))
+            .collect()
+    };
+    let of = |source: i64| ["one", "one", "two"].map(|t| (t.to_owned(), source));
+    assert_eq!(items(&h), of(ids[1]));
+    assert_eq!(h.cat.personal_library(library).unwrap().item_count, Some(3));
+    h.cat.remove_source(ids[1]).unwrap();
+    assert_eq!(items(&h), of(ids[0]));
+}
+
+#[test]
+fn search_gives_as_many_songs_as_asked_for() {
+    let h = Home::new();
+    let root = h.dir.path().join("media");
+    for n in 1..=30 {
+        song(&root, &format!("Ann/Blue/{n:02}.wav"), "Blue", n);
+    }
+    h.add("smb", &root);
+    h.add("kinolune", &root);
+    h.scan();
+    for limit in [10, 25] {
+        let found = h.cat.search("song", limit).unwrap();
+        let ids: std::collections::HashSet<_> = found.iter().map(|i| i.id).collect();
+        assert_eq!((found.len(), ids.len()), (limit, limit));
+        let groups = h.cat.search_grouped("song", limit).unwrap();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].items.len(), limit);
+    }
+    assert_eq!(h.cat.search("song", 100).unwrap().len(), 30);
+}
+
+/// 20 000 videos and 20 000 songs in two sources: a list of both takes a few
+/// times what a list of one does, not many times. Prints the times; the bound
+/// leaves room for a busy machine.
 #[test]
 fn twenty_thousand_files() {
     let h = Home::new();
@@ -803,30 +1125,80 @@ fn twenty_thousand_files() {
         }
         tx.commit().unwrap();
     };
-    let time = |what: &str, f: &dyn Fn() -> usize| {
+    let songs = |source: i64| {
+        let mut sql = h.sql();
+        let tx = sql.transaction().unwrap();
+        for i in 0..10_000i64 {
+            let (album, n) = (i / 10, i % 10 + 1);
+            tx.execute(
+                "INSERT INTO files (source_id, path, size_bytes, added_at_ms, scanned_at_ms,
+                                    oshash, fingerprint)
+                 VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)",
+                params![
+                    source,
+                    format!("/Music/Ann/Album {album}/{n:02}.flac"),
+                    2_000_000 + i % 100,
+                    i,
+                    format!("{:016x}", 1_000_000 + i)
+                ],
+            )
+            .unwrap();
+            let file = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT OR IGNORE INTO music_albums (album_key, title, created_at_ms, updated_at_ms)
+                 VALUES (?1, ?2, 1, 1)",
+                params![
+                    format!("dir:{source}:/Music/Ann/Album {album}|album {album}"),
+                    format!("Album {album}")
+                ],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO music_tracks (file_id, album_id, title, track_number,
+                                           tagged_size_bytes, tagged_at_ms)
+                 VALUES (?1, (SELECT id FROM music_albums WHERE album_key = ?2), ?3, ?4, 1, 1)",
+                params![
+                    file,
+                    format!("dir:{source}:/Music/Ann/Album {album}|album {album}"),
+                    format!("Tune {i}"),
+                    n
+                ],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+    };
+    let one = std::cell::RefCell::new(HashMap::<String, Duration>::new());
+    let time = |label: &str, what: &str, f: &dyn Fn() -> usize| {
         let since = Instant::now();
         let n = f();
         let took = since.elapsed();
-        println!("{what}: {n} in {took:?}");
-        assert!(took < Duration::from_secs(15), "{what} took {took:?}");
+        println!("{label} {what}: {n} in {took:?}");
+        let first = *one.borrow_mut().entry(what.to_owned()).or_insert(took);
+        assert!(
+            took < first * 8 + Duration::from_secs(2),
+            "{label} {what}: {took:?} after {first:?}"
+        );
         n
     };
     let measure = |label: &str| {
-        let movies = time(&format!("{label} movies"), &|| {
-            h.cat.movies().unwrap().len()
-        });
+        let movies = time(label, "movies", &|| h.cat.movies().unwrap().len());
         assert_eq!(movies, 5_000);
-        let shows = time(&format!("{label} shows"), &|| h.cat.shows().unwrap().len());
+        let shows = time(label, "shows", &|| h.cat.shows().unwrap().len());
         assert_eq!(shows, 100);
         let show = ItemRef::Show(10_001);
-        let eps = time(&format!("{label} season"), &|| {
-            h.cat.episodes(show).unwrap().len()
-        });
+        let eps = time(label, "season", &|| h.cat.episodes(show).unwrap().len());
         assert_eq!(eps, 50);
-        time(&format!("{label} versions"), &|| {
+        let tunes = time(label, "songs", &|| h.cat.music_tracks().unwrap().len());
+        assert_eq!(tunes, 10_000);
+        let found = time(label, "search", &|| {
+            h.cat.search("tune", 100).unwrap().len()
+        });
+        assert_eq!(found, 100);
+        time(label, "versions", &|| {
             h.cat.versions(ItemRef::Movie(77)).unwrap().len()
         });
-        time(&format!("{label} other ways"), &|| {
+        time(label, "other ways", &|| {
             let opener = h.opener();
             opener
                 .open_file(smb, &path("Movies/Film 76/Film 76.mkv"))
@@ -835,8 +1207,10 @@ fn twenty_thousand_files() {
         });
     };
     fill(smb);
+    songs(smb);
     measure("one source");
     fill(srv);
+    songs(srv);
     measure("two sources");
     let movies = h.cat.movies().unwrap();
     assert!(

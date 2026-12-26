@@ -11,13 +11,14 @@
 //! carry no poster, backdrop or still. Lists, search, "Continue watching",
 //! favorites and collections all resolve their rows through these queries.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::str::FromStr;
 
 use pa_library::rusqlite::{Connection, OptionalExtension, Row, ToSql, params, params_from_iter};
 use pa_library::search::{MAX_LIMIT, SearchHit, SearchKind, SearchOptions};
 
-use crate::ways::{track_elsewhere, way_rank};
+use crate::ways::{added_at, track_elsewhere, way_rank};
 use crate::{Catalog, Error, uri};
 
 /// Kind of an item.
@@ -352,7 +353,9 @@ SELECT w.id, w.title, w.original_title, w.year, w.overview,
          WHERE x.work_id = w.id AND x.provider = 'tmdb' AND x.ext_kind = 'movie'),
        f.source_id, s.uri, f.path, ",
     play_duration!(),
-    ", m.confidence, f.added_at_ms,
+    ", m.confidence, ",
+    added_at!("f"),
+    " AS added,
        -- The row of the default version (LIB-010) of the active profile,
        -- else of the first file, by the best way to it (LIB-034): the other
        -- columns come from it.
@@ -387,16 +390,18 @@ SELECT w.id, w.title, w.original_title, w.year, w.overview,
        (SELECT x.ext_id FROM external_ids x
          WHERE x.work_id = w.id AND x.provider = 'tmdb' AND x.ext_kind = 'tv'),
        f.source_id, s.uri, f.path, NULL, m.confidence,
-       (SELECT max(f2.added_at_ms) FROM matches m2 JOIN files f2 ON f2.id = m2.file_id
+       (SELECT max(",
+    added_at!("f2"),
+    ") FROM matches m2 JOIN files f2 ON f2.id = m2.file_id
          WHERE m2.work_id = w.id AND m2.state <> 'rejected' AND f2.missing_since_ms IS NULL) AS added, ",
     art!("work_id", "w.id", "poster"),
     ", ",
     art!("work_id", "w.id", "backdrop"),
     ",
        -- The folder of the show at the best way (LIB-034).
-       min(",
+       min(printf('%02d', ",
     way_rank!(),
-    " || f.path)
+    ") || f.path)
 FROM works w
 JOIN matches m ON m.work_id = w.id AND m.state <> 'rejected'
 JOIN files f ON f.id = m.file_id AND f.missing_since_ms IS NULL
@@ -416,7 +421,9 @@ const EPISODE_SQL: &str = concat!(
 SELECT e.id, e.title, e.work_id, e.season_number, ifnull(e.episode_number, e.absolute_number),
        f.source_id, s.uri, f.path, ",
     play_duration!(),
-    ", m.confidence, f.added_at_ms, min(",
+    ", m.confidence, ",
+    added_at!("f"),
+    " AS added, min(",
     episode_play_order!(),
     "),
        e.overview, ",
@@ -443,7 +450,9 @@ const TRACK_SQL: &str = concat!(
 SELECT t.id, t.title, t.track_number, t.duration_ms, t.year, a.title,
        (SELECT ar.name FROM music_track_artists ta JOIN music_artists ar ON ar.id = ta.artist_id
          WHERE ta.track_id = t.id AND ta.role = 'artist' ORDER BY ta.position LIMIT 1) AS artist,
-       f.source_id, s.uri, f.path, f.added_at_ms,
+       f.source_id, s.uri, f.path, ",
+    added_at!("f"),
+    " AS added,
        CASE WHEN a.art_kind = 'folder' AND a.art_source_id = f.source_id THEN a.art_path END
 FROM music_tracks t
 JOIN files f ON f.id = t.file_id AND f.missing_since_ms IS NULL
@@ -767,7 +776,7 @@ impl Catalog {
                 &conn,
                 MOVIE_SQL,
                 "",
-                "GROUP BY w.id ORDER BY f.added_at_ms DESC, w.title LIMIT ?1",
+                "GROUP BY w.id ORDER BY added DESC, w.title LIMIT ?1",
                 &[&limit],
                 movie_row,
             ),
@@ -783,7 +792,7 @@ impl Catalog {
                 &conn,
                 EPISODE_SQL,
                 "",
-                "GROUP BY e.id ORDER BY f.added_at_ms DESC, e.id LIMIT ?1",
+                "GROUP BY e.id ORDER BY added DESC, e.id LIMIT ?1",
                 &[&limit],
                 episode_row,
             ),
@@ -791,16 +800,23 @@ impl Catalog {
                 &conn,
                 TRACK_SQL,
                 TRACK_ONCE,
-                "ORDER BY f.added_at_ms DESC, t.id LIMIT ?1",
+                "ORDER BY added DESC, t.id LIMIT ?1",
                 &[&limit],
                 track_row,
             ),
         }
     }
 
-    /// One item, `None` if it does not exist or has no present file.
+    /// One item, `None` if it does not exist or has no present file. A track
+    /// comes back as the lists show it, by the best way to its file, so its
+    /// id may be another one (LIB-034): what kept the old id finds the song.
     pub fn item(&self, id: ItemRef) -> Result<Option<Item>, Error> {
-        item(&self.lock(), id)
+        let conn = self.lock();
+        let id = match id {
+            ItemRef::Track(t) => ItemRef::Track(crate::ways::listed_track(&conn, t)?),
+            other => other,
+        };
+        item(&conn, id)
     }
 
     /// FTS5 search (LIB-008) over movies, shows, episodes and tracks, best
@@ -808,18 +824,22 @@ impl Catalog {
     /// out.
     pub fn search(&self, text: &str, limit: usize) -> Result<Vec<Item>, Error> {
         let conn = self.lock();
-        let opts = SearchOptions {
-            limit: limit.clamp(1, MAX_LIMIT),
+        let limit = limit.clamp(1, MAX_LIMIT);
+        let mut opts = SearchOptions {
+            limit,
             kinds: all_search_kinds(),
             ..SearchOptions::default()
         };
-        let mut out = Vec::new();
-        for hit in pa_library::search::search(&conn, text, &opts)? {
-            if let Some(found) = hit_item(&conn, &hit)? {
-                out.push(found);
+        let mut found = Found::default();
+        loop {
+            let hits = pa_library::search::search(&conn, text, &opts)?;
+            found.take(&conn, &hits, limit)?;
+            if found.items.len() >= limit || hits.len() < opts.limit || opts.limit == MAX_LIMIT {
+                return Ok(found.items);
             }
+            // Some hits were one song by two ways, or have no file.
+            opts.limit = (opts.limit * 2).min(MAX_LIMIT);
         }
-        Ok(out)
     }
 
     /// Search results grouped for the Search screen (UI-011): movies, shows
@@ -831,30 +851,44 @@ impl Catalog {
         let per_group = per_group.clamp(1, MAX_LIMIT);
         // Hits whose file is missing are dropped: ask for a few more.
         let per_kind = (per_group + per_group / 2 + 1).min(MAX_LIMIT);
-        let opts = SearchOptions {
+        let mut opts = SearchOptions {
             limit: MAX_LIMIT,
             kinds: all_search_kinds(),
             per_kind: Some(per_kind),
             ..SearchOptions::default()
         };
         let conn = self.lock();
-        let hits = pa_library::search::search(&conn, text, &opts)?;
-        let mut out = Vec::new();
-        for (kind, kinds) in SEARCH_GROUPS {
-            let mut items = Vec::new();
-            for hit in hits.iter().filter(|h| kinds.contains(&h.kind)) {
-                if items.len() == per_group {
-                    break;
-                }
-                if let Some(found) = hit_item(&conn, hit)? {
-                    items.push(found);
-                }
+        let mut groups = SEARCH_GROUPS.map(|(kind, kinds)| (kind, kinds, Found::default()));
+        loop {
+            let cap = opts.per_kind.unwrap_or(MAX_LIMIT);
+            let all = pa_library::search::search(&conn, text, &opts)?;
+            let mut short = false;
+            for (_, kinds, found) in &mut groups {
+                let hits: Vec<_> = all
+                    .iter()
+                    .filter(|h| kinds.contains(&h.kind))
+                    .cloned()
+                    .collect();
+                found.take(&conn, &hits, per_group)?;
+                // Songs by two ways took the places of others.
+                short |= found.items.len() < per_group
+                    && kinds
+                        .iter()
+                        .any(|k| hits.iter().filter(|h| h.kind == *k).count() >= cap);
             }
-            if !items.is_empty() {
-                out.push(SearchGroup { kind, items });
+            if !short || cap == MAX_LIMIT || all.len() == MAX_LIMIT {
+                break;
             }
+            opts.per_kind = Some((cap * 2).min(MAX_LIMIT));
         }
-        Ok(out)
+        Ok(groups
+            .into_iter()
+            .filter(|(_, _, found)| !found.items.is_empty())
+            .map(|(kind, _, found)| SearchGroup {
+                kind,
+                items: found.items,
+            })
+            .collect())
     }
 }
 
@@ -883,6 +917,33 @@ fn all_search_kinds() -> Vec<SearchKind> {
         .collect()
 }
 
+/// Items of search hits, each once, best first.
+#[derive(Default)]
+struct Found {
+    items: Vec<Item>,
+    /// Hits looked at, by kind and id: the next, longer list has them too.
+    seen: HashSet<(SearchKind, i64)>,
+    listed: HashSet<ItemRef>,
+}
+
+impl Found {
+    /// Adds the items of `hits` until there are `limit`.
+    fn take(&mut self, conn: &Connection, hits: &[SearchHit], limit: usize) -> Result<(), Error> {
+        for hit in hits {
+            if self.items.len() >= limit {
+                break;
+            }
+            if self.seen.insert((hit.kind, hit.id))
+                && let Some(item) = hit_item(conn, hit)?
+                && self.listed.insert(item.id)
+            {
+                self.items.push(item);
+            }
+        }
+        Ok(())
+    }
+}
+
 /// The item of a search hit; `None` without a present file.
 fn hit_item(conn: &Connection, hit: &SearchHit) -> Result<Option<Item>, Error> {
     let id = match hit.kind {
@@ -890,8 +951,7 @@ fn hit_item(conn: &Connection, hit: &SearchHit) -> Result<Option<Item>, Error> {
         SearchKind::Show | SearchKind::Anime => ItemRef::Show(hit.id),
         SearchKind::Episode => ItemRef::Episode(hit.id),
         // The same song by a worse way is another hit of its own (LIB-034).
-        SearchKind::Track if crate::ways::listed_track(conn, hit.id)? != hit.id => return Ok(None),
-        SearchKind::Track => ItemRef::Track(hit.id),
+        SearchKind::Track => ItemRef::Track(crate::ways::listed_track(conn, hit.id)?),
         _ => return Ok(None),
     };
     item(conn, id)

@@ -25,6 +25,8 @@
 //! `files.size_bytes` when a list is read, so no migration is needed and a
 //! source that goes away takes only its own ways with it.
 
+use std::collections::{BTreeMap, HashMap};
+
 use pa_library::rusqlite::{Connection, OptionalExtension, params};
 use pa_vfs::VfsPath;
 
@@ -142,9 +144,62 @@ macro_rules! play_order {
 }
 pub(crate) use play_order;
 
+/// When the file of the `files` row `$f` came to the library, as SQL: the
+/// oldest date among the present ways to it. A second way to a film is not a
+/// new film.
+macro_rules! added_at {
+    ($f:literal) => {
+        concat!(
+            "min(",
+            $f,
+            ".added_at_ms, ifnull((SELECT min(da.added_at_ms) FROM files da
+               WHERE da.oshash = ",
+            $f,
+            ".oshash AND da.size_bytes = ",
+            $f,
+            ".size_bytes AND da.missing_since_ms IS NULL), ",
+            $f,
+            ".added_at_ms))"
+        )
+    };
+}
+pub(crate) use added_at;
+
+/// Whether the track `$b` (file `$bf`) can stand for the track `$t` (file
+/// `$f`) with the same bytes, as SQL. One song may be on two albums (an
+/// album and a folder of party music), and then both keep it. The albums are
+/// the same one when they are one row, or have one title in two sources and
+/// share more than this song, or this song is all one of them has. Their
+/// album artist needs no check: it is a tag, equal in equal bytes. A track
+/// without an album is on none that would miss it.
+macro_rules! same_album {
+    ($t:literal, $f:literal, $b:literal, $bf:literal) => {
+        concat!(
+            "(", $b, ".album_id = ", $t, ".album_id
+              OR (", $bf, ".source_id <> ", $f, ".source_id AND (", $t, ".album_id IS NULL
+                OR EXISTS (SELECT 1 FROM music_albums ta JOIN music_albums ba
+                     ON ba.id = ", $b, ".album_id AND ba.title = ta.title COLLATE NOCASE
+                   WHERE ta.id = ", $t, ".album_id
+                     AND (EXISTS (SELECT 1 FROM music_tracks x JOIN files xf ON xf.id = x.file_id
+                              JOIN files yf ON yf.oshash = xf.oshash
+                                           AND yf.size_bytes = xf.size_bytes
+                                           AND yf.missing_since_ms IS NULL
+                              JOIN music_tracks y ON y.file_id = yf.id
+                             WHERE x.album_id = ta.id AND xf.missing_since_ms IS NULL
+                               AND y.album_id = ba.id AND xf.oshash <> ", $f, ".oshash)
+                       OR NOT EXISTS (SELECT 1 FROM music_tracks x
+                              JOIN files xf ON xf.id = x.file_id AND xf.missing_since_ms IS NULL
+                             WHERE x.album_id = ta.id AND x.id <> ", $t, ".id)
+                       OR NOT EXISTS (SELECT 1 FROM music_tracks x
+                              JOIN files xf ON xf.id = x.file_id AND xf.missing_since_ms IS NULL
+                             WHERE x.album_id = ba.id AND x.id <> ", $b, ".id))))))"
+        )
+    };
+}
+
 /// Whether the track `t` of the file `f` in the source `s` is a worse way to
-/// a track that is listed (LIB-034), as SQL: the same bytes on the same
-/// album, or in another source. Two copies in folders of one source without
+/// a track that is listed (LIB-034), as SQL: the same bytes on the
+/// [same album](same_album!). Two copies in folders of one source without
 /// an album stay two tracks: the folders are what tells them apart.
 macro_rules! track_elsewhere {
     () => {
@@ -154,20 +209,35 @@ macro_rules! track_elsewhere {
                WHERE f.oshash IS NOT NULL AND bf.oshash = f.oshash
                  AND bf.size_bytes = f.size_bytes AND bf.id <> f.id
                  AND bf.missing_since_ms IS NULL
-                 AND (bt.album_id = t.album_id OR bf.source_id <> f.source_id)
                  AND ",
             pa_library::file_visible!("bf"),
             "
-                 AND ((SELECT ",
+                 AND ",
+            $crate::ways::better_way!(),
+            "
+                 AND ",
+            $crate::ways::same_album!("t", "f", "bt", "bf"),
+            ")"
+        )
+    };
+}
+pub(crate) use {same_album, track_elsewhere};
+
+/// Whether the file `bf` is a better way than the same file `f` (in the
+/// source `s`), as SQL.
+macro_rules! better_way {
+    () => {
+        concat!(
+            "((SELECT ",
             $crate::ways::way_rank!(),
             " FROM files f JOIN sources s ON s.id = f.source_id WHERE f.id = bf.id), bf.id)
                    < (",
             $crate::ways::way_rank!(),
-            ", f.id))"
+            ", f.id)"
         )
     };
 }
-pub(crate) use track_elsewhere;
+pub(crate) use better_way;
 
 /// A place one version of an item can be played from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -222,24 +292,31 @@ pub(crate) fn others(
 /// The track that is listed for the file of track `track`: itself, or the
 /// better way to the same file.
 pub(crate) fn listed_track(conn: &Connection, track: i64) -> Result<i64, Error> {
-    let best: Option<i64> = conn
-        .prepare_cached(concat!(
-            "SELECT t.id FROM music_tracks o JOIN files fo ON fo.id = o.file_id
-             JOIN files f ON f.oshash = fo.oshash AND f.size_bytes = fo.size_bytes
-                         AND f.missing_since_ms IS NULL
-             JOIN music_tracks t ON t.file_id = f.id
-             JOIN sources s ON s.id = f.source_id
-             WHERE o.id = ?1
-               AND (f.id = fo.id OR t.album_id = o.album_id OR f.source_id <> fo.source_id)
-               AND ",
-            pa_library::file_visible!("f"),
-            " ORDER BY ",
-            way_rank!(),
-            ", f.id LIMIT 1"
-        ))?
-        .query_row([track], |r| r.get(0))
-        .optional()?;
-    Ok(best.unwrap_or(track))
+    let mut stmt = conn.prepare_cached(concat!(
+        "SELECT t.id FROM music_tracks o JOIN files fo ON fo.id = o.file_id
+         JOIN files f ON f.oshash = fo.oshash AND f.size_bytes = fo.size_bytes
+                     AND f.missing_since_ms IS NULL
+         JOIN music_tracks t ON t.file_id = f.id
+         JOIN sources s ON s.id = f.source_id
+         WHERE o.id = ?1 AND ",
+        pa_library::file_visible!("f"),
+        " AND (f.id = fo.id OR ",
+        same_album!("o", "fo", "t", "f"),
+        ") ORDER BY ",
+        way_rank!(),
+        ", f.id LIMIT 1"
+    ))?;
+    let mut at = track;
+    // The better way may itself be left out for a third one. Each step is a
+    // better way, so this ends; the bound is for a broken library.
+    for _ in 0..8 {
+        let best: Option<i64> = stmt.query_row([at], |r| r.get(0)).optional()?;
+        match best {
+            Some(b) if b != at => at = b,
+            _ => break,
+        }
+    }
+    Ok(at)
 }
 
 /// A track among the ways to one song.
@@ -253,8 +330,8 @@ pub(crate) struct TrackAt {
 
 /// The tracks the lists leave out ([`track_elsewhere!`]), each with the one
 /// they show instead. When a source has only a part of an album, the rest
-/// comes from the other one, and both are still one album (and one
-/// audiobook).
+/// comes from the other one, and both are still one album
+/// ([`merged_albums`]) and one audiobook.
 pub(crate) fn moved_tracks(conn: &Connection) -> Result<Vec<(TrackAt, TrackAt)>, Error> {
     let mut stmt = conn.prepare_cached(concat!(
         "SELECT o.id, t.id, t.album_id, f.source_id, f.path
@@ -266,35 +343,88 @@ pub(crate) fn moved_tracks(conn: &Connection) -> Result<Vec<(TrackAt, TrackAt)>,
          WHERE EXISTS (SELECT 1 FROM files x WHERE x.oshash = fo.oshash
                          AND x.size_bytes = fo.size_bytes AND x.id <> fo.id
                          AND x.missing_since_ms IS NULL)
-           AND (f.id = fo.id OR t.album_id = o.album_id OR f.source_id <> fo.source_id)
            AND ",
         pa_library::file_visible!("f"),
-        " ORDER BY o.id, ",
+        " AND (f.id = fo.id OR ",
+        same_album!("o", "fo", "t", "f"),
+        ") ORDER BY o.id, ",
         way_rank!(),
         ", f.id"
     ))?;
     let mut rows = stmt.query([])?;
-    let mut out = Vec::new();
-    // Of each track: its best way, then the row that is the track itself.
-    let mut best: Option<(i64, i64, TrackAt)> = None;
+    // Of each track: where it is, and its best way.
+    let mut places: HashMap<i64, TrackAt> = HashMap::new();
+    let mut best: Vec<(i64, i64)> = Vec::new();
     while let Some(r) = rows.next()? {
         let (of, id): (i64, i64) = (r.get(0)?, r.get(1)?);
-        let at = TrackAt {
-            album: r.get(2)?,
-            source: r.get(3)?,
-            path: crate::items::relative(&r.get::<_, String>(4)?),
-        };
-        if best.as_ref().is_none_or(|(o, ..)| *o != of) {
-            best = Some((of, id, at.clone()));
+        if best.last().is_none_or(|(o, _)| *o != of) {
+            best.push((of, id));
         }
-        if id == of
-            && let Some((_, b, shown)) = &best
-            && *b != of
+        if id == of {
+            let at = TrackAt {
+                album: r.get(2)?,
+                source: r.get(3)?,
+                path: crate::items::relative(&r.get::<_, String>(4)?),
+            };
+            places.insert(id, at);
+        }
+    }
+    let next: HashMap<i64, i64> = best.iter().copied().filter(|(of, id)| of != id).collect();
+    let mut out = Vec::new();
+    for (of, _) in best {
+        let mut shown = of;
+        // As `listed_track`.
+        for _ in 0..8 {
+            match next.get(&shown) {
+                Some(b) => shown = *b,
+                None => break,
+            }
+        }
+        if shown != of
+            && let (Some(left), Some(at)) = (places.get(&of), places.get(&shown))
         {
-            out.push((at, shown.clone()));
+            out.push((left.clone(), at.clone()));
         }
     }
     Ok(out)
+}
+
+/// Albums that are one album in two sources, each with the one it is shown
+/// as: of such a group, the album most of the shown songs are on.
+pub(crate) fn merged_albums(moved: &[(TrackAt, TrackAt)]) -> HashMap<i64, i64> {
+    fn root(parent: &HashMap<i64, i64>, mut a: i64) -> i64 {
+        while let Some(p) = parent.get(&a) {
+            a = *p;
+        }
+        a
+    }
+    let mut parent: HashMap<i64, i64> = HashMap::new();
+    let mut shown_on: BTreeMap<i64, usize> = BTreeMap::new();
+    for (left, shown) in moved {
+        let (Some(a), Some(b)) = (left.album, shown.album) else {
+            continue;
+        };
+        shown_on.entry(a).or_default();
+        *shown_on.entry(b).or_default() += 1;
+        let (a, b) = (root(&parent, a), root(&parent, b));
+        if a != b {
+            parent.insert(a, b);
+        }
+    }
+    let mut chosen: HashMap<i64, (usize, i64)> = HashMap::new();
+    for (album, songs) in &shown_on {
+        let c = chosen
+            .entry(root(&parent, *album))
+            .or_insert((*songs, *album));
+        if *songs > c.0 {
+            *c = (*songs, *album);
+        }
+    }
+    shown_on
+        .keys()
+        .map(|album| (*album, chosen[&root(&parent, *album)].1))
+        .filter(|(album, shown)| album != shown)
+        .collect()
 }
 
 /// Gives the files of `source_id` that were not read yet what the library

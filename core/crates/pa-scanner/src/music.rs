@@ -14,7 +14,7 @@ use pa_vfs::{Vfs, VfsPath};
 
 use crate::rules::{MediaKind, media_kind};
 use crate::scan::{CancelToken, ScanError, ScanEvent, system_now_ms};
-use crate::tags::{TagError, read_tags, with_path_fallback};
+use crate::tags::{TagError, read_tags, tags_at, with_path_fallback};
 
 /// Image names taken as an album cover, in order of preference (lowercase,
 /// without extension).
@@ -51,6 +51,9 @@ pub struct MusicReport {
     pub files: usize,
     /// Files whose tags were read.
     pub read: usize,
+    /// Files whose tags the library knew from the same file in another
+    /// place (LIB-034): not opened.
+    pub known: usize,
     /// Files whose tags could not be read: indexed from their paths.
     pub failed: usize,
     /// Albums recomputed (artists, compilation, year, discs, cover).
@@ -92,7 +95,7 @@ pub fn index_music(
         return Err(ScanError::SourceNotFound(source_id));
     }
 
-    let files: Vec<TrackFile> = music::stale_files(conn, source_id)?
+    let mut files: Vec<TrackFile> = music::stale_files(conn, source_id)?
         .into_iter()
         .filter(|f| media_kind(&f.path) == Some(MediaKind::Audio))
         .collect();
@@ -102,6 +105,31 @@ pub fn index_music(
     };
     let mut touched = BTreeSet::new();
     let batch_size = options.batch_size.max(1);
+
+    // LIB-034: a song the library has read in another place is not opened.
+    let mut unread = Vec::new();
+    for part in files.chunks(batch_size) {
+        if cancel.is_cancelled() {
+            report.cancelled = true;
+            return Ok(report);
+        }
+        let tx = conn.transaction()?;
+        for file in part {
+            let known = music::known_tags(&tx, file)?
+                .into_iter()
+                .find_map(|(tags, at)| tags_at(tags, &at, &file.path));
+            let Some(tags) = known else {
+                unread.push(file.clone());
+                continue;
+            };
+            let put = music::put_track(&tx, file, &tags, now)?;
+            touched.extend(put.album_id);
+            touched.extend(put.previous_album_id);
+            report.known += 1;
+        }
+        tx.commit()?;
+    }
+    files = unread;
 
     let threads = options.threads.max(1).min(files.len().max(1));
     let next = AtomicUsize::new(0);
@@ -225,7 +253,7 @@ fn write_batch(
     }
     tx.commit()?;
     on_event(&ScanEvent::TagsProgress {
-        done: report.read + report.failed,
+        done: report.known + report.read + report.failed,
         total: report.files,
     });
     Ok(())

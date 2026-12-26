@@ -206,6 +206,16 @@ fn n(v: usize) -> u64 {
     u64::try_from(v).unwrap_or(u64::MAX)
 }
 
+/// One song after another from the user's own server, which may be weak
+/// (LIB-034); several at once from the rest.
+fn music_options(vfs: &dyn Vfs) -> MusicOptions {
+    let mut options = MusicOptions::default();
+    if vfs.knows_hashes() {
+        options.threads = 1;
+    }
+    options
+}
+
 impl Catalog {
     /// Scans source `source_id`, or every source, each through the
     /// [`Connector`](crate::Connector). Scans are serialized. Errors of one
@@ -365,6 +375,17 @@ impl Catalog {
                     return Ok(Flow::Stop);
                 }
 
+                // LIB-034: the hashes a server knows come before its music,
+                // so that a song known from another source is not opened.
+                if vfs.knows_hashes() {
+                    crate::fingerprint::fill_missing(&mut conn, src.id, vfs, &mut |d, t| {
+                        let mut u = ScanUpdate::new(ScanPhase::Analyzing, Some(src.id), *found);
+                        u.step = ScanStep::Fingerprinting;
+                        u.processed = n(d);
+                        u.total = Some(n(t));
+                        on_update(u);
+                    })?;
+                }
                 let mut on_tags = |e: &ScanEvent| {
                     if let ScanEvent::TagsProgress { done, total } = e {
                         let mut u = ScanUpdate::new(ScanPhase::Analyzing, Some(src.id), *found);
@@ -382,7 +403,7 @@ impl Catalog {
                         &mut conn,
                         src.id,
                         vfs,
-                        &MusicOptions::default(),
+                        &music_options(vfs),
                         cancel,
                         &mut on_tags,
                     )?;
@@ -686,11 +707,14 @@ impl Catalog {
             out.removed += n(r.marked_missing);
         }
         if out.has_changes() {
+            if vfs.knows_hashes() {
+                crate::fingerprint::fill_missing(&mut conn, source_id, vfs, &mut |_, _| {})?;
+            }
             pa_scanner::index_music(
                 &mut conn,
                 source_id,
                 vfs,
-                &MusicOptions::default(),
+                &music_options(vfs),
                 cancel,
                 &mut |_| {},
             )?;

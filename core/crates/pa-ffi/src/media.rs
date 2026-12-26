@@ -542,7 +542,7 @@ impl CoreLibraryBrowser {
             .into_iter()
             .filter_map(|s| {
                 let uri = self
-                    .file_uri(item.source_id, &s.rel_path, s.local_path.as_deref())
+                    .file_uri(s.source_id, &s.rel_path, s.local_path.as_deref())
                     .ok()?;
                 let title = s
                     .rel_path
