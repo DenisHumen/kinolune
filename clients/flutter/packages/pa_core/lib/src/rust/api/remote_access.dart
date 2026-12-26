@@ -6,13 +6,22 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `at`, `install`, `now_ms`, `pause`, `plus_tunnel_for`, `plus_tunnel`
+// These functions are ignored because they are not marked as `pub`: `at`, `install`, `now_ms`, `pause`, `plus_tunnel_for`, `plus_tunnel`, `server_answer`, `waiting_servers`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LazyIroh`, `PlusTunnel`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `open`, `open`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `open`, `open`
 
 /// Remote access of one own server, for the settings.
 class CoreKinoluneRemote {
-  /// The switch; off by default.
+  /// Nobody chose the switch and the relay (SRV-029): it is on, with the
+  /// way the server runs. `enabled` and `relay` say what that is.
+  final bool automatic;
+
+  /// The person has to hear once that this server is reachable from
+  /// outside the home by default now
+  /// ([`CoreSources::kinolune_remote_told`]).
+  final bool tellDefault;
+
+  /// The switch.
   final bool enabled;
 
   /// `none` (the home network and the direct address only), `builtin`
@@ -39,6 +48,9 @@ class CoreKinoluneRemote {
   /// The server answered at home without remote access.
   final bool serverOff;
 
+  /// The server waits for an app with Kinolune+ and contacts nobody.
+  final bool serverWaiting;
+
   /// The way used last in this run: `lan`, `direct`, `relay`,
   /// `our_relay`.
   final String? transport;
@@ -51,6 +63,8 @@ class CoreKinoluneRemote {
 
   /// What stands in the way outside the home: `off`, `not_learned`,
   /// `server_off`, `no_path`, `no_server_relay`, `plus_inactive`,
+  /// `waiting` (this account has Kinolune+, the server does not know it
+  /// yet: open the app at home once),
   /// `no_tunnel`, `relay_limit_reached`, `relay_full` (our relay is used
   /// up for the month, BUG-349), `unreachable`.
   final String? problem;
@@ -59,6 +73,8 @@ class CoreKinoluneRemote {
   final String? problemDetail;
 
   const CoreKinoluneRemote({
+    required this.automatic,
+    required this.tellDefault,
     required this.enabled,
     required this.relay,
     this.relayUrl,
@@ -67,6 +83,7 @@ class CoreKinoluneRemote {
     this.serverRelayMode,
     this.serverRelayUrl,
     required this.serverOff,
+    required this.serverWaiting,
     this.transport,
     required this.relayed,
     this.maxBitrateKbps,
@@ -76,6 +93,8 @@ class CoreKinoluneRemote {
 
   @override
   int get hashCode =>
+      automatic.hashCode ^
+      tellDefault.hashCode ^
       enabled.hashCode ^
       relay.hashCode ^
       relayUrl.hashCode ^
@@ -84,6 +103,7 @@ class CoreKinoluneRemote {
       serverRelayMode.hashCode ^
       serverRelayUrl.hashCode ^
       serverOff.hashCode ^
+      serverWaiting.hashCode ^
       transport.hashCode ^
       relayed.hashCode ^
       maxBitrateKbps.hashCode ^
@@ -95,6 +115,8 @@ class CoreKinoluneRemote {
       identical(this, other) ||
       other is CoreKinoluneRemote &&
           runtimeType == other.runtimeType &&
+          automatic == other.automatic &&
+          tellDefault == other.tellDefault &&
           enabled == other.enabled &&
           relay == other.relay &&
           relayUrl == other.relayUrl &&
@@ -103,6 +125,7 @@ class CoreKinoluneRemote {
           serverRelayMode == other.serverRelayMode &&
           serverRelayUrl == other.serverRelayUrl &&
           serverOff == other.serverOff &&
+          serverWaiting == other.serverWaiting &&
           transport == other.transport &&
           relayed == other.relayed &&
           maxBitrateKbps == other.maxBitrateKbps &&
@@ -112,6 +135,9 @@ class CoreKinoluneRemote {
 
 /// The user's settings of remote access.
 class CoreKinoluneRemoteSettings {
+  /// Back to the default: `enabled` and `relay` do not count, `direct`
+  /// does.
+  final bool automatic;
   final bool enabled;
 
   /// `none`, `builtin`, `custom` or `plus`.
@@ -120,6 +146,7 @@ class CoreKinoluneRemoteSettings {
   final String? direct;
 
   const CoreKinoluneRemoteSettings({
+    required this.automatic,
     required this.enabled,
     required this.relay,
     this.relayUrl,
@@ -128,13 +155,18 @@ class CoreKinoluneRemoteSettings {
 
   @override
   int get hashCode =>
-      enabled.hashCode ^ relay.hashCode ^ relayUrl.hashCode ^ direct.hashCode;
+      automatic.hashCode ^
+      enabled.hashCode ^
+      relay.hashCode ^
+      relayUrl.hashCode ^
+      direct.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is CoreKinoluneRemoteSettings &&
           runtimeType == other.runtimeType &&
+          automatic == other.automatic &&
           enabled == other.enabled &&
           relay == other.relay &&
           relayUrl == other.relayUrl &&
@@ -159,12 +191,20 @@ class CorePlusRelayGrant {
   /// granted before works again later by itself.
   final CorePlusRelayRefusal? refused;
 
+  /// Servers that heard of the grant just now (SRV-029).
+  final int told;
+
+  /// Own servers that still wait: the app must be opened at home once.
+  final int waiting;
+
   const CorePlusRelayGrant({
     required this.device,
     required this.servers,
     this.url,
     this.expiresMs,
     this.refused,
+    required this.told,
+    required this.waiting,
   });
 
   @override
@@ -173,7 +213,9 @@ class CorePlusRelayGrant {
       servers.hashCode ^
       url.hashCode ^
       expiresMs.hashCode ^
-      refused.hashCode;
+      refused.hashCode ^
+      told.hashCode ^
+      waiting.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -184,7 +226,9 @@ class CorePlusRelayGrant {
           servers == other.servers &&
           url == other.url &&
           expiresMs == other.expiresMs &&
-          refused == other.refused;
+          refused == other.refused &&
+          told == other.told &&
+          waiting == other.waiting;
 }
 
 /// Our relay is used up for now (BUG-349).
@@ -227,6 +271,27 @@ class CorePlusRelayRefusal {
           resetsMs == other.resetsMs;
 }
 
+/// What [`CoreSources::kinolune_plus_relay_end`] did.
+class CorePlusRelayTold {
+  final int told;
+
+  /// Servers out of reach or too old; they leave by themselves later.
+  final int missed;
+
+  const CorePlusRelayTold({required this.told, required this.missed});
+
+  @override
+  int get hashCode => told.hashCode ^ missed.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CorePlusRelayTold &&
+          runtimeType == other.runtimeType &&
+          told == other.told &&
+          missed == other.missed;
+}
+
 /// How the player plays a file of the own server.
 class CoreRelayPlay {
   /// The traffic goes through a relay now.
@@ -257,4 +322,70 @@ class CoreRelayPlay {
           relayed == other.relayed &&
           maxBitrateKbps == other.maxBitrateKbps &&
           path == other.path;
+}
+
+/// Access from outside the home as the server has it (SRV-029).
+class CoreServerRemote {
+  final bool enabled;
+
+  /// `config` (its config file: read-only here), `owner` or `default`
+  /// (nobody chose).
+  final String enabledFrom;
+
+  /// `none`, `builtin`, `custom` or `kinolune-plus`.
+  final String relay;
+
+  /// The owner's relay with `custom`.
+  final String? relayUrl;
+
+  /// As `enabled_from`.
+  final String relayFrom;
+
+  /// The server has a built-in relay to choose.
+  final bool builtinAvailable;
+
+  /// `off`, `waiting` (for an app with Kinolune+; contacts nobody),
+  /// `running` or `failed`.
+  final String state;
+
+  /// The server's own address answers the internet. Without it a port
+  /// forward or a DDNS address does not work: the server must be told so
+  /// in its config (`clients = "any"`).
+  final bool internetClients;
+
+  const CoreServerRemote({
+    required this.enabled,
+    required this.enabledFrom,
+    required this.relay,
+    this.relayUrl,
+    required this.relayFrom,
+    required this.builtinAvailable,
+    required this.state,
+    required this.internetClients,
+  });
+
+  @override
+  int get hashCode =>
+      enabled.hashCode ^
+      enabledFrom.hashCode ^
+      relay.hashCode ^
+      relayUrl.hashCode ^
+      relayFrom.hashCode ^
+      builtinAvailable.hashCode ^
+      state.hashCode ^
+      internetClients.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerRemote &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          enabledFrom == other.enabledFrom &&
+          relay == other.relay &&
+          relayUrl == other.relayUrl &&
+          relayFrom == other.relayFrom &&
+          builtinAvailable == other.builtinAvailable &&
+          state == other.state &&
+          internetClients == other.internetClients;
 }

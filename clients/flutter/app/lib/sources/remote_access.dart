@@ -254,6 +254,7 @@ class CoreRemoteAccessLink implements RemoteAccessLink {
           await _core.kinoluneSetRemote(
             id: int.parse(sourceId),
             settings: CoreKinoluneRemoteSettings(
+              automatic: false,
               enabled: s.enabled,
               relay: s.relay.wire,
               relayUrl: s.relayUrl,
