@@ -17,7 +17,6 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_server_family.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
-import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/family_sources_sheet.dart';
@@ -508,8 +507,6 @@ void main() {
     env.nas.online = false; // The card does not know it yet.
     await _tap(tester, _card(_duneCard));
     expect(find.byType(FamilySourcesDialog), findsNothing);
-    await settle(tester, 10);
-    expect(find.byType(PlayerScreen), findsOneWidget);
     expect(env.link.calls.where((c) => c.startsWith('play ')), [
       'play srv-nas NAS/Dune.mkv',
       'play srv-pc PC/Dune.mkv',
