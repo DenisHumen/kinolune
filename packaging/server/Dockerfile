@@ -100,6 +100,19 @@ FROM ${RUNTIME_IMAGE}
 # The base image is rebuilt rarely: its known holes (busybox, OpenSSL; 43 of
 # them on 2026-12-25) are closed in the packages, so take those (SRV-027).
 RUN apk upgrade --no-cache
+# Video drivers (SRV-009): our FFmpeg finds them in /usr/lib/dri. Intel (MIT
+# and BSD) is in the image, +15 MB to download. AMD (Mesa, MIT) brings LLVM,
+# +105 MB more, and is only in an image built with
+# --build-arg VIDEO_DRIVERS="intel amd". There is no Intel driver for ARM.
+ARG VIDEO_DRIVERS=intel
+RUN set -e; set -- ; for d in $VIDEO_DRIVERS; do case "$d-$(apk --print-arch)" in \
+      intel-x86_64) set -- "$@" intel-media-driver ;; \
+      intel-*) ;; \
+      amd-*) set -- "$@" mesa-va-gallium ;; \
+      *) echo "VIDEO_DRIVERS: intel, amd; not $d" >&2; exit 1 ;; \
+    esac; done; \
+    [ $# = 0 ] || apk add --no-cache "$@"
+COPY packaging/server/licenses/ /usr/share/licenses/kinolune-video-drivers/
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Kinolune server" \
       org.opencontainers.image.description="Kinolune media server: your library over the home network" \
