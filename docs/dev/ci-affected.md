@@ -249,7 +249,7 @@ pa-player-io (prebuilt libmpv), pa-secrets (Secret Service), pa-server-notice (D
 | Дистрибутив | `distro/**` | `distro`, `distro-iso` | `distro-go` (`installer`, `updated`, `admin`) |
 | Пакеты Linux | `packaging/linux/**`, `packaging/app/linux/**` | `linux-packages`, `flutter` (`packaging/app/**`) | — |
 | Дизайн | `design/**` | `flutter` (`design/flutter`, шрифты), `apple-core` (сгенерированные Apple-ассеты) | `design`, `legal`, `site` (web-токены) |
-| QA-инструменты | `tools/qa/**` | `apple-core` (`tools/qa/media/**`), `libmpv` (эталоны субтитров), `netem`, `soak`, `rust` (`tools/qa/media/**`) | `test-media`, `roadmap` (каталог) |
+| QA-инструменты | `tools/qa/**` | `apple-core` (`tools/qa/media/**`), `libmpv` (эталоны субтитров), `netem`, `soak`, `rust` и `real-libs` (`tools/qa/media/**`) | `test-media`, `roadmap` (каталог) |
 | Документация | `docs/**`, `*.md` | — (`!**/*.md` в Rust- и Apple-наборах); исключения: `docs/dev/db.md` → `rust`, `docs/legal/privacy-policy.md` → `flutter` | `roadmap` (`ROADMAP.md`, `test-catalog.md`), `openapi`, `site` |
 | CI | `.github/workflows/<w>.yml`, `tools/ci/*` | сам `<w>`; `flutter_impacted.py`/`flutter_shard.py` → `flutter`; `rust_impacted.py`/`affected.py`/`quarantine.*` → `rust` | `workflow-lint` (`.github/**`, инструменты CI, `**/Cargo.toml`) |
 

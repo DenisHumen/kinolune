@@ -57,8 +57,8 @@ fn schema(conn: &Connection) -> BTreeSet<String> {
 
 /// A database as a build that knew only the first `n` migrations left it.
 fn old_database(n: usize) -> Connection {
-    let conn = Connection::open_in_memory().unwrap();
-    configure(&conn).unwrap();
+    let mut conn = Connection::open_in_memory().unwrap();
+    configure(&mut conn).unwrap();
     conn.execute_batch(&format!(
         "CREATE TABLE {HISTORY_TABLE} (
             version INTEGER PRIMARY KEY,
@@ -86,7 +86,7 @@ fn old_database(n: usize) -> Connection {
 #[test]
 fn every_older_schema_upgrades_to_the_fresh_one() {
     let mut fresh = Connection::open_in_memory().unwrap();
-    configure(&fresh).unwrap();
+    configure(&mut fresh).unwrap();
     migrate(&mut fresh).unwrap();
     let want = schema(&fresh);
     for n in 1..MIGRATIONS.len() {

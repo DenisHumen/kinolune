@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "audio_formats.cpp"
   "display_mode.cpp"
+  "display_wake.cpp"
   "flutter_window.cpp"
   "main.cpp"
   "mini_window.cpp"
@@ -40,6 +41,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # PLAY-DSK-003: whether the monitor shows HDR.
 target_link_libraries(${BINARY_NAME} PRIVATE "dxgi.lib")
+# BUG-403: WTSRegisterSessionNotification (the session is unlocked).
+target_link_libraries(${BINARY_NAME} PRIVATE "wtsapi32.lib")
 # DSN-031: RegGetValueW (the system "Transparency effects" switch).
 target_link_libraries(${BINARY_NAME} PRIVATE "advapi32.lib")
 # PLAY-DSK-004: CoCreateInstance (what the audio device takes).

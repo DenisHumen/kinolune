@@ -8,6 +8,8 @@
 // SMB folder is added without a single question and fills home; SMB with
 // a password still asks for the login.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -29,6 +31,7 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/sources/source_text.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -59,8 +62,22 @@ const _smb = DiscoveredSource(
 /// A server that lets nobody in, as the core tells it: an error while
 /// connecting, then a last update without one.
 class _RefusedLibrary extends FakeLibrary {
+  _RefusedLibrary() : super(scanStepDelay: Duration.zero);
+
+  /// The login is right now.
+  bool letsIn = false;
+
+  /// Scans of source [heldId] wait for [held].
+  String? heldId;
+  final held = Completer<void>();
+
   @override
   Stream<ScanProgress> scan({String? sourceId}) async* {
+    if (sourceId != null && sourceId == heldId) await held.future;
+    if (letsIn) {
+      yield* super.scan(sourceId: sourceId);
+      return;
+    }
     yield ScanProgress(
       phase: ScanPhase.connecting,
       sourceId: sourceId,
@@ -335,6 +352,171 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('a found source that failed is corrected in place (BUG-405)', (
+    tester,
+  ) async {
+    final library = _RefusedLibrary();
+    final services = await _services(library: library);
+    await _start(tester, services);
+    await _next(tester);
+    final button = find.byKey(
+      const ValueKey('onboarding-add-webdav-192.168.1.20'),
+    );
+    await tester.tap(button);
+    await settle(tester, 4);
+    await tester.enterText(find.byKey(const ValueKey('source-user')), 'viewer');
+    await tester.enterText(
+      find.byKey(const ValueKey('source-password')),
+      'wrong',
+    );
+    await tester.tap(find.byKey(const ValueKey('source-submit')));
+    await settle(tester, 20);
+    final id = services.managedSources.single.id;
+    expect(_rowSays('webdav-192.168.1.20', en.errorFix), findsOneWidget);
+    expect(
+      _rowSays('webdav-192.168.1.20', en.onboardingFindAdded),
+      findsNothing,
+    );
+
+    // Closed without a change: it can still be corrected.
+    await tester.tap(button);
+    await settle(tester, 6);
+    String typed(String key) =>
+        tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+    expect(find.text(en.sourcesEditTitle), findsOneWidget);
+    expect(typed('source-url'), 'http://192.168.1.20:8080/dav/');
+    expect(typed('source-user'), 'viewer');
+    await tester.tap(find.text(en.commonCancel).last);
+    await settle(tester, 6);
+    expect(_rowSays('webdav-192.168.1.20', en.errorFix), findsOneWidget);
+
+    await tester.tap(button);
+    await settle(tester, 6);
+    await tester.enterText(
+      find.byKey(const ValueKey('source-password')),
+      'secret',
+    );
+    library.letsIn = true;
+    await tester.tap(find.byKey(const ValueKey('source-submit')));
+    await settle(tester, 20);
+    // The same source, read again at once.
+    expect(services.managedSources.single.id, id);
+    expect(services.scanProgress?.error, isNull);
+    expect(
+      _rowSays('webdav-192.168.1.20', en.onboardingFindAdded),
+      findsOneWidget,
+    );
+    expect(find.byKey(ValueKey('onboarding-failed-$id')), findsNothing);
+  });
+
+  for (final ff in [FormFactor.desktop, FormFactor.tv]) {
+    testWidgets('${ff.name}: a told source that failed is corrected too '
+        '(BUG-405)', (tester) async {
+      final library = _RefusedLibrary();
+      final services = await _services(
+        library: library,
+        discovery: const StaticSourceDiscovery([]),
+      );
+      final added = await services.createSource(
+        const SourceDraft(
+          type: SourceType.webdav,
+          name: 'NAS',
+          address: 'http://192.168.1.20:8080/dav/',
+        ),
+      );
+      await services.scan(sourceId: added.id);
+      await _start(tester, services, formFactor: ff);
+      await _next(tester);
+      final fix = find.byKey(ValueKey('onboarding-fix-${added.id}'));
+      expect(fix, findsOneWidget);
+      library.letsIn = true;
+      await tester.tap(fix);
+      await settle(tester, 6);
+      expect(find.text(en.sourcesEditTitle), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('source-submit')));
+      await settle(tester, 20);
+      // The remote is not left on a button that went away.
+      if (ff == FormFactor.tv) {
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'onboarding-next',
+        );
+      }
+      expect(fix, findsNothing);
+      expect(
+        find.byKey(ValueKey('onboarding-failed-${added.id}')),
+        findsNothing,
+      );
+    });
+  }
+
+  // The old failure is not told of a source that was corrected, also when no
+  // scan starts at once.
+  for (final waits in [false, true]) {
+    testWidgets('a corrected source is not said to have failed '
+        '${waits ? 'while another is scanned' : 'when it is not scanned'} '
+        '(BUG-405)', (tester) async {
+      final library = _RefusedLibrary();
+      final services = await _services(
+        library: library,
+        discovery: const StaticSourceDiscovery([]),
+      );
+      Future<String> add(int host) async => (await services.createSource(
+        SourceDraft(
+          type: SourceType.webdav,
+          name: 'NAS $host',
+          address: 'http://192.168.1.$host:8080/dav/',
+        ),
+      )).id;
+      final id = await add(20);
+      final other = await add(21);
+      await services.scan(sourceId: id);
+      await _start(tester, services);
+      await _next(tester);
+      final fix = find.byKey(ValueKey('onboarding-fix-$id'));
+      final mark = find.byKey(ValueKey('onboarding-failed-$id'));
+      final refused = find.text(
+        sourceErrorText(en, SourceErrorCode.authFailed),
+      );
+      expect(fix, findsOneWidget);
+      expect(mark, findsOneWidget);
+      expect(refused, findsOneWidget);
+      library.letsIn = true;
+      if (waits) {
+        library.heldId = other;
+        unawaited(services.scan(sourceId: other));
+        await settle(tester, 2);
+      }
+
+      await tester.tap(fix);
+      await settle(tester, 6);
+      if (!waits) {
+        final into = find.byKey(const ValueKey('source-scan-into-library'));
+        await tester.ensureVisible(into);
+        await settle(tester, 2);
+        await tester.tap(into);
+        await settle(tester, 2);
+      }
+      await tester.tap(find.byKey(const ValueKey('source-submit')));
+      await settle(tester, 20);
+      expect(find.text(en.sourcesEditTitle), findsNothing);
+      expect(services.managedSource(id)!.scanIntoLibrary, waits);
+      expect(services.scanning, waits);
+      expect(services.sessionScans[id], isNull);
+      expect(fix, findsNothing);
+      expect(mark, findsNothing);
+      expect(refused, findsNothing);
+
+      if (!waits) return;
+      // Its turn comes after the other one.
+      library.held.complete();
+      await settle(tester, 20);
+      expect(services.sessionScans[id], isNotNull);
+      expect(services.sessionScans[id]!.error, isNull);
+      expect(fix, findsNothing);
+    });
+  }
 
   testWidgets('a folder on this device and an address open the add flow', (
     tester,
