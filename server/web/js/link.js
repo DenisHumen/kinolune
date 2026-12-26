@@ -4,6 +4,7 @@
 
 import * as api from './api.js';
 import { lang, t, tn } from './i18n.js';
+import { howToOpen } from './folders.js';
 import { el, every, show, svg } from './ui.js';
 
 const DOWNLOADS = 'https://github.com/DenisHumen/kinolune/releases';
@@ -80,7 +81,8 @@ export function scanPanel(onchange) {
   const title = el('p', {});
   const detail = el('p', { class: 'small muted' });
   const bar = el('progress', { max: 1 });
-  const node = el('section', { class: 'panel', 'data-test': 'scan', 'aria-live': 'polite' }, repair, title, bar, detail);
+  const open = el('div', { 'data-command': '' });
+  const node = el('section', { class: 'panel', 'data-test': 'scan', 'aria-live': 'polite' }, repair, title, bar, detail, open);
   let shown = null;
   every(1000, node, async () => {
     const s = await api.libraries();
@@ -93,13 +95,21 @@ export function scanPanel(onchange) {
     const running = s.scan || s.queued_scans > 0;
     node.dataset.state = running ? 'running' : 'done';
     const library = s.scan && s.libraries.find((l) => l.id === s.scan.library_id);
-    title.textContent = running ? (library ? t('scan.running', { name: library.name }) : t('scan.queued')) : files ? tn('scan.files', files) : t('scan.empty');
+    // SRV-028: nothing found for lack of rights is not «nothing found».
+    const closed = s.libraries.find((l) => l.closed_folders > 0);
+    title.textContent = running ? (library ? t('scan.running', { name: library.name }) : t('scan.queued')) : closed && !files ? t('library.closed') : files ? tn('scan.files', files) : t('scan.empty');
     bar.hidden = !running;
     if (s.scan?.total) bar.value = s.scan.processed / s.scan.total; else bar.removeAttribute('value');
     const failed = s.libraries.find((l) => l.last_error);
     detail.textContent = running ? tn('scan.files', Math.max(files, s.scan?.files_found ?? 0))
+      : closed ? t('library.closed.text', { path: closed.closed_folder })
       : failed ? t('scan.failed', { name: failed.name, message: failed.last_error })
         : s.metadata ? t('scan.metadata') : files ? t('scan.ready') : t('scan.empty.text');
+    const command = (!running && closed?.open_command) || '';
+    if (open.dataset.command !== command) {
+      open.dataset.command = command;
+      open.replaceChildren(...howToOpen(command));
+    }
     onchange?.(s);
   });
   return node;

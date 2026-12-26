@@ -61,6 +61,8 @@ pa-library = { path = "../core/crates/pa-library" }
 pa-model = { path = "../core/crates/pa-model" }
 pa-pairing = { path = "../core/crates/pa-pairing" }
 pa-runtime = { path = "../core/crates/pa-runtime" }
+# Which files are media (SRV-028): nothing else is served.
+pa-scanner = { path = "../core/crates/pa-scanner" }
 pa-secrets = { path = "../core/crates/pa-secrets" }
 # Storage targets, quotas, retention (SRV-015) of the core (CORE-012).
 pa-storage = { path = "../core/crates/pa-storage" }
@@ -113,7 +115,6 @@ pa-remote = { path = "../core/crates/pa-remote" }
 pa-iroh = { path = "../core/crates/pa-iroh", features = ["relay-server", "tunnel"] }
 # The app's offline copies (SRV-012: an optimized copy downloaded end to end).
 pa-offline = { path = "../core/crates/pa-offline" }
-pa-scanner = { path = "../core/crates/pa-scanner" }
 pa-sources = { path = "../core/crates/pa-sources" }
 pa-proxy = { path = "../core/crates/pa-proxy" }
 # Path traversal fuzzing of file serving (SRV-007).

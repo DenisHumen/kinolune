@@ -3,7 +3,7 @@
 
 import * as api from './api.js';
 import { countSection } from './count.js';
-import { createLibrary, kindSelect, picker } from './folders.js';
+import { createLibrary, howToOpen, kindSelect, picker } from './folders.js';
 import { t, tn } from './i18n.js';
 import { linkPanel, scanPanel } from './link.js';
 import { twitchSection } from './twitch.js';
@@ -38,7 +38,7 @@ function foldersSection() {
   let current = [];
   const scan = scanPanel((s) => {
     current = s.libraries;
-    const key = JSON.stringify(s.libraries.map((l) => [l.id, l.name, l.files]));
+    const key = JSON.stringify(s.libraries.map((l) => [l.id, l.name, l.files, l.closed_folders, l.closed_folder]));
     if (key === known) return;
     known = key;
     list.replaceChildren(...s.libraries.map((l) => {
@@ -47,7 +47,10 @@ function foldersSection() {
         if (window.confirm(t('home.removefolder', { name: l.name }))) act(remove, error, () => api.removeLibrary(l.id));
       });
       return el('li', { class: 'row', 'data-library': l.name }, el('div', { class: 'grow' }, l.name,
-        el('p', { class: 'small muted' }, `${l.path} · ${tn('scan.files', l.files)}`)), l.managed === 'config' ? null : remove);
+        el('p', { class: 'small muted' }, `${l.path} · ${l.closed_folders && !l.files ? t('library.closed') : tn('scan.files', l.files)}`),
+        l.closed_folders ? el('p', { class: 'small error', 'data-test': 'library-closed' }, t('library.closed.text', { path: l.closed_folder }),
+          l.closed_folders > 1 ? ` ${t('library.closed.more', { n: l.closed_folders })}` : null) : null,
+        ...howToOpen(l.open_command)), l.managed === 'config' ? null : remove);
     }));
   });
   add.addEventListener('click', () => {

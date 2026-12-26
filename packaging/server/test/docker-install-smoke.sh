@@ -118,7 +118,7 @@ start=$(date +%s)
 line y | tee "$work/2.log"
 echo "installed in $(($(date +%s) - start)) s (the image was there already)"
 grep -q 'uses 8488' "$work/2.log" || fail "did not take the next port"
-grep -q '      /home/anna' "$work/2.log" || fail "the plan does not name the folders"
+grep -q 'what other users of this computer may read' "$work/2.log" || fail "the plan does not say what the server sees"
 grep -q 'http://localhost:8488' "$work/2.log" || fail "no address for this computer"
 ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$ctr")
 grep -q "http://$ip:8488" "$work/2.log" || fail "no address for other devices"

@@ -7677,6 +7677,47 @@
   "@serverCompatUpdateServer": {
     "description": "Server screen (PKG-001): the server is too old for this app."
   },
+  "serverFolderClosed": "Closed to the server",
+  "@serverFolderClosed": {
+    "description": "Under a folder of the server that it has no rights to read, in the folder list."
+  },
+  "serverFolderClosedBody": "The server isn’t allowed to read {path}, so nothing in it is found.",
+  "@serverFolderClosedBody": {
+    "description": "Why nothing is found in a folder of the server: it has no rights to read it.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "serverFolderClosedCommand": "Run this in a terminal on the server’s computer. The server can look in then, private things inside stay closed:",
+  "@serverFolderClosedCommand": {
+    "description": "Above a ready command that lets the server into a folder."
+  },
+  "serverFolderCommandCopied": "Command copied",
+  "@serverFolderCommandCopied": {
+    "description": "Short notice after copying the command that opens a folder."
+  },
+  "serverFolderCommandCopy": "Copy the command",
+  "@serverFolderCommandCopy": {
+    "description": "Button next to the command that opens a folder."
+  },
+  "serverFolderComputer": "Whole computer",
+  "@serverFolderComputer": {
+    "description": "The root (/) of the server’s computer in the folder list."
+  },
+  "serverFolderMissing": "No folder you need? End the install command with --whole-computer --media /path/to/films and run it again.",
+  "@serverFolderMissing": {
+    "description": "Under the first list of folders of a server that sees the whole computer."
+  },
+  "serverFolderMissingLimited": "No folder you need? The server sees only the folders named when it was installed. End the install command with --whole-computer and run it again.",
+  "@serverFolderMissingLimited": {
+    "description": "Under the first list of folders of a server that sees only some folders."
+  },
+  "serverFolderNoAccess": "No access",
+  "@serverFolderNoAccess": {
+    "description": "In place of the number of files of a server folder that is empty because the server has no rights to read it."
+  },
   "serverManageAddFolder": "Add a folder",
   "@serverManageAddFolder": {
     "description": "Adds a folder to the server."
@@ -8237,7 +8278,7 @@
   "@serverSetupFoldersAddThis": {
     "description": "Adds the open folder as a library."
   },
-  "serverSetupFoldersBody": "Pick the folders on the server with your media — anything, mixed, is fine: the app sorts movies, shows, anime, music and your own videos by itself. Kinolune sees nothing outside the folders the server allows.",
+  "serverSetupFoldersBody": "Pick the folders on the server with your media — anything, mixed, is fine: the app sorts movies, shows, anime, music and your own videos by itself. The server changes nothing in them.",
   "@serverSetupFoldersBody": {
     "description": "Explains the folder step."
   },

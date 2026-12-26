@@ -66,6 +66,7 @@ h1:focus-visible { outline: none; }
 .picker { max-height: 340px; overflow: auto; margin: 0 -8px; }
 .folder { width: 100%; justify-content: flex-start; background: none; border-radius: var(--pa-shape-card); padding: 0 12px; text-align: left; font: var(--pa-type-body); overflow-wrap: anywhere; }
 .folder svg { width: 22px; height: 22px; flex: none; color: var(--pa-accent-default); }
+.folder svg.lock { color: var(--pa-text-secondary); }
 .folder .grow { flex: 1; min-width: 0; padding: 8px 0; }
 .folder .muted { font: var(--pa-type-caption); }
 

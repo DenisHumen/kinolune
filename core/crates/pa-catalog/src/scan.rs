@@ -82,9 +82,22 @@ pub struct ScanUpdate {
     /// folder or file could not be read) or `internal` (a bug while
     /// analysing the source; the scan went on with the next one).
     pub error_code: Option<&'static str>,
+    /// The folder of the source this error is about, when it is there and
+    /// the rights to read it are missing (SRV-028): its owner can open it.
+    pub denied_dir: Option<String>,
 }
 
 impl ScanUpdate {
+    /// The update about folder `dir` (from the root of the source) that
+    /// could not be read for lack of rights.
+    #[must_use]
+    pub fn folder_denied(source_id: i64, dir: &str) -> Self {
+        let mut u = Self::new(ScanPhase::Scanning, Some(source_id), 0);
+        u.fail("io", format!("{dir}: permission denied"));
+        u.denied_dir = Some(dir.to_owned());
+        u
+    }
+
     /// Sets the error of this update with its code.
     pub(crate) fn fail(&mut self, code: &'static str, message: String) {
         self.error = Some(message);
@@ -107,6 +120,7 @@ impl ScanUpdate {
             current_path: None,
             error: None,
             error_code: None,
+            denied_dir: None,
         }
     }
 }
@@ -334,8 +348,15 @@ impl Catalog {
                         u.current_path = Some(p.current_dir.to_string());
                         on_update(u);
                     }
-                    ScanEvent::DirFailed { path, message, .. } => {
+                    ScanEvent::DirFailed {
+                        path,
+                        kind,
+                        message,
+                    } => {
                         let mut u = ScanUpdate::new(ScanPhase::Scanning, Some(src.id), base);
+                        if *kind == pa_vfs::ErrorKind::PermissionDenied {
+                            u.denied_dir = Some(path.to_string());
+                        }
                         u.fail("io", format!("{}: {path}: {message}", src.name));
                         on_update(u);
                     }

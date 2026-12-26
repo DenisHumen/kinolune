@@ -161,6 +161,7 @@ impl Ffmpeg {
                     &head.min(i64::MAX as u64).to_string(),
                 );
                 dict_set(f, &mut dict, c"analyzeduration", &analyze.to_string());
+                dict_set(f, &mut dict, c"protocol_whitelist", NO_PROTOCOL);
                 let ret = (f.avformat_open_input)(&raw mut fmt, null(), null(), &raw mut dict);
                 (f.av_dict_free)(&raw mut dict);
                 ret
@@ -678,6 +679,11 @@ unsafe fn dict_get(f: &Functions, dict: *const AVDictionary, key: &str) -> Optio
         }
     }
 }
+
+/// `protocol_whitelist` that matches no protocol (SRV-028): FFmpeg reads the
+/// file through our AVIO, and nothing in it (a playlist under the name of a
+/// film) can have FFmpeg open another file or an address by itself.
+pub(crate) const NO_PROTOCOL: &str = "none";
 
 /// # Safety
 ///

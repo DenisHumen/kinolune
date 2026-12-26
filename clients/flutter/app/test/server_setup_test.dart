@@ -120,13 +120,34 @@ class FakeSession implements ServerSession {
   Future<void> removeTwitchRule(String userId) => throw UnimplementedError();
 
   @override
-  Future<List<ServerFolder>> roots() async => const [
+  Future<ServerFolderRoots> roots() async => rootsAnswer;
+
+  ServerFolderRoots rootsAnswer = const ServerFolderRoots([
     ServerFolder(name: 'media', path: '/media'),
-  ];
+  ]);
+
+  /// SRV-028: folders the server has no rights to read.
+  final closed = <String>{};
+
+  static ServerFolder closedFolder(String name, String path) => ServerFolder(
+    name: name,
+    path: path,
+    closed: true,
+    openCommand: "sudo setfacl -m u:10001:rx '$path'",
+  );
 
   @override
   Future<ServerFolderListing> folders(String path) async {
     calls.add('folders $path');
+    if (closed.contains(path)) {
+      throw const ServerAdminException(ServerErrorCode.forbidden, 'closed');
+    }
+    if (path == '/') {
+      return const ServerFolderListing(
+        path: '/',
+        folders: [ServerFolder(name: 'media', path: '/media')],
+      );
+    }
     final sub = _tree[path];
     if (sub == null) {
       throw const ServerAdminException(ServerErrorCode.forbidden, 'outside');
@@ -806,6 +827,126 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final form in [FormFactor.phone, FormFactor.desktop, FormFactor.tv]) {
+    for (final lang in ['ru', 'en', 'uk']) {
+      testWidgets('SRV-028 on ${form.name} in $lang: a closed folder is said to '
+          'be closed, with the command; the computer itself is no folder', (
+        tester,
+      ) async {
+        final l = lookupAppLocalizations(Locale(lang));
+        final env = await _services(onboarded: true, locale: Locale(lang));
+        final session = FakeSession('Denys')
+          ..closed.add('/media/Movies')
+          ..rootsAnswer = ServerFolderRoots([
+            FakeSession.closedFolder('Movies', '/media/Movies'),
+            const ServerFolder(name: 'media', path: '/media'),
+            const ServerFolder(name: '/', path: '/'),
+          ], limited: false);
+        final picked = <String>[];
+        setSurface(tester, _sizes[form]!, dpr: 1);
+        await tester.pumpWidget(testApp(env.services, formFactor: form));
+        await settle(tester);
+        final at = tester.element(find.byType(Navigator).first);
+        unawaited(
+          Navigator.of(at).push(
+            MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                body: SingleChildScrollView(
+                  child: ServerFolderPicker(
+                    session: session,
+                    onPick: (f) async => picked.add(f.path),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await settle(tester, 8);
+        expect(find.text(l.serverFolderClosed), findsOneWidget);
+        expect(find.text(l.serverFolderMissing), findsOneWidget);
+
+        await _tap(tester, 'server-folder-/media/Movies');
+        expect(
+          find.text(l.serverFolderClosedBody('/media/Movies')),
+          findsOneWidget,
+        );
+        expect(
+          find.text("sudo setfacl -m u:10001:rx '/media/Movies'"),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('server-folder-add')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('server-folder-copy-command')),
+          form == FormFactor.tv ? findsNothing : findsOneWidget,
+        );
+        // Still closed, then the command was run.
+        await _tap(tester, 'server-folder-again');
+        expect(
+          find.byKey(const ValueKey('server-folder-closed')),
+          findsOneWidget,
+        );
+        session.closed.clear();
+        await _tap(tester, 'server-folder-again');
+        expect(find.byKey(const ValueKey('server-folder-closed')), findsNothing);
+        await _tap(tester, 'server-folder-add');
+        expect(picked, ['/media/Movies']);
+
+        // The whole computer: its folders, but not itself.
+        await _tap(tester, 'server-folder-roots');
+        expect(find.text(l.serverFolderComputer), findsOneWidget);
+        await _tap(tester, 'server-folder-/');
+        expect(find.byKey(const ValueKey('server-folder-add')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('server-folder-pick-/media')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('SRV-028: a library that is empty for lack of rights says so', (
+    tester,
+  ) async {
+    final l = lookupAppLocalizations(const Locale('en'));
+    final env = await _services(onboarded: true);
+    await env.link.signIn(
+      address: _address,
+      fingerprint: _fp,
+      username: 'Denys',
+      password: 'x',
+      name: 'Living room',
+    );
+    await env.services.refreshSources();
+    setSurface(tester, const Size(1280, 900));
+    await tester.pumpWidget(testApp(env.services, section: Section.settings));
+    await settle(tester);
+    final source = env.services.managedSources.single;
+    await _tap(tester, 'settings-server-${source.id}');
+    await _enter(tester, 'server-manage-password', 'a long home password');
+    await _tap(tester, 'server-manage-sign-in');
+    env.setup.session!.libs.add(
+      const ServerLibrary(
+        id: 7,
+        name: 'Films',
+        path: '/home/anna/Films',
+        content: 'video',
+        lastScanMs: 1,
+        closedFolders: 1,
+        closedFolder: '/home/anna',
+        openCommand: "sudo setfacl -m u:10001:rx '/home/anna'",
+      ),
+    );
+    env.setup.session!.send(
+      const ServerEvent(ServerEventKind.updated, libraryId: 7),
+    );
+    await settle(tester, 8);
+    expect(find.textContaining(l.serverFolderNoAccess), findsOneWidget);
+    expect(find.text(l.serverFolderClosedBody('/home/anna')), findsOneWidget);
+    expect(find.text(l.serverManageStatusFolders(1)), findsOneWidget);
+    expect(find.textContaining(l.serverSetupScanFiles(0)), findsNothing);
+  });
 
   testWidgets('the phrase of a server follows its real state (DSN-054)', (
     tester,

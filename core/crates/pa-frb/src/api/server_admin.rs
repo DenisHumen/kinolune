@@ -195,6 +195,31 @@ pub struct CoreServerFolder {
     pub name: String,
     /// Absolute path on the server.
     pub path: String,
+    /// The server has no rights to read it (SRV-028).
+    pub closed: bool,
+    /// The command for a terminal of the server's computer that opens it.
+    pub open_command: Option<String>,
+}
+
+impl From<pa_remote::admin::Folder> for CoreServerFolder {
+    fn from(f: pa_remote::admin::Folder) -> Self {
+        Self {
+            name: f.name,
+            path: f.path,
+            closed: f.closed,
+            open_command: f.open_command,
+        }
+    }
+}
+
+/// Where picking a folder of the server starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerFolderRoots {
+    /// The home folder, disks and usual places, and `/`.
+    pub roots: Vec<CoreServerFolder>,
+    /// The server sees only the folders named when it was installed; `None`:
+    /// an older server that does not say.
+    pub limited: Option<bool>,
 }
 
 /// The folders inside a folder of the server.
@@ -221,6 +246,12 @@ pub struct CoreServerLibrary {
     pub files: u64,
     pub last_scan_finished_ms: Option<i64>,
     pub last_error: Option<String>,
+    /// Folders in it that the server has no rights to read (SRV-028).
+    pub closed_folders: u64,
+    /// The first of them, or a folder on the way to the library.
+    pub closed_folder: Option<String>,
+    /// The command for a terminal of the server's computer that opens it.
+    pub open_command: Option<String>,
 }
 
 /// Another member of a server family as one server sees it (SRV-025).
@@ -385,6 +416,9 @@ impl From<pa_remote::admin::LibraryInfo> for CoreServerLibrary {
             files: l.files,
             last_scan_finished_ms: l.last_scan_finished_ms,
             last_error: l.last_error,
+            closed_folders: l.closed_folders,
+            closed_folder: l.closed_folder,
+            open_command: l.open_command,
         }
     }
 }
@@ -673,17 +707,13 @@ impl CoreServerAdmin {
         Ok(self.client.device_invite()?)
     }
 
-    /// The folders libraries may be created in.
-    pub fn roots(&self) -> AdminResult<Vec<CoreServerFolder>> {
-        Ok(self
-            .client
-            .folder_roots()?
-            .into_iter()
-            .map(|f| CoreServerFolder {
-                name: f.name,
-                path: f.path,
-            })
-            .collect())
+    /// Where picking a folder starts.
+    pub fn roots(&self) -> AdminResult<CoreServerFolderRoots> {
+        let r = self.client.folder_roots()?;
+        Ok(CoreServerFolderRoots {
+            roots: r.roots.into_iter().map(Into::into).collect(),
+            limited: r.limited,
+        })
     }
 
     /// The folders inside `path` (inside a root; the server refuses
@@ -693,14 +723,7 @@ impl CoreServerAdmin {
         Ok(CoreServerFolderListing {
             path: l.path,
             parent: l.parent,
-            folders: l
-                .folders
-                .into_iter()
-                .map(|f| CoreServerFolder {
-                    name: f.name,
-                    path: f.path,
-                })
-                .collect(),
+            folders: l.folders.into_iter().map(Into::into).collect(),
             truncated: l.truncated,
         })
     }

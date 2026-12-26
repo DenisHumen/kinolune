@@ -3,10 +3,7 @@
 
 import * as api from './api.js';
 import { t } from './i18n.js';
-import { el, errorText, folderIcon } from './ui.js';
-
-// Folders of the system at the top of a Linux disk: nobody keeps films there.
-const SYSTEM = new Set(['bin', 'boot', 'dev', 'etc', 'lib', 'lib32', 'lib64', 'libx32', 'lost+found', 'proc', 'root', 'run', 'sbin', 'snap', 'sys', 'tmp', 'usr', 'var', 'cdrom']);
+import { el, errorText, folderIcon, lockIcon } from './ui.js';
 
 const leaf = (path) => path.split(/[/\\]/).filter(Boolean).pop() ?? path;
 const musical = (name) => /music|musik|музык|музик/i.test(name);
@@ -14,7 +11,10 @@ const musical = (name) => /music|musik|музык|музик/i.test(name);
 /** What a folder holds, in words. */
 const KINDS = () => [['video', t('kind.video')], ['music', t('kind.music')], ['personal', t('kind.personal')]];
 
-const quote = (path) => `'${path.replaceAll("'", "'\\''")}'`;
+/** Why a closed folder is closed, and the command that opens it. */
+export const howToOpen = (command) => (command
+  ? [el('p', { class: 'small muted' }, t('folders.allow')), el('code', { class: 'mono', 'data-test': 'open-command' }, command)]
+  : []);
 
 /**
  * The folder browser. `taken(path)` tells whether a folder is chosen already,
@@ -22,16 +22,20 @@ const quote = (path) => `'${path.replaceAll("'", "'\\''")}'`;
  */
 export function picker({ taken, add }) {
   let shortcuts = [];
-  let account = null;
+  /** The folder on the screen, null at the first step. */
+  let here = null;
   const list = el('div', { class: 'picker' });
   const where = el('p', { class: 'grow small muted', 'data-test': 'where' });
   const up = el('button', { type: 'button', class: 'text', 'data-test': 'up' }, t('folders.up'));
   const choose = el('button', { type: 'button', class: 'primary', 'data-test': 'choose' }, t('folders.choose'));
+  const missing = el('p', { class: 'small muted', 'data-test': 'missing' });
   const node = el('section', { class: 'panel', 'aria-label': t('folders.browse') },
-    el('div', { class: 'row' }, where, up), list, el('div', { class: 'actions' }, choose));
+    el('div', { class: 'row' }, where, up), list, missing, el('div', { class: 'actions' }, choose));
 
-  const entry = (f, hint) => el('button', { type: 'button', class: 'folder', 'data-path': f.path, onclick: () => open(f.path) },
-    folderIcon(), el('span', { class: 'grow' }, f.name, hint ? el('span', { class: 'muted' }, ` ${hint}`) : null));
+  const entry = (f, hint) => el('button', { type: 'button', class: 'folder', 'data-path': f.path, 'data-closed': f.closed ? '' : null, onclick: () => (f.closed ? closed(f) : open(f.path)) },
+    f.closed ? lockIcon() : folderIcon(), el('span', { class: 'grow' }, f.name,
+      hint ? el('span', { class: 'muted' }, ` ${hint}`) : null,
+      f.closed ? el('span', { class: 'muted' }, ` ${t('folders.closed')}`) : null));
 
   function fill(rows, empty) {
     list.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted' }, empty)]));
@@ -39,32 +43,39 @@ export function picker({ taken, add }) {
   }
 
   async function top() {
+    here = null;
     up.hidden = true;
     choose.hidden = true;
     where.textContent = t('folders.where');
     try {
       const answer = await api.roots();
       shortcuts = answer.roots;
-      account = answer.account ?? null;
-      fill(shortcuts.map((r) => (r.path === '/' ? entry({ path: '/', name: t('folders.disk') }) : entry(r, leaf(r.path) === r.path ? '' : r.path))), t('folders.noroots'));
+      missing.textContent = answer.limited ? t('folders.missing.limited') : t('folders.missing');
+      fill(shortcuts.map((r) => (r.path === '/' ? entry({ ...r, name: t('folders.disk') }) : entry(r, leaf(r.path) === r.path ? '' : r.path))), t('folders.noroots'));
     } catch (e) {
       fill([el('p', { class: 'error' }, errorText(e))]);
     }
   }
 
-  function refused(path, e) {
+  /** A folder the server may not read: what to do, and once more. */
+  function closed(f) {
+    where.textContent = f.path;
+    choose.hidden = true;
+    up.onclick = () => (here ? open(here) : top());
+    up.hidden = false;
     fill([
-      el('p', { class: 'error' }, e.status === 403 ? t('folders.unreadable') : errorText(e, { 404: t('folders.gone') })),
-      e.status === 403 && account ? el('p', { class: 'small muted' }, t('folders.allow')) : null,
-      e.status === 403 && account ? el('code', { class: 'mono' }, `sudo setfacl -m u:${account}:rx ${quote(path)}`) : null,
-    ].filter(Boolean));
+      el('p', { class: 'error', 'data-test': 'closed' }, t('folders.unreadable')),
+      ...howToOpen(f.open_command),
+      el('p', {}, el('button', { type: 'button', class: 'text', 'data-test': 'again', onclick: () => open(f.path, f) }, t('retry'))),
+    ]);
   }
 
-  async function open(path) {
+  async function open(path, was = null) {
     where.textContent = path;
     up.hidden = false;
     try {
       const got = await api.folders(path);
+      here = got.path;
       const parent = shortcuts.some((r) => r.path === got.path) && got.path !== '/' ? null : got.parent;
       where.textContent = got.path;
       up.onclick = () => (parent ? open(parent) : top());
@@ -77,12 +88,12 @@ export function picker({ taken, add }) {
         choose.disabled = true;
         choose.textContent = t('folders.chosen');
       };
-      const shown = got.path === '/' ? got.folders.filter((f) => !SYSTEM.has(f.name)) : got.folders;
-      fill(shown.map((f) => entry(f)), t('folders.nofolders'));
+      fill(got.folders.map((f) => entry(f)), t('folders.nofolders'));
     } catch (e) {
       up.onclick = top;
       choose.hidden = true;
-      refused(path, e);
+      if (e.status === 403) closed(was ?? { path, open_command: null });
+      else fill([el('p', { class: 'error' }, errorText(e, { 404: t('folders.gone') }))]);
     }
   }
 

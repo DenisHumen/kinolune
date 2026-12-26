@@ -78,6 +78,8 @@ pub struct Media {
     server_id: Arc<str>,
     /// Signs and checks the short-lived stream links (SRV-007).
     streams: crate::stream::Streams,
+    /// Folders the last scans had no rights to read (SRV-028).
+    closed: crate::places::Closed,
 }
 
 impl Media {
@@ -101,6 +103,7 @@ impl Media {
             images: Arc::new(images),
             server_id: Arc::from(""),
             streams: crate::stream::Streams::new(),
+            closed: crate::places::Closed::default(),
         })
     }
 
@@ -126,6 +129,11 @@ impl Media {
 
     pub(crate) fn streams(&self) -> &crate::stream::Streams {
         &self.streams
+    }
+
+    /// Folders the last scan of each library had no rights to read.
+    pub fn closed(&self) -> &crate::places::Closed {
+        &self.closed
     }
 
     fn item(&self, i: Item) -> MediaItem {
@@ -1187,7 +1195,8 @@ fn files_page(
 }
 
 /// `root/rel` if `rel` is a plain relative path that resolves (following
-/// links) to an existing file inside `root`.
+/// links) to an existing file inside `root` that may be given out
+/// ([`crate::places::servable`]): media outside hidden folders.
 pub(crate) fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     let rel = Path::new(rel.trim_start_matches('/'));
     if rel.as_os_str().is_empty() || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
@@ -1195,7 +1204,8 @@ pub(crate) fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     }
     let root = std::fs::canonicalize(root).ok()?;
     let path = std::fs::canonicalize(root.join(rel)).ok()?;
-    (path.starts_with(&root) && path.is_file()).then_some(path)
+    (path.starts_with(&root) && crate::places::servable(&root, &path) && path.is_file())
+        .then_some(path)
 }
 
 /// The bytes of a file.
@@ -1781,6 +1791,20 @@ mod tests {
         {
             std::os::unix::fs::symlink(dir.path().join("secret"), root.join("link")).unwrap();
             assert!(inside(&root, "link").is_none(), "a link out of the root");
+            // SRV-028: a link that looks like a film stays what it leads to.
+            std::fs::create_dir_all(root.join(".ssh")).unwrap();
+            std::fs::write(root.join(".ssh/id_ed25519"), b"key").unwrap();
+            std::fs::write(root.join(".ssh/a.mkv"), b"key").unwrap();
+            std::fs::write(root.join("passwords.txt"), b"p").unwrap();
+            for (n, to) in [".ssh/id_ed25519", ".ssh/a.mkv", "passwords.txt"]
+                .into_iter()
+                .enumerate()
+            {
+                let link = format!("film{n}.mkv");
+                std::os::unix::fs::symlink(root.join(to), root.join(&link)).unwrap();
+                assert!(inside(&root, &link).is_none(), "{link} -> {to}");
+                assert!(inside(&root, to).is_none(), "{to}");
+            }
         }
     }
 

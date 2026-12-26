@@ -19,8 +19,11 @@
 #     (again after every reboot), with the fewest rights it can have;
 #   - keeps its data in the volume kinolune-server-data and the key of its
 #     secrets apart from them, in kinolune-server-keys;
-#   - lets it read (never change) the usual places of films: /mnt, /media,
-#     /srv, /volume*, your home folder; or only the folders of --media.
+#   - lets it read (never change) the folders of this computer, so that you
+#     choose yours in the app: what other users of the computer may read. A
+#     home folder closed to others gets one pass for the server (setfacl, on
+#     the folder itself): what is private in it (.ssh, .gnupg) stays closed;
+#   - or only the folders of --media.
 # --service (Debian, Ubuntu, Fedora, Arch and relatives with systemd, x86_64
 # or aarch64; asks for your password through sudo)
 #   - downloads the `alpha-media` binary of the latest server release (GitHub
@@ -28,7 +31,7 @@
 #     `cosign` is installed, the keyless signature of SHA256SUMS; its FFmpeg
 #     (LGPL) and other libraries go to /usr/local/lib/kinolune-server;
 #   - creates the system user `kinolune-server` (in the group of your home
-#     folder, so that it can read films there), the data directory
+#     folder, and with the same pass to it as above), the data directory
 #     /var/lib/kinolune-server and the systemd service kinolune-server;
 #   - keeps the key of the server's secrets in /etc/kinolune-server/secrets.key
 #     (root, readable by the service only), outside the data.
@@ -42,7 +45,11 @@
 # its data as they were; an install that fails takes back what it added.
 # Without a terminal to ask at, a first install needs --yes. Options:
 #
-#   --media PATH       a folder with films; several times for several folders
+#   --media PATH       the server gets only this folder instead of the whole
+#                      computer; several times for several folders
+#   --whole-computer   with an installed server: show it the whole computer
+#                      too (an update does not do that by itself); with
+#                      --media: the whole computer and these folders
 #   --port N           port of the server, default 8487 or the next free one
 #   --docker           install with Docker, and Docker itself if it is missing
 #   --service          install as a system service, even if there is Docker
@@ -87,6 +94,10 @@ STAMP=$CONF_DIR/installed-by
 # Owned by root, readable by the service group only.
 SECRETS_KEY=$CONF_DIR/secrets.key
 SECRETS_DROPIN=/etc/systemd/system/$SERVICE.service.d/secrets-key.conf
+# What the server may see: its settings (SRV-028), and what was chosen.
+FOLDERS_DROPIN=/etc/systemd/system/$SERVICE.service.d/folders.conf
+CHOSEN=$CONF_DIR/whole-computer
+PASSES=$CONF_DIR/passes
 PORT=8487
 # The firewall rules this script added, one per line.
 FIREWALL_MARK=$CONF_DIR/firewall-port
@@ -101,6 +112,8 @@ LAN6="fc00::/7 fe80::/10"
 
 mode=
 media=
+# 1: the whole computer, 0: only the folders of --media, empty: not said.
+whole=
 port_wanted=
 open_page=1
 planned=
@@ -153,7 +166,7 @@ usage() {
     if script_is_file; then
         sed -n '4,/^set -eu$/p' "$0" | sed -e '/^set -eu$/d' -e '/^#\( shellcheck.*\)\{0,1\}$/{/shellcheck/d;}' -e 's/^# \{0,1\}//'
     else
-        echo "Options: --media PATH, --port N, --docker, --service, --version X.Y.Z, --from-file PATH, --from-image REF, --with-vaapi, --no-firewall, --no-open, --uninstall [--purge], --yes."
+        echo "Options: --media PATH, --whole-computer, --port N, --docker, --service, --version X.Y.Z, --from-file PATH, --from-image REF, --with-vaapi, --no-firewall, --no-open, --uninstall [--purge], --yes."
         echo "Details: https://github.com/$REPO/blob/main/packaging/server/install-server.sh"
     fi
 }
@@ -179,6 +192,7 @@ parse_args() {
         case $1 in
         --media) add_media "${2:?}"; shift ;;
         --media=*) add_media "${1#*=}" ;;
+        --whole-computer) whole=1 ;;
         --port) port_wanted=${2:?}; shift ;;
         --port=*) port_wanted=${1#*=} ;;
         --docker) mode=docker ;;
@@ -201,6 +215,7 @@ parse_args() {
         esac
         shift
     done
+    [ -z "$media" ] || whole=${whole:-0}
 }
 
 # ---------------------------------------------------------------- questions
@@ -702,6 +717,227 @@ pkg_install() {
     esac
 }
 
+# ---------------------------------------------------------------- the person
+
+# The name, the home folder and the group of the person, also under sudo.
+# Nothing for root itself: it has no films, and nobody else is known.
+person_name() {
+    if [ "$(id -u)" -ne 0 ]; then
+        id -un
+    elif [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+        echo "$SUDO_USER"
+    fi
+}
+person_home() {
+    if [ "$(id -u)" -ne 0 ]; then
+        [ "$HOME" = / ] || echo "$HOME"
+    elif [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+        getent passwd "$SUDO_USER" 2>/dev/null | cut -d : -f 6
+    fi
+}
+person_group() {
+    if [ "$(id -u)" -ne 0 ]; then
+        id -g
+    elif [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+        id -g "$SUDO_USER" 2>/dev/null
+    fi
+}
+
+group_of() { stat -c %g "$1" 2>/dev/null || stat -f %g "$1"; }
+
+# Group number $1 may be given to the server: it does not equal root.
+harmless_group() {
+    case $1 in '' | 0) return 1 ;; esac
+    case $(getent group "$1" 2>/dev/null | cut -d : -f 1) in
+    root | docker | wheel | sudo | admin | disk | lxd | incus | incus-admin | libvirt | shadow | kvm | podman) return 1 ;;
+    esac
+}
+
+# ---------------------------------------------------------------- a pass to closed folders
+
+# Many systems keep a home folder closed to every other user (0700), and the
+# server is another user, on purpose: as yours it could read your ssh keys and
+# speak to your key agent. So the folder itself, and nothing inside, gets one
+# more entry in its list of rights: this user may look in. What is closed
+# inside stays closed.
+#
+# $pass_user: who gets it (a name, or the number of the user in the container).
+# $passes: the folders that have it from us, one per line; $passes_new: those
+# of this run, to take back when it fails.
+pass_user=
+passes=
+passes_new=
+TMPFILES=
+
+# Whether another user with the groups "$2" may enter and list folder $1 by
+# its ordinary rights. A folder with a list of rights shows other ones to stat.
+may_look_in() {
+    rights=$(getfacl -cpn "$1" 2>/dev/null) || rights=
+    if [ -z "$rights" ]; then
+        rights=$(stat -c %A "$1" 2>/dev/null | sed -n 's/^.\(...\)\(...\)\(...\).*/group::\2\nother::\3/p')
+    fi
+    who=other
+    case " $2 " in *" $(group_of "$1") "*) who=group ;; esac
+    printf '%s\n' "$rights" | grep -q "^$who::r.[xst]"
+}
+
+has_pass() { getfacl -cpn "$1" 2>/dev/null | grep -q "^user:$2:r.x"; }
+
+# As its owner, else as root.
+on_folder() { # <folder> <command…>
+    f=$1
+    shift
+    if [ "$(stat -c %u "$f")" = "$(id -u)" ]; then "$@"; else as_root "$@"; fi
+}
+
+give_pass() { # <folder>
+    n=$pass_user
+    case $n in *[!0-9]*) n=$(id -u "$n" 2>/dev/null) || return 1 ;; esac
+    ! has_pass "$1" "$n" || return 0
+    on_folder "$1" setfacl -m "u:$n:rx" "$1" 2>/dev/null && has_pass "$1" "$n" || return 1
+    printf '%s\n' "$passes" | grep -qxF -- "$1" || {
+        passes="$passes$1
+"
+        passes_new="$passes_new$1
+"
+    }
+}
+
+# Takes back the passes to the folders in $1 (one per line). A list of rights
+# with nothing else in it goes with them: the folder is as it was.
+take_passes() {
+    n=$pass_user
+    case $n in *[!0-9]*) n=$(id -u "$n" 2>/dev/null) || return 0 ;; esac
+    command -v setfacl >/dev/null 2>&1 || return 0
+    printf '%s\n' "$1" | while IFS= read -r d; do
+        [ -n "$d" ] && [ -d "$d" ] && [ ! -L "$d" ] || continue
+        on_folder "$d" setfacl -x "u:$n" "$d" < /dev/null 2>/dev/null || continue
+        getfacl -cp "$d" 2>/dev/null | grep -Eq '^(user|group):[^:]|^default:' ||
+            on_folder "$d" setfacl -b "$d" < /dev/null 2>/dev/null || true
+    done
+}
+
+# Where the desktop mounts the disks of the person: a folder only they may
+# enter, and udisks makes it when the first disk comes.
+disks_folder() {
+    [ -x /usr/libexec/udisks2/udisksd ] || [ -x /usr/lib/udisks2/udisksd ] || return 0
+    who=$(person_name)
+    [ -n "$who" ] || return 0
+    case $who in *[!A-Za-z0-9_.-]*) return 0 ;; esac
+    find_distro
+    if [ "$distro" = debian ]; then echo "/media/$who"; else echo "/run/media/$who"; fi
+}
+
+# The home folder and the folder of the disks. $1: the groups the server has.
+# What does not work is said at the end, by looking (say_closed).
+open_folders() {
+    home=$(person_home)
+    n=$pass_user
+    case $n in *[!0-9]*) n=$(id -u "$n" 2>/dev/null) || n=0 ;; esac
+    if [ -n "$home" ] && [ -d "$home" ] && ! may_look_in "$home" "$1"; then
+        command -v setfacl >/dev/null 2>&1 || { find_distro; pkg_install acl || true; }
+        give_pass "$home" || true
+    fi
+    disks=$(disks_folder)
+    [ -n "$disks" ] || return 0
+    command -v systemd-tmpfiles >/dev/null 2>&1 && command -v setfacl >/dev/null 2>&1 || return 0
+    # /run is memory: the rule makes the folder again after every start, the
+    # way udisks makes it, with the pass in it.
+    who=${disks##*/}
+    [ -e "$TMPFILES" ] || tmpfiles_new=1
+    {
+        echo "# Written by install-server.sh of Kinolune: the server may read the disks"
+        echo "# that $who plugs in. Its --uninstall removes this file."
+        case $disks in /run/*) echo "d /run/media 0755 root root -" ;; esac
+        echo "d $disks 0750 root root -"
+        echo "a+ $disks - - - - u:$who:rx,u:$n:rx,m::rx"
+    } > "$work/tmpfiles"
+    { as_root install -D -m 0644 "$work/tmpfiles" "$TMPFILES" &&
+        as_root systemd-tmpfiles --create "$TMPFILES" >/dev/null 2>&1; } ||
+        say "  Disks that you plug in may stay closed to the server: no administrator rights." \
+            "  Диски, которые вы подключите, могут остаться закрыты для сервера: нет прав администратора." \
+            "  Диски, які ви під’єднаєте, можуть лишитися закритими для сервера: немає прав адміністратора."
+}
+tmpfiles_new=
+
+# After this run failed: what it opened is closed again.
+close_new() {
+    take_passes "$passes_new"
+    [ -z "$tmpfiles_new" ] || close_disks
+    passes_new=
+    tmpfiles_new=
+}
+
+close_disks() {
+    [ -n "$TMPFILES" ] && [ -e "$TMPFILES" ] || return 0
+    d=$(sed -n 's/^a+ \(\/[^ ]*\) .*/\1/p' "$TMPFILES")
+    as_root rm -f "$TMPFILES" || true
+    take_passes "$d"
+}
+
+# Says which folder the server cannot open although it was meant to, and what
+# to do. $1: folders, one per line; the rest: a command that runs another one
+# as the server.
+say_closed() {
+    list=$1
+    shift
+    closed=$(printf '%s\n' "$list" | sort -u | while IFS= read -r d; do
+        [ -n "$d" ] && [ -d "$d" ] || continue
+        "$@" ls "$d/" < /dev/null >/dev/null 2>&1 || printf '%s\n' "$d"
+    done)
+    [ -n "$closed" ] || return 0
+    echo
+    say "The server is not allowed to read:" "Серверу не разрешено читать:" "Серверу не дозволено читати:"
+    printf '%s\n' "$closed" | sed 's/^/      /'
+    if [ "$whole" = 1 ]; then
+        say "Its films will not be found. Name the folder with films itself, then the server gets only that one: end the command with  --media /path/to/films" \
+            "Фильмы оттуда не найдутся. Укажите саму папку с фильмами, тогда сервер получит только её: закончите команду на  --media /путь/к/фильмам" \
+            "Фільми звідти не знайдуться. Вкажіть саму теку з фільмами, тоді сервер отримає лише її: закінчіть команду на  --media /шлях/до/фільмів"
+    else
+        say "Its films will not be found. To let the server in, end the command with  --whole-computer" \
+            "Фильмы оттуда не найдутся. Чтобы впустить сервер, закончите команду на  --whole-computer" \
+            "Фільми звідти не знайдуться. Щоб впустити сервер, закінчіть команду на  --whole-computer"
+    fi
+}
+
+# An installed server sees more than before only when the person says so.
+# $1: what was chosen before: 1, 0 or nothing (from before SRV-028).
+ask_whole() {
+    [ -z "$whole" ] || return 0
+    whole=$1
+    [ -z "$whole" ] || return 0
+    if [ -z "$yes" ] && has_tty; then
+        say "New: the server can show you all folders of this computer, and you choose yours in the app. It reads what other users of the computer may read, changes nothing, and private things (.ssh) stay closed." \
+            "Новое: сервер может показать все папки этого компьютера, а свои вы выберете в приложении. Он читает то, что открыто другим пользователям компьютера, ничего не меняет, личное (.ssh) остаётся закрытым." \
+            "Нове: сервер може показати всі теки цього комп’ютера, а свої ви виберете в застосунку. Він читає те, що відкрито іншим користувачам комп’ютера, нічого не змінює, особисте (.ssh) лишається закритим."
+        printf '%s [y/N] ' "$(say "Show the server the whole computer?" "Показать серверу весь компьютер?" "Показати серверу весь комп’ютер?")"
+        read -r answer < /dev/tty || answer=n
+        case $answer in [YyДдТт]*) whole=1 ;; *) whole=0 ;; esac
+    else
+        say "The server sees the same folders as before. To choose any folder of this computer in the app, end the command with  --whole-computer" \
+            "Сервер видит те же папки, что и раньше. Чтобы выбирать в приложении любую папку компьютера, закончите команду на  --whole-computer" \
+            "Сервер бачить ті самі теки, що й раніше. Щоб вибирати в застосунку будь-яку теку комп’ютера, закінчіть команду на  --whole-computer"
+    fi
+}
+
+# What the plan says about the whole computer.
+say_whole() {
+    say "  - it can read, but not change, what other users of this computer may read: you choose your folders in the app" \
+        "  - он может читать, но не менять то, что открыто другим пользователям этого компьютера: свои папки вы выберете в приложении" \
+        "  - він може читати, але не змінювати те, що відкрито іншим користувачам цього комп’ютера: свої теки ви виберете в застосунку"
+    home=$(person_home)
+    if [ -z "$home" ]; then
+        say "  - you are root: closed home folders of people stay closed. For yours, run the command from your own account" \
+            "  - вы root: закрытые домашние папки людей останутся закрыты. Чтобы открыть свою, выполните команду от своего имени" \
+            "  - ви root: закриті домашні теки людей лишаться закритими. Щоб відкрити свою, виконайте команду від свого імені"
+    elif [ "$(uname -s)" = Linux ] && ! may_look_in "$home" "$(person_group)"; then
+        say "  - your home folder $home is closed to others: the server gets a pass to it; what is private inside (.ssh, .gnupg) stays closed" \
+            "  - ваша домашняя папка $home закрыта для других: сервер получит в неё пропуск; личное внутри (.ssh, .gnupg) останется закрытым" \
+            "  - ваша домашня тека $home закрита для інших: сервер отримає до неї перепустку; особисте всередині (.ssh, .gnupg) лишиться закритим"
+    fi
+    say "    (only some folders: add  --media /path/to/films)" "    (только некоторые папки: добавьте  --media /путь/к/фильмам)" "    (лише деякі теки: додайте  --media /шлях/до/фільмів)"
+}
+
 # ---------------------------------------------------------------- Docker
 
 DOCKER=docker
@@ -1025,36 +1261,29 @@ docker_works() {
 
 # ---------------------------------------------------------------- the server in Docker
 
-# The home folder and the group of the person, also under sudo.
-person_home() {
-    if [ "$(id -u)" -ne 0 ]; then
-        echo "$HOME"
-    elif [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
-        getent passwd "$SUDO_USER" 2>/dev/null | cut -d : -f 6
-    fi
-}
-person_group() {
-    if [ "$(id -u)" -ne 0 ]; then
-        id -g
-    elif [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
-        id -g "$SUDO_USER" 2>/dev/null
-    fi
-}
+# The user of the server in its image.
+IMAGE_USER=10001
 
-usual_folders() {
+# The whole computer: every folder of / at its own path, but those of the
+# system (their sockets and settings are nobody's films). Docker Desktop shares
+# fewer folders with its virtual machine.
+whole_folders() {
     if [ "$(uname -s)" = Darwin ]; then
         set -- "$HOME" /Volumes
+    elif [ -n "$in_vm" ]; then
+        set -- /mnt /media /srv "$(person_home)"
     else
-        set -- /mnt /media /run/media /srv /volume[0-9]* "$(person_home)"
+        set -- /*
     fi
     for d in "$@"; do
-        case $d in *[:,]*) continue ;; esac
+        case $d in
+        *[:,]* | /bin | /boot | /cdrom | /dev | /efi | /etc | /lib | /lib32 | /lib64 | /libx32 | /lost+found | /nix | /ostree | /proc | /root | /run | /sbin | /snap | /swap | /sys | /sysroot | /tmp | /usr | /var) continue ;;
+        esac
         [ -d "$d" ] && printf '%s\n' "$d"
     done
-    return 0
+    # Desktops mount disks here; it is in memory and may come later.
+    [ "$(uname -s)" = Darwin ] || [ -n "$in_vm" ] || echo /run/media
 }
-
-group_of() { stat -c %g "$1" 2>/dev/null || stat -f %g "$1"; }
 
 docker_image() {
     cannot_download() {
@@ -1169,6 +1398,7 @@ started() { of .State.StartedAt "$1"; }
 never_started() { case $(started "$1") in '' | 0001-*) return 0 ;; *) return 1 ;; esac; }
 
 docker_undo() {
+    close_new
     # Made by this run, or nothing.
     new_id=
     [ ! -s "$work/new" ] || new_id=$(cat "$work/new" 2>/dev/null || as_root cat "$work/new") # sudo may have a strict umask
@@ -1286,15 +1516,39 @@ docker_main() {
             "контейнер с именем $NAME уже есть, и он не наш: сначала переименуйте или удалите его" \
             "контейнер з іменем $NAME вже є, і він не наш: спершу перейменуйте або видаліть його"
         old=1
+        ask_whole "$(label "$NAME" app.kinolune.whole)"
         if [ -z "$media" ]; then
-            media=$(label "$NAME" app.kinolune.media | tr ':' '\n')
+            if [ "$whole" = 1 ]; then
+                # Only the folders beside the whole computer are remembered.
+                media=$(label "$NAME" app.kinolune.extra | tr ':' '\n')
+            else
+                media=$(label "$NAME" app.kinolune.media | tr ':' '\n')
+            fi
             media_missing
         fi
         old_port=$(label "$NAME" app.kinolune.port)
         if [ -z "$port_wanted" ] || [ "$port_wanted" = "$old_port" ]; then port=$old_port; else pick_port; fi
     else
         pick_port
-        [ -n "$media" ] || media=$(usual_folders)
+        whole=${whole:-1}
+    fi
+    TMPFILES=/etc/tmpfiles.d/$NAME.conf
+    pass_user=$IMAGE_USER
+    [ -z "$old" ] || passes=$(label "$NAME" app.kinolune.passes | tr ':' '\n')
+    # The folders named by the person; with the whole computer those that are
+    # not in it anyway.
+    extra=
+    if [ "$whole" = 1 ]; then
+        extra=$media
+        media=$(whole_folders)
+        extra=$(printf '%s\n' "$extra" | while IFS= read -r d; do
+            [ -n "$d" ] || continue
+            printf '%s\n' "$media" | while IFS= read -r m; do
+                case $d/ in "${m:-/nowhere}"/*) echo in ;; esac
+            done | grep -q in || printf '%s\n' "$d"
+        done)
+        media="$media
+$extra"
     fi
     case $port in '' | *[!0-9]*) port=$PORT ;; esac
     [ -n "$media" ] || die "tell me where your films are: --media /path/to/films" "укажите, где ваши фильмы: --media /путь/к/фильмам" "вкажіть, де ваші фільми: --media /шлях/до/фільмів"
@@ -1308,9 +1562,12 @@ docker_main() {
         say "Kinolune server will be installed with Docker:" "Сервер Kinolune будет установлен через Docker:" "Сервер Kinolune буде встановлено через Docker:"
         say "  - container $NAME, starts with the computer" "  - контейнер $NAME, запускается вместе с компьютером" "  - контейнер $NAME, запускається разом із комп’ютером"
         say "  - data in the Docker volumes $NAME-data and $NAME-keys" "  - данные в томах Docker $NAME-data и $NAME-keys" "  - дані в томах Docker $NAME-data і $NAME-keys"
-        say "  - it can read, but not change, these folders:" "  - он может читать, но не менять эти папки:" "  - він може читати, але не змінювати ці теки:"
-        printf '%s\n' "$media" | sed -e '/^$/d' -e 's/^/      /'
-        say "    (only your own: add  --media /path/to/films)" "    (только свои: добавьте  --media /путь/к/фильмам)" "    (лише свої: додайте  --media /шлях/до/фільмів)"
+        if [ "$whole" = 1 ]; then
+            say_whole
+        else
+            say "  - it can read, but not change, these folders:" "  - он может читать, но не менять эти папки:" "  - він може читати, але не змінювати ці теки:"
+            printf '%s\n' "$media" | sed -e '/^$/d' -e 's/^/      /'
+        fi
         if [ -n "$in_vm" ]; then
             say "  - Docker Desktop hides from the server who connects: do not forward port $port on your router" \
                 "  - Docker Desktop скрывает от сервера, кто подключается: не пробрасывайте порт $port на роутере" \
@@ -1352,40 +1609,64 @@ docker_main() {
             set -- "$@" --device /dev/dri --group-add "$(group_of /dev/dri/renderD128)"
         fi
     fi
+    # The server can give up the right to change files (Landlock), so that a
+    # disk plugged in later is not writable for it either. Where it cannot,
+    # such a disk is not shown to it before the next start.
+    can_lock=
+    if $DOCKER run --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only --entrypoint /usr/local/bin/alpha-media "$image" can-lock >/dev/null 2>&1; then
+        can_lock=1
+        set -- "$@" -e ALPHA_MEDIA_READ_ONLY=on
+    fi
     # Groups of the folders, so that the server reads what your user reads.
     # The label keeps the whole list: a disk that is not plugged in today is
     # there again at the next update.
     roots=
     wanted=
-    groups=" 0 "
+    groups=" "
     g=$(person_group) || g=
-    [ -z "$g" ] || { groups="$groups$g "; set -- "$@" --group-add "$g"; }
+    ! harmless_group "$g" || { groups="$groups$g "; set -- "$@" --group-add "$g"; }
     old_ifs=$IFS
     IFS='
 '
     for d in $media; do
         [ -n "$d" ] || continue
         wanted="$wanted${wanted:+:}$d"
-        [ -d "$d" ] || continue
+        [ -d "$d" ] || [ "$d" = /run/media ] || continue
         # Disks plugged in later show up too, where the system shares its mounts.
         later=
-        [ -z "$slave" ] || case $(findmnt -n -o PROPAGATION -T "$d" 2>/dev/null) in
-        *shared* | *slave*) later=,bind-propagation=rslave ;;
+        up=$d
+        [ -d "$up" ] || up=/run
+        [ -z "$slave" ] || [ -z "$can_lock" ] || case $(findmnt -n -o PROPAGATION -T "$up" 2>/dev/null) in
+        *shared* | *slave*) later=1 ;;
         esac
-        set -- "$@" --mount "type=bind,src=$d,dst=$d,readonly$later"
+        if [ "$d" = /run/media ]; then
+            # In memory and gone after a restart of the computer: with --mount
+            # the container would not start then, with -v Docker makes it.
+            set -- "$@" -v "$d:$d:ro${later:+,rslave}"
+        else
+            set -- "$@" --mount "type=bind,src=$d,dst=$d,readonly${later:+,bind-propagation=rslave}"
+        fi
         roots="$roots${roots:+:}$d"
+        [ -d "$d" ] || continue
         g=$(group_of "$d")
         case $groups in
         *" $g "*) ;;
-        *) groups="$groups$g "; set -- "$@" --group-add "$g" ;;
+        *) ! harmless_group "$g" || { groups="$groups$g "; set -- "$@" --group-add "$g"; } ;;
         esac
     done
     IFS=$old_ifs
-    set -- "$@" -e "ALPHA_MEDIA_ROOTS=$roots" --label "app.kinolune.media=$wanted"
+    set -- "$@" -e "ALPHA_MEDIA_ROOTS=$roots" --label "app.kinolune.media=$wanted" --label "app.kinolune.whole=$whole"
+    if [ "$whole" = 1 ]; then
+        set -- "$@" -e ALPHA_MEDIA_WHOLE_COMPUTER=on -e "ALPHA_MEDIA_HOME=$(person_home)" \
+            --label "app.kinolune.extra=$(printf '%s\n' "$extra" | sed '/^$/d' | tr '\n' ':' | sed 's/:$//')"
+    fi
 
     old_image=
     new_volumes=
     old_id=
+    undo=close_new
+    if [ "$whole" = 1 ] && [ "$(uname -s)" = Linux ] && [ -z "$in_vm" ]; then open_folders "$groups"; fi
+    set -- "$@" --label "app.kinolune.passes=$(printf '%s\n' "$passes" | sed '/^$/d' | tr '\n' ':' | sed 's/:$//')"
     if [ -n "$old" ]; then
         step "Updating" "Обновляю" "Оновлюю"
         old_id=$(of .Id "$NAME")
@@ -1419,6 +1700,11 @@ docker_main() {
         docker_accept
         # The old version of the server would only take space now.
         [ "$old_image" = "$($DOCKER container inspect -f '{{.Image}}' "$NAME")" ] || $DOCKER image rm "$old_image" >/dev/null 2>&1 || true
+        # Back to a few folders: they are mounted themselves, without a pass.
+        if [ "$whole" = 0 ]; then
+            take_passes "$passes"
+            close_disks
+        fi
     fi
     if [ -n "$old" ]; then
         [ "$port" = "$old_port" ] || firewall_move
@@ -1436,6 +1722,15 @@ docker_main() {
     else say "Kinolune server is installed and running." "Сервер Kinolune установлен и работает." "Сервер Kinolune встановлено, він працює."; fi
     code=$($DOCKER exec "$NAME" cat /var/lib/kinolune-server/setup-code.txt 2>/dev/null | tr -d '[:space:]') || code=
     finish "$DOCKER exec $NAME alpha-media" "$code" "$DOCKER exec $NAME cat /var/lib/kinolune-server/setup-code.txt"
+    if [ "$whole" = 1 ]; then meant="$(person_home)
+$extra"; else meant=$media; fi
+    # shellcheck disable=SC2086 # «sudo docker» is two words
+    say_closed "$meant" $DOCKER exec "$NAME"
+    if [ -n "$slave" ] && [ -z "$can_lock" ]; then
+        say "A disk that you plug in later is seen after a restart of the server: $DOCKER restart $NAME" \
+            "Диск, который вы подключите позже, сервер увидит после перезапуска: $DOCKER restart $NAME" \
+            "Диск, який ви під’єднаєте пізніше, сервер побачить після перезапуску: $DOCKER restart $NAME"
+    fi
     if [ -n "$docker_from" ] && [ "$(id -u)" -ne 0 ]; then
         say "Docker works through sudo. Without sudo: sudo usermod -aG docker \$USER, then sign in again. It gives your user the full rights of root." \
             "Docker работает через sudo. Без sudo: sudo usermod -aG docker \$USER и войдите в систему заново. Это даёт вашему пользователю все права root." \
@@ -1446,7 +1741,7 @@ docker_main() {
 # An update without --media, and a folder from before is not here: a disk that
 # is not plugged in, most of the time.
 media_missing() {
-    gone=$(printf '%s\n' "$media" | while read -r d; do [ -z "$d" ] || [ -d "$d" ] || printf '      %s\n' "$d"; done)
+    gone=$(printf '%s\n' "$media" | while read -r d; do [ -z "$d" ] || [ -d "$d" ] || [ "$d" = /run/media ] || printf '      %s\n' "$d"; done)
     [ -n "$gone" ] || return 0
     say "These folders of the server are not on this computer now:" "Этих папок сервера сейчас нет на компьютере:" "Цих тек сервера зараз немає на комп’ютері:"
     printf '%s\n' "$gone"
@@ -1490,12 +1785,17 @@ docker_uninstall() {
         docker_recover
     fi
     step "Removing the Kinolune server" "Удаляю сервер Kinolune" "Видаляю сервер Kinolune"
+    pass_user=$IMAGE_USER
+    TMPFILES=/etc/tmpfiles.d/$NAME.conf
+    passes=$(label "$NAME" app.kinolune.passes | tr ':' '\n')
     if exists "$NAME"; then
         $DOCKER stop "$NAME" >/dev/null
         $DOCKER rm "$NAME" >/dev/null
     fi
     ! ours "$NAME-previous" || $DOCKER rm -f "$NAME-previous" >/dev/null 2>&1 || true
     firewall_close
+    take_passes "$passes"
+    close_disks
     if [ -n "$purge" ]; then
         $DOCKER volume rm "$NAME-data" "$NAME-keys" >/dev/null 2>"$work/rm" || true
         for v in "$NAME-data" "$NAME-keys"; do
@@ -1573,7 +1873,11 @@ service_plan() {
     say "Kinolune server will be installed as a system service:" "Сервер Kinolune будет установлен как системная служба:" "Сервер Kinolune буде встановлено як системну службу:"
     say "  - program $BIN, service $SERVICE (starts with the computer)" "  - программа $BIN, служба $SERVICE (запускается вместе с компьютером)" "  - програма $BIN, служба $SERVICE (запускається разом із комп’ютером)"
     say "  - data in $DATA_DIR, settings in $CONF_DIR" "  - данные в $DATA_DIR, настройки в $CONF_DIR" "  - дані в $DATA_DIR, налаштування в $CONF_DIR"
-    say "  - its own user $SVC_USER: it reads your films and changes nothing" "  - отдельный пользователь $SVC_USER: он читает ваши фильмы и ничего не меняет" "  - окремий користувач $SVC_USER: він читає ваші фільми й нічого не змінює"
+    if [ "${whole:-1}" = 1 ]; then
+        say_whole
+    else
+        say "  - its own user $SVC_USER: it reads your films and changes nothing" "  - отдельный пользователь $SVC_USER: он читает ваши фильмы и ничего не меняет" "  - окремий користувач $SVC_USER: він читає ваші фільми й нічого не змінює"
+    fi
     say "  - only your home network can connect" "  - подключиться можно только из домашней сети" "  - під’єднатися можна лише з домашньої мережі"
     say "  Remove later: the same command with  --uninstall  at the end" "  Удалить потом: та же команда с  --uninstall  в конце" "  Видалити потім: та сама команда з  --uninstall  у кінці"
     confirm "Continue?" "Продолжить?" "Продовжити?" || exit 1
@@ -1797,7 +2101,11 @@ as_server() {
 service_remove() {
     systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
     firewall_close
-    rm -f "$UNIT" "$BIN" "$BIN.new" "$STAMP" "$SECRETS_DROPIN"
+    pass_user=$SVC_USER
+    TMPFILES=/etc/tmpfiles.d/$SERVICE.conf
+    [ ! -r "$PASSES" ] || take_passes "$(cat "$PASSES")"
+    close_disks
+    rm -f "$UNIT" "$BIN" "$BIN.new" "$STAMP" "$SECRETS_DROPIN" "$FOLDERS_DROPIN" "$PASSES" "$CHOSEN"
     rm -rf "$BUNDLE" "$BUNDLE.new" "$OLD" "$OLD.new"
     rmdir "${SECRETS_DROPIN%/*}" 2>/dev/null || true
     systemctl daemon-reload
@@ -1956,6 +2264,9 @@ service_back() {
 
 # Puts the server back as it was before this run.
 service_undo() {
+    close_new
+    [ ! -e "$work/passes.before" ] || cat "$work/passes.before" > "$PASSES"
+    [ ! -e "$work/chosen.before" ] || cat "$work/chosen.before" > "$CHOSEN"
     if [ -z "$old_version" ]; then
         # The first install: away with what this run added, and nothing else.
         systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
@@ -2033,7 +2344,7 @@ remember_added() {
     added=
     added_user=
     getent passwd "$SVC_USER" >/dev/null || added_user=1
-    for f in "$DATA_DIR" "$SYSUSERS" "$ENV_FILE" "$SECRETS_KEY" "$CONF_DIR" "${SECRETS_DROPIN%/*}"; do
+    for f in "$DATA_DIR" "$SYSUSERS" "$ENV_FILE" "$SECRETS_KEY" "$CONF_DIR" "${SECRETS_DROPIN%/*}" "$FOLDERS_DROPIN" "$CHOSEN" "$PASSES"; do
         [ -e "$f" ] || [ -L "$f" ] || added="$added $f"
     done
     if [ ! -e "$STAMP" ]; then
@@ -2044,6 +2355,29 @@ remember_added() {
         done
     fi
     added="$added $BIN $BIN.new $BUNDLE $BUNDLE.new $UNIT $STAMP $SECRETS_DROPIN"
+}
+
+# The settings of the service about folders. Somebody who gave it folders to
+# write to by hand (ReadWritePaths) keeps them.
+folders_dropin() {
+    if [ -f "$loader" ]; then set -- "$loader" --library-path "$work/pkg/bundle/lib" "$work/pkg/alpha-media"; else set -- "$work/pkg/alpha-media"; fi
+    {
+        echo "# Written by install-server.sh (SRV-028), again at every update."
+        echo "[Service]"
+        home=$(person_home)
+        [ "$whole" != 1 ] || [ -z "$home" ] || printf 'Environment="ALPHA_MEDIA_HOME=%s"\n' "$(printf '%s' "$home" | sed -e 's/%/%%/g' -e 's/[\\"]/\\&/g')"
+        if grep -rqs '^ *ReadWritePaths=' "${FOLDERS_DROPIN%/*}"; then
+            :
+        elif timeout 10 "$@" can-lock >/dev/null 2>&1; then
+            echo "# A disk plugged in later cannot be changed either (Landlock)."
+            echo "Environment=ALPHA_MEDIA_READ_ONLY=on"
+        else
+            echo "# No Landlock here: a disk plugged in later could be changed, so it is seen"
+            echo "# after a restart of the service only."
+            echo "MountFlags=private"
+        fi
+    } > "$FOLDERS_DROPIN"
+    chmod 0644 "$FOLDERS_DROPIN"
 }
 
 service_install() {
@@ -2070,6 +2404,9 @@ service_install() {
     fi
     need_space /var/lib 500
     need_space /usr/local 300
+    if [ -n "$old_version" ]; then ask_whole "$(cat "$CHOSEN" 2>/dev/null)"; else whole=${whole:-1}; fi
+    pass_user=$SVC_USER
+    TMPFILES=/etc/tmpfiles.d/$SERVICE.conf
 
     if [ -n "$from_file" ]; then
         get_from_file
@@ -2131,11 +2468,18 @@ ENV
     # folder, which can read what the owner lets the group read, nothing more.
     if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
         group=$(id -gn "$SUDO_USER" 2>/dev/null) || group=
-        case $group in
-        '' | root | wheel | sudo | docker) ;;
-        *) usermod -aG "$group" "$SVC_USER" ;;
-        esac
+        ! harmless_group "$(id -g "$SUDO_USER" 2>/dev/null)" || usermod -aG "$group" "$SVC_USER"
     fi
+    if [ -r "$PASSES" ]; then
+        passes=$(cat "$PASSES")
+        [ -z "$passes" ] || passes="$passes
+"
+        cp "$PASSES" "$work/passes.before"
+    fi
+    [ -z "$old_version" ] || cat "$CHOSEN" > "$work/chosen.before" 2>/dev/null || true
+    if [ "$whole" = 1 ]; then open_folders "$(id -G "$SVC_USER")"; fi
+    printf '%s' "$passes" > "$PASSES"
+    printf '%s\n' "$whole" > "$CHOSEN"
     # --media: the server must be able to open every folder on the way.
     if [ -n "$media" ]; then
         old_ifs=$IFS
@@ -2202,6 +2546,7 @@ ENV
 Environment=ALPHA_MEDIA_SECRETS_KEY_FILE=$SECRETS_KEY
 DROPIN
     chmod 0644 "$SECRETS_DROPIN"
+    folders_dropin
 
     step "Installing the service $SERVICE" "Устанавливаю службу $SERVICE" "Встановлюю службу $SERVICE"
     install -m 0755 "$work/pkg/alpha-media" "$BIN.new"
@@ -2222,6 +2567,12 @@ DROPIN
     fi
     undo=
     rm -rf "$OLD" "$KEPT"
+    # Back to a few folders: they have rights of their own.
+    if [ -n "$old_version" ] && [ "$whole" = 0 ]; then
+        take_passes "$passes"
+        : > "$PASSES"
+        close_disks
+    fi
     if [ -z "$old_version" ]; then firewall_open
     elif [ "$port" != "$old_port" ]; then firewall_move
     fi
@@ -2245,6 +2596,12 @@ DROPIN
     code=
     code=$(as_server cat "$code_file" 2>/dev/null | tr -d '[:space:]') || code=
     finish "$BIN" "$code" "sudo cat $code_file"
+    if [ "$whole" = 1 ]; then meant=$(person_home); else meant=$media; fi
+    say_closed "$meant" as_server
+    ! grep -q '^MountFlags' "$FOLDERS_DROPIN" ||
+        say "A disk that you plug in later is seen after a restart of the server: sudo systemctl restart $SERVICE" \
+            "Диск, который вы подключите позже, сервер увидит после перезапуска: sudo systemctl restart $SERVICE" \
+            "Диск, який ви під’єднаєте пізніше, сервер побачить після перезапуску: sudo systemctl restart $SERVICE"
 }
 
 # ---------------------------------------------------------------- start

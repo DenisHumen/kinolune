@@ -161,7 +161,10 @@ fn config(roots: Vec<PathBuf>, libraries: Vec<pa_server::config::LibraryConfig>)
             enabled: false,
             ..Default::default()
         },
-        folders: pa_server::config::FoldersConfig { roots },
+        folders: pa_server::config::FoldersConfig {
+            roots,
+            ..Default::default()
+        },
         metadata: pa_server::config::MetadataConfig {
             enabled: false,
             ..Default::default()
@@ -348,7 +351,7 @@ async fn folders_are_browsed_inside_the_roots_only() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_configured_roots_any_folder_can_be_picked() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = visible_dir();
     // Like `/home/user/media`: not under any default shortcut.
     let media_dir = tmp.path().join("home/user/media");
     media(&media_dir, "Movies/Arrival (2016)/Arrival.2016.mkv", 1);
@@ -402,6 +405,294 @@ async fn without_configured_roots_any_folder_can_be_picked() {
         let r = server.get(&path, &kira).await;
         assert_eq!(r.status, 403, "{path}: {}", r.text());
     }
+    server.stop().await;
+}
+
+/// A temporary folder that is not hidden (`tempdir` makes `.tmpXXXX`).
+fn visible_dir() -> tempfile::TempDir {
+    tempfile::Builder::new().prefix("kl-").tempdir().unwrap()
+}
+
+fn list(path: &Path) -> String {
+    format!("/api/v1/folders?path={}", encode(path.to_str().unwrap()))
+}
+
+fn names(listing: &Value) -> Vec<String> {
+    listing["folders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn add(server: &Running, token: &str, name: &str, path: &Path) -> Reply {
+    let body = json!({"name": name, "path": path});
+    server
+        .call("POST", "/api/v1/libraries", Some(token), Some(body))
+        .await
+}
+
+/// SRV-028: with the whole disk in reach, folders of the system, hidden ones
+/// and the server's own data are neither shown nor taken as a library.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn secret_places_are_not_shown_and_not_taken() {
+    let tmp = visible_dir();
+    let home = tmp.path().join("home/anna");
+    media(&home, "Videos/Arrival (2016)/Arrival.2016.mkv", 1);
+    media(&home, ".ssh/keys/a.mkv", 2);
+    media(&home, ".config/browser/b.mkv", 3);
+    std::os::unix::fs::symlink(home.join(".ssh"), home.join("Holiday")).unwrap();
+    let data = tmp.path().join("data");
+    let (server, _s) = start(&config(Vec::new(), Vec::new()), &data).await;
+    let admin = admin(&server).await;
+
+    let r = server.get(&list(Path::new("/")), &admin).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let top = names(&r.json());
+    for system in ["etc", "proc", "root", "run", "sys", "usr", "var", "tmp"] {
+        assert!(!top.iter().any(|n| n == system), "{system} in {top:?}");
+    }
+    let r = server.get(&list(&home), &admin).await;
+    assert_eq!(names(&r.json()), ["Videos"], "nor a link to a hidden one");
+    let r = server.get(&list(tmp.path()), &admin).await;
+    assert_eq!(names(&r.json()), ["home"], "nor the data of the server");
+
+    for secret in [
+        PathBuf::from("/etc"),
+        PathBuf::from("/var/lib"),
+        PathBuf::from("/proc/self/cwd/../../etc"),
+        home.join(".ssh"),
+        home.join(".ssh/keys"),
+        home.join("Holiday"),
+        home.join(".config/browser"),
+        data.clone(),
+        data.join("cache"),
+    ] {
+        let r = server.get(&list(&secret), &admin).await;
+        assert_eq!(r.status, 403, "shown: {}: {}", secret.display(), r.text());
+        let r = add(&server, &admin, "x", &secret).await;
+        assert_eq!(r.status, 403, "taken: {}: {}", secret.display(), r.text());
+    }
+    let r = add(&server, &admin, "x", Path::new("/")).await;
+    assert_eq!(r.status, 403, "{}", r.text());
+    assert!(r.text().contains("whole computer"), "{}", r.text());
+
+    // A library cannot be moved there later either.
+    let r = add(&server, &admin, "Films", &home.join("Videos")).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    let id = r.json()["id"].as_i64().unwrap();
+    for path in [home.join(".ssh"), PathBuf::from("/")] {
+        let r = server
+            .call(
+                "PATCH",
+                &format!("/api/v1/libraries/{id}"),
+                Some(&admin),
+                Some(json!({"path": path})),
+            )
+            .await;
+        assert_eq!(r.status, 403, "{}: {}", path.display(), r.text());
+    }
+    server.stop().await;
+}
+
+/// SRV-028: a container gets the folders of the computer one by one; the
+/// picker shows them as `/` and begins at the person's home folder.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mounted_folders_are_shown_as_the_whole_computer() {
+    let tmp = visible_dir();
+    let home = tmp.path().join("home");
+    let anna = home.join("anna");
+    let disk = tmp.path().join("disk");
+    media(&anna, "Videos/a.mkv", 1);
+    media(&disk, "Films/b.mkv", 2);
+    std::fs::create_dir_all(tmp.path().join("container")).unwrap();
+    let mut config = config(vec![home.clone(), disk.clone()], Vec::new());
+    config.folders.whole = true;
+    config.folders.home = Some(anna.clone());
+    let (server, _s) = start(&config, &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+
+    let r = server.get("/api/v1/folders/roots", &admin).await;
+    let v = r.json();
+    let paths: Vec<&str> = v["roots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap())
+        .collect();
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap();
+    assert_eq!(paths[0], real(&anna).to_str().unwrap(), "{v}");
+    assert_eq!(paths[1], real(&anna).join("Videos").to_str().unwrap());
+    assert_eq!(*paths.last().unwrap(), "/");
+    assert_eq!(v["limited"], false);
+
+    let r = server.get(&list(Path::new("/")), &admin).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let v = r.json();
+    assert_eq!(v["folders"].as_array().unwrap().len(), 2, "{v}");
+    assert_eq!(v["folders"][0]["path"], real(&disk).to_str().unwrap());
+    let r = server.get(&list(&disk), &admin).await;
+    assert_eq!(r.json()["parent"], "/", "up to the whole computer");
+    let r = server.get(&list(&tmp.path().join("container")), &admin).await;
+    assert_eq!(r.status, 403, "a folder of the container: {}", r.text());
+    let r = add(&server, &admin, "x", Path::new("/")).await;
+    assert_eq!(r.status, 403, "{}", r.text());
+    let r = add(&server, &admin, "Films", &disk.join("Films")).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    server.stop().await;
+}
+
+/// SRV-028: a folder without the rights to read it is said to be closed, in
+/// the picker and at the library, with the command that opens it; once it is
+/// open the films appear without a word from anybody.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_closed_folder_is_never_silent() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    let tmp = visible_dir();
+    let films = tmp.path().join("films");
+    let private = films.join("Private");
+    media(&films, "Arrival (2016)/Arrival.2016.mkv", 1);
+    media(&private, "Dune (2021)/Dune.2021.mkv", 2);
+    media(tmp.path(), "locked/a.mkv", 3);
+    let locked = tmp.path().join("locked");
+    mode(&private, 0o000);
+    mode(&locked, 0o000);
+    if std::fs::read_dir(&private).is_ok() {
+        eprintln!("SKIPPED: root reads every folder, run this as a user");
+        return;
+    }
+    let config = config(Vec::new(), Vec::new());
+    let (server, _s) = start(&config, &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+
+    let real = std::fs::canonicalize(&films).unwrap();
+    let r = server.get(&list(&films), &admin).await;
+    let v = r.json();
+    assert_eq!(names(&v), ["Arrival (2016)", "Private"], "{v}");
+    assert_eq!(v["folders"][0]["closed"], false);
+    assert_eq!(v["folders"][1]["closed"], true);
+    if cfg!(target_os = "linux") {
+        let command = v["folders"][1]["open_command"].as_str().unwrap();
+        assert!(command.starts_with("sudo setfacl -m u:"), "{command}");
+        assert!(command.ends_with("/films/Private'"), "{command}");
+    }
+    let r = server.get(&list(&private), &admin).await;
+    assert_eq!(r.status, 403, "{}", r.text());
+    let r = add(&server, &admin, "x", &locked).await;
+    assert_eq!(r.status, 403, "an empty library in silence: {}", r.text());
+
+    let r = add(&server, &admin, "Films", &films).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    let status = async |what: &str, f: &dyn Fn(&Value) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let v = server.get("/api/v1/libraries/status", &admin).await.json();
+            let l = v["libraries"][0].clone();
+            if v["scan"].is_null() && v["queued_scans"] == 0 && f(&l) {
+                return l;
+            }
+            assert!(Instant::now() < deadline, "{what}: {v}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let l = status("the closed folder is named", &|l| l["closed_folders"] == 1).await;
+    assert_eq!(l["files"], 1, "{l}");
+    assert_eq!(l["closed_folder"], real.join("Private").to_str().unwrap());
+
+    // The person runs the command; nobody presses anything.
+    mode(&private, 0o755);
+    let l = status("the films appear", &|l| l["files"] == 2).await;
+    assert_eq!(l["closed_folders"], 0, "{l}");
+    assert_eq!(l["closed_folder"], Value::Null);
+
+    // `chmod 700` on a folder above, long after the scan.
+    mode(tmp.path(), 0o000);
+    let l = status("closed again", &|l| l["closed_folders"] == 1).await;
+    mode(tmp.path(), 0o755);
+    assert_eq!(
+        l["closed_folder"],
+        real.parent().unwrap().to_str().unwrap(),
+        "the folder to open is the one on the way"
+    );
+    mode(&locked, 0o755);
+    server.stop().await;
+}
+
+/// SRV-028: whatever lies in a library or is linked from it, only media
+/// files are given out.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_media_leaves_a_library() {
+    let tmp = visible_dir();
+    let home = tmp.path().join("anna");
+    media(&home, "Arrival (2016)/Arrival.2016.mkv", 1);
+    let secret = b"-----BEGIN OPENSSH PRIVATE KEY-----".repeat(200);
+    for file in [".ssh/id_ed25519", ".ssh/kept.mkv", "passwords.txt"] {
+        let file = home.join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, &secret).unwrap();
+    }
+    std::fs::write(tmp.path().join("outside.mkv"), &secret).unwrap();
+    let dir = home.join("Arrival (2016)");
+    for (link, to) in [
+        ("Dune.2021.mkv", home.join(".ssh/id_ed25519")),
+        ("Heat.1995.mkv", home.join(".ssh/kept.mkv")),
+        ("Ronin.1998.mkv", home.join("passwords.txt")),
+        ("Alien.1979.mkv", tmp.path().join("outside.mkv")),
+        ("Arrival.2016.srt", home.join(".ssh/id_ed25519")),
+        ("poster.jpg", home.join(".ssh/id_ed25519")),
+        ("Arrival.2016.nfo", home.join("passwords.txt")),
+    ] {
+        std::os::unix::fs::symlink(to, dir.join(link)).unwrap();
+    }
+    let (server, mut s) = start(
+        &config(vec![home.clone()], Vec::new()),
+        &tmp.path().join("data"),
+    )
+    .await;
+    let admin = admin(&server).await;
+    let r = add(&server, &admin, "Home", &home).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    let id = r.json()["id"].as_i64().unwrap();
+    s.scans_done(Duration::from_secs(30)).await;
+
+    let leaks = |r: &Reply| r.body.windows(20).any(|w| w == &secret[..20]);
+    let mut served = 0;
+    // Ids are small numbers: ask for every one that can be there.
+    for n in 1..40 {
+        for path in [
+            format!("/api/v1/files/{n}"),
+            format!("/api/v1/sidecars/{n}"),
+            format!("/api/v1/items/{n}/images/poster"),
+        ] {
+            let r = server.get(&path, &admin).await;
+            assert!(!leaks(&r), "{path} gave the key away");
+            served += u32::from(r.status == 200);
+        }
+        for path in [
+            format!("/api/v1/files/{n}/stream"),
+            format!("/api/v1/sidecars/{n}/stream"),
+        ] {
+            let r = server.call("POST", &path, Some(&admin), None).await;
+            if r.status == 200 {
+                let url = r.json()["url"].as_str().unwrap().to_owned();
+                let r = server.call("GET", &url, None, None).await;
+                assert!(!leaks(&r), "{path} gave the key away");
+                served += 1;
+            }
+        }
+    }
+    let files = server
+        .get(&format!("/api/v1/libraries/{id}/files"), &admin)
+        .await;
+    assert!(served >= 2, "the film itself is served: {}", files.text());
     server.stop().await;
 }
 

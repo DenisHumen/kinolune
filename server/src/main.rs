@@ -17,6 +17,8 @@ Usage: alpha-media [--config <file.toml>]
 Commands:
   rotate-token-key     New key for access tokens; every session ends and
                        everyone signs in again. Stop the server first.
+  can-lock             Whether ALPHA_MEDIA_READ_ONLY works on this computer:
+                       exit code 0, or 1 and the reason
   qr <text>            Print <text> as a QR code (the installer shows the
                        address of the web page with it)
 
@@ -40,6 +42,11 @@ Environment (overrides the file):
                           own address (Docker Desktop), host or host:port
   ALPHA_MEDIA_ROOTS       folders the web page and the apps may pick libraries
                           from, separated by ':' (default: the whole disk)
+  ALPHA_MEDIA_WHOLE_COMPUTER  on: these folders are the whole computer, mounted
+                          into a container one by one; shown as /
+  ALPHA_MEDIA_HOME        home folder of the person: picking folders starts there
+  ALPHA_MEDIA_READ_ONLY   on: change files only in the server's own folders and
+                          those its configuration names (Linux 6.2 or newer)
   ALPHA_MEDIA_FFMPEG      ffmpeg program for transcoding (ffprobe next to it)
   ALPHA_MEDIA_TRANSCODE   on (default) or off: transcode for limited players
   ALPHA_MEDIA_SECRETS_KEY_FILE  key of the secrets file, kept outside the data
@@ -60,6 +67,7 @@ enum Command {
     Exit(&'static str),
     OpenApi,
     Qr(String),
+    CanLock,
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
@@ -75,6 +83,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String>
                 config = Some(PathBuf::from(path));
             }
             "rotate-token-key" => rotate = true,
+            "can-lock" => return Ok(Command::CanLock),
             "qr" => return Ok(Command::Qr(args.next().ok_or("qr needs a text")?)),
             other => return Err(format!("unknown argument {other:?}")),
         }
@@ -109,6 +118,15 @@ fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 None => ExitCode::FAILURE,
+            };
+        }
+        Ok(Command::CanLock) => {
+            return match pa_server::landlock::works() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    println!("{e}");
+                    ExitCode::FAILURE
+                }
             };
         }
         Err(e) => {
@@ -186,6 +204,15 @@ fn rotate_token_key(config: &Config) -> Result<(), pa_server::Error> {
 fn run(config: &Config) -> Result<(), pa_server::Error> {
     let dirs = config.dirs()?;
     let _lock = lock_data_dir(&dirs.data)?;
+    if config.folders.read_only {
+        // Before the runtime: threads that run already would not be held.
+        let own = config.writes_to()?;
+        let own: Vec<&Path> = own.iter().map(PathBuf::as_path).collect();
+        match pa_server::landlock::only_write_to(&own) {
+            Ok(()) => tracing::info!("the server changes files only in its own folders"),
+            Err(e) => tracing::warn!(reason = %e, "cannot give up the right to change files"),
+        }
+    }
     let runtime = Runtime::start(RuntimeConfig {
         app_dir_name: config::APP_DIR_NAME.to_owned(),
         ..RuntimeConfig::default().with_dirs(dirs)

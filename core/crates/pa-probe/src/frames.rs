@@ -21,7 +21,7 @@ use pa_vfs::{ByteSource, ErrorKind, Result as VfsResult, VfsError};
 use crate::decode::{self, AVFrame, CodecContext, DecodeFunctions, SwsContext};
 use crate::error::{ProbeError, ProbeErrorKind};
 use crate::library::Ffmpeg;
-use crate::probe::dict_set;
+use crate::probe::{NO_PROTOCOL, dict_set};
 use crate::sys::{self, AVDictionary, AVFormatContext, AVPacket, AVRational, Functions};
 
 /// Message of the source error after cancellation.
@@ -272,6 +272,7 @@ impl<'a> FrameGrabber<'a> {
                     &self.opts.probe_bytes.max(32 * 1024).to_string(),
                 );
                 dict_set(f, &mut dict, c"analyzeduration", "1000000");
+                dict_set(f, &mut dict, c"protocol_whitelist", NO_PROTOCOL);
                 let ret = (f.avformat_open_input)(&raw mut self.fmt, null(), null(), &raw mut dict);
                 (f.av_dict_free)(&raw mut dict);
                 ret
