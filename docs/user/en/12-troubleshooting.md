@@ -46,6 +46,8 @@ Logs are written while "Keep logs and crash reports" is on. "Delete logs and cra
 
 **The computer does not see the NAS in the list.** Type the address. On Windows, allow Kinolune on private networks in the firewall.
 
+**A new device does not find the others.** Make sure that both are signed in to the same account, Kinolune is open on both and, without Kinolune+, they are on the same home network. On iPhone, iPad and Mac allow Kinolune to use the local network in the system settings. If somebody answered "No, it is not me" on the other device, take it back: Settings → Devices → Not let in. The other way is the [6-digit code](10-devices-and-tv.md#pair-two-devices-with-a-code).
+
 **Devices do not pair.** Both must be on the same network, and the code is valid for a few minutes. Guest networks and "client isolation" on the router stop devices from seeing each other.
 
 **Where is the version?** Settings → About → This build: the version, the build variant (full or store) and the core version. Include them in a bug report.

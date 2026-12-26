@@ -2491,10 +2491,6 @@
   "@familyIntro": {
     "description": "Intro of the merge-servers wizard."
   },
-  "familyJoinAllow": "Allow",
-  "@familyJoinAllow": {
-    "description": "SYNC-015: button."
-  },
   "familyJoinCode": "Code: {code}",
   "@familyJoinCode": {
     "description": "SYNC-015: the short code, XXXX-XXXX.",
@@ -2503,10 +2499,6 @@
         "type": "String"
       }
     }
-  },
-  "familyJoinDecline": "Decline",
-  "@familyJoinDecline": {
-    "description": "SYNC-015: button."
   },
   "familyJoinDoneBody": "Profiles and watch progress show up in a few seconds.",
   "@familyJoinDoneBody": {
@@ -2616,22 +2608,9 @@
   "@familyJoinOk": {
     "description": "SUB-043: closes a message about devices."
   },
-  "familyJoinRequestBody": "A new device on your network asks for your profiles and watch progress. Allow it only if it is yours and shows the same code:",
-  "@familyJoinRequestBody": {
-    "description": "SYNC-015: dialog on a trusted device."
-  },
   "familyJoinRequestDuplicate": "Several devices with this name are asking. Compare especially carefully.",
   "@familyJoinRequestDuplicate": {
     "description": "SYNC-015: warning."
-  },
-  "familyJoinRequestTitle": "«{device}» wants to join",
-  "@familyJoinRequestTitle": {
-    "description": "SYNC-015: dialog on a trusted device.",
-    "placeholders": {
-      "device": {
-        "type": "String"
-      }
-    }
   },
   "familyJoinRetry": "Ask again",
   "@familyJoinRetry": {
