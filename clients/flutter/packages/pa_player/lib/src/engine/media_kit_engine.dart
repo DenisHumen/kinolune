@@ -1618,7 +1618,9 @@ class MediaKitEngine
       ];
       final joined = await _partSubtitles(files) ?? files.first;
       if (joined == null) {
-        debugPrint('pa_player: subtitle ${subtitle.logName}: no part timeline');
+        debugPrint(
+          'pa_player: no part timeline for subtitle ${subtitle.logName}',
+        );
         return;
       }
       uri = joined;
@@ -1635,7 +1637,7 @@ class MediaKitEngine
         if (subtitle.language != null) subtitle.language!,
       ]);
     } catch (e) {
-      debugPrint('pa_player: subtitle ${subtitle.logName} not loaded: $e');
+      debugPrint('pa_player: no subtitle ${subtitle.logName}: $e');
     }
   }
 

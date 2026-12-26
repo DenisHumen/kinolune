@@ -178,7 +178,7 @@ Future<Media3Result?> playInMedia3(
   // The file did not open (a format or codec Media3 does not take): the
   // standard player tries it.
   if (last['loaded'] != true && last['error'] != null) {
-    debugPrint('Media3 did not open ${request.logName}: ${last['error']}');
+    debugPrint('Media3 could not open ${request.logName}: ${last['error']}');
     return null;
   }
   return media3Position(

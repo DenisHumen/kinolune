@@ -295,7 +295,7 @@ class LyricsService {
       if (found != null) return found;
       return await _localLrc(track.uri);
     } catch (e) {
-      debugPrint('Lyrics of ${track.logName} not read from the file: $e');
+      debugPrint('Lyrics not read from the file (${track.logName}): $e');
       return null;
     }
   }
@@ -337,7 +337,7 @@ class LyricsService {
       return lyricsFromText(r.synced, LyricsSource.lrclib) ??
           lyricsFromText(r.plain, LyricsSource.lrclib);
     } catch (e) {
-      debugPrint('LRCLIB lookup of ${track.logName} failed: $e');
+      debugPrint('LRCLIB lookup failed (${track.logName}): $e');
       return null;
     }
   }
