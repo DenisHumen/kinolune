@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.5](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.4...server-v0.1.0-alpha.5) (2026-12-26)
+
+
+### Исправления · Bug Fixes
+
+* **lib:** a write waits for its turn instead of failing at once [BUG-412] ([#1418](https://github.com/DenisHumen/kinolune/issues/1418)) ([cb3a984](https://github.com/DenisHumen/kinolune/commit/cb3a9845eb5b5b3dc189510f6f2058c7d11077b7))
+
 ## [0.1.0-alpha.4](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.3...server-v0.1.0-alpha.4) (2026-12-26)
 
 
