@@ -291,6 +291,13 @@ bool FlutterWindow::OnCreate() {
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
 
+  // BUG-403: that frame is lost when the monitors are off.
+  display_wake_ = std::make_unique<DisplayWake>(GetHandle(), [this]() {
+    if (flutter_controller_) {
+      flutter_controller_->ForceRedraw();
+    }
+  });
+
   return true;
 }
 
@@ -355,6 +362,7 @@ void FlutterWindow::SendMediaCommand(SystemMedia::Command command,
 }
 
 void FlutterWindow::OnDestroy() {
+  display_wake_ = nullptr;
   video_window_ = nullptr;
   passthrough_channel_ = nullptr;
   display_mode_ = nullptr;
@@ -387,6 +395,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == kMediaCommandMessage) {
     SendMediaCommand(static_cast<SystemMedia::Command>(wparam),
                      static_cast<int64_t>(lparam));
+    return 0;
+  }
+
+  if (display_wake_ && display_wake_->OnMessage(message, wparam, lparam)) {
     return 0;
   }
 

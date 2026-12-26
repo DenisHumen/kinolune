@@ -26,6 +26,7 @@
 import 'dart:async';
 import 'dart:ui' show KeyEventDeviceType;
 
+import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gamepads/gamepads.dart';
@@ -203,7 +204,15 @@ class GamepadInput {
         _ => false,
       };
 
+  /// BUG-407: a gamepad may speak as soon as it is listened to, before the
+  /// first frame. Nothing has a place on the screen yet, so an arrow has
+  /// nowhere to go, and nobody has seen what a button would press.
+  static bool get _laidOut => RendererBinding.instance.renderViews.any(
+    (view) => view.child?.hasSize ?? false,
+  );
+
   void _on(PadInput e) {
+    if (!_laidOut) return;
     if (!_front) return _letAllGo();
     final pad = _pads.putIfAbsent(e.gamepad, () => _Pad(e.gamepad));
     if (e.axis case final axis?) return _axis(pad, axis, e.value);
