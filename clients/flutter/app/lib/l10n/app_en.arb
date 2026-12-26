@@ -23,7 +23,7 @@
     }
   },
   "aboutCoreMissing": "Not loaded",
-  "aboutDescription": "{appName} is a free, open-source media player for your own library: movies, shows and music from local folders and network shares. Everything runs on your devices — no accounts, no cloud, no tracking. Licensed under the Mozilla Public License 2.0.",
+  "aboutDescription": "{appName} is a free, open-source media player for your own library: movies, shows and music from local folders and network shares. Your library and playback run on your devices, and no account is needed for that. We do not see what you watch. Licensed under the Mozilla Public License 2.0.",
   "@aboutDescription": {
     "placeholders": {
       "appName": {
@@ -3864,7 +3864,7 @@
   "@installCountNoticeTitle": {
     "description": "SUB-030: title of the one-time home card"
   },
-  "installCountNoticeWhere": "You can turn it off at any time: Settings → Privacy → «Count this install».",
+  "installCountNoticeWhere": "You can turn it off at any time: Settings → Profile → Privacy → «Count this install».",
   "@installCountNoticeWhere": {
     "description": "SUB-030: where the switch is"
   },
@@ -13089,6 +13089,10 @@
     }
   },
   "twitchLinkCopied": "Link copied",
+  "twitchLinkHidden": "The Streams section is hidden, so the link was not opened.",
+  "@twitchLinkHidden": {
+    "description": "BUG-401: a link to a Twitch channel, stream or recording while the section is off in Settings or hidden for the profile"
+  },
   "twitchLinkNotSent": "Not sent: no connection to your other devices",
   "@twitchLinkNotSent": {
     "description": "Note when sync does not run."

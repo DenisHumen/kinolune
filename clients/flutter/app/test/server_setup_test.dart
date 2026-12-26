@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
@@ -344,11 +345,13 @@ Future<_Env> _services({
   List<DiscoveredServer> servers = const [_newServer],
   bool onboarded = false,
   Locale locale = const Locale('en'),
+  bool kid = false,
 }) async {
   final lib = FakeLibrary(scanStepDelay: Duration.zero);
   final manager = FakeSourceManager(lib);
   final prefs = MemoryPreferences();
   if (onboarded) await prefs.write(Preferences.onboardingDone, 'true');
+  if (kid) await prefs.write(Preferences.profilesPickerOnStart, 'false');
   final setup = FakeSetupLink();
   final link = FakeLink(manager);
   final s = AppServices(
@@ -363,6 +366,7 @@ Future<_Env> _services({
     imageCache: demoImageCache(),
     kinolune: link,
     serverSetup: setup,
+    profileStore: kid ? FakeProfiles.demo(kidActive: true) : null,
   );
   await s.init();
   await s.setLocale(locale);
@@ -650,6 +654,63 @@ void main() {
       await settle(tester);
     }
   });
+
+  // BUG-401: Settings are closed for a kid, a link is no way around them.
+  for (final setUp in [false, true]) {
+    testWidgets('a kid profile: the link of a '
+        '${setUp ? 'set-up' : 'new'} server asks the parent PIN', (
+      tester,
+    ) async {
+      final env = await _services(
+        onboarded: true,
+        kid: true,
+        servers: setUp ? const [] : const [_newServer],
+      );
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(env.services));
+      await settle(tester);
+      final id = setUp ? 'srv-2' : 'srv-1';
+      final address = setUp ? '192.168.1.50:8487' : null;
+      final en = lookupAppLocalizations(const Locale('en'));
+      final form = setUp
+          ? find.byKey(const ValueKey('kinolune-user'))
+          : find.byType(ServerSetupScreen);
+      late Future<bool> opened;
+      Future<void> open() async {
+        opened = openNewServer(
+          tester.element(find.byType(HomeScreen)),
+          id,
+          address: address,
+          timeout: const Duration(milliseconds: 50),
+        );
+        await tester.pump(kServerLookupWithAddress);
+        await settle(tester);
+        expect(find.byKey(const ValueKey('pin-dialog')), findsOneWidget);
+        expect(find.text(en.sourcesParentPin), findsOneWidget);
+        expect(form, findsNothing);
+        expect(env.link.calls, isEmpty);
+      }
+
+      // Closed without a PIN: nothing opens.
+      await open();
+      Navigator.of(tester.element(find.byKey(const ValueKey('pin-dialog'))))
+          .pop();
+      await settle(tester);
+      expect(await opened, isFalse);
+      expect(form, findsNothing);
+
+      await open();
+      for (final d in '1234'.split('')) {
+        await tester.tap(find.byKey(ValueKey('pin-key-$d')).last);
+        await tester.pump();
+      }
+      await tester.tap(find.byKey(const ValueKey('pin-key-ok')).last);
+      await settle(tester);
+      expect(form, findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
+    });
+  }
 
   testWidgets('the setup of a server that got an owner meanwhile offers '
       'the sign-in', (tester) async {

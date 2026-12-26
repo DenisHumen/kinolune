@@ -1595,7 +1595,13 @@ class _SidebarLayout extends StatelessWidget {
                     // The heroes' art under the panel lies past the page.
                     clipBehavior: Clip.none,
                     children: [
-                      Positioned.fill(child: content),
+                      Positioned.fill(
+                        child: ClearOfMiniPlayer(
+                          height: shell.miniHeight,
+                          gap: 20,
+                          child: content,
+                        ),
+                      ),
                       ShellBleedLayer(host: shell._bleedHost, start: start),
                       const _StatusBarScrim(),
                       // DIST-032: Wi-Fi and network, top right of Home.
@@ -2032,7 +2038,13 @@ class _BarLayout extends StatelessWidget {
                 ),
                 child: child!,
               ),
-              child: BarBack(pages: shell._titlePages, child: content),
+              child: ClearOfMiniPlayer(
+                height: shell.miniHeight,
+                // It counts the plate of a scan too, which is in the padding.
+                plate: shell.scanHeight,
+                gap: 20,
+                child: BarBack(pages: shell._titlePages, child: content),
+              ),
             ),
           ),
           const _StatusBarScrim(),
@@ -2380,7 +2392,11 @@ class _PhoneLayout extends StatelessWidget {
           Positioned.fill(
             child: InlineTitleScope(
               controller: shell.inlineTitle,
-              child: content,
+              child: ClearOfMiniPlayer(
+                height: shell.miniHeight,
+                gap: 8,
+                child: content,
+              ),
             ),
           ),
           const _BottomShade(),
@@ -2514,7 +2530,11 @@ class _TvLayout extends StatelessWidget {
                 canRequestFocus: false,
                 skipTraversal: true,
                 onKeyEvent: shell._tvPageKey,
-                child: content,
+                child: ClearOfMiniPlayer(
+                  height: shell.miniHeight,
+                  gap: 24,
+                  child: content,
+                ),
               ),
             ),
           ),

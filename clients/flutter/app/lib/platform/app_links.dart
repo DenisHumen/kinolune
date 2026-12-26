@@ -243,18 +243,24 @@ class ItemLink extends AppLink {
   final String id;
 }
 
-class ChannelLink extends AppLink {
+/// Everything of the Streams section: BUG-401 closes all of them together
+/// while the section is hidden, so a new kind of stream link extends this.
+sealed class StreamsLink extends AppLink {
+  const StreamsLink();
+}
+
+class ChannelLink extends StreamsLink {
   const ChannelLink(this.login);
   final String login;
 }
 
-class TwitchVodLink extends AppLink {
+class TwitchVodLink extends StreamsLink {
   const TwitchVodLink(this.videoId, {this.startMs});
   final String videoId;
   final int? startMs;
 }
 
-class TwitchLiveLink extends AppLink {
+class TwitchLiveLink extends StreamsLink {
   const TwitchLiveLink(this.login);
   final String login;
 }
@@ -417,6 +423,12 @@ Future<void> openAppLink(AppShellState shell, AppLink link) async {
 Future<void> _openInShell(AppShellState shell, AppLink link) async {
   final start = OutsideStart();
   final services = Services.read(shell.context);
+  // Twitch hidden (Settings, a restricted profile): no channel, stream or
+  // recording opens from outside either (BUG-401).
+  if (link is StreamsLink && !services.twitchVisible) {
+    showOpenProblem(shell, shell.context.l10n.twitchLinkHidden);
+    return;
+  }
   final lock = services.profileControl;
   NavigatorState? homeNav() {
     if (!shell.mounted) return null;
@@ -556,11 +568,6 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
         ),
       );
     case ChannelLink(:final login):
-      // Twitch hidden (Settings, a restricted profile): no channel pages.
-      if (!services.twitchVisible) {
-        debugPrint('Channel link while the Twitch section is hidden');
-        return;
-      }
       if (!await start.uncover(shell.context)) return;
       final nav = homeNav();
       if (nav == null) return;

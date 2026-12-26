@@ -1614,7 +1614,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
     _Entry(
       SettingsGroup.profile,
       const _PrivacySection(),
-      advanced: true,
+      // BUG-402: the notice about the count of installs sends people here.
+      advanced: services.installCount == null,
       terms: [
         l.settingsPrivacyTitle,
         if (services.installCount != null) l.settingsInstallCount,
