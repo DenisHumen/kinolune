@@ -3,9 +3,11 @@
 //!
 //! [`FrameGrabber`] opens a file through any [`ByteSource`] (local, SMB,
 //! WebDAV), seeks to a time and decodes the keyframe at or before it,
-//! scaled down to an RGB thumbnail by libswscale. Only the keyframe's
-//! packet is read and decoded: no GOP is walked, so one grab costs one
-//! seek and one intra frame, which keeps network sources fast.
+//! scaled down to an RGB thumbnail by libswscale. Only the keyframe is
+//! decoded. With an index in the file only its packet is read, so one grab
+//! costs one seek and one intra frame, which keeps network sources fast;
+//! MPEG-TS has no index and costs a second seek and about a second of the
+//! file (`FrameGrabber::find_key`).
 //!
 //! One grabber is single-threaded; parallel extraction opens one grabber per
 //! worker over the same (`Sync`) source.
@@ -100,6 +102,27 @@ pub enum Grab {
     End,
 }
 
+/// What [`FrameGrabber::next_key_packet`] read up to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NextKey {
+    /// A keyframe at this position, its packet left in `pkt`.
+    At(u64),
+    /// The stream is past the limit: no keyframe before it from here on.
+    Late,
+    /// The end of the file or of the packet budget.
+    End,
+}
+
+/// The keyframe [`FrameGrabber::find_key`] left in `pkt`.
+#[derive(Debug, Clone, Copy)]
+struct FoundKey {
+    ms: u64,
+    /// The seek after which reading comes to it (`None`: the first byte).
+    target: Option<u64>,
+    /// The file is read past it already.
+    read_on: bool,
+}
+
 /// A source whose reads fail once a flag is set.
 #[derive(Debug)]
 pub(crate) struct Cancellable {
@@ -128,6 +151,8 @@ pub struct FrameGrabber<'a> {
     dec: *mut CodecContext,
     frame: *mut AVFrame,
     pkt: *mut AVPacket,
+    /// Holds the best keyframe so far while [`Self::last_key`] reads on.
+    key_pkt: *mut AVPacket,
     sws: *mut SwsContext,
     sws_input: (c_int, c_int, c_int),
     stream: c_int,
@@ -166,6 +191,7 @@ impl Drop for FrameGrabber<'_> {
             }
             (self.d.av_frame_free)(&raw mut self.frame);
             (self.f.av_packet_free)(&raw mut self.pkt);
+            (self.f.av_packet_free)(&raw mut self.key_pkt);
             (self.d.avcodec_free_context)(&raw mut self.dec);
             if !self.fmt.is_null() {
                 (self.f.avformat_close_input)(&raw mut self.fmt);
@@ -215,10 +241,11 @@ impl<'a> FrameGrabber<'a> {
         let io = unsafe { AvioContext::new(f.avio_api(), source, AVIO_BUFFER) }
             .map_err(|e| ProbeError::new(ProbeErrorKind::LibraryUnavailable, e.to_string()))?;
         // SAFETY: plain allocations; checked below.
-        let (fmt, frame, pkt) = unsafe {
+        let (fmt, frame, pkt, key_pkt) = unsafe {
             (
                 (f.avformat_alloc_context)(),
                 (d.av_frame_alloc)(),
+                (f.av_packet_alloc)(),
                 (f.av_packet_alloc)(),
             )
         };
@@ -229,6 +256,7 @@ impl<'a> FrameGrabber<'a> {
             dec: null_mut(),
             frame,
             pkt,
+            key_pkt,
             sws: null_mut(),
             sws_input: (0, 0, -1),
             stream: -1,
@@ -245,7 +273,11 @@ impl<'a> FrameGrabber<'a> {
             opts,
             io,
         };
-        if this.fmt.is_null() || this.frame.is_null() || this.pkt.is_null() {
+        if this.fmt.is_null()
+            || this.frame.is_null()
+            || this.pkt.is_null()
+            || this.key_pkt.is_null()
+        {
             return Err(ProbeError::new(
                 ProbeErrorKind::LibraryUnavailable,
                 "FFmpeg allocation failed",
@@ -415,26 +447,10 @@ impl<'a> FrameGrabber<'a> {
         if self.opts.is_cancelled() {
             return Err(cancelled());
         }
-        // No keyframe after the seek point: past the last one, or a seek
-        // by bisection that landed late (MPEG-TS). Step back and retry; at
-        // last read from the first byte (`None`).
-        let mut target = Some(at_ms);
-        let mut step = 2000;
-        let mut attempts = 0;
-        let key_ms = loop {
-            self.seek(target)?;
-            if let Some(key) = self.next_key_packet()? {
-                break key;
-            }
-            attempts += 1;
-            target = match target {
-                Some(0) => None,
-                Some(_) if attempts > 4 => None,
-                Some(t) => Some(t.saturating_sub(step)),
-                None => return Ok(Grab::End),
-            };
-            step *= 4;
+        let Some(key) = self.find_key(at_ms)? else {
+            return Ok(Grab::End);
         };
+        let key_ms = key.ms;
         // Fast path: the keyframe alone, then drain the decoder.
         if seen(key_ms) {
             // SAFETY: `pkt` holds the packet read above.
@@ -455,8 +471,7 @@ impl<'a> FrameGrabber<'a> {
         }
         // Some decoders want the following packets before they output the
         // keyframe (H.264 recovery points without IDR): decode on from it.
-        self.seek(target)?;
-        self.decode_from_key(key_ms)
+        self.decode_from_key(key)
     }
 
     /// Decodes the frame shown at `at_ms` exactly (PLAY-011: where credits
@@ -474,10 +489,17 @@ impl<'a> FrameGrabber<'a> {
         if self.opts.is_cancelled() {
             return Err(cancelled());
         }
-        self.seek(Some(at_ms))?;
-        let Some(key_ms) = self.next_key_packet()? else {
+        let Some(key) = self.find_key(at_ms)? else {
             return Ok(Grab::End);
         };
+        let key_ms = key.ms;
+        if key.read_on {
+            // SAFETY: `pkt` holds the keyframe; it is read again below.
+            unsafe { (self.f.av_packet_unref)(self.pkt) };
+            if !self.return_to(key)? {
+                return Ok(Grab::End);
+            }
+        }
         let pts_offset = decode::frame_pts_offset(self.avutil_major);
         let mut have_packet = true;
         let mut first = true;
@@ -557,6 +579,121 @@ impl<'a> FrameGrabber<'a> {
         Ok(Grab::End)
     }
 
+    /// Finds the keyframe at or before `at_ms` and leaves its packet in
+    /// `pkt`; the first keyframe of the file if all of them are later;
+    /// `None` if there is none.
+    ///
+    /// With an index (MP4, Matroska) the first seek lands on it. MPEG-TS has
+    /// none: the seek bisects by time and lands on any packet at or before
+    /// `at_ms`, usually past the keyframe, and the next one is up to a GOP
+    /// late. Then the search steps back and reads forward to the last
+    /// keyframe that is not after `at_ms`.
+    fn find_key(&mut self, at_ms: u64) -> Result<Option<FoundKey>, ProbeError> {
+        let mut target = at_ms;
+        let mut step = 1000;
+        let mut late = false;
+        let mut whole = false;
+        for attempt in 0..6 {
+            self.seek(Some(target))?;
+            match self.next_key_packet(Some(at_ms))? {
+                NextKey::At(ms) => {
+                    let ms = if attempt > 0 {
+                        self.last_key(ms, at_ms)?
+                    } else {
+                        ms
+                    };
+                    return Ok(Some(FoundKey {
+                        ms,
+                        target: Some(target),
+                        read_on: attempt > 0,
+                    }));
+                }
+                NextKey::Late => late = true,
+                NextKey::End => {}
+            }
+            if target == 0 {
+                whole = true;
+                break;
+            }
+            target = target.saturating_sub(step);
+            step *= 4;
+        }
+        // From the first byte: a seek to 0 by bisection can pass the first
+        // keyframe too. Not when keyframes are only very far apart (or the
+        // times jump): the next one is closer than the start of the file.
+        // Containers that cannot seek by bytes start at `at_ms` again.
+        if (whole || !late) && self.seek(None).is_ok() {
+            match self.next_key_packet(None)? {
+                NextKey::At(ms) => {
+                    let read_on = ms <= at_ms;
+                    let ms = if read_on {
+                        self.last_key(ms, at_ms)?
+                    } else {
+                        ms
+                    };
+                    return Ok(Some(FoundKey {
+                        ms,
+                        target: None,
+                        read_on,
+                    }));
+                }
+                NextKey::Late | NextKey::End => {}
+            }
+        }
+        self.seek(Some(at_ms))?;
+        Ok(match self.next_key_packet(None)? {
+            NextKey::At(ms) => Some(FoundKey {
+                ms,
+                target: Some(at_ms),
+                read_on: false,
+            }),
+            NextKey::Late | NextKey::End => None,
+        })
+    }
+
+    /// Reads on from the keyframe `ms` in `pkt` to the last one at or before
+    /// `at_ms`; leaves that one in `pkt` and returns its position.
+    fn last_key(&mut self, mut ms: u64, at_ms: u64) -> Result<u64, ProbeError> {
+        loop {
+            // `key_pkt` is empty between the calls.
+            std::mem::swap(&mut self.pkt, &mut self.key_pkt);
+            let next = self.next_key_packet(Some(at_ms));
+            if let Ok(NextKey::At(later)) = next {
+                ms = later;
+            } else {
+                // Nothing was kept in `pkt`: the best one goes back.
+                std::mem::swap(&mut self.pkt, &mut self.key_pkt);
+            }
+            match next {
+                Ok(NextKey::At(_)) => {
+                    // SAFETY: `key_pkt` holds the earlier keyframe.
+                    unsafe { (self.f.av_packet_unref)(self.key_pkt) };
+                }
+                Ok(NextKey::Late | NextKey::End) => return Ok(ms),
+                Err(e) => {
+                    // SAFETY: `pkt` holds the best keyframe, not used now.
+                    unsafe { (self.f.av_packet_unref)(self.pkt) };
+                    return Err(e);
+                }
+            }
+        }
+    }
+
+    /// Seeks again and reads up to `key`; `false` if it is not there.
+    fn return_to(&mut self, key: FoundKey) -> Result<bool, ProbeError> {
+        self.seek(key.target)?;
+        loop {
+            match self.next_key_packet(None)? {
+                NextKey::At(ms) if ms >= key.ms => return Ok(true),
+                NextKey::At(_) => {
+                    // SAFETY: `pkt` holds an earlier keyframe.
+                    unsafe { (self.f.av_packet_unref)(self.pkt) };
+                }
+                NextKey::Late | NextKey::End => return Ok(false),
+            }
+        }
+    }
+
     /// Seeks to the keyframe at or before `at_ms`, or to the first byte.
     fn seek(&mut self, at_ms: Option<u64>) -> Result<(), ProbeError> {
         let Some(at_ms) = at_ms else {
@@ -596,30 +733,38 @@ impl<'a> FrameGrabber<'a> {
         Ok(())
     }
 
-    /// Reads up to the next keyframe packet of the stream (left in `pkt`);
-    /// its position, or `None` at the end or past the packet budget.
-    fn next_key_packet(&mut self) -> Result<Option<u64>, ProbeError> {
+    /// Reads up to the next keyframe packet of the stream (left in `pkt`).
+    /// With `until_ms`, stops at the first packet decoded after it.
+    fn next_key_packet(&mut self, until_ms: Option<u64>) -> Result<NextKey, ProbeError> {
         for _ in 0..self.opts.max_packets {
             match self.read_packet()? {
-                None => return Ok(None),
+                None => return Ok(NextKey::End),
                 Some(true) => {
                     // SAFETY: `pkt` holds the packet just read.
                     let p = unsafe { &*self.pkt };
-                    if p.flags & decode::AV_PKT_FLAG_KEY != 0 {
-                        let ts = if p.pts == sys::AV_NOPTS_VALUE {
-                            p.dts
-                        } else {
-                            p.pts
-                        };
-                        return Ok(Some(ts_ms(ts, self.start, self.time_base).unwrap_or(0)));
+                    let key = p.flags & decode::AV_PKT_FLAG_KEY != 0;
+                    // A keyframe is shown at `pts`. The others are only
+                    // compared with the limit: `dts` never goes back.
+                    let ts = if key && p.pts != sys::AV_NOPTS_VALUE {
+                        p.pts
+                    } else {
+                        p.dts
+                    };
+                    let ms = ts_ms(ts, self.start, self.time_base);
+                    let late = ms.zip(until_ms).is_some_and(|(ms, until)| ms > until);
+                    if key && !late {
+                        return Ok(NextKey::At(ms.unwrap_or(0)));
                     }
                     // SAFETY: as above.
                     unsafe { (self.f.av_packet_unref)(self.pkt) };
+                    if late {
+                        return Ok(NextKey::Late);
+                    }
                 }
                 Some(false) => {}
             }
         }
-        Ok(None)
+        Ok(NextKey::End)
     }
 
     /// Reads one packet into `pkt`: `Some(true)` for our stream (kept),
@@ -650,8 +795,9 @@ impl<'a> FrameGrabber<'a> {
         }
     }
 
-    fn decode_from_key(&mut self, key_ms: u64) -> Result<Grab, ProbeError> {
-        if self.next_key_packet()?.is_none() {
+    fn decode_from_key(&mut self, key: FoundKey) -> Result<Grab, ProbeError> {
+        let key_ms = key.ms;
+        if !self.return_to(key)? {
             return Ok(Grab::End);
         }
         let mut have_packet = true;

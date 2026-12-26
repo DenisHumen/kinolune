@@ -84,9 +84,7 @@ fn grabs_keyframes_of_every_codec() {
             match grabber.grab(at, |_| false) {
                 Ok(Grab::Frame(frame)) => {
                     assert_eq!(frame.rgb.len(), (frame.width * frame.height * 3) as usize);
-                    // At or before `at`; MPEG-TS may start with frames
-                    // shown before its first keyframe.
-                    assert!(frame.position_ms <= at + 1000, "{rel} at {at}: {frame:?}");
+                    assert!(frame.position_ms <= at, "{rel} at {at}: {frame:?}");
                     // Not a blank picture: testsrc has colour bars.
                     let distinct = frame.rgb.chunks(3).filter(|p| p[0] > 200).count();
                     assert!(distinct > 0, "{rel} at {at}: blank");
@@ -98,6 +96,45 @@ fn grabs_keyframes_of_every_codec() {
                 }
                 other => panic!("{rel} at {at}: {other:?}"),
             }
+        }
+    }
+}
+
+/// BUG-408: MPEG-TS has no index, and a seek by time lands past the
+/// keyframe it was asked for. The picture is the last keyframe at or before
+/// the time all the same, never the next one.
+#[test]
+fn mpeg_ts_gives_the_last_keyframe_before_the_time() {
+    let Some((ffmpeg, root)) = setup() else {
+        return;
+    };
+    // `(file, time between keyframes)`, the first keyframe is at 0.
+    for (rel, gop) in [
+        ("video/h264-ac3.m2ts", 2002),
+        ("video/mpeg2-interlaced-ac3.ts", 480),
+    ] {
+        let mut grabber = ffmpeg
+            .frame_grabber(open(&root, rel), GrabOptions::default())
+            .unwrap_or_else(|e| panic!("{rel}: {e}"));
+        for at in (0..2900).step_by(130) {
+            let Ok(Grab::Frame(frame)) = grabber.grab(at, |_| false) else {
+                panic!("{rel} at {at}: no frame");
+            };
+            // The time stamps are rounded to a millisecond.
+            let want = at / gop * gop;
+            assert!(
+                frame.position_ms.abs_diff(want) <= 1,
+                "{rel} at {at}: keyframe {}, want {want}",
+                frame.position_ms
+            );
+            let Ok(Grab::Frame(frame)) = grabber.grab_exact(at) else {
+                panic!("{rel} at {at}: no exact frame");
+            };
+            assert!(
+                (at..at + 100).contains(&frame.position_ms),
+                "{rel} at {at}: exact frame {}",
+                frame.position_ms
+            );
         }
     }
 }
