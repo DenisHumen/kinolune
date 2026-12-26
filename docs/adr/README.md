@@ -252,6 +252,7 @@
 | [0259](0259-windows-hdr-window-under-the-app.md) | HDR и Dolby Vision 5 на Windows: окно видео под прозрачным окном приложения, OSD остаётся во Flutter | Принят | PLAY-DSK-003 |
 | [0260](0260-nfs-own-client.md) | NFS-бэкенд: свой клиент NFSv3 и v4.0 на Rust вместо libnfs | Предложен | NET-005 |
 | [0261](0261-ios-background-downloads.md) | Фоновые загрузки на iOS: процесс держит `BGContinuedProcessingTask` (iOS 26), остаток докачивает `BGProcessingTask`; фонового `URLSession` нет | Предложен | NET-022 |
+| [0262](0262-server-on-one-page-and-away-by-default.md) | Свой сервер: одна страница настройки, источник на всех устройствах без передачи секретов, доступ вне дома включён, но без подписки к нам не обращается; уточняет ADR-0225, ADR-0247, ADR-0136, ADR-0074 | Предложен | SRV-029 |
 | [NNNN](NNNN-kinolune-os-desktop-edition.md) | Издание Desktop: общая база с Server, один сеанс-пусковик, KWin в режиме ТВ с запасным cage; уточняет ADR-0178 и ADR-0258 | Предложен | DIST-042, DIST-028 |
 | [NNNN](NNNN-os-recovery-login.md) | В режим восстановления Kinolune OS входит администратор своим паролем: без пароля по умолчанию, проверяет `su`; запасной путь — флешка | Предложен | BUG-381 |
 | [NNNN](NNNN-store-demo-library.md) | Демо-медиатека играет встроенный ролик CC BY, который `tools/demo/clips.py` готовит перед сборкой для стора | Предложен | PKG-013 |
