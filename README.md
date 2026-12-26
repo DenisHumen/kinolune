@@ -29,7 +29,7 @@
 ## Что он делает
 
 - **Узнаёт фильмы, сериалы и аниме по именам файлов** и сам подтягивает постеры, описания, сезоны и серии. Ничего не нужно переименовывать.
-- **Берёт файлы откуда угодно:** папки на компьютере, NAS по SMB, WebDAV, облака, медиатеки Plex, Jellyfin и Emby.
+- **Берёт файлы откуда угодно:** папки на компьютере, NAS по SMB и NFS, WebDAV, облака, медиатеки Plex, Jellyfin и Emby.
 - **Играет всё, что лежит в медиатеке:** 4K и HDR, внешние и встроенные субтитры, пропуск заставок, продолжение с того же места на другом устройстве.
 - **Музыка** — FLAC без пауз между треками, тексты песен.
 - **Twitch** — эфиры с чатом и записи, несколько эфиров сразу.
@@ -76,9 +76,11 @@
 | Windows, macOS, Android, Android TV | [последний выпуск](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) |
 | Linux | apt, dnf или AppImage — [инструкция](docs/user/ru/01-install.md#linux) |
 | iPhone, iPad, Apple TV | готовятся |
-| Свой сервер | [Docker одной командой](docs/user/ru/13-server.md) или [Kinolune OS](docs/user/ru/14-nas-os.md) — система для отдельного компьютера с дисками |
+| Свой сервер | Linux и Mac: `curl -fsSL https://kinolune.com/install.sh \| sh -s -- --docker` — [подробно](docs/user/ru/13-server.md); или [Kinolune OS](docs/user/ru/14-nas-os.md) — система для отдельного компьютера с дисками |
 
 Это ранние альфа-версии: что-то может не работать. Если нашли ошибку, [расскажите о ней](https://github.com/DenisHumen/kinolune/issues).
+
+Раз в день приложение сообщает нам, что оно установлено: платформа, версия и случайное число на один день, [это выключается](docs/user/ru/11-privacy.md). Аккаунт — по желанию, для Kinolune+.
 
 ## Kinolune OS
 
