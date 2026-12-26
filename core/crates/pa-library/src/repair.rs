@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 //! BUG-076: a damaged library database is noticed and repaired on open.
 //!
-//! [`open_repairing`] runs `PRAGMA quick_check` before the migrations. A
-//! damaged file is kept next to the database (`<name>.corrupt-<unix ms>`,
-//! with its `-wal`/`-shm`), and a new database at the same schema version is
-//! filled from a working copy of it, table by table: a whole table at once,
-//! or row by row by `rowid` when the damaged B-tree breaks the bulk read (the
+//! [`open_repairing`] runs `PRAGMA quick_check` before the migrations. Only
+//! what it finds, or SQLite's word that the file is malformed or no database,
+//! is damage; a full disk, a lock or a failed read is returned and the file
+//! stays where it is (BUG-399). A damaged file is kept next to the database
+//! (`<name>.corrupt-<unix ms>`, with its `-wal`/`-shm`), and a new database at
+//! the same schema version is filled from a working copy of it, table by
+//! table: a whole table at once, or row by row by `rowid` when the damaged
+//! B-tree breaks the bulk read (the
 //! readable rows survive, the unreadable ones are skipped). Rows whose parent
 //! was lost are dropped, the search index is rebuilt. What is lost this way
 //! is derived data (files, parses, matches, content kinds) that the next
@@ -76,27 +79,66 @@ pub struct TableRepair {
 }
 
 /// What `PRAGMA quick_check` reports; empty for a healthy database. A check
-/// that cannot run at all (the header or the schema is unreadable) is a
-/// problem too.
+/// that cannot run at all is a problem too: use this only to tell a good
+/// copy from the others, never to start a repair (see [`damage`]).
 pub fn quick_check(conn: &Connection) -> Vec<String> {
+    damage(conn).unwrap_or_else(|e| vec![e.to_string()])
+}
+
+/// The damage of a database (BUG-399): the rows of `PRAGMA quick_check`, or
+/// SQLite's word that the file is malformed or no database. Any other error
+/// says nothing about the file (a full disk, a lock, no right to write, a
+/// failed read): it is returned.
+fn damage(conn: &Connection) -> rusqlite::Result<Vec<String>> {
     let run = || -> rusqlite::Result<Vec<String>> {
         let mut stmt = conn.prepare("PRAGMA quick_check(20)")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         rows.collect()
     };
     match run() {
-        Ok(lines) if lines.len() == 1 && lines[0] == "ok" => Vec::new(),
-        Ok(lines) => lines,
-        Err(e) => vec![e.to_string()],
+        Ok(lines) if lines.len() == 1 && lines[0] == "ok" => Ok(Vec::new()),
+        Ok(lines) => Ok(lines),
+        Err(e) if is_damage(&e) => Ok(vec![e.to_string()]),
+        Err(e) => Err(e),
     }
+}
+
+/// Whether an error of [`damage`]'s check comes from the file's content.
+fn is_damage(e: &rusqlite::Error) -> bool {
+    use rusqlite::ffi::{SQLITE_CORRUPT, SQLITE_ERROR, SQLITE_NOTADB};
+    let code = match e {
+        rusqlite::Error::SqliteFailure(f, _) => f.extended_code & 0xff,
+        rusqlite::Error::SqlInputError { error, .. } => error.extended_code & 0xff,
+        // A row with a broken name in it: not text any more.
+        _ => return true,
+    };
+    // The generic error: the statement is right, so it is the schema or the
+    // search index in the file that cannot be read («unsupported file
+    // format», «unknown function: l?ngth()», «invalid fts5 file format»).
+    matches!(code, SQLITE_CORRUPT | SQLITE_NOTADB | SQLITE_ERROR)
+}
+
+/// The file itself could not be read (`SQLITE_IOERR_READ`,
+/// `…_SHORT_READ`, `…_CORRUPTFS`), e.g. a bad sector. It may as well be a
+/// disk that went away, so only the user's own «Восстановить» goes on.
+fn is_unreadable(e: &Error) -> bool {
+    use rusqlite::ffi::{SQLITE_IOERR_CORRUPTFS, SQLITE_IOERR_READ, SQLITE_IOERR_SHORT_READ};
+    matches!(
+        e,
+        Error::Sqlite(rusqlite::Error::SqliteFailure(f, _))
+            if [SQLITE_IOERR_READ, SQLITE_IOERR_SHORT_READ, SQLITE_IOERR_CORRUPTFS]
+                .contains(&f.extended_code)
+    )
 }
 
 /// Opens the library database at `path` like [`crate::open`], repairing a
 /// damaged file first. Returns the report of the repair, if one was made.
+/// A file that cannot be checked now (BUG-399: the disk is full, another
+/// program holds it…) is left untouched and the error is returned.
 pub fn open_repairing(path: impl AsRef<Path>) -> Result<(Connection, Option<RepairReport>), Error> {
     let path = path.as_ref();
     let existed = std::fs::metadata(path).is_ok_and(|m| m.len() > 0);
-    let report = match check_file(path) {
+    let report = match check_file(path)? {
         Some(problems) => Some(repair_or_roll_back(path, problems)?),
         None => roll_back_unreadable(path)?,
     };
@@ -111,7 +153,7 @@ pub fn open_repairing(path: impl AsRef<Path>) -> Result<(Connection, Option<Repa
 }
 
 /// Repairs the damaged database at `path` (see [`repair`]); when the
-/// rebuild loses user data or fails, rolls back to the newest intact copy
+/// rebuild loses user data or fails (not for want of room), rolls back to the newest intact copy
 /// in `backups/` (LIB-030). Without such a copy the rebuild stands (or its
 /// error is returned) as before.
 fn repair_or_roll_back(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error> {
@@ -133,6 +175,8 @@ fn repair_or_roll_back(path: &Path, problems: Vec<String>) -> Result<RepairRepor
             }
             Ok(report)
         }
+        // BUG-399: an older copy is no answer to a full disk.
+        Err(e) if no_room(&e) => Err(e),
         Err(e) => {
             // The damaged file is back in place: keep it aside and put the
             // copy there instead.
@@ -175,6 +219,7 @@ fn repair_held(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error
     conn.busy_timeout(crate::BUSY_TIMEOUT)?;
     let err = match repair_open(&mut conn, path, problems.clone()) {
         Ok(report) => return Ok(report),
+        Err(e) if no_room(&e) => return Err(e),
         Err(e) => e,
     };
     // Nothing could be rebuilt: the newest intact copy goes over the file.
@@ -215,8 +260,7 @@ fn roll_back(
     let kept = sibling(path, &format!(".corrupt-{}", unix_ms()));
     move_db(path, &kept)?;
     if let Err(e) = backups::restore(path, &copy.path) {
-        let _ = move_db(&kept, path);
-        return Err(e);
+        return Err(put_back(&kept, path, e));
     }
     Ok(RepairReport {
         problems,
@@ -239,7 +283,8 @@ fn roll_back_unreadable(path: &Path) -> Result<Option<RepairReport>, Error> {
     let Ok(meta) = std::fs::metadata(path) else {
         return Ok(None);
     };
-    if meta.len() > 0 && has_sqlite_header(path) {
+    // BUG-399: a file that cannot be read now is not one without a header.
+    if meta.len() > 0 && read_sqlite_header(path).map_err(io)? {
         return Ok(None);
     }
     let Some(copy) = backups::newest_intact(path) else {
@@ -255,39 +300,46 @@ fn roll_back_unreadable(path: &Path) -> Result<Option<RepairReport>, Error> {
 
 /// The problems `quick_check` finds in the file at `path`, on a connection
 /// of its own (the caller's connection stays free meanwhile); empty when
-/// it is healthy, new, not there or not an SQLite file.
-pub fn file_problems(path: &Path) -> Vec<String> {
-    check_file(path).unwrap_or_default()
+/// it is healthy, new, not there or not an SQLite file. An error: the file
+/// could not be checked, which says nothing about its health (BUG-399).
+pub fn file_problems(path: &Path) -> Result<Vec<String>, Error> {
+    Ok(check_file(path)?.unwrap_or_default())
 }
 
 /// The problems of the file at `path`; `None` when it is healthy, new or
 /// not there.
-fn check_file(path: &Path) -> Option<Vec<String>> {
+fn check_file(path: &Path) -> Result<Option<Vec<String>>, Error> {
     if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) == 0 {
-        return None;
+        return Ok(None);
     }
     // Not an SQLite file at all (BUG-078): nothing to repair from; opening
     // fails as before and the app says so instead of an empty library.
-    if !has_sqlite_header(path) {
-        return None;
+    if !read_sqlite_header(path).map_err(io)? {
+        return Ok(None);
     }
     let conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .ok()?;
-    let _ = conn.busy_timeout(crate::BUSY_TIMEOUT);
-    let problems = quick_check(&conn);
-    (!problems.is_empty()).then_some(problems)
+    )?;
+    conn.busy_timeout(crate::BUSY_TIMEOUT)?;
+    let problems = damage(&conn)?;
+    Ok((!problems.is_empty()).then_some(problems))
 }
 
 /// The file starts with the SQLite magic `SQLite format 3\0`.
 pub(crate) fn has_sqlite_header(path: &Path) -> bool {
+    read_sqlite_header(path).unwrap_or(false)
+}
+
+/// [`has_sqlite_header`], or why the file could not be read.
+fn read_sqlite_header(path: &Path) -> std::io::Result<bool> {
     use std::io::Read;
     let mut magic = [0u8; 16];
-    std::fs::File::open(path)
-        .and_then(|mut f| f.read_exact(&mut magic))
-        .is_ok_and(|()| &magic == b"SQLite format 3\0")
+    match std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut magic)) {
+        Ok(()) => Ok(&magic == b"SQLite format 3\0"),
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 /// Copies the database to `backups/` (LIB-030, the last
@@ -329,12 +381,23 @@ pub(crate) fn sibling(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Moves `from` (and its `-wal`/`-shm`) to `to`.
+/// Moves `from` (and its `-wal`/`-shm`) to `to`: all of them or, on an
+/// error, none. Never writes over a file that is there (BUG-399).
 fn move_db(from: &Path, to: &Path) -> Result<(), Error> {
-    for ext in ["", "-wal", "-shm"] {
-        let a = sibling(from, ext);
-        if a.exists() {
-            std::fs::rename(&a, sibling(to, ext)).map_err(io)?;
+    let parts: Vec<(PathBuf, PathBuf)> = ["", "-wal", "-shm"]
+        .iter()
+        .map(|ext| (sibling(from, ext), sibling(to, ext)))
+        .filter(|(a, _)| a.exists())
+        .collect();
+    if parts.iter().any(|(_, b)| b.exists()) {
+        return Err(Error::Io("a file is in the way of the library".to_owned()));
+    }
+    for (i, (a, b)) in parts.iter().enumerate() {
+        if let Err(e) = std::fs::rename(a, b) {
+            for (a, b) in &parts[..i] {
+                let _ = std::fs::rename(b, a);
+            }
+            return Err(io(e));
         }
     }
     Ok(())
@@ -351,8 +414,20 @@ fn copy_db(from: &Path, to: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-fn io(e: std::io::Error) -> Error {
+/// A failed file operation. A full disk keeps its meaning (BUG-399): the
+/// same error as SQLite's own.
+pub(crate) fn io(e: std::io::Error) -> Error {
+    use std::io::ErrorKind::{QuotaExceeded, StorageFull};
+    if matches!(e.kind(), StorageFull | QuotaExceeded) {
+        let full = rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_FULL);
+        return Error::Sqlite(rusqlite::Error::SqliteFailure(full, Some(e.to_string())));
+    }
     Error::Io(e.to_string())
+}
+
+/// There was no room for the repair: it will do once there is.
+fn no_room(e: &Error) -> bool {
+    matches!(e, Error::Sqlite(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull))
 }
 
 /// Repairs the database at `path`, which `conn` has open, without closing
@@ -457,15 +532,18 @@ fn write_over(conn: &mut Connection, from: &Path) -> Result<(), Error> {
 /// with `force` — also when it finds none (the user asked: the file could
 /// not be opened for a reason the check does not see). Returns `None` when
 /// the file is healthy and `force` is off, or when there is nothing to
-/// repair (no file, an empty one, not an SQLite file).
+/// repair (no file, an empty one, not an SQLite file). A full disk or a lock
+/// is an error, the file stays (BUG-399).
 pub fn repair_file(path: &Path, force: bool) -> Result<Option<RepairReport>, Error> {
     if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) == 0 || !has_sqlite_header(path) {
         return Ok(None);
     }
     let problems = match check_file(path) {
-        Some(p) => p,
-        None if force => vec!["repair requested by the user".to_owned()],
-        None => return Ok(None),
+        Ok(Some(p)) => p,
+        Ok(None) if force => vec!["repair requested by the user".to_owned()],
+        Ok(None) => return Ok(None),
+        Err(e) if force && is_unreadable(&e) => vec![e.to_string()],
+        Err(e) => return Err(e),
     };
     repair_or_roll_back(path, problems).map(Some)
 }
@@ -514,6 +592,18 @@ pub(crate) fn remove_db(path: &Path) {
     }
 }
 
+/// Puts the file kept at `kept` back at `path` after `e` stopped its repair;
+/// returns `e`, which says where the file is if it could not go back.
+fn put_back(kept: &Path, path: &Path, e: Error) -> Error {
+    match move_db(kept, path) {
+        Ok(()) => e,
+        Err(back) => Error::Io(format!(
+            "{e}; the library is kept as {} ({back})",
+            kept.file_name().unwrap_or_default().to_string_lossy()
+        )),
+    }
+}
+
 /// Repairs the damaged database at `path` (see the module docs).
 pub fn repair(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error> {
     let ms = unix_ms();
@@ -521,7 +611,11 @@ pub fn repair(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error>
     move_db(path, &kept)?;
     // Reads go to a working copy: the kept file stays as it was.
     let work = sibling(path, &format!(".recovering-{ms}"));
-    copy_db(&kept, &work)?;
+    if let Err(e) = copy_db(&kept, &work) {
+        // BUG-399: no room for the working copy. Nothing was made yet.
+        remove_db(&work);
+        return Err(put_back(&kept, path, e));
+    }
     let result = rebuild(path, &work);
     remove_db(&work);
     let (tables, orphans_dropped) = match result {
@@ -530,8 +624,7 @@ pub fn repair(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error>
             // Nothing usable was made: put the damaged file back, so the
             // next start tries again and nothing is lost.
             remove_db(path);
-            let _ = move_db(&kept, path);
-            return Err(e);
+            return Err(put_back(&kept, path, e));
         }
     };
     Ok(RepairReport {
@@ -676,10 +769,11 @@ fn copy_table(conn: &Connection, src: &Connection, table: &str) -> Result<TableR
         }
         Ok(())
     })();
-    if whole.is_ok() {
-        return Ok(out);
+    match whole {
+        Ok(()) => return Ok(out),
+        Err(e) if no_room(&e) => return Err(e),
+        Err(_) => out.damaged = true,
     }
-    out.damaged = true;
     // Row by row: a point lookup reaches the readable leaves of a damaged
     // B-tree. Tables without rowid have nothing to look up by.
     let Some(max) = max_rowid(src, table) else {
@@ -783,6 +877,225 @@ fn drop_orphans(conn: &Connection) -> Result<usize, Error> {
         if total == before {
             // Only tables without rowid are left: nothing more to do here.
             return Ok(total);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library(dir: &Path) -> PathBuf {
+        let db = dir.join("library.db");
+        let conn = crate::open(&db).unwrap();
+        conn.execute_batch(
+            "INSERT INTO user_tags (profile_id, name, name_key, created_at_ms)
+             SELECT id, 'mine', 'mine', 1 FROM profiles",
+        )
+        .unwrap();
+        // One file: nothing of the library is only in the log.
+        conn.pragma_update(None, "journal_mode", "DELETE").unwrap();
+        drop(conn);
+        db
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    }
+
+    fn tags(conn: &Connection) -> i64 {
+        conn.query_row("SELECT count(*) FROM user_tags", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    fn break_page(db: &Path, at: u64) {
+        use std::io::{Seek, SeekFrom, Write};
+        let mut f = std::fs::OpenOptions::new().write(true).open(db).unwrap();
+        f.seek(SeekFrom::Start(at)).unwrap();
+        f.write_all(&[0x42, 0xff, 0xff, 0xff]).unwrap();
+    }
+
+    /// BUG-399: what a sound file cannot help. Each of these moved a healthy
+    /// library aside.
+    #[test]
+    fn an_error_that_is_not_the_files_starts_no_repair() {
+        // Another program holds the file.
+        let dir = tempfile::tempdir().unwrap();
+        let db = library(dir.path());
+        let holder = Connection::open(&db).unwrap();
+        holder.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let before = names(dir.path());
+        let e = open_repairing(&db).unwrap_err();
+        assert!(
+            matches!(&e, Error::Sqlite(e)
+                if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)),
+            "{e}"
+        );
+        assert_eq!(names(dir.path()), before);
+        drop(holder);
+        let (conn, report) = open_repairing(&db).unwrap();
+        assert!(report.is_none());
+        assert_eq!(tags(&conn), 1);
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        drop(conn);
+
+        // The log next to it cannot be opened.
+        std::fs::create_dir(sibling(&db, "-wal")).unwrap();
+        let before = names(dir.path());
+        let bytes = std::fs::read(&db).unwrap();
+        assert!(open_repairing(&db).is_err());
+        assert!(repair_file(&db, true).is_err(), "not on request either");
+        assert!(file_problems(&db).is_err());
+        assert_eq!(names(dir.path()), before);
+        assert_eq!(std::fs::read(&db).unwrap(), bytes);
+    }
+
+    /// BUG-399: a file that cannot be read now is not one that lost its
+    /// header, so an older copy does not take its place.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_rolled_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = library(dir.path());
+        drop(open_repairing(&db).unwrap());
+        assert!(backups::newest_intact(&db).is_some());
+        // Reading a folder fails also for root, whom no file mode stops.
+        std::fs::remove_file(&db).unwrap();
+        std::fs::create_dir(&db).unwrap();
+        std::fs::write(db.join("x"), "x").unwrap();
+        let before = names(dir.path());
+        assert!(open_repairing(&db).is_err());
+        assert_eq!(names(dir.path()), before);
+    }
+
+    /// BUG-399: no room for the working copy (here: a log that cannot be
+    /// copied). The damaged file goes back where it was.
+    #[test]
+    fn a_repair_that_cannot_start_puts_the_file_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = library(dir.path());
+        std::fs::create_dir(sibling(&db, "-wal")).unwrap();
+        let before = names(dir.path());
+        let bytes = std::fs::read(&db).unwrap();
+        assert!(repair(&db, vec!["damaged".to_owned()]).is_err());
+        assert_eq!(names(dir.path()), before);
+        assert_eq!(std::fs::read(&db).unwrap(), bytes);
+    }
+
+    #[test]
+    fn a_move_takes_all_files_or_none_and_overwrites_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(sibling(&a, "-wal"), "a wal").unwrap();
+        std::fs::write(sibling(&b, "-wal"), "of another").unwrap();
+        assert!(move_db(&a, &b).is_err());
+        assert_eq!(names(dir.path()), ["a", "a-wal", "b-wal"]);
+        assert_eq!(std::fs::read(sibling(&b, "-wal")).unwrap(), b"of another");
+        let full = io(std::io::Error::from(std::io::ErrorKind::StorageFull));
+        assert!(no_room(&full), "{full}");
+        let e = put_back(&a, &b, Error::Io("disk full".to_owned()));
+        assert!(e.to_string().contains("kept as a"), "{e}");
+    }
+
+    /// Real damage is repaired also when the check cannot run and SQLite
+    /// answers with an error instead of rows: malformed (11), not a database
+    /// (26) and the generic one (1).
+    #[test]
+    fn damage_that_shows_as_an_error_is_still_damage() {
+        use rusqlite::ffi::{SQLITE_CORRUPT, SQLITE_ERROR, SQLITE_NOTADB};
+        let dir = tempfile::tempdir().unwrap();
+        let db = library(dir.path());
+        // The copy a repair without a readable schema goes back to.
+        drop(open_repairing(&db).unwrap());
+        let whole = std::fs::read(&db).unwrap();
+        for (at, code) in [
+            (18, SQLITE_NOTADB),
+            (28, SQLITE_CORRUPT),
+            (44, SQLITE_ERROR),
+            (100, SQLITE_CORRUPT),
+        ] {
+            std::fs::write(&db, &whole).unwrap();
+            break_page(&db, at);
+            {
+                let conn = Connection::open(&db).unwrap();
+                let e = conn
+                    .query_row("PRAGMA quick_check", [], |_| Ok(()))
+                    .unwrap_err();
+                let rusqlite::Error::SqliteFailure(f, _) = &e else {
+                    panic!("{at}: {e}");
+                };
+                assert_eq!(f.extended_code & 0xff, code, "{at}: {e}");
+            }
+            let (conn, report) = open_repairing(&db).unwrap();
+            let report = report.unwrap_or_else(|| panic!("{at}: repaired"));
+            assert!(report.kept.exists(), "{at}: the damaged file is kept");
+            assert_eq!(tags(&conn), 1, "{at}: the user's data is there");
+        }
+    }
+
+    /// A file cut short, as after a full disk or a lost cache of the drive.
+    #[test]
+    fn a_file_cut_short_is_repaired() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = library(dir.path());
+        drop(open_repairing(&db).unwrap());
+        let whole = std::fs::read(&db).unwrap();
+        for len in [100, 4096, whole.len() / 2] {
+            std::fs::write(&db, &whole[..len]).unwrap();
+            let (conn, report) = open_repairing(&db).unwrap();
+            assert!(report.is_some(), "{len}");
+            assert_eq!(tags(&conn), 1, "{len}: the user's data is there");
+        }
+    }
+
+    /// BUG-399 on a really full disk: `PA_SMALL_DISK` is an empty folder on
+    /// a disk of its own of about 20 MB, e.g. `docker run --tmpfs
+    /// /small:size=20m -e PA_SMALL_DISK=/small …`.
+    #[test]
+    #[ignore = "needs a small disk: PA_SMALL_DISK"]
+    fn a_full_disk_leaves_the_library_alone() {
+        let disk = PathBuf::from(std::env::var("PA_SMALL_DISK").expect("PA_SMALL_DISK"));
+        for with_copy in [false, true] {
+            for free_kb in [0usize, 16, 24, 64, 2000] {
+                let dir = tempfile::tempdir_in(&disk).unwrap();
+                let db = library(dir.path());
+                if with_copy {
+                    drop(open_repairing(&db).unwrap());
+                }
+                let conn = Connection::open(&db).unwrap();
+                conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+                drop(conn);
+                let filler = dir.path().join("filler");
+                let mut f = std::fs::File::create(&filler).unwrap();
+                while std::io::Write::write(&mut f, &[1u8; 4096]).is_ok_and(|n| n > 0) {}
+                let full = f.metadata().unwrap().len();
+                f.set_len(full - (free_kb as u64) * 1024).unwrap();
+                let opened = open_repairing(&db);
+                println!(
+                    "copy {with_copy}, {free_kb} KB free: {:?}",
+                    opened.as_ref().map(|(_, r)| r)
+                );
+                drop(opened);
+                assert!(db.exists());
+                // The user presses «Восстановить»: no room, or room for the
+                // copy in backups/ but not for a rebuild.
+                if free_kb == 0 || free_kb > 1000 {
+                    let e = repair_file(&db, true).unwrap_err();
+                    println!("on request: {e}");
+                }
+                drop(f);
+                std::fs::remove_file(&filler).unwrap();
+                assert!(names(dir.path()).iter().all(|n| !n.contains(".corrupt-")));
+                let (conn, report) = open_repairing(&db).unwrap();
+                assert!(report.is_none(), "{report:?}");
+                assert_eq!(tags(&conn), 1);
+            }
         }
     }
 }
