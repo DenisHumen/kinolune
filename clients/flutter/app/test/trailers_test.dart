@@ -818,6 +818,7 @@ void main() {
         id: '1',
         kind: ItemKind.show,
         title: 'A',
+        filePath: '',
         tmdbId: 10,
       );
       expect(await read(show), isNull);
