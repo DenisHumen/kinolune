@@ -301,7 +301,13 @@ mod tests {
     fn only_media_is_served() {
         let root = Path::new("/films");
         for good in [
-            "a.mkv", "A.MP4", "b/c.srt", "poster.jpg", "movie.nfo", "x.flac", "d.iso",
+            "a.mkv",
+            "A.MP4",
+            "b/c.srt",
+            "poster.jpg",
+            "movie.nfo",
+            "x.flac",
+            "d.iso",
         ] {
             assert!(servable(root, &root.join(good)), "{good}");
         }

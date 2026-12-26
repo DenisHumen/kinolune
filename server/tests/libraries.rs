@@ -513,10 +513,7 @@ async fn mounted_folders_are_shown_as_the_whole_computer() {
     let beside = tmp.path().join(".films");
     media(&beside, "Heat (1995)/Heat.1995.mkv", 3);
     std::fs::create_dir_all(beside.join(".secret")).unwrap();
-    let mut config = config(
-        vec![home.clone(), disk.clone(), beside.clone()],
-        Vec::new(),
-    );
+    let mut config = config(vec![home.clone(), disk.clone(), beside.clone()], Vec::new());
     config.folders.whole = true;
     config.folders.home = Some(anna.clone());
     let (server, _s) = start(&config, &tmp.path().join("data")).await;
@@ -551,7 +548,9 @@ async fn mounted_folders_are_shown_as_the_whole_computer() {
     assert_eq!(r.status, 403, "{}", r.text());
     let r = server.get(&list(&disk), &admin).await;
     assert_eq!(r.json()["parent"], "/", "up to the whole computer");
-    let r = server.get(&list(&tmp.path().join("container")), &admin).await;
+    let r = server
+        .get(&list(&tmp.path().join("container")), &admin)
+        .await;
     assert_eq!(r.status, 403, "a folder of the container: {}", r.text());
     let r = add(&server, &admin, "x", Path::new("/")).await;
     assert_eq!(r.status, 403, "{}", r.text());

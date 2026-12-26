@@ -117,7 +117,13 @@ pub const DEFAULT_ROOTS: &[&str] = &[
 /// Folders of a home folder where films and music usually are, offered
 /// first when there is something in them.
 const USUAL_AT_HOME: &[&str] = &[
-    "Videos", "Movies", "Music", "Видео", "Музыка", "Відео", "Музика",
+    "Videos",
+    "Movies",
+    "Music",
+    "Видео",
+    "Музыка",
+    "Відео",
+    "Музика",
 ];
 /// Most folders in one listing.
 pub const MAX_DIRS: usize = 2000;

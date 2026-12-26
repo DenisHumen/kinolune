@@ -821,7 +821,9 @@ mod tests {
         for args in [args, strings(&keyframes(Path::new("/m/a.mkv")))] {
             let i = args.iter().position(|a| a == "-format_whitelist").unwrap();
             let formats: Vec<&str> = args[i + 1].split(',').collect();
-            for bad in ["hls", "concat", "concatf", "dash", "imf", "image2", "lavfi", ""] {
+            for bad in [
+                "hls", "concat", "concatf", "dash", "imf", "image2", "lavfi", "",
+            ] {
                 assert!(!formats.contains(&bad), "{bad}");
             }
         }

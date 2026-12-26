@@ -17,7 +17,7 @@ use std::path::Path;
 
 /// Landlock version that also guards against truncation (Linux 6.2).
 #[cfg(target_os = "linux")]
-const ENOUGH: i64 = 3;
+const ENOUGH: libc::c_long = 3;
 
 #[cfg(target_os = "linux")]
 mod sys {
@@ -58,7 +58,7 @@ mod sys {
     }
 
     /// The Landlock version of the kernel; an error without Landlock.
-    pub fn version() -> Result<i64> {
+    pub fn version() -> Result<libc::c_long> {
         // SAFETY: with this flag the call only returns a number.
         check(unsafe {
             libc::syscall(
@@ -68,7 +68,6 @@ mod sys {
                 CREATE_RULESET_VERSION,
             )
         })
-        .map(i64::from)
     }
 
     pub fn restrict(dirs: &[&Path]) -> Result<()> {
