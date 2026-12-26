@@ -13,6 +13,7 @@
 about-more  # DSN-054: section container on About
 about-page  # DSN-054: scrolling content of About
 account-lamp  # light of the person on the account page (DSN-054)
+account-photo-busy  # ring round the photo while it is sent (SUB-042)
 achievement-*  # SUB-023: row of the achievements page, read only
 achievements-count  # SUB-023: «Открыто N из M» text
 achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
