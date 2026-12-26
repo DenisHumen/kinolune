@@ -27,6 +27,8 @@ Not sure which one? Take the first. If Docker is missing, it installs that too, 
 3. On the page: create your name and password, choose the folders with films, point your phone at the QR code.
 4. On a TV or computer open Kinolune: it finds the server by itself. Sign in with the same name and password.
 
+You do not need the browser page: the app does the same. Open Kinolune in the same network and press “Set up” at the server it found. On one page enter the code, a name and a password, choose the folder with your films and press “Save”. There is nothing else to set up.
+
 The server only reads your films, and only your home network can connect to it (on a Mac with Docker Desktop see [below](#windows-and-macos)). On a computer with an address on the internet, such as a rented server, the script tells you how to open the page.
 
 Run the command in a script, with nobody to answer? End it with ` --yes`, otherwise a first install stops at the question.
@@ -47,8 +49,8 @@ The rest of this page is for those who want the details.
 
 - **At home** the app talks to the server directly. Our servers take no part in it.
 - **Away with Kinolune+** the app goes through our relay by itself, there is nothing to set up. Open Kinolune at home once, near the server: that is how the server learns of the subscription. We have not switched the relay on for everybody yet; until it runs, the app works at home as usual.
-- **Without Kinolune+** neither the app nor the server contacts us. The free ways stay: an address of your own (port forwarding, DDNS) or a relay of your own. For an address of your own the server must be told to accept connections from outside the home network: the line `clients = "any"` in its settings file.
-- **Switch it off** in the app; what is off does not come back by itself, not after an update either. What the server's settings file (section `[remote]`) or `ALPHA_MEDIA_REMOTE` says goes before the app.
+- **Without Kinolune+** neither the app nor the server contacts us. At home it asks nothing. When you want to watch a film from the server away from home, it says what that needs. The free ways stay: an address of your own (port forwarding, DDNS) or a relay of your own, in “Settings → Server → your server → More options”. For an address of your own the server must be told to accept connections from outside the home network: the line `clients = "any"` in its settings file.
+- **Switch it off** in the same “More options”. If you own the server and it is near, access goes off on it too, for everybody; what is off does not come back by itself, not after an update either. What the server's settings file (section `[remote]`) or `ALPHA_MEDIA_REMOTE` says goes before the app.
 - The film travels encrypted: we do not see what you watch. We count the amount of traffic and, like any server, see the IP address.
 
 On your other devices of the same device family the server appears by itself. They sign in with their own key, without the password, and can watch but not manage the server. A new password on the server shuts them out until you sign in with it again.
