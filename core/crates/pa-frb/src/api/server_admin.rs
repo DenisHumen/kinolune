@@ -199,6 +199,9 @@ pub struct CoreServerFolder {
     pub closed: bool,
     /// The command for a terminal of the server's computer that opens it.
     pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    pub closed_disk: bool,
 }
 
 impl From<pa_remote::admin::Folder> for CoreServerFolder {
@@ -208,6 +211,7 @@ impl From<pa_remote::admin::Folder> for CoreServerFolder {
             path: f.path,
             closed: f.closed,
             open_command: f.open_command,
+            closed_disk: f.closed_disk,
         }
     }
 }
@@ -220,6 +224,8 @@ pub struct CoreServerFolderRoots {
     /// The server sees only the folders named when it was installed; `None`:
     /// an older server that does not say.
     pub limited: Option<bool>,
+    /// The command that installed the server, for its options.
+    pub install_command: Option<String>,
 }
 
 /// The folders inside a folder of the server.
@@ -252,6 +258,9 @@ pub struct CoreServerLibrary {
     pub closed_folder: Option<String>,
     /// The command for a terminal of the server's computer that opens it.
     pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    pub closed_disk: bool,
 }
 
 /// Another member of a server family as one server sees it (SRV-025).
@@ -293,6 +302,8 @@ pub struct CoreServerStatus {
     pub scan_running: bool,
     pub files_found: u64,
     pub queued_scans: u64,
+    /// The server could not give up the right to change files (SRV-028).
+    pub may_change_files: bool,
 }
 
 /// One live event of the server, as the setup and the server screen need
@@ -419,6 +430,7 @@ impl From<pa_remote::admin::LibraryInfo> for CoreServerLibrary {
             closed_folders: l.closed_folders,
             closed_folder: l.closed_folder,
             open_command: l.open_command,
+            closed_disk: l.closed_disk,
         }
     }
 }
@@ -713,6 +725,7 @@ impl CoreServerAdmin {
         Ok(CoreServerFolderRoots {
             roots: r.roots.into_iter().map(Into::into).collect(),
             limited: r.limited,
+            install_command: r.install_command,
         })
     }
 
@@ -736,6 +749,7 @@ impl CoreServerAdmin {
             scanning: s.scan.as_ref().and_then(|x| x.library_id),
             files_found: s.scan.as_ref().map_or(0, |x| x.files_found),
             queued_scans: s.queued_scans,
+            may_change_files: s.may_change_files,
             libraries: s.libraries.into_iter().map(Into::into).collect(),
         })
     }

@@ -639,6 +639,113 @@ async fn a_closed_folder_is_never_silent() {
     server.stop().await;
 }
 
+/// SRV-028: a film that only its owner may read is in the list and cannot be
+/// played. The library says so, and the player gets the reason.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_closed_film_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = visible_dir();
+    let films = tmp.path().join("films");
+    media(&films, "Arrival (2016)/Arrival.2016.mkv", 1);
+    media(&films, "Heat (1995)/Heat.1995.mkv", 2);
+    let film = films.join("Heat (1995)/Heat.1995.mkv");
+    let mode = |m| std::fs::set_permissions(&film, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o000);
+    if std::fs::read(&film).is_ok() {
+        eprintln!("SKIPPED: root reads every file, run this as a user");
+        return;
+    }
+    let config = config(Vec::new(), Vec::new());
+    let (server, mut s) = start(&config, &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+    let r = add(&server, &admin, "Films", &films).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    s.scans_done(Duration::from_secs(30)).await;
+    let status = async || {
+        let v = server.get("/api/v1/libraries/status", &admin).await.json();
+        assert_eq!(v["may_change_files"], false);
+        v["libraries"][0].clone()
+    };
+    let l = status().await;
+    assert_eq!((&l["files"], &l["closed_folders"]), (&json!(2), &json!(1)));
+    let real = std::fs::canonicalize(&film).unwrap();
+    assert_eq!(l["closed_folder"], real.to_str().unwrap());
+    if cfg!(target_os = "linux") {
+        let command = l["open_command"].as_str().unwrap();
+        assert!(command.contains(":r '"), "a file is read: {command}");
+    }
+    let mut answers = Vec::new();
+    for n in 1..10 {
+        let r = server
+            .call("POST", &format!("/api/v1/files/{n}/stream"), Some(&admin), None)
+            .await;
+        answers.push(r.status);
+        if r.status == 403 {
+            assert!(r.text().contains("not allowed to read"), "{}", r.text());
+        }
+    }
+    answers.sort_unstable();
+    assert_eq!(answers[..3], [200, 403, 404], "{answers:?}");
+    mode(0o644);
+    let l = status().await;
+    assert_eq!((&l["files"], &l["closed_folders"]), (&json!(2), &json!(0)));
+    server.stop().await;
+}
+
+/// SRV-028: a library folder that became a link leads where nobody chose:
+/// nothing is read or served from there, and the library says so.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_library_that_became_a_link_is_not_followed() {
+    let tmp = visible_dir();
+    let films = tmp.path().join("shared/films");
+    let private = tmp.path().join("anna");
+    media(&films, "Heat (1995)/Heat.1995.mkv", 1);
+    media(&private, "Heat (1995)/Heat.1995.mkv", 9);
+    media(&private, "Holiday (2020)/Holiday.2020.mkv", 9);
+    // A link in the config file is the word of the owner.
+    let linked = tmp.path().join("linked");
+    media(tmp.path(), "real/Alien (1979)/Alien.1979.mkv", 3);
+    std::os::unix::fs::symlink(tmp.path().join("real"), &linked).unwrap();
+    let library = LibraryConfig {
+        name: "Linked".to_owned(),
+        path: linked,
+    };
+    let config = config(Vec::new(), vec![library]);
+    let (server, mut s) = start(&config, &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+    let r = add(&server, &admin, "Films", &films).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    s.scans_done(Duration::from_secs(30)).await;
+
+    std::fs::rename(&films, tmp.path().join("shared/old")).unwrap();
+    std::os::unix::fs::symlink(&private, &films).unwrap();
+    let r = server
+        .call("POST", "/api/v1/libraries/scan", Some(&admin), None)
+        .await;
+    assert_eq!(r.status, 202);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    s.scans_done(Duration::from_secs(30)).await;
+    let v = server.get("/api/v1/libraries/status", &admin).await.json();
+    let of = |name: &str| {
+        let all = v["libraries"].as_array().unwrap();
+        all.iter().find(|l| l["name"] == name).unwrap().clone()
+    };
+    assert_eq!(of("Films")["files"], 1, "{v}");
+    let error = of("Films")["last_error"].as_str().unwrap().to_owned();
+    assert!(error.contains("link to another place"), "{error}");
+    assert_eq!(of("Linked")["files"], 1);
+    assert_eq!(of("Linked")["last_error"], Value::Null, "{v}");
+    let mut served = 0;
+    for n in 1..10 {
+        let r = server.get(&format!("/api/v1/files/{n}"), &admin).await;
+        served += u32::from(r.status == 200);
+    }
+    assert_eq!(served, 1, "only the film of the linked library");
+    server.stop().await;
+}
+
 /// SRV-028: whatever lies in a library or is linked from it, only media
 /// files are given out.
 #[cfg(unix)]

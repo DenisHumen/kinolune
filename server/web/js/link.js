@@ -109,9 +109,10 @@ export function scanPanel(onchange, help = true) {
       : failed ? t('scan.failed', { name: failed.name, message: failed.last_error })
         : s.metadata ? t('scan.metadata') : files ? t('scan.ready') : t('scan.empty.text');
     const command = (!running && closed && closed.open_command) || '';
-    if (open.dataset.command !== command) {
-      open.dataset.command = command;
-      open.replaceChildren(...howToOpen(command));
+    const disk = !running && !!closed && closed.closed_disk;
+    if (open.dataset.command !== `${disk}${command}`) {
+      open.dataset.command = `${disk}${command}`;
+      open.replaceChildren(...howToOpen(command, disk));
     }
     onchange?.(s);
   });

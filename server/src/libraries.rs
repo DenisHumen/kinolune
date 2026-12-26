@@ -36,7 +36,7 @@
 //!   to [`Libraries::subscribe`]: the seam for the jobs and WebSocket
 //!   events of SRV-011 (`scan.progress`, `library.updated`, …).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -275,6 +275,7 @@ struct Inner {
     /// The server's own folders (canonical): no library may be in them.
     own: Vec<PathBuf>,
     closed: places::Closed,
+    chosen: crate::media::Roots,
     config_paths: Vec<PathBuf>,
     metadata: MetadataConfig,
     /// AniDB by ed2k with the owner's account (SRV-024).
@@ -423,6 +424,7 @@ impl Libraries {
                 beside,
                 own,
                 closed: media.closed().clone(),
+                chosen: media.chosen(),
                 config_paths: config.libraries.iter().map(|l| l.path.clone()).collect(),
                 metadata: config.metadata.clone(),
                 anidb,
@@ -624,8 +626,30 @@ impl Libraries {
         }
         let (n, rel) = seen?;
         let dir = root.join(rel);
-        if places::closed_on_the_way(&dir).is_some() {
+        if let Some(dir) = places::closed_on_the_way(&dir) {
             return Some((n, dir));
+        }
+        self.inner.closed.forget(id);
+        self.request_scan(Some(id));
+        None
+    }
+
+    /// The same for the files in it (`chmod 600`): they are found and cannot
+    /// be played. Looked at once after a scan, `files` are those of the
+    /// library then. Blocking.
+    fn closed_files(&self, id: i64, root: &Path, files: Option<&[String]>) -> Option<(u64, PathBuf)> {
+        if let Some(files) = files {
+            let mut closed = files
+                .iter()
+                .map(|f| root.join(f.trim_start_matches('/')))
+                .filter(|f| places::is_closed_file(f));
+            let first = closed.next();
+            let n = closed.count() as u64 + u64::from(first.is_some());
+            self.inner.closed.set_files(id, (n, first.unwrap_or_default()));
+        }
+        let (n, first) = self.inner.closed.files(id)?;
+        if n == 0 || places::is_closed_file(&first) {
+            return (n > 0).then_some((n, first));
         }
         self.inner.closed.forget(id);
         self.request_scan(Some(id));
@@ -819,6 +843,13 @@ impl Libraries {
     }
 
     /// Scans what is queued, one library after another.
+    /// Libraries whose folder is a link to elsewhere now: not read.
+    fn moved(&self) -> Vec<i64> {
+        let sources = self.inner.catalog.sources().unwrap_or_default();
+        let moved = sources.iter().filter(|s| self.inner.chosen.moved(s));
+        moved.map(|s| s.id).collect()
+    }
+
     fn scan_pending(&self) {
         // The watcher is stopped while scans run: the sources may change
         // and its own rescans would only wait for the scan lock.
@@ -833,6 +864,25 @@ impl Libraries {
                 next
             };
             let Some(id) = next else { break };
+            let moved = self.moved();
+            if !moved.is_empty() {
+                if let Some(id) = id.filter(|id| moved.contains(id)) {
+                    tracing::warn!(library = id, "{MOVED}");
+                    self.emit(LibraryEvent::ScanDone {
+                        library_id: Some(id),
+                        changes: None,
+                        error: Some(MOVED.to_owned()),
+                    });
+                    continue;
+                }
+                if id.is_none() {
+                    // One by one, without those.
+                    let all = self.inner.catalog.sources().unwrap_or_default();
+                    let rest = all.iter().map(|s| s.id).filter(|id| !moved.contains(id));
+                    lock(&self.inner.pending).extend(rest.map(Some));
+                    continue;
+                }
+            }
             if self.inner.cancel.is_cancelled() {
                 break;
             }
@@ -911,6 +961,9 @@ impl Libraries {
                 }
                 let changes =
                     e.report.added + e.report.changed + e.report.removed + e.report.restored;
+                if e.may_have_changed() {
+                    this.inner.closed.forget_files(Some(e.source_id));
+                }
                 if e.may_have_changed() || e.error.is_some() {
                     this.emit(LibraryEvent::ScanDone {
                         library_id: Some(e.source_id),
@@ -1160,7 +1213,9 @@ impl Libraries {
         content: ContentType,
         scan: &ScanRow,
         closed: Option<&(u64, PathBuf)>,
+        moved: bool,
     ) -> LibraryInfo {
+        let how = closed.map(|(_, p)| places::opening(p)).unwrap_or_default();
         LibraryInfo {
             id: s.id,
             name: s.name.clone(),
@@ -1177,44 +1232,63 @@ impl Libraries {
             },
             files: scan.files,
             last_scan_finished_ms: scan.finished,
-            last_error: scan.error.clone(),
+            last_error: if moved {
+                Some(MOVED.to_owned())
+            } else {
+                scan.error.clone()
+            },
             closed_folders: closed.map_or(0, |(n, _)| *n),
             closed_folder: closed.map(|(_, dir)| dir.to_string_lossy().into_owned()),
-            open_command: closed.and_then(|(_, dir)| places::open_command(dir)),
+            open_command: how.command,
+            closed_disk: how.disk,
         }
     }
 
     async fn infos(&self) -> Result<Vec<LibraryInfo>, AuthError> {
-        let catalog = Arc::clone(&self.inner.catalog);
+        let rows = self.scan_rows().await?;
+        let mut files: HashMap<i64, Vec<String>> = HashMap::new();
+        for id in rows.iter().map(|r| r.id) {
+            if self.inner.closed.files(id).is_none() {
+                files.insert(id, self.file_paths(id).await?);
+            }
+        }
         let this = self.clone();
-        let sources = tokio::task::spawn_blocking(move || {
-            let sources = catalog.sources()?;
+        tokio::task::spawn_blocking(move || {
+            let catalog = &this.inner.catalog;
             let mut out = Vec::new();
-            for s in sources {
+            for s in catalog.sources()? {
                 let content = catalog.source_content(s.id).unwrap_or_default();
-                let closed = s
-                    .local_root
-                    .as_deref()
-                    .and_then(|root| this.closed_in(s.id, root));
-                out.push((s, content, closed));
+                let moved = this.inner.chosen.moved(&s);
+                let root = s.local_root.as_deref().filter(|_| !moved);
+                let closed = root.and_then(|root| {
+                    this.closed_in(s.id, root).or_else(|| {
+                        this.closed_files(s.id, root, files.get(&s.id).map(Vec::as_slice))
+                    })
+                });
+                let row = rows.iter().find(|r| r.id == s.id).cloned();
+                let row = row.unwrap_or_default();
+                out.push(this.info(&s, content, &row, closed.as_ref(), moved));
             }
             Ok::<_, pa_catalog::Error>(out)
         })
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?
-        .map_err(|e| AuthError::Internal(e.to_string()))?;
-        let rows = self.scan_rows().await?;
-        Ok(sources
-            .iter()
-            .map(|(s, c, closed)| {
-                let row = rows
-                    .iter()
-                    .find(|r| r.id == s.id)
-                    .cloned()
-                    .unwrap_or_default();
-                self.info(s, *c, &row, closed.as_ref())
+        .map_err(|e| AuthError::Internal(e.to_string()))
+    }
+
+    /// The files of library `id`, from its folder.
+    async fn file_paths(&self, id: i64) -> Result<Vec<String>, AuthError> {
+        Ok(self
+            .inner
+            .library
+            .with(move |c| {
+                let mut stmt = c.prepare(
+                    "SELECT path FROM files WHERE source_id = ?1 AND missing_since_ms IS NULL",
+                )?;
+                let rows = stmt.query_map([id], |r| r.get(0))?;
+                rows.collect()
             })
-            .collect())
+            .await?)
     }
 
     async fn scan_rows(&self) -> Result<Vec<ScanRow>, AuthError> {
@@ -1381,6 +1455,9 @@ struct ScanRow {
 
 /// A folder without the rights to read it.
 const CLOSED: &str = "the folder cannot be read";
+/// The folder of a library is not where it was, see [`places::is_moved`].
+const MOVED: &str = "the folder of this library is a link to another place now: \
+                     remove the library and choose its folder again";
 /// The root of the disk is no library.
 const WHOLE_DISK: AuthError =
     AuthError::Forbidden("the whole computer cannot be a library: choose a folder in it");
@@ -1586,13 +1663,17 @@ pub struct LibraryInfo {
     /// The error of its last scan.
     pub last_error: Option<String>,
     /// Folders in it that the server has no rights to read (SRV-028): what
-    /// is in them is missing.
+    /// is in them is missing. If there are none, such files: they are in the
+    /// library and cannot be played.
     pub closed_folders: u64,
     /// The first of them, or a folder on the way to the library.
     pub closed_folder: Option<String>,
     /// The command for a terminal of the server's computer that lets the
     /// server into `closed_folder` (Linux).
     pub open_command: Option<String>,
+    /// Its disk has no lists of rights (FAT, a network folder), so no command
+    /// helps: it has to be mounted so that others may read it.
+    pub closed_disk: bool,
 }
 
 /// The libraries with the state of scans and metadata runs.
@@ -1610,6 +1691,10 @@ pub struct LibrariesStatus {
     pub last_metadata: Option<MetadataSummary>,
     /// Metadata from providers is on (`[metadata] enabled`).
     pub metadata_enabled: bool,
+    /// The installer asked the server to give up the right to change files,
+    /// and this system does not let it (an older kernel was started): files on
+    /// a disk plugged in later are not protected from it.
+    pub may_change_files: bool,
     /// LIB-030: the library database was repaired since the server started.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repair: Option<RepairNotice>,
@@ -1666,16 +1751,21 @@ pub struct FolderEntry {
     /// The command for a terminal of the server's computer that lets the
     /// server into a closed folder (Linux).
     pub open_command: Option<String>,
+    /// Closed, and its disk has no lists of rights (FAT, a network folder):
+    /// it has to be mounted so that others may read it.
+    pub closed_disk: bool,
 }
 
 impl FolderEntry {
     fn new(name: String, path: &Path) -> Self {
         let closed = places::is_closed(path);
+        let how = closed.then(|| places::opening(path)).unwrap_or_default();
         Self {
             name,
             path: path.to_string_lossy().into_owned(),
             closed,
-            open_command: closed.then(|| places::open_command(path)).flatten(),
+            open_command: how.command,
+            closed_disk: how.disk,
         }
     }
 }
@@ -1692,6 +1782,11 @@ pub struct FolderRoots {
     /// The server sees only folders named when it was installed (`--media`,
     /// `[folders] roots`); `false`: the whole computer (SRV-028).
     pub limited: bool,
+    /// The command that installed this server, to be run again with
+    /// `--media` or `--whole-computer` at its end; absent when it was
+    /// installed another way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub install_command: Option<String>,
 }
 
 /// The folders inside a folder.
@@ -1764,6 +1859,7 @@ pub(crate) async fn status(
         metadata,
         last_metadata,
         metadata_enabled: libraries.inner.metadata.enabled,
+        may_change_files: crate::landlock::is_refused(),
         repair: libraries.last_repair(),
     }))
 }
@@ -1964,6 +2060,9 @@ pub(crate) async fn roots(
                 .collect(),
             account: places::account(),
             limited: libraries.inner.named,
+            install_command: std::env::var(places::ENV_INSTALL_COMMAND)
+                .ok()
+                .filter(|c| !c.is_empty()),
         })
     })
     .await

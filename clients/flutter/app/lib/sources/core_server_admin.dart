@@ -118,6 +118,7 @@ class _CoreSession implements ServerSession {
     path: f.path,
     closed: f.closed,
     openCommand: f.openCommand,
+    closedDisk: f.closedDisk,
   );
 
   static ServerLibrary _library(CoreServerLibrary l) => ServerLibrary(
@@ -132,14 +133,17 @@ class _CoreSession implements ServerSession {
     closedFolders: l.closedFolders.toInt(),
     closedFolder: l.closedFolder,
     openCommand: l.openCommand,
+    closedDisk: l.closedDisk,
   );
 
   @override
   Future<ServerFolderRoots> roots() => _guard(() async {
     final r = await _core.roots();
-    return ServerFolderRoots([
-      for (final f in r.roots) _folder(f),
-    ], limited: r.limited);
+    return ServerFolderRoots(
+      [for (final f in r.roots) _folder(f)],
+      limited: r.limited,
+      installCommand: r.installCommand,
+    );
   });
 
   @override
@@ -162,6 +166,7 @@ class _CoreSession implements ServerSession {
       scanningLibrary: s.scanning,
       filesFound: s.filesFound.toInt(),
       queuedScans: s.queuedScans.toInt(),
+      mayChangeFiles: s.mayChangeFiles,
     );
   });
 

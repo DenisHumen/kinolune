@@ -68,6 +68,7 @@ enum Command {
     OpenApi,
     Qr(String),
     CanLock,
+    Closed(PathBuf),
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
@@ -84,6 +85,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String>
             }
             "rotate-token-key" => rotate = true,
             "can-lock" => return Ok(Command::CanLock),
+            "closed" => return Ok(Command::Closed(args.next().ok_or("closed needs a path")?.into())),
             "qr" => return Ok(Command::Qr(args.next().ok_or("qr needs a text")?)),
             other => return Err(format!("unknown argument {other:?}")),
         }
@@ -119,6 +121,17 @@ fn main() -> ExitCode {
                 }
                 None => ExitCode::FAILURE,
             };
+        }
+        // For the installer: what opens this folder, as the app shows it.
+        Ok(Command::Closed(dir)) => {
+            let dir = pa_server::places::closed_on_the_way(&dir).unwrap_or(dir);
+            let how = pa_server::places::opening(&dir);
+            if how.disk {
+                println!("disk");
+            } else if let Some(command) = how.command {
+                println!("{command}");
+            }
+            return ExitCode::SUCCESS;
         }
         Ok(Command::CanLock) => {
             return match pa_server::landlock::works() {
@@ -210,7 +223,10 @@ fn run(config: &Config) -> Result<(), pa_server::Error> {
         let own: Vec<&Path> = own.iter().map(PathBuf::as_path).collect();
         match pa_server::landlock::only_write_to(&own) {
             Ok(()) => tracing::info!("the server changes files only in its own folders"),
-            Err(e) => tracing::warn!(reason = %e, "cannot give up the right to change files"),
+            Err(e) => {
+                pa_server::landlock::refused();
+                tracing::warn!(reason = %e, "cannot give up the right to change files");
+            }
         }
     }
     let runtime = Runtime::start(RuntimeConfig {

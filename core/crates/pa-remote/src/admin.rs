@@ -43,6 +43,10 @@ pub struct Folder {
     /// The command for the server's computer that opens it.
     #[serde(default)]
     pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    #[serde(default)]
+    pub closed_disk: bool,
 }
 
 /// The folders inside a folder of the server.
@@ -70,6 +74,9 @@ pub struct FolderRoots {
     /// from a server before SRV-028, which does not say.
     #[serde(default)]
     pub limited: Option<bool>,
+    /// The command that installed the server, for its options.
+    #[serde(default)]
+    pub install_command: Option<String>,
 }
 
 /// A library as the owner sees it.
@@ -103,6 +110,10 @@ pub struct LibraryInfo {
     /// The command for the server's computer that opens it.
     #[serde(default)]
     pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    #[serde(default)]
+    pub closed_disk: bool,
 }
 
 impl LibraryInfo {
@@ -139,6 +150,9 @@ pub struct LibrariesStatus {
     /// Metadata from providers is on.
     #[serde(default)]
     pub metadata_enabled: bool,
+    /// The server could not give up the right to change files (SRV-028).
+    #[serde(default)]
+    pub may_change_files: bool,
 }
 
 /// A library to create.

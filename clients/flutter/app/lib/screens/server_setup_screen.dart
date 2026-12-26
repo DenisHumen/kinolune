@@ -962,13 +962,45 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
   bool _busy = false;
   String? _error;
 
+  /// The focus is somewhere in the picker, or was when a list was replaced.
+  final _area = FocusNode(
+    debugLabel: 'server-folders',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// Where it goes on after that: «Try again», the row of the folder that was
+  /// left, or the first row.
+  final _next = FocusNode(debugLabel: 'server-folders-next');
+  String? _nextPath;
+
   @override
   void initState() {
     super.initState();
     unawaited(_loadRoots());
   }
 
+  @override
+  void dispose() {
+    _area.dispose();
+    _next.dispose();
+    super.dispose();
+  }
+
+  /// What had the focus goes away with the list: a remote and a keyboard go
+  /// on inside the picker, at [path] if it is there.
+  void _keepFocus([String? path]) {
+    if (!_area.hasFocus) return;
+    _nextPath = path;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _next.context != null) _next.requestFocus();
+    });
+  }
+
   Future<void> _run(Future<void> Function() call) async {
+    // The rows are off while the server is asked, and lose the focus.
+    final had = _area.hasFocus;
+    final from = _closed?.path ?? _open?.path;
     setState(() {
       _busy = true;
       _error = null;
@@ -980,7 +1012,15 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
         _error = serverErrorText(context.l10n, e, folders: true);
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        if (had) {
+          _nextPath = from;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _next.context != null) _next.requestFocus();
+          });
+        }
+      }
     }
   }
 
@@ -1031,7 +1071,27 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
         : open == null
         ? (_roots?.roots ?? const [])
         : open.folders;
+    final next = folders.any((f) => f.path == _nextPath)
+        ? _nextPath
+        : folders.firstOrNull?.path;
     // Everything on one matte panel: where we are, then what is there.
+    return Focus(
+      focusNode: _area,
+      canRequestFocus: false,
+      skipTraversal: true,
+      child: _panel(context, l, d, open, closed, folders, next),
+    );
+  }
+
+  Widget _panel(
+    BuildContext context,
+    AppLocalizations l,
+    KDensity d,
+    ServerFolderListing? open,
+    ServerFolder? closed,
+    List<ServerFolder> folders,
+    String? next,
+  ) {
     return KPanel(
       borderRadius: BorderRadius.circular(d.panelRadius),
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
@@ -1050,7 +1110,10 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
                       label: l.serverSetupFoldersUp,
                       onPressed: _busy
                           ? null
-                          : () => setState(() => _closed = null),
+                          : () {
+                              _keepFocus(closed.path);
+                              setState(() => _closed = null);
+                            },
                     )
                   else if (open?.parent case final parent?)
                     RowButton(
@@ -1104,10 +1167,12 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
                   ClosedFolderHelp(
                     path: closed.path,
                     command: closed.openCommand,
+                    disk: closed.closedDisk,
                   ),
                   const SizedBox(height: 10),
                   KButton(
                     key: const ValueKey('server-folder-again'),
+                    focusNode: _next,
                     icon: Icons.refresh_rounded,
                     label: l.commonScreenErrorRetry,
                     onPressed: _busy ? null : () => _again(closed),
@@ -1127,6 +1192,7 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
           for (final f in folders)
             ThingRow(
               key: ValueKey('server-folder-${f.path}'),
+              focusNode: f.path == next ? _next : null,
               picture: ThingPicture(
                 icon: widget.taken.contains(f.path)
                     ? Icons.check_rounded
@@ -1146,9 +1212,14 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
               titleStyle: Theme.of(context).textTheme.titleSmall,
               trailing: const RowChevron(),
               enabled: !_busy,
-              onTap: () => f.closed
-                  ? setState(() => _closed = f)
-                  : unawaited(_enter(f.path)),
+              onTap: () {
+                if (!f.closed) {
+                  unawaited(_enter(f.path));
+                  return;
+                }
+                _keepFocus();
+                setState(() => _closed = f);
+              },
               actions: [
                 if (open != null && !f.closed)
                   RowButton(
@@ -1161,16 +1232,21 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
                   ),
               ],
             ),
-          // Not here at all: what the install command decides.
-          if (open == null && closed == null && _roots?.limited != null)
+          // Not here at all: the end of the install command decides.
+          if ((_roots?.installCommand, _roots?.limited) case (
+            final install?,
+            final limited?,
+          ) when open == null && closed == null)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-              child: Text(
-                _roots!.limited!
+              child: TerminalCommand(
+                name: 'server-folder-missing',
+                words: limited
                     ? l.serverFolderMissingLimited
                     : l.serverFolderMissing,
-                key: const ValueKey('server-folder-missing'),
-                style: rowDetailStyle(context),
+                command:
+                    '$install --whole-computer'
+                    '${limited ? '' : ' --media ${l.serverFolderExample}'}',
               ),
             ),
           if (open != null && closed == null && !_isComputer(open.path))
@@ -1178,6 +1254,7 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
               child: KButton(
                 key: const ValueKey('server-folder-add'),
+                focusNode: folders.isEmpty ? _next : null,
                 expand: true,
                 icon: Icons.add_rounded,
                 label: l.serverSetupFoldersAddThis,
@@ -1427,13 +1504,18 @@ class _ScanStepState extends State<_ScanStep> {
               detailKey: ValueKey('server-scan-files-${s.chosen.folder.path}'),
               detailLines: 5,
               below: switch (s.library) {
-                ServerLibrary(:final closedFolder?, :final openCommand)
+                ServerLibrary(
+                  :final closedFolder?,
+                  :final openCommand,
+                  :final closedDisk,
+                )
                     when s.done =>
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: ClosedFolderHelp(
                       path: closedFolder,
                       command: openCommand,
+                      disk: closedDisk,
                     ),
                   ),
                 _ => null,

@@ -512,6 +512,17 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
         child: _trouble(context),
       ),
       if (status != null || !_away) RowsHeading(l.serverManageLibraries),
+      if (status?.mayChangeFiles ?? false)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Text(
+            l.serverFolderMayChange,
+            key: const ValueKey('server-manage-may-change'),
+            style: rowDetailStyle(
+              context,
+            )?.copyWith(color: KColors.statusProblem),
+          ),
+        ),
       if (status == null)
         // Nothing is on its way while it does not answer.
         _away || _error != null
@@ -737,6 +748,7 @@ class _LibraryRow extends StatelessWidget {
               child: ClosedFolderHelp(
                 path: closed,
                 command: library.openCommand,
+                disk: library.closedDisk,
               ),
             )
           : failed == null

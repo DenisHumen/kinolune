@@ -102,6 +102,7 @@ class ServerFolder {
     required this.path,
     this.closed = false,
     this.openCommand,
+    this.closedDisk = false,
   });
 
   final String name;
@@ -114,11 +115,15 @@ class ServerFolder {
 
   /// The command for a terminal of the server's computer that opens it.
   final String? openCommand;
+
+  /// No command helps: its disk has to be mounted so that others may read
+  /// it (FAT, a network folder).
+  final bool closedDisk;
 }
 
 /// Where picking a folder of the server starts.
 class ServerFolderRoots {
-  const ServerFolderRoots(this.roots, {this.limited});
+  const ServerFolderRoots(this.roots, {this.limited, this.installCommand});
 
   /// The home folder, disks and usual places, and `/`.
   final List<ServerFolder> roots;
@@ -126,6 +131,10 @@ class ServerFolderRoots {
   /// The server sees only the folders named when it was installed; null: an
   /// older server that does not say.
   final bool? limited;
+
+  /// The command that installed the server, to be run again with `--media` or
+  /// `--whole-computer` at its end; null: it was installed another way.
+  final String? installCommand;
 }
 
 class ServerFolderListing {
@@ -157,6 +166,7 @@ class ServerLibrary {
     this.closedFolders = 0,
     this.closedFolder,
     this.openCommand,
+    this.closedDisk = false,
   });
 
   final int id;
@@ -181,6 +191,10 @@ class ServerLibrary {
 
   /// The command for a terminal of the server's computer that opens it.
   final String? openCommand;
+
+  /// No command helps: its disk has to be mounted so that others may read
+  /// it (FAT, a network folder).
+  final bool closedDisk;
 }
 
 class ServerStatus {
@@ -190,6 +204,7 @@ class ServerStatus {
     this.scanningLibrary,
     this.filesFound = 0,
     this.queuedScans = 0,
+    this.mayChangeFiles = false,
   });
 
   final List<ServerLibrary> libraries;
@@ -197,6 +212,9 @@ class ServerStatus {
   final int? scanningLibrary;
   final int filesFound;
   final int queuedScans;
+
+  /// The server could not give up the right to change files (SRV-028).
+  final bool mayChangeFiles;
 }
 
 enum ServerEventKind {

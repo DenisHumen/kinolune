@@ -842,7 +842,7 @@ void main() {
               FakeSession.closedFolder('Movies', '/media/Movies'),
               const ServerFolder(name: 'media', path: '/media'),
               const ServerFolder(name: '/', path: '/'),
-            ], limited: false);
+            ], limited: false, installCommand: 'curl x | sh -s -- --docker');
           final picked = <String>[];
           setSurface(tester, _sizes[form]!, dpr: 1);
           await tester.pumpWidget(testApp(env.services, formFactor: form));
@@ -865,6 +865,14 @@ void main() {
           await settle(tester, 8);
           expect(find.text(l.serverFolderClosed), findsOneWidget);
           expect(find.text(l.serverFolderMissing), findsOneWidget);
+          expect(
+            find.text(
+              'curl x | sh -s -- --docker --whole-computer --media '
+              '${l.serverFolderExample}',
+            ),
+            findsOneWidget,
+            reason: 'the whole command, nothing to remember',
+          );
 
           await _tap(tester, 'server-folder-/media/Movies');
           expect(
@@ -877,7 +885,7 @@ void main() {
           );
           expect(find.byKey(const ValueKey('server-folder-add')), findsNothing);
           expect(
-            find.byKey(const ValueKey('server-folder-copy-command')),
+            find.byKey(const ValueKey('server-folder-open-command-copy')),
             form == FormFactor.tv ? findsNothing : findsOneWidget,
           );
           // Still closed, then the command was run.
@@ -909,6 +917,118 @@ void main() {
       );
     }
   }
+
+  for (final form in [FormFactor.desktop, FormFactor.tv]) {
+    testWidgets('SRV-028 on ${form.name}: arrows and OK go through a closed '
+        'folder and back, and it is said aloud', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final env = await _services(onboarded: true);
+      final session = FakeSession('Denys')
+        ..closed.add('/media/Movies')
+        ..rootsAnswer = ServerFolderRoots([
+          const ServerFolder(name: 'media', path: '/media'),
+          FakeSession.closedFolder('Movies', '/media/Movies'),
+        ]);
+      setSurface(tester, _sizes[form]!, dpr: 1);
+      await tester.pumpWidget(testApp(env.services, formFactor: form));
+      await settle(tester);
+      unawaited(
+        Navigator.of(tester.element(find.byType(Navigator).first)).push(
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    TextButton(
+                      key: const ValueKey('before'),
+                      autofocus: true,
+                      onPressed: () {},
+                      child: const Text('before'),
+                    ),
+                    ServerFolderPicker(session: session, onPick: (_) async {}),
+                    TextButton(onPressed: () {}, child: const Text('after')),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settle(tester, 8);
+      bool on(String key) {
+        final at = FocusManager.instance.primaryFocus!.context!;
+        var found = false;
+        at.visitAncestorElements((e) {
+          found = e.widget.key == ValueKey(key);
+          return !found;
+        });
+        return found;
+      }
+
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await settle(tester, 4);
+      }
+
+      expect(find.byKey(const ValueKey('server-folder-missing')), findsNothing);
+      expect(on('before'), isTrue, reason: 'the first list takes no focus');
+      await press(LogicalKeyboardKey.arrowDown);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(on('server-folder-/media/Movies'), isTrue);
+      await press(LogicalKeyboardKey.enter);
+      expect(on('server-folder-again'), isTrue);
+      expect(
+        tester.getSemantics(find.byType(ClosedFolderHelp)),
+        isSemantics(isLiveRegion: true),
+      );
+      await press(LogicalKeyboardKey.enter);
+      expect(on('server-folder-again'), isTrue, reason: 'closed still');
+      for (var i = 0; i < 4 && !on('server-folder-up'); i++) {
+        await press(LogicalKeyboardKey.arrowUp);
+        if (on('server-folder-roots')) {
+          await press(LogicalKeyboardKey.arrowLeft);
+        }
+      }
+      expect(on('server-folder-up'), isTrue);
+      await press(LogicalKeyboardKey.enter);
+      expect(on('server-folder-/media/Movies'), isTrue, reason: 'back at it');
+      // An ordinary folder keeps the focus inside too.
+      await press(LogicalKeyboardKey.arrowUp);
+      await press(LogicalKeyboardKey.enter);
+      expect(on('before'), isFalse);
+      expect(
+        find.ancestor(
+          of: find.byWidget(
+            FocusManager.instance.primaryFocus!.context!.widget,
+          ),
+          matching: find.byType(ServerFolderPicker),
+        ),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
+  }
+
+  testWidgets('SRV-028: a disk without rights shows no command that fails', (
+    tester,
+  ) async {
+    final l = lookupAppLocalizations(const Locale('en'));
+    final env = await _services(onboarded: true);
+    await tester.pumpWidget(testApp(env.services));
+    await settle(tester);
+    unawaited(
+      Navigator.of(tester.element(find.byType(Navigator).first)).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(
+            body: ClosedFolderHelp(path: '/mnt/fat', disk: true),
+          ),
+        ),
+      ),
+    );
+    await settle(tester, 8);
+    expect(find.text(l.serverFolderDisk), findsOneWidget);
+    expect(find.text(l.serverFolderClosedCommand), findsNothing);
+  });
 
   testWidgets('SRV-028: a library that is empty for lack of rights says so', (
     tester,

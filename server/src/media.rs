@@ -80,6 +80,36 @@ pub struct Media {
     streams: crate::stream::Streams,
     /// Folders the last scans had no rights to read (SRV-028).
     closed: crate::places::Closed,
+    chosen: Roots,
+}
+
+/// Which library folders may be served from (SRV-028).
+#[derive(Clone, Default)]
+pub(crate) struct Roots {
+    /// Folders of the config file: the word of the owner, links and all.
+    config: Arc<std::sync::OnceLock<Vec<PathBuf>>>,
+}
+
+impl Roots {
+    /// Whether the folder of `s` is no longer the one that was chosen.
+    pub(crate) fn moved(&self, s: &pa_catalog::Source) -> bool {
+        s.local_root.as_deref().is_some_and(|root| {
+            crate::places::is_moved(root)
+                && !self
+                    .config
+                    .get()
+                    .is_some_and(|c| c.iter().any(|p| p == root))
+        })
+    }
+
+    /// The folder of library `id`, if files of it may be given out.
+    pub(crate) fn of(&self, sources: &[pa_catalog::Source], id: i64) -> Option<PathBuf> {
+        let s = sources.iter().find(|s| s.id == id)?;
+        if self.moved(s) {
+            return None;
+        }
+        s.local_root.clone()
+    }
 }
 
 impl Media {
@@ -104,6 +134,7 @@ impl Media {
             server_id: Arc::from(""),
             streams: crate::stream::Streams::new(),
             closed: crate::places::Closed::default(),
+            chosen: Roots::default(),
         })
     }
 
@@ -131,6 +162,11 @@ impl Media {
         &self.streams
     }
 
+    /// Which library folders may be served from.
+    pub(crate) fn chosen(&self) -> Roots {
+        self.chosen.clone()
+    }
+
     /// Folders the last scan of each library had no rights to read.
     pub fn closed(&self) -> &crate::places::Closed {
         &self.closed
@@ -152,6 +188,10 @@ impl Media {
         &self,
         libraries: &[crate::config::LibraryConfig],
     ) -> Result<Vec<i64>, pa_catalog::Error> {
+        let _ = self
+            .chosen
+            .config
+            .set(libraries.iter().map(|l| l.path.clone()).collect());
         let existing = self.catalog.sources()?;
         let mut ids = Vec::new();
         for lib in libraries {
@@ -923,18 +963,14 @@ pub(crate) async fn image(
     let kind: ImageKind = serde_json::from_value(serde_json::Value::String(kind))
         .map_err(|_| AuthError::Invalid("image kind is poster, backdrop or logo".into()))?;
     let images = Arc::clone(&media.images);
+    let chosen = media.chosen();
     let found = media
         .run(move |c| {
             let Some(item) = c.item(id)? else {
                 return Ok(Err(AuthError::NotFound("no such item")));
             };
             let roots = c.sources()?;
-            let root_of = |source: i64| {
-                roots
-                    .iter()
-                    .find(|s| s.id == source)
-                    .and_then(|s| s.local_root.clone())
-            };
+            let root_of = |source: i64| chosen.of(&roots, source);
             let (remote, local) = match kind {
                 ImageKind::Poster => (
                     item.poster_url.clone(),
@@ -960,6 +996,7 @@ pub(crate) async fn image(
                 // A `file://` URL of the library: only inside a library root.
                 let allowed = roots
                     .iter()
+                    .filter(|s| !chosen.moved(s))
                     .filter_map(|s| s.local_root.as_ref())
                     .any(|root| {
                         path.strip_prefix(root)
@@ -1391,18 +1428,21 @@ pub(crate) async fn send(
     guard: Option<ActivityGuard>,
 ) -> Result<Response, AuthError> {
     let content_type = crate::stream::content_type(&rel);
+    let chosen = media.chosen();
     let path = media
         .run(move |c| {
-            Ok(c.sources()?
-                .into_iter()
-                .find(|s| s.id == source)
-                .and_then(|s| s.local_root)
+            Ok(chosen
+                .of(&c.sources()?, source)
                 .and_then(|root| inside(&root, &rel)))
         })
         .await?
         .ok_or(AuthError::NotFound("file is not reachable"))?;
     send_file(&path, content_type, headers, guard).await
 }
+
+/// The file is there, and the server has no rights to read it (SRV-028).
+pub(crate) const CLOSED_FILE: AuthError =
+    AuthError::Forbidden("the server is not allowed to read this file");
 
 /// Serves the file at `path` (chosen by the server) with one `Range`.
 pub(crate) async fn send_file(
@@ -1411,9 +1451,13 @@ pub(crate) async fn send_file(
     headers: &HeaderMap,
     guard: Option<ActivityGuard>,
 ) -> Result<Response, AuthError> {
-    let mut f = tokio::fs::File::open(path)
-        .await
-        .map_err(|_| AuthError::NotFound("file is not reachable"))?;
+    let mut f = tokio::fs::File::open(path).await.map_err(|e| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            CLOSED_FILE
+        } else {
+            AuthError::NotFound("file is not reachable")
+        }
+    })?;
     let size = f
         .metadata()
         .await

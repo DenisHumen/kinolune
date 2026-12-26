@@ -277,7 +277,11 @@ impl ScanHandler {
         let ids: Vec<i64> = match library {
             Some(id) => vec![id],
             None => match self.media.catalog().sources() {
-                Ok(s) => s.into_iter().map(|s| s.id).collect(),
+                Ok(s) => {
+                    let chosen = self.media.chosen();
+                    let here = s.into_iter().filter(|s| !chosen.moved(s));
+                    here.map(|s| s.id).collect()
+                }
                 Err(e) => return RunOutcome::Retryable(e.to_string()),
             },
         };

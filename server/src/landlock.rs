@@ -7,13 +7,28 @@
 //! that needs no rights, closes that: after [`only_write_to`] this process
 //! and every program it starts (FFmpeg) create, change and delete files in
 //! the named folders only, whatever is mounted elsewhere, and there is no
-//! way back. Reading stays as it is.
+//! way back. Reading stays as it is. It covers what is in a file, names and
+//! deletion; the times of a file and its `user.*` attributes it does not.
 //!
 //! The installer turns it on (`ALPHA_MEDIA_READ_ONLY`), after it asked the
 //! program with [`works`]. A kernel older than 6.2 has a Landlock that does
 //! not stop a file from being cut to nothing, so it counts as none.
 
 use std::path::Path;
+
+/// It was asked for and did not work: the server could change files on a disk
+/// that is plugged in later. Shown to the administrator.
+static REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Remembers that [`only_write_to`] was asked for and failed.
+pub fn refused() {
+    REFUSED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether [`refused`] was called.
+pub fn is_refused() -> bool {
+    REFUSED.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// Landlock version that also guards against truncation (Linux 6.2).
 #[cfg(target_os = "linux")]

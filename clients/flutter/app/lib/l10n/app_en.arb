@@ -7681,7 +7681,7 @@
   "@serverFolderClosed": {
     "description": "Under a folder of the server that it has no rights to read, in the folder list."
   },
-  "serverFolderClosedBody": "The server isn’t allowed to read {path}, so nothing in it is found.",
+  "serverFolderClosedBody": "The server isn’t allowed to read {path}, so nothing there can be played.",
   "@serverFolderClosedBody": {
     "description": "Why nothing is found in a folder of the server: it has no rights to read it.",
     "placeholders": {
@@ -7690,7 +7690,7 @@
       }
     }
   },
-  "serverFolderClosedCommand": "Run this in a terminal on the server’s computer. The server can look in then, private things inside stay closed:",
+  "serverFolderClosedCommand": "Run this in a terminal on the server’s computer. It lets the server read this, everything else that is closed stays closed:",
   "@serverFolderClosedCommand": {
     "description": "Above a ready command that lets the server into a folder."
   },
@@ -7706,11 +7706,23 @@
   "@serverFolderComputer": {
     "description": "The root (/) of the server’s computer in the folder list."
   },
-  "serverFolderMissing": "No folder you need? End the install command with --whole-computer --media /path/to/films and run it again.",
+  "serverFolderDisk": "This disk or network folder is connected for one user only. Connect it so that others may read it (for a disk with FAT, exFAT or NTFS: the mount option umask=022), then try again.",
+  "@serverFolderDisk": {
+    "description": "Instead of a command, when a closed folder is on a disk where rights cannot be given to the server."
+  },
+  "serverFolderExample": "/path/to/films",
+  "@serverFolderExample": {
+    "description": "A made-up folder at the end of a command, to be replaced by a real one."
+  },
+  "serverFolderMayChange": "This system does not let the server give up the right to change files on disks that are plugged in later. It needs Linux 6.2 or newer: was an older one started?",
+  "@serverFolderMayChange": {
+    "description": "On the page of the server: its protection against changing files does not work on this system."
+  },
+  "serverFolderMissing": "No folder you need? Run this in a terminal on the server’s computer, with your folder at the end:",
   "@serverFolderMissing": {
     "description": "Under the first list of folders of a server that sees the whole computer."
   },
-  "serverFolderMissingLimited": "No folder you need? The server sees only the folders named when it was installed. End the install command with --whole-computer and run it again.",
+  "serverFolderMissingLimited": "No folder you need? The server sees only the folders named at the install. To choose from all of them, run this in a terminal on its computer:",
   "@serverFolderMissingLimited": {
     "description": "Under the first list of folders of a server that sees only some folders."
   },

@@ -32,15 +32,17 @@ function foldersSection() {
   const error = errorLine();
   const list = el('ul', { class: 'list' });
   const place = el('div', {});
+  const unguarded = el('p', { class: 'small error', hidden: true, 'data-test': 'may-change' }, t('home.maychange'));
   const add = el('button', { type: 'button', 'data-test': 'add-folder' }, t('home.addfolder'));
   const again = el('button', { type: 'button', class: 'text' }, t('home.rescan'));
   let known = '';
   let current = [];
   const scan = scanPanel((s) => {
     current = s.libraries;
-    const key = JSON.stringify(s.libraries.map((l) => [l.id, l.name, l.files, l.closed_folders, l.closed_folder]));
+    const key = JSON.stringify(s.libraries.map((l) => [l.id, l.name, l.files, l.closed_folders, l.closed_folder, l.open_command]).concat([s.may_change_files]));
     if (key === known) return;
     known = key;
+    unguarded.hidden = !s.may_change_files;
     list.replaceChildren(...s.libraries.map((l) => {
       const remove = el('button', { type: 'button', class: 'text' }, t('remove'));
       remove.addEventListener('click', () => {
@@ -50,7 +52,7 @@ function foldersSection() {
         el('p', { class: 'small muted' }, `${l.path} · ${l.closed_folders && !l.files ? t('library.closed') : tn('scan.files', l.files)}`),
         l.closed_folders ? el('p', { class: 'small error', 'data-test': 'library-closed' }, t('library.closed.text', { path: l.closed_folder }),
           l.closed_folders > 1 ? ` ${t('library.closed.more', { n: l.closed_folders })}` : null) : null,
-        ...howToOpen(l.open_command)), l.managed === 'config' ? null : remove);
+        ...howToOpen(l.open_command, l.closed_disk)), l.managed === 'config' ? null : remove);
     }));
   }, false);
   add.addEventListener('click', () => {
@@ -74,7 +76,7 @@ function foldersSection() {
     place.replaceChildren(browser.node, kind, el('div', { class: 'actions' }, save, el('button', { type: 'button', class: 'text', onclick: close }, t('cancel'))));
   });
   again.addEventListener('click', () => act(again, error, () => api.rescan()));
-  return [el('h2', {}, t('home.folders')), scan, el('section', { class: 'panel' }, list, place, error, el('div', { class: 'actions' }, add, again))];
+  return [el('h2', {}, t('home.folders')), scan, el('section', { class: 'panel' }, unguarded, list, place, error, el('div', { class: 'actions' }, add, again))];
 }
 
 function peopleSection(me) {

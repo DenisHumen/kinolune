@@ -11,10 +11,13 @@ const musical = (name) => /music|musik|музык|музик/i.test(name);
 /** What a folder holds, in words. */
 const KINDS = () => [['video', t('kind.video')], ['music', t('kind.music')], ['personal', t('kind.personal')]];
 
-/** Why a closed folder is closed, and the command that opens it. */
-export const howToOpen = (command) => (command
-  ? [el('p', { class: 'small muted' }, t('folders.allow')), el('code', { class: 'mono', 'data-test': 'open-command' }, command)]
-  : []);
+/** What opens a closed folder: a command, or the disk connected another way. */
+export const howToOpen = (command, disk = false) => {
+  if (disk) return [el('p', { class: 'small muted', 'data-test': 'open-disk' }, t('folders.disk.closed'))];
+  return command
+    ? [el('p', { class: 'small muted' }, t('folders.allow')), el('code', { class: 'mono', 'data-test': 'open-command' }, command)]
+    : [];
+};
 
 /**
  * The folder browser. `taken(path)` tells whether a folder is chosen already,
@@ -28,21 +31,32 @@ export function picker({ taken, add }) {
   const where = el('p', { class: 'grow small muted', 'data-test': 'where' });
   const up = el('button', { type: 'button', class: 'text', 'data-test': 'up' }, t('folders.up'));
   const choose = el('button', { type: 'button', class: 'primary', 'data-test': 'choose' }, t('folders.choose'));
-  const missing = el('p', { class: 'small muted', 'data-test': 'missing' });
+  const missing = el('div', { 'data-test': 'missing' });
+  // On the page all the time: a screen reader says what appears in it.
+  const why = el('p', { class: 'error', role: 'status', 'data-test': 'closed' });
   const node = el('section', { class: 'panel', 'aria-label': t('folders.browse') },
-    el('div', { class: 'row' }, where, up), list, missing, el('div', { class: 'actions' }, choose));
+    el('div', { class: 'row' }, where, up), why, list, missing, el('div', { class: 'actions' }, choose));
 
   const entry = (f, hint) => el('button', { type: 'button', class: 'folder', 'data-path': f.path, 'data-closed': f.closed ? '' : null, onclick: () => (f.closed ? closed(f) : open(f.path)) },
     f.closed ? lockIcon() : folderIcon(), el('span', { class: 'grow' }, f.name,
       hint ? el('span', { class: 'muted' }, ` ${hint}`) : null,
       f.closed ? el('span', { class: 'muted' }, ` ${t('folders.closed')}`) : null));
 
-  function fill(rows, empty) {
+  // The button that was pressed goes away with its list: whoever has no mouse
+  // goes on from `next` (or the first row) instead of the top of the page.
+  function fill(rows, empty, next = null) {
+    const inside = node.contains(document.activeElement);
+    queueMicrotask(() => {
+      if (!inside || node.contains(document.activeElement)) return;
+      const row = next && [...list.querySelectorAll('button')].find((b) => b.dataset.path === next || b.dataset.test === next);
+      (row ?? list.querySelector('button') ?? up).focus();
+    });
+    why.textContent = '';
     list.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted' }, empty)]));
     list.scrollTop = 0;
   }
 
-  async function top() {
+  async function top(from = null) {
     here = null;
     up.hidden = true;
     choose.hidden = true;
@@ -50,8 +64,13 @@ export function picker({ taken, add }) {
     try {
       const answer = await api.roots();
       shortcuts = answer.roots;
-      missing.textContent = answer.limited ? t('folders.missing.limited') : t('folders.missing');
-      fill(shortcuts.map((r) => (r.path === '/' ? entry({ ...r, name: t('folders.disk') }) : entry(r, leaf(r.path) === r.path ? '' : r.path))), t('folders.noroots'));
+      // The end of the command that installed the server; without one there
+      // is nothing to run again.
+      missing.replaceChildren(...(answer.install_command ? [
+        el('p', { class: 'small muted' }, answer.limited ? t('folders.missing.limited') : t('folders.missing')),
+        el('code', { class: 'mono', 'data-test': 'install-command' }, `${answer.install_command} --whole-computer${answer.limited ? '' : ` --media ${t('folders.example')}`}`),
+      ] : []));
+      fill(shortcuts.map((r) => (r.path === '/' ? entry({ ...r, name: t('folders.disk') }) : entry(r, leaf(r.path) === r.path ? '' : r.path))), t('folders.noroots'), from);
     } catch (e) {
       fill([el('p', { class: 'error' }, errorText(e))]);
     }
@@ -61,16 +80,16 @@ export function picker({ taken, add }) {
   function closed(f) {
     where.textContent = f.path;
     choose.hidden = true;
-    up.onclick = () => (here ? open(here) : top());
+    up.onclick = () => (here ? open(here, null, f.path) : top(f.path));
     up.hidden = false;
     fill([
-      el('p', { class: 'error', 'data-test': 'closed' }, t('folders.unreadable')),
-      ...howToOpen(f.open_command),
+      ...howToOpen(f.open_command, f.closed_disk),
       el('p', {}, el('button', { type: 'button', class: 'text', 'data-test': 'again', onclick: () => open(f.path, f) }, t('retry'))),
-    ]);
+    ], '', 'again');
+    why.textContent = t('folders.unreadable');
   }
 
-  async function open(path, was = null) {
+  async function open(path, was = null, from = null) {
     where.textContent = path;
     up.hidden = false;
     try {
@@ -78,7 +97,7 @@ export function picker({ taken, add }) {
       here = got.path;
       const parent = shortcuts.some((r) => r.path === got.path) && got.path !== '/' ? null : got.parent;
       where.textContent = got.path;
-      up.onclick = () => (parent ? open(parent) : top());
+      up.onclick = () => (parent ? open(parent, null, got.path) : top(got.path));
       choose.hidden = got.path === '/';
       choose.disabled = taken(got.path);
       choose.textContent = choose.disabled ? t('folders.chosen') : t('folders.add', { name: leaf(got.path) });
@@ -88,9 +107,9 @@ export function picker({ taken, add }) {
         choose.disabled = true;
         choose.textContent = t('folders.chosen');
       };
-      fill(got.folders.map((f) => entry(f)), t('folders.nofolders'));
+      fill(got.folders.map((f) => entry(f)), t('folders.nofolders'), from);
     } catch (e) {
-      up.onclick = top;
+      up.onclick = () => top();
       choose.hidden = true;
       if (e.status === 403) closed(was ?? { path, open_command: null });
       else fill([el('p', { class: 'error' }, errorText(e, { 404: t('folders.gone') }))]);

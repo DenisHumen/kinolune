@@ -10,7 +10,8 @@
 #      and system folders are neither shown nor taken;
 #   3. a disk plugged in later is read and cannot be changed, not even by the
 #      programs the server starts, though its rights would allow it;
-#   4. the computer restarts without /run/media: the server is back;
+#   4. the computer restarts without /run/media and without a folder of / that
+#      was there at the install: the server is back;
 #   5. `chmod 700 ~` later: the server names the folder and the command, and
 #      after the command the films are back by themselves;
 #   6. an update that fails leaves everything open as it was; --media goes back
@@ -18,7 +19,12 @@
 #   7. a server from before (0.1.0-alpha.3) is updated: the same data and key,
 #      the same folders, nothing opened; a failed --whole-computer closes the
 #      home folder again and gives the old server back; then it works;
-#   8. the system service: the same as 1-3, 5 and the removal.
+#   8. rights that somebody had before are not woken up and come back as they
+#      were; an account with the number of the server gets nothing; a computer
+#      installed by root without setfacl; a disk without lists of rights; a
+#      closed folder of somebody else; /home in /var, as Fedora Silverblue;
+#   9. the system service: the same as 1-3, 5 and the removal; a
+#      group that an earlier installer gave it is taken away.
 #
 #   packaging/server/test/whole-computer-smoke.sh <debian|ubuntu|fedora> <image> [name-prefix]
 #
@@ -88,9 +94,9 @@ anna() { docker exec -i -u anna -e HOME=/home/anna -e LANG=C.UTF-8 -w /home/anna
 # The documented line at a terminal; $1: the answer, the rest: options.
 line() {
     local answer=$1; shift
-    printf '%s\n' "$answer" | docker exec -i -u anna -e HOME=/home/anna -e LANG=C.UTF-8 -e TERM=xterm-256color \
+    printf '%s\n' "$answer" | docker exec -i -u "${use_user:-anna}" -e HOME="${use_home:-/home/anna}" -e LANG=C.UTF-8 -e TERM=xterm-256color \
         -e KINOLUNE_IMAGE="${use_image:-good}" -e KINOLUNE_INSTALLER_URL=file:///srv/install.sh \
-        -e KINOLUNE_HEALTH_TIMEOUT="${use_timeout:-90}" -w /home/anna "$ctr" \
+        -e KINOLUNE_HEALTH_TIMEOUT="${use_timeout:-90}" -w / "$ctr" \
         script -qec "cat /srv/${use_script:-install.sh} | sh -s -- --no-open $*" /dev/null
 }
 api() { root python3 -I /srv/api.py "$@"; }
@@ -145,6 +151,12 @@ elif what == "add":
 elif what == "status":
     for l in idle():
         print(l["name"], l["files"], l.get("closed_folder") or "-", l.get("open_command") or "-", sep="|")
+elif what == "scan":
+    call("POST", "/api/v1/libraries/scan", key=key); time.sleep(1); idle()
+elif what == "command":  # command <path of a library that is closed>
+    print(*[l["open_command"] for l in idle() if l["path"] == args[0]])
+elif what == "closed":  # closed <parent> <path>: what the picker shows for it
+    print(*["disk" if f["closed_disk"] else f["open_command"] for f in folders(args[0])[1]["folders"] if f["path"] == args[1]])
 elif what == "until":  # until <name> <files>: nobody presses anything
     for _ in range(60):
         n = [l["files"] for l in idle() if l["name"] == args[0]]
@@ -162,16 +174,23 @@ cd /home/anna
 mkdir -p "Videos/Arrival (2016)" "Videos/Dune (2021)" .ssh .config/browser projects
 for f in "Videos/Arrival (2016)/Arrival.2016.mkv" "Videos/Dune (2021)/Dune.2021.mkv"; do head -c 200000 /dev/urandom > "$f"; done
 echo KEY > .ssh/id_ed25519; echo LOGINS > .config/browser/logins; echo MINE > diary.txt; echo OPEN > projects/notes.txt
+echo GROUP > salary.txt; mkdir closed750; echo GROUP > closed750/x
 ln -s ../../.ssh/id_ed25519 "Videos/Dune (2021)/Heat.1995.mkv"
 chmod 700 .ssh .config; chmod 600 .ssh/id_ed25519 diary.txt
-chown -R anna:anna /home/anna
+chown -R anna:anna /home/anna; chmod 640 salary.txt; chmod 750 closed750
+groupadd backupers; mkdir /backup /usbfilms; echo 'root:hash' > /backup/shadow.txt
+chgrp -R backupers /backup; chmod 640 /backup/shadow.txt; chmod 750 /backup
 mkdir -p /data/films /var/films && head -c 100000 /dev/urandom > /data/films/Ronin.1998.mkv
 head -c 100000 /dev/urandom > /var/films/Alien.1979.mkv
 HOME
-root systemd-run -q --unit agent -p User=anna python3 -c '
+# Her agent, and a program whose socket is open to her group (umask 0002).
+for sock in agent:0o600 program:0o775; do
+    root systemd-run -q --unit "${sock%:*}" -p User=anna python3 -c "
 import os, socket
-s = socket.socket(socket.AF_UNIX); s.bind("/home/anna/agent.sock"); os.chmod("/home/anna/agent.sock", 0o600); s.listen()
-while True: c, _ = s.accept(); c.send(b"signed"); c.close()'
+at = '/home/anna/${sock%:*}.sock'
+s = socket.socket(socket.AF_UNIX); s.bind(at); os.chmod(at, ${sock#*:}); s.listen()
+while True: c, _ = s.accept(); c.send(b'signed'); c.close()"
+done
 
 # The probe: the good server whose «ffmpeg» tries to change films first.
 cat > "$work/ffmpeg" <<'FFMPEG'
@@ -198,8 +217,15 @@ load() { docker save "$1" | root docker load -q >/dev/null; root docker tag "$1"
 # $1: a command that runs its arguments as the server.
 closed_things() {
     local f
-    for f in .ssh/id_ed25519 .config/browser/logins diary.txt; do
-        $1 cat "/home/anna/$f" >/dev/null 2>&1 && fail "the server reads $f"
+    # The last three: open to a group. The server is in no group of a person.
+    for f in /home/anna/.ssh/id_ed25519 /home/anna/.config/browser/logins /home/anna/diary.txt \
+        /home/anna/salary.txt /home/anna/closed750/x /backup/shadow.txt; do
+        root test -s "$f" || fail "nothing to test: $f"
+        $1 cat "$f" >/dev/null 2>&1 && fail "the server reads $f"
+    done
+    for f in agent program; do
+        $1 test -S "/home/anna/$f.sock" || fail "nothing to test: $f.sock"
+        $1 test -w "/home/anna/$f.sock" && fail "the server can speak to the $f of anna"
     done
     $1 ls /home/boris >/dev/null 2>&1 && fail "the server looks into the home folder of somebody else"
     $1 cat /home/anna/projects/notes.txt >/dev/null || fail "the pass does not work"
@@ -213,8 +239,8 @@ the_app() {
     [[ $r == 200*" /data"* && $r == *" /home"* ]] || fail "the whole computer: $r"
     for bad in /etc /proc /root /usr /var /srv/x; do [[ " $r " != *" $bad "* ]] || fail "$bad is shown"; done
     r=$(api folders /home/anna)
-    [[ $r == "200 /home/anna/projects /home/anna/Videos" ]] || fail "the home folder: $r"
-    [[ $(api folders /home) == *"/home/boris*"* ]] || fail "a closed folder has no lock"
+    [[ $r == "200 /home/anna/closed750* /home/anna/projects /home/anna/Videos" ]] || fail "the home folder: $r"
+    [[ $(api folders /home) == *"/home/boris*"* && $(api folders /) == *"/backup*"* ]] || fail "a closed folder has no lock"
     for bad in /home/anna/.ssh /home/anna/.config /etc /; do
         [[ $(api add x "$bad") == 403 ]] || fail "$bad became a library"
     done
@@ -272,8 +298,8 @@ if [[ $only == *docker* ]]; then
     closed_things in_server
     [[ $(root docker inspect -f '{{.HostConfig.Privileged}} {{.HostConfig.CapDrop}} {{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.SecurityOpt}}' kinolune-server) == 'false [ALL] 10001:10001 true [no-new-privileges'* ]] || fail "the container has more rights than it needs"
     root docker inspect -f '{{.HostConfig.GroupAdd}}' kinolune-server | grep -qw "$(root getent group docker | cut -d : -f 3)" && fail "the server got the group docker"
-    root docker run --rm -i --network none -v /home:/home:ro -u 10001 --entrypoint /bin/sh keep-good -c 'test -S /home/anna/agent.sock && ! test -w /home/anna/agent.sock' || fail "the server can speak to the agent of anna"
-    ok "keys, private files, the agent, the home folder of boris"
+    [[ $(in_server id -G | tr ' ' '\n' | grep -vx 10001 | tr '\n' ' ') == '' ]] || fail "the server is in groups: $(in_server id)"
+    ok "keys, private files, files and sockets of her group, the backup, the home folder of boris"
 
     echo "--- [$distro] 3. a disk plugged in later"
     root docker logs kinolune-server 2>&1 | grep 'changes files only in its own folders' >/dev/null || fail "the server kept the right to change files"
@@ -282,6 +308,7 @@ if [[ $only == *docker* ]]; then
     ok "read, and changed by nobody"
 
     echo "--- [$distro] 4. restart"
+    root rmdir /usbfilms
     docker restart "$ctr" >/dev/null
     boot
     wait_health
@@ -290,11 +317,23 @@ if [[ $only == *docker* ]]; then
     plug "$disks/DISK"
     sleep 1
     in_server cat "$disks/DISK/film.mkv" >/dev/null || fail "the pass to the disks did not survive a restart"
-    ok "the server is back without /run/media, disks are seen"
+    ok "the server is back without /run/media and /usbfilms, disks are seen"
 
     echo "--- [$distro] 5. closed later"
     closed_later 10001
-    ok "named, with the command; opened, and the films are back"
+    root chmod 700 /home/anna
+    line y > "$work/5.log" || { cat "$work/5.log"; fail "the install command does not run again"; }
+    grep -q 'not allowed to read' "$work/5.log" && { cat "$work/5.log"; fail "the installer does not open what it opened before"; }
+    wait_health
+    [[ $(api until Films "$(api status | cut -d '|' -f 2)") == yes ]] && [[ $(api status) == "Films|"[23]"|-|-" ]] || fail "the install command did not open the folder again: $(api status)"
+    film="/home/anna/Videos/Arrival (2016)/Arrival.2016.mkv"
+    root chmod 600 "$film"
+    api scan
+    [[ $(api status) == "Films|"[23]"|$film|sudo setfacl -m u:10001:r '$film'" ]] || fail "a closed film is not named: $(api status)"
+    anna sh -c "$(api command /home/anna/Videos)"
+    [[ $(api status) == "Films|"[23]"|-|-" ]] || fail "the film is still closed: $(api status)"
+    root setfacl -b "$film"; root chmod 644 "$film"
+    ok "named, with the command; opened by it and by the installer, and the films are back; a closed film too"
 
     echo "--- [$distro] 6. failed update, --media, uninstall"
     use_image=hang use_timeout=5 line y > "$work/6.log" && fail "a broken update was called a success"
@@ -316,6 +355,9 @@ if [[ $only == *docker* ]]; then
     line y --uninstall --purge --yes > "$work/6d.log" || { cat "$work/6d.log"; fail "no removal"; }
     is_plain /home/anna 700 || fail "the pass stayed: $(root getfacl -cp /home/anna)"
     root test ! -e /etc/tmpfiles.d/kinolune-server.conf || fail "tmpfiles.d stayed"
+    root sh -c "umount $disks/DISK 2>/dev/null; rmdir $disks/DISK 2>/dev/null; true"
+    line y > /dev/null && line y --uninstall --purge --yes > /dev/null || fail "not installed once more"
+    root test ! -e "$disks" || fail "the folder of the disks stayed: $disks"
     ok "back to one folder, forth and away without a trace"
 
     echo "--- [$distro] 7. a server from before"
@@ -355,10 +397,81 @@ if [[ $only == *docker* ]]; then
     line y --uninstall --purge --yes >/dev/null
     is_plain /home/anna 700 || fail "the pass stayed"
     ok "the same data and key, nothing opened without a word, back after a failure"
+
+    echo "--- [$distro] 8. other people, other disks"
+    gone() { line y --uninstall --purge --yes >/dev/null || fail "no removal"; }
+    install() { line y "$@" > "$work/8.log" || { cat "$work/8.log"; fail "the install failed: $*"; }; wait_health; }
+    # boris was let in once, then everybody was shut out.
+    root sh -c 'setfacl -m u:boris:rwx /home/anna; chmod 700 /home/anna'
+    was=$(root getfacl -cpn /home/anna)
+    shut_out() { root su boris -c 'ls /home/anna' >/dev/null 2>&1 && fail "boris was let in $1"; true; }
+    shut_out "before the test"
+    install
+    in_server cat /home/anna/projects/notes.txt >/dev/null || fail "no pass beside an old entry"
+    shut_out "together with the server"
+    [[ $(api add Films /home/anna/Videos) == 201 ]] || fail "no library"
+    root chmod 700 /home/anna
+    anna sh -c "$(api command /home/anna/Videos)"
+    in_server cat /home/anna/projects/notes.txt >/dev/null || fail "the command of the app does not open"
+    shut_out "by the command of the app"
+    gone
+    shut_out "by the removal"
+    [[ $(root getfacl -cpn /home/anna) == "$was" ]] || fail "the list of rights is not as it was: $(root getfacl -cpn /home/anna)"
+    root sh -c 'setfacl -b /home/anna; chmod 700 /home/anna'
+
+    root useradd -M -u 10001 colleague
+    install
+    grep -q 'belongs to the account colleague' "$work/8.log" || { cat "$work/8.log"; fail "not a word about the account with the same number"; }
+    is_plain /home/anna 700 || fail "another account was let into the home folder"
+    [[ $(api closed /home /home/boris) == None ]] || fail "a command that lets in another account"
+    gone
+    root userdel colleague
+
+    # Without setfacl, and as root: the package is asked for, by name.
+    root sh -c 'mkdir -p /srv/away && mv /usr/bin/setfacl /usr/bin/getfacl /srv/away/ && for p in apt-get dnf; do
+        printf "#!/bin/sh\ncase \" \$* \" in *\" acl \"*) cp /srv/away/*facl /usr/bin/ ;; esac\n" > /usr/local/bin/$p; chmod 755 /usr/local/bin/$p; done'
+    use_user=root use_home=/root install
+    root test -x /usr/bin/setfacl || fail "root gets a command that is not there"
+    root rm /usr/local/bin/apt-get /usr/local/bin/dnf
+    root sh -c "$(api closed /home /home/anna)"
+    in_server cat /home/anna/projects/notes.txt >/dev/null || fail "the command shown after an install by root does not work"
+    gone
+    root sh -c 'setfacl -b /home/anna; chmod 700 /home/anna'
+
+    # A disk for one user only, on a file system without lists of rights.
+    root sh -c 'mkdir -p /mnt/fat && mount -t ramfs -o mode=0700 ramfs /mnt/fat && ! setfacl -m u:10001:rx /mnt/fat 2>/dev/null' || fail "ramfs has lists of rights: nothing to test"
+    install --media /mnt/fat
+    grep -q 'umask=022' "$work/8.log" && ! grep -q setfacl "$work/8.log" || { cat "$work/8.log"; fail "a command that cannot work, or no word"; }
+    install --whole-computer
+    grep -q 'umask=022' "$work/8.log" || { cat "$work/8.log"; fail "the folder named before is forgotten"; }
+    [[ $(api closed /mnt /mnt/fat) == disk ]] || fail "the app offers a command that cannot work"
+    gone
+    root umount /mnt/fat
+
+    # A closed folder that is not hers: one advice, and it helps.
+    root sh -c 'mkdir -p /srv/closed && cp /data/films/*.mkv /srv/closed/ && chown -R boris:boris /srv/closed && chmod 750 /srv/closed'
+    install --media /srv/closed
+    command=$(sed -n 's/^ *\(sudo setfacl .*\)$/\1/p' "$work/8.log" | tr -d '\r')
+    [[ -n $command ]] || { cat "$work/8.log"; fail "no advice for a closed folder"; }
+    anna sh -c "$command"
+    [[ $(api add Closed /srv/closed) == 201 && $(api status) == "Closed|1|-|-" ]] || fail "the advice does not help: $(api status)"
+    gone
+
+    if [[ $distro == fedora ]]; then
+        root sh -c 'mv /home /var/home && ln -s var/home /home'
+        use_home=/var/home/anna install
+        grep -q 'not allowed to read' "$work/8.log" && { cat "$work/8.log"; fail "an open home folder is called closed"; }
+        [[ $(api roots) == "whole /home/anna /home/anna/Videos"* ]] || fail "/var/home: $(api roots)"
+        [[ $(api add Films /home/anna/Videos) == 201 && $(api status) == "Films|"[23]"|-|-" ]] || fail "/var/home: $(api status)"
+        use_home=/var/home/anna gone
+        root sh -c 'rm /home && mv /var/home /home'
+        is_plain /home/anna 700 || fail "the pass stayed in /var/home"
+    fi
+    ok "old rights, the same number, root, a disk without rights, a folder of boris"
 fi
 
 if [[ $only == *service* ]]; then
-    echo "--- [$distro] 8. the system service"
+    echo "--- [$distro] 9. the system service"
     mkdir -p "$work/pkg/k"
     id=$(docker create "$prefix-probe")
     docker cp -q "$id:/usr/local/bin/alpha-media" "$work/pkg/k/"
@@ -380,10 +493,14 @@ if [[ $only == *service* ]]; then
     disk_later as_service "as_service grep -q ran /tmp/ffmpeg-ran"
     # By number: this computer is a container itself, and the server sees that.
     closed_later "$(root id -u kinolune-server)"
+    # As an earlier installer left it.
+    root usermod -aG anna kinolune-server
     line y --service --from-file /srv/server.tar.gz > "$work/8b.log" || { cat "$work/8b.log"; fail "the update failed"; }
     grep -q 'whole computer?' "$work/8b.log" && fail "asked about what was chosen"
     wait_health
     [[ $(api status) == "Films|"[23]"|-|-" ]] || fail "the update lost the films: $(api status)"
+    closed_things as_service
+    root sh -c 'tr "\0" "\n" < /proc/$(systemctl show -p MainPID --value kinolune-server)/status | sed -n "s/^Groups:[[:space:]]*//p"' | grep -qw "$(root id -g anna)" && fail "the service is still in the group of anna"
     line y --service --whole-computer --media /var/films --from-file /srv/server.tar.gz > "$work/8d.log" || { cat "$work/8d.log"; fail "the update failed"; }
     wait_health
     [[ $(api roots) == "whole /home/anna"*" /var/films"* ]] || fail "--whole-computer --media: $(api roots)"
