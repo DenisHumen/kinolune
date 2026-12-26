@@ -114,7 +114,7 @@ HEAVY = ("ffi-bindings", "flavors", "flutter", "pa-core", "rust", "server")
 OFF_PR = (
     "android", "android-core", "apple-core", "cluster-chaos", "distro", "distro-iso", "distro-go", "ffmpeg",
     "fuzz",
-    "libmpv", "libsmb2", "linux-packages", "netem", "net-integration", "soak", "test-media",
+    "libmpv", "libsmb2", "linux-packages", "netem", "net-integration", "real-libs", "soak", "test-media",
 )
 
 
