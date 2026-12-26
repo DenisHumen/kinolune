@@ -40,8 +40,13 @@ ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
     CARGO_TERM_COLOR=never
 # SUB-030: our backend's address; empty: the server has no count of installs.
 ARG KINOLUNE_ACCOUNT_URL=
-RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/registry \
+# BUG-413: the project's TMDB key (DEC-008), baked in as in the apps: without
+# it the server finds no posters and no descriptions. A build secret, so that
+# it is in no layer and no history; a build without it asks for an own key.
+RUN --mount=type=secret,id=tmdb_key \
+    --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=kinolune-server-target,target=/src/target \
+    CARGO_PA_TMDB_API_KEY="$(cat /run/secrets/tmdb_key 2>/dev/null || true)" \
     KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" RUSTFLAGS="-C target-feature=-crt-static" \
     cargo rustc --locked --release -p pa-server --features twitch --bin alpha-media -- \
       -C "link-arg=-Wl,-rpath,$KINOLUNE_HOME/lib" \

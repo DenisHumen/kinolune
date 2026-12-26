@@ -379,6 +379,12 @@ impl MetadataProviders {
             .map_or_else(|| "ru-RU".to_owned(), |t| t.config().language.clone())
     }
 
+    /// Whether there is a TMDB key, the build's or an own one. Without it
+    /// most works stay without a poster and a description (BUG-413).
+    pub fn knows_titles(&self) -> bool {
+        self.tmdb().is_some()
+    }
+
     /// TMDB, if it has a key or our service asks it.
     pub(crate) fn tmdb(&self) -> Option<&TmdbClient> {
         self.tmdb.as_deref().filter(|t| t.usable())

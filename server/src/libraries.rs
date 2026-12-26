@@ -785,6 +785,14 @@ impl Libraries {
             fanart.as_deref(),
             &m.language,
         );
+        if !providers.knows_titles() {
+            // BUG-413: said once a run, or an empty library looks like a fault
+            // of the person's files.
+            tracing::warn!(
+                "no TMDB key: posters, descriptions and most titles are not looked up; \
+                 set ALPHA_MEDIA_TMDB_KEY or use an official build"
+            );
+        }
         let anime_dir = dir.join("anime-mappings");
         let lists = pa_catalog::AnimeLists::new(&anime_dir);
         let db = pa_catalog::AnimeDb::new(&anime_dir, None);
