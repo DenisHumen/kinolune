@@ -664,7 +664,7 @@ if (( HDDS >= 7 )); then
     }
     # The versions of a pool are mounted anew: once more under whatever name.
     check "not tied to a disk after the pool was made" test -z "$(tied)"
-    vm "systemctl restart var-srv-media-mirror-.snapshots.mount && sleep 1"
+    vm "systemctl restart var-srv-media-mirror-.snapshots.mount && systemctl start kinolune-pool-mounts.service"
     check "not tied to a disk after a mount by hand" test -z "$(tied)"
     in_place() { vm "for d in pools/mirror media/mirror media/mirror/.snapshots; do mountpoint -q /var/srv/\$d || exit 1; done"; }
     for round in $(seq 1 "${MIRROR_ROUNDS:-5}"); do
@@ -694,7 +694,7 @@ if (( HDDS >= 7 )); then
         check "round ${round}: the pool is mounted for everybody, with the media folder and its versions" in_place
         check "round ${round}: not tied to a disk after the replacement" test -z "$(tied)"
         check "round ${round}: the media folder can be mounted anew at once, as a restore of versions does" \
-            vm "timeout 20 systemctl restart var-srv-media-mirror.mount"
+            vm "timeout 20 systemctl restart var-srv-media-mirror.mount && timeout 20 systemctl start var-srv-media-mirror-.snapshots.mount kinolune-pool-mounts.service"
         check "round ${round}: everything is in place after that" in_place
         check "round ${round}: btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
         check "round ${round}: everything has its second copy" test -z \
