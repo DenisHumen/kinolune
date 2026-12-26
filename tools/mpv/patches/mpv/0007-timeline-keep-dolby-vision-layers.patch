@@ -1,0 +1,83 @@
+From: Kinolune contributors
+Subject: [PATCH] demux_timeline: keep the Dolby Vision layers together
+
+A UHD Blu-ray disc has the Dolby Vision enhancement layer in a track of its
+own. demux_lavf binds it to the picture (sh_stream_group, dependent_track),
+but a timeline made its streams anew and lost that: a film of several clips
+showed a second video track and played without Dolby Vision. The virtual EL
+of a single-track profile 7 file was lost in the same way. Do as demux_disc
+does: repeat the group on the streams of the timeline, and mark the layer as
+absent in a segment that has none, or the pairing would wait for it. Not sent
+upstream yet.
+
+--- a/demux/demux_timeline.c
++++ b/demux/demux_timeline.c
+@@ -235,6 +235,21 @@
+     associate_streams(demuxer, src, src->current);
+ }
+ 
++// A dependent stream (such as the Dolby Vision EL) that the current segment
++// doesn't have is absent: nothing waits for its packets, and the base layer
++// plays alone.
++static void update_absent_streams(struct demuxer *demuxer,
++                                  struct virtual_source *src)
++{
++    for (int n = 0; n < src->num_streams; n++) {
++        struct virtual_stream *vs = src->streams[n];
++        if (vs->sh->dependent_track) {
++            demux_set_stream_absent(demuxer, vs->sh,
++                                    !target_stream_used(src->current, vs));
++        }
++    }
++}
++
+ static void switch_segment(struct demuxer *demuxer, struct virtual_source *src,
+                            struct segment *new, double start_pts, int flags,
+                            bool init)
+@@ -251,6 +266,7 @@
+     reopen_lazy_segments(demuxer, src);
+     if (!new->d)
+         return;
++    update_absent_streams(demuxer, src);
+     reselect_streams(demuxer);
+     if (!src->no_clip)
+         demux_set_ts_offset(new->d, new->start - new->d_start);
+@@ -535,6 +551,28 @@
+     if (src->attached_picture)
+         dst->attached_picture = src->attached_picture;
+     dst->image = src->image;
++    dst->dependent_track |= src->dependent_track;
++}
++
++// Repeat the stream groups of the source (such as Dolby Vision BL and EL) for
++// the streams made from it, which start at index `first`.
++static void mirror_groups(struct demuxer *demuxer, struct demuxer *meta,
++                          int first)
++{
++    struct priv *p = demuxer->priv;
++
++    for (int n = 0; n < demux_get_num_stream(meta); n++) {
++        struct sh_stream *sh = demux_get_stream(meta, n);
++        struct sh_stream *new = p->streams[first + n]->sh;
++        if (!sh->group || new->group)
++            continue;
++        struct sh_stream_group *group = talloc_zero(new, struct sh_stream_group);
++        for (int i = 0; i < sh->group->num_members; i++) {
++            MP_TARRAY_APPEND(group, group->members, group->num_members,
++                             p->streams[first + sh->group->members[i]->index]->sh);
++        }
++        demux_set_stream_group(demuxer, group);
++    }
+ }
+ 
+ // This is mostly for EDL user-defined metadata.
+@@ -611,6 +649,9 @@
+         MP_TARRAY_APPEND(src, src->streams, src->num_streams, vs);
+     }
+ 
++    if (meta && !tl->delay_open)
++        mirror_groups(demuxer, meta, p->num_streams - num_streams);
++
+     for (int n = 0; n < tl->num_parts; n++) {
+         struct timeline_part *part = &tl->parts[n];
+ 
