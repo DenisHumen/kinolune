@@ -534,6 +534,24 @@ pub struct FamilySync {
     answers: Arc<Mutex<Answers>>,
 }
 
+/// Lets the sources of the own server sign in with the key of this device
+/// (SRV-029), as long as `service` lives.
+fn sign_in_with_device_key(db: &std::path::Path, service: &Arc<SyncService>) {
+    let service = Arc::downgrade(service);
+    pa_sources::set_device_prover(
+        db,
+        Some(Arc::new(move |server, challenge| {
+            let proof = service.upgrade()?.server_proof(server, challenge)?;
+            Some(pa_sources::pa_remote::away::DeviceProof {
+                device_id: proof.device_id,
+                nonce: proof.nonce,
+                sig: proof.sig,
+                family: proof.family,
+            })
+        })),
+    );
+}
+
 impl FamilySync {
     fn with_config(
         library: Arc<CoreLibraryBrowser>,
@@ -544,6 +562,7 @@ impl FamilySync {
         let sync = Arc::new(Library(Arc::clone(&library.catalog)));
         let service = Arc::new(SyncService::open(config, Arc::clone(&store), sync)?);
         library.set_family(&service);
+        sign_in_with_device_key(library.catalog.path(), &service);
         let folder = FolderSyncer::start(&library.catalog, &service);
         let cloud = CloudRounds::start(&library.catalog, &service);
         Ok(Arc::new(Self {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Remote access to the own Kinolune server (SRV-013, ADR-0225) for Dart.
 //!
-//! «Настройки → Сервер → Удалённый доступ» of one server: the switch (off
-//! by default), the relay (none, the server's built-in relay, the user's
+//! «Настройки → Сервер → Удалённый доступ» of one server: the switch (on by
+//! default since SRV-029, [`CoreKinoluneRemote::automatic`]), the relay (none, the server's built-in relay, the user's
 //! own, Kinolune+) and what stands in the way, through
 //! [`CoreSources::kinolune_remote`] and friends. The library reaches the
 //! server through `pa_sources::remote` (home network, direct address,
@@ -21,7 +21,7 @@
 use std::sync::{Arc, Mutex, Once, OnceLock, PoisonError};
 
 use pa_remote::access::{Opened, OurRelay, Relay, RemoteAccess, Tunnel};
-use pa_sources::pa_cloud::kinolune::{RelayRefusal, RelaySession};
+use pa_sources::pa_cloud::kinolune::{RELAY_NOT_READY, RelayRefusal, RelaySession};
 use pa_sources::remote as r;
 use pa_vfs::{Prepared, Variant, VfsPath};
 
@@ -109,7 +109,14 @@ pub(crate) fn install() {
 /// Remote access of one own server, for the settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreKinoluneRemote {
-    /// The switch; off by default.
+    /// Nobody chose the switch and the relay (SRV-029): it is on, with the
+    /// way the server runs. `enabled` and `relay` say what that is.
+    pub automatic: bool,
+    /// The person has to hear once that this server is reachable from
+    /// outside the home by default now
+    /// ([`CoreSources::kinolune_remote_told`]).
+    pub tell_default: bool,
+    /// The switch.
     pub enabled: bool,
     /// `none` (the home network and the direct address only), `builtin`
     /// (the server's relay), `custom` (the user's own relay) or `plus`
@@ -128,6 +135,8 @@ pub struct CoreKinoluneRemote {
     pub server_relay_url: Option<String>,
     /// The server answered at home without remote access.
     pub server_off: bool,
+    /// The server waits for an app with Kinolune+ and contacts nobody.
+    pub server_waiting: bool,
     /// The way used last in this run: `lan`, `direct`, `relay`,
     /// `our_relay`.
     pub transport: Option<String>,
@@ -137,6 +146,8 @@ pub struct CoreKinoluneRemote {
     pub max_bitrate_kbps: Option<u32>,
     /// What stands in the way outside the home: `off`, `not_learned`,
     /// `server_off`, `no_path`, `no_server_relay`, `plus_inactive`,
+    /// `waiting` (this account has Kinolune+, the server does not know it
+    /// yet: open the app at home once),
     /// `no_tunnel`, `relay_limit_reached`, `relay_full` (our relay is used
     /// up for the month, BUG-349), `unreachable`.
     pub problem: Option<String>,
@@ -146,8 +157,13 @@ pub struct CoreKinoluneRemote {
 
 impl From<r::RemoteStatus> for CoreKinoluneRemote {
     fn from(s: r::RemoteStatus) -> Self {
-        let o = s.options;
+        let automatic = !s.options.is_chosen();
+        let tell_default = automatic && !s.options.told;
+        let o = s.options.effective();
         Self {
+            automatic,
+            tell_default,
+            server_waiting: o.server_waits(),
             enabled: o.enabled,
             relay: o.relay.as_str().into(),
             relay_url: o.relay_url,
@@ -168,6 +184,9 @@ impl From<r::RemoteStatus> for CoreKinoluneRemote {
 /// The user's settings of remote access.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreKinoluneRemoteSettings {
+    /// Back to the default: `enabled` and `relay` do not count, `direct`
+    /// does.
+    pub automatic: bool,
     pub enabled: bool,
     /// `none`, `builtin`, `custom` or `plus`.
     pub relay: String,
@@ -188,6 +207,7 @@ impl CoreSources {
         settings: CoreKinoluneRemoteSettings,
     ) -> SourcesResult<CoreKinoluneRemote> {
         let settings = r::RemoteSettings {
+            auto: settings.automatic,
             enabled: settings.enabled,
             relay: r::RelayChoice::parse(&settings.relay)?,
             relay_url: settings.relay_url,
@@ -204,13 +224,95 @@ impl CoreSources {
         Ok(self.inner.check_kinolune_remote(id)?.into())
     }
 
+    /// The person saw the line of [`CoreKinoluneRemote::tell_default`]; the
+    /// other devices do not show it again. No network.
+    pub fn kinolune_remote_told(&self, id: i64) -> SourcesResult<()> {
+        self.inner.remote_told(id)?;
+        crate::shared::sources_changed(&self.db_path);
+        Ok(())
+    }
+
+    /// Access from outside the home as server `id` itself has it (SRV-029);
+    /// `None`: the server must be updated first. For its owner, signed in
+    /// with the password; `forbidden` for anybody else.
+    pub fn kinolune_server_remote(&self, id: i64) -> SourcesResult<Option<CoreServerRemote>> {
+        self.inner
+            .kinolune_server_remote(id)
+            .map(|s| s.map(Into::into))
+            .map_err(server_answer)
+    }
+
+    /// Switches it on the server, without a restart; null stays as it is.
+    /// `relay`: `none`, `builtin`, `kinolune-plus`, the URL of the owner's
+    /// relay, or `auto`. `invalid`: the server cannot use it, or its config
+    /// file says otherwise ([`CoreServerRemote::enabled_from`]). What is
+    /// switched off here stays off.
+    pub fn kinolune_set_server_remote(
+        &self,
+        id: i64,
+        enabled: Option<bool>,
+        relay: Option<String>,
+    ) -> SourcesResult<Option<CoreServerRemote>> {
+        let set = self
+            .inner
+            .set_kinolune_server_remote(id, enabled, relay.as_deref())
+            .map_err(server_answer)?;
+        crate::shared::sources_changed(&self.db_path);
+        Ok(set.map(Into::into))
+    }
+
+    /// Makes the server follow the default (SRV-029): switches access from
+    /// outside the home on there when it is on here and nobody ever chose
+    /// it on the server. Never against the owner or the config file, and
+    /// only from the owner's app. True if it was switched on now.
+    /// [`CoreSources::kinolune_add`] does it; for a server added earlier the
+    /// app calls it when it comes to the front at home.
+    pub fn kinolune_remote_follow(&self, id: i64) -> SourcesResult<bool> {
+        let done = self.inner.kinolune_remote_follow(id)?;
+        if done {
+            crate::shared::sources_changed(&self.db_path);
+        }
+        Ok(done)
+    }
+
+    /// Lets the other devices of this family use the server without the
+    /// password (SRV-029): they sign in with their device keys, watch, and
+    /// manage nothing. False: the server is not in the family yet
+    /// (`CoreSync::connect_server` first) or too old. The setup calls it
+    /// after connecting the server; [`CoreSources::kinolune_add`] and
+    /// `kinolune_update` do it for a server of the family.
+    pub fn kinolune_let_family_in(&self, id: i64) -> SourcesResult<bool> {
+        self.inner.let_family_in(id).map_err(server_answer)
+    }
+
+    /// Takes it back: the other devices are signed out of the server.
+    pub fn kinolune_keep_family_out(&self, id: i64) -> SourcesResult<bool> {
+        self.inner.keep_family_out(id).map_err(server_answer)
+    }
+
+    /// This account has no Kinolune+ any more: the servers within reach
+    /// leave our relay, unless another user of the server keeps it. Call it
+    /// when the subscription ended, not on every start.
+    pub fn kinolune_plus_relay_end(&self) -> SourcesResult<CorePlusRelayTold> {
+        let done = self.inner.end_plus_relay()?;
+        crate::shared::sources_changed(&self.db_path);
+        Ok(CorePlusRelayTold {
+            told: done.told,
+            missed: done.missed,
+        })
+    }
+
     /// Our relay (SUB-011, Kinolune+): grants this device's relay node and
     /// the own servers that use our relay (`relay = "kinolune-plus"`,
     /// learned at home) for about a week, with a `relay` service token of
     /// `account_id` from `base_url` (the account backend). Without such a
     /// server nothing is sent. The app calls it at start, on coming to the
-    /// front at most twice a day and after a server was checked; the
-    /// server gets online at our relay within a minute of the grant.
+    /// front at most twice a day and after a server was checked. A granted
+    /// server is told so ([`CorePlusRelayGrant::told`], SRV-029): one that
+    /// waited connects to our relay from then on. A server out of reach is
+    /// told next time, so the first time must be at home.
+    ///
+    /// `relay_not_ready`: we run no relay yet; nothing is wrong at home.
     ///
     /// A relay that is used up is an answer ([`CorePlusRelayGrant::refused`],
     /// BUG-349): it is left alone until the date the backend gave, only
@@ -251,6 +353,8 @@ impl CoreSources {
                 url: None,
                 expires_ms: None,
                 refused: None,
+                told: 0,
+                waiting: 0,
             });
         }
         let auth = pa_sources::device_key::CloudAuth {
@@ -273,7 +377,11 @@ impl CoreSources {
         Ok(match answer {
             RelaySession::Granted(grant) => {
                 tunnel.admit();
+                let done = self.inner.confirm_plus_relay()?;
+                crate::shared::sources_changed(&self.db_path);
                 CorePlusRelayGrant {
+                    told: done.told,
+                    waiting: self.waiting_servers()?,
                     device,
                     servers,
                     url: Some(grant.url),
@@ -292,10 +400,90 @@ impl CoreSources {
                     url: None,
                     expires_ms: None,
                     refused: Some(refused),
+                    told: 0,
+                    waiting: self.waiting_servers()?,
                 }
+            }
+            RelaySession::NotReady => {
+                return Err(SourcesError {
+                    code: RELAY_NOT_READY.into(),
+                    message: "our relay does not run yet".into(),
+                });
             }
         })
     }
+
+    /// Own servers that still wait for an app with Kinolune+ at home.
+    fn waiting_servers(&self) -> SourcesResult<u32> {
+        let waiting = self
+            .inner
+            .list()?
+            .iter()
+            .filter(|s| s.enabled && s.options.remote.as_ref().is_some_and(|r| r.server_waits()))
+            .count();
+        Ok(u32::try_from(waiting).unwrap_or(u32::MAX))
+    }
+}
+
+/// `forbidden` instead of the general code for "not the owner".
+fn server_answer(e: pa_sources::Error) -> SourcesError {
+    match e {
+        pa_sources::Error::Server {
+            kind: pa_vfs::ErrorKind::PermissionDenied,
+            message,
+        } => SourcesError {
+            code: "forbidden".into(),
+            message,
+        },
+        e => e.into(),
+    }
+}
+
+/// Access from outside the home as the server has it (SRV-029).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerRemote {
+    pub enabled: bool,
+    /// `config` (its config file: read-only here), `owner` or `default`
+    /// (nobody chose).
+    pub enabled_from: String,
+    /// `none`, `builtin`, `custom` or `kinolune-plus`.
+    pub relay: String,
+    /// The owner's relay with `custom`.
+    pub relay_url: Option<String>,
+    /// As `enabled_from`.
+    pub relay_from: String,
+    /// The server has a built-in relay to choose.
+    pub builtin_available: bool,
+    /// `off`, `waiting` (for an app with Kinolune+; contacts nobody),
+    /// `running` or `failed`.
+    pub state: String,
+    /// The server's own address answers the internet. Without it a port
+    /// forward or a DDNS address does not work: the server must be told so
+    /// in its config (`clients = "any"`).
+    pub internet_clients: bool,
+}
+
+impl From<r::RemoteServer> for CoreServerRemote {
+    fn from(s: r::RemoteServer) -> Self {
+        Self {
+            enabled: s.enabled,
+            enabled_from: s.enabled_from.as_str().into(),
+            relay: s.relay,
+            relay_url: s.relay_url,
+            relay_from: s.relay_from.as_str().into(),
+            builtin_available: s.builtin_available,
+            state: s.state,
+            internet_clients: s.internet_clients,
+        }
+    }
+}
+
+/// What [`CoreSources::kinolune_plus_relay_end`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CorePlusRelayTold {
+    pub told: u32,
+    /// Servers out of reach or too old; they leave by themselves later.
+    pub missed: u32,
 }
 
 fn now_ms() -> i64 {
@@ -361,6 +549,10 @@ pub struct CorePlusRelayGrant {
     /// Our relay is used up for now: nothing was granted anew, what was
     /// granted before works again later by itself.
     pub refused: Option<CorePlusRelayRefusal>,
+    /// Servers that heard of the grant just now (SRV-029).
+    pub told: u32,
+    /// Own servers that still wait: the app must be opened at home once.
+    pub waiting: u32,
 }
 
 /// How the player plays a file of the own server.
@@ -487,14 +679,36 @@ mod tests {
                 "https://nas.local:8487",
             ))
             .unwrap();
-        let off = sources.kinolune_remote(source.id).unwrap();
-        assert!(!off.enabled);
+        // Nobody chose: on, through our relay unless the server has its own.
+        let first = sources.kinolune_remote(source.id).unwrap();
+        assert!(first.automatic && first.enabled && first.tell_default);
+        assert_eq!(first.relay, "plus");
+        assert_eq!(first.problem.as_deref(), Some("not_learned"));
+        sources.kinolune_remote_told(source.id).unwrap();
+        let first = sources.kinolune_remote(source.id).unwrap();
+        assert!(first.automatic && !first.tell_default);
+        let settings = |automatic, enabled| CoreKinoluneRemoteSettings {
+            automatic,
+            enabled,
+            relay: "none".into(),
+            relay_url: None,
+            direct: None,
+        };
+        let off = sources
+            .kinolune_set_remote(source.id, settings(false, false))
+            .unwrap();
+        assert!(!off.automatic && !off.enabled);
         assert_eq!(off.relay, "none");
         assert_eq!(off.problem.as_deref(), Some("off"));
+        let back = sources
+            .kinolune_set_remote(source.id, settings(true, false))
+            .unwrap();
+        assert!(back.automatic && back.enabled);
         let on = sources
             .kinolune_set_remote(
                 source.id,
                 CoreKinoluneRemoteSettings {
+                    automatic: false,
                     enabled: true,
                     relay: "builtin".into(),
                     relay_url: None,
@@ -512,6 +726,7 @@ mod tests {
                 .kinolune_set_remote(
                     source.id,
                     CoreKinoluneRemoteSettings {
+                        automatic: false,
                         enabled: true,
                         relay: "n0".into(),
                         relay_url: None,

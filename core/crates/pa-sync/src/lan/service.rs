@@ -605,6 +605,18 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What [`SyncService::server_proof`] gives the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerProof {
+    pub device_id: String,
+    /// This device's fresh nonce, hex.
+    pub nonce: String,
+    /// Signature over the server's challenge, hex.
+    pub sig: String,
+    /// The signed device list of the family, JSON.
+    pub family: String,
+}
+
 /// Device kind in the roster for a device class.
 pub fn kind_of(class: DeviceClass) -> DeviceKind {
     match class {
@@ -939,6 +951,30 @@ impl SyncService {
             .family
             .as_ref()
             .map(pa_pairing::opsig::OpSigner::new)
+    }
+
+    /// Proof for the own server `server_id` that this device is in its
+    /// family, over the server's `challenge` (SRV-029): the server signs the
+    /// device in without a password. `None` when that server is not an
+    /// active member of this device's family: nothing is signed for others.
+    pub fn server_proof(&self, server_id: &str, challenge: &str) -> Option<ServerProof> {
+        let roster = {
+            let state = lock(&self.inner.state);
+            let family = state.family.as_ref()?;
+            let member = family.authorize(server_id).ok()?;
+            if !member.iter().any(|m| m.kind == DeviceKind::Server) {
+                return None;
+            }
+            family.roster().to_json()
+        };
+        let nonce = pa_pairing::auth::nonce().ok()?;
+        let identity = &self.inner.identity;
+        Some(ServerProof {
+            device_id: identity.device_id().to_owned(),
+            sig: pa_pairing::auth::prove(identity, server_id, &nonce, challenge),
+            nonce,
+            family: roster,
+        })
     }
 
     /// Whether this device has other active devices in its family.

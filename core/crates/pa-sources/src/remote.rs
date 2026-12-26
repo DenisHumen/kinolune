@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The own Kinolune server from outside the home (SRV-013, ADR-0225).
 //!
-//! Off by default. With the switch on, a Kinolune source is reached
+//! On by default (SRV-029, ADR-0262): who chose nothing gets the way the
+//! server runs ([`RemoteOptions::effective`]) — its own relay, otherwise our
+//! relay, which works only with Kinolune+ and is not contacted without it.
+//! What somebody chose stays. A Kinolune source is reached
 //! through `pa_remote::access::Access`: the home network first (its
 //! `/health` also tells the node id, relay mode and relay of the server,
 //! remembered in [`RemoteOptions::server`]), then the user's direct
@@ -31,6 +34,7 @@ use pa_remote::access::{
     self, Access, AccessError, Direct, Lan, Reach, Relay, Relayed, RemoteAccess, Route, Target,
     Transport, Tunnel,
 };
+use pa_remote::away::SetBy;
 use pa_remote::model::ServerRemote;
 use pa_remote::{Client, Config, Trust};
 use pa_vfs::{ErrorKind, VfsError};
@@ -38,12 +42,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result, SourceKind, SourceManager, SourceUpdate};
 
+/// Access from outside the home as the server has it.
+pub type RemoteServer = pa_remote::away::RemoteSettings;
+
 /// `relay_mode` of `/health.remote` for the server's built-in relay.
 const MODE_BUILTIN: &str = "builtin";
 /// `relay_mode` for the owner's own relay.
 const MODE_CUSTOM: &str = "custom";
 /// `relay_mode` for our relay.
 const MODE_PLUS: &str = "kinolune-plus";
+/// `relay_unavailable`: the server waits for the word of an app with
+/// Kinolune+ and contacts nobody until then (SRV-029).
+const WAITING_PLUS: &str = "kinolune_plus_waiting";
 
 /// Which relay the app uses to reach the server from outside the home.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -126,7 +136,18 @@ fn is_false(b: &bool) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RemoteOptions {
-    /// The user's switch; off by default.
+    /// Whether the user chose `enabled` and `relay` (SRV-029). `None`: a
+    /// record from before; it counts as chosen when anything in it is set
+    /// ([`Self::is_chosen`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<bool>,
+    /// The person was told that this server is reachable from outside the
+    /// home by default now, or added it when it was so already.
+    #[serde(skip_serializing_if = "is_false")]
+    pub told: bool,
+    /// The user's switch. Off as long as nobody chose: an older app that
+    /// gets this source does not switch anything on by itself. Read
+    /// [`Self::effective`].
     pub enabled: bool,
     pub relay: RelayChoice,
     /// The user's own relay ([`RelayChoice::Custom`]).
@@ -146,6 +167,59 @@ pub struct RemoteOptions {
 }
 
 impl RemoteOptions {
+    /// Of a source added now: nothing chosen, nothing to tell.
+    pub(crate) fn fresh() -> Self {
+        Self {
+            chosen: Some(false),
+            told: true,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the user chose the switch and the relay. A record from
+    /// before SRV-029 with everything at its old default was never touched
+    /// (or switched on and off again, which looks the same: such a person
+    /// sees the one line that tells about the new default).
+    #[must_use]
+    pub fn is_chosen(&self) -> bool {
+        self.chosen.unwrap_or_else(|| {
+            self.enabled
+                || self.relay != RelayChoice::None
+                || self.relay_url.is_some()
+                || self.direct.is_some()
+        })
+    }
+
+    /// The settings that count: the user's, or on with the relay the server
+    /// runs — its built-in one or its owner's, both free — and otherwise
+    /// ours.
+    #[must_use]
+    pub fn effective(&self) -> Self {
+        if self.is_chosen() {
+            return self.clone();
+        }
+        let relay = match self.server.as_ref().map(|s| s.relay_mode.as_str()) {
+            Some(MODE_BUILTIN) => RelayChoice::Builtin,
+            Some(MODE_CUSTOM) => RelayChoice::Custom,
+            _ => RelayChoice::Plus,
+        };
+        Self {
+            enabled: true,
+            relay,
+            ..self.clone()
+        }
+    }
+
+    /// The server waits for an app with Kinolune+.
+    #[must_use]
+    pub fn server_waits(&self) -> bool {
+        !self.server_off
+            && self
+                .server
+                .as_ref()
+                .is_some_and(|s| s.relay_unavailable.as_deref() == Some(WAITING_PLUS))
+    }
+
     /// The user's settings without what the server said (the part that
     /// decides whether a connection must be made again).
     pub(crate) fn settings_only(&self) -> Self {
@@ -175,6 +249,9 @@ impl RemoteOptions {
 /// [`SourceManager::set_kinolune_remote`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RemoteSettings {
+    /// Nothing chosen: `enabled` and `relay` do not count, the server's way
+    /// is used ([`RemoteOptions::effective`]). The address below does.
+    pub auto: bool,
     pub enabled: bool,
     pub relay: RelayChoice,
     pub relay_url: Option<String>,
@@ -198,6 +275,9 @@ pub enum RemoteProblem {
     NoServerRelay,
     /// Our relay needs an active Kinolune+.
     PlusInactive,
+    /// This account has Kinolune+, the server does not know it yet: open
+    /// the app at home once.
+    Waiting,
     /// This build of the app cannot open tunnels.
     NoTunnel,
     /// Our relay is the only way left, and the account used up its traffic
@@ -211,7 +291,7 @@ pub enum RemoteProblem {
 
 impl RemoteProblem {
     /// Stable name for the app: `off`, `not_learned`, `server_off`,
-    /// `no_path`, `no_server_relay`, `plus_inactive`, `no_tunnel`,
+    /// `no_path`, `no_server_relay`, `plus_inactive`, `waiting`, `no_tunnel`,
     /// `relay_limit_reached`, `relay_full`, `unreachable`.
     #[must_use]
     pub fn code(&self) -> &'static str {
@@ -222,6 +302,7 @@ impl RemoteProblem {
             Self::NoPath => "no_path",
             Self::NoServerRelay => "no_server_relay",
             Self::PlusInactive => "plus_inactive",
+            Self::Waiting => "waiting",
             Self::NoTunnel => "no_tunnel",
             Self::RelayLimitReached => RELAY_LIMIT_REACHED,
             Self::RelayFull => RELAY_FULL,
@@ -430,6 +511,7 @@ pub(crate) fn plan(
     hooks: &RemoteHooks,
     slot: Arc<Mutex<Option<Option<ServerRemote>>>>,
 ) -> Plan {
+    let options = &options.effective();
     let target = Target {
         fingerprint: match trust {
             Trust::Pinned(fp) => Some(fp),
@@ -458,6 +540,18 @@ pub(crate) fn plan(
         (None, _, _) => Some(RemoteProblem::NotLearned),
         (_, RelayChoice::None, _) if options.direct.is_none() => Some(RemoteProblem::NoPath),
         (_, RelayChoice::None, _) => None,
+        (Some(_), RelayChoice::Plus, None) if options.server_waits() => {
+            // No address yet; the transport still knows the subscription.
+            let allowed = hooks
+                .our_relay
+                .as_ref()
+                .is_some_and(|make| make(String::new()).usable(&target));
+            Some(if allowed {
+                RemoteProblem::Waiting
+            } else {
+                RemoteProblem::PlusInactive
+            })
+        }
         (Some(s), RelayChoice::Plus, None) if s.relay_unavailable.is_some() => {
             Some(RemoteProblem::PlusInactive)
         }
@@ -586,7 +680,11 @@ impl SourceManager {
         let trust = crate::kinolune::trust(&source.uri, source.options.tls_pin.as_deref())?;
         let problem = plan(&source.uri, trust, &options, &hooks(), Arc::default()).problem;
         Ok(RemoteStatus {
-            route: options.enabled.then(|| current_route(id)).flatten(),
+            route: options
+                .effective()
+                .enabled
+                .then(|| current_route(id))
+                .flatten(),
             options,
             problem,
         })
@@ -613,9 +711,17 @@ impl SourceManager {
             .map(|d| pa_remote::normalize_address(&d).map_err(|e| Error::Invalid(e.to_string())))
             .transpose()?;
         let mut options = source.options;
+        let (enabled, relay) = if settings.auto {
+            (false, RelayChoice::None)
+        } else {
+            (settings.enabled, settings.relay)
+        };
         options.remote = Some(RemoteOptions {
-            enabled: settings.enabled,
-            relay: settings.relay,
+            chosen: Some(!settings.auto),
+            // Who opened the settings needs no line about them.
+            told: true,
+            enabled,
+            relay,
             relay_url,
             direct,
             ..current
@@ -650,7 +756,7 @@ impl SourceManager {
         };
         self.learn(id, &slot);
         let mut status = self.kinolune_remote(id)?;
-        if status.options.enabled {
+        if status.options.effective().enabled {
             match found {
                 Ok(route) => {
                     let info = RouteInfo::from(&route);
@@ -667,6 +773,223 @@ impl SourceManager {
             }
         }
         Ok(status)
+    }
+}
+
+/// What the server did when the app told it about our relay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PlusConfirmed {
+    /// Servers that use our relay now.
+    pub told: u32,
+    /// Servers on our relay that could not be told now (not at home, too
+    /// old, remote access switched off there).
+    pub missed: u32,
+}
+
+impl SourceManager {
+    /// Whether the person still has to hear that this server is reachable
+    /// from outside the home by default now. Only for a source from before
+    /// where nobody chose anything, until [`remote_told`](Self::remote_told).
+    /// No network.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if the source is not a Kinolune server.
+    pub fn remote_to_tell(&self, id: i64) -> Result<bool> {
+        let (_, options) = self.remote_of(id)?;
+        Ok(!options.is_chosen() && !options.told)
+    }
+
+    /// The person saw that line. Goes to the other devices with the source:
+    /// one line for all of them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if the source is not a Kinolune server.
+    pub fn remote_told(&self, id: i64) -> Result<()> {
+        let (source, current) = self.remote_of(id)?;
+        if current.told {
+            return Ok(());
+        }
+        let chosen = Some(current.is_chosen());
+        self.save_remote(
+            source,
+            RemoteOptions {
+                told: true,
+                chosen,
+                ..current
+            },
+        )
+    }
+
+    fn save_remote(&self, source: crate::Source, remote: RemoteOptions) -> Result<()> {
+        let id = source.id;
+        let mut options = source.options;
+        options.remote = Some(remote);
+        self.update(
+            id,
+            SourceUpdate {
+                options: Some(options),
+                ..SourceUpdate::default()
+            },
+        )?;
+        Ok(())
+    }
+
+    /// Access from outside the home as server `id` itself has it. `None`:
+    /// the server is too old to be switched from the app. For its owner,
+    /// signed in with the password. Blocks on the network.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Server`] with [`ErrorKind::PermissionDenied`] for anybody
+    /// but the owner.
+    pub fn kinolune_server_remote(&self, id: i64) -> Result<Option<RemoteServer>> {
+        self.kinolune(id)?
+            .client()
+            .remote_settings()
+            .map_err(|e| crate::kinolune::server_error(&e, None))
+    }
+
+    /// Switches it on the server; `None` stays. `relay` as in
+    /// `Client::set_remote_settings`. Then learns what the server says.
+    ///
+    /// # Errors
+    ///
+    /// As [`kinolune_server_remote`](Self::kinolune_server_remote);
+    /// [`Error::Invalid`] for a relay the server cannot use or a setting of
+    /// its config file.
+    pub fn set_kinolune_server_remote(
+        &self,
+        id: i64,
+        enabled: Option<bool>,
+        relay: Option<&str>,
+    ) -> Result<Option<RemoteServer>> {
+        let fs = self.kinolune(id)?;
+        let set = fs
+            .client()
+            .set_remote_settings(enabled, relay)
+            .map_err(|e| match e {
+                pa_remote::Error::Status(409, _) => {
+                    Error::Invalid("set in the server's config file".into())
+                }
+                pa_remote::Error::Status(400, m) => Error::Invalid(m),
+                e => crate::kinolune::server_error(&e, None),
+            })?;
+        self.learn_from(id, fs.client());
+        Ok(set)
+    }
+
+    /// Remembers what the server says about itself now.
+    fn learn_from(&self, id: i64, client: &Client) {
+        if let Ok(health) = client.health() {
+            self.learn(id, &Mutex::new(Some(health.remote)));
+        }
+    }
+
+    /// Makes the server follow the app (SRV-029): when remote access is on
+    /// here, nobody ever chose anything on the server, and this is its
+    /// owner's app, it is switched on there. What the owner or the config
+    /// file said is never changed. `true` if the server was switched on.
+    /// Blocks on the network; call it after adding a server and when the
+    /// app comes to the front at home.
+    ///
+    /// # Errors
+    ///
+    /// If the server cannot be reached. An older server and somebody who is
+    /// not its owner are not errors.
+    pub fn kinolune_remote_follow(&self, id: i64) -> Result<bool> {
+        let (_, options) = self.remote_of(id)?;
+        if !options.effective().enabled {
+            return Ok(false);
+        }
+        let now = match self.kinolune_server_remote(id) {
+            Ok(Some(now)) => now,
+            Ok(None) => return Ok(false),
+            Err(Error::Server {
+                kind: ErrorKind::PermissionDenied,
+                ..
+            }) => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        if now.enabled || now.enabled_from != SetBy::Default {
+            return Ok(false);
+        }
+        Ok(self
+            .set_kinolune_server_remote(id, Some(true), None)?
+            .is_some_and(|s| s.enabled))
+    }
+
+    /// Kinolune sources that use our relay here and on the server.
+    fn plus_sources(&self) -> Result<Vec<i64>> {
+        Ok(self
+            .list()?
+            .into_iter()
+            .filter(|s| s.kind == SourceKind::Kinolune && s.enabled)
+            .filter(|s| {
+                s.options.remote.as_ref().is_some_and(|r| {
+                    let e = r.effective();
+                    e.enabled
+                        && e.relay == RelayChoice::Plus
+                        && r.server.as_ref().is_some_and(|v| v.relay_mode == MODE_PLUS)
+                })
+            })
+            .map(|s| s.id)
+            .collect())
+    }
+
+    /// The account backend granted our relay to
+    /// [`plus_relay_nodes`](Self::plus_relay_nodes): tells each of those
+    /// servers, so that one that waited connects to the relay. Only over
+    /// ways that work now; a server that is out of reach is told next time.
+    /// Blocks on the network.
+    ///
+    /// # Errors
+    ///
+    /// If the sources cannot be read.
+    pub fn confirm_plus_relay(&self) -> Result<PlusConfirmed> {
+        let mut done = PlusConfirmed::default();
+        for id in self.plus_sources()? {
+            let told = self.kinolune(id).is_ok_and(|fs| {
+                let told = fs.client().plus_relay_granted().unwrap_or(false);
+                if told {
+                    self.learn_from(id, fs.client());
+                }
+                told
+            });
+            if told {
+                done.told += 1;
+            } else {
+                done.missed += 1;
+            }
+        }
+        Ok(done)
+    }
+
+    /// The account has no Kinolune+ any more: tells the servers within
+    /// reach. One that nobody else keeps leaves our relay. A server that is
+    /// not told leaves by itself later. Blocks on the network.
+    ///
+    /// # Errors
+    ///
+    /// If the sources cannot be read.
+    pub fn end_plus_relay(&self) -> Result<PlusConfirmed> {
+        let mut done = PlusConfirmed::default();
+        for id in self.plus_sources()? {
+            let told = self.kinolune(id).is_ok_and(|fs| {
+                let told = fs.client().plus_relay_ended().unwrap_or(false);
+                if told {
+                    self.learn_from(id, fs.client());
+                }
+                told
+            });
+            if told {
+                done.told += 1;
+            } else {
+                done.missed += 1;
+            }
+        }
+        Ok(done)
     }
 }
 
@@ -713,10 +1036,11 @@ mod tests {
     }
 
     #[test]
-    fn off_by_default_and_only_the_home_network_then() {
-        let o = RemoteOptions::default();
-        assert!(!o.enabled);
-        assert_eq!(o.relay, RelayChoice::None);
+    fn switched_off_only_the_home_network_is_used() {
+        let o = RemoteOptions {
+            chosen: Some(true),
+            ..RemoteOptions::default()
+        };
         let p = plan(
             "https://nas:8487",
             Trust::System,

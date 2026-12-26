@@ -609,3 +609,247 @@ fn a_source_that_becomes_personal_leaves_the_other_devices() {
     assert_eq!(tv.apply(&ops[0]), Applied::Changed);
     assert_eq!(tv.manager.list().unwrap()[0].name, "Home videos");
 }
+
+// --- the own Kinolune server (SRV-029) ------------------------------------------
+
+const TOKEN: &str = "single-use-refresh-token-srv029";
+const PIN: &str = "sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae";
+const NEW_PIN: &str = "sha256:fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9";
+
+fn account(address: &str, pin: &str, user: &str) -> pa_sources::KinoluneAccount {
+    pa_sources::KinoluneAccount {
+        address: address.into(),
+        fingerprint: Some(pin.into()),
+        user: user.into(),
+        refresh_token: SecretString::new(TOKEN),
+    }
+}
+
+const HOME: &str = "https://192.168.1.5:8487";
+
+#[test]
+fn the_own_server_goes_to_every_device_and_its_session_to_none() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    let id = phone
+        .manager
+        .create_kinolune(account(HOME, PIN, "Anna"), Some("Home"))
+        .unwrap()
+        .id;
+    let ops = phone.outgoing();
+    assert_eq!(ops.len(), 1);
+    let wire = outbox::encode(&ops[0]).unwrap();
+    assert!(!wire.contains(TOKEN) && !wire.contains("\"secret\""), "{wire}");
+    assert_eq!(tv.apply(&ops[0]), Applied::Changed);
+    let s = tv.manager.list().unwrap().remove(0);
+    assert_eq!(s.kind, SourceKind::Kinolune);
+    assert_eq!((s.name.as_str(), s.uri.as_str()), ("Home", HOME));
+    assert_eq!(s.username.as_deref(), Some("Anna"));
+    assert_eq!(s.options.tls_pin.as_deref(), Some(PIN));
+    assert!(!s.has_password);
+    // An older app reads `enabled` as it is written: off.
+    let remote = s.options.remote.unwrap();
+    assert!(!remote.enabled && !remote.is_chosen() && remote.told);
+    assert!(remote.effective().enabled);
+    // Even with "with the password", as an older setting or a form may say.
+    phone
+        .manager
+        .update(
+            id,
+            SourceUpdate {
+                sync: Some(SourceSync::WithPassword),
+                ..SourceUpdate::default()
+            },
+        )
+        .unwrap();
+    let ops = phone.outgoing();
+    assert!(!outbox::encode(&ops[0]).unwrap().contains("\"secret\""));
+    // A new session is no news for the others.
+    phone
+        .manager
+        .update_kinolune(id, account(HOME, PIN, "Anna"), None)
+        .unwrap();
+    assert!(phone.outgoing().is_empty());
+    // Deleted here, deleted there.
+    phone.manager.delete(id).unwrap();
+    let ops = phone.outgoing();
+    assert_eq!(tv.apply(&ops[0]), Applied::Deleted);
+    // And added again: the late deletion does not take it.
+    phone
+        .manager
+        .create_kinolune(account(HOME, PIN, "Anna"), None)
+        .unwrap();
+    let ops = phone.outgoing();
+    assert_eq!(ops.len(), 1);
+    assert_eq!(tv.apply(&ops[0]), Applied::Changed);
+    phone
+        .manager
+        .delete(phone.manager.list().unwrap()[0].id)
+        .unwrap();
+    phone
+        .manager
+        .create_kinolune(account(HOME, PIN, "Anna"), None)
+        .unwrap();
+    let ops = phone.outgoing();
+    assert_eq!(ops.len(), 1, "deleted and added at once: {ops:?}");
+    assert_eq!(tv.apply(&ops[0]), Applied::Changed);
+    assert_eq!(tv.manager.list().unwrap().len(), 1);
+}
+
+#[test]
+fn two_devices_that_added_the_server_themselves_have_it_once() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    phone
+        .manager
+        .create_kinolune(account(HOME, PIN, "Anna"), Some("Home"))
+        .unwrap();
+    let own = tv
+        .manager
+        .create_kinolune(account("https://nas.local:8487", PIN, "anna"), Some("NAS"))
+        .unwrap();
+    tv.outgoing();
+    for op in phone.outgoing() {
+        tv.apply(&op);
+    }
+    let all = tv.manager.list().unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].id, own.id);
+    // Another address of the same certificate: the session stays.
+    assert_eq!(tv.password_of(own.id).as_deref(), Some(TOKEN));
+}
+
+#[test]
+fn a_device_with_another_account_of_the_server_keeps_its_own() {
+    let mut phone = device("phone");
+    let mut tablet = device("tablet");
+    phone
+        .manager
+        .create_kinolune(account(HOME, PIN, "Anna"), None)
+        .unwrap();
+    let kid = tablet
+        .manager
+        .create_kinolune(account("https://nas.local:8487", PIN, "Kid"), None)
+        .unwrap();
+    tablet.outgoing();
+    for op in phone.outgoing() {
+        assert_eq!(tablet.apply(&op), Applied::Unchanged);
+    }
+    let all = tablet.manager.list().unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].username.as_deref(), Some("Kid"));
+    assert_eq!(tablet.password_of(kid.id).as_deref(), Some(TOKEN));
+}
+
+#[test]
+fn a_new_certificate_comes_over_but_does_not_get_the_old_session() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    let id = phone
+        .manager
+        .create_kinolune(account(HOME, PIN, "Anna"), None)
+        .unwrap()
+        .id;
+    let own = tv
+        .manager
+        .create_kinolune(account(HOME, PIN, "Anna"), None)
+        .unwrap()
+        .id;
+    phone.outgoing();
+    tv.outgoing();
+    phone
+        .manager
+        .update_kinolune(id, account(HOME, NEW_PIN, "Anna"), None)
+        .unwrap();
+    for op in phone.outgoing() {
+        assert_eq!(tv.apply(&op), Applied::Changed);
+    }
+    let all = tv.manager.list().unwrap();
+    assert_eq!((all.len(), all[0].id), (1, own));
+    assert_eq!(all[0].options.tls_pin.as_deref(), Some(NEW_PIN));
+    assert_eq!(tv.password_of(own), None, "the token was for the old one");
+    // An op cannot put another server under an id that has a session.
+    let op = phone.replica.record(
+        &phone.conn,
+        pa_sync::OpBody::SourceUpsert {
+            source: "k1000000000000000000000000000000".into(),
+            config: serde_json::json!({
+                "kind": "kinolune", "name": "x", "uri": "https://evil.example:8487",
+                "username": "Anna", "options": {}, "scan_into_library": true,
+                "auto_scan": true, "enabled": true, "sync": "settings",
+            })
+            .to_string(),
+            secret: None,
+        },
+        phone.clock_ms + 10_000,
+    )
+    .unwrap();
+    let refused = sync::apply_remote(&tv.conn, None, None, &op);
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+/// Sources from before: with a random id and never synced. Nobody chose
+/// that, so they go out now; what somebody chose about the way outside the
+/// home stays.
+#[test]
+fn a_source_from_before_goes_out_and_keeps_its_choices() {
+    let mut phone = device("phone");
+    let id = phone
+        .manager
+        .create_kinolune(account(HOME, PIN, "Anna"), None)
+        .unwrap()
+        .id;
+    let old = |options: &str| {
+        phone
+            .conn
+            .execute(
+                "UPDATE sources SET sync_id = lower(hex(randomblob(16))), sync_mode = 0,
+                     options_json = ?2 WHERE id = ?1",
+                pa_library::rusqlite::params![id, options],
+            )
+            .unwrap();
+    };
+    // Never touched.
+    old(&format!(r#"{{"tls_pin":"{PIN}","remote":{{"enabled":false,"relay":"none"}}}}"#));
+    assert!(phone.manager.remote_to_tell(id).unwrap());
+    let status = phone.manager.kinolune_remote(id).unwrap();
+    assert!(status.options.effective().enabled);
+    phone.manager.remote_told(id).unwrap();
+    assert!(!phone.manager.remote_to_tell(id).unwrap());
+    // Chosen: the own address, or a relay.
+    old(&format!(
+        r#"{{"tls_pin":"{PIN}","remote":{{"enabled":false,"relay":"none","direct":"https://d:1"}}}}"#
+    ));
+    assert!(!phone.manager.remote_to_tell(id).unwrap());
+    let status = phone.manager.kinolune_remote(id).unwrap();
+    assert!(!status.options.effective().enabled);
+    old(&format!(
+        r#"{{"tls_pin":"{PIN}","remote":{{"enabled":true,"relay":"builtin"}}}}"#
+    ));
+    let effective = phone
+        .manager
+        .kinolune_remote(id)
+        .unwrap()
+        .options
+        .effective();
+    assert!(effective.enabled);
+    assert_eq!(effective.relay.as_str(), "builtin");
+
+    let ops = phone.outgoing();
+    assert_eq!(ops.len(), 1);
+    let mut tv = device("tv");
+    assert_eq!(tv.apply(&ops[0]), Applied::Changed);
+    // Switched off for this source by hand, it stays off.
+    phone
+        .manager
+        .update(
+            id,
+            SourceUpdate {
+                sync: Some(SourceSync::Off),
+                ..SourceUpdate::default()
+            },
+        )
+        .unwrap();
+    assert!(phone.outgoing().is_empty());
+    assert_eq!(phone.manager.get(id).unwrap().sync, SourceSync::Off);
+}

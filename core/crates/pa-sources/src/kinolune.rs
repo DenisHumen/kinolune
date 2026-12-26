@@ -11,8 +11,13 @@
 //! used once and dropped: the secret store keeps the single-use refresh
 //! token, and every rotated one replaces it. The pinned fingerprint is the
 //! source's `tls_pin`.
+//!
+//! On the person's other devices the source comes by itself without a
+//! session ([`crate::sync`]); its client signs in with the device key on the
+//! first request ([`crate::device_sign_in`], SRV-029).
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -28,8 +33,9 @@ struct Tree {
     /// The settings it was made with.
     key: String,
     /// The refresh token its client holds, shared with the client's sink, so
-    /// a rotation does not look like a new sign-in.
-    held: Arc<Mutex<String>>,
+    /// a rotation does not look like a new sign-in. `None` until the client
+    /// signs in with the device key.
+    held: Arc<Mutex<Option<String>>>,
     fs: Arc<ServerFs>,
 }
 
@@ -55,10 +61,15 @@ pub(crate) fn forget(credential_ref: &str) {
     lock(&TREES).remove(credential_ref);
 }
 
+/// The slot of a source that has no session of its own yet.
+pub(crate) fn device_slot(db: Option<&Path>, id: i64) -> String {
+    format!("device:{id}:{}", db.unwrap_or(Path::new("")).display())
+}
+
 /// Default name of a new source.
 const DEFAULT_NAME: &str = "Kinolune";
 
-fn server_error(e: &pa_remote::Error, secret: Option<&SecretString>) -> Error {
+pub(crate) fn server_error(e: &pa_remote::Error, secret: Option<&SecretString>) -> Error {
     let v = pa_remote::vfs_error(e);
     Error::Server {
         kind: v.kind(),
@@ -163,12 +174,14 @@ impl SourceManager {
             .unwrap_or(DEFAULT_NAME);
         let options = SourceOptions {
             tls_pin: account.fingerprint.clone(),
+            remote: Some(crate::remote::RemoteOptions::fresh()),
             ..SourceOptions::default()
         };
         self.create(
             NewSource::new(SourceKind::Kinolune, name, &account.address)
                 .with_login(account.user.clone(), account.refresh_token.clone())
-                .with_options(options),
+                .with_options(options)
+                .with_sync(crate::SourceSync::Settings),
         )
     }
 
@@ -231,13 +244,15 @@ impl SourceManager {
                 "not signed in to the Kinolune server; sign in again",
             )
         };
-        let (Some(_), Some(credential_ref)) = (secret, &stored.credential_ref) else {
+        let prover = crate::device_sign_in::prover(self.db_path());
+        if secret.is_none() && prover.is_none() {
             return Err(signed_out());
-        };
+        }
         // SRV-013: with remote access on, the route is chosen again after
         // the device changed networks; what the server said at home does
         // not count as a change of settings.
-        let remote = s.options.remote.as_ref().filter(|r| r.enabled);
+        let remote = s.options.remote.clone().unwrap_or_default().effective();
+        let remote = remote.enabled.then_some(&remote);
         let mut settings = s.options.clone();
         settings.remote = settings.remote.as_ref().map(|r| r.settings_only());
         let key = format!(
@@ -248,20 +263,40 @@ impl SourceManager {
             remote.map_or(0, |_| crate::remote::epoch()),
         );
         // Held until the tree is made: two callers at once share one.
-        let slot = slot(credential_ref);
-        let mut slot = lock(&slot);
+        let own_slot = match &stored.credential_ref {
+            Some(key) => slot(key),
+            None => slot(&device_slot(self.db_path(), s.id)),
+        };
+        let mut slot = lock(&own_slot);
+        if stored.credential_ref.is_none() {
+            // Signed in with the device key since the caller read the row.
+            let now = self
+                .stored(s.id)
+                .map_err(|e| VfsError::new(ErrorKind::Other, e.to_string()))?;
+            if now.credential_ref.is_some() {
+                drop(slot);
+                let secret = self
+                    .password_of(&now)
+                    .map_err(|e| VfsError::new(ErrorKind::Other, e.to_string()))?;
+                return self.kinolune_tree(&now, secret);
+            }
+        }
         // The caller's copy of the token may have been used by now. With
         // `held` locked no rotation is half way between it and the store.
         let read = || {
-            self.password_of(stored)
-                .map_err(|e| VfsError::new(ErrorKind::Other, e.to_string()))?
-                .ok_or_else(signed_out)
+            let secret = self
+                .password_of(stored)
+                .map_err(|e| VfsError::new(ErrorKind::Other, e.to_string()))?;
+            if secret.is_none() && prover.is_none() {
+                return Err(signed_out());
+            }
+            Ok(secret.map(|s| s.expose().to_owned()))
         };
         let secret = match &*slot {
             Some(tree) => {
                 let held = lock(&tree.held);
                 let secret = read()?;
-                if tree.key == key && *held == secret.expose() {
+                if tree.key == key && *held == secret {
                     return Ok(Arc::clone(&tree.fs));
                 }
                 secret
@@ -285,27 +320,54 @@ impl SourceManager {
         if let Some(t) = s.options.timeout_secs {
             config.timeout = Duration::from_secs(t.into());
         }
-        let held = Arc::new(Mutex::new(secret.expose().to_owned()));
-        let sink = {
+        let held = Arc::new(Mutex::new(secret.clone()));
+        let sink: pa_remote::TokenSink = {
             let held = Arc::clone(&held);
             let store = self.secret_store();
+            let first = std::sync::OnceLock::new();
             let key = stored
                 .credential_ref
                 .as_ref()
                 .and_then(|k| SecretKey::new(k.clone()).ok());
+            let (conn, id, own_slot) = (self.shared_conn(), s.id, Arc::downgrade(&own_slot));
             // A failed write only means the old token is tried next time
             // (and the user is asked to sign in again).
             Arc::new(move |token: &str| {
                 let mut held = lock(&held);
-                if let Some(key) = &key {
-                    let _ = store.set(key, &SecretString::new(token.to_owned()));
+                let token_secret = SecretString::new(token.to_owned());
+                match &key {
+                    Some(key) => {
+                        let _ = store.set(key, &token_secret);
+                    }
+                    // The first sign-in with the device key: from now on the
+                    // source has a session, and this client holds it.
+                    None => {
+                        let key = first.get_or_init(|| crate::manager::new_secret_key().ok());
+                        if let Some(key) = key
+                            && store.set(key, &token_secret).is_ok()
+                        {
+                            if let Some(own_slot) = own_slot.upgrade() {
+                                lock(&TREES).insert(key.as_str().to_owned(), own_slot);
+                            }
+                            let _ = lock(&conn).execute(
+                                "UPDATE sources SET credential_ref = ?2
+                                  WHERE id = ?1 AND credential_ref IS NULL",
+                                pa_library::rusqlite::params![id, key.as_str()],
+                            );
+                        }
+                    }
                 }
-                *held = token.to_owned();
+                *held = Some(token.to_owned());
             })
         };
-        let mut client = Client::new(&config)
-            .map_err(|e| pa_remote::vfs_error(&e))?
-            .with_refresh_token(secret.expose(), Some(sink));
+        let mut client = Client::new(&config).map_err(|e| pa_remote::vfs_error(&e))?;
+        client = match &secret {
+            Some(token) => client.with_refresh_token(token, Some(sink)),
+            None => client.with_sink(sink),
+        };
+        if let (Some(prove), Some(user)) = (&prover, &s.username) {
+            client = client.with_device_sign_in(user, prove.clone());
+        }
         if let Some(r) = &route {
             client = client.with_route(r);
         }

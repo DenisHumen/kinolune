@@ -677,6 +677,7 @@ impl CoreSources {
             &SecretString::new(password),
         )?;
         let created = self.inner.create_kinolune(account, name.as_deref())?;
+        self.settle_kinolune(created.id);
         crate::shared::sources_changed(&self.db_path);
         Ok(created.into())
     }
@@ -700,8 +701,19 @@ impl CoreSources {
             &SecretString::new(password),
         )?;
         let saved = self.inner.update_kinolune(id, account, name.as_deref())?;
+        self.settle_kinolune(id);
         crate::shared::sources_changed(&self.db_path);
         Ok(saved.into())
+    }
+
+    /// After a sign-in with the password (SRV-029): access from outside the
+    /// home is switched on at the server if nobody ever chose there, and the
+    /// devices of this family may use it without the password. Neither may
+    /// spoil the sign-in: an older server, somebody who is not the owner or
+    /// a server outside the family leave it at that.
+    fn settle_kinolune(&self, id: i64) {
+        let _ = self.inner.kinolune_remote_follow(id);
+        let _ = self.inner.let_family_in(id);
     }
 }
 

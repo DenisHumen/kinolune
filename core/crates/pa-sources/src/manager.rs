@@ -26,6 +26,8 @@ pub struct SourceManager {
     /// key seen on the first connect.
     conn: Arc<Mutex<Connection>>,
     secrets: Arc<dyn SecretStore>,
+    /// The library file; `None` in memory.
+    db: Option<std::path::PathBuf>,
     /// Jellyfin trees by source, reused while the settings and the token
     /// stay the same (NET-014): the tree caches the server's listings.
     pub(crate) jellyfin: Mutex<crate::jellyfin::Trees>,
@@ -185,6 +187,7 @@ impl SourceManager {
     /// Manages the sources of an open, migrated library connection.
     pub fn new(conn: Connection, secrets: Arc<dyn SecretStore>) -> Self {
         Self {
+            db: conn.path().filter(|p| !p.is_empty()).map(Into::into),
             conn: Arc::new(Mutex::new(conn)),
             secrets,
             jellyfin: Mutex::default(),
@@ -221,6 +224,11 @@ impl SourceManager {
     /// The secret store (cloud sources store rotated tokens in it).
     pub(crate) fn secret_store(&self) -> Arc<dyn SecretStore> {
         Arc::clone(&self.secrets)
+    }
+
+    /// The library file; `None` in memory.
+    pub(crate) fn db_path(&self) -> Option<&Path> {
+        self.db.as_deref()
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, Connection> {
@@ -280,13 +288,25 @@ impl SourceManager {
         let username = username(new.kind, new.username.as_deref())?;
         let password = password(new.kind, new.password.as_ref())?;
         let options = options_json(&new.options)?;
-        let sync = sync_mode(new.kind, new.sync)?;
+        let mut sync = sync_mode(new.kind, new.sync)?;
         let key = password.map(|_| new_secret_key()).transpose()?;
 
         let id = {
             let mut conn = self.lock();
             let tx = conn.transaction()?;
             let now = now_ms();
+            let mut sync_id = uuid::Uuid::now_v7().simple().to_string();
+            if new.kind == SourceKind::Kinolune {
+                // SRV-029: the same id on every device of the person.
+                let own = crate::device_sign_in::sync_id(&uri, username.as_deref(), &new.options);
+                if crate::sync::free_id(&tx, &own, None)? {
+                    sync_id = own;
+                } else {
+                    // The same account twice on this device: one of the two
+                    // goes to the others.
+                    sync = crate::SourceSync::Off.as_i64();
+                }
+            }
             tx.execute(
                 "INSERT INTO sources (kind, name, uri, username, credential_ref, options_json,
                      scan_into_library, auto_scan, enabled, position, created_at_ms, updated_at_ms,
@@ -304,7 +324,7 @@ impl SourceManager {
                     new.auto_scan,
                     new.enabled,
                     now,
-                    uuid::Uuid::now_v7().simple().to_string(),
+                    sync_id,
                     sync,
                 ],
             )?;
@@ -413,6 +433,9 @@ impl SourceManager {
         if let (Some(key), Some(p)) = (&credential_ref, set) {
             self.secrets.set(&SecretKey::new(key.clone())?, p)?;
         }
+        if kind == SourceKind::Kinolune {
+            crate::sync::settle_id(&tx, id)?;
+        }
         if kind == SourceKind::Local
             && (s.uri != old_uri || in_library != (s.enabled && s.scan_into_library))
         {
@@ -444,6 +467,7 @@ impl SourceManager {
             self.secrets.delete(&SecretKey::new(key.clone())?)?;
             crate::kinolune::forget(key);
         }
+        crate::kinolune::forget(&crate::kinolune::device_slot(self.db_path(), id));
         tx.commit()?;
         Ok(())
     }
