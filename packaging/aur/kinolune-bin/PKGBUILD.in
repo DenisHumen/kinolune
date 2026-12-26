@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MPL-2.0
+# Maintainer: Kinolune project <kinolune@users.noreply.github.com>
+#
+# Generated from packaging/aur/kinolune-bin/PKGBUILD.in of
+# https://github.com/DenisHumen/kinolune for every release: change it there.
+
+pkgname=kinolune-bin
+_version=@VERSION@
+# 0.1.0-alpha.30 -> 0.1.0alpha.30: pacman allows no hyphen here, and letters
+# right after the number sort before the release itself.
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='Media player for your local and network library'
+arch=('x86_64' 'aarch64')
+url='https://github.com/DenisHumen/kinolune'
+license=('MPL-2.0' 'LGPL-2.1-or-later')
+# libmpv, FFmpeg and libsmb2 (LGPL) are inside, in /opt/kinolune/lib.
+depends=('alsa-lib' 'gcc-libs' 'glibc' 'gtk3' 'libdrm' 'libepoxy' 'libglvnd' 'libpulse'
+         'libsecret' 'libva' 'wayland' 'zlib')
+makedepends=('patchelf')
+optdepends=('gst-libav: video in the embedded Twitch player'
+            'gst-plugins-bad: video in the embedded Twitch player'
+            'webkit2gtk-4.1: embedded Twitch player')
+provides=("kinolune=$pkgver")
+conflicts=('kinolune')
+options=('!strip' '!debug')
+source_x86_64=("$url/releases/download/app-v$_version/kinolune-$_version-linux-amd64.deb")
+source_aarch64=("$url/releases/download/app-v$_version/kinolune-$_version-linux-arm64.deb")
+noextract=("kinolune-$_version-linux-amd64.deb" "kinolune-$_version-linux-arm64.deb")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+    local deb=amd64
+    [ "$CARCH" = aarch64 ] && deb=arm64
+    bsdtar -xOf "kinolune-$_version-linux-$deb.deb" 'data.tar*' | bsdtar -xf - -C "$pkgdir"
+    # Plugins of the releases up to 0.1.0-alpha.31 name the build folder of the
+    # release machine in their RUNPATH.
+    local lib
+    for lib in "$pkgdir"/opt/kinolune/lib/*.so; do
+        if [ -n "$(patchelf --print-rpath "$lib")" ]; then patchelf --set-rpath '$ORIGIN' "$lib"; fi
+    done
+    # The keys of the APT/DNF repository mean nothing here, and the app must
+    # not offer `apt` or download anything: this package updates it.
+    rm -r "$pkgdir/usr/share/kinolune"
+    echo pacman > "$pkgdir/opt/kinolune/package-type"
+    install -d "$pkgdir/usr/share/licenses/$pkgname"
+    ln -s /opt/kinolune/licenses "$pkgdir/usr/share/licenses/$pkgname/third-party"
+    ln -s /opt/kinolune/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
