@@ -8,7 +8,29 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `at`, `install`, `now_ms`, `pause`, `plus_tunnel_for`, `plus_tunnel`, `server_answer`, `waiting_servers`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LazyIroh`, `PlusTunnel`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `open`, `open`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `open`, `open`
+
+/// Whether the other devices of the family use the server without the
+/// password.
+class CoreFamilyDevices {
+  final bool allowed;
+
+  /// Signed in with the password here: it can be changed.
+  final bool canChange;
+
+  const CoreFamilyDevices({required this.allowed, required this.canChange});
+
+  @override
+  int get hashCode => allowed.hashCode ^ canChange.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreFamilyDevices &&
+          runtimeType == other.runtimeType &&
+          allowed == other.allowed &&
+          canChange == other.canChange;
+}
 
 /// Remote access of one own server, for the settings.
 class CoreKinoluneRemote {
@@ -353,6 +375,9 @@ class CoreServerRemote {
   /// in its config (`clients = "any"`).
   final bool internetClients;
 
+  /// Names of the accounts whose Kinolune+ keeps the server on our relay.
+  final List<String> plusUsers;
+
   const CoreServerRemote({
     required this.enabled,
     required this.enabledFrom,
@@ -362,6 +387,7 @@ class CoreServerRemote {
     required this.builtinAvailable,
     required this.state,
     required this.internetClients,
+    required this.plusUsers,
   });
 
   @override
@@ -373,7 +399,8 @@ class CoreServerRemote {
       relayFrom.hashCode ^
       builtinAvailable.hashCode ^
       state.hashCode ^
-      internetClients.hashCode;
+      internetClients.hashCode ^
+      plusUsers.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -387,5 +414,6 @@ class CoreServerRemote {
           relayFrom == other.relayFrom &&
           builtinAvailable == other.builtinAvailable &&
           state == other.state &&
-          internetClients == other.internetClients;
+          internetClients == other.internetClients &&
+          plusUsers == other.plusUsers;
 }

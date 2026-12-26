@@ -279,10 +279,24 @@ impl CoreSources {
     /// password (SRV-029): they sign in with their device keys, watch, and
     /// manage nothing. False: the server is not in the family yet
     /// (`CoreSync::connect_server` first) or too old. The setup calls it
-    /// after connecting the server; [`CoreSources::kinolune_add`] and
-    /// `kinolune_update` do it for a server of the family.
+    /// after connecting the server; anywhere else the person is asked first.
     pub fn kinolune_let_family_in(&self, id: i64) -> SourcesResult<bool> {
         self.inner.let_family_in(id).map_err(server_answer)
+    }
+
+    /// Whether they may; null: the server is not in the family yet or too
+    /// old. After a sign-in with the password the app asks when they may
+    /// not: a new password on the server takes the permission back.
+    pub fn kinolune_family_devices(&self, id: i64) -> SourcesResult<Option<CoreFamilyDevices>> {
+        self.inner
+            .family_devices(id)
+            .map(|f| {
+                f.map(|f| CoreFamilyDevices {
+                    allowed: f.allowed,
+                    can_change: f.can_change,
+                })
+            })
+            .map_err(server_answer)
     }
 
     /// Takes it back: the other devices are signed out of the server.
@@ -461,6 +475,17 @@ pub struct CoreServerRemote {
     /// forward or a DDNS address does not work: the server must be told so
     /// in its config (`clients = "any"`).
     pub internet_clients: bool,
+    /// Names of the accounts whose Kinolune+ keeps the server on our relay.
+    pub plus_users: Vec<String>,
+}
+
+/// Whether the other devices of the family use the server without the
+/// password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CoreFamilyDevices {
+    pub allowed: bool,
+    /// Signed in with the password here: it can be changed.
+    pub can_change: bool,
 }
 
 impl From<r::RemoteServer> for CoreServerRemote {
@@ -474,6 +499,7 @@ impl From<r::RemoteServer> for CoreServerRemote {
             builtin_available: s.builtin_available,
             state: s.state,
             internet_clients: s.internet_clients,
+            plus_users: s.plus_users,
         }
     }
 }

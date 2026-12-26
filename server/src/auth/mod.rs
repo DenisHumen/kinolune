@@ -213,6 +213,12 @@ pub struct Challenge {
     pub challenge: String,
     /// Id of the server: the verifier in the signed transcript.
     pub server_id: String,
+    /// The server's signature over the challenge and the fingerprint of its
+    /// TLS certificate (`pa_pairing::auth::prove_challenge`), hex; API 1.20.
+    /// A device signs in as an account only after checking it. Absent
+    /// without TLS.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sig: Option<String>,
     /// Expiry, Unix ms.
     pub expires_ms: i64,
 }
@@ -827,6 +833,7 @@ impl Auth {
         let nonce = pa_pairing::auth::nonce().map_err(|e| AuthError::Internal(e.to_string()))?;
         challenges.insert(nonce.clone(), now + CHALLENGE_TTL);
         Ok(Challenge {
+            sig: self.inner.pairing.prove_challenge(&nonce),
             challenge: nonce,
             server_id: self.inner.issuer.clone(),
             expires_ms: now_ms() + ms(CHALLENGE_TTL),
@@ -837,11 +844,13 @@ impl Auth {
     /// (`pa_pairing::auth::prove` with the server as verifier, `nonce` as
     /// its own nonce).
     ///
-    /// `family`: the signed device list of the family as the device knows
-    /// it, for a device this server has not heard of yet
-    /// ([`Pairing::verify_with`]). `user`: signs in as this account instead,
-    /// if its owner allowed it ([`Self::allow_family`], SRV-029). Such a
-    /// session watches, but manages nothing: that needs the password.
+    /// `user`: signs in as this account instead, if its owner allowed it
+    /// ([`Self::allow_family`], SRV-029); `sig` is then
+    /// `pa_pairing::auth::AccountSignIn`, which names the certificate and the
+    /// account. Such a session watches, but manages nothing: that needs the
+    /// password. `family`, with `user`: the signed device list of the family
+    /// as the device knows it, for a device this server has not heard of yet
+    /// ([`Pairing::verify_account`]).
     #[allow(clippy::too_many_arguments)]
     pub async fn login_device(
         &self,
@@ -862,13 +871,19 @@ impl Auth {
             if !issued.is_some_and(|expires| expires > Instant::now()) {
                 return Err(AuthError::Unauthorized("unknown or expired challenge"));
             }
-            if let Err(e) = this.inner.pairing.verify_with(
-                &device_id,
-                &nonce,
-                &challenge,
-                &sig,
-                family.as_deref(),
-            ) {
+            let pairing = &this.inner.pairing;
+            let proved = match &user {
+                Some(user) => pairing.verify_account(
+                    &device_id,
+                    &nonce,
+                    &challenge,
+                    &sig,
+                    user,
+                    family.as_deref(),
+                ),
+                None => pairing.verify(&device_id, &nonce, &challenge, &sig),
+            };
+            if let Err(e) = proved {
                 tracing::info!(device = %device_id, reason = %e, "auth: device not admitted");
                 this.failed(&account, &address);
                 return Err(AuthError::Unauthorized("device is not paired"));

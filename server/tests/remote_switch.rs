@@ -524,8 +524,14 @@ fn app(dir: &Path, name: &str, class: DeviceClass) -> App {
     let signer = Arc::downgrade(&service);
     pa_sources::set_device_prover(
         &db,
-        Some(Arc::new(move |server, challenge| {
-            let p = signer.upgrade()?.server_proof(server, challenge)?;
+        Some(Arc::new(move |ask| {
+            let p = signer.upgrade()?.server_proof(
+                ask.server_id,
+                ask.challenge,
+                ask.server_sig,
+                ask.fingerprint,
+                ask.user,
+            )?;
             Some(DeviceProof {
                 device_id: p.device_id,
                 nonce: p.nonce,
@@ -644,6 +650,19 @@ fn the_server_is_on_the_other_devices_without_a_password() {
         .list(&VfsPath::root())
         .unwrap();
     assert_eq!(phone.read(), Ok(()), "the phone keeps its session");
+
+    // The server of a friend passes the challenge of the home server on:
+    // the TV sees another certificate there and signs nothing.
+    let asked = rt.block_on(async { home.auth.challenge() }).unwrap();
+    let sig = asked.sig.as_deref().unwrap();
+    let proof = |fingerprint: &str| {
+        let ask = (&asked.server_id, &asked.challenge);
+        tv.service
+            .server_proof(ask.0, ask.1, sig, fingerprint, "Admin")
+    };
+    assert!(proof(&home.pin.to_string()).is_some());
+    let friend = format!("sha256:{}", "ab".repeat(32));
+    assert_eq!(proof(&friend), None);
 
     // It watches, but manages nothing.
     assert!(matches!(

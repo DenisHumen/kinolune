@@ -123,9 +123,10 @@ pub struct DeviceLoginRequest {
     /// The challenge from `/api/v1/auth/challenge`.
     pub challenge: String,
     /// `pa_pairing::auth::prove(identity, server_id, nonce, challenge)`:
-    /// Ed25519 signature, hex.
+    /// Ed25519 signature, hex. With `user`: `pa_pairing::auth::AccountSignIn`,
+    /// which also names the certificate of the server and the account.
     pub sig: String,
-    /// API 1.20: the signed device list of the family (`pa_pairing::Roster`
+    /// API 1.20, with `user`: the signed device list of the family (`pa_pairing::Roster`
     /// as JSON text), when the server may not know this device yet.
     #[serde(default)]
     pub family: Option<String>,

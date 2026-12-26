@@ -76,8 +76,10 @@ impl SourceManager {
     /// is not in the family (connect it first), or too old for it. The
     /// source must be signed in with the password. Blocks on the network.
     ///
-    /// A new password on the server takes it back: call it again after the
-    /// next sign-in.
+    /// Only when the person asked for it: the setup of a new server says
+    /// so on its page; for a server that has it off — a new password on the
+    /// server takes it back, maybe because a device was lost — the app asks
+    /// first ([`family_devices`](Self::family_devices)).
     ///
     /// # Errors
     ///
@@ -98,6 +100,25 @@ impl SourceManager {
             return Ok(false);
         }
         fs.client().set_family_devices(true).map_err(server_error)
+    }
+
+    /// Whether the family's devices use server `id` without the password.
+    /// `None`: the server is not in this device's family or too old for it.
+    /// Blocks on the network.
+    ///
+    /// # Errors
+    ///
+    /// As [`let_family_in`](Self::let_family_in).
+    pub fn family_devices(&self, id: i64) -> Result<Option<pa_remote::away::FamilyDevices>> {
+        let Some(prover) = prover(self.db_path()) else {
+            return Ok(None);
+        };
+        let fs = self.kinolune(id)?;
+        let server_error = |e| crate::kinolune::server_error(&e, None);
+        if !fs.client().knows_device(&prover).map_err(server_error)? {
+            return Ok(None);
+        }
+        fs.client().family_devices().map_err(server_error)
     }
 
     /// Takes it back: the other devices of the family are signed out and

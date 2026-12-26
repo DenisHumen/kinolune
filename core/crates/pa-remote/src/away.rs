@@ -87,6 +87,9 @@ pub struct RemoteSettings {
     /// forward or a DDNS address does not work.
     #[serde(default)]
     pub internet_clients: bool,
+    /// Names of the accounts whose Kinolune+ keeps the server on our relay.
+    #[serde(default)]
+    pub plus_users: Vec<String>,
 }
 
 /// What a device gives to sign in with its key.
@@ -95,22 +98,61 @@ pub struct DeviceProof {
     pub device_id: String,
     /// The device's own fresh nonce, hex.
     pub nonce: String,
-    /// `pa_pairing::auth::prove` over the server's challenge, hex.
+    /// `pa_pairing::auth::AccountSignIn` over the server's challenge, the
+    /// certificate and the account, hex.
     pub sig: String,
     /// The signed device list of the family, JSON: a server that has not
     /// heard of this device learns it from there.
     pub family: String,
 }
 
-/// Signs a server's challenge with the key of this device: `(server id,
-/// challenge)`. `None` when that server is not in this device's family.
-pub type DeviceProver = Arc<dyn Fn(&str, &str) -> Option<DeviceProof> + Send + Sync>;
+/// What a server that wants a [`DeviceProof`] said, and where.
+#[derive(Debug, Clone, Copy)]
+pub struct DeviceAsk<'a> {
+    /// Who the server says it is.
+    pub server_id: &'a str,
+    pub challenge: &'a str,
+    /// Its signature over the challenge and its certificate
+    /// (`pa_pairing::auth::prove_challenge`), hex.
+    pub server_sig: &'a str,
+    /// The certificate this client is really connected to, `sha256:<hex>`.
+    pub fingerprint: &'a str,
+    /// The account to sign in as.
+    pub user: &'a str,
+}
+
+/// Signs a server's challenge with the key of this device. `None` when that
+/// server is not in this device's family, or did not prove that the
+/// certificate is its own: any server a person added can ask, and one of a
+/// friend could pass on the challenge of the home server. Nothing, not even
+/// the list of the family's devices, goes to such a one.
+pub type DeviceProver = Arc<dyn Fn(&DeviceAsk<'_>) -> Option<DeviceProof> + Send + Sync>;
 
 /// `POST /api/v1/auth/challenge`.
 #[derive(Deserialize)]
 struct Challenge {
     challenge: String,
     server_id: String,
+    #[serde(default)]
+    sig: Option<String>,
+}
+
+/// Whether the devices of the family sign in as an account without its
+/// password ([`Client::family_devices`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FamilyDevices {
+    pub allowed: bool,
+    /// This session came from the password: it may change it.
+    pub can_change: bool,
+}
+
+/// The part of `GET /api/v1/auth/me` for [`Client::family_devices`].
+#[derive(Deserialize)]
+struct Me {
+    #[serde(default)]
+    family_devices: Option<bool>,
+    #[serde(default)]
+    method: String,
 }
 
 /// How a client signs in without a password.
@@ -121,6 +163,24 @@ pub(crate) struct DeviceSignIn {
 }
 
 impl Client {
+    /// The proof for `asked`. Only over a pinned certificate: behind a
+    /// certificate of a public CA the server cannot tell which one the
+    /// device sees, so the password is needed there.
+    fn device_proof(
+        &self,
+        prove: &DeviceProver,
+        asked: &Challenge,
+        user: &str,
+    ) -> Option<DeviceProof> {
+        prove(&DeviceAsk {
+            server_id: &asked.server_id,
+            challenge: &asked.challenge,
+            server_sig: asked.sig.as_deref()?,
+            fingerprint: &self.pinned?.to_string(),
+            user,
+        })
+    }
+
     /// Signs in as `user` with the key of this device when there is no
     /// session or it ended. The new refresh token goes to the sink of
     /// [`with_refresh_token`](Self::with_refresh_token) or
@@ -138,7 +198,7 @@ impl Client {
     /// device sees it); `false` for a server too old to sign devices in.
     pub fn knows_device(&self, prove: &DeviceProver) -> Result<bool> {
         match self.post_open::<Challenge>("/api/v1/auth/challenge", String::new()) {
-            Ok(c) => Ok(prove(&c.server_id, &c.challenge).is_some()),
+            Ok(c) => Ok(self.device_proof(prove, &c, "").is_some()),
             Err(Error::NotFound(_)) => Ok(false),
             Err(e) => Err(e),
         }
@@ -161,7 +221,7 @@ impl Client {
             Err(e) if refused(&e) => return Ok(None),
             other => other?,
         };
-        let Some(proof) = (sign_in.prove)(&asked.server_id, &asked.challenge) else {
+        let Some(proof) = self.device_proof(&sign_in.prove, &asked, &sign_in.user) else {
             return Ok(None);
         };
         let body = serde_json::json!({
@@ -194,6 +254,17 @@ impl Client {
                 .body(body.clone())
         })?;
         done(response)
+    }
+
+    /// Whether the family's devices sign in as the signed-in user without
+    /// the password, and whether this session may change it. `None`: the
+    /// server is too old for it.
+    pub fn family_devices(&self) -> Result<Option<FamilyDevices>> {
+        let me: Me = self.get_json("/api/v1/auth/me")?;
+        Ok(me.family_devices.map(|allowed| FamilyDevices {
+            allowed,
+            can_change: me.method == "password",
+        }))
     }
 
     /// Access from outside the home as the server has it; `None` for a

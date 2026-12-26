@@ -48,6 +48,11 @@ abstract class CoreSources implements RustOpaqueInterface {
   /// at home (remembering its node id and relay), then tries the ways.
   Future<CoreKinoluneRemote> kinoluneCheckRemote({required PlatformInt64 id});
 
+  /// Whether they may; null: the server is not in the family yet or too
+  /// old. After a sign-in with the password the app asks when they may
+  /// not: a new password on the server takes the permission back.
+  Future<CoreFamilyDevices?> kinoluneFamilyDevices({required PlatformInt64 id});
+
   /// Takes it back: the other devices are signed out of the server.
   Future<bool> kinoluneKeepFamilyOut({required PlatformInt64 id});
 
@@ -55,8 +60,7 @@ abstract class CoreSources implements RustOpaqueInterface {
   /// password (SRV-029): they sign in with their device keys, watch, and
   /// manage nothing. False: the server is not in the family yet
   /// (`CoreSync::connect_server` first) or too old. The setup calls it
-  /// after connecting the server; [`CoreSources::kinolune_add`] and
-  /// `kinolune_update` do it for a server of the family.
+  /// after connecting the server; anywhere else the person is asked first.
   Future<bool> kinoluneLetFamilyIn({required PlatformInt64 id});
 
   /// This account has no Kinolune+ any more: the servers within reach

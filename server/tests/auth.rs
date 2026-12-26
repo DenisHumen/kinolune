@@ -687,18 +687,28 @@ async fn a_new_device_of_the_family_signs_in_as_the_owner() {
     tv.admit("laptop", "Laptop", DeviceKind::Desktop, laptop.public(), 5)
         .unwrap();
     let list = tv.roster().to_json();
-    let sign_in = async |who: &DeviceIdentity, family: Option<&str>, user: Option<&str>| {
+    // The tests speak plain HTTP: the certificate is only named here.
+    let own = format!("sha256:{}", "cd".repeat(32));
+    server.pairing.set_fingerprint(own.clone());
+    let signed = async |who: &DeviceIdentity,
+                        family: Option<&str>,
+                        user: &str,
+                        signed_user: &str,
+                        seen: &str| {
         let asked = server
             .call("POST", "/api/v1/auth/challenge", None, None)
             .await
             .json();
         let nonce = pa_pairing::auth::nonce().unwrap();
-        let sig = pa_pairing::auth::prove(
-            who,
-            asked["server_id"].as_str().unwrap(),
-            &nonce,
-            asked["challenge"].as_str().unwrap(),
-        );
+        let sig = pa_pairing::auth::AccountSignIn {
+            device_id: who.device_id(),
+            server_id: asked["server_id"].as_str().unwrap(),
+            nonce: &nonce,
+            challenge: asked["challenge"].as_str().unwrap(),
+            fingerprint: seen,
+            user: signed_user,
+        }
+        .sign(who);
         let body = json!({
             "device_id": who.device_id(), "nonce": nonce, "challenge": asked["challenge"],
             "sig": sig, "family": family, "user": user,
@@ -706,6 +716,9 @@ async fn a_new_device_of_the_family_signs_in_as_the_owner() {
         server
             .call("POST", "/api/v1/auth/device", None, Some(body))
             .await
+    };
+    let sign_in = async |who: &DeviceIdentity, family: Option<&str>, user: &str| {
+        signed(who, family, user, user, &own).await
     };
     let allow = async |bearer: &str, on: bool| {
         let body = json!({ "allowed": on });
@@ -720,7 +733,7 @@ async fn a_new_device_of_the_family_signs_in_as_the_owner() {
             .status
     };
 
-    assert_eq!(sign_in(&laptop, None, None).await.status, 401);
+    assert_eq!(sign_in(&laptop, None, "Admin").await.status, 401);
     // The list of another family, a list without the device, a stranger
     // under the name of the laptop.
     let other = Family::found(
@@ -732,27 +745,36 @@ async fn a_new_device_of_the_family_signs_in_as_the_owner() {
     .unwrap();
     let foreign = other.roster().to_json();
     assert_eq!(
-        sign_in(other.identity(), Some(&foreign), None).await.status,
+        sign_in(other.identity(), Some(&foreign), "Admin")
+            .await
+            .status,
         401
     );
     assert_eq!(
-        sign_in(other.identity(), Some(&list), None).await.status,
+        sign_in(other.identity(), Some(&list), "Admin").await.status,
         401
     );
     assert!(!server.pairing.is_active("laptop"), "nothing taken over");
 
     // The owner has not allowed it: known now, but not as the owner.
-    let r = sign_in(&laptop, Some(&list), Some("Admin")).await;
+    let r = sign_in(&laptop, Some(&list), "Admin").await;
     assert_eq!(r.status, 403, "{}", r.body);
     assert!(server.pairing.is_active("laptop"));
-    assert_eq!(sign_in(&laptop, None, Some("Nobody")).await.status, 403);
+    assert_eq!(sign_in(&laptop, None, "Nobody").await.status, 403);
 
     assert_eq!(allow(&bearer, true).await, 200);
     let me = server
         .call("GET", "/api/v1/auth/me", Some(&bearer), None)
         .await;
     assert_eq!(me.json()["family_devices"], true);
-    let r = sign_in(&laptop, None, Some("admin")).await;
+    // Signed behind the certificate of another server that passes the
+    // challenge on, or for another account: of no use here.
+    let foreign_cert = format!("sha256:{}", "ab".repeat(32));
+    for (as_signed, seen) in [("Admin", foreign_cert.as_str()), ("Kid", own.as_str())] {
+        let r = signed(&laptop, None, "Admin", as_signed, seen).await;
+        assert_eq!(r.status, 401, "{}", r.body);
+    }
+    let r = sign_in(&laptop, None, "admin").await;
     assert_eq!(r.status, 200, "{}", r.body);
     let tokens = r.json();
     assert_eq!(tokens["scope"], "member");
@@ -777,14 +799,11 @@ async fn a_new_device_of_the_family_signs_in_as_the_owner() {
         .await;
     assert_eq!(r.status, 200, "{}", r.body);
     assert_eq!(get("/api/v1/libraries").await, 401);
-    assert_eq!(sign_in(&laptop, None, Some("Admin")).await.status, 403);
+    assert_eq!(sign_in(&laptop, None, "Admin").await.status, 403);
 
     // Revoked, the list that let it in does not bring it back.
     assert_eq!(allow(&bearer, true).await, 200);
     server.pairing.revoke("laptop").unwrap();
-    assert_eq!(
-        sign_in(&laptop, Some(&list), Some("Admin")).await.status,
-        401
-    );
+    assert_eq!(sign_in(&laptop, Some(&list), "Admin").await.status, 401);
     server.stop().await;
 }

@@ -931,6 +931,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreExtra dco_decode_box_autoadd_core_extra(dynamic raw);
 
   @protected
+  CoreFamilyDevices dco_decode_box_autoadd_core_family_devices(dynamic raw);
+
+  @protected
   CoreFileEntry dco_decode_box_autoadd_core_file_entry(dynamic raw);
 
   @protected
@@ -1394,6 +1397,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFamilyCatalog dco_decode_core_family_catalog(dynamic raw);
+
+  @protected
+  CoreFamilyDevices dco_decode_core_family_devices(dynamic raw);
 
   @protected
   CoreFamilyItem dco_decode_core_family_item(dynamic raw);
@@ -2821,6 +2827,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreExtra? dco_decode_opt_box_autoadd_core_extra(dynamic raw);
 
   @protected
+  CoreFamilyDevices? dco_decode_opt_box_autoadd_core_family_devices(
+    dynamic raw,
+  );
+
+  @protected
   CoreFileEntry? dco_decode_opt_box_autoadd_core_file_entry(dynamic raw);
 
   @protected
@@ -3899,6 +3910,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreExtra sse_decode_box_autoadd_core_extra(SseDeserializer deserializer);
 
   @protected
+  CoreFamilyDevices sse_decode_box_autoadd_core_family_devices(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreFileEntry sse_decode_box_autoadd_core_file_entry(
     SseDeserializer deserializer,
   );
@@ -4516,6 +4532,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFamilyCatalog sse_decode_core_family_catalog(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreFamilyDevices sse_decode_core_family_devices(
     SseDeserializer deserializer,
   );
 
@@ -6443,6 +6464,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreFamilyDevices? sse_decode_opt_box_autoadd_core_family_devices(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreFileEntry? sse_decode_opt_box_autoadd_core_file_entry(
     SseDeserializer deserializer,
   );
@@ -7759,6 +7785,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_family_devices(
+    CoreFamilyDevices self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_file_entry(
     CoreFileEntry self,
     SseSerializer serializer,
@@ -8571,6 +8603,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_family_catalog(
     CoreFamilyCatalog self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_family_devices(
+    CoreFamilyDevices self,
     SseSerializer serializer,
   );
 
@@ -11127,6 +11165,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_extra(
     CoreExtra? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_family_devices(
+    CoreFamilyDevices? self,
     SseSerializer serializer,
   );
 

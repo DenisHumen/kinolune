@@ -8,10 +8,9 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use pa_remote::away::DeviceProof;
 use pa_remote::{Client, Config, Error, Trust};
 
-/// Answers as a server of API 1.19; counts the device sign-ins.
+/// Answers as a server of API 1.19; counts the challenges asked.
 fn old_server() -> (String, Arc<AtomicUsize>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", l.local_addr().unwrap());
@@ -43,12 +42,12 @@ fn old_server() -> (String, Arc<AtomicUsize>) {
                     r#"{"access_token":"a","token_type":"Bearer","expires_in":900,"refresh_token":"r","refresh_expires_in":9,"scope":"admin"}"#,
                 )
             } else if first.starts_with("POST /api/v1/auth/challenge") {
+                count.fetch_add(1, Ordering::SeqCst);
                 (
                     200,
                     r#"{"challenge":"00","server_id":"srv","expires_ms":1}"#,
                 )
             } else if first.starts_with("POST /api/v1/auth/device") {
-                count.fetch_add(1, Ordering::SeqCst);
                 (400, r#"{"error":"request body: unknown field `family`"}"#)
             } else {
                 (404, "")
@@ -80,15 +79,7 @@ fn an_old_server_leaves_everything_as_it_was() {
     // every request.
     let tv = Client::new(&config).unwrap().with_device_sign_in(
         "Admin",
-        Arc::new(|server, challenge| {
-            assert_eq!((server, challenge), ("srv", "00"));
-            Some(DeviceProof {
-                device_id: "tv".into(),
-                nonce: "11".into(),
-                sig: "22".into(),
-                family: "{}".into(),
-            })
-        }),
+        Arc::new(|_| panic!("it proved nothing: nothing is signed for it")),
     );
     for _ in 0..3 {
         assert!(matches!(tv.libraries(), Err(Error::Unauthorized(_))));

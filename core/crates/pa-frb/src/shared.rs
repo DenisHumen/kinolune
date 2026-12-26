@@ -149,8 +149,14 @@ pub(crate) fn sign_in_with_device_key(db: &Path, service: &std::sync::Arc<SyncSe
     let service = std::sync::Arc::downgrade(service);
     pa_sources::set_device_prover(
         db,
-        Some(std::sync::Arc::new(move |server, challenge| {
-            let proof = service.upgrade()?.server_proof(server, challenge)?;
+        Some(std::sync::Arc::new(move |ask| {
+            let proof = service.upgrade()?.server_proof(
+                ask.server_id,
+                ask.challenge,
+                ask.server_sig,
+                ask.fingerprint,
+                ask.user,
+            )?;
             Some(DeviceProof {
                 device_id: proof.device_id,
                 nonce: proof.nonce,

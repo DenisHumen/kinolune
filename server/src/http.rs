@@ -74,7 +74,7 @@ impl Connected<IncomingStream<'_, crate::tls::PlainListener>> for PeerAddr {
     }
 }
 
-/// A tunnelled peer (SRV-013) comes from the internet: [`RELAYED`].
+/// A tunnelled peer (SRV-013) comes from the internet: [`tunnelled`].
 impl Connected<IncomingStream<'_, crate::remote::Tunnelled>> for PeerAddr {
     fn connect_info(_stream: IncomingStream<'_, crate::remote::Tunnelled>) -> Self {
         Self(RELAYED)
@@ -477,6 +477,24 @@ async fn authenticate(State(auth): State<Auth>, mut request: Request, next: Next
 /// machine itself ([`demote_relayed`]): neither loopback nor a LAN address.
 pub(crate) const RELAYED: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0);
+
+/// The peer of a request through the tunnel of remote access: an address of
+/// its own for every node, so that failed sign-ins of one device do not
+/// lock the others out. In the discard-only range `100::/64` (RFC 6666):
+/// never a real peer, neither loopback nor a LAN address.
+pub(crate) fn tunnelled(node: &[u8; 32]) -> SocketAddr {
+    let mut ip = [0u8; 16];
+    ip[0] = 1;
+    ip[8..].copy_from_slice(&node[..8]);
+    SocketAddr::new(std::net::IpAddr::V6(ip.into()), 0)
+}
+
+/// Whether `peer` is [`tunnelled`] or [`RELAYED`]: no address of a device in
+/// the network of this server.
+pub(crate) fn from_elsewhere(peer: SocketAddr) -> bool {
+    peer == RELAYED
+        || matches!(peer.ip(), std::net::IpAddr::V6(ip) if ip.segments()[..4] == [0x100, 0, 0, 0])
+}
 
 /// The trust of the machine itself (administration before the first
 /// administrator, `[auth] trust_loopback`, setup without the code) belongs

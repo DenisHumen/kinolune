@@ -860,3 +860,97 @@ fn a_source_from_before_goes_out_and_keeps_its_choices() {
     assert!(phone.outgoing().is_empty());
     assert_eq!(phone.manager.get(id).unwrap().sync, SourceSync::Off);
 }
+
+fn remote_settings(enabled: bool, auto: bool) -> pa_sources::remote::RemoteSettings {
+    pa_sources::remote::RemoteSettings {
+        auto,
+        enabled,
+        ..Default::default()
+    }
+}
+
+/// Everything `from` has to say goes to `to`.
+fn send(from: &mut Device, to: &mut Device) {
+    for op in from.outgoing() {
+        to.apply(&op);
+    }
+}
+
+fn enabled(d: &Device) -> bool {
+    let id = d.manager.list().unwrap()[0].id;
+    let remote = d.manager.kinolune_remote(id).unwrap().options;
+    remote.effective().enabled
+}
+
+/// SRV-029: "off" on the phone is not undone by a TV that has not heard of
+/// it and writes something else about the server at the same time.
+#[test]
+fn switched_off_stays_off_whatever_another_device_writes() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    let id = phone
+        .manager
+        .create_kinolune(account(HOME, PIN, "Anna"), None)
+        .unwrap()
+        .id;
+    // A source from before: nobody chose and nobody was told.
+    phone
+        .conn
+        .execute(
+            "UPDATE sources SET options_json = ?2 WHERE id = ?1",
+            pa_library::rusqlite::params![id, format!(r#"{{"tls_pin":"{PIN}","remote":{{}}}}"#)],
+        )
+        .unwrap();
+    send(&mut phone, &mut tv);
+    assert!(enabled(&tv));
+    let there = tv.manager.list().unwrap()[0].id;
+
+    for late_word in ["told", "learned"] {
+        let off = remote_settings(false, false);
+        phone.manager.set_kinolune_remote(id, off).unwrap();
+        let from_phone = phone.outgoing();
+        if late_word == "told" {
+            tv.manager.remote_told(there).unwrap();
+        } else {
+            // A visit at home, as `learn` writes it.
+            let mut options = tv.manager.get(there).unwrap().options;
+            let remote = options.remote.as_mut().unwrap();
+            remote.server_off = true;
+            remote.seen_ms = Some(i64::MAX / 2);
+            tv.manager
+                .update(
+                    there,
+                    SourceUpdate {
+                        options: Some(options),
+                        ..SourceUpdate::default()
+                    },
+                )
+                .unwrap();
+        }
+        let from_tv = tv.outgoing();
+        assert_eq!(from_tv.len(), 1);
+        for op in &from_phone {
+            tv.apply(op);
+        }
+        for op in &from_tv {
+            phone.apply(op);
+        }
+        for _ in 0..3 {
+            send(&mut phone, &mut tv);
+            send(&mut tv, &mut phone);
+        }
+        assert!(!enabled(&phone) && !enabled(&tv), "{late_word}");
+        assert!(phone.outgoing().is_empty() && tv.outgoing().is_empty());
+        // What the TV said is not lost either.
+        let remote = phone.manager.get(id).unwrap().options.remote.unwrap();
+        assert!(remote.told);
+        assert_eq!(remote.server_off, late_word == "learned");
+
+        // "Automatic", chosen later on the other device, does count.
+        tv.manager
+            .set_kinolune_remote(there, remote_settings(false, true))
+            .unwrap();
+        send(&mut tv, &mut phone);
+        assert!(enabled(&phone) && enabled(&tv));
+    }
+}

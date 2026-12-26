@@ -141,6 +141,11 @@ pub struct RemoteOptions {
     /// ([`Self::is_chosen`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chosen: Option<bool>,
+    /// When `chosen`, the switch, the relay and the address were set (Unix
+    /// ms). Between the devices the newest choice wins, whatever else was
+    /// written later ([`Self::merge`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chosen_ms: Option<i64>,
     /// The person was told that this server is reachable from outside the
     /// home by default now, or added it when it was so already.
     #[serde(skip_serializing_if = "is_false")]
@@ -164,6 +169,9 @@ pub struct RemoteOptions {
     /// turned remote access on.
     #[serde(skip_serializing_if = "is_false")]
     pub server_off: bool,
+    /// When `server` and `server_off` last changed here (Unix ms).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seen_ms: Option<i64>,
 }
 
 impl RemoteOptions {
@@ -173,6 +181,40 @@ impl RemoteOptions {
             chosen: Some(false),
             told: true,
             ..Self::default()
+        }
+    }
+
+    /// This record (the older one by the stamp of the whole source) with
+    /// `newer` of another device. The person's choice, what the server said
+    /// and "told" are three things: a device that shows the one line or
+    /// visits the server does not bring an old choice back with it. Records
+    /// without a time of choice: a choice wins over none.
+    #[must_use]
+    pub(crate) fn merge(&self, newer: &Self) -> Self {
+        let rank = |r: &Self| (r.chosen_ms.unwrap_or(0), r.is_chosen());
+        let choice = if rank(self) > rank(newer) {
+            self
+        } else {
+            newer
+        };
+        let facts = |r: &Self| (r.seen_ms.unwrap_or(0), r.server.is_some());
+        let seen = if facts(self) > facts(newer) {
+            self
+        } else {
+            newer
+        };
+        Self {
+            // Said out loud: the address alone would count as a choice.
+            chosen: choice.chosen.or_else(|| choice.is_chosen().then_some(true)),
+            chosen_ms: choice.chosen_ms,
+            told: self.told || newer.told,
+            enabled: choice.enabled,
+            relay: choice.relay,
+            relay_url: choice.relay_url.clone(),
+            direct: choice.direct.clone(),
+            server: seen.server.clone(),
+            server_off: seen.server_off,
+            seen_ms: seen.seen_ms,
         }
     }
 
@@ -226,6 +268,9 @@ impl RemoteOptions {
         Self {
             server: None,
             server_off: false,
+            seen_ms: None,
+            chosen_ms: None,
+            told: false,
             ..self.clone()
         }
     }
@@ -241,8 +286,22 @@ impl RemoteOptions {
             self.server = Some(s);
         }
         self.server_off = off;
+        if changed {
+            self.seen_ms = Some(later(self.seen_ms));
+        }
         changed
     }
+}
+
+/// Now in Unix ms, but after `before`: a clock that went back does not make
+/// a new choice older than the last one.
+fn later(before: Option<i64>) -> i64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .unwrap_or(0);
+    now.max(before.map_or(0, |b| b.saturating_add(1)))
 }
 
 /// The user's settings of remote access, for
@@ -718,6 +777,7 @@ impl SourceManager {
         };
         options.remote = Some(RemoteOptions {
             chosen: Some(!settings.auto),
+            chosen_ms: Some(later(current.chosen_ms)),
             // Who opened the settings needs no line about them.
             told: true,
             enabled,

@@ -391,12 +391,15 @@ pub struct Client {
     sink: Option<TokenSink>,
     /// The pinned certificate over HTTPS: the setup code is sent only
     /// after the server proved it for this certificate (BUG-046).
-    pinned: Option<Fingerprint>,
+    pub(crate) pinned: Option<Fingerprint>,
     /// Keeps the tunnel of a relayed route open while the client lives
     /// (SRV-013, [`with_route`](Self::with_route)).
     route: Option<crate::access::Route>,
     /// Signs in with the key of this device (SRV-029).
     pub(crate) device: Option<crate::away::DeviceSignIn>,
+    /// The server proved the setup code for its certificate
+    /// ([`setup_proved`](Self::setup_proved)).
+    proved: std::sync::atomic::AtomicBool,
 }
 
 impl fmt::Debug for Client {
@@ -465,6 +468,7 @@ impl Client {
             pinned,
             route: None,
             device: None,
+            proved: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -597,6 +601,8 @@ impl Client {
         if let Some(code) = setup_code.map(str::trim).filter(|c| !c.is_empty()) {
             if let Some(pin) = self.pinned {
                 self.check_setup_proof(code, &pin)?;
+                self.proved
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
             }
             body["setup_code"] = serde_json::Value::String(code.to_owned());
         }
@@ -609,6 +615,15 @@ impl Client {
             .map_err(|e| network(&e))?;
         let created: crate::model::SetupResponse = read_json(response)?;
         Ok(self.adopt(created.tokens))
+    }
+
+    /// Whether the server proved the code in [`setup`](Self::setup): an
+    /// error after that may mean that only its answer was lost, and the
+    /// owner exists. Signing in with the same name and password then goes to
+    /// the server that knew the code.
+    #[must_use]
+    pub fn setup_proved(&self) -> bool {
+        self.proved.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Asks the server to prove `code` for certificate `pin` (BUG-046).

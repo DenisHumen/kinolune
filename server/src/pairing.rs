@@ -364,21 +364,47 @@ impl Pairing {
             .map(|_| ())
     }
 
-    /// Like [`Self::verify`]; for a device this server has not heard of yet
+    /// The signature that goes with a sign-in `challenge`: it is of this
+    /// server, behind this certificate. `None` without TLS.
+    pub(crate) fn prove_challenge(&self, challenge: &str) -> Option<String> {
+        let fingerprint = self.tls_fingerprint()?;
+        Some(pa_pairing::auth::prove_challenge(
+            self.family().identity(),
+            challenge,
+            &fingerprint,
+        ))
+    }
+
+    /// Checks the sign-in of `device` as the account `user`: signed for this
+    /// server, its own certificate and this account, so that no other server
+    /// can pass it on. For a device this server has not heard of yet
     /// `family` is the family's device list as the device knows it (JSON of
     /// [`pa_pairing::Roster`]). Every record in it is signed by a member, so
     /// the device proves that the family let it in; a device revoked here
     /// stays revoked. The list is taken over only when the proof holds.
     /// Blocking (saves).
-    pub(crate) fn verify_with(
+    pub(crate) fn verify_account(
         &self,
         device: &str,
         device_nonce: &str,
         own_nonce: &str,
         sig: &str,
+        user: &str,
         family: Option<&str>,
     ) -> Result<(), pa_pairing::Error> {
-        let known = self.verify(device, device_nonce, own_nonce, sig);
+        let fingerprint = self
+            .tls_fingerprint()
+            .ok_or(pa_pairing::Error::Invalid("no certificate"))?;
+        let me = self.family().identity().device_id().to_owned();
+        let sign_in = pa_pairing::auth::AccountSignIn {
+            device_id: device,
+            server_id: &me,
+            nonce: device_nonce,
+            challenge: own_nonce,
+            fingerprint: &fingerprint,
+            user,
+        };
+        let known = sign_in.verify(self.family().roster(), sig).map(|_| ());
         let (Err(pa_pairing::Error::Unknown(_)), Some(list)) = (&known, family) else {
             return known;
         };
@@ -388,8 +414,7 @@ impl Pairing {
         };
         let mut copy = self.family().duplicate();
         copy.apply_update(&update)?;
-        let me = copy.identity().device_id().to_owned();
-        pa_pairing::auth::verify(copy.roster(), device, &me, device_nonce, own_nonce, sig)?;
+        sign_in.verify(copy.roster(), sig)?;
         self.take_update(device, &update);
         Ok(())
     }

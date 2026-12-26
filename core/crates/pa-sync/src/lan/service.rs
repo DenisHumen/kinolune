@@ -611,7 +611,8 @@ pub struct ServerProof {
     pub device_id: String,
     /// This device's fresh nonce, hex.
     pub nonce: String,
-    /// Signature over the server's challenge, hex.
+    /// Signature over the server's challenge, its certificate and the
+    /// account, hex.
     pub sig: String,
     /// The signed device list of the family, JSON.
     pub family: String,
@@ -955,14 +956,31 @@ impl SyncService {
 
     /// Proof for the own server `server_id` that this device is in its
     /// family, over the server's `challenge` (SRV-029): the server signs the
-    /// device in without a password. `None` when that server is not an
-    /// active member of this device's family: nothing is signed for others.
-    pub fn server_proof(&self, server_id: &str, challenge: &str) -> Option<ServerProof> {
+    /// device in as `user` without a password. `None` when that server is not
+    /// an active member of this device's family, or `server_sig` does not
+    /// prove that the certificate `fingerprint` this device sees is its own
+    /// (another server passes the challenge on): nothing is signed for
+    /// others, and they do not get the device list.
+    pub fn server_proof(
+        &self,
+        server_id: &str,
+        challenge: &str,
+        server_sig: &str,
+        fingerprint: &str,
+        user: &str,
+    ) -> Option<ServerProof> {
         let roster = {
             let state = lock(&self.inner.state);
             let family = state.family.as_ref()?;
-            let member = family.authorize(server_id).ok()?;
-            if !member.iter().any(|m| m.kind == DeviceKind::Server) {
+            let server = pa_pairing::auth::verify_challenge(
+                family.roster(),
+                server_id,
+                challenge,
+                fingerprint,
+                server_sig,
+            )
+            .ok()?;
+            if server.kind != DeviceKind::Server {
                 return None;
             }
             family.roster().to_json()
@@ -971,7 +989,15 @@ impl SyncService {
         let identity = &self.inner.identity;
         Some(ServerProof {
             device_id: identity.device_id().to_owned(),
-            sig: pa_pairing::auth::prove(identity, server_id, &nonce, challenge),
+            sig: pa_pairing::auth::AccountSignIn {
+                device_id: identity.device_id(),
+                server_id,
+                nonce: &nonce,
+                challenge,
+                fingerprint,
+                user,
+            }
+            .sign(identity),
             nonce,
             family: roster,
         })

@@ -4179,7 +4179,7 @@
           "remote"
         ],
         "summary": "Says that our relay (Kinolune+) admits this server now.",
-        "description": "The app of a subscriber calls it after the account backend granted the\nrelay to this server's node id. A server that waited connects to our\nrelay from then on, for 90 days after the last call. The address of the\nrelay is the server's own setting, never part of the request. For any\nsigned-in user.",
+        "description": "The app of a subscriber calls it after the account backend granted the\nrelay to this server's node id. A server that waited connects to our\nrelay from then on, for 30 days after the last call. The address of the\nrelay is the server's own setting, never part of the request. For any\nsigned-in user.",
         "operationId": "plusRelayGranted",
         "responses": {
           "200": {
@@ -6900,6 +6900,13 @@
           "server_id": {
             "type": "string",
             "description": "Id of the server: the verifier in the signed transcript."
+          },
+          "sig": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server's signature over the challenge and the fingerprint of its\nTLS certificate (`pa_pairing::auth::prove_challenge`), hex; API 1.20.\nA device signs in as an account only after checking it. Absent\nwithout TLS."
           }
         }
       },
@@ -7100,7 +7107,7 @@
               "string",
               "null"
             ],
-            "description": "API 1.20: the signed device list of the family (`pa_pairing::Roster`\nas JSON text), when the server may not know this device yet."
+            "description": "API 1.20, with `user`: the signed device list of the family (`pa_pairing::Roster`\nas JSON text), when the server may not know this device yet."
           },
           "nonce": {
             "type": "string",
@@ -7108,7 +7115,7 @@
           },
           "sig": {
             "type": "string",
-            "description": "`pa_pairing::auth::prove(identity, server_id, nonce, challenge)`:\nEd25519 signature, hex."
+            "description": "`pa_pairing::auth::prove(identity, server_id, nonce, challenge)`:\nEd25519 signature, hex. With `user`: `pa_pairing::auth::AccountSignIn`,\nwhich also names the certificate of the server and the account."
           },
           "user": {
             "type": [
@@ -9740,7 +9747,8 @@
           "relay_from",
           "builtin_available",
           "state",
-          "internet_clients"
+          "internet_clients",
+          "plus_users"
         ],
         "properties": {
           "builtin_available": {
@@ -9764,6 +9772,13 @@
           "internet_clients": {
             "type": "boolean",
             "description": "Connections from the internet to the server's own address are let in\n(`clients = \"any\"`): without it a port forward or DDNS address does\nnot work."
+          },
+          "plus_users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts whose apps said that they have Kinolune+: because of\nthem the server uses our relay."
           },
           "relay": {
             "type": "string",

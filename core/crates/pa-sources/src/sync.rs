@@ -454,6 +454,31 @@ fn newer(stamp: &Stamp, than: Option<&Stamp>) -> bool {
     than.is_none_or(|t| stamp > t)
 }
 
+/// An op older than what this device has. Only remote access of the own
+/// server takes something from it: a choice made on the other device before
+/// this one wrote something else (SRV-029). Then it goes out again.
+fn merge_older(conn: &Connection, row: &Row, config: &str) -> Result<Applied> {
+    if !row.is_kinolune() {
+        return Ok(Applied::Unchanged);
+    }
+    let (_, theirs, _) = checked(config)?;
+    let (mine, theirs) = (&row.config.options.remote, theirs.options.remote);
+    let Some(theirs) = theirs else {
+        return Ok(Applied::Unchanged);
+    };
+    let both = theirs.merge(&mine.clone().unwrap_or_default());
+    if mine.as_ref() == Some(&both) {
+        return Ok(Applied::Unchanged);
+    }
+    let mut options = row.config.options.clone();
+    options.remote = Some(both);
+    conn.execute(
+        "UPDATE sources SET options_json = ?2, sync_seen = NULL, updated_at_ms = ?3 WHERE id = ?1",
+        params![row.id, options_json(&options)?, now_ms()],
+    )?;
+    Ok(Applied::Changed)
+}
+
 fn upsert(
     conn: &Connection,
     secrets: Option<&dyn SecretStore>,
@@ -471,7 +496,7 @@ fn upsert(
     let mut row = row_by_sync_id(conn, sync_id)?;
     if let Some(r) = &row {
         if !newer(stamp, r.stamp.as_ref()) {
-            return Ok(Applied::Unchanged);
+            return merge_older(conn, r, config);
         }
     } else if let Some((tomb, pending)) = tombstone(conn, sync_id)? {
         // Deleted here and not sent yet: that delete is newer than anything
@@ -480,7 +505,7 @@ fn upsert(
             return Ok(Applied::Unchanged);
         }
     }
-    let (kind, c, mode) = checked(config)?;
+    let (kind, mut c, mode) = checked(config)?;
     let kinolune = kind == SourceKind::Kinolune;
     let mut new_certificate = false;
     if kinolune {
@@ -539,6 +564,15 @@ fn upsert(
             )?;
             row = row_by_sync_id(conn, sync_id)?;
         }
+    }
+
+    // SRV-029: remote access is merged, not replaced.
+    let mut merged = false;
+    if kinolune && let Some(mine) = row.as_ref().and_then(|r| r.config.options.remote.as_ref()) {
+        let theirs = c.options.remote.clone().unwrap_or_default();
+        let both = mine.merge(&theirs);
+        merged = both != theirs;
+        c.options.remote = Some(both);
     }
 
     // The password, opened only on this device and stored only in its
@@ -651,9 +685,11 @@ fn upsert(
     // Mark it as seen in the form this device compares, so reconcile does
     // not send it back.
     let applied = row_by_sync_id(conn, sync_id)?.ok_or(Error::NotFound(id))?;
+    // Except what this device added: the others do not know it yet.
+    let seen = (!merged).then(|| seen_of(&applied, seal));
     conn.execute(
         "UPDATE sources SET sync_seen = ?2, sync_stamp = ?3 WHERE id = ?1",
-        params![id, seen_of(&applied, seal), stamp_json(stamp)],
+        params![id, seen, stamp_json(stamp)],
     )?;
     Ok(Applied::Changed)
 }

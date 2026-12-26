@@ -10,7 +10,7 @@
 //! the same router.
 //!
 //! A tunnelled request comes from the internet: its peer is
-//! [`crate::http::RELAYED`] (neither loopback nor LAN), so whatever is
+//! [`crate::http::tunnelled`] (neither loopback nor LAN), so whatever is
 //! reserved to the machine itself or to the home network stays closed to
 //! it. The `clients` policy of the TCP listener does not apply: turning
 //! remote access on is the owner's explicit choice.
@@ -77,9 +77,10 @@ const MAX_HANDSHAKES: usize = 64;
 pub(crate) const FILE: &str = "remote.json";
 
 /// How long the server stays at our relay after an app last said that its
-/// account may use it (90 days): longer than a grant of the relay, so that
-/// the server still answers an owner on a long journey.
-const PLUS_KEPT_MS: i64 = 90 * 24 * 3_600_000;
+/// account may use it (30 days): longer than a grant of the relay, so that
+/// the server still answers an owner on a journey; every use from there
+/// counts again.
+const PLUS_KEPT_MS: i64 = 30 * 24 * 3_600_000;
 
 /// The same word again within this time is not written to the disk.
 const PLUS_FRESH_MS: i64 = 3_600_000;
@@ -319,21 +320,22 @@ impl Remote {
             relay,
             ..
         } = self;
-        let (tx, ready) = mpsc::channel::<Box<dyn Io>>(MAX_HANDSHAKES);
+        let (tx, ready) = mpsc::channel::<(Box<dyn Io>, SocketAddr)>(MAX_HANDSHAKES);
         let mut accept_stop = stop.clone();
         let accept = tokio::spawn(async move {
             let acceptor = tls.map(TlsAcceptor::from);
             let permits = Arc::new(tokio::sync::Semaphore::new(MAX_HANDSHAKES));
             loop {
-                let stream = tokio::select! {
+                let (stream, node) = tokio::select! {
                     _ = accept_stop.wait_for(|s| *s) => break,
-                    stream = listener.accept() => match stream {
+                    stream = listener.accept_from() => match stream {
                         Some(stream) => stream,
                         None => break,
                     },
                 };
+                let peer = crate::http::tunnelled(&node);
                 let Some(acceptor) = acceptor.clone() else {
-                    if tx.send(Box::new(stream)).await.is_err() {
+                    if tx.send((Box::new(stream), peer)).await.is_err() {
                         break;
                     }
                     continue;
@@ -346,7 +348,7 @@ impl Remote {
                     let _permit = permit;
                     match tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(stream)).await {
                         Ok(Ok(tls)) => {
-                            let _ = tx.send(Box::new(tls)).await;
+                            let _ = tx.send((Box::new(tls), peer)).await;
                         }
                         Ok(Err(e)) => tracing::debug!(error = %e, "remote: TLS handshake failed"),
                         Err(_) => tracing::debug!("remote: TLS handshake timed out"),
@@ -382,9 +384,9 @@ pub(crate) trait Io: AsyncRead + AsyncWrite + Unpin + Send + 'static {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send + 'static> Io for T {}
 
 /// The tunnel's connections for `axum::serve`; every peer is
-/// [`crate::http::RELAYED`].
+/// [`crate::http::tunnelled`].
 pub(crate) struct Tunnelled {
-    ready: mpsc::Receiver<Box<dyn Io>>,
+    ready: mpsc::Receiver<(Box<dyn Io>, SocketAddr)>,
 }
 
 impl axum::serve::Listener for Tunnelled {
@@ -393,7 +395,7 @@ impl axum::serve::Listener for Tunnelled {
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         match self.ready.recv().await {
-            Some(io) => (io, crate::http::RELAYED),
+            Some(accepted) => accepted,
             // The endpoint is closed (shutdown): nothing more will come.
             None => std::future::pending().await,
         }
@@ -454,6 +456,9 @@ pub struct RemoteSettings {
     /// (`clients = "any"`): without it a port forward or DDNS address does
     /// not work.
     pub internet_clients: bool,
+    /// The accounts whose apps said that they have Kinolune+: because of
+    /// them the server uses our relay.
+    pub plus_users: Vec<String>,
 }
 
 /// `PUT /api/v1/remote`: absent fields stay as they are.
@@ -488,18 +493,27 @@ struct Saved {
 }
 
 impl Saved {
-    /// A file that cannot be read counts as "nobody chose": off.
+    /// A file that is there but cannot be read counts as the owner's "off":
+    /// it may have said so, and "nobody chose" would let an app switch
+    /// remote access on by itself.
     fn load(path: &Path) -> Self {
         match std::fs::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-                tracing::warn!(error = %e, "remote access: the owner's choice is damaged");
-                Self::default()
+                tracing::warn!(error = %e, "remote access: the owner's choice is damaged; off");
+                Self::unreadable()
             }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(e) => {
-                tracing::warn!(error = %e, "remote access: the owner's choice cannot be read");
-                Self::default()
+                tracing::warn!(error = %e, "remote access: the owner's choice cannot be read; off");
+                Self::unreadable()
             }
+        }
+    }
+
+    fn unreadable() -> Self {
+        Self {
+            enabled: Some(false),
+            ..Self::default()
         }
     }
 
@@ -802,7 +816,26 @@ impl RemoteControl {
             state: self.state(),
             error: lock(&self.0.shown).error.clone(),
             internet_clients: self.0.internet_clients,
+            plus_users: Vec::new(),
         }
+    }
+
+    /// [`Self::settings`] with the names of [`RemoteSettings::plus_users`].
+    async fn settings_for_owner(&self, auth: &Auth) -> Result<RemoteSettings, AuthError> {
+        let now = crate::sync::now_ms();
+        let ids: Vec<String> = lock(&self.0.saved)
+            .plus
+            .iter()
+            .filter(|(_, at)| now.saturating_sub(**at) < PLUS_KEPT_MS)
+            .map(|(id, _)| id.clone())
+            .collect();
+        let mut settings = self.settings();
+        for id in ids {
+            if let Some(user) = auth.user(id).await? {
+                settings.plus_users.push(user.name);
+            }
+        }
+        Ok(settings)
     }
 
     fn state(&self) -> RemoteState {
@@ -904,7 +937,7 @@ impl RemoteControl {
             .await
             .map_err(|e| AuthError::Internal(e.to_string()))??;
         let control = self.clone();
-        let tunnelled = peer == crate::http::RELAYED;
+        let tunnelled = crate::http::from_elsewhere(peer);
         // A task of its own: a caller that goes away does not leave it half
         // done.
         let applied = tokio::spawn(async move {
@@ -950,7 +983,7 @@ pub(crate) async fn get_remote(
     who: Who,
 ) -> Result<Json<RemoteSettings>, AuthError> {
     auth.require_admin(who.as_ref().map(|Extension(p)| p), peer.ip())?;
-    Ok(Json(control.settings()))
+    Ok(Json(control.settings_for_owner(&auth).await?))
 }
 
 /// Changes access from outside the home, without a restart.
@@ -983,14 +1016,14 @@ pub(crate) async fn set_remote(
     auth.require_admin(who.as_ref().map(|Extension(p)| p), peer.ip())?;
     let change: RemoteChange = parse(&body)?;
     control.change(peer, move |c| c.choose(&change)).await?;
-    Ok(Json(control.settings()))
+    Ok(Json(control.settings_for_owner(&auth).await?))
 }
 
 /// Says that our relay (Kinolune+) admits this server now.
 ///
 /// The app of a subscriber calls it after the account backend granted the
 /// relay to this server's node id. A server that waited connects to our
-/// relay from then on, for 90 days after the last call. The address of the
+/// relay from then on, for 30 days after the last call. The address of the
 /// relay is the server's own setting, never part of the request. For any
 /// signed-in user.
 #[utoipa::path(
@@ -1066,6 +1099,30 @@ mod tests {
         let first = node_key(&secrets).unwrap();
         let second = node_key(&secrets).unwrap();
         assert_eq!(first.node_id(), second.node_id());
+    }
+
+    /// The owner may have switched it off: a file that cannot be read must
+    /// not become "nobody chose", which an app may switch on.
+    #[test]
+    fn a_damaged_choice_stays_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        let of = |path: &Path| Settings::of(&RemoteConfig::default(), &Saved::load(path)).enabled;
+        assert_eq!(of(&path), (false, SetBy::Default));
+        std::fs::write(&path, b"{\"enabled\":fal").unwrap();
+        assert_eq!(of(&path), (false, SetBy::Owner));
+    }
+
+    #[test]
+    fn every_node_has_its_own_address() {
+        let (a, b) = ([1u8; 32], [2u8; 32]);
+        let (a, b) = (crate::http::tunnelled(&a), crate::http::tunnelled(&b));
+        assert_ne!(a.ip(), b.ip());
+        for peer in [a, b, crate::http::RELAYED] {
+            assert!(crate::http::from_elsewhere(peer));
+            assert!(!crate::net::is_lan(peer.ip()));
+        }
+        assert!(!crate::http::from_elsewhere(([192, 168, 1, 5], 1).into()));
     }
 
     struct ActivePlus;

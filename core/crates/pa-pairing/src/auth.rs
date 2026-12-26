@@ -100,6 +100,90 @@ pub fn verify<'a>(
         .ok_or(Error::BadSignature("auth"))
 }
 
+/// What a server signs with its challenge (SRV-029): this challenge was
+/// made by it, behind the certificate with `fingerprint`.
+fn challenge_transcript(server_id: &str, challenge: &str, fingerprint: &str) -> Transcript {
+    let mut t = Transcript::new("kinolune.server.challenge.v1");
+    t.put_str(server_id).put_str(challenge).put_str(fingerprint);
+    t
+}
+
+/// The signature a server sends with its sign-in `challenge`: a device sees
+/// from it that the certificate it is connected to is this server's own, and
+/// not that of a machine in between that passes the challenge on.
+pub fn prove_challenge(server: &DeviceIdentity, challenge: &str, fingerprint: &str) -> String {
+    let t = challenge_transcript(server.device_id(), challenge, fingerprint);
+    codec::to_hex(&server.sign(t.bytes()))
+}
+
+/// Checks [`prove_challenge`] of `server_id` for the certificate
+/// `fingerprint` that this device sees.
+pub fn verify_challenge<'a>(
+    roster: &'a Roster,
+    server_id: &str,
+    challenge: &str,
+    fingerprint: &str,
+    sig: &str,
+) -> Result<&'a Member> {
+    let sig = codec::from_hex_array::<64>(sig)?;
+    let t = challenge_transcript(server_id, challenge, fingerprint);
+    roster
+        .authorize(server_id)?
+        .into_iter()
+        .find(|m| m.keys.verify(t.bytes(), &sig, "auth").is_ok())
+        .ok_or(Error::BadSignature("auth"))
+}
+
+/// A sign-in to the own server as an account with the device key (SRV-029).
+/// Unlike [`prove`] it names the certificate the device is connected to and
+/// the account, so it is of no use to a server that passes it on.
+#[derive(Debug, Clone, Copy)]
+pub struct AccountSignIn<'a> {
+    pub device_id: &'a str,
+    pub server_id: &'a str,
+    /// The device's own fresh nonce.
+    pub nonce: &'a str,
+    /// The server's.
+    pub challenge: &'a str,
+    /// Of the server's TLS certificate, `sha256:<hex>`.
+    pub fingerprint: &'a str,
+    /// The account name as it is sent.
+    pub user: &'a str,
+}
+
+impl AccountSignIn<'_> {
+    fn transcript(&self) -> Transcript {
+        let mut t = Transcript::new("kinolune.server.sign-in.v1");
+        t.put_str(self.device_id)
+            .put_str(self.server_id)
+            .put_str(self.nonce)
+            .put_str(self.challenge)
+            .put_str(self.fingerprint)
+            .put_str(self.user);
+        t
+    }
+
+    /// The signature of the device.
+    #[must_use]
+    pub fn sign(&self, identity: &DeviceIdentity) -> String {
+        codec::to_hex(&identity.sign(self.transcript().bytes()))
+    }
+
+    /// Checks it against `roster`. Returns the device's record.
+    pub fn verify<'r>(&self, roster: &'r Roster, sig: &str) -> Result<&'r Member> {
+        let records = roster.authorize(self.device_id)?;
+        if self.nonce.len() != NONCE_LEN || self.challenge.len() != NONCE_LEN {
+            return Err(Error::Invalid("nonce"));
+        }
+        let sig = codec::from_hex_array::<64>(sig)?;
+        let t = self.transcript();
+        records
+            .into_iter()
+            .find(|m| m.keys.verify(t.bytes(), &sig, "auth").is_ok())
+            .ok_or(Error::BadSignature("auth"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,6 +198,53 @@ mod tests {
         assert!(!is_bound(&nonce().unwrap(), "sha256:aa"));
         assert!(!is_bound("", "sha256:aa"));
         assert_ne!(n, bound_nonce("sha256:aa").unwrap());
+    }
+
+    #[test]
+    fn an_account_sign_in_names_certificate_and_account() {
+        let home = DeviceIdentity::generate("home").unwrap();
+        let tv = DeviceIdentity::generate("tv").unwrap();
+        let mut roster = Roster::found(&home, "Home", DeviceKind::Server, 1).unwrap();
+        roster
+            .admit(&home, "tv", "TV", DeviceKind::Tv, tv.public(), 2)
+            .unwrap();
+        let (own, challenge) = (nonce().unwrap(), nonce().unwrap());
+        let vouch = prove_challenge(&home, &challenge, "sha256:aa");
+        verify_challenge(&roster, "home", &challenge, "sha256:aa", &vouch).unwrap();
+        assert!(verify_challenge(&roster, "home", &challenge, "sha256:bb", &vouch).is_err());
+        assert!(verify_challenge(&roster, "home", &own, "sha256:aa", &vouch).is_err());
+        assert!(verify_challenge(&roster, "tv", &challenge, "sha256:aa", &vouch).is_err());
+
+        let good = AccountSignIn {
+            device_id: "tv",
+            server_id: "home",
+            nonce: &own,
+            challenge: &challenge,
+            fingerprint: "sha256:aa",
+            user: "Anna",
+        };
+        let sig = good.sign(&tv);
+        good.verify(&roster, &sig).unwrap();
+        for bad in [
+            AccountSignIn {
+                fingerprint: "sha256:bb",
+                ..good
+            },
+            AccountSignIn {
+                user: "Ben",
+                ..good
+            },
+            AccountSignIn {
+                server_id: "other",
+                ..good
+            },
+        ] {
+            assert!(bad.verify(&roster, &sig).is_err());
+        }
+        // The proof of the sync connection is no sign-in, and the reverse.
+        let sync = prove(&tv, "home", &own, &challenge);
+        assert!(good.verify(&roster, &sync).is_err());
+        assert!(verify(&roster, "tv", "home", &own, &challenge, &sig).is_err());
     }
 
     #[test]

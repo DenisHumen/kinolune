@@ -540,8 +540,14 @@ fn sign_in_with_device_key(db: &std::path::Path, service: &Arc<SyncService>) {
     let service = Arc::downgrade(service);
     pa_sources::set_device_prover(
         db,
-        Some(Arc::new(move |server, challenge| {
-            let proof = service.upgrade()?.server_proof(server, challenge)?;
+        Some(Arc::new(move |ask| {
+            let proof = service.upgrade()?.server_proof(
+                ask.server_id,
+                ask.challenge,
+                ask.server_sig,
+                ask.fingerprint,
+                ask.user,
+            )?;
             Some(pa_sources::pa_remote::away::DeviceProof {
                 device_id: proof.device_id,
                 nonce: proof.nonce,

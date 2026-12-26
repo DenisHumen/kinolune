@@ -707,13 +707,12 @@ impl CoreSources {
     }
 
     /// After a sign-in with the password (SRV-029): access from outside the
-    /// home is switched on at the server if nobody ever chose there, and the
-    /// devices of this family may use it without the password. Neither may
-    /// spoil the sign-in: an older server, somebody who is not the owner or
-    /// a server outside the family leave it at that.
+    /// home is switched on at the server if nobody ever chose there. It may
+    /// not spoil the sign-in: an older server or somebody who is not the
+    /// owner leave it at that. The devices of the family are not let in
+    /// here: a new password may be there to keep a lost one out.
     fn settle_kinolune(&self, id: i64) {
         let _ = self.inner.kinolune_remote_follow(id);
-        let _ = self.inner.let_family_in(id);
     }
 }
 
