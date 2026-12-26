@@ -57,7 +57,7 @@ use pa_recognition::title::normalize::{fold, loose_token};
 use pa_recognition::title::translit::{Scheme, to_latin};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::Error;
+use crate::{Error, unit};
 
 /// Default number of hits.
 pub const DEFAULT_LIMIT: usize = 50;
@@ -386,7 +386,7 @@ pub fn sync(conn: &Connection) -> Result<usize, Error> {
         if batch.is_empty() {
             return Ok(total);
         }
-        savepoint(conn, |conn| {
+        unit(conn, |conn| {
             for (entity, id) in &batch {
                 reindex(conn, entity, *id)?;
                 conn.prepare_cached("DELETE FROM search_queue WHERE entity = ?1 AND ref_id = ?2")?
@@ -401,7 +401,7 @@ pub fn sync(conn: &Connection) -> Result<usize, Error> {
 /// Queues every entity and rebuilds the whole index (repair, or after a
 /// change of the normalization rules).
 pub fn rebuild(conn: &Connection) -> Result<usize, Error> {
-    savepoint(conn, |conn| {
+    unit(conn, |conn| {
         conn.execute_batch(
             "INSERT INTO search_fts (search_fts) VALUES ('delete-all');
              DELETE FROM search_docs;
@@ -417,34 +417,6 @@ pub fn rebuild(conn: &Connection) -> Result<usize, Error> {
         Ok(())
     })?;
     sync(conn)
-}
-
-/// Runs `f` as one unit: a savepoint inside the caller's transaction,
-/// otherwise a transaction that takes the write lock at once. `f` reads
-/// before it writes, and a read that turns into a write while another
-/// connection writes fails with «database is locked» without waiting.
-fn savepoint<T>(
-    conn: &Connection,
-    f: impl FnOnce(&Connection) -> Result<T, Error>,
-) -> Result<T, Error> {
-    let (begin, commit, rollback) = if conn.is_autocommit() {
-        ("BEGIN IMMEDIATE", "COMMIT", "ROLLBACK")
-    } else {
-        (
-            "SAVEPOINT pa_search",
-            "RELEASE pa_search",
-            "ROLLBACK TO pa_search; RELEASE pa_search",
-        )
-    };
-    conn.execute_batch(begin)?;
-    let done = f(conn).and_then(|v| {
-        conn.execute_batch(commit)?;
-        Ok(v)
-    });
-    if done.is_err() {
-        let _ = conn.execute_batch(rollback);
-    }
-    done
 }
 
 /// Replaces the documents of one entity.

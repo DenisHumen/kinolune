@@ -654,7 +654,7 @@ fn rebuild(path: &Path, old: &Path) -> Result<(Vec<TableRepair>, usize), Error> 
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     let mut conn = Connection::open(path)?;
-    crate::configure(&conn)?;
+    crate::configure(&mut conn)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     // The same schema version as the damaged file, so the rows fit; the
     // pending migrations run afterwards as on any start.

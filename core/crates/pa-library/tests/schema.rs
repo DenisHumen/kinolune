@@ -217,7 +217,7 @@ fn serde_name<T: serde::Serialize>(v: &T) -> String {
 #[test]
 fn migration_from_scratch_creates_every_table() {
     let mut conn = Connection::open_in_memory().unwrap();
-    pa_library::configure(&conn).unwrap();
+    pa_library::configure(&mut conn).unwrap();
     let report = migrate(&mut conn).unwrap();
     assert_eq!(
         report.applied,

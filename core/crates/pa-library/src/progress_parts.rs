@@ -16,8 +16,8 @@
 use pa_model::MediaKey;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::Error;
 use crate::progress::{ProgressChange, check_key, kind_of_key, kind_str, to_i64};
+use crate::{Error, unit};
 
 /// When and where a change was made: the hybrid logical clock of its op.
 /// Orders by time, then by the counter, then by the device.
@@ -63,13 +63,7 @@ pub fn apply(
     stamp: &PartStamp,
     origin: Origin,
 ) -> Result<bool, Error> {
-    conn.execute_batch("SAVEPOINT progress_part")?;
-    let done = merge(conn, change, stamp, origin);
-    if done.is_err() {
-        conn.execute_batch("ROLLBACK TO progress_part")?;
-    }
-    conn.execute_batch("RELEASE progress_part")?;
-    done
+    unit(conn, |conn| merge(conn, change, stamp, origin))
 }
 
 /// Writes the titles whose ops came before their profile, which is here now.
