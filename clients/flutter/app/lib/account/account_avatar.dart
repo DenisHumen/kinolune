@@ -147,7 +147,8 @@ class AccountAvatar extends ChangeNotifier {
         await _ask(once: true);
       }
     } on AccountException catch (e) {
-      debugPrint('Account photo not loaded: $e');
+      // The code only: the message may name the address with the key.
+      debugPrint('Account photo not loaded: ${e.code}');
       if (e.code == 'unauthorized' && !late()) await onSessionEnded?.call();
     } finally {
       if (_session == session && _loading == key) _loading = null;
@@ -164,7 +165,7 @@ class AccountAvatar extends ChangeNotifier {
       final account = await _backend.account(token);
       if (_session == session) _take(account, asked, once: once);
     } on AccountException catch (e) {
-      debugPrint('Account photo not known: $e');
+      debugPrint('Account photo not known: ${e.code}');
     }
   }
 
