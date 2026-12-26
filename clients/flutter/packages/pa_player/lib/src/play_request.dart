@@ -197,6 +197,9 @@ class PlayRequest {
     fileFacts: uri == null || uri == this.uri ? fileFacts : const {},
   );
 
+  /// The name of this item in the log: its id, never the title (BUG-400).
+  String get logName => itemId ?? 'a file outside the library';
+
   @override
   String toString() => 'PlayRequest($title, $uri)';
 }
@@ -234,6 +237,14 @@ class ExternalSubtitle {
   final bool forced;
   final bool hearingImpaired;
   final bool isDefault;
+
+  /// The name of this subtitle in the log. The title is a file name, so
+  /// only the language and the format are told (BUG-400).
+  String get logName {
+    final dot = title.lastIndexOf('.');
+    final format = dot < 0 ? '' : title.substring(dot + 1).toLowerCase();
+    return '(${[language ?? 'und', if (RegExp(r'^[a-z]{2,5}$').hasMatch(format)) format].join(', ')})';
+  }
 
   @override
   String toString() => 'ExternalSubtitle($title)';

@@ -1896,15 +1896,22 @@ pub fn search_ranked<E>(
     tracing::info!(
         target: "pa_catalog::metadata",
         kind = %work.kind,
-        title = ?work.titles.first(),
         year = ?work.year,
         provider = "tmdb",
-        query = %chosen.map_or(best_query.as_str(), |m| m.query.as_str()),
         score = chosen.map_or(best_score, |m| m.score),
-        candidates = %top,
-        queries = ?tried,
+        candidates = results.len(),
+        queries = tried.len(),
         alt_titles_for = other_titles.len(),
         "search decision: {decision}"
+    );
+    // BUG-400: titles only below the level the app's log keeps.
+    tracing::debug!(
+        target: "pa_catalog::metadata",
+        title = ?work.titles.first(),
+        query = %chosen.map_or(best_query.as_str(), |m| m.query.as_str()),
+        candidates = %top,
+        queries = ?tried,
+        "search decision"
     );
     Ok(SearchDecision {
         chosen: best.or(fallback),
@@ -3030,10 +3037,10 @@ fn season_covers(
     out
 }
 
-/// One log line per written work: what was decided and why.
+/// One log line per written work: what was decided. Why, and about which
+/// title, only at the debug level, which the app's log does not keep (BUG-400).
 fn log_outcome(work: &WorkInfo, outcome: &Outcome) {
     const T: &str = "pa_catalog::metadata";
-    let title = work.titles.first();
     match outcome {
         Outcome::Matched(f) => {
             let state = match f.confidence {
@@ -3050,11 +3057,16 @@ fn log_outcome(work: &WorkInfo, outcome: &Outcome) {
                 target: T,
                 work = work.id,
                 kind = %work.kind,
-                title = ?title,
                 year = ?work.year,
                 tmdb = f.tmdb.as_ref().map(|t| t.details.id),
                 anime = f.anime.is_some(),
                 confidence = ?f.confidence,
+                "metadata: {state}"
+            );
+            tracing::debug!(
+                target: T,
+                work = work.id,
+                title = ?work.titles.first(),
                 shown = ?shown,
                 explanation = %f.explanation,
                 "metadata: {state}"
@@ -3064,7 +3076,6 @@ fn log_outcome(work: &WorkInfo, outcome: &Outcome) {
             target: T,
             work = work.id,
             kind = %work.kind,
-            title = ?title,
             year = ?work.year,
             "metadata: rejected, no provider result ranks high enough"
         ),
@@ -3072,7 +3083,6 @@ fn log_outcome(work: &WorkInfo, outcome: &Outcome) {
             target: T,
             work = work.id,
             kind = %work.kind,
-            title = ?title,
             "metadata: failed, retried on a later run: {e}"
         ),
     }

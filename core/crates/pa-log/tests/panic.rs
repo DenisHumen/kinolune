@@ -28,7 +28,7 @@ fn panics_become_crash_reports_only_with_opt_in() {
     let text = std::fs::read_to_string(&reports[0]).unwrap();
     assert!(text.contains("kind: rust-panic"), "{text}");
     assert!(
-        text.contains("cannot open ~/a.mkv?access_token=<redacted>"),
+        text.contains("cannot open ~/<file:") && text.contains("access_token=<redacted>"),
         "{text}"
     );
     assert!(

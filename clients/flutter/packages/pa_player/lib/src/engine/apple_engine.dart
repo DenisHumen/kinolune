@@ -859,7 +859,7 @@ class AppleEngine
       if (e.code != 'unsupported') {
         // Not there or broken: the film plays without it, as in libmpv.
         _external.remove(subtitle.title);
-        debugPrint('pa_player: subtitle ${subtitle.title} not loaded: $e');
+        debugPrint('pa_player: no subtitle ${subtitle.logName}: $e');
         return;
       }
       await _giveUp(film, 'subtitles: $e');

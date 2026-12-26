@@ -430,7 +430,8 @@ impl Catalog {
             }
             state.checked = Instant::now();
         }
-        let problems = pa_library::file_problems(&self.path);
+        // BUG-399: a file that cannot be checked now is not a damaged one.
+        let problems = pa_library::file_problems(&self.path)?;
         if problems.is_empty() {
             tracing::info!(target: "pa_catalog::repair", force, "library database checked: ok");
             // LIB-030: the daily copy, of a database just found healthy.
