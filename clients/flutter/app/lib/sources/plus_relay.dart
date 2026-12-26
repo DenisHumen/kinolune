@@ -173,7 +173,7 @@ class PlusRelayController extends ChangeNotifier {
       await end();
     } catch (e) {
       // They leave by themselves later.
-      debugPrint('Servers not told that Kinolune+ ended: $e');
+      debugPrint('Servers not told that the subscription ended: $e');
     }
   }
 

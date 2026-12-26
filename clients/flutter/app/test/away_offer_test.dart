@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -352,8 +353,11 @@ void main() {
       expect(find.byType(AwayOfferWindow), findsNothing);
       unawaited(playVideo(at, _film));
       await settle(t, 8);
-      // This is a build of a store without a purchase.
-      expect(window(AwayOffer.neutral), findsOneWidget);
+      // A build of a store without a purchase says nothing about paying.
+      expect(
+        window(AppFlavor.isFull ? AwayOffer.soon : AwayOffer.neutral),
+        findsOneWidget,
+      );
       await t.tap(find.byKey(const ValueKey('away-ok')));
       await settle(t);
       expect(find.byType(AwayOfferWindow), findsNothing);
