@@ -239,7 +239,7 @@ impl Catalog {
                 let op = out.ops.last().expect("just added");
                 Ok((op.hlc.clone(), op.op_id))
             };
-            pa_sync::profiles::reset(&tx)?;
+            pa_sync::profiles::tell_again(&tx)?;
             pa_sync::profiles::reconcile(&tx, Some(seal), &mut record)?;
             pa_sources::sync::reset(&tx).map_err(|e| Error::Sync(e.to_string()))?;
             pa_sources::sync::reconcile(&tx, secrets.as_deref(), Some(seal), &mut record)

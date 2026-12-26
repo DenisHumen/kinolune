@@ -162,6 +162,11 @@ fn stored(dir: &tempfile::TempDir) -> Vec<(PathBuf, Vec<u8>)> {
     files
 }
 
+fn row_of(d: &Device, profile: &str) -> i64 {
+    let sql = "SELECT id FROM profiles WHERE sync_id = ?1";
+    d.db().query_row(sql, [profile], |r| r.get(0)).unwrap()
+}
+
 /// A device used for a long time without any account: the first profile with
 /// a name, a child with a PIN and an age limit, a guest; two of them watched
 /// the same film. Returns the sync id of the child.
@@ -228,11 +233,7 @@ fn profiles_without_an_account_are_linked_as_they_are() {
     tv.round(&cloud);
     assert_eq!(tv.owned(SYNCED), before[..SYNCED]);
     let conn = tv.db();
-    let row: i64 = conn
-        .query_row("SELECT id FROM profiles WHERE sync_id = ?1", [&kid], |r| {
-            r.get(0)
-        })
-        .unwrap();
+    let row = row_of(&tv, &kid);
     assert!(profiles::verify_pin(&conn, row, Some("4321")).unwrap());
     assert!(!profiles::verify_pin(&conn, row, Some("0000")).unwrap());
 }
@@ -318,4 +319,113 @@ fn two_devices_with_a_past_keep_both() {
         assert_eq!(d.position(&grandpa, "tmdb:movie:1"), Some(6_000_000));
     }
     assert_eq!(phone.owned(SYNCED), tv.owned(SYNCED), "the same on both");
+}
+
+/// Gives `to` what `from` says as a journal without PINs gives it: a shared
+/// folder, or a cloud journal begun before the PIN went there.
+fn tell_without_pins(from: &Device, to: &Device) {
+    for op in from.catalog.pending_ops(1000).unwrap() {
+        if let Some(op) = pa_catalog::pa_sync::folder::for_folder(&op) {
+            to.catalog.apply_remote(&op).unwrap();
+        }
+    }
+}
+
+fn pin_hash(d: &Device, profile: &str) -> Option<String> {
+    let sql = "SELECT pin_hash FROM profiles WHERE sync_id = ?1";
+    d.db().query_row(sql, [profile], |r| r.get(0)).unwrap()
+}
+
+/// A device that got a profile without the hash of its PIN must not tell the
+/// family that the profile has none: a child's profile would open everywhere.
+#[test]
+fn a_device_that_never_got_the_pin_does_not_remove_it_elsewhere() {
+    let (phone, kid) = long_used();
+    let set = pin_hash(&phone, &kid);
+    assert!(set.is_some());
+    phone.link();
+    let tv = Device::joining("tv");
+    tell_without_pins(&phone, &tv);
+    assert_eq!(pin_hash(&tv, &kid), None, "the sender kept it back");
+
+    // The next start of the app has nothing to say about it.
+    assert_eq!(tv.catalog.sync_profiles().unwrap(), 0);
+    // The profile is changed there, and the TV begins a cloud journal.
+    let renamed = ProfileSettings {
+        name: "Teen".into(),
+        ..ProfileSettings::default()
+    };
+    tv.catalog
+        .update_profile(row_of(&tv, &kid), &renamed, None)
+        .unwrap();
+    tell_without_pins(&tv, &phone);
+    assert_eq!(phone.owned(1), {
+        let mut same = tv.owned(1);
+        let kid_row = same[0]
+            .1
+            .iter_mut()
+            .find(|r| r[0] == Value::Text(kid.clone()));
+        *kid_row.unwrap().last_mut().unwrap() = Value::Text(set.clone().unwrap());
+        same
+    });
+    let (_dir, cloud) = account();
+    tv.round(&cloud);
+    phone.round(&cloud);
+    assert_eq!(pin_hash(&phone, &kid), set);
+
+    // The hash comes with an older op than the name, and is taken.
+    tv.round(&cloud);
+    assert_eq!(pin_hash(&tv, &kid), set);
+    assert!(
+        tv.catalog
+            .profiles()
+            .unwrap()
+            .iter()
+            .any(|p| p.name == "Teen")
+    );
+
+    // A PIN that is really removed is removed there too.
+    profiles::set_pin(&phone.db(), row_of(&phone, &kid), None, 2).unwrap();
+    phone.catalog.sync_profiles().unwrap();
+    phone.round(&cloud);
+    tv.round(&cloud);
+    assert_eq!(pin_hash(&tv, &kid), None);
+    assert_eq!(tv.catalog.sync_profiles().unwrap(), 0);
+}
+
+/// A cloud journal begun before the PINs went there gets them once, without
+/// being written anew.
+#[test]
+fn a_journal_begun_without_pins_gets_them() {
+    let (phone, kid) = long_used();
+    let (dir, cloud) = account();
+    phone.link();
+    phone.round(&cloud);
+    // As the version before left it: its name, and a journal of no PINs.
+    let journal = dir.path().join(".kinolune/state/phone.jsonl");
+    let without = {
+        let pin = pin_hash(&phone, &kid);
+        let db = phone.db();
+        db.execute("UPDATE profiles SET pin_hash = NULL", [])
+            .unwrap();
+        db.execute("UPDATE sync_cloud SET family = 'other:1'", [])
+            .unwrap();
+        phone.round(&cloud);
+        db.execute(
+            "UPDATE profiles SET pin_hash = ?2 WHERE sync_id = ?1",
+            (&kid, pin),
+        )
+        .unwrap();
+        db.execute("UPDATE sync_cloud SET family = 'fam:1'", [])
+            .unwrap();
+        std::fs::read(&journal).unwrap()
+    };
+    assert_eq!(phone.round(&cloud), 1, "only the profile with a PIN");
+    assert!(std::fs::read(&journal).unwrap().starts_with(&without));
+    assert_eq!(phone.round(&cloud), 0, "and once");
+
+    let tv = Device::joining("tv");
+    tv.round(&cloud);
+    assert_eq!(pin_hash(&tv, &kid), pin_hash(&phone, &kid));
+    assert!(pin_hash(&tv, &kid).is_some());
 }
