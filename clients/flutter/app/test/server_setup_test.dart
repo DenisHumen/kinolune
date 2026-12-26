@@ -11,6 +11,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -34,6 +35,7 @@ import 'package:kinolune/sources/kinolune_link.dart';
 import 'package:kinolune/sources/server_admin.dart';
 import 'package:kinolune/sources/server_notice.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/closed_folder_help.dart';
 import 'package:kinolune/twitch/twitch_archive.dart' show TwitchRecordRule;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';

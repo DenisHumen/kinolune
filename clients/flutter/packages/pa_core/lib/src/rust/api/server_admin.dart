@@ -646,16 +646,25 @@ class CoreServerFolder {
   /// The command for a terminal of the server's computer that opens it.
   final String? openCommand;
 
+  /// No command helps: its disk has to be mounted so that others may read
+  /// it (FAT, a network folder).
+  final bool closedDisk;
+
   const CoreServerFolder({
     required this.name,
     required this.path,
     required this.closed,
     this.openCommand,
+    required this.closedDisk,
   });
 
   @override
   int get hashCode =>
-      name.hashCode ^ path.hashCode ^ closed.hashCode ^ openCommand.hashCode;
+      name.hashCode ^
+      path.hashCode ^
+      closed.hashCode ^
+      openCommand.hashCode ^
+      closedDisk.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -665,7 +674,8 @@ class CoreServerFolder {
           name == other.name &&
           path == other.path &&
           closed == other.closed &&
-          openCommand == other.openCommand;
+          openCommand == other.openCommand &&
+          closedDisk == other.closedDisk;
 }
 
 /// The folders inside a folder of the server.
@@ -710,10 +720,18 @@ class CoreServerFolderRoots {
   /// an older server that does not say.
   final bool? limited;
 
-  const CoreServerFolderRoots({required this.roots, this.limited});
+  /// The command that installed the server, for its options.
+  final String? installCommand;
+
+  const CoreServerFolderRoots({
+    required this.roots,
+    this.limited,
+    this.installCommand,
+  });
 
   @override
-  int get hashCode => roots.hashCode ^ limited.hashCode;
+  int get hashCode =>
+      roots.hashCode ^ limited.hashCode ^ installCommand.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -721,7 +739,8 @@ class CoreServerFolderRoots {
       other is CoreServerFolderRoots &&
           runtimeType == other.runtimeType &&
           roots == other.roots &&
-          limited == other.limited;
+          limited == other.limited &&
+          installCommand == other.installCommand;
 }
 
 /// A library on the server.
@@ -748,6 +767,10 @@ class CoreServerLibrary {
   /// The command for a terminal of the server's computer that opens it.
   final String? openCommand;
 
+  /// No command helps: its disk has to be mounted so that others may read
+  /// it (FAT, a network folder).
+  final bool closedDisk;
+
   const CoreServerLibrary({
     required this.id,
     required this.name,
@@ -760,6 +783,7 @@ class CoreServerLibrary {
     required this.closedFolders,
     this.closedFolder,
     this.openCommand,
+    required this.closedDisk,
   });
 
   @override
@@ -774,7 +798,8 @@ class CoreServerLibrary {
       lastError.hashCode ^
       closedFolders.hashCode ^
       closedFolder.hashCode ^
-      openCommand.hashCode;
+      openCommand.hashCode ^
+      closedDisk.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -791,7 +816,8 @@ class CoreServerLibrary {
           lastError == other.lastError &&
           closedFolders == other.closedFolders &&
           closedFolder == other.closedFolder &&
-          openCommand == other.openCommand;
+          openCommand == other.openCommand &&
+          closedDisk == other.closedDisk;
 }
 
 /// What a server says about itself before anybody signs in.
@@ -845,12 +871,16 @@ class CoreServerStatus {
   final BigInt filesFound;
   final BigInt queuedScans;
 
+  /// The server could not give up the right to change files (SRV-028).
+  final bool mayChangeFiles;
+
   const CoreServerStatus({
     required this.libraries,
     this.scanning,
     required this.scanRunning,
     required this.filesFound,
     required this.queuedScans,
+    required this.mayChangeFiles,
   });
 
   @override
@@ -859,7 +889,8 @@ class CoreServerStatus {
       scanning.hashCode ^
       scanRunning.hashCode ^
       filesFound.hashCode ^
-      queuedScans.hashCode;
+      queuedScans.hashCode ^
+      mayChangeFiles.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -870,7 +901,8 @@ class CoreServerStatus {
           scanning == other.scanning &&
           scanRunning == other.scanRunning &&
           filesFound == other.filesFound &&
-          queuedScans == other.queuedScans;
+          queuedScans == other.queuedScans &&
+          mayChangeFiles == other.mayChangeFiles;
 }
 
 /// Twitch on a server (SRV-016).
