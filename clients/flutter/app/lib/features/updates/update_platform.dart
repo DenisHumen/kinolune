@@ -73,8 +73,19 @@ class UpdateTarget {
   /// `aarch64` on Linux.
   final String arch;
 
-  /// `deb`, `rpm`, `flatpak` or `snap` for [UpdateKind.linuxPackage].
+  /// `deb`, `rpm`, `pacman` (AUR), `flatpak` or `snap` for
+  /// [UpdateKind.linuxPackage].
   final String? packageType;
+
+  /// What updates this copy in a terminal (PKG-002): the .deb and .rpm add
+  /// our repository themselves (PKG-023). Null where the command depends on
+  /// the system: an AUR helper is the user's choice.
+  String? get updateCommand => switch ((kind, packageType)) {
+    (UpdateKind.linuxPackage, 'deb') =>
+      'sudo apt update && sudo apt install --only-upgrade kinolune',
+    (UpdateKind.linuxPackage, 'rpm') => 'sudo dnf upgrade --refresh kinolune',
+    _ => null,
+  };
 
   /// The app installs the update itself here.
   bool get selfInstalls => switch (kind) {
@@ -141,9 +152,9 @@ class UpdateTarget {
             arch: arch,
           );
         }
-        // A .deb or .rpm writes its kind next to the executable.
+        // A .deb, .rpm or Arch package writes its kind next to the executable.
         final type = read('${_dirname(exe)}/package-type')?.trim();
-        if (type == 'deb' || type == 'rpm') {
+        if (type == 'deb' || type == 'rpm' || type == 'pacman') {
           return UpdateTarget(
             UpdateKind.linuxPackage,
             arch: arch,

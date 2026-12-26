@@ -1483,6 +1483,10 @@ jobs:
         # containers; README install, 20 s start under Xvfb, `apt upgrade` /
         # `dnf upgrade`, tampered and unsigned repositories refused.
         run: packaging/linux/test/repo-test.sh "$RUNNER_TEMP/linux/kinolune-$VERSION-linux-$ARCH.tar.gz"
+      - name: The AppImage starts on Arch Linux
+        # PKG-002. Arch is x86_64 only.
+        if: matrix.arch == 'x86_64'
+        run: packaging/linux/test/arch-appimage.sh "$RUNNER_TEMP/linux/kinolune-$VERSION-$ARCH.AppImage"
 
   linux-smoke:
     name: Linux ${{ matrix.arch }} on Wayland (apt install, play a file, SMB)
