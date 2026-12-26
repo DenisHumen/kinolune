@@ -401,13 +401,13 @@ mod tests {
     fn both_screens_show_the_same_and_the_wire_shows_nothing() {
         let new = asker();
         let (pc, tv) = (
-            Member::new(&[7; 32], &wire(&new.ask()), FAM, "PC").unwrap(),
+            Member::new(&[7; 32], &wire(&new.ask()), FAM, "Office computer").unwrap(),
             Member::new(&[7; 32], &wire(&new.ask()), FAM, "TV").unwrap(),
         );
         let answered = new.answered(&wire(&pc.answer())).unwrap();
         assert_eq!(
             (answered.name.as_str(), answered.family_id.as_str()),
-            ("PC", FAM)
+            ("Office computer", FAM)
         );
         let at_pc = pc.revealed(&wire(&answered.reveal()), FAM).unwrap();
         assert_eq!(at_pc, answered.ask);
@@ -417,7 +417,8 @@ mod tests {
         assert_eq!(at_pc.name, "MacBook Air");
         for frame in [new.ask(), pc.answer(), answered.reveal(), pc.no().unwrap()] {
             let text = serde_json::to_string(&frame).unwrap();
-            for word in ["MacBook", "kmac", "PC", FAM, &to_hex(&at_pc.key)] {
+            // No short word: two letters turn up in base64 by chance.
+            for word in ["MacBook", "Office", FAM, &to_hex(&at_pc.key)] {
                 assert!(!text.contains(word), "{word} in {text}");
             }
         }
