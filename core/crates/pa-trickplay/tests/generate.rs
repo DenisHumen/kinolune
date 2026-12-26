@@ -7,7 +7,8 @@
 //! ```
 //!
 //! `PA_TEST_MEDIA_DIR` overrides the media root (default `tools/qa/media`).
-//! Without FFmpeg or the media the tests are skipped.
+//! Without FFmpeg or the media the tests are skipped, or fail with
+//! `PA_TEST_REQUIRE_LIBS=1` (CI: real-libs.yml).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,9 +36,19 @@ const VIDEOS: &[&str] = &[
     "video/hevc-hdr10.mkv",
 ];
 
+/// Skips the test; fails it with `PA_TEST_REQUIRE_LIBS` set, as in CI
+/// (real-libs.yml), where the libraries and the media must be there.
+fn skip(why: &str) {
+    assert!(
+        std::env::var_os("PA_TEST_REQUIRE_LIBS").is_none(),
+        "required, but {why}"
+    );
+    eprintln!("skipped: {why}");
+}
+
 fn setup() -> Option<(&'static Ffmpeg, PathBuf)> {
     if std::env::var_os(pa_probe::LIB_DIR_ENV).is_none() {
-        eprintln!("skipped: {} not set", pa_probe::LIB_DIR_ENV);
+        skip(&format!("{} is not set", pa_probe::LIB_DIR_ENV));
         return None;
     }
     let ffmpeg = Ffmpeg::shared().expect("FFmpeg from PA_FFMPEG_LIB_DIR");
@@ -47,10 +58,10 @@ fn setup() -> Option<(&'static Ffmpeg, PathBuf)> {
     );
     let synthetic = root.join("synthetic");
     if !synthetic.is_dir() {
-        eprintln!(
-            "skipped: no {} (run `just tests::media`)",
+        skip(&format!(
+            "there is no {} (run `just tests::media`)",
             synthetic.display()
-        );
+        ));
         return None;
     }
     Some((ffmpeg, synthetic))
@@ -71,7 +82,7 @@ fn grabs_keyframes_of_every_codec() {
     };
     for rel in VIDEOS {
         if !root.join(rel).is_file() {
-            eprintln!("missing {rel}");
+            skip(&format!("there is no {rel}"));
             continue;
         }
         let mut grabber = ffmpeg
