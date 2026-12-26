@@ -1527,6 +1527,13 @@ impl CoreSync {
         self.service.join_ask_code()
     }
 
+    /// The same for the four pictures (SUB-043); `None` while nobody
+    /// answered and with an older build there: `join_ask_code` then.
+    #[frb(sync)]
+    pub fn join_ask_pictures(&self) -> Option<Vec<u8>> {
+        self.service.join_ask_pictures().map(|p| p.to_vec())
+    }
+
     /// A trusted device (SYNC-015): new devices asking to join now.
     pub fn join_requests(&self) -> Vec<CoreJoinRequest> {
         self.service

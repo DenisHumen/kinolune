@@ -51,6 +51,10 @@ abstract class Preferences {
   /// same source), the newest last.
   static const familyNoticeSeen = 'family_notice_seen';
 
+  /// SUB-043: 'true' while the person has not read that cloud sync went on
+  /// by itself.
+  static const cloudNewsUnread = 'cloud_news_unread';
+
   /// 'true' shows the Twitch section in the navigation (UI-002).
   static const showTwitch = 'nav_show_twitch';
 

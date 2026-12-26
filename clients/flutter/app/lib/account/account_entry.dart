@@ -24,13 +24,15 @@ import 'account_screen.dart';
 /// Whether this build has accounts at all.
 bool get accountOffered => kinolunePlusLaunched || kinolunePlusActive;
 
-void openAccount(BuildContext context) {
+/// [onWatch]: see [AccountScreen.onWatch].
+void openAccount(BuildContext context, {VoidCallback? onWatch}) {
   final services = Services.read(context);
   final account = sharedAccountController(services.secureStore);
   Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => AccountScreen(
         controller: account,
+        onWatch: onWatch,
         cloudSync: sharedCloudSyncController(services.sync, account),
       ),
     ),

@@ -1262,6 +1262,15 @@ impl SyncService {
             .and_then(|a| a.ask.short_code())
     }
 
+    /// The four pictures of this device's open request, once a trusted
+    /// device that knows them answered it (SUB-043); it shows the same.
+    pub fn join_ask_pictures(&self) -> Option<[u8; join_proto::PICTURES]> {
+        lock(&self.inner.state)
+            .asking
+            .as_ref()
+            .and_then(|a| a.ask.picture_ids())
+    }
+
     /// TXT of this device's answers to the join requests it knows (tests
     /// without mDNS hand them to [`note_join_ack`](Self::note_join_ack)).
     pub fn join_acks_txt(&self) -> Vec<Vec<(String, String)>> {

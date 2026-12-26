@@ -344,6 +344,7 @@ class FakeDeviceSync implements DeviceSync {
       _family = [];
     } else {
       _family = _family.where((d) => d.id != deviceId).toList();
+      fresh.removeWhere((d) => d.deviceId == deviceId);
     }
     running = paired;
     _events.add(const SyncEvent(SyncEventKind.devicesChanged));
@@ -481,6 +482,18 @@ class FakeDeviceSync implements DeviceSync {
   String? _askCode;
   Completer<SyncDevice?>? _joinWaiter;
 
+  /// Both builds know the pictures (SUB-043). False: an older one, the short
+  /// code is compared.
+  bool pictured = false;
+
+  static List<int> _pictures(String deviceId, String familyId) {
+    final h = '$deviceId/$familyId'.codeUnits.fold(
+      11,
+      (a, b) => (a * 31 + b) & 0xffffff,
+    );
+    return [for (var i = 0; i < 4; i++) (h >> (6 * i)) & 63];
+  }
+
   /// As a trusted device: requests shown here.
   final List<FamilyJoinRequest> requests = [];
 
@@ -518,6 +531,7 @@ class FakeDeviceSync implements DeviceSync {
           familyId: e.key,
           devices: e.value..sort(),
           sharedSources: shared[e.key] ?? 0,
+          own: accountId != null && _members(e.key).any(_samePerson),
         ),
     ]..sort((a, b) => b.devices.length.compareTo(a.devices.length));
     return out;
@@ -566,6 +580,8 @@ class FakeDeviceSync implements DeviceSync {
             kind: kind,
             shortCode: code,
             expiresAt: ask.expiresAt,
+            pictures: pictured ? _pictures(id, familyId) : null,
+            accountDevice: _ownFamily?.away ?? false ? 'backend-$id' : null,
           ),
         );
       m._events.add(const SyncEvent(SyncEventKind.joinRequests));
@@ -587,6 +603,11 @@ class FakeDeviceSync implements DeviceSync {
   @override
   String? joinAskCode() =>
       asking == null || (answerLater && !answered) ? null : _askCode;
+
+  @override
+  List<int>? joinAskPictures() => joinAskCode() == null || !pictured
+      ? null
+      : _pictures(id, asking!.familyId);
 
   @override
   Future<void> joinAskCancel() async {
@@ -621,7 +642,12 @@ class FakeDeviceSync implements DeviceSync {
       requests.removeWhere((r) => r.id == requestId);
       throw const SyncException(SyncErrorCode.expired);
     }
-    allowed.add(requestId);
+    if (!allowed.contains(requestId)) allowed.add(requestId);
+    if (device._ownFamily case final f? when f.away && !device._ownSaid) {
+      // Away from home the new device has to say yes, too.
+      device._ownLetIn = () => joinAllow(requestId);
+      return;
+    }
     final familyId = device.asking!.familyId;
     device.asking = null;
     if (_family.isEmpty) _family = [_self];
@@ -633,6 +659,17 @@ class FakeDeviceSync implements DeviceSync {
       m._family = [...m._family.where((d) => d.id != device.id), peer];
       m.requests.removeWhere((r) => r.deviceId == device.id);
       m.running = true;
+      if (m != this && m.id != id) {
+        m.fresh.add(
+          NewFamilyDevice(
+            deviceId: device.id,
+            name: device.name,
+            kind: device.kind,
+            letInBy: name,
+          ),
+        );
+        m._events.add(const SyncEvent(SyncEventKind.newDevices));
+      }
       m._events
         ..add(const SyncEvent(SyncEventKind.joinRequests))
         ..add(const SyncEvent(SyncEventKind.devicesChanged));
@@ -650,13 +687,242 @@ class FakeDeviceSync implements DeviceSync {
     final waiter = device._joinWaiter;
     device._joinWaiter = null;
     if (waiter != null && !waiter.isCompleted) waiter.complete(_asPeer(_self));
+    if (device._ownLooks) {
+      device._ownJoined = _asPeer(_self);
+      device._ownNews();
+    }
   }
 
   @override
   Future<void> joinDecline(String requestId) async {
+    final request = requests.where((r) => r.id == requestId).firstOrNull;
     declined.add(requestId);
+    if (request != null) {
+      refused.add(
+        RefusedFamilyDevice(
+          key: request.deviceId,
+          name: request.name,
+          kind: request.kind,
+          at: clock(),
+        ),
+      );
+      lan.devices.where((d) => d.id == request.deviceId).firstOrNull
+        ?.._ownRefused = true
+        .._ownNews();
+    }
     requests.removeWhere((r) => r.id == requestId);
     _events.add(const SyncEvent(SyncEventKind.joinRequests));
+  }
+
+  // The devices of one person find each other (SUB-043).
+
+  /// What [setAccount] was told, and how often.
+  String? accountId;
+  int accountCalls = 0;
+
+  /// In another network: the others reach it through the account only.
+  bool elsewhere = false;
+
+  /// [newDevices], [refusedDevices] and [sourcesLeftHere] here.
+  final List<NewFamilyDevice> fresh = [];
+  final List<RefusedFamilyDevice> refused = [];
+  final List<LeftSource> left = [];
+
+  /// Sources the person keeps here ([keepSourceHere]).
+  final List<String> kept = [];
+
+  /// Frames of the account's stream ([joinAwayFrame]).
+  final List<String> joinFrames = [];
+
+  /// What the next [cloudByItself] with Kinolune+ says.
+  CloudNews cloudNews = CloudNews.none;
+  final List<bool> cloudAsked = [];
+
+  bool _ownLooks = false, _ownSaid = false, _ownRefused = false;
+  String? _ownChosen, _ownTold;
+  OwnFamily? _ownFamily;
+  SyncDevice? _ownJoined;
+  Future<void> Function()? _ownLetIn;
+  Completer<void>? _ownWake;
+
+  /// Whether the search runs.
+  bool get finding => _ownLooks;
+
+  void _ownNews() {
+    final wake = _ownWake;
+    _ownWake = null;
+    if (wake != null && !wake.isCompleted) wake.complete();
+  }
+
+  bool _samePerson(FakeDeviceSync d) => d.accountId == accountId;
+
+  /// A new device of the person came or went: who looks, looks again.
+  void lanChanged() {
+    for (final d in lan.devices) {
+      d._ownNews();
+    }
+  }
+
+  @override
+  String get deviceId => id;
+
+  @override
+  Future<void> setAccount(String? accountId) async {
+    accountCalls++;
+    this.accountId = accountId;
+    lanChanged();
+  }
+
+  @override
+  Future<void> findOwn() async {
+    if (!available) throw const SyncException(SyncErrorCode.unavailable);
+    if (paired) throw const SyncException(SyncErrorCode.alreadyPaired);
+    if (accountId == null) throw const SyncException(SyncErrorCode.noAccount);
+    _ownForget();
+    _ownLooks = true;
+  }
+
+  void _ownForget() {
+    _ownLooks = _ownSaid = _ownRefused = false;
+    _ownChosen = _ownTold = _ownFamily = _ownJoined = _ownLetIn = null;
+  }
+
+  @override
+  Future<OwnSearch> findOwnStep(Duration timeout) async {
+    var now = await _ownOnce();
+    if (_ownTold != '$now') return _ownSay(now);
+    final wake = _ownWake = Completer<void>();
+    await wake.future.timeout(timeout, onTimeout: () {});
+    now = await _ownOnce();
+    return _ownSay(now);
+  }
+
+  OwnSearch _ownSay((OwnSearchState, String) now) {
+    _ownTold = '$now';
+    final f = _ownFamily;
+    final said = switch (now.$1) {
+      OwnSearchState.joined => OwnSearch(now.$1, joined: _ownJoined),
+      OwnSearchState.choose => OwnSearch(now.$1, families: _ownFamilies()),
+      OwnSearchState.looking => OwnSearch(now.$1),
+      _ => OwnSearch(
+        now.$1,
+        families: [f!],
+        pictures: pictured ? _pictures(id, f.familyId) : null,
+        shortCode: pictured ? null : _askCode,
+        confirm: f.away && !_ownSaid,
+      ),
+    };
+    if (now.$1 == OwnSearchState.joined) _ownForget();
+    return said;
+  }
+
+  List<OwnFamily> _ownFamilies() {
+    final found = <String, List<FakeDeviceSync>>{};
+    for (final d in lan.devices) {
+      if (d == this || !d.available || !_samePerson(d)) continue;
+      (found[d.offeredFamilyId] ??= []).add(d);
+    }
+    return [
+      for (final e in found.entries)
+        if (_ownChosen == null || _ownChosen == e.key)
+          OwnFamily(
+            familyId: e.key,
+            devices: [for (final d in e.value) d.name],
+            away: elsewhere || e.value.every((d) => d.elsewhere),
+          ),
+    ];
+  }
+
+  Future<(OwnSearchState, String)> _ownOnce() async {
+    if (_ownJoined != null) return (OwnSearchState.joined, '');
+    if (paired) throw const SyncException(SyncErrorCode.alreadyPaired);
+    if (!_ownLooks) throw const SyncException(SyncErrorCode.expired);
+    if (_ownRefused) return (OwnSearchState.refused, '');
+    final found = _ownFamilies();
+    if (found.isEmpty) return (OwnSearchState.looking, '');
+    if (found.length > 1) {
+      return (OwnSearchState.choose, '${found.map((f) => f.familyId)}');
+    }
+    if (asking == null) {
+      _ownFamily = found.single;
+      await joinAsk(found.single.familyId);
+    }
+    return (OwnSearchState.asking, '$_ownSaid');
+  }
+
+  @override
+  Future<void> findOwnChoose(String familyId) async {
+    _ownChosen = familyId;
+    _ownNews();
+  }
+
+  @override
+  Future<void> findOwnConfirm() async {
+    _ownSaid = true;
+    final letIn = _ownLetIn;
+    _ownLetIn = null;
+    await letIn?.call();
+    _ownNews();
+  }
+
+  @override
+  Future<void> findOwnAgain() async {
+    await joinAskCancel();
+    _ownForget();
+    _ownLooks = true;
+    _ownNews();
+  }
+
+  @override
+  Future<void> findOwnStop() async {
+    if (_ownFamily != null) await joinAskCancel();
+    _ownForget();
+    _ownNews();
+  }
+
+  @override
+  Future<void> joinAwayFrame(String json) async => joinFrames.add(json);
+
+  /// The core has a frame for the other devices of the account.
+  void sendJoinAway(String body) =>
+      _events.add(SyncEvent(SyncEventKind.joinAway, payload: body));
+
+  @override
+  Future<List<NewFamilyDevice>> newDevices() async => List.unmodifiable(fresh);
+
+  @override
+  Future<void> newDeviceSeen(String deviceId) async =>
+      fresh.removeWhere((d) => d.deviceId == deviceId);
+
+  @override
+  Future<List<RefusedFamilyDevice>> refusedDevices() async =>
+      List.unmodifiable(refused);
+
+  @override
+  Future<void> forgiveDevice(String key) async {
+    refused.removeWhere((d) => d.key == key);
+    declined.remove(key);
+  }
+
+  @override
+  Future<List<LeftSource>> sourcesLeftHere() async => List.unmodifiable(left);
+
+  @override
+  Future<void> keepSourceHere(String sourceId) async {
+    kept.add(sourceId);
+    left.removeWhere((s) => s.sourceId == sourceId);
+  }
+
+  @override
+  Future<CloudNews> cloudByItself({required bool signedIn}) async {
+    cloudAsked.add(signedIn);
+    if (!signedIn || !paired) return CloudNews.none;
+    final news = cloudNews;
+    if (news == CloudNews.turnedOn) {
+      cloudNews = CloudNews.none;
+      cloud = const CloudSyncState(enabled: true);
+    }
+    return news;
   }
 
   /// Simulates ops from another device landing in the library.

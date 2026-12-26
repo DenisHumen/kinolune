@@ -193,6 +193,10 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// trusted device answered it (a second or so after `join_ask`).
   String? joinAskCode();
 
+  /// The same for the four pictures (SUB-043); `None` while nobody
+  /// answered and with an older build there: `join_ask_code` then.
+  Uint8List? joinAskPictures();
+
   /// A new device (SYNC-015): waits up to `timeout_ms` for a trusted
   /// device to allow the request and joins; returns the device that let
   /// it in. `None`: not yet, call again while the request shows. Profiles

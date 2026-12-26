@@ -38,6 +38,7 @@ import 'sign_in_page.dart';
 import 'sign_in_ways.dart';
 import '../sync/cloud_sync_controller.dart';
 import '../sync/device_sync.dart';
+import '../sync/find_devices.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/k_window.dart';
 import '../widgets/kinolune_plus.dart' show kinolunePlusLaunched;
@@ -71,7 +72,11 @@ class AccountScreen extends StatefulWidget {
     this.saveExport = _saveWithPicker,
     this.pickPhoto = pickPhotoFile,
     this.subscribe,
+    this.onWatch,
   });
+
+  /// SUB-043: «Смотреть» once the other devices let this one in.
+  final VoidCallback? onWatch;
 
   final AccountController controller;
 
@@ -111,6 +116,8 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   void initState() {
     super.initState();
+    _phase = _c.phase;
+    _c.addListener(_phaseChanged);
     unawaited(_c.loadSignInWays());
     // A refresh that is running brings the photo itself.
     if (!_c.busy) _c.avatar.lookNow();
@@ -153,6 +160,26 @@ class _AccountScreenState extends State<AccountScreen> {
     _say(_c.notSaved ? l.secretsNotSaved : l.accountSignedInDone);
   }
 
+  /// SUB-043: a sign-in, here or finished after a restart of the app, goes
+  /// straight on to the person's other devices.
+  void _phaseChanged() {
+    final before = _phase;
+    _phase = _c.phase;
+    if (_phase != AccountPhase.signedIn || before == _phase || !mounted) return;
+    final services = Services.maybeOf(context);
+    if (services == null || !canFindDevices(services, _c)) return;
+    unawaited(
+      openFindDevices(
+        context,
+        account: _c,
+        cloudSync: widget.cloudSync,
+        onWatch: widget.onWatch,
+      ),
+    );
+  }
+
+  late AccountPhase _phase = _c.phase;
+
   Widget _moon(double size) => MoonFlight(
     key: _moonKey,
     leg: _c.phase,
@@ -174,6 +201,7 @@ class _AccountScreenState extends State<AccountScreen> {
 
   @override
   void dispose() {
+    _c.removeListener(_phaseChanged);
     _giftField.dispose();
     super.dispose();
   }

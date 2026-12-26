@@ -8,14 +8,22 @@
 // request ([FamilyJoinHost] → [FamilyJoinDialog]) with the device's name,
 // kind and the same code; one «Разрешить» on any of them lets it in, and
 // profiles and progress come over sync. Without it nothing is shared.
-// «Отклонить» has the focus on a TV: a stray OK does not let a stranger in.
+// «Нет, не я» has the focus on a TV: a stray OK does not let a stranger in.
+//
+// SUB-043 (ADR-0263): a device that signed in to the same account asks by
+// itself (find_devices.dart). Both screens show the same four pictures, an
+// older build the short code. A child's profile never answers. After «Нет, не
+// я» the host says what it may mean, and each device tells once of another
+// one that was let in elsewhere.
 
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
+import '../account/account_controller.dart';
 import '../l10n/l10n.dart';
+import '../profiles/profile_controller.dart';
 import '../services/app_services.dart';
 import '../services/preferences.dart';
 import '../sources/source_manager.dart';
@@ -24,10 +32,16 @@ import '../widgets/device_art.dart';
 import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
 import '../widgets/k_panel.dart';
+import '../widgets/kinolune_plus.dart'
+    show kinolunePlusActive, kinolunePlusLaunched;
+import '../widgets/long_press_menu.dart' show confirmDestructive;
 import '../widgets/shift_guard.dart';
 import '../widgets/stable_semantics_slot.dart';
+import 'cloud_sync_controller.dart';
 import 'device_sync.dart';
 import 'family_notice.dart';
+import 'find_devices.dart';
+import 'join_pictures.dart';
 
 /// The kind of a device in a sentence.
 String familyJoinKindName(AppLocalizations l, SyncDeviceKind kind) =>
@@ -50,9 +64,21 @@ class FamilyJoinHost extends StatefulWidget {
     required this.navigatorKey,
     required this.child,
     this.canShareSources = _none,
+    this.profiles,
+    this.account,
+    this.held,
   });
 
   final DeviceSync sync;
+
+  /// Who watches here: a restricted profile does not answer.
+  final ProfileController? profiles;
+
+  /// The account the devices are signed in to; read when it is needed.
+  final AccountController Function()? account;
+
+  /// While true (a film plays) news waits; a question does not.
+  final ValueListenable<bool>? held;
 
   /// Whether this device has network sources to hand over.
   final Future<bool> Function() canShareSources;
@@ -73,7 +99,12 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
   /// Requests shown once (answered or dismissed) are not shown again.
   final Set<String> _seen = {};
 
-  /// The request whose dialog is up, and the live list it follows.
+  /// Shown in a restricted profile, which cannot answer: shown again once a
+  /// grown-up is here.
+  final Set<String> _seenByKid = {};
+
+  /// The request (or the device of a piece of news) whose dialog is up, and
+  /// the live list it follows.
   String? _shown;
   final _requests = ValueNotifier<List<FamilyJoinRequest>>(const []);
 
@@ -81,6 +112,8 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
   void initState() {
     super.initState();
     _attach();
+    widget.profiles?.addListener(_again);
+    widget.held?.addListener(_again);
   }
 
   @override
@@ -91,10 +124,20 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
       _sub = null;
       _attach();
     }
+    if (old.profiles != widget.profiles) {
+      old.profiles?.removeListener(_again);
+      widget.profiles?.addListener(_again);
+    }
+    if (old.held != widget.held) {
+      old.held?.removeListener(_again);
+      widget.held?.addListener(_again);
+    }
   }
 
   @override
   void dispose() {
+    widget.profiles?.removeListener(_again);
+    widget.held?.removeListener(_again);
     unawaited(_sub?.cancel());
     _requests.dispose();
     super.dispose();
@@ -103,9 +146,30 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
   void _attach() {
     if (!widget.sync.available) return;
     _sub = widget.sync.events.listen((e) {
-      if (e.kind == SyncEventKind.joinRequests) unawaited(_refresh());
+      if (e.kind == SyncEventKind.joinRequests ||
+          e.kind == SyncEventKind.newDevices) {
+        unawaited(_refresh());
+      }
     }, onError: (_) {});
     unawaited(_refresh());
+  }
+
+  bool get _restricted => widget.profiles?.restricted ?? false;
+
+  /// Nobody has said yet who watches, or the app waits for its PIN.
+  bool get _nobodyHere {
+    final p = widget.profiles;
+    return p != null && (p.locked || p.pickerPending);
+  }
+
+  bool? _could;
+
+  /// Who watches changed, or a film ended: what waited for it.
+  void _again() {
+    final can = !_nobodyHere && !_restricted && !(widget.held?.value ?? false);
+    if (can == _could) return;
+    _could = can;
+    if (can) unawaited(_refresh());
   }
 
   Future<void> _refresh() async {
@@ -117,15 +181,76 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
     }
     if (!mounted) return;
     _requests.value = list;
-    if (_shown != null) return;
-    final next = list.where((r) => !_seen.contains(r.id)).firstOrNull;
-    if (next != null) unawaited(_show(next));
+    if (_shown != null || _nobodyHere) return;
+    final kid = _restricted;
+    final next = list
+        .where(
+          (r) => !_seen.contains(r.id) && !(kid && _seenByKid.contains(r.id)),
+        )
+        .firstOrNull;
+    if (next != null) return _show(next);
+    if (kid || (widget.held?.value ?? false)) return;
+    await _tellNews();
+  }
+
+  /// «Phone» теперь среди ваших устройств: once on every device that did not
+  /// let it in itself.
+  Future<void> _tellNews() async {
+    final List<NewFamilyDevice> news;
+    try {
+      news = await widget.sync.newDevices();
+    } catch (_) {
+      return;
+    }
+    final ctx = widget.navigatorKey.currentContext;
+    if (!mounted || _shown != null || news.isEmpty) return;
+    if (ctx == null || !ctx.mounted) return;
+    final device = news.first;
+    _shown = device.deviceId;
+    final mine = await showKForm<bool>(
+      context: ctx,
+      maxWidth: 480,
+      builder: (_) => NewDeviceNews(device: device),
+    );
+    try {
+      if (mine == false) {
+        await widget.sync.unpair(device.deviceId);
+      } else {
+        await widget.sync.newDeviceSeen(device.deviceId);
+      }
+    } catch (_) {
+      // It is told again at the next start.
+      return;
+    } finally {
+      _shown = null;
+    }
+    if (mounted) await _refresh();
+  }
+
+  /// After «Нет, не я»: what it may mean, and the way to throw a stranger
+  /// out of the account.
+  Future<void> _keptOut(FamilyJoinRequest request) async {
+    final account = widget.account?.call();
+    if (account == null || account.phase != AccountPhase.signedIn) return;
+    if (request.accountDevice case final id?) {
+      unawaited(account.signOutDevice(id));
+    }
+    final ctx = widget.navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    await showKForm<void>(
+      context: ctx,
+      maxWidth: 480,
+      builder: (_) => KeptOutWindow(
+        name: request.name,
+        signOutOthers: account.signOutOthers,
+      ),
+    );
   }
 
   Future<void> _show(FamilyJoinRequest request) async {
     if (widget.navigatorKey.currentContext == null) return;
     _shown = request.id;
-    _seen.add(request.id);
+    var answered = false, refused = false;
     final share = await widget.canShareSources();
     final ctx = widget.navigatorKey.currentContext;
     if (!mounted || ctx == null || !ctx.mounted) {
@@ -140,7 +265,9 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
           request: request,
           requests: _requests,
           canShareSources: share,
+          profiles: widget.profiles,
           onAllow: (shareSources) async {
+            answered = true;
             // Before the device is in: its first sync brings them.
             if (shareSources) {
               try {
@@ -151,9 +278,14 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
             }
             await widget.sync.joinAllow(request.id);
           },
-          onDecline: () => widget.sync.joinDecline(request.id),
+          onDecline: () async {
+            answered = refused = true;
+            await widget.sync.joinDecline(request.id);
+          },
         ),
-      ).whenComplete(() {
+      ).whenComplete(() async {
+        (!answered && _restricted ? _seenByKid : _seen).add(request.id);
+        if (refused && mounted) await _keptOut(request);
         _shown = null;
         if (mounted) unawaited(_refresh());
       }),
@@ -164,9 +296,9 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// «“TV” wants to join»: the device's name, kind and code, «Отклонить»
-/// (focused) and «Разрешить». Closes itself when the request goes away
-/// (it ran out, or another device let it in).
+/// «Новое устройство: TV. Это вы?»: the device's name, kind and pictures,
+/// «Нет, не я» (focused on a TV) and «Да, это я». Closes itself when the
+/// request goes away (it ran out, or another device let it in).
 class FamilyJoinDialog extends StatefulWidget {
   const FamilyJoinDialog({
     super.key,
@@ -175,7 +307,11 @@ class FamilyJoinDialog extends StatefulWidget {
     required this.onAllow,
     required this.onDecline,
     this.canShareSources = false,
+    this.profiles,
   });
+
+  /// In a restricted profile the dialog only sends to a grown-up.
+  final ProfileController? profiles;
 
   /// There are network sources to hand over: the switch is shown, on.
   final bool canShareSources;
@@ -246,31 +382,60 @@ class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final profiles = widget.profiles;
+    if (profiles == null) return _question(context);
+    return ListenableBuilder(
+      listenable: profiles,
+      builder: (context, _) =>
+          profiles.restricted ? _forGrownUps(context) : _question(context),
+    );
+  }
+
+  Widget _forGrownUps(BuildContext context) {
+    final l = context.l10n;
+    return FormWindow(
+      key: const ValueKey('family-join-kid'),
+      title: l.familyJoinKid,
+      closes: false,
+      main: FormAction(
+        key: const ValueKey('family-join-kid-ok'),
+        label: l.familyJoinOk,
+        icon: Icons.check_rounded,
+        autofocus: true,
+        onPressed: _close,
+      ),
+      children: [FormNote(l.familyJoinKidBody)],
+    );
+  }
+
+  Widget _question(BuildContext context) {
     final l = context.l10n;
     final r = widget.request;
     final button = FormFrame.sheetOf(context) || KDensity.of(context).isTv;
     return FormWindow(
       key: const ValueKey('family-join-dialog'),
-      title: l.familyJoinRequestTitle(r.name),
-      lead: l.familyJoinRequestBody,
+      title: l.familyJoinNew(r.name),
+      lead: r.pictures == null
+          ? l.findDevicesSameCode
+          : l.findDevicesSamePictures,
       locked: _busy,
       // A sheet has a cross that only closes; the answer «no» is a button
       // everywhere, and the remote starts there.
       cancelKey: ValueKey(button ? 'family-join-close' : 'family-join-decline'),
-      cancelLabel: button ? l.networkClose : l.familyJoinDecline,
+      cancelLabel: button ? l.networkClose : l.familyJoinNo,
       onCancel: button ? _close : () => _answer(widget.onDecline),
       other: !button
           ? null
           : KButton(
               key: const ValueKey('family-join-decline'),
-              label: l.familyJoinDecline,
+              label: l.familyJoinNo,
               tall: true,
               autofocus: true,
               onPressed: _busy ? null : () => _answer(widget.onDecline),
             ),
       main: FormAction(
         key: const ValueKey('family-join-allow'),
-        label: l.familyJoinAllow,
+        label: l.familyJoinYes,
         icon: Icons.check_rounded,
         busy: _busy,
         onPressed: () => _answer(() => widget.onAllow(_share)),
@@ -284,7 +449,12 @@ class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
           state: _busy ? PathState.busy : PathState.idle,
         ),
         const SizedBox(height: 18),
-        CodePlate(r.shortCode, textKey: const ValueKey('family-join-code')),
+        if (r.pictures case final p?)
+          Center(
+            child: JoinPictures(p, key: const ValueKey('family-join-pictures')),
+          )
+        else
+          CodePlate(r.shortCode, textKey: const ValueKey('family-join-code')),
         const SizedBox(height: 16),
         if (r.duplicateName)
           FormNote(
@@ -296,6 +466,123 @@ class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
             value: _share,
             onChanged: _busy ? null : (v) => setState(() => _share = v),
           ),
+      ],
+    );
+  }
+}
+
+/// «Не впустили»: who might have asked, and what to do then.
+class KeptOutWindow extends StatefulWidget {
+  const KeptOutWindow({
+    super.key,
+    required this.name,
+    required this.signOutOthers,
+  });
+
+  final String name;
+
+  final Future<bool> Function() signOutOthers;
+
+  @override
+  State<KeptOutWindow> createState() => _KeptOutWindowState();
+}
+
+class _KeptOutWindowState extends State<KeptOutWindow> {
+  bool _busy = false;
+
+  Future<void> _signOutOthers() async {
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => _busy = true);
+    final ok = await widget.signOutOthers();
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            ok ? l.familyJoinSignedOutOthers : l.familyJoinSignOutFailed,
+          ),
+        ),
+      );
+    if (!mounted) return;
+    if (ok) return Navigator.of(context).pop();
+    setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return FormWindow(
+      key: const ValueKey('family-kept-out'),
+      title: l.familyJoinKeptOut(widget.name),
+      closes: false,
+      locked: _busy,
+      other: KButton(
+        key: const ValueKey('family-sign-out-others'),
+        tall: true,
+        label: l.familyJoinSignOutOthers,
+        onPressed: _busy ? null : _signOutOthers,
+      ),
+      main: FormAction(
+        key: const ValueKey('family-kept-out-ok'),
+        label: l.familyJoinOk,
+        icon: Icons.check_rounded,
+        autofocus: true,
+        onPressed: _busy ? null : () => Navigator.of(context).pop(),
+      ),
+      children: [FormNote(l.familyJoinKeptOutBody)],
+    );
+  }
+}
+
+/// ««Phone» теперь среди ваших устройств». Pops false for «Это не я».
+class NewDeviceNews extends StatelessWidget {
+  const NewDeviceNews({super.key, required this.device});
+
+  final NewFamilyDevice device;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return FormWindow(
+      key: const ValueKey('family-new-device'),
+      title: l.familyJoinedNews(device.name),
+      lead: switch (device.letInBy) {
+        final by? => l.familyJoinedNewsBy(by),
+        null => null,
+      },
+      closes: false,
+      other: KButton(
+        key: const ValueKey('family-new-device-not-me'),
+        tall: true,
+        label: l.familyJoinedNotMe,
+        onPressed: () async {
+          final sure = await confirmDestructive(
+            context,
+            title: l.devicesUnpairTitle(device.name),
+            message: l.devicesUnpairBody(device.name),
+            confirmLabel: l.devicesUnpair,
+            confirmKey: const ValueKey('family-new-device-remove'),
+          );
+          if (sure && context.mounted) Navigator.of(context).pop(false);
+        },
+      ),
+      main: FormAction(
+        key: const ValueKey('family-new-device-ok'),
+        label: l.familyJoinOk,
+        icon: Icons.check_rounded,
+        autofocus: true,
+        onPressed: () => Navigator.of(context).pop(true),
+      ),
+      children: [
+        DevicePath(
+          maxWidth: 300,
+          semanticLabel: familyJoinKindName(l, device.kind),
+          from: DeviceArt(kind: device.kind, height: 76),
+          to: DeviceArt(kind: thisDeviceKind(context), height: 76),
+          state: PathState.open,
+        ),
+        const SizedBox(height: 18),
       ],
     );
   }
@@ -394,6 +681,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
 
   /// The short code once a trusted device answered (BUG-043).
   String? _code;
+  List<int>? _pictures;
   String? _joinedName;
   var _stage = _Stage.offer;
   bool _disposed = false;
@@ -432,6 +720,9 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
     List<NearbyFamily> list;
     try {
       list = await sync.familiesNearby();
+      // The person's own (the same account) come before the neighbours'.
+      final own = list.where((f) => f.own).toList();
+      if (own.isNotEmpty) list = own;
     } catch (_) {
       list = const [];
     }
@@ -447,8 +738,28 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
     setState(() => _families = list);
   }
 
+  /// The same account on both sides: the page of the search does the rest.
+  Future<void> _find() async {
+    final account = _ownAccount();
+    if (account == null) return;
+    await openFindDevices(
+      context,
+      account: account,
+      cloudSync: sharedCloudSyncController(_sync!, account),
+      onWatch: widget.onJoined,
+    );
+    if (!_disposed) unawaited(_look());
+  }
+
+  AccountController? _ownAccount() {
+    if (!kinolunePlusLaunched && !kinolunePlusActive) return null;
+    final account = sharedAccountController(Services.read(context).secureStore);
+    return account.phase == AccountPhase.signedIn ? account : null;
+  }
+
   Future<void> _join(NearbyFamily family) async {
     final sync = _sync!;
+    if (family.own && _ownAccount() != null) return _find();
     try {
       final ask = await sync.joinAsk(family.familyId);
       if (_disposed) return;
@@ -467,7 +778,13 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         // BUG-043: the code comes once a trusted device answered; until
         // then look again soon.
         final code = _code ?? sync.joinAskCode();
-        if (code != _code) setState(() => _code = code);
+        final pictures = sync.joinAskPictures();
+        if (code != _code || (_pictures == null) != (pictures == null)) {
+          setState(() {
+            _code = code;
+            _pictures = pictures;
+          });
+        }
         device = await sync.joinAskWait(code == null ? _firstRound : _round);
       } on SyncException catch (e) {
         if (_disposed) return;
@@ -497,6 +814,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
     setState(() {
       _ask = null;
       _code = null;
+      _pictures = null;
       _stage = _Stage.offer;
     });
     unawaited(_look());
@@ -708,7 +1026,10 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
             color: KColors.textSecondary,
           ),
         ),
-        if (_code case final code?) ...[
+        if (_pictures case final p?) ...[
+          const SizedBox(height: 14),
+          JoinPictures(p, key: const ValueKey('family-join-my-pictures')),
+        ] else if (_code case final code?) ...[
           const SizedBox(height: 10),
           Align(
             alignment: AlignmentDirectional.centerStart,

@@ -17,6 +17,7 @@ import 'package:pa_design/pa_design.dart'
         PaPerformanceProfile;
 
 import 'account/account_controller.dart';
+import 'account/account_entry.dart' show accountOffered;
 import 'branding.dart';
 import 'config.dart';
 import 'fakes/demo_clips.dart';
@@ -553,6 +554,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
           child: FamilyJoinHost(
             sync: _services.sync,
             canShareSources: () => hasShareableSources(_services.sourceManager),
+            profiles: _services.profileControl,
+            account: accountOffered
+                ? () => sharedAccountController(_services.secureStore)
+                : null,
+            held: PlayerScreen.anyOpen,
             navigatorKey: _navigatorKey,
             child: InAppNoticeHost(
               notices: _services.notices,
