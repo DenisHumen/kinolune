@@ -512,6 +512,9 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
         case ServerAdminException(code: ServerErrorCode.conflict):
           // Somebody was faster: the page asks the server again.
           await _check();
+          if (mounted && (_probe?.setupRequired ?? false)) {
+            setState(() => _error = text);
+          }
         case _:
           setState(() => _error = text);
       }
