@@ -340,6 +340,10 @@ class SettingsPageTitle extends InheritedWidget {
   bool updateShouldNotify(SettingsPageTitle old) => old.title != title;
 }
 
+/// [SettingsTile.subtitleLines] of an explanation that is read to its end,
+/// however large the text is (BUG-406).
+const wholeSubtitle = 99;
+
 /// A focusable row: a title, its present [value] at the end, a line of
 /// explanation where a choice has a consequence, a trailing widget.
 class SettingsTile extends StatelessWidget {

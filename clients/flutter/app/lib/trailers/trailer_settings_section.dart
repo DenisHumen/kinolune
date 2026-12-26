@@ -80,6 +80,7 @@ class _TrailerSettingsSectionState extends State<TrailerSettingsSection> {
           icon: Icons.public,
           title: l.settingsTrailersInternet,
           subtitle: l.settingsTrailersInternetSubtitle,
+          subtitleLines: wholeSubtitle,
           value: _settings.internet,
           onChanged: (v) => unawaited(_setInternet(v)),
         ),
