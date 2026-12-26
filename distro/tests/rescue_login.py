@@ -32,9 +32,6 @@ class Screen:
         with open("/etc/locale.conf", "w") as f:
             f.write(f"LANG={lang}.UTF-8\n")
         self.fd, self.slave = pty.openpty()
-        if ENFORCING:
-            # The label of a real screen: sulogin may not use that of a terminal of SSH.
-            sh(f"chcon -t tty_device_t {os.ttyname(self.slave)}")
         d = f"/run/systemd/system/{mode}.service.d"
         os.makedirs(d, exist_ok=True)
         with open(d + "/80-test.conf", "w") as f:
