@@ -543,7 +543,7 @@ fn upsert(
         "DELETE FROM source_sync_tombstones WHERE sync_id = ?1",
         [sync_id],
     )?;
-    crate::sync_leave::keep_added(conn, id, config)?;
+    crate::sync_leave::taken(conn, id, config)?;
     // Mark it as seen in the form this device compares, so reconcile does
     // not send it back.
     let applied = row_by_sync_id(conn, sync_id)?.ok_or(Error::NotFound(id))?;

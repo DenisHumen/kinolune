@@ -141,14 +141,16 @@ fn added_of(config: &str) -> Option<i64> {
         .as_i64()
 }
 
-/// A source taken from another device was added when it was added there.
-pub(crate) fn keep_added(conn: &Connection, id: i64, config: &str) -> Result<()> {
+/// A source taken from another device was added when it was added there, and
+/// the family has it: it is not one of those left here ([`left_here`]).
+pub(crate) fn taken(conn: &Connection, id: i64, config: &str) -> Result<()> {
     if let Some(added) = added_of(config).filter(|ms| (1..=now_ms()).contains(ms)) {
         conn.execute(
             "UPDATE sources SET created_at_ms = ?2 WHERE id = ?1 AND created_at_ms > ?2",
             params![id, added],
         )?;
     }
+    conn.execute("DELETE FROM source_left_here WHERE source_id = ?1", [id])?;
     Ok(())
 }
 

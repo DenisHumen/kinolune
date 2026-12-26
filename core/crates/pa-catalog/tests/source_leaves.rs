@@ -300,6 +300,35 @@ fn a_share_added_again_after_the_removal_goes_to_everybody() {
     assert!(pc.catalog.sources_left_here().unwrap().is_empty());
 }
 
+/// Removed and added again in the family, then a laptop joins that had the
+/// share all the time: it is the family's source, not one left behind.
+#[test]
+fn a_share_the_family_took_back_is_shared_with_a_device_that_joins() {
+    let nas = shares(&["films"]);
+    let (pc, laptop) = (device("kpc", nas.path()), device("laptop", nas.path()));
+    laptop.add("films", SourceSync::Settings);
+    let share = pc.add("films", SourceSync::Settings);
+    std::thread::sleep(Duration::from_millis(5));
+    pc.remove(share);
+    std::thread::sleep(Duration::from_millis(5));
+    let again = pc.add("films", SourceSync::Settings);
+    pc.catalog.restate().unwrap();
+    laptop.catalog.restate().unwrap();
+    meet(&[&pc, &laptop]);
+    assert_eq!(pc.names(), ["films"]);
+    assert_eq!(laptop.names(), ["films"]);
+    assert!(laptop.catalog.sources_left_here().unwrap().is_empty());
+    // One source: a change on one device is a change on the other.
+    let renamed = SourceUpdate {
+        name: Some("Our films".into()),
+        ..SourceUpdate::default()
+    };
+    pc.sources.update(again, renamed).unwrap();
+    pc.catalog.sync_sources().unwrap();
+    meet(&[&pc, &laptop]);
+    assert_eq!(laptop.names(), ["Our films"]);
+}
+
 /// Another account of the same share is another source.
 #[test]
 fn the_removal_of_one_account_leaves_the_other() {
