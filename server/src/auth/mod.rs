@@ -646,6 +646,8 @@ impl Auth {
             user_id: user.map(|u| u.id.clone()),
             device_id,
             scope: match user.map(|u| u.role) {
+                // A device key manages nothing (SRV-029).
+                Some(_) if method == Method::Device => Scope::Member,
                 Some(Role::Admin) => Scope::Admin,
                 Some(Role::Member) => Scope::Member,
                 None => Scope::Device,
@@ -834,12 +836,21 @@ impl Auth {
     /// A device session for a paired device that signed `challenge`
     /// (`pa_pairing::auth::prove` with the server as verifier, `nonce` as
     /// its own nonce).
+    ///
+    /// `family`: the signed device list of the family as the device knows
+    /// it, for a device this server has not heard of yet
+    /// ([`Pairing::verify_with`]). `user`: signs in as this account instead,
+    /// if its owner allowed it ([`Self::allow_family`], SRV-029). Such a
+    /// session watches, but manages nothing: that needs the password.
+    #[allow(clippy::too_many_arguments)]
     pub async fn login_device(
         &self,
         device_id: String,
         nonce: String,
         challenge: String,
         sig: String,
+        family: Option<String>,
+        user: Option<String>,
         peer: IpAddr,
     ) -> Result<Tokens, AuthError> {
         let this = self.clone();
@@ -851,20 +862,63 @@ impl Auth {
             if !issued.is_some_and(|expires| expires > Instant::now()) {
                 return Err(AuthError::Unauthorized("unknown or expired challenge"));
             }
-            if let Err(e) = this
-                .inner
-                .pairing
-                .verify(&device_id, &nonce, &challenge, &sig)
-            {
+            if let Err(e) = this.inner.pairing.verify_with(
+                &device_id,
+                &nonce,
+                &challenge,
+                &sig,
+                family.as_deref(),
+            ) {
                 tracing::info!(device = %device_id, reason = %e, "auth: device not admitted");
                 this.failed(&account, &address);
                 return Err(AuthError::Unauthorized("device is not paired"));
             }
             this.inner.limiter.succeed(&account);
-            tracing::info!(device = %device_id, "auth: device signed in");
-            this.open_session(None, Some(device_id), Method::Device)
+            let user = match user.as_deref().map(str::trim) {
+                None => None,
+                Some(name) => {
+                    let store = this.store();
+                    let user = store.user_by_name(name)?;
+                    let allowed = match &user {
+                        Some(u) => store.family_sign_in(&u.id)?,
+                        None => false,
+                    };
+                    Some(user.filter(|_| allowed).ok_or(AuthError::Forbidden(
+                        "this account asks for its password on every device",
+                    ))?)
+                }
+            };
+            tracing::info!(
+                device = %device_id,
+                user = user.as_ref().map(|u| u.id.as_str()),
+                "auth: device signed in"
+            );
+            this.open_session(user.as_ref(), Some(device_id), Method::Device)
         })
         .await
+    }
+
+    /// Lets the devices of the family sign in as the user of `who` without
+    /// the password, or stops it (their sessions end). Only the user
+    /// themselves, signed in with the password.
+    pub async fn allow_family(&self, who: Principal, on: bool) -> Result<bool, AuthError> {
+        let Some(user) = who.user_id.filter(|_| who.method == Method::Password) else {
+            return Err(AuthError::Forbidden("sign in with the password first"));
+        };
+        let this = self.clone();
+        blocking(move || {
+            this.store().set_family_sign_in(&user, on, now_ms())?;
+            tracing::info!(user = %user, on, "auth: sign-in of the family's devices");
+            Ok(on)
+        })
+        .await
+    }
+
+    /// Whether the devices of the family sign in as `user` without the
+    /// password.
+    pub async fn family_allowed(&self, user: String) -> Result<bool, AuthError> {
+        let this = self.clone();
+        blocking(move || Ok(this.store().family_sign_in(&user)?)).await
     }
 
     /// Exchanges a refresh token for a new pair. A token that was already
@@ -1197,6 +1251,9 @@ impl Auth {
             let mut store = self.store();
             let merged = store.merge_accounts(theirs)?;
             let now = now_ms();
+            for id in merged.removed.iter().chain(&merged.credentials) {
+                store.set_family_sign_in(id, false, now)?;
+            }
             for id in &merged.removed {
                 store.revoke_user_sessions(id, None, "user deleted", now)?;
             }

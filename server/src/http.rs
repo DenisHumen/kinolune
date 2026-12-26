@@ -101,7 +101,7 @@ pub(crate) struct AppState {
     compat: crate::compat::CompatWatch,
     install_count: crate::install_count::InstallCount,
     os_updater: crate::os_update::OsUpdater,
-    remote: crate::remote::RemoteInfo,
+    remote: crate::remote::RemoteControl,
     web: crate::web::Web,
 }
 
@@ -111,7 +111,7 @@ impl FromRef<AppState> for crate::web::Web {
     }
 }
 
-impl FromRef<AppState> for crate::remote::RemoteInfo {
+impl FromRef<AppState> for crate::remote::RemoteControl {
     fn from_ref(state: &AppState) -> Self {
         state.remote.clone()
     }
@@ -255,6 +255,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_api::login_pin))
         .routes(routes!(auth_api::challenge))
         .routes(routes!(auth_api::login_device))
+        .routes(routes!(auth_api::set_family_devices))
         .routes(routes!(auth_api::refresh))
         .routes(routes!(auth_api::logout))
         .routes(routes!(auth_api::me))
@@ -300,6 +301,14 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
             crate::family_admin::leave
         ))
         .routes(routes!(crate::family_admin::key))
+        .routes(routes!(
+            crate::remote::get_remote,
+            crate::remote::set_remote
+        ))
+        .routes(routes!(
+            crate::remote::plus_granted,
+            crate::remote::plus_ended
+        ))
         .routes(routes!(crate::family_admin::remove_member))
         .routes(routes!(
             crate::anidb::status,
@@ -360,7 +369,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             compat: server.compat().clone(),
             install_count: server.install_count().clone(),
             os_updater: server.os_updater().clone(),
-            remote: server.remote_info().clone(),
+            remote: server.remote_control().clone(),
             web: web.clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
@@ -842,7 +851,7 @@ async fn health(
     State(library): State<Library>,
     State(auth): State<Auth>,
     State(compat): State<crate::compat::CompatWatch>,
-    State(remote): State<crate::remote::RemoteInfo>,
+    State(remote): State<crate::remote::RemoteControl>,
 ) -> Response {
     health_response(&library, &auth, &compat, &remote).await
 }
@@ -864,7 +873,7 @@ async fn healthz(
     State(library): State<Library>,
     State(auth): State<Auth>,
     State(compat): State<crate::compat::CompatWatch>,
-    State(remote): State<crate::remote::RemoteInfo>,
+    State(remote): State<crate::remote::RemoteControl>,
 ) -> Response {
     health_response(&library, &auth, &compat, &remote).await
 }
@@ -873,7 +882,7 @@ async fn health_response(
     library: &Library,
     auth: &Auth,
     compat: &crate::compat::CompatWatch,
-    remote: &crate::remote::RemoteInfo,
+    remote: &crate::remote::RemoteControl,
 ) -> Response {
     let (status, db) = match library.schema_version().await {
         Ok(schema) => (

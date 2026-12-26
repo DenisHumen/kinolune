@@ -364,6 +364,36 @@ impl Pairing {
             .map(|_| ())
     }
 
+    /// Like [`Self::verify`]; for a device this server has not heard of yet
+    /// `family` is the family's device list as the device knows it (JSON of
+    /// [`pa_pairing::Roster`]). Every record in it is signed by a member, so
+    /// the device proves that the family let it in; a device revoked here
+    /// stays revoked. The list is taken over only when the proof holds.
+    /// Blocking (saves).
+    pub(crate) fn verify_with(
+        &self,
+        device: &str,
+        device_nonce: &str,
+        own_nonce: &str,
+        sig: &str,
+        family: Option<&str>,
+    ) -> Result<(), pa_pairing::Error> {
+        let known = self.verify(device, device_nonce, own_nonce, sig);
+        let (Err(pa_pairing::Error::Unknown(_)), Some(list)) = (&known, family) else {
+            return known;
+        };
+        let update = FamilyUpdate {
+            roster: pa_pairing::Roster::from_json(list)?,
+            key: None,
+        };
+        let mut copy = self.family().duplicate();
+        copy.apply_update(&update)?;
+        let me = copy.identity().device_id().to_owned();
+        pa_pairing::auth::verify(copy.roster(), device, &me, device_nonce, own_nonce, sig)?;
+        self.take_update(device, &update);
+        Ok(())
+    }
+
     /// The `family` update for a paired `device`, as JSON text.
     pub(crate) fn update_for(&self, device: &str) -> Option<String> {
         match self.family().update_for(device) {
@@ -384,6 +414,10 @@ impl Pairing {
                 return;
             }
         };
+        self.take_update(from, &update);
+    }
+
+    fn take_update(&self, from: &str, update: &FamilyUpdate) {
         let revoked_ids = |family: &Family| -> BTreeSet<String> {
             family
                 .roster()
@@ -396,7 +430,7 @@ impl Pairing {
         let (newly_revoked, changed) = {
             let mut family = self.family();
             let before = revoked_ids(&family);
-            match family.apply_update(&update) {
+            match family.apply_update(update) {
                 Ok(report) => {
                     let after = revoked_ids(&family);
                     let changed = report.roster.changed() || report.key_rotated;

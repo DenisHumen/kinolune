@@ -671,3 +671,120 @@ async fn accounts_and_keys_survive_a_restart() {
     stop.send(()).unwrap();
     task.await.unwrap().unwrap();
 }
+
+/// SRV-029: a device the server has not heard of yet proves with the signed
+/// list of the family that it was let in, and signs in as an account that
+/// allowed it. It watches, but manages nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_device_of_the_family_signs_in_as_the_owner() {
+    let tmp = tempfile::tempdir().unwrap();
+    let server = Running::start(tmp.path()).await;
+    let admin = server.setup_admin().await;
+    let bearer = token(&admin, "access_token").to_owned();
+    let mut tv = pair_device(&server).await;
+    // The TV lets a laptop in while the server does not hear of it.
+    let laptop = DeviceIdentity::generate("laptop").unwrap();
+    tv.admit("laptop", "Laptop", DeviceKind::Desktop, laptop.public(), 5)
+        .unwrap();
+    let list = tv.roster().to_json();
+    let sign_in = async |who: &DeviceIdentity, family: Option<&str>, user: Option<&str>| {
+        let asked = server
+            .call("POST", "/api/v1/auth/challenge", None, None)
+            .await
+            .json();
+        let nonce = pa_pairing::auth::nonce().unwrap();
+        let sig = pa_pairing::auth::prove(
+            who,
+            asked["server_id"].as_str().unwrap(),
+            &nonce,
+            asked["challenge"].as_str().unwrap(),
+        );
+        let body = json!({
+            "device_id": who.device_id(), "nonce": nonce, "challenge": asked["challenge"],
+            "sig": sig, "family": family, "user": user,
+        });
+        server
+            .call("POST", "/api/v1/auth/device", None, Some(body))
+            .await
+    };
+    let allow = async |bearer: &str, on: bool| {
+        let body = json!({ "allowed": on });
+        server
+            .call(
+                "PUT",
+                "/api/v1/auth/family-devices",
+                Some(bearer),
+                Some(body),
+            )
+            .await
+            .status
+    };
+
+    assert_eq!(sign_in(&laptop, None, None).await.status, 401);
+    // The list of another family, a list without the device, a stranger
+    // under the name of the laptop.
+    let other = Family::found(
+        DeviceIdentity::generate("laptop").unwrap(),
+        "Other",
+        DeviceKind::Desktop,
+        1,
+    )
+    .unwrap();
+    let foreign = other.roster().to_json();
+    assert_eq!(
+        sign_in(other.identity(), Some(&foreign), None).await.status,
+        401
+    );
+    assert_eq!(
+        sign_in(other.identity(), Some(&list), None).await.status,
+        401
+    );
+    assert!(!server.pairing.is_active("laptop"), "nothing taken over");
+
+    // The owner has not allowed it: known now, but not as the owner.
+    let r = sign_in(&laptop, Some(&list), Some("Admin")).await;
+    assert_eq!(r.status, 403, "{}", r.body);
+    assert!(server.pairing.is_active("laptop"));
+    assert_eq!(sign_in(&laptop, None, Some("Nobody")).await.status, 403);
+
+    assert_eq!(allow(&bearer, true).await, 200);
+    let me = server
+        .call("GET", "/api/v1/auth/me", Some(&bearer), None)
+        .await;
+    assert_eq!(me.json()["family_devices"], true);
+    let r = sign_in(&laptop, None, Some("admin")).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    let tokens = r.json();
+    assert_eq!(tokens["scope"], "member");
+    let device = token(&tokens, "access_token").to_owned();
+    let get = async |path: &str| server.call("GET", path, Some(&device), None).await.status;
+    assert_eq!(get("/api/v1/libraries").await, 200);
+    for path in ["/api/v1/remote", "/api/v1/users", "/api/v1/family"] {
+        assert_eq!(get(path).await, 403, "{path}");
+    }
+    assert_eq!(allow(&device, false).await, 403, "not from the device");
+
+    // A new password asks every device again.
+    let user = me.json()["user"]["id"].as_str().unwrap().to_owned();
+    let body = json!({"password": "another long password"});
+    let r = server
+        .call(
+            "PATCH",
+            &format!("/api/v1/users/{user}"),
+            Some(&bearer),
+            Some(body),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(get("/api/v1/libraries").await, 401);
+    assert_eq!(sign_in(&laptop, None, Some("Admin")).await.status, 403);
+
+    // Revoked, the list that let it in does not bring it back.
+    assert_eq!(allow(&bearer, true).await, 200);
+    server.pairing.revoke("laptop").unwrap();
+    assert_eq!(
+        sign_in(&laptop, Some(&list), Some("Admin")).await.status,
+        401
+    );
+    server.stop().await;
+}
