@@ -481,7 +481,8 @@ fn dismissed_suggestions_stay_dismissed_until_the_file_changes() {
 /// PA_FFMPEG_LIB_DIR=tools/ffmpeg/out/linux-x86_64/lib cargo test -p pa-catalog --test music_sound
 /// ```
 ///
-/// Without FFmpeg the test is skipped.
+/// Without FFmpeg the test is skipped, or fails with
+/// `PA_TEST_REQUIRE_LIBS=1` (CI: real-libs.yml).
 #[test]
 fn chromaprint_of_a_wav_file() {
     use base64::Engine as _;
@@ -489,6 +490,11 @@ fn chromaprint_of_a_wav_file() {
     use rusty_chromaprint::{Configuration, Fingerprinter};
 
     if std::env::var_os(pa_probe::LIB_DIR_ENV).is_none() {
+        assert!(
+            std::env::var_os("PA_TEST_REQUIRE_LIBS").is_none(),
+            "required, but {} is not set",
+            pa_probe::LIB_DIR_ENV
+        );
         eprintln!("skipped: {} not set", pa_probe::LIB_DIR_ENV);
         return;
     }

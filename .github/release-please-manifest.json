@@ -1,7 +1,7 @@
 {
   "clients/flutter/app": "0.1.0-alpha.31",
   "core": "0.1.0-alpha.0",
-  "server": "0.1.0-alpha.3",
+  "server": "0.1.0-alpha.4",
   "clients/apple/TVApp": "0.1.0-alpha.0",
   "distro": "0.1.0-alpha.0"
 }

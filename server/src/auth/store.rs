@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use pa_library::rusqlite::{self, Connection, OptionalExtension, params};
+use pa_library::rusqlite::{self, Connection, OptionalExtension, TransactionBehavior, params};
 
 use super::{Method, Role, Scope};
 
@@ -288,7 +288,9 @@ impl Store {
         Self::init(Connection::open_in_memory()?)
     }
 
-    fn init(conn: Connection) -> rusqlite::Result<Self> {
+    fn init(mut conn: Connection) -> rusqlite::Result<Self> {
+        // BUG-412: a merge reads before it writes.
+        conn.set_transaction_behavior(TransactionBehavior::Immediate);
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.execute_batch(SCHEMA)?;

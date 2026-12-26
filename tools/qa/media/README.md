@@ -14,7 +14,7 @@ gapless-альбом и музыкальные форматы. Каждый фа
 
 | Каталог | Что | Откуда | Размер |
 |---|---|---|---|
-| `synthetic/` | ~95 синтетических файлов | `just tests::media` (`tools/qa/media/generate.py`) | ≈ 55 МБ |
+| `synthetic/` | ~100 синтетических файлов | `just tests::media` (`tools/qa/media/generate.py`) | ≈ 90 МБ |
 | `external/` | Реальные фильмы и звук под свободными лицензиями | `just tests::media-fetch` | ≈ 570 МБ |
 | `library/` | Фейковая медиатека для скриншотов и демо (релиз 0.1) | `just tests::media-library` | ≈ 40 МБ |
 
@@ -25,7 +25,7 @@ gapless-альбом и музыкальные форматы. Каждый фа
 
 ```bash
 just tests::media              # сгенерировать synthetic/ (≈ 1–2 мин, -j 2 по умолчанию, максимум -j 4)
-just tests::media-verify       # проверить по манифесту: "94 ok, 0 failed"
+just tests::media-verify       # проверить по манифесту: "102 ok, 0 failed"
 just tests::media-fetch        # скачать external/ (по желанию)
 just tests::media-verify --external --strict
 just tests::media-library      # фейковая медиатека в library/

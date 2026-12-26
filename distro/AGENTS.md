@@ -22,6 +22,7 @@ distro/tests/vm-switch-rollback.sh                     # ~10 мин: switch → 
 distro/tests/boot-splash.sh IMAGE                      # DIST-043: заставка в образе (тема, initramfs, параметры ядра), минута, без VM
 distro/tests/update-screen-test.sh                     # DIST-043: полоса и слова обновления на заглушках, секунды
 distro/tests/vm-boot-screen.sh desktop                 # ~25 мин: съёмка экрана от включения (desktop или server), время загрузки
+distro/tests/move-nightly.sh                           # CI-022: когда :nightly переезжает и когда остаётся, свой реестр в контейнере, минута
 distro/tests/vm-greenboot.sh                           # ~30 мин: проверки greenboot и автооткат плохого обновления (DIST-011)
 distro/tests/vm-os-update.sh                           # ~15 мин: обновление и откат ОС через API медиасервера (DIST-035, DIST-019)
 (cd distro/admin && go vet ./... && go test -race ./...) # alpha-admin: нужен dbus-daemon (иначе D-Bus-тесты пропускаются)
@@ -29,6 +30,7 @@ distro/admin/tests/pam-container.sh                    # alpha-admin с наст
 distro/admin/tests/samba-container.sh                  # DIST-018: alpha-admin-priv + smbd + smbclient в контейнере Fedora
 distro/admin/tests/backup-container.sh                 # 15–40 мин: версии файлов и резервные копии на настоящих btrfs, restic, S3 и Samba, без VM (DIST-027)
 distro/admin/tests/vm-backup-e2e.sh                    # ~25 мин: «Предыдущие версии» по SMB, копии на диск и в S3, восстановление на чистой VM (DIST-027; нужен smbclient)
+distro/admin/tests/replace-container.sh                # BUG-396: замена диска в зеркале на настоящем btrfs под systemd, обрыв, смерть второго диска, ~3 мин
 distro/admin/tests/address-container.sh                # DIST-039: смена адреса, настоящие NetworkManager и systemd-resolved в контейнере, ~4 мин
 distro/admin/tests/vm-admin-e2e.sh                     # ~20 мин: alpha-admin в QEMU против настоящих systemd/NM/firewalld/UDisks2/logind, Samba по SMB снаружи VM (нужен smbclient)
 (cd distro/console && go vet ./... && go test -race ./...) # kinolune-console: экраны и сценарии на поддельном API (DIST-039)
