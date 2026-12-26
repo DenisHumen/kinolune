@@ -145,6 +145,8 @@ impl Names {
         let mut out = String::new();
         // Copied up to here; everything before is done with.
         let mut done = 0;
+        // The end of the last token.
+        let mut token = None;
         let mut i = 0;
         while i < b.len() {
             let found = match b[i] {
@@ -154,11 +156,12 @@ impl Names {
                         && let Some(end) = line[i..].find('>')
                     {
                         i += end + 1;
+                        token = Some(i);
                         continue;
                     }
                     None
                 }
-                b':' => at_colon(line, i, done),
+                b':' => at_colon(line, i, done, token),
                 b'%' => at_encoded(line, i),
                 b'\\' => at_share(line, i),
                 b'~' | b'/' => at_root(line, i),
@@ -176,6 +179,7 @@ impl Names {
                     out.push_str(&self.token(&line[from..f.to]));
                     done = f.to;
                     i = f.to;
+                    token = Some(i);
                 }
             }
         }
@@ -527,8 +531,9 @@ fn local(line: &str, start: usize, body: usize) -> Option<Found> {
     })
 }
 
-/// `scheme://…`, `D:\…` or `not found: …` at the colon `i`.
-fn at_colon(line: &str, i: usize, done: usize) -> Option<Found> {
+/// `scheme://…`, `D:\…` or `not found: …` at the colon `i`; the last token
+/// of the line ends at `token`.
+fn at_colon(line: &str, i: usize, done: usize, token: Option<usize>) -> Option<Found> {
     let b = line.as_bytes();
     let scheme = b[done..i]
         .iter()
@@ -545,7 +550,11 @@ fn at_colon(line: &str, i: usize, done: usize) -> Option<Found> {
         return local(line, start, i + 2);
     }
     if scheme > 1 && line[i..].starts_with("://") {
-        return address(line, start, i + 3);
+        // `<path:9f31c2ab>: error sending request for url (http://nas/dav/Films)`:
+        // the address of the path before it (WebDAV of earlier builds).
+        let same = token.is_some_and(|t| line[t..].starts_with(": "))
+            && line[..start].ends_with(" for url (");
+        return address(line, start, i + 3, same);
     }
     if b.get(i + 1) == Some(&b' ') && ABOUT_A_PATH.iter().any(|k| line[..i].ends_with(k)) {
         return after_error(line, i + 2);
@@ -573,8 +582,9 @@ fn after_error(line: &str, from: usize) -> Option<Found> {
 }
 
 /// `scheme://host/path`: the host stays. An address of a web service stays
-/// whole unless it names a media file or has a name in it (WebDAV folders).
-fn address(line: &str, start: usize, host: usize) -> Option<Found> {
+/// whole unless it names a media file, has a name in it (WebDAV folders) or
+/// is known to be one of a file (`of_file`).
+fn address(line: &str, start: usize, host: usize, of_file: bool) -> Option<Found> {
     let b = line.as_bytes();
     let scheme = line[start..host - 3].to_ascii_lowercase();
     let web = matches!(scheme.as_str(), "http" | "https" | "ws" | "wss");
@@ -624,7 +634,12 @@ fn address(line: &str, start: usize, host: usize) -> Option<Found> {
             to: body,
         });
     }
-    let word = word_end(line, body);
+    let mut word = word_end(line, body);
+    if before(line, start) == '('
+        && let Some(n) = closing_bracket(&line[body..word])
+    {
+        word = body + n;
+    }
     let path = line[body..word].find(['?', '#']).map_or(word, |n| body + n);
     let named = |s: &str| {
         !s.is_ascii()
@@ -632,7 +647,12 @@ fn address(line: &str, start: usize, host: usize) -> Option<Found> {
             || s.match_indices('%')
                 .any(|(n, _)| matches!(s.as_bytes().get(n + 1), Some(b'c'..=b'f' | b'C'..=b'F')))
     };
-    if proxy || !web || named(&line[body..path]) || first_media(line, body, path).is_some() {
+    if proxy
+        || !web
+        || of_file
+        || named(&line[body..path])
+        || first_media(line, body, path).is_some()
+    {
         let end = trim_end(line, body, path);
         // An address of the app itself (`kinolune://title/12`) has ids.
         if !web && !named(&line[body..path]) && first_media(line, body, path).is_none() {
@@ -921,6 +941,33 @@ mod tests {
         ] {
             assert_eq!(shape(line), want, "{line}");
         }
+    }
+
+    /// WebDAV of builds before 0.1.0-alpha.31 wrote the path and its address.
+    #[test]
+    fn the_address_of_a_path_loses_the_same_name() {
+        let line = "WARN pa_catalog::scan: NAS: /Private: /Private: error sending request for url (http://nas.lan:45129/dav/Private): client error (SendRequest): connection closed before message completed";
+        assert_eq!(
+            shape(line),
+            "WARN pa_catalog::scan: NAS: /<#>: /<#>: error sending request for url (http://nas.lan:45129/<#>): client error (SendRequest): connection closed before message completed"
+        );
+        assert_eq!(
+            shape(
+                "/Films/Movie: error sending request for url (https://nas/remote.php/dav/files/bob/Films/Movie/)"
+            ),
+            "/<#>: error sending request for url (https://nas/<#>)"
+        );
+        // The bracket is not the path's.
+        assert_eq!(
+            shape(
+                "error sending request for url (https://nas/dav/Private%20Movie%20(2024)/): refused"
+            ),
+            "error sending request for url (https://nas/<#>): refused"
+        );
+        // A request to a web service is still told whole.
+        let api =
+            "error sending request for url (https://api.lan/3/movie/603?language=ru): refused";
+        assert_eq!(clean(api), api);
     }
 
     #[test]
