@@ -305,7 +305,7 @@ fn load_item(conn: &Connection, work: i64) -> Result<Option<ReviewItem>, Error> 
                                         json_extract(m.explanation_json, '$.signals.special_guessed')
                                     ) IS NOT NULL DESC,
                                     m.id LIMIT 1),
-                        (SELECT count(DISTINCT {file}) FROM matches m
+                        (SELECT count(DISTINCT {file} || {name}) FROM matches m
                                 JOIN files f ON f.id = m.file_id
                                 WHERE m.work_id = w.id AND m.state <> 'rejected'
                                   AND f.missing_since_ms IS NULL),
@@ -315,8 +315,9 @@ fn load_item(conn: &Connection, work: i64) -> Result<Option<ReviewItem>, Error> 
                         (SELECT t.text FROM titles t WHERE t.work_id = w.id AND t.source = 'local'
                                 ORDER BY t.kind = 'main' DESC, t.id LIMIT 1)
                  FROM works w WHERE w.id = ?1 AND {IN_INBOX}",
-                // The same file in two places is one (LIB-034).
+                // The same file under its name in two places is one (LIB-034).
                 file = crate::ways::file_key!(),
+                name = crate::ways::file_name!("f"),
             ),
             [work],
             |r| {

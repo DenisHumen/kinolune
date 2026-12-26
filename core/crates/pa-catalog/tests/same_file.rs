@@ -228,6 +228,16 @@ impl Home {
             .unwrap();
     }
 
+    /// As if FFmpeg had read every file (these are no real videos).
+    fn probed(&self) {
+        self.sql()
+            .execute(
+                "UPDATE files SET container = 'matroska', duration_ms = 8000000, probed_at_ms = 1",
+                [],
+            )
+            .unwrap();
+    }
+
     fn movie(&self, title: &str) -> Item {
         let all = self.cat.movies().unwrap();
         let found: Vec<_> = all.iter().filter(|m| m.title == title).collect();
@@ -265,14 +275,19 @@ fn a_share_and_the_server_with_one_folder_are_one_version() {
     h.scan();
     let before = h.movie("Dune");
     assert_eq!((before.source_id, before.version_count), (smb, 1));
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
     h.cat
-        .save_progress(before.id, 60_000, 8_000_000, 1, false)
+        .save_progress(before.id, 900_000, 8_000_000, now, false)
         .unwrap();
 
+    h.probed();
     let (server, place) = h.add("kinolune", &root);
     h.scan();
-    // The hashes came from the server: its files were not read for them.
-    // (Without FFmpeg nothing else reads them either.)
+    // The hashes came from the server, the lengths from the same files on
+    // the share: nothing was read from the server.
     assert_eq!(place.read(), 0, "the server was read");
 
     // One card, no question, by the server; the title and its place are the
@@ -280,9 +295,10 @@ fn a_share_and_the_server_with_one_folder_are_one_version() {
     let dune = h.movie("Dune");
     assert_eq!(dune.id, before.id);
     assert_eq!((dune.source_id, dune.version_count), (server, 1));
+    assert_eq!(dune.duration_ms, Some(8_000_000));
     assert_eq!(
         h.cat.progress(dune.id).unwrap().unwrap().position_ms,
-        60_000
+        900_000
     );
     let cont = h.cat.continue_watching(10).unwrap();
     assert_eq!(cont.len(), 1, "{cont:?}");
@@ -452,18 +468,16 @@ fn equal_size_or_name_alone_never_is_one_file() {
 fn a_hash_the_server_does_not_know_yet_is_read_gently() {
     let h = Home::new();
     let root = h.media();
-    let (_, share) = h.add("smb", &root);
+    h.add("smb", &root);
     h.scan();
+    h.probed();
     let (srv, server) = h.add("kinolune", &root);
     server.unhashed.lock().unwrap().push(DUNE.to_owned());
-    // Its file cannot be read now: no hash, and so not the same file.
-    server.mood.slow_ms.store(1, Ordering::SeqCst);
     h.scan();
     // Two ends of 64 KiB of the one file nobody knew the hash of.
     assert_eq!(server.read(), 2 * 64 * 1024);
     let dune = h.movie("Dune");
     assert_eq!((dune.source_id, dune.version_count), (srv, 1));
-    drop(share);
 
     // Without a hash the two stay apart; nothing is guessed.
     h.sql()

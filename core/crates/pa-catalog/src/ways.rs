@@ -101,6 +101,22 @@ macro_rules! file_key {
 }
 pub(crate) use file_key;
 
+/// The name in the path of the `files` row `$f`, as SQL.
+macro_rules! file_name {
+    ($f:literal) => {
+        concat!(
+            "replace(",
+            $f,
+            ".path, rtrim(",
+            $f,
+            ".path, replace(",
+            $f,
+            ".path, '/', '')), '')"
+        )
+    };
+}
+pub(crate) use file_name;
+
 /// What an item plays among its files, as SQL on `files AS f`,
 /// `sources AS s` and `matches AS m`: the row with the lowest value. First
 /// the version (the one of the file `$chosen`, an expression, else the
@@ -336,16 +352,18 @@ pub(crate) fn share_facts(conn: &Connection, source_id: i64) -> Result<usize, Er
 /// user corrected back as a second one). Only under the same file name.
 pub(crate) fn follow_decision(conn: &Connection, file_id: i64) -> Result<bool, Error> {
     let decided: Option<i64> = conn
-        .prepare_cached(
+        .prepare_cached(concat!(
             "SELECT m.id FROM files f
              JOIN files k ON k.oshash = f.oshash AND k.size_bytes = f.size_bytes AND k.id <> f.id
                          AND k.missing_since_ms IS NULL
              JOIN matches m ON m.file_id = k.id AND m.state IN ('user_confirmed', 'user_set')
              WHERE f.id = ?1
-               AND replace(k.path, rtrim(k.path, replace(k.path, '/', '')), '')
-                 = replace(f.path, rtrim(f.path, replace(f.path, '/', '')), '')
-             ORDER BY m.updated_at_ms DESC, m.id LIMIT 1",
-        )?
+               AND ",
+            file_name!("k"),
+            " = ",
+            file_name!("f"),
+            " ORDER BY m.updated_at_ms DESC, m.id LIMIT 1"
+        ))?
         .query_row([file_id], |r| r.get(0))
         .optional()?;
     let Some(from) = decided else {
