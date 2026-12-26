@@ -30,8 +30,8 @@
 #     Releases, tag server-v*) and checks it against SHA256SUMS and, when
 #     `cosign` is installed, the keyless signature of SHA256SUMS; its FFmpeg
 #     (LGPL) and other libraries go to /usr/local/lib/kinolune-server;
-#   - creates the system user `kinolune-server` (in the group of your home
-#     folder, and with the same pass to it as above), the data directory
+#   - creates the system user `kinolune-server` (with the same pass to your
+#     home folder as above; with --media: in your group), the data directory
 #     /var/lib/kinolune-server and the systemd service kinolune-server;
 #   - keeps the key of the server's secrets in /etc/kinolune-server/secrets.key
 #     (root, readable by the service only), outside the data.
@@ -98,6 +98,8 @@ SECRETS_DROPIN=/etc/systemd/system/$SERVICE.service.d/secrets-key.conf
 FOLDERS_DROPIN=/etc/systemd/system/$SERVICE.service.d/folders.conf
 CHOSEN=$CONF_DIR/whole-computer
 PASSES=$CONF_DIR/passes
+# The lists of rights that such folders had before, where they had one.
+ACLS=$CONF_DIR/rights-before
 NAMED=$CONF_DIR/media-folders
 PORT=8487
 # The firewall rules this script added, one per line.
@@ -765,24 +767,63 @@ harmless_group() {
 # $pass_user: who gets it (a name, or the number of the user in the container).
 # $passes: the folders that have it from us, one per line; $passes_new: those
 # of this run, to take back when it fails.
+# $acls: «folder|its list of rights before us», one per line, where it had one.
+# $pass_by: how the person runs setfacl here: sudo, root (there is no sudo) or
+# off (it would let in somebody else, too); the server shows the command so.
 pass_user=
 passes=
 passes_new=
+acls=
+pass_by=sudo
+# The account of this computer that has the number of the user in the container.
+namesake=
 TMPFILES=
 
-# Whether another user with the groups "$2" may enter and list folder $1 by
-# its ordinary rights. A folder with a list of rights shows other ones to stat.
+# Whether any other user may enter and list folder $1 by its ordinary rights.
+# A folder with a list of rights shows other ones to stat.
 may_look_in() {
     rights=$(getfacl -cpn "$1" 2>/dev/null) || rights=
-    if [ -z "$rights" ]; then
-        rights=$(stat -c %A "$1" 2>/dev/null | sed -n 's/^.\(...\)\(...\)\(...\).*/group::\2\nother::\3/p')
-    fi
-    who=other
-    case " $2 " in *" $(group_of "$1") "*) who=group ;; esac
-    printf '%s\n' "$rights" | grep -q "^$who::r.[xst]"
+    [ -n "$rights" ] || rights=$(stat -c %A "$1" 2>/dev/null | sed -n 's/^.......\(...\).*/other::\1/p')
+    printf '%s\n' "$rights" | grep -q '^other::r.[xt]'
 }
 
-has_pass() { getfacl -cpn "$1" 2>/dev/null | grep -q "^user:$2:r.x"; }
+pass_number() {
+    case $pass_user in *[!0-9]*) id -u "$pass_user" 2>/dev/null ;; *) echo "$pass_user" ;; esac
+}
+
+# The entry works: `chmod 700` leaves it in the list and holds it back.
+has_pass() { # <folder> <number> <rights as a pattern>
+    getfacl -cpn "$1" 2>/dev/null | sed -n "s/^user:$2:\(...\)[[:space:]]*\(#effective:\)\{0,1\}\(...\)\{0,1\}.*/\1 \3/p" |
+        grep -q "^$3\( $3\| *\)\$"
+}
+
+# The entries of folder $1 that are held back like that, but of user $2, with
+# the rights that really work: "user:1001:---,". setfacl lifts what holds them
+# back, and somebody who was shut out would be let in together with us.
+held_back() {
+    getfacl -cpn "$1" 2>/dev/null |
+        sed -n -e "/^user:$2:/d" -e 's/^\(user:[0-9]*:\|group:[0-9]*:\)...[[:space:]]*#effective:\(...\).*/\1\2/p' | tr '\n' ','
+}
+
+# The list of rights on the input as it works, without user $1.
+working() {
+    tr ',' '\n' | awk -F: -v n="$1" '
+        { sub(/[ \t]*#.*/, "") }
+        $1 == "mask" { m = $3; next }
+        $0 == "" || $1 == "user" && $2 == n { next }
+        { l[++i] = $0 }
+        END {
+            for (j = 1; j <= i; j++) {
+                split(l[j], e, ":")
+                if (m != "" && (e[1] == "group" || e[1] == "user" && e[2] != "")) {
+                    o = ""
+                    for (k = 1; k <= 3; k++) o = o (substr(m, k, 1) == "-" ? "-" : substr(e[3], k, 1))
+                    l[j] = e[1] ":" e[2] ":" o
+                }
+                print l[j]
+            }
+        }' | sort
+}
 
 # As its owner, else as root.
 on_folder() { # <folder> <command…>
@@ -791,28 +832,40 @@ on_folder() { # <folder> <command…>
     if [ "$(stat -c %u "$f")" = "$(id -u)" ]; then "$@"; else as_root "$@"; fi
 }
 
-give_pass() { # <folder>
-    n=$pass_user
-    case $n in *[!0-9]*) n=$(id -u "$n" 2>/dev/null) || return 1 ;; esac
-    ! has_pass "$1" "$n" || return 0
-    on_folder "$1" setfacl -m "u:$n:rx" "$1" 2>/dev/null && has_pass "$1" "$n" || return 1
+give_pass() { # <folder> [rights]
+    give=${2:-rx}
+    case $give in rx) like=r.x ;; *) like=..x ;; esac
+    n=$(pass_number) || return 1
+    ! has_pass "$1" "$n" "$like" || return 0
+    before=$(getfacl -cpn "$1" 2>/dev/null | sed -e 's/[[:space:]]*#.*//' -e '/^$/d' | tr '\n' ',') || before=
+    on_folder "$1" setfacl -m "$(held_back "$1" "$n")u:$n:$give" "$1" 2>/dev/null && has_pass "$1" "$n" "$like" || return 1
     printf '%s\n' "$passes" | grep -qxF -- "$1" || {
         passes="$passes$1
 "
         passes_new="$passes_new$1
 "
+        case $before in
+        *mask::*) case $before in *"user:$n:"*) ;; *) acls="$acls$1|${before%,}
+" ;; esac ;;
+        esac
     }
 }
 
-# Takes back the passes to the folders in $1 (one per line). A list of rights
-# with nothing else in it goes with them: the folder is as it was.
+# Takes back the passes to the folders in $1 (one per line). The list of rights
+# is as it was; nobody gets more than works today.
 take_passes() {
-    n=$pass_user
-    case $n in *[!0-9]*) n=$(id -u "$n" 2>/dev/null) || return 0 ;; esac
+    n=$(pass_number) || return 0
     command -v setfacl >/dev/null 2>&1 || return 0
     printf '%s\n' "$1" | while IFS= read -r d; do
         [ -n "$d" ] && [ -d "$d" ] && [ ! -L "$d" ] || continue
-        on_folder "$d" setfacl -x "u:$n" "$d" < /dev/null 2>/dev/null || continue
+        now=$(getfacl -cpn "$d" 2>/dev/null) || continue
+        printf '%s\n' "$now" | grep -q "^user:$n:" || continue
+        was=$(printf '%s\n' "$acls" | while IFS='|' read -r f a; do [ "$f" != "$d" ] || printf '%s\n' "$a"; done | head -n 1)
+        if [ -n "$was" ] && [ "$(printf '%s\n' "$was" | working "$n")" = "$(printf '%s\n' "$now" | working "$n")" ]; then
+            on_folder "$d" setfacl --set "$was" "$d" < /dev/null 2>/dev/null && continue
+        fi
+        held=$(held_back "$d" "$n")
+        on_folder "$d" setfacl ${held:+-m "${held%,}"} -x "u:$n" "$d" < /dev/null 2>/dev/null || continue
         getfacl -cp "$d" 2>/dev/null | grep -Eq '^(user|group):[^:]|^default:' ||
             on_folder "$d" setfacl -b "$d" < /dev/null 2>/dev/null || true
     done
@@ -829,16 +882,30 @@ disks_folder() {
     if [ "$distro" = debian ]; then echo "/media/$who"; else echo "/run/media/$who"; fi
 }
 
-# The home folder and the folder of the disks. $1: the groups the server has.
-# What does not work is said at the end, by looking (say_closed).
+# The home folder, the folders in $1 (one per line) and that of the disks. What
+# does not work is said at the end, by looking (say_closed).
 open_folders() {
-    home=$(person_home)
-    n=$pass_user
-    case $n in *[!0-9]*) n=$(id -u "$n" 2>/dev/null) || n=0 ;; esac
-    if [ -n "$home" ] && [ -d "$home" ] && ! may_look_in "$home" "$1"; then
-        command -v setfacl >/dev/null 2>&1 || { find_distro; pkg_install acl || true; }
-        give_pass "$home" || true
+    if ! command -v setfacl >/dev/null 2>&1; then
+        find_distro
+        pkg_install acl || true
+        command -v setfacl >/dev/null 2>&1 ||
+            say "  This computer has no program setfacl, which opens a closed folder to the server: install the package acl." \
+                "  На этом компьютере нет программы setfacl, которая открывает серверу закрытую папку: установите пакет acl." \
+                "  На цьому комп’ютері немає програми setfacl, яка відкриває серверу закриту теку: встановіть пакет acl."
     fi
+    command -v sudo >/dev/null 2>&1 || pass_by=root
+    if [ -n "$namesake" ]; then
+        pass_by=off
+        return 0
+    fi
+    n=$(pass_number) || n=0
+    old_ifs=$IFS
+    IFS='
+'
+    for d in $(person_home) $1; do
+        [ ! -d "$d" ] || may_look_in "$d" || give_pass "$d" || true
+    done
+    IFS=$old_ifs
     disks=$(disks_folder)
     [ -n "$disks" ] || return 0
     command -v systemd-tmpfiles >/dev/null 2>&1 && command -v setfacl >/dev/null 2>&1 || return 0
@@ -846,9 +913,12 @@ open_folders() {
     # way udisks makes it, with the pass in it.
     who=${disks##*/}
     [ -e "$TMPFILES" ] || tmpfiles_new=1
+    made=
+    if [ ! -e "$disks" ] || grep -qs '^# The folder is ours' "$TMPFILES"; then made=1; fi
     {
         echo "# Written by install-server.sh of Kinolune: the server may read the disks"
         echo "# that $who plugs in. Its --uninstall removes this file."
+        [ -z "$made" ] || echo "# The folder is ours: --uninstall removes it, if it is empty."
         case $disks in /run/*) echo "d /run/media 0755 root root -" ;; esac
         echo "d $disks 0750 root root -"
         echo "a+ $disks - - - - u:$who:rx,u:$n:rx,m::rx"
@@ -860,6 +930,8 @@ open_folders() {
             "  Диски, які ви під’єднаєте, можуть лишитися закритими для сервера: немає прав адміністратора."
 }
 tmpfiles_new=
+# Groups that the service left in this run (leave_groups).
+left=
 
 # After this run failed: what it opened is closed again.
 close_new() {
@@ -872,33 +944,51 @@ close_new() {
 close_disks() {
     [ -n "$TMPFILES" ] && [ -e "$TMPFILES" ] || return 0
     d=$(sed -n 's/^a+ \(\/[^ ]*\) .*/\1/p' "$TMPFILES")
+    ours_too=
+    ! grep -q '^# The folder is ours' "$TMPFILES" || ours_too=1
     as_root rm -f "$TMPFILES" || true
     take_passes "$d"
+    [ -z "$ours_too" ] || [ -z "$d" ] || as_root rmdir "$d" 2>/dev/null || true
 }
 
 # Says which folder the server cannot open although it was meant to, and what
-# to do. $1: folders, one per line; the rest: a command that runs another one
-# as the server.
+# to do: the server knows, and shows the same in the app. $1: folders, one per
+# line; $2: its program; the rest: a command that runs another one as the server.
 say_closed() {
     list=$1
-    shift
-    closed=$(printf '%s\n' "$list" | sort -u | while IFS= read -r d; do
+    prog=$2
+    shift 2
+    printf '%s\n' "$list" | sort -u | while IFS= read -r d; do
         [ -n "$d" ] && [ -d "$d" ] || continue
-        "$@" ls "$d/" < /dev/null >/dev/null 2>&1 || printf '%s\n' "$d"
-    done)
-    [ -n "$closed" ] || return 0
-    echo
-    say "The server is not allowed to read:" "Серверу не разрешено читать:" "Серверу не дозволено читати:"
-    printf '%s\n' "$closed" | sed 's/^/      /'
-    if [ "$whole" = 1 ]; then
-        say "Its films will not be found. Name the folder with films itself, then the server gets only that one: end the command with  --media /path/to/films" \
-            "Фильмы оттуда не найдутся. Укажите саму папку с фильмами, тогда сервер получит только её: закончите команду на  --media /путь/к/фильмам" \
-            "Фільми звідти не знайдуться. Вкажіть саму теку з фільмами, тоді сервер отримає лише її: закінчіть команду на  --media /шлях/до/фільмів"
-    else
-        say "Its films will not be found. To let the server in, end the command with  --whole-computer" \
-            "Фильмы оттуда не найдутся. Чтобы впустить сервер, закончите команду на  --whole-computer" \
-            "Фільми звідти не знайдуться. Щоб впустити сервер, закінчіть команду на  --whole-computer"
-    fi
+        ! "$@" ls "$d/" < /dev/null >/dev/null 2>&1 || continue
+        how=$("$@" "$prog" closed "$d" < /dev/null 2>/dev/null) || how=
+        echo
+        say "The server is not allowed to read $d: its films will not be found." \
+            "Серверу не разрешено читать $d: фильмы оттуда не найдутся." \
+            "Серверу не дозволено читати $d: фільми звідти не знайдуться."
+        if [ "$how" = disk ]; then
+            say "This disk or network folder is connected for one user only. Connect it so that others may read it (for a disk with FAT, exFAT or NTFS: the mount option umask=022), then run this command again." \
+                "Этот диск или сетевая папка подключены только для одного пользователя. Подключите их так, чтобы читать могли и другие (для диска с FAT, exFAT или NTFS — параметр монтирования umask=022), и повторите команду." \
+                "Цей диск або мережеву теку під’єднано лише для одного користувача. Під’єднайте їх так, щоб читати могли й інші (для диска з FAT, exFAT чи NTFS — параметр монтування umask=022), і повторіть команду."
+        elif [ -n "$how" ]; then
+            say "To let it in, run this in a terminal; the films will appear by themselves:" \
+                "Чтобы впустить его, выполните это в терминале; фильмы появятся сами:" \
+                "Щоб впустити його, виконайте це в терміналі; фільми з’являться самі:"
+            printf '      %s\n' "$how"
+        elif [ -n "$namesake" ]; then
+            say_namesake
+        else
+            say "Let other users of the computer read this folder, or name the folder with films itself: end the command with  --media /path/to/films" \
+                "Разрешите другим пользователям компьютера читать эту папку или укажите саму папку с фильмами: закончите команду на  --media /путь/к/фильмам" \
+                "Дозвольте іншим користувачам комп’ютера читати цю теку або вкажіть саму теку з фільмами: закінчіть команду на  --media /шлях/до/фільмів"
+        fi
+    done
+}
+
+say_namesake() {
+    say "  - closed folders stay closed: the server in Docker has the number $IMAGE_USER, and here it belongs to the account $namesake, which would be let in too. For films in a closed folder end the command with  --service  or  --media /path/to/films" \
+        "  - закрытые папки останутся закрыты: у сервера в Docker номер $IMAGE_USER, а здесь он принадлежит пользователю $namesake, и тот получил бы доступ тоже. Если фильмы в закрытой папке, закончите команду на  --service  или  --media /путь/к/фильмам" \
+        "  - закриті теки лишаться закритими: у сервера в Docker номер $IMAGE_USER, а тут він належить користувачу $namesake, і той отримав би доступ теж. Якщо фільми в закритій теці, закінчіть команду на  --service  або  --media /шлях/до/фільмів"
 }
 
 # An installed server sees more than before only when the person says so.
@@ -927,11 +1017,13 @@ say_whole() {
         "  - он может читать, но не менять то, что открыто другим пользователям этого компьютера: свои папки вы выберете в приложении" \
         "  - він може читати, але не змінювати те, що відкрито іншим користувачам цього комп’ютера: свої теки ви виберете в застосунку"
     home=$(person_home)
-    if [ -z "$home" ]; then
+    if [ -n "$namesake" ]; then
+        say_namesake
+    elif [ -z "$home" ]; then
         say "  - you are root: closed home folders of people stay closed. For yours, run the command from your own account" \
             "  - вы root: закрытые домашние папки людей останутся закрыты. Чтобы открыть свою, выполните команду от своего имени" \
             "  - ви root: закриті домашні теки людей лишаться закритими. Щоб відкрити свою, виконайте команду від свого імені"
-    elif [ "$(uname -s)" = Linux ] && ! may_look_in "$home" "$(person_group)"; then
+    elif [ "$(uname -s)" = Linux ] && ! may_look_in "$home"; then
         say "  - your home folder $home is closed to others: the server gets a pass to it; what is private inside (.ssh, .gnupg) stays closed" \
             "  - ваша домашняя папка $home закрыта для других: сервер получит в неё пропуск; личное внутри (.ssh, .gnupg) останется закрытым" \
             "  - ваша домашня тека $home закрита для інших: сервер отримає до неї перепустку; особисте всередині (.ssh, .gnupg) лишиться закритим"
@@ -1278,12 +1370,32 @@ whole_folders() {
     fi
     for d in "$@"; do
         case $d in
-        *[:,]* | /bin | /boot | /cdrom | /dev | /efi | /etc | /lib | /lib32 | /lib64 | /libx32 | /lost+found | /nix | /ostree | /proc | /root | /run | /sbin | /snap | /swap | /sys | /sysroot | /tmp | /usr | /var) continue ;;
+        *:* | /bin | /boot | /cdrom | /dev | /efi | /etc | /lib | /lib32 | /lib64 | /libx32 | /lost+found | /nix | /ostree | /proc | /root | /run | /sbin | /snap | /swap | /sys | /sysroot | /tmp | /usr | /var) continue ;;
         esac
+        # A link that leads to a disk may lead nowhere tomorrow, and the
+        # container would not start; the disk is shown at its own place.
+        # Image-based systems keep the folders of people in /var.
+        [ ! -L "$d" ] || case $(readlink -f "$d") in /var/*) ;; *) continue ;; esac
         [ -d "$d" ] && printf '%s\n' "$d"
     done
     # Desktops mount disks here; it is in memory and may come later.
     [ "$(uname -s)" = Darwin ] || [ -n "$in_vm" ] || echo /run/media
+}
+
+# Folder $1 where the container has it: with /home leading to /var/home only
+# /home is mounted (Fedora Silverblue, Bazzite).
+shown_at() {
+    for t in /*; do
+        [ -L "$t" ] || continue
+        real=$(readlink -f "$t")
+        case $1 in
+        "$real"/*)
+            printf '%s\n' "$t${1#"$real"}"
+            return 0
+            ;;
+        esac
+    done
+    printf '%s\n' "$1"
 }
 
 docker_image() {
@@ -1517,7 +1629,8 @@ docker_main() {
             "контейнер с именем $NAME уже есть, и он не наш: сначала переименуйте или удалите его" \
             "контейнер з іменем $NAME вже є, і він не наш: спершу перейменуйте або видаліть його"
         old=1
-        ask_whole "$(label "$NAME" app.kinolune.whole)"
+        was_whole=$(label "$NAME" app.kinolune.whole)
+        ask_whole "$was_whole"
         if [ -z "$media" ]; then
             if [ "$whole" = 1 ]; then
                 # Only the folders beside the whole computer are remembered.
@@ -1535,7 +1648,18 @@ docker_main() {
     fi
     TMPFILES=/etc/tmpfiles.d/$NAME.conf
     pass_user=$IMAGE_USER
-    [ -z "$old" ] || passes=$(label "$NAME" app.kinolune.passes | tr ':' '\n')
+    # Folders that the person named before stay meant (say_closed).
+    named_before=
+    if [ -n "$old" ]; then
+        passes=$(label "$NAME" app.kinolune.passes | tr ':' '\n')
+        [ -z "$passes" ] || passes="$passes
+"
+        acls=$(label "$NAME" app.kinolune.acls)
+        [ -z "$acls" ] || acls="$acls
+"
+        [ "$was_whole" != 0 ] || named_before=$(label "$NAME" app.kinolune.media | tr ':' '\n')
+    fi
+    namesake=$(getent passwd "$IMAGE_USER" 2>/dev/null | cut -d : -f 1) || namesake=
     # The folders named by the person beside the whole computer: they may be
     # where it does not look (/var/films).
     extra=
@@ -1543,6 +1667,7 @@ docker_main() {
         extra=$media
         media=$(whole_folders)
         extra=$(printf '%s\n' "$extra" | while IFS= read -r d; do
+            [ -z "$d" ] || d=$(shown_at "$d")
             [ -z "$d" ] || printf '%s\n' "$media" | grep -qxF -- "$d" || printf '%s\n' "$d"
         done)
         media="$media
@@ -1615,13 +1740,24 @@ $extra"
         can_lock=1
         set -- "$@" -e ALPHA_MEDIA_READ_ONLY=on
     fi
-    # Groups of the folders, so that the server reads what your user reads.
+    # The folders named with --media: the server joins their groups and yours,
+    # and sees nothing else of the computer. With the whole computer it joins
+    # none: a group opens what others may not read everywhere, your private
+    # files and the sockets of your programs too.
     # The label keeps the whole list: a disk that is not plugged in today is
     # there again at the next update.
+    # A folder named beside the whole computer may be in what is mounted.
+    in_another() {
+        for t in $media; do
+            [ "$t" = "$1" ] || case $1 in "$t"/*) return 0 ;; esac
+        done
+        return 1
+    }
     roots=
     wanted=
     groups=" "
-    g=$(person_group) || g=
+    g=
+    [ "$whole" = 1 ] || g=$(person_group) || g=
     ! harmless_group "$g" || { groups="$groups$g "; set -- "$@" --group-add "$g"; }
     old_ifs=$IFS
     IFS='
@@ -1637,15 +1773,16 @@ $extra"
         [ -z "$slave" ] || [ -z "$can_lock" ] || case $(findmnt -n -o PROPAGATION -T "$up" 2>/dev/null) in
         *shared* | *slave*) later=1 ;;
         esac
-        if [ "$d" = /run/media ]; then
-            # In memory and gone after a restart of the computer: with --mount
-            # the container would not start then, with -v Docker makes it.
-            set -- "$@" -v "$d:$d:ro${later:+,rslave}"
+        if [ "$whole" = 1 ]; then
+            # A folder may be gone after a restart of the computer (/run/media
+            # is in memory, another was deleted). With --mount the container
+            # would not start, with -v Docker makes an empty one.
+            in_another "$d" || set -- "$@" -v "$d:$d:ro${later:+,rslave}"
         else
             set -- "$@" --mount "type=bind,src=$d,dst=$d,readonly${later:+,bind-propagation=rslave}"
         fi
         roots="$roots${roots:+:}$d"
-        [ -d "$d" ] || continue
+        [ "$whole" != 1 ] && [ -d "$d" ] || continue
         g=$(group_of "$d")
         case $groups in
         *" $g "*) ;;
@@ -1655,7 +1792,7 @@ $extra"
     IFS=$old_ifs
     set -- "$@" -e "ALPHA_MEDIA_ROOTS=$roots" --label "app.kinolune.media=$wanted" --label "app.kinolune.whole=$whole"
     if [ "$whole" = 1 ]; then
-        set -- "$@" -e ALPHA_MEDIA_WHOLE_COMPUTER=on -e "ALPHA_MEDIA_HOME=$(person_home)" \
+        set -- "$@" -e ALPHA_MEDIA_WHOLE_COMPUTER=on -e "ALPHA_MEDIA_HOME=$(shown_at "$(person_home)")" \
             --label "app.kinolune.extra=$(printf '%s\n' "$extra" | sed '/^$/d' | tr '\n' ':' | sed 's/:$//')"
     fi
 
@@ -1663,8 +1800,17 @@ $extra"
     new_volumes=
     old_id=
     undo=close_new
-    if [ "$whole" = 1 ] && [ "$(uname -s)" = Linux ] && [ -z "$in_vm" ]; then open_folders "$groups"; fi
-    set -- "$@" --label "app.kinolune.passes=$(printf '%s\n' "$passes" | sed '/^$/d' | tr '\n' ':' | sed 's/:$//')"
+    if [ "$(uname -s)" != Linux ] || [ -n "$in_vm" ]; then
+        pass_by=off
+    elif [ "$whole" = 1 ]; then
+        open_folders "$extra"
+    else
+        command -v sudo >/dev/null 2>&1 || pass_by=root
+        [ -z "$namesake" ] || pass_by=off
+    fi
+    set -- "$@" -e "ALPHA_MEDIA_PASS=$pass_by" -e "ALPHA_MEDIA_INSTALL_COMMAND=curl -fsSL $SELF_URL | sh -s -- --docker" \
+        --label "app.kinolune.acls=$(printf '%s' "$acls")" \
+        --label "app.kinolune.passes=$(printf '%s\n' "$passes" | sed '/^$/d' | tr '\n' ':' | sed 's/:$//')"
     if [ -n "$old" ]; then
         step "Updating" "Обновляю" "Оновлюю"
         old_id=$(of .Id "$NAME")
@@ -1720,10 +1866,11 @@ $extra"
     else say "Kinolune server is installed and running." "Сервер Kinolune установлен и работает." "Сервер Kinolune встановлено, він працює."; fi
     code=$($DOCKER exec "$NAME" cat /var/lib/kinolune-server/setup-code.txt 2>/dev/null | tr -d '[:space:]') || code=
     finish "$DOCKER exec $NAME alpha-media" "$code" "$DOCKER exec $NAME cat /var/lib/kinolune-server/setup-code.txt"
-    if [ "$whole" = 1 ]; then meant="$(person_home)
-$extra"; else meant=$media; fi
+    if [ "$whole" = 1 ]; then meant="$(shown_at "$(person_home)")
+$extra
+$named_before"; else meant=$media; fi
     # shellcheck disable=SC2086 # «sudo docker» is two words
-    say_closed "$meant" $DOCKER exec "$NAME"
+    say_closed "$meant" alpha-media $DOCKER exec "$NAME"
     if [ -n "$slave" ] && [ -z "$can_lock" ]; then
         say "A disk that you plug in later is seen after a restart of the server: $DOCKER restart $NAME" \
             "Диск, который вы подключите позже, сервер увидит после перезапуска: $DOCKER restart $NAME" \
@@ -1786,6 +1933,7 @@ docker_uninstall() {
     pass_user=$IMAGE_USER
     TMPFILES=/etc/tmpfiles.d/$NAME.conf
     passes=$(label "$NAME" app.kinolune.passes | tr ':' '\n')
+    acls=$(label "$NAME" app.kinolune.acls)
     if exists "$NAME"; then
         $DOCKER stop "$NAME" >/dev/null
         $DOCKER rm "$NAME" >/dev/null
@@ -2101,12 +2249,14 @@ service_remove() {
     firewall_close
     pass_user=$SVC_USER
     TMPFILES=/etc/tmpfiles.d/$SERVICE.conf
+    [ ! -r "$ACLS" ] || acls=$(cat "$ACLS")
     [ ! -r "$PASSES" ] || take_passes "$(cat "$PASSES")"
     [ ! -r "$NAMED" ] || while IFS= read -r d; do
+        [ ! -d "$d" ] || calm "$d"
         [ ! -d "$d" ] || setfacl -R -x "u:$SVC_USER" "$d" 2>/dev/null || true
     done < "$NAMED"
     close_disks
-    rm -f "$UNIT" "$BIN" "$BIN.new" "$STAMP" "$SECRETS_DROPIN" "$FOLDERS_DROPIN" "$PASSES" "$CHOSEN" "$NAMED"
+    rm -f "$UNIT" "$BIN" "$BIN.new" "$STAMP" "$SECRETS_DROPIN" "$FOLDERS_DROPIN" "$PASSES" "$ACLS" "$CHOSEN" "$NAMED"
     rm -rf "$BUNDLE" "$BUNDLE.new" "$OLD" "$OLD.new"
     rmdir "${SECRETS_DROPIN%/*}" 2>/dev/null || true
     systemctl daemon-reload
@@ -2267,6 +2417,8 @@ service_back() {
 service_undo() {
     close_new
     [ ! -e "$work/passes.before" ] || cat "$work/passes.before" > "$PASSES"
+    [ ! -e "$work/acls.before" ] || cat "$work/acls.before" > "$ACLS"
+    for g in $left; do usermod -aG "$g" "$SVC_USER" || true; done
     [ ! -e "$work/chosen.before" ] || cat "$work/chosen.before" > "$CHOSEN"
     [ ! -e "$work/named.before" ] || cat "$work/named.before" > "$NAMED"
     if [ -z "$old_version" ]; then
@@ -2346,7 +2498,7 @@ remember_added() {
     added=
     added_user=
     getent passwd "$SVC_USER" >/dev/null || added_user=1
-    for f in "$DATA_DIR" "$SYSUSERS" "$ENV_FILE" "$SECRETS_KEY" "$CONF_DIR" "${SECRETS_DROPIN%/*}" "$FOLDERS_DROPIN" "$CHOSEN" "$PASSES" "$NAMED"; do
+    for f in "$DATA_DIR" "$SYSUSERS" "$ENV_FILE" "$SECRETS_KEY" "$CONF_DIR" "${SECRETS_DROPIN%/*}" "$FOLDERS_DROPIN" "$CHOSEN" "$PASSES" "$ACLS" "$NAMED"; do
         [ -e "$f" ] || [ -L "$f" ] || added="$added $f"
     done
     if [ ! -e "$STAMP" ]; then
@@ -2359,6 +2511,18 @@ remember_added() {
     added="$added $BIN $BIN.new $BUNDLE $BUNDLE.new $UNIT $STAMP $SECRETS_DROPIN"
 }
 
+# What setfacl -R would wake up in the tree $1 (see held_back) is put to rest.
+calm() {
+    n=$(pass_number) || return 0
+    getfacl -RPpsn "$1" 2>/dev/null |
+        awk '/^# file: / { f = substr($0, 9) } /^(user|group):.*#effective:/ && f != p { print f; p = f }' |
+        while IFS= read -r f; do
+            [ -e "$f" ] && [ ! -L "$f" ] || continue
+            held=$(held_back "$f" "$n")
+            [ -z "$held" ] || setfacl -n -m "${held%,}" "$f" < /dev/null || true
+        done
+}
+
 # --media: the server must be able to open every folder on the way. What it
 # gets there goes to $PASSES, to be taken back one day.
 media_rights() {
@@ -2369,20 +2533,30 @@ media_rights() {
         command -v setfacl >/dev/null 2>&1 || pkg_install acl || true
         up=$d
         while up=${up%/*} && [ -n "$up" ]; do
-            as_server test -x "$up" || {
-                setfacl -m "u:$SVC_USER:x" "$up" || true
-                passes="$passes$up
-"
-                passes_new="$passes_new$up
-"
-            }
+            as_server test -x "$up" || give_pass "$up" x || true
             case $up in */*) ;; *) break ;; esac
         done
+        calm "$d"
         setfacl -R -m "u:$SVC_USER:rX" "$d" 2>/dev/null ||
             say "  could not give the server access to $d" "  не удалось дать серверу доступ к $d" "  не вдалося дати серверу доступ до $d"
     done
     IFS=$old_ifs
     printf '%s' "$passes" > "$PASSES"
+    printf '%s' "$acls" > "$ACLS"
+}
+
+# Out of the groups of people that an earlier run put the server into: with
+# the whole computer in sight they would open private files and the sockets of
+# programs. $1: a group that goes even if nobody is seen to have it.
+leave_groups() {
+    left=
+    own=$(id -g "$SVC_USER")
+    for g in $(id -G "$SVC_USER"); do
+        [ "$g" != "$own" ] || continue
+        [ "$g" = "$1" ] || getent passwd | awk -F: -v g="$g" '$4 == g && $3 >= 1000 && $3 < 60000 { f = 1 } END { exit !f }' || continue
+        name=$(getent group "$g" | cut -d : -f 1)
+        gpasswd -d "$SVC_USER" "$name" >/dev/null 2>&1 && left="$left $name" || true
+    done
 }
 
 # The settings of the service about folders. Somebody who gave it folders to
@@ -2395,6 +2569,8 @@ folders_dropin() {
         echo "[Service]"
         home=$(person_home)
         [ "$whole" != 1 ] || [ -z "$home" ] || printf 'Environment="ALPHA_MEDIA_HOME=%s"\n' "$(unit_value "$home")"
+        echo "Environment=ALPHA_MEDIA_PASS=$pass_by"
+        printf 'Environment="ALPHA_MEDIA_INSTALL_COMMAND=%s"\n' "$(unit_value "curl -fsSL $SELF_URL | sh -s -- --service")"
         # The folders the person named: the only ones, or beside the rest.
         folders=$(sed '/^$/d' "$NAMED" 2>/dev/null | tr '\n' ':' | sed 's/:$//') || folders=
         if [ -n "$folders" ]; then
@@ -2499,9 +2675,13 @@ ENV
         chgrp "$SVC_USER" "$ENV_FILE"
     fi
 
-    # Films in the home folder of whoever runs this: through the group of that
-    # folder, which can read what the owner lets the group read, nothing more.
-    if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+    # --media: the server reads what the group of whoever runs this may read.
+    # With the whole computer it stays out of it (see leave_groups).
+    if [ "$whole" = 1 ]; then
+        g=
+        [ -z "${SUDO_USER:-}" ] || [ "$SUDO_USER" = root ] || g=$(id -g "$SUDO_USER" 2>/dev/null) || g=
+        leave_groups "$g"
+    elif [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
         group=$(id -gn "$SUDO_USER" 2>/dev/null) || group=
         ! harmless_group "$(id -g "$SUDO_USER" 2>/dev/null)" || usermod -aG "$group" "$SVC_USER"
     fi
@@ -2511,8 +2691,17 @@ ENV
 "
         cp "$PASSES" "$work/passes.before"
     fi
+    if [ -r "$ACLS" ]; then
+        acls=$(cat "$ACLS")
+        [ -z "$acls" ] || acls="$acls
+"
+        cp "$ACLS" "$work/acls.before"
+    fi
+    named_before=
+    [ "$(cat "$CHOSEN" 2>/dev/null)" != 0 ] || named_before=$(cat "$NAMED" 2>/dev/null) || named_before=
     [ -z "$old_version" ] || cat "$CHOSEN" > "$work/chosen.before" 2>/dev/null || true
-    if [ "$whole" = 1 ]; then open_folders "$(id -G "$SVC_USER")"; fi
+    command -v sudo >/dev/null 2>&1 || pass_by=root
+    if [ "$whole" = 1 ]; then open_folders ""; fi
     printf '%s\n' "$whole" > "$CHOSEN"
     [ ! -e "$NAMED" ] || cp "$NAMED" "$work/named.before"
     [ -z "$media" ] || printf '%s' "$media" > "$NAMED"
@@ -2590,6 +2779,7 @@ DROPIN
     if [ -n "$old_version" ] && [ "$whole" = 0 ]; then
         take_passes "$passes"
         passes=
+        acls=
         close_disks
         media=$(cat "$NAMED" 2>/dev/null) || media=
         media_rights
@@ -2617,8 +2807,10 @@ DROPIN
     code=
     code=$(as_server cat "$code_file" 2>/dev/null | tr -d '[:space:]') || code=
     finish "$BIN" "$code" "sudo cat $code_file"
-    if [ "$whole" = 1 ]; then meant=$(person_home); else meant=$media; fi
-    say_closed "$meant" as_server
+    if [ "$whole" = 1 ]; then meant="$(person_home)
+$media
+$named_before"; else meant=$media; fi
+    say_closed "$meant" "$BIN" as_server env "ALPHA_MEDIA_PASS=$pass_by"
     ! grep -q '^MountFlags' "$FOLDERS_DROPIN" ||
         say "A disk that you plug in later is seen after a restart of the server: sudo systemctl restart $SERVICE" \
             "Диск, который вы подключите позже, сервер увидит после перезапуска: sudo systemctl restart $SERVICE" \
