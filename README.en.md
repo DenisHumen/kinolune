@@ -33,7 +33,8 @@ Free and open source; works without a cloud or an account.</p>
 - **Plays whatever is in the library:** 4K and HDR, external and built-in subtitles, intro skipping, resuming where you stopped on another device.
 - **Music:** gapless FLAC, song lyrics.
 - **Twitch:** live streams with chat and past broadcasts, several streams at once.
-- **Your data stays with you:** no ads or tracking, and no account needed (there is an optional one, for Kinolune+). Devices at home find each other and share watch progress directly. Once a day the app tells us only that it is installed: platform, version and a random number for that day; [you can turn it off](docs/user/en/11-privacy.md).
+- **Your data stays with you:** no account needed, no ads, and we do not see what you watch. Devices at home find each other and share watch progress directly.
+- **What we know:** once a day the app tells us that it is installed: platform, version and a random number for that day, [and you can turn it off](docs/user/en/11-privacy.md). An account is optional, for Kinolune+.
 
 <table>
   <tr>
