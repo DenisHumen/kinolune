@@ -10,11 +10,11 @@ that no title, profile name, login or token leaves a device in clear.
 
     tools/qa/cloud/e2e.py --stand <stand.sh of the backend> [--work DIR]
                           [--server <alpha-media>] [--say <chat_say>]
-                          [--only NAME,…] [--keep]
+                          [--before <backend>] [--only NAME,…] [--keep]
 
 The backend comes from its own (private) repository: a test stand with a
 fake sign-in on 127.0.0.1 and throwaway keys. `stand.sh` is asked for gift
-codes and bans. See README.md.
+codes and bans. On Windows run it from Git Bash. See README.md.
 """
 
 import argparse
@@ -34,6 +34,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -54,6 +55,7 @@ class Proxy:
         self.refuse: str | None = None  # paths with this answer 503
         self.log: list[tuple[float, str, str, int]] = []
         self.wire = bytearray()
+        self.session = ""  # what the device signs its account requests with
         target = urllib.parse.urlsplit(backend)
         proxy = self
 
@@ -86,6 +88,8 @@ class Proxy:
                     self.end_headers()
                     return
                 proxy.wire += self.path.encode() + b"\n" + body + b"\n"
+                if self.path == "/v1/account":
+                    proxy.session = self.headers.get("authorization", "")
                 up = http.client.HTTPConnection(target.hostname, target.port, timeout=90)
                 skip = {"host", "connection", "content-length", "transfer-encoding"}
                 up.putrequest(self.command, self.path, skip_host=False, skip_accept_encoding=True)
@@ -206,10 +210,10 @@ class HomeServer:
 
 
 class Device:
-    def __init__(self, run: "Run", name: str):
+    def __init__(self, run: "Run", name: str, backend: str | None = None):
         self.run, self.name = run, name
         self.dir = run.work / name
-        self.proxy = Proxy(run.backend)
+        self.proxy = Proxy(backend or run.backend)
         self.process: subprocess.Popen | None = None
         self.every = 300
 
@@ -223,11 +227,12 @@ class Device:
             PA_CLOUD_BACKEND=f"http://127.0.0.1:{self.proxy.port}",
             PA_CLOUD_PORT=str(self.port),
             PA_CLOUD_EVERY=str(self.every),
-            # No desktop keyring: the core's encrypted file store.
+            # Nothing of the desktop session; the secrets are in the device's
+            # folder (test/support/file_keystore.dart).
             DBUS_SESSION_BUS_ADDRESS="disabled:",
         )
         self.process = subprocess.Popen(
-            ["flutter", "test", "--no-pub", "test/live/cloud_device.dart"],
+            [shutil.which("flutter") or "flutter", "test", "--no-pub", "test/live/cloud_device.dart"],
             cwd=APP, env=env, stdout=self.log, stderr=self.log, start_new_session=True,
         )
         end = time.time() + 900  # the first start builds the core
@@ -249,10 +254,13 @@ class Device:
             self.process.wait(30)
         except Exception:  # noqa: BLE001 - the group is killed next
             pass
-        try:
-            os.killpg(self.process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.process.pid)], capture_output=True)
+        else:
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         self.process = None
 
     def __call__(self, op: str, **args):
@@ -329,6 +337,7 @@ class Run:
         self.relay = a.relay
         self.server = a.server
         self.say = a.say
+        self.before = a.before
         self.home: HomeServer | None = None
         self.work = Path(a.work)
         self.login = f"e2e-{int(time.time())}"
@@ -336,14 +345,16 @@ class Run:
         self.banned = (0.0, 0.0)
 
     def stand(self, *args: str) -> str:
-        r = subprocess.run([self.stand_script, *args], capture_output=True, text=True, timeout=120)
+        # Windows has another `bash` in its system folder, so the one of PATH.
+        shell = [shutil.which("bash") or "bash"] if os.name == "nt" else []
+        r = subprocess.run([*shell, self.stand_script, *args], capture_output=True, text=True, timeout=120)
         if r.returncode:
             raise RuntimeError(f"stand {args}: {r.stderr}")
         return r.stdout.strip()
 
-    def device(self, name: str) -> Device:
+    def device(self, name: str, backend: str | None = None) -> Device:
         if name not in self.devices:
-            self.devices[name] = Device(self, name)
+            self.devices[name] = Device(self, name, backend)
         d = self.devices[name]
         return d if d.process else d.start()
 
@@ -847,9 +858,158 @@ def rates(r: Run) -> None:
         check(f"{d.name}: {len(d.proxy.log)} requests, none refused", not bad, bad)
 
 
+def picture(path: Path, above: tuple, below: tuple, w: int = 2400, h: int = 1600) -> Path:
+    """A lying PNG of many megabytes: [above] and [below] in the square in
+    its middle, violet beside it, with noise that hardly compresses."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return len(data).to_bytes(4, "big") + kind + data + zlib.crc32(kind + data).to_bytes(4, "big")
+
+    side, rows = (w - h) // 2 * 3, bytearray()
+    for y in range(h):
+        colour = bytes(above if y < h // 2 else below) * h
+        row = bytes((200, 0, 200)) * (side // 3) + colour + bytes((200, 0, 200)) * (w - h - side // 3)
+        noise = int.from_bytes(os.urandom(len(row)), "big") & int.from_bytes(b"\x1f" * len(row), "big")
+        rows += b"\0" + (int.from_bytes(row, "big") ^ noise).to_bytes(len(row), "big")
+    header = w.to_bytes(4, "big") + h.to_bytes(4, "big") + bytes((8, 2, 0, 0, 0))
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(rows), 1)) + chunk(b"IEND", b"")
+    )
+    return path
+
+
+def shows(photo: dict, *colours: tuple) -> bool:
+    """The device has the backend's drawing of these colours; none: no photo."""
+    if not colours:
+        return photo["supported"] and not photo["exists"] and not photo["middle"]
+    near = [abs(a - b) < 40 for seen, want in zip(photo["middle"], colours) for a, b in zip(seen, want)]
+    return photo["jpeg"] and photo["size"] == "384x384" and len(near) == 6 and all(near)
+
+
+GOOGLE = (40, 90, 200), (240, 200, 40)  # the photo of the stand's fake Google
+FIRST = (200, 64, 64), (64, 160, 64)
+SECOND = (32, 160, 160), (224, 224, 224)
+
+
+def avatar(r: Run) -> None:
+    """The photo of the account (SUB-042): from Google, one's own, nobody else's."""
+    login = f"{r.login}-photo"
+    first, second, stranger = r.device("Photo"), r.device("Photo2"), r.device("Stranger")
+    keys = lambda d: [p.rsplit("/", 1)[1] for _, m, p, s in d.proxy.log if m == "GET" and "/account/avatar/" in p and s == 200]
+
+    s = first.sign_in(login)
+    check("the first sign-in does not wait for the photo", not s["error"] and shows(first("photo")), first("photo"))
+    until("the photo of Google came by itself", lambda: shows(first("photo"), *GOOGLE))
+
+    files = [picture(r.work / f"photo{n}.png", *c) for n, c in enumerate((FIRST, SECOND))]
+    size = files[0].stat().st_size
+    got = first("photo_set", file=str(files[0]))
+    check(f"a photo of {size / 1e6:.1f} MB is taken", size > 5e6 and got == {"saved": True}, got)
+    until("the middle of it is shown, drawn by the backend", lambda: shows(first("photo"), *FIRST))
+    sent = [p for _, m, p, s in first.proxy.log if m == "PUT" and s == 200]
+    check("sent once", sent == ["/v1/account/avatar"], sent)
+
+    second.sign_in(login)
+    until("a second device sees it", lambda: shows(second("photo"), *FIRST))
+    time.sleep(6)  # the photo of Google would have come by now
+    second("photo_page")
+    time.sleep(1)
+    check("its sign-in did not bring Google's back", shows(second("photo"), *FIRST), second("photo"))
+    old = keys(second)[-1]
+    second("photo_set", file=str(files[1]))
+    first("photo_page")
+    until("a change is seen on the first one when its page opens", lambda: shows(first("photo"), *SECOND))
+    key = keys(first)[-1]
+    check("each photo has a key of its own", len({old, key, *keys(first)}) >= 3, keys(first))
+
+    stranger.sign_in(f"{r.login}-other")
+    until("the stranger has a photo too", lambda: shows(stranger("photo"), *GOOGLE))
+
+    def ask(key: str, session: str, method: str = "GET") -> tuple[int, bytes]:
+        q = urllib.request.Request(f"{r.backend}/v1/account/avatar/{key}", method=method)
+        if session:
+            q.add_header("authorization", session)
+        try:
+            with urllib.request.urlopen(q, timeout=20) as a:
+                return a.status, a.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    mine, theirs = first.proxy.session, stranger.proxy.session
+    check("the owner reads it by its key", ask(key, mine)[0] == 200 and ask(key, mine)[1][:3] == b"\xff\xd8\xff")
+    made_up = base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode()
+    answers = {ask(k, theirs) for k in (key, old, made_up, key[:-1], key + "A", "%00", "..%2f" + key, "x")}
+    check("a stranger with the key gets what a made-up key gets", len(answers) == 1 and min(answers)[0] == 404, answers)
+    check("HEAD tells no more", {ask(k, theirs, "HEAD") for k in (key, made_up)} == {(404, b"")})
+    check("the key alone opens nothing", {ask(k, "")[0] for k in (key, made_up)} == {401})
+    check("nor does a made-up session", ask(key, "Bearer " + made_up)[0] == 401)
+    check("an old key is gone for its owner as well", ask(old, mine)[0] == 404)
+
+    text = r.work / "not-a-picture.png"
+    text.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    huge = r.work / "huge.png"
+    huge.write_bytes(files[0].read_bytes()[:1000] + bytes(31_000_000))
+    puts = first.proxy.count("/v1/account/avatar")
+    got = [first("photo_set", file=str(f)) for f in (text, huge)]
+    check("no picture, and a file too large: said so", got == [{"problem": "unreadable"}, {"problem": "tooLarge"}], got)
+    check("neither was sent, the photo stays", first.proxy.count("/v1/account/avatar") == puts and shows(first("photo"), *SECOND))
+
+    export = first("export")["avatar"]
+    held = base64.b64decode(export["image"].split(",", 1)[1])
+    check("the export has the photo", export["source"] == "own" and held == ask(key, mine)[1], export["source"])
+
+    r.stand("ban", login, "photo")
+    try:
+        if first("refresh")["phase"] != "signedIn":
+            first.sign_in(login)
+        until("banned: the photo is still shown", lambda: shows(first("photo"), *SECOND))
+        got = first("photo_set", file=str(files[0]))
+        check("banned: no new one", got == {"error": "account_banned"}, got)
+    finally:
+        r.stand("unban", login)
+    if first("refresh")["phase"] != "signedIn":
+        first.sign_in(login)
+
+    check("removed", first("photo_remove") == {"removed": True} and shows(first("photo")), first("photo"))
+    first("sign_out")
+    check("nothing of it stays after signing out", not first("photo")["supported"])
+    first.sign_in(login)
+    time.sleep(14)  # both questions after a sign-in
+    first("photo_page")
+    time.sleep(1)
+    check("removed stays removed after the next sign-in", shows(first("photo")), first("photo"))
+
+    first("photo_set", file=str(files[0]))
+    until("a new one after that", lambda: shows(first("photo"), *FIRST))
+    key, mine = keys(first)[-1], first.proxy.session
+    s = first("delete_account")
+    check("the account is deleted", s["ok"] and s["phase"] == "signedOut" and not first("photo")["exists"], s)
+    check("its key opens nothing", (ask(key, mine)[0], ask(key, theirs)[0]) == (401, 404))
+    s = second("refresh")
+    check("the second device is signed out with it", s["phase"] == "signedOut" and not second("photo")["exists"], s)
+    check("the stranger's photo is untouched", shows(stranger("photo"), *GOOGLE) and ask(keys(stranger)[-1], theirs)[0] == 200)
+
+
+def before(r: Run) -> None:
+    """A backend from before the photo (`--before`): no photo and no error."""
+    if not r.before:
+        print("  skipped, needs --before")
+        return
+    d = r.device("Before", r.before)
+    s = d.sign_in(f"{r.login}-before")
+    check("signed in without an error", not s["error"] and not s["device_error"], s)
+    time.sleep(5)
+    d("photo_page")
+    check("no photo is offered", d("photo") == {"supported": False, "exists": False, "jpeg": False, "size": "", "middle": []})
+    asked = [p for _, _, p, _ in d.proxy.log if "avatar" in p]
+    check("and none was asked for", not asked, asked)
+    s = d("refresh")
+    check("the account works", s["phase"] == "signedIn" and not s["error"], s)
+
+
 SCENARIOS = [
     accounts, family, sync_both_ways, twitch, restore, three, chat, live, polling, offline, push, relay, ban, removed,
-    no_plus, patched, ciphertext, rates,
+    no_plus, patched, ciphertext, rates, avatar, before,
 ]
 
 
@@ -861,6 +1021,7 @@ def main() -> int:
     p.add_argument("--relay", default="http://127.0.0.1:8661", help="the stand's relay")
     p.add_argument("--server", help="alpha-media binary for the relay scenario (cargo build -p pa-server)")
     p.add_argument("--say", help="chat_say for the chat scenario (cargo build -p pa-catalog --example chat_say)")
+    p.add_argument("--before", help="a backend without the account photo, for the before scenario")
     p.add_argument("--work", default=str(ROOT / "build/cloud-e2e"))
     p.add_argument("--only", help="comma-separated scenarios")
     p.add_argument("--keep", action="store_true", help="keep the devices' data")
