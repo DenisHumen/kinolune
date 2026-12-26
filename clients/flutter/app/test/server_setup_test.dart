@@ -830,79 +830,83 @@ void main() {
 
   for (final form in [FormFactor.phone, FormFactor.desktop, FormFactor.tv]) {
     for (final lang in ['ru', 'en', 'uk']) {
-      testWidgets('SRV-028 on ${form.name} in $lang: a closed folder is said to '
-          'be closed, with the command; the computer itself is no folder', (
-        tester,
-      ) async {
-        final l = lookupAppLocalizations(Locale(lang));
-        final env = await _services(onboarded: true, locale: Locale(lang));
-        final session = FakeSession('Denys')
-          ..closed.add('/media/Movies')
-          ..rootsAnswer = ServerFolderRoots([
-            FakeSession.closedFolder('Movies', '/media/Movies'),
-            const ServerFolder(name: 'media', path: '/media'),
-            const ServerFolder(name: '/', path: '/'),
-          ], limited: false);
-        final picked = <String>[];
-        setSurface(tester, _sizes[form]!, dpr: 1);
-        await tester.pumpWidget(testApp(env.services, formFactor: form));
-        await settle(tester);
-        final at = tester.element(find.byType(Navigator).first);
-        unawaited(
-          Navigator.of(at).push(
-            MaterialPageRoute<void>(
-              builder: (_) => Scaffold(
-                body: SingleChildScrollView(
-                  child: ServerFolderPicker(
-                    session: session,
-                    onPick: (f) async => picked.add(f.path),
+      testWidgets(
+        'SRV-028 on ${form.name} in $lang: a closed folder is said to '
+        'be closed, with the command; the computer itself is no folder',
+        (tester) async {
+          final l = lookupAppLocalizations(Locale(lang));
+          final env = await _services(onboarded: true, locale: Locale(lang));
+          final session = FakeSession('Denys')
+            ..closed.add('/media/Movies')
+            ..rootsAnswer = ServerFolderRoots([
+              FakeSession.closedFolder('Movies', '/media/Movies'),
+              const ServerFolder(name: 'media', path: '/media'),
+              const ServerFolder(name: '/', path: '/'),
+            ], limited: false);
+          final picked = <String>[];
+          setSurface(tester, _sizes[form]!, dpr: 1);
+          await tester.pumpWidget(testApp(env.services, formFactor: form));
+          await settle(tester);
+          final at = tester.element(find.byType(Navigator).first);
+          unawaited(
+            Navigator.of(at).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  body: SingleChildScrollView(
+                    child: ServerFolderPicker(
+                      session: session,
+                      onPick: (f) async => picked.add(f.path),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        );
-        await settle(tester, 8);
-        expect(find.text(l.serverFolderClosed), findsOneWidget);
-        expect(find.text(l.serverFolderMissing), findsOneWidget);
+          );
+          await settle(tester, 8);
+          expect(find.text(l.serverFolderClosed), findsOneWidget);
+          expect(find.text(l.serverFolderMissing), findsOneWidget);
 
-        await _tap(tester, 'server-folder-/media/Movies');
-        expect(
-          find.text(l.serverFolderClosedBody('/media/Movies')),
-          findsOneWidget,
-        );
-        expect(
-          find.text("sudo setfacl -m u:10001:rx '/media/Movies'"),
-          findsOneWidget,
-        );
-        expect(find.byKey(const ValueKey('server-folder-add')), findsNothing);
-        expect(
-          find.byKey(const ValueKey('server-folder-copy-command')),
-          form == FormFactor.tv ? findsNothing : findsOneWidget,
-        );
-        // Still closed, then the command was run.
-        await _tap(tester, 'server-folder-again');
-        expect(
-          find.byKey(const ValueKey('server-folder-closed')),
-          findsOneWidget,
-        );
-        session.closed.clear();
-        await _tap(tester, 'server-folder-again');
-        expect(find.byKey(const ValueKey('server-folder-closed')), findsNothing);
-        await _tap(tester, 'server-folder-add');
-        expect(picked, ['/media/Movies']);
+          await _tap(tester, 'server-folder-/media/Movies');
+          expect(
+            find.text(l.serverFolderClosedBody('/media/Movies')),
+            findsOneWidget,
+          );
+          expect(
+            find.text("sudo setfacl -m u:10001:rx '/media/Movies'"),
+            findsOneWidget,
+          );
+          expect(find.byKey(const ValueKey('server-folder-add')), findsNothing);
+          expect(
+            find.byKey(const ValueKey('server-folder-copy-command')),
+            form == FormFactor.tv ? findsNothing : findsOneWidget,
+          );
+          // Still closed, then the command was run.
+          await _tap(tester, 'server-folder-again');
+          expect(
+            find.byKey(const ValueKey('server-folder-closed')),
+            findsOneWidget,
+          );
+          session.closed.clear();
+          await _tap(tester, 'server-folder-again');
+          expect(
+            find.byKey(const ValueKey('server-folder-closed')),
+            findsNothing,
+          );
+          await _tap(tester, 'server-folder-add');
+          expect(picked, ['/media/Movies']);
 
-        // The whole computer: its folders, but not itself.
-        await _tap(tester, 'server-folder-roots');
-        expect(find.text(l.serverFolderComputer), findsOneWidget);
-        await _tap(tester, 'server-folder-/');
-        expect(find.byKey(const ValueKey('server-folder-add')), findsNothing);
-        expect(
-          find.byKey(const ValueKey('server-folder-pick-/media')),
-          findsOneWidget,
-        );
-        expect(tester.takeException(), isNull);
-      });
+          // The whole computer: its folders, but not itself.
+          await _tap(tester, 'server-folder-roots');
+          expect(find.text(l.serverFolderComputer), findsOneWidget);
+          await _tap(tester, 'server-folder-/');
+          expect(find.byKey(const ValueKey('server-folder-add')), findsNothing);
+          expect(
+            find.byKey(const ValueKey('server-folder-pick-/media')),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
     }
   }
 

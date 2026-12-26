@@ -55,13 +55,16 @@ fedora) base=fedora:43 disks=/run/media/anna
     prep='dnf install -y -q systemd moby-engine docker-cli udisks2 acl sudo curl iproute python3 util-linux util-linux-script procps-ng findutils >/dev/null && dnf clean all >/dev/null' ;;
 *) echo "unknown distro $distro" >&2; exit 2 ;;
 esac
+# shared.service: on a real computer systemd makes the mounts shared; in a
+# container it leaves them, and Docker must find them so when it starts.
 cat > "$work/Dockerfile" <<DOCKERFILE
 FROM $base
 RUN $prep
 RUN useradd -m -s /bin/bash anna && useradd -m -s /bin/bash boris && chmod 0700 /home/anna /home/boris \\
  && echo 'anna ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/anna \\
  && (getent group docker >/dev/null || groupadd --system docker) && usermod -aG docker anna \\
- && systemctl enable docker && systemctl mask systemd-resolved systemd-networkd
+ && printf '[Unit]\\nDefaultDependencies=no\\nBefore=docker.service containerd.service\\n[Service]\\nType=oneshot\\nExecStart=/usr/bin/mount --make-rshared /\\n[Install]\\nWantedBy=sysinit.target\\n' > /etc/systemd/system/shared.service \\
+ && systemctl enable docker shared && systemctl mask systemd-resolved systemd-networkd
 STOPSIGNAL SIGRTMIN+3
 CMD ["/usr/lib/systemd/systemd"]
 DOCKERFILE
@@ -75,8 +78,7 @@ boot() {
     local state=
     for _ in $(seq 90); do
         state=$(docker exec "$ctr" systemctl is-system-running 2>/dev/null || true)
-        # As on a real computer: mounts are shared.
-        [[ $state == running || $state == degraded ]] && { docker exec "$ctr" mount --make-rshared /; return 0; }
+        [[ $state == running || $state == degraded ]] && return 0
         sleep 1
     done
     fail "systemd did not boot ($state)"
@@ -273,7 +275,7 @@ if [[ $only == *docker* ]]; then
     ok "keys, private files, the agent, the home folder of boris"
 
     echo "--- [$distro] 3. a disk plugged in later"
-    root docker logs kinolune-server 2>&1 | grep -q 'changes files only in its own folders' || fail "the server kept the right to change files"
+    root docker logs kinolune-server 2>&1 | grep 'changes files only in its own folders' >/dev/null || fail "the server kept the right to change files"
     disk_later in_server "in_server grep -q ran /tmp/ffmpeg-ran"
     root docker exec kinolune-server sh -c 'echo x > /mnt/usb/control' 2>/dev/null && echo "    (the mount alone would let it write)" || echo "    (the mount refuses it as well)"
     ok "read, and changed by nobody"
@@ -369,7 +371,7 @@ if [[ $only == *service* ]]; then
     as_service() { root nsenter -t "$(root systemctl show -p MainPID --value kinolune-server)" -m setpriv --reuid kinolune-server --regid kinolune-server --init-groups "$@"; }
     the_app
     closed_things as_service
-    root journalctl -u kinolune-server --no-pager | grep -q 'changes files only in its own folders' || fail "the service kept the right to change files"
+    root journalctl -u kinolune-server --no-pager | grep 'changes files only in its own folders' >/dev/null || fail "the service kept the right to change files"
     disk_later as_service "as_service grep -q ran /tmp/ffmpeg-ran"
     closed_later kinolune-server
     line y --service --from-file /srv/server.tar.gz > "$work/8b.log" || { cat "$work/8b.log"; fail "the update failed"; }
