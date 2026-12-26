@@ -2061,6 +2061,8 @@ class AppServices extends ChangeNotifier {
           SyncEventKind.twitchWatch ||
           SyncEventKind.remote ||
           SyncEventKind.remoteAway ||
+          SyncEventKind.joinAway ||
+          SyncEventKind.newDevices ||
           SyncEventKind.reconnecting:
         break;
     }

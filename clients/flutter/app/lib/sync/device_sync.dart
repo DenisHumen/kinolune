@@ -271,6 +271,14 @@ enum SyncEventKind {
   /// the ready body of `POST v1/sync/remote`).
   remoteAway,
 
+  /// Joining away from home (SUB-043, [SyncEvent.payload]: the ready body
+  /// of `POST v1/sync/join`).
+  joinAway,
+
+  /// A device joined the family that this one did not let in itself
+  /// (SUB-043).
+  newDevices,
+
   /// [DeviceSync.reconnect] was called: the app is awake, maybe not in
   /// front (a phone the watch woke).
   reconnecting,
@@ -1131,6 +1139,8 @@ class CoreDeviceSync implements DeviceSync {
       CoreSyncEventKind.twitchWatch => SyncEventKind.twitchWatch,
       CoreSyncEventKind.remote => SyncEventKind.remote,
       CoreSyncEventKind.remoteAway => SyncEventKind.remoteAway,
+      CoreSyncEventKind.joinAway => SyncEventKind.joinAway,
+      CoreSyncEventKind.newDevices => SyncEventKind.newDevices,
     },
     deviceId: e.deviceId,
     name: e.name,

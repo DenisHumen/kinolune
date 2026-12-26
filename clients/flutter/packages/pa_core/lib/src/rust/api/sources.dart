@@ -27,6 +27,8 @@ abstract class CoreSources implements RustOpaqueInterface {
 
   /// Deletes a source and its password (and, if it syncs, on the paired
   /// devices too).
+  /// SUB-043: when the devices sync through a folder on it, the last word
+  /// is written there first; that takes at most a few seconds.
   Future<void> delete({required PlatformInt64 id});
 
   /// One source.
