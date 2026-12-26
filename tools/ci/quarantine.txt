@@ -12,14 +12,11 @@
 #   xcode:<scheme>              test-id = <bundle>/<class>/<method>
 # tracking = ROADMAP ID (BUG-039) or a GitHub issue/PR (#542).
 # After editing: python3 tools/ci/quarantine.py generate --write
+#
+# The three Mac tests are extended on 2026-12-26 (BUG-409): in CI each passed
+# 60 times out of 60 since 2026-12-17, but on simulators of a GitHub runner;
+# 50 repeats on a real Mac are in docs/checks/macos/BUG-409.md.
 
-nextest:pa-server:libraries libraries_are_managed_through_the_api #566 2026-12-02
-nextest:pa-server:sync_hub ops_are_journaled_acked_fanned_out_and_pulled #566 2026-12-03
-nextest:pa-server:sync_hub a_protocol_1_device_works_with_the_new_hub #625 2026-12-04
-nextest:pa-catalog:metadata a_killed_metadata_run_is_finished_by_the_next_one #542 2026-12-02
-xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVEngineContractTests/testPlayPause BUG-039 2026-12-01
-xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVEngineContractTests/testRate BUG-039 2026-12-01
-xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVMediaTests/testQAMediaMKVsPlay BUG-039 2026-12-01
-nextest:pa-sync:handoff_latency pause_on_one_device_shows_on_another_within_a_second #592 2026-12-03
-nextest:pa-server:sync_hub load_50_devices_10_messages_per_second #563 2026-12-03
-nextest:pa-server:anidb_server a_nameless_anime_is_recognised_by_its_ed2k_through_anidb #530 2026-12-03
+xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVEngineContractTests/testPlayPause BUG-039 2026-12-26
+xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVEngineContractTests/testRate BUG-039 2026-12-26
+xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVMediaTests/testQAMediaMKVsPlay BUG-039 2026-12-26
