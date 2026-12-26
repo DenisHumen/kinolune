@@ -168,8 +168,9 @@ Future<Uint8List> _draw(ui.Image picture) async {
   final side = math.min(w, h);
   final square = ui.Offset.zero & ui.Size.square(kPhotoSide.toDouble());
   final recorder = ui.PictureRecorder();
+  const white = ui.Color(0xFFFFFFFF); // color-ignore: part of the picture
   ui.Canvas(recorder)
-    ..drawRect(square, ui.Paint()..color = const ui.Color(0xFFFFFFFF))
+    ..drawRect(square, ui.Paint()..color = white)
     ..drawImageRect(
       picture,
       ui.Rect.fromLTWH((w - side) / 2, (h - side) / 2, side, side),
