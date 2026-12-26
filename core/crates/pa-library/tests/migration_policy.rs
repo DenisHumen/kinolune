@@ -57,7 +57,7 @@ fn schema(conn: &Connection) -> BTreeSet<String> {
 
 /// A database as a build that knew only the first `n` migrations left it.
 fn old_database(n: usize) -> Connection {
-    let conn = Connection::open_in_memory().unwrap();
+    let mut conn = Connection::open_in_memory().unwrap();
     configure(&mut conn).unwrap();
     conn.execute_batch(&format!(
         "CREATE TABLE {HISTORY_TABLE} (
