@@ -378,7 +378,8 @@ if [[ $only == *service* ]]; then
     closed_things as_service
     root journalctl -u kinolune-server --no-pager | grep 'changes files only in its own folders' >/dev/null || fail "the service kept the right to change files"
     disk_later as_service "as_service grep -q ran /tmp/ffmpeg-ran"
-    closed_later kinolune-server
+    # By number: this computer is a container itself, and the server sees that.
+    closed_later "$(root id -u kinolune-server)"
     line y --service --from-file /srv/server.tar.gz > "$work/8b.log" || { cat "$work/8b.log"; fail "the update failed"; }
     grep -q 'whole computer?' "$work/8b.log" && fail "asked about what was chosen"
     wait_health

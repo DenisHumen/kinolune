@@ -31,6 +31,7 @@ import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/twitch/twitch_auth_sync.dart';
 import 'package:pa_core/pa_core.dart';
 
+import '../support/file_keystore.dart';
 import '../support/native_library.dart';
 
 String _env(String name, [String? or]) =>
@@ -88,7 +89,7 @@ class _Device {
   static const _films = ['First Film 1999', 'Second Film 2004'];
 
   static Future<_Device> open(Directory dir, String name) async {
-    await secretsOpenDefault(dataDir: dir.path);
+    await openFileKeystore(dir);
     for (final (i, f) in _films.indexed) {
       _film('${dir.path}/media/Movies/$f.mkv', i + 2);
     }
