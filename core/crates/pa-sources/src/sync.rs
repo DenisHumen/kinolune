@@ -542,6 +542,7 @@ fn delete(
     let row = row_by_sync_id(conn, sync_id)?;
     let applied = match &row {
         Some(r) if newer(stamp, r.stamp.as_ref()) => {
+            pa_library::same_files::keep_choices(conn, r.id)?;
             conn.execute("DELETE FROM sources WHERE id = ?1", [r.id])?;
             if let (Some(cred), Some(store)) = (&r.credential_ref, secrets) {
                 let _ = SecretKey::new(cred.clone()).map(|k| store.delete(&k));

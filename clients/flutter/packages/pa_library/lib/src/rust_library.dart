@@ -1863,6 +1863,15 @@ class RustLibrary
     durationMs: v.durationMs,
     isDefault: v.isDefault,
     unplayable: Unplayable.fromCode(v.unplayable),
+    ways: [
+      for (final w in v.ways)
+        MediaWay(
+          id: '${w.fileId}',
+          sourceName: w.sourceName,
+          filePath: _displayPath(w.localPath, w.sourceId, w.relPath),
+          streamUri: _fileStreamUri(w.localPath, w.sourceId, w.relPath),
+        ),
+    ],
   );
 
   static MediaCollection _collection(CoreCollection c) => MediaCollection(

@@ -16,7 +16,8 @@
 //! [`SourceOpener`] serves files of any source to the loopback HTTP
 //! proxy (`pa-proxy`, NET-007), so players that only take a URL can play
 //! network files. A file with an offline copy on the device (NET-019) is
-//! served from the copy.
+//! served from the copy, and one that is in several places from the next
+//! one when a source does not answer (LIB-034, [`crate::ways`]).
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
@@ -25,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use pa_vfs::{ByteSource, ErrorKind, LocalFs, Vfs, VfsError, VfsPath};
 
+use crate::any_way::{AnyWay, Patience, Silent};
 use crate::{Catalog, DeleteReport, Error, ItemRef, Source};
 
 /// Builds the [`Vfs`] of a source.
@@ -230,7 +232,7 @@ const IMAGE_IDLE_FACTOR: u32 = 12;
 /// ([`SourceOpener::close_files`]): the readers then get
 /// [`ErrorKind::NotFound`] and the file on the source is closed.
 #[derive(Debug)]
-struct Lent {
+pub(crate) struct Lent {
     size: u64,
     file: RwLock<Option<Arc<dyn ByteSource>>>,
     last_read: Mutex<Instant>,
@@ -256,6 +258,11 @@ impl Lent {
     fn idle(&self) -> Duration {
         let last = *self.last_read.lock().unwrap_or_else(|e| e.into_inner());
         last.elapsed()
+    }
+
+    /// [`take_back`](Self::take_back) was called.
+    pub(crate) fn is_taken_back(&self) -> bool {
+        self.file().is_none()
     }
 
     fn take_back(&self) {
@@ -291,10 +298,12 @@ impl ByteSource for Lent {
 ///
 /// A source that fails is connected again on the next request (the share
 /// came back, the password changed).
+#[derive(Clone)]
 pub struct SourceOpener {
     catalog: Arc<Catalog>,
     state: Arc<Mutex<OpenerState>>,
     idle: Duration,
+    patience: Patience,
 }
 
 #[derive(Default)]
@@ -309,6 +318,8 @@ struct OpenerState {
     closed: Vec<(i64, VfsPath)>,
     /// A thread closes idle files while there are any.
     sweeping: bool,
+    /// Sources whose files were read from elsewhere lately (LIB-034).
+    silent: Silent,
 }
 
 impl OpenerState {
@@ -414,6 +425,7 @@ impl SourceOpener {
             catalog,
             state: Arc::new(Mutex::new(OpenerState::default())),
             idle: FILE_IDLE,
+            patience: Patience::default(),
         }
     }
 
@@ -422,6 +434,30 @@ impl SourceOpener {
     pub fn with_idle(mut self, idle: Duration) -> Self {
         self.idle = idle;
         self
+    }
+
+    /// How long a source may take to open a file and to answer a read before
+    /// the same file is taken from another source (default 4 s and 10 s).
+    #[must_use]
+    pub fn with_patience(mut self, open: Duration, read: Duration) -> Self {
+        self.patience = Patience { open, read };
+        self
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, OpenerState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn is_silent(&self, source: i64) -> bool {
+        self.state().silent.is(source)
+    }
+
+    pub(crate) fn went_silent(&self, source: i64) {
+        self.state().silent.failed(source);
+    }
+
+    pub(crate) fn answered(&self, source: i64) {
+        self.state().silent.answered(source);
     }
 
     /// Closes the files at or below `paths` of source `id`, whoever reads
@@ -532,6 +568,9 @@ impl SourceOpener {
     /// A file the active profile may not see (LIB-012) is not found. A
     /// path into a disc image (`Film.iso/BDMV/STREAM/00010.m2ts`) opens
     /// the file inside the image (PLAY-017).
+    ///
+    /// A file that is in several places (LIB-034) is read from `id` while it
+    /// answers, then from the next best source.
     pub fn open_file(&self, id: i64, path: &VfsPath) -> pa_vfs::Result<Arc<dyn ByteSource>> {
         if let Some((image, inner)) = pa_vfs::iso::split_image_path(path) {
             return Ok(Arc::from(self.image(id, &image)?.open(&inner)?));
@@ -547,6 +586,27 @@ impl SourceOpener {
         if let Ok(Some(file)) = self.catalog.open_offline(id, path) {
             return Ok(Arc::from(file));
         }
+        // What a `.strm` file holds is another file.
+        let others = if path.file_name().is_some_and(pa_vfs_http::is_strm) {
+            Vec::new()
+        } else {
+            self.catalog.other_ways(id, path).unwrap_or_default()
+        };
+        if others.is_empty() || self.state().is_closed(id, path) {
+            return Ok(self.open_way(id, path)?);
+        }
+        for (source, path) in &others {
+            if let Ok(Some(file)) = self.catalog.open_offline(*source, path) {
+                return Ok(Arc::from(file));
+            }
+        }
+        let mut ways = vec![(id, path.clone())];
+        ways.extend(others);
+        Ok(Arc::new(AnyWay::open(self.clone(), ways, self.patience)?))
+    }
+
+    /// The file `path` of source `id` itself, reusing a recent open of it.
+    pub(crate) fn open_way(&self, id: i64, path: &VfsPath) -> pa_vfs::Result<Arc<Lent>> {
         let cached_vfs = {
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.is_closed(id, path) {
@@ -554,7 +614,7 @@ impl SourceOpener {
             }
             if let Some((_, _, f)) = st.files.iter().find(|(s, p, _)| *s == id && p == path) {
                 f.touch();
-                return Ok(Arc::clone(f) as Arc<dyn ByteSource>);
+                return Ok(Arc::clone(f));
             }
             st.vfs.get(&id).cloned()
         };

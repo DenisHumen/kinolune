@@ -436,6 +436,7 @@ impl SourceManager {
         let stored = self.stored(id)?;
         let mut conn = self.lock();
         let tx = conn.transaction()?;
+        pa_library::same_files::keep_choices(&tx, id)?;
         tx.execute("DELETE FROM sources WHERE id = ?1", [id])?;
         if stored.source.kind == SourceKind::Local {
             owe_outer_scans(&tx, &stored.source.uri)?;

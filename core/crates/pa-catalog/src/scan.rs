@@ -417,6 +417,10 @@ impl Catalog {
                 // scorer uses the duration) and for the library filters.
                 // LIB-023: the later episodes of series folders wait for
                 // `probe_deferred`, after the metadata run.
+                // LIB-034: what a server knows of its files, and the library of
+                // the same files elsewhere, is not read again.
+                crate::fingerprint::take_known(&mut conn, src.id, vfs)?;
+                crate::ways::share_facts(&conn, src.id)?;
                 let probe_error = crate::probe::run(
                     &conn,
                     src.id,
@@ -431,6 +435,7 @@ impl Catalog {
                 crate::fingerprint::fill_missing(&mut conn, src.id, vfs, &mut |d, t| {
                     report_step(ScanStep::Fingerprinting, d, t);
                 })?;
+                crate::ways::share_facts(&conn, src.id)?;
                 // LIB-004: a moved or renamed file keeps its row (matches,
                 // offline copies, versions); BUG-075: its automatic match is
                 // planned again at the new path.
@@ -708,6 +713,7 @@ impl Catalog {
                 &mut |_, _| {},
             )?;
             crate::fingerprint::fill_missing(&mut conn, source_id, vfs, &mut |_, _| {})?;
+            crate::ways::share_facts(&conn, source_id)?;
             let moved = pa_library::fingerprints::follow_moves(&mut conn, source_id)?;
             // DSN-018: before the match of a file moved to a personal folder is
             // planned again, and says no more what it was.

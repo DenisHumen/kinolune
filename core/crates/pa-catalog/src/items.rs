@@ -17,6 +17,7 @@ use std::str::FromStr;
 use pa_library::rusqlite::{Connection, OptionalExtension, Row, ToSql, params, params_from_iter};
 use pa_library::search::{MAX_LIMIT, SearchHit, SearchKind, SearchOptions};
 
+use crate::ways::{track_elsewhere, way_rank};
 use crate::{Catalog, Error, uri};
 
 /// Kind of an item.
@@ -113,8 +114,8 @@ pub struct Item {
     pub local_poster: Option<String>,
     /// Versions of a movie or episode (LIB-010): files of the same work
     /// that each play the whole thing (4K, 1080p, Director's Cut). Parts of
-    /// a split file and the files of one disc are one version. 1 for shows
-    /// and tracks.
+    /// a split file and the files of one disc are one version, and so is the
+    /// same file in two places (LIB-034). 1 for shows and tracks.
     pub version_count: u32,
     /// Why the player cannot play the item's file, `None` if it can
     /// (LIB-017: disc images). A client shows [`Unplayable::message`]
@@ -183,21 +184,6 @@ macro_rules! art {
         )
     };
 }
-
-/// Version key of the file `f` (LIB-010): `NULL` for the second and later
-/// parts of a split file (they belong to the version of part 1), the disc
-/// group for a file of a disc, else the file itself. Distinct keys of a work
-/// are its versions.
-macro_rules! version_key {
-    () => {
-        "(CASE WHEN EXISTS (SELECT 1 FROM file_group_members vp
-                    WHERE vp.file_id = f.id AND vp.role = 'part' AND vp.part_no > 1) THEN NULL
-       ELSE ifnull((SELECT 'g' || vg.id FROM file_group_members vm
-                      JOIN file_groups vg ON vg.id = vm.group_id
-                     WHERE vm.file_id = f.id AND vg.kind = 'disc' LIMIT 1), 'f' || f.id) END)"
-    };
-}
-pub(crate) use version_key;
 
 /// Duration of what the file `f` plays (BUG-021): a movie split over
 /// several files (`part1`/`part2`, `cd1`/`cd2`, the VOBs of a DVD title
@@ -338,6 +324,27 @@ fn local_rel(path: Option<String>) -> Option<String> {
     path.map(|p| relative(&p)).filter(|p| !p.is_empty())
 }
 
+/// [`play_order!`] of a film: the default version of the active profile
+/// first.
+macro_rules! movie_play_order {
+    () => {
+        crate::ways::play_order!(
+            "(SELECT vp.file_id FROM version_prefs vp
+               WHERE vp.profile_id = (SELECT ap.profile_id FROM temp.active_profile ap)
+                 AND vp.work_id = m.work_id)"
+        )
+    };
+}
+pub(crate) use movie_play_order;
+
+/// [`play_order!`] of an episode.
+macro_rules! episode_play_order {
+    () => {
+        crate::ways::play_order!("NULL")
+    };
+}
+pub(crate) use episode_play_order;
+
 const MOVIE_SQL: &str = concat!(
     "
 SELECT w.id, w.title, w.original_title, w.year, w.overview,
@@ -347,18 +354,18 @@ SELECT w.id, w.title, w.original_title, w.year, w.overview,
     play_duration!(),
     ", m.confidence, f.added_at_ms,
        -- The row of the default version (LIB-010) of the active profile,
-       -- else the first file: the other columns come from it.
-       min(CASE WHEN f.id = (SELECT vp.file_id FROM version_prefs vp
-                              WHERE vp.profile_id = (SELECT ap.profile_id FROM temp.active_profile ap)
-                                AND vp.work_id = w.id)
-                THEN -1 ELSE f.id END), ",
+       -- else of the first file, by the best way to it (LIB-034): the other
+       -- columns come from it.
+       min(",
+    movie_play_order!(),
+    "), ",
     art!("work_id", "w.id", "poster"),
     ", ",
     art!("work_id", "w.id", "backdrop"),
     ", ",
     movie_local_poster!(),
     ", count(DISTINCT ",
-    version_key!(),
+    crate::ways::version_key!(),
     ")
 FROM works w
 JOIN matches m ON m.work_id = w.id AND m.state <> 'rejected'
@@ -379,13 +386,17 @@ const SHOW_SQL: &str = concat!(
 SELECT w.id, w.title, w.original_title, w.year, w.overview,
        (SELECT x.ext_id FROM external_ids x
          WHERE x.work_id = w.id AND x.provider = 'tmdb' AND x.ext_kind = 'tv'),
-       f.source_id, s.uri, min(f.path), NULL, m.confidence,
+       f.source_id, s.uri, f.path, NULL, m.confidence,
        (SELECT max(f2.added_at_ms) FROM matches m2 JOIN files f2 ON f2.id = m2.file_id
          WHERE m2.work_id = w.id AND m2.state <> 'rejected' AND f2.missing_since_ms IS NULL) AS added, ",
     art!("work_id", "w.id", "poster"),
     ", ",
     art!("work_id", "w.id", "backdrop"),
-    "
+    ",
+       -- The folder of the show at the best way (LIB-034).
+       min(",
+    way_rank!(),
+    " || f.path)
 FROM works w
 JOIN matches m ON m.work_id = w.id AND m.state <> 'rejected'
 JOIN files f ON f.id = m.file_id AND f.missing_since_ms IS NULL
@@ -405,13 +416,15 @@ const EPISODE_SQL: &str = concat!(
 SELECT e.id, e.title, e.work_id, e.season_number, ifnull(e.episode_number, e.absolute_number),
        f.source_id, s.uri, f.path, ",
     play_duration!(),
-    ", m.confidence, f.added_at_ms, min(f.id),
+    ", m.confidence, f.added_at_ms, min(",
+    episode_play_order!(),
+    "),
        e.overview, ",
     art!("work_id", "e.work_id", "poster"),
     ", ",
     art!("episode_id", "e.id", "still"),
     ", count(DISTINCT ",
-    version_key!(),
+    crate::ways::version_key!(),
     ")
 FROM episodes e
 JOIN match_episodes me ON me.episode_id = e.id
@@ -439,6 +452,9 @@ LEFT JOIN music_albums a ON a.id = t.album_id
 WHERE ",
     pa_library::file_visible!("f")
 );
+
+/// Leaves out the tracks a list has by a better way already (LIB-034).
+const TRACK_ONCE: &str = concat!("AND NOT ", track_elsewhere!());
 
 /// Versions counted by SQL; at least 1 (an item has a file).
 fn version_count(n: i64) -> u32 {
@@ -679,7 +695,7 @@ pub(crate) fn tracks(conn: &Connection) -> Result<Vec<Item>, Error> {
     query(
         conn,
         TRACK_SQL,
-        "",
+        TRACK_ONCE,
         "ORDER BY artist COLLATE NOCASE, a.title COLLATE NOCASE, t.disc_number, \
          t.track_number, t.title COLLATE NOCASE, t.id",
         &[],
@@ -774,7 +790,7 @@ impl Catalog {
             ItemKind::Track => query(
                 &conn,
                 TRACK_SQL,
-                "",
+                TRACK_ONCE,
                 "ORDER BY f.added_at_ms DESC, t.id LIMIT ?1",
                 &[&limit],
                 track_row,
@@ -873,6 +889,8 @@ fn hit_item(conn: &Connection, hit: &SearchHit) -> Result<Option<Item>, Error> {
         SearchKind::Movie => ItemRef::Movie(hit.id),
         SearchKind::Show | SearchKind::Anime => ItemRef::Show(hit.id),
         SearchKind::Episode => ItemRef::Episode(hit.id),
+        // The same song by a worse way is another hit of its own (LIB-034).
+        SearchKind::Track if crate::ways::listed_track(conn, hit.id)? != hit.id => return Ok(None),
         SearchKind::Track => ItemRef::Track(hit.id),
         _ => return Ok(None),
     };

@@ -166,6 +166,12 @@ pub(crate) fn music_tracks(conn: &Connection) -> Result<Vec<MusicTrack>, Error> 
         })
         .collect();
     let mut items: HashMap<i64, Item> = order.iter().copied().zip(tracks).collect();
+    // LIB-034: the rest of an album another source has only a part of.
+    let album_at: HashMap<i64, i64> = crate::ways::moved_tracks(conn)?
+        .into_iter()
+        .filter_map(|(left, shown)| Some((left.album?, shown.album?)))
+        .filter(|(left, shown)| left != shown)
+        .collect();
     let mut extra: HashMap<i64, MusicTrack> = HashMap::with_capacity(items.len());
     let hide_art = pa_library::profiles::artwork_hidden(conn)?;
     let mut stmt = conn.prepare_cached(EXTRA_SQL)?;
@@ -176,6 +182,9 @@ pub(crate) fn music_tracks(conn: &Connection) -> Result<Vec<MusicTrack>, Error> 
             let mut track = extra_row(r, item)?;
             if hide_art {
                 track.cover_url = None;
+            }
+            if let Some(album) = track.album_id.and_then(|a| album_at.get(&a)) {
+                track.album_id = Some(*album);
             }
             extra.insert(id, track);
         }

@@ -121,6 +121,9 @@ struct BookFile {
     narrator: Option<String>,
     series: Option<String>,
     series_part: Option<String>,
+    /// Source and folder of the book, when that is not where the file is:
+    /// the other parts are played from another source (LIB-034).
+    book_at: Option<(i64, String)>,
 }
 
 /// `chapter_list` and `book` of `embedded_tags_json` (`pa_probe::store`).
@@ -167,6 +170,16 @@ fn book_files(conn: &Connection) -> Result<Vec<BookFile>, Error> {
         extra.insert(r.get(0)?, (r.get(1)?, r.get(2)?));
     }
     drop(rows);
+    let books_at: HashMap<(i64, String), (i64, String)> = crate::ways::moved_tracks(conn)?
+        .into_iter()
+        .map(|(left, shown)| {
+            (
+                (left.source, book_folder(&left.path).to_owned()),
+                (shown.source, book_folder(&shown.path).to_owned()),
+            )
+        })
+        .filter(|(left, shown)| left != shown)
+        .collect();
     let mut out = Vec::new();
     for track in music_tracks(conn)? {
         let ItemRef::Track(id) = track.item.id else {
@@ -179,7 +192,12 @@ fn book_files(conn: &Connection) -> Result<Vec<BookFile>, Error> {
             continue;
         };
         let (chapters, mut tags) = embedded(json.as_deref());
+        let at = (
+            track.item.source_id,
+            book_folder(&track.item.rel_path).to_owned(),
+        );
         out.push(BookFile {
+            book_at: books_at.get(&at).cloned(),
             track,
             fingerprint,
             chapters,
@@ -554,14 +572,17 @@ fn books_of(files: Vec<BookFile>) -> Vec<Audiobook> {
     let mut groups: Vec<((i64, String, String), Vec<BookFile>)> = Vec::new();
     for f in files {
         let item = &f.track.item;
-        let folder = book_folder(&item.rel_path).to_owned();
+        let (source, folder) = f
+            .book_at
+            .clone()
+            .unwrap_or_else(|| (item.source_id, book_folder(&item.rel_path).to_owned()));
         let album = tagged_album(&f).map(str::to_lowercase);
         let sub = match album {
             Some(a) => format!("album:{a}"),
             None if f.chapters.len() > 1 => format!("file:{}", item.rel_path),
             None => String::new(),
         };
-        let key = (item.source_id, folder, sub);
+        let key = (source, folder, sub);
         match groups.iter_mut().find(|(k, _)| *k == key) {
             Some((_, v)) => v.push(f),
             None => groups.push((key, vec![f])),

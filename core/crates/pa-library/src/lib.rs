@@ -46,6 +46,7 @@ pub mod profiles;
 pub mod progress;
 pub mod progress_parts;
 pub mod repair;
+pub mod same_files;
 pub mod search;
 pub mod skip;
 pub mod taste;

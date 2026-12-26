@@ -1780,6 +1780,7 @@
   "detailTechSubtitles": "Subtitles",
   "detailTechVersion": "Version",
   "detailTechVideo": "Video",
+  "detailTechWays": "Available from",
   "detailTrailer": "Trailer",
   "detailTrailerTitle": "{title}: trailer",
   "@detailTrailerTitle": {

@@ -6,6 +6,37 @@
 
 import 'models.dart';
 
+/// A place the file of a [MediaVersion] can be played from (LIB-034).
+class MediaWay {
+  const MediaWay({
+    required this.id,
+    required this.sourceName,
+    required this.filePath,
+    this.streamUri,
+  });
+
+  /// The file's id in the library; [LibraryLists.setDefaultVersion] takes it.
+  final String id;
+
+  /// Name the user gave the source.
+  final String sourceName;
+
+  /// As [LibraryItem.filePath] and [LibraryItem.streamUri].
+  final String filePath;
+  final String? streamUri;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MediaWay &&
+      other.id == id &&
+      other.sourceName == sourceName &&
+      other.filePath == filePath &&
+      other.streamUri == streamUri;
+
+  @override
+  int get hashCode => Object.hash(id, sourceName, filePath, streamUri);
+}
+
 /// One version of a movie or episode: a file (a disc, a split file) that
 /// plays the whole item — 4K and 1080p copies, a Director's Cut.
 class MediaVersion {
@@ -37,6 +68,10 @@ class MediaVersion {
   /// [LibraryItem.unplayable].
   final Unplayable? unplayable;
 
+  /// Where this very file is, the best place first (LIB-034): the version
+  /// plays from it, and from the next one when it does not answer.
+  final List<MediaWay> ways;
+
   const MediaVersion({
     required this.id,
     required this.label,
@@ -49,6 +84,7 @@ class MediaVersion {
     this.durationMs,
     this.isDefault = false,
     this.unplayable,
+    this.ways = const [],
   });
 
   /// The URI to hand to the player.
