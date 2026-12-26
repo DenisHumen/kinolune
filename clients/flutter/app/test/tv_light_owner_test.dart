@@ -9,6 +9,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/tv_light_controller.dart';
@@ -86,13 +87,14 @@ void main() {
     await settle(t);
     final grid = _root(t).light!.owner!.route;
     final nav = _shell(t).navigatorOf(Section.movies)!;
-    for (var i = 0; i < 6 && !nav.canPop(); i++) {
+    // Past the filters, onto a poster.
+    for (var i = 0; i < 4; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await frames(t, 20);
-      await t.sendKeyEvent(LogicalKeyboardKey.select);
-      await frames(t, 4);
     }
-    expect(nav.canPop(), isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await frames(t, 4);
+    expect(find.byType(MovieDetailScreen), findsOneWidget);
     await frames(t, 60);
     final light = _root(t).light!;
     final film = light.owner!.route;
@@ -107,7 +109,7 @@ void main() {
       isTrue,
     );
 
-    await t.sendKeyEvent(LogicalKeyboardKey.goBack);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
     // With the first frame of the way back.
     expect(await frames(t, 60), [grid]);
     expect(nav.canPop(), isFalse);

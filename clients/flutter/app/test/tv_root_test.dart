@@ -121,7 +121,10 @@ void main() {
     expect(picked, ['menu-2']);
 
     final shell = t.state<AppShellState>(find.byType(AppShell));
-    await t.sendKeyEvent(LogicalKeyboardKey.goBack);
+    await t.sendKeyEvent(
+      LogicalKeyboardKey.goBack,
+      physicalKey: PhysicalKeyboardKey.escape,
+    );
     await settle(t, 4);
     expect(_root(t).shows(TvSlot.quickMenu), isFalse);
     expect(_focus, same(card), reason: 'the same card');
@@ -129,7 +132,13 @@ void main() {
   });
 
   for (final (name, back) in <(String, Future<void> Function(WidgetTester))>[
-    ('the remote', (t) => t.sendKeyEvent(LogicalKeyboardKey.goBack)),
+    (
+      'the remote',
+      (t) => t.sendKeyEvent(
+        LogicalKeyboardKey.goBack,
+        physicalKey: PhysicalKeyboardKey.escape,
+      ),
+    ),
     ('a keyboard', (t) => t.sendKeyEvent(LogicalKeyboardKey.escape)),
     (
       'a gamepad or a phone',
@@ -173,10 +182,16 @@ void main() {
     final root = _root(t)
       ..show(TvSlot.keyboard, (_) => _panel('keys'), onBack: () => ++steps < 2);
     await settle(t, 4);
-    await t.sendKeyEvent(LogicalKeyboardKey.goBack);
+    await t.sendKeyEvent(
+      LogicalKeyboardKey.goBack,
+      physicalKey: PhysicalKeyboardKey.escape,
+    );
     await settle(t, 4);
     expect(root.shows(TvSlot.keyboard), isTrue);
-    await t.sendKeyEvent(LogicalKeyboardKey.goBack);
+    await t.sendKeyEvent(
+      LogicalKeyboardKey.goBack,
+      physicalKey: PhysicalKeyboardKey.escape,
+    );
     await settle(t, 4);
     expect(root.shows(TvSlot.keyboard), isFalse);
     expect(steps, 2);

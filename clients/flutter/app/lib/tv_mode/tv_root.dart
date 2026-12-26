@@ -9,6 +9,8 @@
 // Outside the TV mode it is only the app, in the same place of the tree:
 // entering and leaving keeps every page.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -165,11 +167,18 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
     final top = _topModal;
     if (top != null) {
       final scope = _shown[top]!.scope!;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_topModal != top || scope.hasFocus) return;
-        // Before its first frame a scope has nothing to give the focus to.
-        (scope.focusedChild ?? scope).requestFocus();
-      });
+      // What is `autofocus` in it takes the focus right after the frame.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => scheduleMicrotask(() {
+          if (!mounted || _topModal != top) return;
+          if (scope.hasFocus && !scope.hasPrimaryFocus) return;
+          // One that opened under another place never had it.
+          (scope.focusedChild ??
+                  scope.traversalDescendants.firstOrNull ??
+                  scope)
+              .requestFocus();
+        }),
+      );
       return;
     }
     final before = _before;
