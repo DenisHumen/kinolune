@@ -11,7 +11,7 @@
 # Same pinned base as distro/Containerfile on purpose: squashfs stores identical files
 # once, so the payload's base layers cost (almost) nothing on top of this live system.
 # Keep the ARG in sync with distro/Containerfile (build-iso.sh passes the same value).
-ARG BASE_IMAGE=ghcr.io/denishumen/fedora-bootc:45@sha256:f3afa8b1d590ba2842366e0bca4f921ba4a0c7b5ee72679b632aeaa08f170a1e
+ARG BASE_IMAGE=ghcr.io/denishumen/fedora-bootc:45@sha256:7e2f11b6594020e7af7f4f3dd81009bb150704183aacd8fb37eba15a1f847c16
 
 # alpha-installer: static Go binary built with the Go toolchain of the same base. The
 # TUI (DIST-006) uses Bubble Tea and friends (MIT/BSD, see ADR-0170): modules come from
@@ -74,7 +74,8 @@ COPY --from=go-build /out/alpha-installer /usr/bin/alpha-installer
 COPY --from=go-build /out/licenses/ /usr/share/licenses/alpha-installer/
 COPY installer/live/ /
 COPY installer/examples/answers.json /usr/share/alpha/installer/answers.example.json
-COPY rootfs/usr/libexec/alpha/alpha-branding /usr/libexec/alpha/alpha-branding
+COPY rootfs/usr/libexec/alpha/alpha-branding rootfs/usr/libexec/alpha/alpha-image-finish /usr/libexec/alpha/
+COPY rootfs/usr/share/kinolune-os/sources/ /usr/share/kinolune-os/sources/
 
 ARG ALPHA_OS_VERSION=0.0.0-dev
 RUN set -eux; \
@@ -108,6 +109,8 @@ RUN set -eux; \
     [ "$(echo "${kver}" | wc -w)" = 1 ] || { echo "expected exactly one kernel, got: ${kver}"; exit 1; }; \
     env DRACUT_NO_XATTR=1 dracut --force --no-hostonly --reproducible \
         "/usr/lib/modules/${kver}/initramfs.img" "${kver}"; \
+    # No counting for Fedora, the list of source packages (BUG-389, BUG-388).
+    /usr/libexec/alpha/alpha-image-finish; \
     rm -rf /var/log/* /var/cache/* /var/tmp/* /tmp/*
 
 LABEL org.opencontainers.image.title="Kinolune OS installer" \

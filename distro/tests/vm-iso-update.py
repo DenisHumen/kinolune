@@ -13,6 +13,7 @@ through alpha-updated:
   cut      power cut in the middle of the download and at several moments of applying
   net      the network goes away during the download
   full     the system disk is nearly full
+  base     with --image-iso: an update to a newer base image, back to the old one, and forward
   older    the tag of the channel goes back to an older build, at night and before a download
   loop     is a version that failed installed again by itself?
   broken   an update whose media server does not start goes back by itself
@@ -35,6 +36,8 @@ ap.add_argument("--out", default="distro/.work/iso-update")
 ap.add_argument("--only", default="", help="comma separated scenario names")
 ap.add_argument("--overlay", default="",
                 help="this repository: its alpha-updated and distro/rootfs go over --image, to try a fix without a full build")
+ap.add_argument("--image-iso", default="",
+                help="take the system packed in this ISO instead of --image: what the next release really brings")
 ap.add_argument("--old-image", default="ghcr.io/denishumen/alpha-os:45.20261127.1539", help="a build older than --image")
 ap.add_argument("--secure-boot", type=int, default=1)
 A = ap.parse_args()
@@ -314,6 +317,23 @@ def overlay():
     record("fact: the image under test has the files of the working tree", None, A.overlay)
 
 
+def packed(iso):
+    """The OS image inside an installer ISO, as the image under test. Its live root is read
+    with the tools of --image: the host needs neither a zstd squashfs driver nor a new podman."""
+    work = f"{OUT}/packed"
+    sh(f"mkdir -p {work}")
+    store = "/w/live/var/lib/containers/storage"
+    sh(["docker", "run", "--rm", "--privileged", "--network", "host", "-v", f"{os.path.abspath(iso)}:/x.iso:ro", "-v", f"{work}:/w",
+        "--entrypoint", "bash", A.image, "-euc",
+        "mkdir -p /m && mount -o loop,ro /x.iso /m && "
+        "unsquashfs -q -n -d /w/live /m/LiveOS/squashfs.img var/lib/containers/storage >/dev/null && "
+        f"podman --root {store} --runroot /run/rr --storage-driver overlay push -q --tls-verify=false "
+        f"ghcr.io/denishumen/alpha-os:stable docker://127.0.0.1:{REG_PORT}/alpha-os:packed; rm -rf /w/live"], timeout=3600)
+    A.image = f"localhost:{REG_PORT}/alpha-os:packed"
+    sh(["docker", "pull", "-q", A.image], timeout=1800)
+    record("fact: the image under test is the system of this ISO", None, os.path.basename(iso))
+
+
 def publish(kind="small"):
     """The next version under the tag the machine follows. kind: small, big (300 MB), broken."""
     global N
@@ -367,6 +387,8 @@ def prepare():
     sh(f"docker rm -f {REG}", check=False)
     sh(f"docker run -d --name {REG} -p 127.0.0.1:{REG_PORT}:5000 docker.io/library/registry:2")
     sh(["docker", "pull", "-q", A.image])
+    if A.image_iso:
+        packed(A.image_iso)
     if A.overlay:
         overlay()
 
@@ -496,6 +518,24 @@ def to_local():
     record("moved to the test registry", got == v and h, got)
     if got != v:
         raise RuntimeError("the test registry is not in use, the rest makes no sense")
+
+
+def base():
+    """The installed system moved to another base image; then a rollback over it and forward."""
+    q = "rpm -q bootupd kernel-core greenboot; systemctl --failed --no-legend --plain"
+    new = version()
+    failed = ssh("systemctl --failed --no-legend --plain", check=False)
+    record("no failed units on the new base", not failed, ssh(q, check=False))
+    b = boot_id()
+    agent("/v1/rollback", {"reboot": True})
+    v, h = wait_reboot(b)
+    record("back over the change of the base", v != new and h and shas() == KEEP, f"{new} -> {v}, healthy {h}")
+    record("fact: units on the old base after it", None, ssh(q, check=False))
+    b = boot_id()
+    agent("/v1/rollback", {"reboot": True})
+    v, h = wait_reboot(b)
+    failed = ssh("systemctl --failed --no-legend --plain", check=False)
+    record("forward again to the new base", v == new and h and not failed and shas() == KEEP, f"{v}, healthy {h}, failed units: {failed or 'none'}")
 
 
 def normal():
@@ -706,7 +746,7 @@ def data_disk():
     record("the files on the second disk are intact at the end", r.returncode == 0, r.stdout + r.stderr)
 
 
-STEPS = [("real", real), ("local", to_local), ("normal", normal), ("older", older), ("cut", cut), ("net", net), ("full", full),
+STEPS = [("real", real), ("local", to_local), ("base", base), ("normal", normal), ("older", older), ("cut", cut), ("net", net), ("full", full),
          ("broken", broken), ("loop", loop), ("manual", manual), ("repeat", repeat)]
 
 

@@ -208,6 +208,21 @@ bootc хранит в origin развёртывания, как проверят
 - **Консоль** (SSH или локально): `sudo bootc upgrade --check` → `sudo bootc upgrade` → `sudo systemctl reboot`. Откат на предыдущую версию: `sudo bootc rollback` и перезагрузка. Текущее состояние: `sudo bootc status`.
 - **Системы с ISO `0.0.0-ci.7` и раньше** отслеживают `ostree-image-signed:docker://ghcr.io/denishumen/alpha-os:stable` и со стоковой политикой не могут даже проверить обновления. Один раз, когда в реестре появится `:stable`: `sudo bootc switch ghcr.io/denishumen/alpha-os:stable` (без флагов — это переключает на обычный транспорт и сразу скачивает текущую `:stable`), затем `sudo systemctl reboot`. Дальше — как выше.
 
+## Исправления безопасности (BUG-390)
+
+Новый ISO для них не нужен: установленная система берёт обновления из реестра.
+
+1. База `fedora-bootc` закреплена по digest в обоих Containerfile. По понедельникам workflow `distro-base` открывает PR, который передвигает её на текущую (`distro/scripts/update-base.sh`), и запускает на его ветке проверки в QEMU.
+2. PR вливают, когда проверки зелёные. Слияние само публикует `:nightly`.
+3. В `:beta` и `:stable` сборку переносит владелец (promote). Пока он этого не сделал, у людей исправления нет.
+4. Каждый день `distro/scripts/security-age.py` сверяет `:nightly` со списком исправлений Fedora. Если серьёзному (Critical, Important) больше 14 дней, проверка красная. За возрастом `:stable` она не следит.
+
+PR, который открыл сам GitHub Actions, не запускает обычные проверки PR. Чтобы они пошли, закройте его и откройте снова.
+
+## Исходный код программ (BUG-388)
+
+В каждом образе есть `/usr/share/kinolune-os/sources`: список всех пакетов и текст, где взять исходники. Для ISO их собирает `distro/scripts/collect-sources.py`. Подробно и что должен прочитать юрист — [docs/legal/os-sources.md](../docs/legal/os-sources.md).
+
 ## Ограничения прототипа
 
 - Вето перезагрузки — адрес медиасервера `/api/v1/system/activity` (SRV-019) по HTTPS с пиннингом сертификата.
