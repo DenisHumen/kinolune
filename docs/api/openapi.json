@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.19"
+    "version": "1.20"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -1931,7 +1931,7 @@
           "libraries"
         ],
         "summary": "The folders inside a folder.",
-        "description": "For administrators. The path must be inside a root; `..` and links are\nresolved first, and links leading out of the roots are not listed.",
+        "description": "For administrators. The path must be inside a root; `..` and links are\nresolved first, and links leading out of the roots are not listed,\nneither are hidden folders and folders of the system. A folder the server\nhas no rights to read is listed as `closed`; asking for it answers 403.",
         "operationId": "listFolders",
         "parameters": [
           {
@@ -2010,7 +2010,7 @@
           "libraries"
         ],
         "summary": "Where picking a library folder starts.",
-        "description": "For administrators: the first step of picking a library folder. Without\n`[folders] roots` in the config these are shortcuts (`/media`, `/mnt`,\nthe home folder, …, and `/`) and any readable folder may be picked;\nwith it, the configured roots only.",
+        "description": "For administrators: the first step of picking a library folder. Without\n`[folders] roots` in the config these are shortcuts (the home folder,\n`/media`, `/mnt`, …, and `/`) and any folder may be picked but those of\nthe system, hidden ones and the server's own data; with it, the\nconfigured roots only.",
         "operationId": "folderRoots",
         "responses": {
           "200": {
@@ -7030,12 +7030,24 @@
         "description": "A folder.",
         "required": [
           "name",
-          "path"
+          "path",
+          "closed"
         ],
         "properties": {
+          "closed": {
+            "type": "boolean",
+            "description": "The server has no rights to read it (SRV-028)."
+          },
           "name": {
             "type": "string",
             "description": "Name."
+          },
+          "open_command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command for a terminal of the server's computer that lets the\nserver into a closed folder (Linux)."
           },
           "path": {
             "type": "string",
@@ -7080,7 +7092,8 @@
         "type": "object",
         "description": "The roots that libraries may be created in.",
         "required": [
-          "roots"
+          "roots",
+          "limited"
         ],
         "properties": {
           "account": {
@@ -7089,6 +7102,10 @@
               "null"
             ],
             "description": "System account the server reads folders as, to give it access to a\nfolder it cannot open (Linux)."
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "The server sees only folders named when it was installed (`--media`,\n`[folders] roots`); `false`: the whole computer (SRV-028)."
           },
           "roots": {
             "type": "array",
@@ -7787,9 +7804,23 @@
           "kind",
           "content",
           "managed",
-          "files"
+          "files",
+          "closed_folders"
         ],
         "properties": {
+          "closed_folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first of them, or a folder on the way to the library."
+          },
+          "closed_folders": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Folders in it that the server has no rights to read (SRV-028): what\nis in them is missing.",
+            "minimum": 0
+          },
           "content": {
             "$ref": "#/components/schemas/ContentKind",
             "description": "What it holds."
@@ -7831,6 +7862,13 @@
           "name": {
             "type": "string",
             "description": "Name."
+          },
+          "open_command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command for a terminal of the server's computer that lets the\nserver into `closed_folder` (Linux)."
           },
           "path": {
             "type": [
