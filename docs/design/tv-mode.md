@@ -1295,4 +1295,6 @@ x80                                                                       x1840
 | tvAmbientAfter | Экран покоя | Idle screen | Екран спокою |
 | tvAskOnWake | Спрашивать, кто смотрит, при пробуждении | Ask who is watching on wake | Питати, хто дивиться, після пробудження |
 
+**Добавлены (DSN-061)**, кроме готовых слов приложения — вместо них берут прежние ключи: `tvDetails` → `homeDetails`, `tvMute` → `menuMute`, `tvJumpNoRating` → `personalUnrated`, `tvSoundOutput` → `settingsAudioOutput`, `tvSleepTimer` → `audiobookSleepTimer`, `tvLeft` → `audiobookLeft`, `tvSheetSubtitles` → `menuSubtitles`, `tvSheetAudio` → `menuAudio`, `tvSheetEpisodes` → `homeEpisodes`, `tvSheetChapters` → `audiobookChapters`, `tvSheetMore` → `commonMore`, `tvKeyDone` → `commonDone`, `tvKeyShow` → `commonShow`, `tvEnterAddress` → `onboardingFindAddress`, `tvTryAgain` → `updatesTryAgain`.
+
 Строку «Размер интерфейса» (`tvModeSize`) уже добавляет BUG-257. Перед добавлением сверить с готовыми строками: часть слов («Субтитры», «Готово», «Попробовать ещё раз») в приложении уже есть, вторые не заводим.
