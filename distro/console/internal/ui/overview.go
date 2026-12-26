@@ -28,7 +28,9 @@ func poolLevel(p client.Pool) level {
 		switch p.Health.State {
 		case "ok":
 			return ok
-		case "degraded", "rebuilding":
+		case "down":
+			return bad
+		case "degraded", "rebuilding", "checking":
 			return warn
 		}
 		return unknown

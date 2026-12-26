@@ -722,7 +722,11 @@ function poolSummary(p, s) {
   const bad = ((hl && hl.members) || []).filter((m) => m.state !== 'ok');
   const used = p.size ? Math.max(0, p.size - p.free) / p.size : null;
   const alerts = [];
-  if (p.mounted === false) alerts.push(alert('bad', t('pool.not_mounted_text')));
+  const problems = { disk_missing: t('pool.problem_disk_missing'), two_same: t('pool.problem_two_same'), disk_older: t('pool.problem_disk_older'), refused: t('pool.problem_refused'), check_failed: t('pool.problem_check_failed') };
+  if (hl && problems[hl.problem]) alerts.push(alert('bad', problems[hl.problem]));
+  else if (p.mounted === false) alerts.push(alert('bad', t('pool.not_mounted_text')));
+  if (hl && hl.state === 'checking') alerts.push(alert('warn', t('pool.checking_text')));
+  for (const d of (hl && hl.old_disks) || []) alerts.push(alert('warn', t('pool.old_disk', { model: d.model || d.device, serial: d.serial || '—', size: bytes(d.size) })));
   if (hl && hl.interrupted) alerts.push(alert('bad', t('pool.replace_interrupted')));
   if (hl && hl.folder_away) alerts.push(alert('bad', t('pool.folder_away')));
   if (hl && hl.one_copy) alerts.push(alert('warn', t('pool.one_copy')));

@@ -96,7 +96,7 @@ func TestKeepMountedOnRealSystemd(t *testing.T) {
 		t.Skip("ALPHA_MOUNTS_TEST is not set")
 	}
 	p := Paths{Pools: env + "/pools", Media: env + "/media", Units: "/run/systemd/system"}
-	if err := KeepMounted(context.Background(), realRun{}, p); err != nil {
+	if err := KeepMounted(context.Background(), realRun{}, p, true); err != nil {
 		t.Fatal(err)
 	}
 }

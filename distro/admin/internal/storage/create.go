@@ -35,6 +35,9 @@ type Paths struct {
 	MDConf string
 	// Work: a place for temporary mounts (/run/alpha-storage).
 	Work string
+	// Checks: marks of pools whose copies have to be compared
+	// (/var/lib/kinolune-pools).
+	Checks string
 	// ByUUID: udev's links to filesystems (/dev/disk/by-uuid); "" when there
 	// is no udev to wait for (tests).
 	ByUUID string
@@ -47,6 +50,7 @@ var DefaultPaths = Paths{
 	Media:  "/var/srv/media",
 	MDConf: "/etc/mdadm.conf",
 	Work:   "/run/alpha-storage",
+	Checks: "/var/lib/kinolune-pools",
 	ByUUID: "/dev/disk/by-uuid",
 }
 

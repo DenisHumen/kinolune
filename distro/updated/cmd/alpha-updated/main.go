@@ -97,6 +97,7 @@ func run() error {
 	if *localVeto {
 		veto = agent.MultiVeto{veto, agent.LocalSessionVeto{Proc: "/proc"}}
 	}
+	veto = agent.MultiVeto{agent.PoolVeto{Command: []string{"/usr/libexec/alpha/alpha-notify", "busy"}}, veto}
 	auto := settings.Settings{Channel: "stable", Auto: settings.AutoMode(*defaultAuto), Window: settings.Default().Window}
 	if err := auto.Validate(); err != nil {
 		return fmt.Errorf("-default-auto: %w", err)

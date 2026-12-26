@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"cmp"
 	"math"
 	"path"
 	"slices"
@@ -21,9 +22,16 @@ func (m *Model) poolTrouble(p client.Pool) string {
 		return m.t("tui.pool_not_mounted")
 	case p.Health.State == "rebuilding":
 		return m.t("tui.pool_rebuilding")
+	case p.Health.State == "checking":
+		return m.t("tui.pool_checking")
+	case p.Health.State == "down":
+		return m.t("tui.pool_not_mounted")
 	}
 	return m.t("tui.pool_disk_lost")
 }
+
+// poolProblems have words of their own (pool.problem_…).
+var poolProblems = []string{"disk_missing", "two_same", "disk_older", "refused", "check_failed"}
 
 // lostMembers are the disks of a pool that have to be replaced.
 func lostMembers(p client.Pool) []client.Member {
@@ -219,7 +227,16 @@ func (m *Model) poolPage(name string) *page {
 		if x.Health != nil && x.Health.FolderAway {
 			rows = append(rows, m.indented(m.t("pool.folder_away"))...)
 		}
+		if x.Health != nil {
+			for _, d := range x.Health.Old {
+				rows = append(rows, m.indented(m.t("pool.old_disk", "model", cmp.Or(d.Model, d.Device), "serial", cmp.Or(d.Serial, "—"), "size", m.bytes(d.Size)))...)
+			}
+		}
 		switch {
+		case x.Health != nil && slices.Contains(poolProblems, x.Health.Problem):
+			rows = append(rows, m.indented(m.t("pool.problem_"+x.Health.Problem))...)
+		case x.Health != nil && x.Health.State == "checking":
+			rows = append(rows, m.indented(m.t("pool.checking_text"))...)
 		case len(lost) > 0:
 			if x.Health.Interrupted {
 				rows = append(rows, m.indented(m.t("pool.replace_interrupted"))...)

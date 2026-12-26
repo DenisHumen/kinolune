@@ -350,7 +350,7 @@ func TestReplaceMountsThePoolDegradedFirst(t *testing.T) {
 	}
 	mnt := filepath.Join(c.Paths.Pools, "mirror")
 	all := strings.Join(f.calls, "\n")
-	mount := strings.Index(all, "mount -o degraded,subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=no UUID=1a2b "+mnt)
+	mount := strings.Index(all, "mount -o degraded,subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=no /dev/sdf "+mnt)
 	replace := strings.Index(all, " kinolune-pool "+mnt+" 1a2b raid1 raid1 1 /dev/sdg")
 	media := strings.Index(all, " mount -o subvol=media,noatime UUID=1a2b "+filepath.Join(c.Paths.Media, "mirror")+"\n")
 	versions := strings.Index(all, " mount -o bind,ro "+mnt+"/snapshots/media "+filepath.Join(c.Paths.Media, "mirror", ".snapshots")+"\n")
