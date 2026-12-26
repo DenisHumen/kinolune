@@ -811,12 +811,12 @@ mod tests {
 
     /// The line without names, tokens shown as `#`.
     fn shape(line: &str) -> String {
-        let out = clean(line);
+        let re = regex::Regex::new(r"<(file|path):[0-9a-f]{8}").unwrap();
+        let out = re.replace_all(&clean(line), "<#").into_owned();
         for n in NAMES {
             assert!(!out.contains(n), "{n:?} left of {line:?}: {out}");
         }
-        let re = regex::Regex::new(r"<(file|path):[0-9a-f]{8}").unwrap();
-        re.replace_all(&out, "<#").into_owned()
+        out
     }
 
     #[test]

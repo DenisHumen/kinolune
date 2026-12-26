@@ -28,7 +28,7 @@ void main() {
     expect(status.enabled, isFalse);
 
     const secret =
-        'open /home/alice/Videos/a.mkv?api_key=abc123secret '
+        'open /home/alice/Videos/Trip.mkv?api_key=abc123secret '
         'Authorization: OAuth q8xzb3twitchtoken5k2m9';
     diagnosticsLog(level: 'info', target: 'test', message: secret);
     expect(
@@ -56,7 +56,7 @@ void main() {
       attachments: [
         const DiagnosticsEntry(
           key: 'playback.txt',
-          value: 'Dropped frames: 2\nFile: /home/alice/Videos/b.mkv',
+          value: 'Dropped frames: 2\nFile: /home/alice/Videos/Walk.mkv',
         ),
       ],
     );
@@ -67,13 +67,17 @@ void main() {
       'abc123secret',
       'q8xzb3twitchtoken5k2m9',
       'k3y',
+      // BUG-400: what somebody watches.
+      'Videos',
+      'Trip',
+      'Walk',
     ]) {
       expect(raw.contains(s), isFalse, reason: 'report leaks $s');
     }
-    expect(raw, contains('open ~/Videos/a.mkv'));
+    expect(raw, matches(RegExp(r'open ~/<file:[0-9a-f]{8}\.mkv>')));
     // PLAY-010: the player's stats ride along in extra/, redacted.
     expect(raw, contains('extra/playback.txt'));
-    expect(raw, contains('File: ~/Videos/b.mkv'));
+    expect(raw, matches(RegExp(r'File: ~/<file:[0-9a-f]{8}\.mkv>')));
 
     final url = diagnosticsIssueUrl(
       repoUrl: 'https://github.com/DenisHumen/kinolune',
@@ -93,8 +97,8 @@ void main() {
 
   test('redact', () {
     expect(
-      diagnosticsRedact(text: 'smb://bob:pw@nas/a'),
-      'smb://<redacted>@nas/a',
+      diagnosticsRedact(text: 'smb://bob:pw@nas/Films/a.mkv'),
+      matches(RegExp(r'^smb://<redacted>@nas/<file:[0-9a-f]{8}\.mkv>$')),
     );
   });
 }

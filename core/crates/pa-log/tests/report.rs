@@ -300,7 +300,7 @@ fn report_has_full_version_and_settings_without_secrets() {
                 "tmdb_api_key".into(),
                 "9e107d9d372bb6826bd81d3542a419d6".into(),
             ),
-            ("profiles_pin".into(), "1234".into()),
+            ("profiles_pin".into(), "pin-9z8y".into()),
             (
                 "last_source".into(),
                 "smb://alice:hunter2@nas.local/media".into(),
@@ -346,7 +346,7 @@ fn report_has_full_version_and_settings_without_secrets() {
         "q8xzb3twitchoauthtoken5k2m9",
         "hunter2",
         "9e107d9d372bb6826bd81d3542a419d6",
-        "1234",
+        "pin-9z8y",
         "alice",
     ] {
         assert!(
