@@ -20,11 +20,13 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/device_keys.dart';
+import 'package:kinolune/account/photo_square.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/sync/cloud_sync_controller.dart';
 import 'package:kinolune/sync/device_sync.dart';
@@ -150,6 +152,34 @@ class _Device {
       .firstWhere((m) => m.title.contains(_films[n].split(' ').first))
       .id;
 
+  /// SUB-042: the photo of the account as the app has it now; [middle] is
+  /// its colour (RGB) in the middle of the upper and of the lower half.
+  Future<Map<String, Object?>> photo() async {
+    final photo = account.avatar;
+    final bytes = photo.bytes;
+    final middle = <List<int>>[];
+    var size = '';
+    if (bytes != null) {
+      final codec = await ui.instantiateImageCodec(bytes);
+      final image = (await codec.getNextFrame()).image;
+      size = '${image.width}x${image.height}';
+      final px = (await image.toByteData())!;
+      for (final y in [image.height ~/ 4, image.height * 3 ~/ 4]) {
+        final at = (y * image.width + image.width ~/ 2) * 4;
+        middle.add([for (var i = 0; i < 3; i++) px.getUint8(at + i)]);
+      }
+      image.dispose();
+      codec.dispose();
+    }
+    return {
+      'supported': photo.supported,
+      'exists': photo.exists,
+      'jpeg': bytes != null && bytes[0] == 0xFF && bytes[1] == 0xD8,
+      'size': size,
+      'middle': middle,
+    };
+  }
+
   Map<String, Object?> state() => {
     'phase': account.phase.name,
     'account': account.account?.id,
@@ -197,6 +227,34 @@ void main() {
         case 'refresh':
           await d.account.refresh();
           return d.state();
+        case 'photo':
+          return d.photo();
+        case 'photo_page':
+          // What opening the account page does.
+          d.account.avatar.lookNow();
+          return null;
+        case 'photo_set':
+          // What choosing a file does, after the system's file window.
+          try {
+            final file = await readPhoto(File('${c['file']}').openRead());
+            final square = await squarePhoto(file);
+            return {'saved': await d.account.avatar.set(square)};
+          } on PhotoException catch (e) {
+            return {'problem': e.problem.name};
+          } on AccountException catch (e) {
+            return {'error': e.code};
+          }
+        case 'photo_remove':
+          try {
+            return {'removed': await d.account.avatar.remove()};
+          } on AccountException catch (e) {
+            return {'error': e.code};
+          }
+        case 'export':
+          final data = await d.account.exportData();
+          return data == null ? null : jsonDecode(utf8.decode(data));
+        case 'delete_account':
+          return {'ok': await d.account.deleteAccount(), ...d.state()};
         case 'redeem':
           try {
             return {'until': await d.account.redeemGift('${c['code']}')};

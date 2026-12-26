@@ -25,12 +25,15 @@ import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
-import '../widgets/long_press_menu.dart' show confirmDestructive;
+import '../widgets/long_press_menu.dart'
+    show LongPressMenuAction, confirmDestructive, showLongPressMenu;
 import '../widgets/moon.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/whole_words.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
+import 'account_photo.dart';
+import 'photo_square.dart';
 import 'sign_in_page.dart';
 import 'sign_in_ways.dart';
 import '../sync/cloud_sync_controller.dart';
@@ -45,6 +48,9 @@ typedef AccountExportSaver = Future<bool> Function(
   BuildContext context,
   List<int> bytes,
 );
+
+/// Lets the person choose a picture for the account ([pickPhotoFile]).
+typedef AccountPhotoPicker = Future<Uint8List?> Function(String title);
 
 Future<bool> _saveWithPicker(BuildContext context, List<int> bytes) async {
   final uri = await FilePicker.saveFile(
@@ -63,6 +69,7 @@ class AccountScreen extends StatefulWidget {
     this.cloudSync,
     this.openUrl,
     this.saveExport = _saveWithPicker,
+    this.pickPhoto = pickPhotoFile,
     this.subscribe,
   });
 
@@ -74,6 +81,7 @@ class AccountScreen extends StatefulWidget {
   /// Opens the sign-in page; default [openExternalLink].
   final AccountUrlOpener? openUrl;
   final AccountExportSaver saveExport;
+  final AccountPhotoPicker pickPhoto;
 
   /// The purchase flow (SUB-016); without it the screen has no buy button.
   final VoidCallback? subscribe;
@@ -104,6 +112,8 @@ class _AccountScreenState extends State<AccountScreen> {
   void initState() {
     super.initState();
     unawaited(_c.loadSignInWays());
+    // A refresh that is running brings the photo itself.
+    if (!_c.busy) _c.avatar.lookNow();
   }
 
   Future<bool> _browse(Uri url) => (widget.openUrl ?? openExternalLink)(url);
@@ -265,6 +275,110 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
+  /// SUB-042: what can be done with the photo here. A TV has no files to
+  /// choose from, a blocked account may only take its photo away.
+  ({bool choose, bool remove}) get _photoWays {
+    final photo = _c.avatar;
+    return (
+      choose:
+          photo.supported &&
+          _c.account?.ban == null &&
+          !KDensity.of(context).isTv,
+      remove: photo.supported && photo.exists,
+    );
+  }
+
+  /// The file window is open or the picture is being made smaller.
+  bool _preparingPhoto = false;
+
+  Future<void> _editPhoto(Rect? anchor) async {
+    final l = context.l10n;
+    final ways = _photoWays;
+    if (_preparingPhoto || _c.avatar.saving) return;
+    if (!ways.remove) return ways.choose ? _choosePhoto() : null;
+    if (!ways.choose) return _removePhoto();
+    final action = await showLongPressMenu<Future<void> Function()>(
+      context,
+      label: l.accountPhotoChange,
+      anchor: anchor,
+      sections: [
+        [
+          LongPressMenuAction(
+            key: const ValueKey('account-photo-choose'),
+            value: _choosePhoto,
+            icon: Icons.photo_library_outlined,
+            label: l.accountPhotoChoose,
+          ),
+          LongPressMenuAction(
+            key: const ValueKey('account-photo-remove'),
+            value: _removePhoto,
+            icon: Icons.delete_outline_rounded,
+            label: l.accountPhotoRemove,
+            destructive: true,
+          ),
+        ],
+      ],
+    );
+    if (mounted) await action?.call();
+  }
+
+  Future<void> _choosePhoto() async {
+    final l = context.l10n;
+    final whose = _c.account?.id;
+    setState(() => _preparingPhoto = true);
+    try {
+      final file = await widget.pickPhoto(l.accountPhotoChoose);
+      if (file == null) return;
+      final png = await squarePhoto(file);
+      // Signed out, or in to another account, while the window was open.
+      if (!mounted || whose == null || _c.account?.id != whose) return;
+      if (await _c.avatar.set(png) && mounted) _say(l.accountPhotoSaved);
+    } on PhotoException catch (e) {
+      if (!mounted) return;
+      _say(switch (e.problem) {
+        PhotoProblem.tooLarge => l.accountPhotoTooLarge,
+        PhotoProblem.unreadable => l.accountPhotoUnreadable,
+      });
+    } on AccountException catch (e) {
+      if (mounted) _say(_photoError(l, e.code));
+    } catch (e) {
+      // No file window on this system, or it gave a file nobody can read.
+      debugPrint('Photo not chosen: ${e.runtimeType}');
+      if (mounted) _say(l.accountPhotoUnreadable);
+    } finally {
+      if (mounted) setState(() => _preparingPhoto = false);
+    }
+  }
+
+  Future<void> _removePhoto() async {
+    final l = context.l10n;
+    final whose = _c.account?.id;
+    final sure = await confirmDestructive(
+      context,
+      title: l.accountPhotoRemoveTitle,
+      message: _c.account?.provider == AccountProvider.google
+          ? l.accountPhotoRemoveNote
+          : null,
+      confirmLabel: l.accountPhotoRemove,
+      confirmKey: const ValueKey('account-photo-remove-confirm'),
+      cancelKey: const ValueKey('account-photo-remove-cancel'),
+    );
+    if (!sure || !mounted || _c.account?.id != whose) return;
+    try {
+      if (await _c.avatar.remove() && mounted) _say(l.accountPhotoRemoved);
+    } on AccountException catch (e) {
+      if (mounted) _say(_photoError(l, e.code));
+    }
+  }
+
+  String _photoError(AppLocalizations l, String code) => switch (code) {
+    'account_banned' => l.accountBannedTitle,
+    'rate_limited' => l.accountPhotoTooMany,
+    'network' => l.accountErrorNetwork,
+    'unauthorized' => l.accountErrorUnauthorized,
+    _ => l.accountPhotoFailed,
+  };
+
   Future<void> _delete() async {
     final l = context.l10n;
     final sure = await confirmDestructive(
@@ -366,7 +480,7 @@ class _AccountScreenState extends State<AccountScreen> {
         // apart from all of it the one step that cannot be taken back.
         KeyedSubtree(
           key: const ValueKey('account-signed-in'),
-          child: _Person(
+          child: _person(
             title: account == null
                 ? l.accountSignedIn
                 : l.accountSignedInAs(account.label),
@@ -513,6 +627,114 @@ class _AccountScreenState extends State<AccountScreen> {
     );
   }
 
+  /// Who is signed in: the photo of the account (SUB-042) or the disc of the
+  /// person who watches now, and the name of the account.
+  Widget _person({required String title, String? note}) {
+    final l = context.l10n;
+    final theme = Theme.of(context).textTheme;
+    final active = Services.maybeOf(context)?.profileControl.active;
+    final avatar = AvatarRef.parse(active?.avatar);
+    const size = 96.0;
+    final disc = PersonLamp(
+      key: const ValueKey('account-lamp'),
+      avatar: avatar,
+      size: size,
+      child: AccountPhoto(
+        photo: _c.avatar,
+        avatar: avatar,
+        name: active?.name ?? '',
+        size: size,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 26),
+      child: ListenableBuilder(
+        listenable: _c.avatar,
+        builder: (context, _) {
+          final ways = _photoWays;
+          final busy = _preparingPhoto || _c.avatar.saving;
+          return Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (ways.choose || ways.remove)
+                    // The same as the button below, for a finger and a
+                    // pointer; keys and screen readers have the button.
+                    Builder(
+                      builder: (context) => MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          excludeFromSemantics: true,
+                          onTap: () =>
+                              unawaited(_editPhoto(globalBoxOf(context))),
+                          child: disc,
+                        ),
+                      ),
+                    )
+                  else
+                    disc,
+                  if (busy)
+                    const Positioned(
+                      left: -6,
+                      top: -6,
+                      width: size + 12,
+                      height: size + 12,
+                      child: IgnorePointer(
+                        child: PaMoonRing(
+                          key: ValueKey('account-photo-busy'),
+                          busy: true,
+                          inset: 1.5,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Semantics(
+                header: true,
+                child: WholeWords(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: theme.headlineSmall,
+                ),
+              ),
+              if (note != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  note,
+                  textAlign: TextAlign.center,
+                  style: theme.bodyMedium?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
+                ),
+              ],
+              if (ways.choose || ways.remove) ...[
+                const SizedBox(height: 14),
+                Builder(
+                  builder: (context) => KButton(
+                    key: const ValueKey('account-photo-edit'),
+                    icon: ways.choose
+                        ? Icons.photo_camera_outlined
+                        : Icons.delete_outline_rounded,
+                    label: !ways.choose
+                        ? l.accountPhotoRemove
+                        : ways.remove
+                        ? l.accountPhotoChange
+                        : l.accountPhotoChoose,
+                    onPressed: busy
+                        ? null
+                        : () => unawaited(_editPhoto(globalBoxOf(context))),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   String _statusText(AppLocalizations l, AccountSubscription s) {
     final until = s.expiresAtMs == null
         ? null
@@ -560,57 +782,6 @@ class _Rows extends StatelessWidget {
   }
 }
 
-/// Who is signed in: the disc of the person who watches now and the name of
-/// the account.
-class _Person extends StatelessWidget {
-  const _Person({required this.title, this.note});
-
-  final String title;
-  final String? note;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    final active = Services.maybeOf(context)?.profileControl.active;
-    final avatar = AvatarRef.parse(active?.avatar);
-    const size = 96.0;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 26),
-      child: Column(
-        children: [
-          PersonLamp(
-            key: const ValueKey('account-lamp'),
-            avatar: avatar,
-            size: size,
-            child: ProfileAvatar(
-              avatar: avatar,
-              name: active?.name ?? '',
-              size: size,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Semantics(
-            header: true,
-            child: WholeWords(
-              title,
-              textAlign: TextAlign.center,
-              style: theme.headlineSmall,
-            ),
-          ),
-          if (note case final n?) ...[
-            const SizedBox(height: 4),
-            Text(
-              n,
-              textAlign: TextAlign.center,
-              style: theme.bodyMedium?.copyWith(color: KColors.textSecondary),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// A feature of `Entitlements` (ADR-0136 §2) in words.
 String featureName(AppLocalizations l, String feature) => switch (feature) {
   'remote_relay' => l.accountFeatureRemoteRelay,
@@ -621,6 +792,7 @@ String featureName(AppLocalizations l, String feature) => switch (feature) {
   'beta_channel' => l.accountFeatureBetaChannel,
   'cosmetics' => l.accountFeatureCosmetics,
   'achievements' => l.accountFeatureAchievements,
+  'remote_control' => l.accountFeatureRemoteControl,
   _ => feature,
 };
 

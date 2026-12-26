@@ -100,7 +100,16 @@ class CloudAccount {
     this.name,
     this.purchaseRef,
     this.ban,
+    this.avatars = false,
+    this.avatarKey,
   });
+
+  /// The backend keeps account photos (SUB-042): it named the field, with a
+  /// photo or without. Neither this nor [avatarKey] is saved.
+  final bool avatars;
+
+  /// Names the account's photo of now; null without one.
+  final String? avatarKey;
 
   /// A ban in force, as the backend reported it (SUB-027).
   final AccountBan? ban;
@@ -159,8 +168,16 @@ class CloudAccount {
       },
       ban: AccountBan.fromWire(j['ban'])
           ?.withCancelInStore(j['cancel_in_store']),
+      avatars: j.containsKey('avatar'),
+      avatarKey: switch (j['avatar']) {
+        {'key': final String key} when avatarKeyPattern.hasMatch(key) => key,
+        _ => null,
+      },
     );
   }
+
+  /// What the key of a photo may look like; it goes into a path.
+  static final avatarKeyPattern = RegExp(r'^[A-Za-z0-9_-]{22,64}$');
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -418,6 +435,20 @@ abstract interface class SignInProvidersSource {
   Future<Set<AccountProvider>?> signInProviders();
 }
 
+/// A backend that keeps a photo of the account (SUB-042). Apart from
+/// [AccountBackend] for the same reason as [SignInProvidersSource]. Every
+/// call needs the session of the account the photo is of.
+abstract interface class AccountAvatarSource {
+  /// The photo [key] as JPEG; null when there is no such photo (any more).
+  Future<Uint8List?> avatar(String token, String key);
+
+  /// Replaces the photo with [png]; returns the key of the new one.
+  Future<String> setAvatar(String token, Uint8List png);
+
+  /// Takes the photo away; a later sign-in does not bring it back.
+  Future<void> removeAvatar(String token);
+}
+
 /// Our account backend (SUB-024, private repository). The calls the app
 /// makes are described in ADR-0222.
 abstract class AccountBackend {
@@ -527,7 +558,8 @@ abstract class AccountBackend {
 }
 
 /// [AccountBackend] over HTTPS with `dart:io`.
-class HttpAccountBackend implements AccountBackend, SignInProvidersSource {
+class HttpAccountBackend
+    implements AccountBackend, SignInProvidersSource, AccountAvatarSource {
   HttpAccountBackend(this.baseUrl, {HttpClient? client})
     : _client = client ?? HttpClient() {
     _client.connectionTimeout = const Duration(seconds: 15);
@@ -567,6 +599,8 @@ class HttpAccountBackend implements AccountBackend, SignInProvidersSource {
     String? token,
     Map<String, Object?>? body,
     List<int>? rawBody,
+    ContentType? contentType,
+    int? maxBytes,
     RequestProver? prove,
   }) async {
     final url = _url(path);
@@ -591,14 +625,19 @@ class HttpAccountBackend implements AccountBackend, SignInProvidersSource {
       }
       if (proof != null) req.headers.set(proofHeader, proof);
       if (payload != null) {
-        req.headers.contentType = ContentType.json;
+        req.headers.contentType = contentType ?? ContentType.json;
         // Not chunked: some proxies refuse a body of unknown length.
         req.contentLength = payload.length;
         req.add(payload);
       }
       final res = await req.close().timeout(_timeout);
       final bytes = await res
-          .fold<BytesBuilder>(BytesBuilder(), (b, chunk) => b..add(chunk))
+          .fold<BytesBuilder>(BytesBuilder(), (b, chunk) {
+            if (maxBytes != null && b.length + chunk.length > maxBytes) {
+              throw const AccountException('server', 'answer too large');
+            }
+            return b..add(chunk);
+          })
           .timeout(_timeout);
       return (res.statusCode, bytes.takeBytes());
     } on TimeoutException {
@@ -805,6 +844,46 @@ class HttpAccountBackend implements AccountBackend, SignInProvidersSource {
   @override
   Future<CloudAccount> account(String token) async =>
       CloudAccount.fromWire(await _call('GET', 'v1/account', token: token));
+
+  /// The largest photo the app takes from the backend, bytes.
+  static const maxAvatarBytes = 256 * 1024;
+
+  @override
+  Future<Uint8List?> avatar(String token, String key) async {
+    if (!CloudAccount.avatarKeyPattern.hasMatch(key)) return null;
+    final (status, bytes) = await _send(
+      'GET',
+      'v1/account/avatar/$key',
+      token: token,
+      maxBytes: maxAvatarBytes,
+    );
+    if (status == 404) return null;
+    if (status != 200) _fail(status, bytes);
+    if (bytes case [0xFF, 0xD8, 0xFF, ...]) return bytes;
+    throw const AccountException('server', 'not a JPEG');
+  }
+
+  @override
+  Future<String> setAvatar(String token, Uint8List png) async {
+    final (status, bytes) = await _send(
+      'PUT',
+      'v1/account/avatar',
+      token: token,
+      rawBody: png,
+      contentType: ContentType('image', 'png'),
+    );
+    if (status != 200) _fail(status, bytes);
+    return switch (_json(bytes)['avatar']) {
+      {'key': final String key}
+          when CloudAccount.avatarKeyPattern.hasMatch(key) =>
+        key,
+      _ => throw const AccountException('server', 'no photo key'),
+    };
+  }
+
+  @override
+  Future<void> removeAvatar(String token) =>
+      _callEmpty('DELETE', 'v1/account/avatar', token);
 
   @override
   Future<void> pushTarget(

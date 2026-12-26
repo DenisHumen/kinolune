@@ -10,6 +10,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 class FakeAccountServer {
   FakeAccountServer._(this._server) {
@@ -125,6 +126,25 @@ class FakeAccountServer {
   /// with `account_banned`, as the real backend does.
   Map<String, Object?>? ban;
 
+  /// SUB-042: whether the backend knows photos of accounts (an older one
+  /// does not), the photo of the account and its key.
+  bool avatars = false;
+  List<int>? avatar;
+  int avatarVersion = 0;
+  String get avatarKey => 'photo-key-$avatarVersion'.padRight(43, 'x');
+
+  void putAvatar(List<int>? jpeg) {
+    avatar = jpeg;
+    avatarVersion++;
+  }
+
+  /// What came with `PUT v1/account/avatar`, and its content type.
+  Uint8List? avatarSent;
+  String? avatarSentType;
+
+  /// Photo requests answered with this error first: (status, code).
+  final avatarErrors = <(int, String)>[];
+
   /// SUB-013: registered push addresses (`platform token`).
   final pushTargets = <String>{};
 
@@ -214,6 +234,7 @@ class FakeAccountServer {
     ],
     'purchase_ref': ?purchaseRef,
     'ban': ban,
+    if (avatars) 'avatar': avatar == null ? null : {'key': avatarKey},
   };
 
   Map<String, Object?> _session(String session) => {
@@ -226,7 +247,9 @@ class FakeAccountServer {
   Future<void> _handle(HttpRequest req) async {
     final path = req.uri.path.replaceFirst('/api/', '');
     requests.add('${req.method} $path');
-    final body = await utf8.decoder.bind(req).join();
+    final raw = await req.fold(BytesBuilder(), (b, part) => b..add(part));
+    final sent = raw.takeBytes();
+    final body = utf8.decode(sent, allowMalformed: true);
     final res = req.response;
     void json(int status, Object? value) {
       res.statusCode = status;
@@ -367,6 +390,31 @@ class FakeAccountServer {
           idTokens.add(idToken);
           json(201, {..._session(_issue()), 'created': true});
         }
+      case (_, final p)
+          when authed &&
+              p.startsWith('v1/account/avatar') &&
+              avatarErrors.isNotEmpty:
+        final (status, code) = avatarErrors.removeAt(0);
+        json(status, {'error': code});
+      case ('GET', final p)
+          when authed && avatars && p.startsWith('v1/account/avatar/'):
+        if (avatar case final jpeg? when p.endsWith('/$avatarKey')) {
+          res.headers.contentType = ContentType('image', 'jpeg');
+          res.add(jpeg);
+        } else {
+          json(404, {'error': 'not_found'});
+        }
+      case ('PUT', 'v1/account/avatar') when authed && avatars:
+        avatarSent = sent;
+        avatarSentType = req.headers.contentType?.mimeType;
+        // The real one draws it again; the bytes only have to differ.
+        putAvatar([0xFF, 0xD8, 0xFF, avatarVersion]);
+        json(200, {
+          'avatar': {'key': avatarKey},
+        });
+      case ('DELETE', 'v1/account/avatar') when authed && avatars:
+        putAvatar(null);
+        res.statusCode = 204;
       case ('GET', 'v1/account') when authed:
         json(200, _account);
       case ('POST', 'v1/devices') when authed:
