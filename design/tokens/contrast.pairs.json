@@ -135,7 +135,7 @@
     { "fg": { "color": "#08080A" }, "bg": [{ "color": "#F4F4F5", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): text on the white focus" },
     { "fg": { "color": "#3A3A40" }, "bg": [{ "color": "#F4F4F5", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): second text on the white focus" },
     { "fg": { "color": "#C7C7CC" }, "bg": [{ "color": "#08080A", "alpha": 0.78 }], "backdrops": ["#ffffff"], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): second text on a white picture under the shade" },
-    { "fg": { "color": "#C7C7CC" }, "bg": [{ "color": "#141416", "alpha": 0.74 }], "backdrops": ["#ffffff"], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): second text on glass over a white picture" },
+    { "fg": { "color": "#C7C7CC" }, "bg": [{ "color": "#08080A", "alpha": 0.74 }], "backdrops": ["#ffffff"], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): second text on glass over a white picture" },
     { "fg": { "color": "#F4F4F5" }, "bg": [{ "color": "#08080A", "alpha": 0.78 }], "backdrops": ["#ffffff"], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): text on a white card under the shade" },
     { "fg": { "color": "#C7C7CC" }, "bg": [{ "color": "#4A4A4C", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): caption on the lightest ground the light may make" },
     { "fg": { "color": "#C7C7CC" }, "bg": [{ "color": "#08080A", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): second text on the bare room" },

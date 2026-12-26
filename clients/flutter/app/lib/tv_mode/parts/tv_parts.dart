@@ -52,7 +52,8 @@ abstract final class TvColours {
   /// The weakest shade under words on a picture, of [room].
   static const pictureShade = .78;
 
-  /// The weakest veil of glass with words on it, of [matte].
+  /// The weakest veil of glass with words on it, of [room]: one of [matte]
+  /// would leave the second text at 4.7:1 over a white picture, not at 5.4:1.
   static const glassVeil = .74;
 }
 

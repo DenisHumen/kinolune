@@ -35,7 +35,7 @@ void main() {
     Color over(Color top, double alpha) =>
         Color.alphaBlend(top.withValues(alpha: alpha), white);
     final shade = over(TvColours.room, TvColours.pictureShade);
-    final veil = over(TvColours.matte, TvColours.glassVeil);
+    final veil = over(TvColours.room, TvColours.glassVeil);
     for (final (what, fg, bg, says) in [
       ('text on the room', TvColours.text, TvColours.room, 18.2),
       ('second on matte', TvColours.textSecond, TvColours.matte, 10.9),
