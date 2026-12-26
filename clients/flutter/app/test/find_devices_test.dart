@@ -29,6 +29,7 @@ import 'package:kinolune/sync/join_notices.dart';
 import 'package:kinolune/sync/join_pictures.dart';
 import 'package:kinolune/sync/own_devices_cards.dart';
 import 'package:kinolune/widgets/form_window.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/sign_in_backend.dart';
@@ -414,6 +415,33 @@ void main() {
     expect(_key('account-signed-in'), findsOneWidget);
     expect(find.byType(FindDevicesPage), findsNothing);
   });
+
+  for (final (name, form, size) in _screens) {
+    testWidgets('$name: the first run has a way in for a second device', (
+      t,
+    ) async {
+      debugKinolunePlusLaunched = true;
+      addTearDown(() => debugKinolunePlusLaunched = null);
+      final services = await demoServices(
+        empty: true,
+        sync: FakeDeviceSync(id: 'new', name: 'New'),
+        preferences: MemoryPreferences(),
+      );
+      expect(services.onboardingPending, isTrue);
+      setSurface(t, size);
+      await t.pumpWidget(testApp(services, formFactor: form));
+      await settle(t, 20);
+      final have = _key('onboarding-have-devices');
+      expect(have, findsOneWidget);
+      expect(_key('onboarding-next'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await capture(t, 'sub-043-welcome-$name');
+      await t.ensureVisible(have);
+      await t.tap(have);
+      await settle(t);
+      expect(find.byType(AccountScreen), findsOneWidget);
+    });
+  }
 
   // ------------------------------------------------- the other devices
 
