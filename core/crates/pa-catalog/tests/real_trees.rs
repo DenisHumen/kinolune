@@ -137,6 +137,14 @@ struct Offline {
     #[serde(rename = "type")]
     kind: String,
     episodes: u32,
+    /// The main title; without it the entry is only an id.
+    #[serde(default)]
+    title: Option<String>,
+    /// Other titles (Russian, Japanese…).
+    #[serde(default)]
+    synonyms: Vec<String>,
+    #[serde(default)]
+    year: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -155,6 +163,9 @@ struct Expect {
     /// Every match of the work is in this state (`auto`, `auto_review`).
     #[serde(default)]
     state: Option<String>,
+    /// Files of the work that ask the user (`auto_review`).
+    #[serde(default)]
+    review: Option<usize>,
 }
 
 // ---------------------------------------------------------------- helpers
@@ -520,8 +531,10 @@ fn offline(tree: &Tree) -> Vec<OfflineEntry> {
         .iter()
         .map(|o| {
             serde_json::from_value(json!({
-                "anidb": o.anidb, "mal": o.mal, "title": format!("Entry {}", o.mal),
-                "type": o.kind, "episodes": o.episodes,
+                "anidb": o.anidb, "mal": o.mal,
+                "title": o.title.clone().unwrap_or_else(|| format!("Entry {}", o.mal)),
+                "type": o.kind, "episodes": o.episodes, "year": o.year,
+                "synonyms": o.synonyms,
             }))
             .unwrap()
         })
@@ -540,8 +553,9 @@ fn providers(tree: &Arc<Tree>) -> MetadataProviders {
     tmdb_config.retry.max_retries = 0;
     let mut shiki_config = ShikimoriConfig::default();
     shiki_config.retry.max_retries = 0;
+    // As on a device: the downloaded list alone. The run joins it with
+    // anime-offline-database itself (BUG-414).
     let mut index = MappingIndex::new();
-    index.add_offline(offline(tree));
     if let Some(xml) = &tree.anime_lists {
         let xml = format!("<anime-list>{xml}</anime-list>");
         index.add_anime_lists(anime_lists::parse(&xml).unwrap());
@@ -576,11 +590,19 @@ struct Got {
     season_files: BTreeMap<i64, BTreeSet<String>>,
     files: BTreeSet<String>,
     states: BTreeSet<String>,
+    /// Files that wait for the user.
+    review: BTreeSet<String>,
     /// A show's files matched without an episode.
     loose: BTreeSet<String>,
 }
 
 fn run(tree: &Arc<Tree>) -> BTreeMap<String, Got> {
+    run_after(tree, None)
+}
+
+/// [`run`]; with `old`, the library is then put into the state an older
+/// version left it in and the metadata run takes its decisions again.
+fn run_after(tree: &Arc<Tree>, old: Option<&str>) -> BTreeMap<String, Got> {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("media");
     std::fs::create_dir_all(&root).unwrap();
@@ -618,6 +640,13 @@ fn run(tree: &Arc<Tree>) -> BTreeMap<String, Got> {
                 std::fs::rename(root.join(f), t).unwrap();
             }
         }
+        pass();
+    }
+    if let Some(sql) = old {
+        Connection::open(cat.path())
+            .unwrap()
+            .execute_batch(sql)
+            .unwrap();
         pass();
     }
 
@@ -677,6 +706,9 @@ fn run(tree: &Arc<Tree>) -> BTreeMap<String, Got> {
         let got = out.entry(key).or_default();
         got.files.insert(rel.clone());
         if let Some(s) = state {
+            if s == "auto_review" {
+                got.review.insert(rel.clone());
+            }
             got.states.insert(s);
         }
         match (season, episode) {
@@ -762,6 +794,12 @@ fn diff(tree: &Tree, got: &BTreeMap<String, Got>) -> Vec<String> {
                     .join(" | ")
             ));
         }
+        if let Some(n) = want.review.filter(|&n| n != g.review.len()) {
+            out.push(format!(
+                "{w}: ожидалось на проверке {n} файл., получилось {}",
+                g.review.len()
+            ));
+        }
         if let Some(state) = &want.state {
             let bad: Vec<&String> = g.states.iter().filter(|s| *s != state).collect();
             if !bad.is_empty() {
@@ -832,6 +870,58 @@ fn file_patterns_expand_and_ranges_round_trip() {
     assert_eq!(ranges(&set), "1-3, 5, 7-8");
     assert!(found("Некий научный Рейлган 2", &["Некий Научный Рейлган"]));
     assert!(!found("Индекс Волшебства", &["Некий Магический Индекс"]));
+}
+
+/// BUG-414: a library sorted by an older version, the sequel lying over
+/// season 1, is sorted again by itself.
+#[test]
+fn an_old_library_gets_its_sequel_back() {
+    let name = "sequel_subtitle_as_scanned.toml";
+    // `REAL_TREE` may ask for others.
+    let Some((_, tree)) = trees().into_iter().find(|(n, _)| n == name) else {
+        return;
+    };
+    let got = run_after(
+        &tree,
+        Some(
+            "UPDATE match_episodes SET episode_id = (
+                 SELECT one.id FROM episodes two JOIN episodes one
+                   ON one.work_id = two.work_id AND one.season_number = 1
+                      AND one.episode_number = two.episode_number
+                 WHERE two.id = match_episodes.episode_id)
+             WHERE episode_id IN (SELECT id FROM episodes WHERE season_number = 2);
+             DELETE FROM episodes WHERE season_number = 2;
+             UPDATE works SET kind = 'anime';
+             UPDATE matches SET model_version = 'scorer_v9';",
+        ),
+    );
+    let d = diff(&tree, &got);
+    assert!(d.is_empty(), "{}", d.join("\n"));
+}
+
+/// BUG-414: versions of an episode are about as long. Files of two folders
+/// with different names that are not are a question, both of them.
+#[test]
+fn files_of_other_lengths_are_not_versions() {
+    let name = "two_languages_are_versions.toml";
+    let Some((_, tree)) = trees().into_iter().find(|(n, _)| n == name) else {
+        return;
+    };
+    let review = |latin: i64| {
+        let sql = format!(
+            "UPDATE files SET duration_ms = 1440000;
+             UPDATE files SET duration_ms = {latin}
+             WHERE path LIKE '%Attack on Titan - S01E02.mkv';
+             UPDATE matches SET model_version = 'scorer_v9';"
+        );
+        let got = run_after(&tree, Some(&sql));
+        got["tv:1429"].review.iter().cloned().collect::<Vec<_>>()
+    };
+    // A cut without the credits is a version.
+    assert!(review(1_340_000).is_empty());
+    let asked = review(720_000);
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked.iter().all(|f| f.ends_with("S01E02.mkv")), "{asked:?}");
 }
 
 #[test]

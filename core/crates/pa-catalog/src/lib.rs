@@ -177,6 +177,7 @@ mod runtime;
 mod scan;
 mod season_art;
 mod sections;
+mod sequels;
 mod server_playlists;
 mod server_state;
 mod shikimori_fallback;

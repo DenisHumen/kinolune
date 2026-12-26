@@ -460,12 +460,16 @@ pub(crate) fn ensure_episode(
                 |r| r.get(0),
             )
             .optional()?,
+        // `S01E05` is that episode also when a provider gave the row its
+        // running count (BUG-414).
         None => conn
             .query_row(
                 "SELECT id FROM episodes
                  WHERE work_id = ?1 AND season_number IS ?2 AND episode_number IS ?3
-                   AND absolute_number IS ?4 AND episode_type = ?5
-                 ORDER BY id LIMIT 1",
+                   AND (absolute_number IS ?4
+                        OR (?4 IS NULL AND ?2 IS NOT NULL AND ?3 IS NOT NULL))
+                   AND episode_type = ?5
+                 ORDER BY absolute_number IS ?4 DESC, id LIMIT 1",
                 params![work_id, no.season, no.episode, no.absolute, no.kind],
                 |r| r.get(0),
             )

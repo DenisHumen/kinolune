@@ -107,7 +107,8 @@ fn renumber(
         .enumerate()
         .map(|(i, p)| (i64::try_from(i).unwrap_or(i64::MAX), (*p).to_owned()))
         .collect();
-    pa_catalog::numbering::renumber_with(&series, &files, titles, anidb)
+    pa_catalog::numbering::renumber_files(&series, &files, titles, anidb, anime)
+        .files
         .into_iter()
         .filter_map(|r| {
             let path = paths.get(usize::try_from(r.file_id).ok()?)?;
@@ -546,7 +547,16 @@ impl Recognizer for Tmdb {
             let Some(tmdb) = ids.tmdb.as_deref() else {
                 continue;
             };
-            if work.kind != "anime" {
+            // A show the list knows is anime too (BUG-414).
+            let listed = tmdb
+                .strip_prefix("tv:")
+                .and_then(|id| id.parse().ok())
+                .zip(self.mappings.as_ref())
+                .is_some_and(|(id, m)| {
+                    m.get(pa_anime_mappings::IdRef::TmdbTv(id))
+                        .any(|r| r.anime_list.is_some())
+                });
+            if work.kind != "anime" && !(work.kind == "show" && listed) {
                 continue;
             }
             let paths: Vec<&str> = videos

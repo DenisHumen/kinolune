@@ -326,9 +326,10 @@ fn offline() -> Vec<OfflineEntry> {
         .collect()
 }
 
+/// The list a device downloads, alone: no MAL ids in it. The metadata run
+/// joins it with anime-offline-database (BUG-414).
 fn mappings() -> MappingIndex {
     let mut index = MappingIndex::new();
-    index.add_offline(offline());
     index.add_anime_lists(anime_lists::parse(LIST).unwrap());
     index
 }
@@ -493,6 +494,71 @@ fn special_without_mapping_is_season_0_of_the_parent_series() {
     assert_eq!(kind, "show");
     assert_eq!(tmdb.as_deref(), Some("tv:30980"));
     assert_eq!(state, "auto_review");
+}
+
+/// BUG-414: a special whose place in the series is a guess waits under its
+/// own name, with the series offered; it neither joins the series as if
+/// sure nor becomes the user's own clip.
+#[test]
+fn an_unsure_special_does_not_mix_with_its_series() {
+    let ova = "Некий научный Рейлган 2 Все важнейшие открытия делаются во время купания (Озвучка AniDUB).mp4";
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    for (i, f) in [
+        ova,
+        "Некий научный Рейлган/Некий научный Рейлган - S01E01.mp4",
+        "Некий научный Рейлган/Некий научный Рейлган - S01E02.mp4",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        media(&root, f, i as u32);
+    }
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    cat.add_source(None, "local", "Аниме", root.to_str().unwrap(), None)
+        .unwrap();
+    // The second run asks again only what waits.
+    for _ in 0..2 {
+        cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+        cat.fetch_metadata(
+            &providers(),
+            &MetadataOptions::default(),
+            &CancelToken::new(),
+            &mut |_, _| {},
+        )
+        .unwrap();
+        let conn = Connection::open(cat.path()).unwrap();
+        let rows: Vec<(String, String, String, Option<i64>)> = conn
+            .prepare(
+                "SELECT f.path, w.kind, m.state, e.season_number
+                 FROM files f JOIN matches m ON m.file_id = f.id AND m.state <> 'rejected'
+                 JOIN works w ON w.id = m.work_id
+                 LEFT JOIN match_episodes me ON me.match_id = m.id
+                 LEFT JOIN episodes e ON e.id = me.episode_id ORDER BY f.path",
+            )
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        for (path, kind, state, season) in &rows {
+            if path.ends_with(ova) {
+                assert_eq!((kind.as_str(), *season), ("movie", None), "{rows:?}");
+            } else {
+                assert_eq!((state.as_str(), *season), ("auto", Some(1)), "{rows:?}");
+            }
+        }
+    }
+    let waiting = cat.review_items(20).unwrap();
+    assert_eq!(waiting.len(), 1, "{waiting:?}");
+    assert!(waiting[0].sample_path.ends_with(ova));
+    let offered = &waiting[0].candidates;
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    assert_eq!(
+        (offered[0].ext_kind.as_str(), offered[0].ext_id.as_str()),
+        ("tv", "30977")
+    );
 }
 
 #[test]
