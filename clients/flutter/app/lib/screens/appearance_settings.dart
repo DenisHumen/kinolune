@@ -24,6 +24,7 @@ import '../shell/breakpoints.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/settings_tiles.dart';
 import 'palette_settings.dart';
+import 'tv_mode_settings.dart' show InterfaceSizeTile;
 
 /// A wide window can keep its sections at its side.
 bool hasSidebarChoice(BuildContext context) =>
@@ -64,6 +65,9 @@ class AppearanceSettingsSection extends StatelessWidget {
                     unawaited(services.setReduceTransparencyMode(m)),
               ),
         ),
+        // DSN-061: a TV box; a computer has it with its TV mode.
+        if (KDensity.of(context).isTv && !services.tvMode.supported)
+          const InterfaceSizeTile(),
         // DSN-053: where a wide window keeps its sections.
         if (hasSidebarChoice(context))
           ValueListenableBuilder<bool>(

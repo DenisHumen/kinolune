@@ -1298,6 +1298,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
       terms: [
         l.settingsAppearanceTitle,
         l.settingsReduceTransparency,
+        if (KDensity.of(context).isTv && !services.tvMode.supported)
+          l.tvModeSize,
         if (hasSidebarChoice(context)) l.settingsNavSidebar,
         // UI-068.
         l.settingsDimWatched,

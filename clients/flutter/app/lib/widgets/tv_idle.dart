@@ -11,12 +11,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart' show PlayerScreen;
 
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/tv_input_signal.dart';
 
 /// How long without input before the dim.
 const tvIdleAfter = Duration(seconds: 8);
@@ -64,19 +64,26 @@ class _TvIdleWatcherState extends State<TvIdleWatcher> {
   @override
   void initState() {
     super.initState();
-    HardwareKeyboard.instance.addHandler(_onKey);
+    if (widget.enabled) _listen();
     PlayerScreen.anyOpen.addListener(_onPlayer);
   }
+
+  /// DSN-061: one signal for the remote, a gamepad, a phone and the mouse.
+  void _listen() => TvInputSignal.instance
+    ..attach()
+    ..addListener(_wake);
+
+  void _deafen() => TvInputSignal.instance
+    ..removeListener(_wake)
+    ..detach();
 
   @override
   void didUpdateWidget(TvIdleWatcher old) {
     super.didUpdateWidget(old);
-    if (!widget.enabled) _wake(arm: false);
-  }
-
-  bool _onKey(KeyEvent event) {
-    _wake();
-    return false; // Never consumes the key.
+    if (widget.enabled == old.enabled) return;
+    if (widget.enabled) return _listen();
+    _deafen();
+    _wake(arm: false);
   }
 
   void _onPlayer() => _wake(arm: !PlayerScreen.anyOpen.value);
@@ -98,19 +105,14 @@ class _TvIdleWatcherState extends State<TvIdleWatcher> {
   @override
   void dispose() {
     _timer?.cancel();
-    HardwareKeyboard.instance.removeHandler(_onKey);
+    if (widget.enabled) _deafen();
     PlayerScreen.anyOpen.removeListener(_onPlayer);
     TvIdle._idle.value = false;
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: widget.enabled ? (_) => _wake() : null,
-    onPointerHover: widget.enabled ? (_) => _wake() : null,
-    child: widget.child,
-  );
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The idle dim of one element (TV-003): fades [child] to [opacity] over
