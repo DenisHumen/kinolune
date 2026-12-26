@@ -977,11 +977,11 @@ impl Catalog {
         let now = moment.now(&me);
 
         // A connection of its own: the queries of Home go on meanwhile.
-        let conn = Connection::open_with_flags(
+        let mut conn = Connection::open_with_flags(
             &self.path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
-        pa_library::configure(&conn)?;
+        pa_library::configure(&mut conn)?;
         pa_library::profiles::activate(&conn, profile_id)?;
         let conn = &conn;
 

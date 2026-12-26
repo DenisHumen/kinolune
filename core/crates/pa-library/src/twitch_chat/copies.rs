@@ -299,11 +299,11 @@ fn kept_files(db: &Path) -> Vec<PathBuf> {
 }
 
 fn clean(copy: &Path, all: &List) -> Result<(), Error> {
-    let conn = Connection::open_with_flags(
+    let mut conn = Connection::open_with_flags(
         copy,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    crate::configure(&conn)?;
+    crate::configure(&mut conn)?;
     if !has_tables(&conn)? {
         return Ok(());
     }

@@ -93,6 +93,72 @@ void main() {
     await t.pump();
   }
 
+  // BUG-407: the app listens while its widgets are made; the first of them
+  // get a place only with the first frame.
+  testWidgets('a gamepad that speaks before the first frame breaks nothing', (
+    t,
+  ) async {
+    listen();
+    final nodes = [FocusNode(), FocusNode()];
+    for (final node in nodes) {
+      addTearDown(node.dispose);
+    }
+    t.binding.attachRootWidget(
+      t.binding.wrapWithDefaultView(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Shortcuts(
+            shortcuts: WidgetsApp.defaultShortcuts,
+            child: Actions(
+              actions: WidgetsApp.defaultActions,
+              child: FocusTraversalGroup(
+                child: Row(
+                  children: [
+                    for (final node in nodes)
+                      FittedBox(
+                        child: Focus(
+                          focusNode: node,
+                          child: const SizedBox(width: 50, height: 50),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // Built, as runApp does, and not laid out: that is the first frame's.
+    t.binding.buildOwner!.buildScope(t.binding.rootElement!);
+    // The focus is given in a microtask.
+    nodes.first.requestFocus();
+    await t.idle();
+    expect(nodes.first.hasPrimaryFocus, isTrue);
+    expect(
+      (nodes.first.context!.findRenderObject()! as RenderBox).hasSize,
+      isFalse,
+    );
+
+    axis(GamepadAxis.leftStickX, 1);
+    down(GamepadButton.dpadRight);
+    down(GamepadButton.y);
+    expect(t.takeException(), isNull);
+    expect(actions.calls, isEmpty);
+
+    up(GamepadButton.dpadRight);
+    axis(GamepadAxis.leftStickX, 0);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(nodes.first.hasPrimaryFocus, isTrue);
+    axis(GamepadAxis.leftStickX, 1);
+    await t.pump();
+    expect(nodes.last.hasPrimaryFocus, isTrue, reason: 'then it works');
+    axis(GamepadAxis.leftStickX, 0);
+    input.stop();
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a held D-pad repeats, faster after a second', (t) async {
     await start(t);
     down(GamepadButton.dpadRight);

@@ -189,7 +189,7 @@ fn a_copy_is_made_before_migrations() {
         .unwrap();
     {
         let mut conn = Connection::open(&db).unwrap();
-        pa_library::configure(&conn).unwrap();
+        pa_library::configure(&mut conn).unwrap();
         pa_library::migrate_until(&mut conn, Some(previous)).unwrap();
     }
     drop(Catalog::open(&db).unwrap());
@@ -467,7 +467,7 @@ fn the_copy_from_before_migrations_can_be_put_back() {
         .unwrap();
     {
         let mut conn = Connection::open(&db).unwrap();
-        pa_library::configure(&conn).unwrap();
+        pa_library::configure(&mut conn).unwrap();
         pa_library::migrate_until(&mut conn, Some(previous)).unwrap();
     }
     drop(Catalog::open(&db).unwrap());

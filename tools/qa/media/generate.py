@@ -185,6 +185,31 @@ recipe("v-h264-m2ts")(
         H264 + ["-c:a", "ac3", "-b:a", "384k", "-mpegts_m2ts_mode", "1"],
     )
 )
+# x264's own 250 frames between keyframes, at a constant 1.5 Mbit/s: how much of
+# the file a preview reads can be measured. No index, as every MPEG-TS.
+recipe("v-h264-long-gop-ts")(
+    simple(
+        "synthetic/video/h264-long-gop.ts",
+        vsrc("320x180", "25", 120.0),
+        asrc(dur=120.0),
+        ["-c:v", "libx264", "-preset", "veryfast", "-crf", "36", "-g", "250", "-sc_threshold", "0", "-pix_fmt", "yuv420p",
+         *AAC, "-muxrate", "1500k"],
+    )
+)
+# The same distance in MPEG-PS. The keyframes take many packets each, so a seek by
+# bytes can land right before one; in the low one several frames share a packet and
+# only the first of them has a time.
+for _id, _rate in [("", ["-b:v", "2M"]), ("-low", ["-crf", "36"])]:
+    recipe(f"v-h264-long-gop{_id}-vob")(
+        simple(f"synthetic/video/h264-long-gop{_id}.vob", vsrc("640x360", "25", 30.0), asrc(dur=30.0),
+               ["-c:v", "libx264", "-preset", "veryfast", *_rate, "-g", "250", "-sc_threshold", "0",
+                "-pix_fmt", "yuv420p", "-c:a", "ac3", "-b:a", "96k", "-f", "vob"])
+    )
+# The sound starts at 0, the picture 1.5 s later.
+recipe("v-h264-late-video-mkv")(
+    simple("synthetic/video/h264-late-video.mkv", ["-itsoffset", "1.5", *vsrc(dur=6.0)], asrc(dur=8.0),
+           H264 + ["-sc_threshold", "0", "-c:a", "ac3", "-b:a", "192k"])
+)
 recipe("v-mpeg4asp-avi")(
     simple("synthetic/video/mpeg4-asp-mp3.avi", V, A2,
            ["-c:v", "mpeg4", "-vtag", "XVID", "-q:v", "5", "-c:a", "libmp3lame", "-b:a", "128k"])

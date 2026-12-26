@@ -74,6 +74,7 @@ const (
 	CodeNotFound   = "not_found"   // no such user
 	CodeConflict   = "conflict"    // exists, last administrator, yourself
 	CodeFailed     = "failed"      // a system command failed
+	CodePoolFull   = "pool_full"   // too little free space to replace a disk
 	CodePlace      = "place"       // the place for copies refused; the message starts with why
 )
 
@@ -687,6 +688,9 @@ func (h *Helper) replaceDisk(ctx context.Context, req Request) error {
 	c := &storage.Creator{Run: h.Run, Paths: h.Storage}
 	if err := c.Replace(ctx, req.Pool, disks[0]); err != nil {
 		h.log().Error("disk not replaced", "pool", req.Pool, "err", err)
+		if errors.Is(err, storage.ErrPoolFull) {
+			return fail(CodePoolFull, "%v", err)
+		}
 		return fail(CodeFailed, "%v", err)
 	}
 	return nil
@@ -1117,6 +1121,7 @@ var (
 	ErrNotFound    = errors.New("not found")
 	ErrConflict    = errors.New("conflict")
 	ErrPlace       = errors.New("place")
+	ErrPoolFull    = errors.New("pool full")
 	ErrUnavailable = errors.New("privileged helper unavailable")
 )
 
@@ -1168,6 +1173,8 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 			base = ErrConflict
 		case CodePlace:
 			base = ErrPlace
+		case CodePoolFull:
+			base = ErrPoolFull
 		case CodeFailed:
 			return resp, fmt.Errorf("system command failed: %s", resp.Message)
 		}

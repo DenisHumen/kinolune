@@ -76,6 +76,24 @@ type PoolHealth struct {
 	State   string   `json:"state"`
 	Rebuild float64  `json:"rebuild"`
 	Members []Member `json:"members"`
+	// Interrupted: the last replacement of a disk was cut off (BUG-396).
+	Interrupted bool `json:"interrupted"`
+	// OneCopy: part of the pool lies on one disk only (BUG-396).
+	OneCopy bool `json:"one_copy"`
+	// FolderAway: the pool is mounted, its media folder is not (BUG-396).
+	FolderAway bool `json:"folder_away"`
+	// Problem: why the pool is not mounted, or its check failed (BUG-396).
+	Problem string `json:"problem"`
+	// Old: replaced disks that are still in the machine (BUG-396).
+	Old []OldDisk `json:"old_disks"`
+}
+
+// OldDisk is a disk that was replaced and can be taken out.
+type OldDisk struct {
+	Device string `json:"device"`
+	Model  string `json:"model"`
+	Serial string `json:"serial"`
+	Size   uint64 `json:"size"`
 }
 
 // Member is a disk of a pool.

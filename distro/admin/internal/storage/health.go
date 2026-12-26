@@ -11,7 +11,16 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
+
+// OldDisk is a disk that was replaced earlier: it can be taken out.
+type OldDisk struct {
+	Device string `json:"device"`
+	Model  string `json:"model,omitempty"`
+	Serial string `json:"serial,omitempty"`
+	Size   uint64 `json:"size,omitempty"`
+}
 
 // Health states of a pool.
 const (
@@ -19,6 +28,8 @@ const (
 	HealthDegraded   = "degraded"
 	HealthRebuilding = "rebuilding"
 	HealthUnknown    = "unknown"
+	HealthChecking   = "checking" // both copies are compared, one may be older
+	HealthDown       = "down"     // all disks are there, but it is not mounted
 )
 
 // Member states.
@@ -44,8 +55,21 @@ type Member struct {
 type Health struct {
 	State string `json:"state"`
 	// Rebuild: share of a running rebuild or replace done, 0–1; -1: none.
-	Rebuild float64  `json:"rebuild"`
-	Members []Member `json:"members"`
+	Rebuild float64 `json:"rebuild"`
+	// Interrupted: the last replacement of a disk was cut off and nothing
+	// fills the new disk; it has to be started again (BUG-396).
+	Interrupted bool `json:"interrupted,omitempty"`
+	// OneCopy: all disks are there, but part of the pool lies on one of them
+	// only. btrfs writes so while a disk is missing, and a replacement does
+	// not change it; Mirror does (BUG-396).
+	OneCopy bool `json:"one_copy,omitempty"`
+	// FolderAway: the pool is mounted, its folder with the media is not.
+	FolderAway bool `json:"folder_away,omitempty"`
+	// Problem: why the pool is not mounted, or its check failed.
+	Problem string `json:"problem,omitempty"`
+	// Old: disks that were replaced and are still in the machine.
+	Old     []OldDisk `json:"old_disks,omitempty"`
+	Members []Member  `json:"members"`
 }
 
 // MDHealth reads the array md (md127) from sysfs (sysBlock: /sys/block).
@@ -89,6 +113,14 @@ func MDHealth(sysBlock, md string) Health {
 			h.State = HealthRebuilding
 		}
 	}
+	if h.State != HealthRebuilding {
+		// "spare" alone: the disk waits, nothing fills it.
+		for i := range h.Members {
+			if h.Members[i].State == MemberRebuilding {
+				h.Members[i].State = MemberSpare
+			}
+		}
+	}
 	return h
 }
 
@@ -121,11 +153,17 @@ var (
 	devidRE   = regexp.MustCompile(`(?m)^\s*devid\s+(\d+)\s.*?path\s+(\S+)(.*)$`)
 	statRE    = regexp.MustCompile(`(?m)^\[(\S+)\]\.(\w+_errs)\s+(\d+)`)
 	percentRE = regexp.MustCompile(`([\d.]+)% done`)
+	cutOffRE  = regexp.MustCompile(`\b(canceled|suspended) on `)
+	layoutRE  = regexp.MustCompile(`^btrfs (\w+)/(\w+)$`)
+	profileRE = regexp.MustCompile(`(?m)^(Data|System|Metadata), (\w+): total=(\S+),`)
+	leftRE    = regexp.MustCompile(`(\d+)% left`)
 )
 
 // BtrfsHealth reads `btrfs filesystem show <mnt>`, `btrfs device stats
 // <mnt>` and `btrfs replace status -1 <mnt>`. A device whose path is gone
-// from /dev (exists) or that btrfs marks missing is missing.
+// from /dev (exists) or that btrfs marks missing is missing. While a disk is
+// replaced btrfs lists the new one as devid 0. Only "% done" is a running
+// replacement: it also prints how far a canceled or suspended one came.
 func BtrfsHealth(show, stats, replace string, exists func(string) bool) Health {
 	h := Health{State: HealthOK, Rebuild: -1}
 	errs := map[string]int{}
@@ -136,18 +174,27 @@ func BtrfsHealth(show, stats, replace string, exists func(string) bool) Health {
 		n, _ := strconv.Atoi(m[3])
 		errs[m[1]] += n
 	}
+	running := percentRE.FindStringSubmatch(replace)
 	seen := 0
 	for _, m := range devidRE.FindAllStringSubmatch(show, -1) {
 		id, _ := strconv.Atoi(m[1])
 		mem := Member{Device: m[2], Devid: id, State: MemberOK, Errors: errs[m[2]]}
+		gone := strings.Contains(m[2]+m[3], "MISSING") || strings.HasPrefix(m[2], "<") || !exists(m[2])
+		seen++ // btrfs counts both lines of devid 0 in "Total devices"
+		if id == 0 {
+			if running != nil && !gone {
+				mem.State = MemberRebuilding
+				h.Members = append(h.Members, mem)
+			}
+			continue
+		}
 		switch {
-		case strings.Contains(m[3], "MISSING") || strings.HasPrefix(m[2], "<") || !exists(m[2]):
+		case gone:
 			mem.State, mem.Device = MemberMissing, ""
 		case mem.Errors > 0:
 			mem.State = MemberFailed
 		}
 		h.Members = append(h.Members, mem)
-		seen++
 	}
 	if t := totalRE.FindStringSubmatch(show); t != nil {
 		total, _ := strconv.Atoi(t[1])
@@ -160,11 +207,49 @@ func BtrfsHealth(show, stats, replace string, exists func(string) bool) Health {
 			h.State = HealthDegraded
 		}
 	}
-	if p := percentRE.FindStringSubmatch(replace); p != nil && !strings.Contains(replace, "finished") {
-		v, _ := strconv.ParseFloat(p[1], 64)
+	if running != nil {
+		v, _ := strconv.ParseFloat(running[1], 64)
 		h.Rebuild, h.State = v/100, HealthRebuilding
+	} else if h.State == HealthDegraded && cutOffRE.MatchString(replace) {
+		h.Interrupted = true
 	}
 	return h
+}
+
+// inLayout: everything in the pool is stored the way its layout says.
+// df is `btrfs filesystem df`. An empty group of another kind counts as well:
+// the next files go there.
+func inLayout(df, layout string) bool {
+	want := layoutRE.FindStringSubmatch(layout)
+	if want == nil {
+		return true
+	}
+	for _, m := range profileRE.FindAllStringSubmatch(df, -1) {
+		kind := want[2]
+		if m[1] == "Data" {
+			kind = want[1]
+		}
+		if m[3] != "0.00B" && !strings.EqualFold(m[2], kind) {
+			return false
+		}
+	}
+	return true
+}
+
+// oneCopy corrects the health of a pool whose disks are all there while part
+// of it is not stored as it should be. balance is `btrfs balance status`.
+func (h *Health) oneCopy(balance string) {
+	if h.State != HealthOK {
+		return
+	}
+	h.State, h.OneCopy = HealthDegraded, true
+	if strings.Contains(balance, "is running") {
+		h.State = HealthRebuilding
+		if m := leftRE.FindStringSubmatch(balance); m != nil {
+			left, _ := strconv.Atoi(m[1])
+			h.Rebuild = 1 - float64(left)/100
+		}
+	}
 }
 
 // mdName is the kernel name (md127) behind /dev/md/<pool>, or "".
@@ -185,6 +270,69 @@ func deviceExists(dev string) bool {
 // Status of the pool (root: btrfs reads its devices through ioctls).
 // exists tells whether a device node is there (nil: look in /dev).
 func Status(ctx context.Context, run Runner, p Paths, pool string, exists func(string) bool) Health {
+	h := status(ctx, run, p, pool, exists)
+	_, _, mounted := Usage(filepath.Join(p.Pools, pool))
+	_, _, media := Usage(filepath.Join(p.Media, pool))
+	h.FolderAway = mounted && !media
+	x := info(p, pool)
+	switch {
+	case !mounted && h.State == HealthOK:
+		// All disks are there, and yet nobody can open a file.
+		h.State = HealthDown
+		if layoutRE.MatchString(x.Layout) {
+			if h.Problem = look(ctx, run, x.UUID).Problem; h.Problem == "" {
+				h.Problem = ProblemRefused
+			}
+		}
+	case mounted && x.UUID != "":
+		if data, err := os.ReadFile(p.checkMark(x.UUID)); err == nil {
+			if strings.HasPrefix(string(data), "failed") {
+				h.State, h.Problem = HealthDegraded, ProblemCheck
+			} else if h.State == HealthOK {
+				h.State = HealthChecking
+			}
+		}
+		if h.State != HealthRebuilding && layoutRE.MatchString(x.Layout) {
+			h.Old = oldDisks(ctx, run, x.UUID, h.Members)
+		}
+	}
+	return h
+}
+
+// oldDisks finds disks that were replaced earlier and are still in the
+// machine: they carry the UUID of the pool, and btrfs does not count them. The
+// system never writes to them; the person is told which one can be taken out.
+func oldDisks(ctx context.Context, run Runner, uuid string, members []Member) []OldDisk {
+	ours := map[string]bool{}
+	for _, m := range members {
+		ours[m.Device] = true
+	}
+	out, _ := run.Run(ctx, "", "blkid", "-c", "/dev/null", "-t", "UUID="+uuid, "-o", "device")
+	var old []OldDisk
+	for _, dev := range strings.Fields(out) {
+		if ours[dev] {
+			continue
+		}
+		d := OldDisk{Device: dev}
+		about, _ := run.Run(ctx, "", "lsblk", "-dbnP", "-o", "MODEL,SERIAL,SIZE", dev)
+		for _, m := range pairRE.FindAllStringSubmatch(about, -1) {
+			switch m[1] {
+			case "MODEL":
+				d.Model = strings.TrimSpace(m[2])
+			case "SERIAL":
+				d.Serial = strings.TrimSpace(m[2])
+			case "SIZE":
+				d.Size, _ = strconv.ParseUint(m[2], 10, 64)
+			}
+		}
+		old = append(old, d)
+	}
+	return old
+}
+
+var pairRE = regexp.MustCompile(`(\w+)="([^"]*)"`)
+
+func status(ctx context.Context, run Runner, p Paths, pool string, exists func(string) bool) Health {
 	if exists == nil {
 		exists = deviceExists
 	}
@@ -198,27 +346,54 @@ func Status(ctx context.Context, run Runner, p Paths, pool string, exists func(s
 	if uuid := poolUUID(p, pool); uuid != "" {
 		target = uuid
 	}
+	_, _, mounted := Usage(mnt)
+	replaceStatus := func() (string, bool) {
+		if !mounted {
+			return "", false
+		}
+		out, _ := run.Run(ctx, "", "btrfs", "replace", "status", "-1", mnt)
+		return out, percentRE.MatchString(out)
+	}
+	_, running := replaceStatus()
 	show, err := run.Run(ctx, "", "btrfs", "filesystem", "show", target)
 	if err != nil {
 		return Health{State: HealthUnknown, Rebuild: -1}
 	}
-	var stats, replace string
-	if _, _, mounted := Usage(mnt); mounted {
-		stats, _ = run.Run(ctx, "", "btrfs", "device", "stats", mnt)
-		replace, _ = run.Run(ctx, "", "btrfs", "replace", "status", "-1", mnt)
+	replace, still := replaceStatus()
+	if running && !still {
+		// It ended between the two answers: the list of disks is the old
+		// one, and a pool that is whole would be called degraded.
+		if show, err = run.Run(ctx, "", "btrfs", "filesystem", "show", target); err != nil {
+			return Health{State: HealthUnknown, Rebuild: -1}
+		}
 	}
-	return BtrfsHealth(show, stats, replace, exists)
+	var stats string
+	if mounted {
+		stats, _ = run.Run(ctx, "", "btrfs", "device", "stats", mnt)
+	}
+	h := BtrfsHealth(show, stats, replace, exists)
+	if mounted {
+		if df, err := run.Run(ctx, "", "btrfs", "filesystem", "df", mnt); err == nil && !inLayout(df, info(p, pool).Layout) {
+			// Its exit status says only whether one runs.
+			balance, _ := run.Run(ctx, "", "btrfs", "balance", "status", mnt)
+			h.oneCopy(balance)
+		}
+	}
+	return h
+}
+
+// info is what the mount unit of pool tells.
+func info(p Paths, pool string) Pool {
+	for _, x := range List(p) {
+		if x.Name == pool {
+			return x
+		}
+	}
+	return Pool{}
 }
 
 // poolUUID is the filesystem UUID of pool from its mount unit.
-func poolUUID(p Paths, pool string) string {
-	for _, x := range List(p) {
-		if x.Name == pool {
-			return x.UUID
-		}
-	}
-	return ""
-}
+func poolUUID(p Paths, pool string) string { return info(p, pool).UUID }
 
 // Replace puts the new disk in place of the failed or missing one of the
 // pool: `mdadm --add` after removing what failed, or `btrfs replace` of
@@ -235,10 +410,10 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 		}
 		return out, nil
 	}
-	if _, err := run("wipefs", "-a", disk.Path); err != nil {
-		return err
-	}
 	if mdName(pool) != "" {
+		if _, err := run("wipefs", "-a", disk.Path); err != nil {
+			return err
+		}
 		md := "/dev/md/" + pool
 		// Members that failed or vanished leave the array first; none is fine.
 		_, _ = run("mdadm", md, "--remove", "failed")
@@ -248,17 +423,38 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 	}
 	h := Status(ctx, c.Run, c.Paths, pool, c.Exists)
 	mnt := filepath.Join(c.Paths.Pools, pool)
-	if _, _, mounted := Usage(mnt); !mounted && h.State == HealthDegraded {
+	_, _, wasMounted := Usage(mnt)
+	if !wasMounted && h.State == HealthDegraded {
 		// Lost a disk before this boot: btrfs mounts it only degraded, and
 		// only a mounted filesystem tells which devid is missing (BUG-358).
 		uuid := poolUUID(c.Paths, pool)
 		if uuid == "" {
 			return errors.New("the pool's filesystem is unknown")
 		}
-		if _, err := run("mount", "-o", "degraded,subvolid=5,compress=zstd:1,noatime", "UUID="+uuid, mnt); err != nil {
+		// By systemd, not here: this helper has mounts of its own, and what it
+		// mounts itself nobody else sees, not the unit that replaces either.
+		// systemd must not take it down again because a disk of it is missing.
+		src := "UUID=" + uuid
+		for _, m := range h.Members {
+			if m.Device != "" {
+				src = m.Device // the name with the UUID may be that of a disk replaced earlier
+				break
+			}
+		}
+		if _, err := run("systemd-run", "--wait", "--collect", "--quiet", "--description=Kinolune OS: mount the pool "+pool,
+			"mount", "-o", "degraded,subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=no", src, mnt); err != nil {
 			return err
 		}
 		h = Status(ctx, c.Run, c.Paths, pool, c.Exists)
+	}
+	if h.State == HealthRebuilding && !wasMounted {
+		// A restart had cut a replacement off, and btrfs goes on with it.
+		mountFolders(ctx, outside{c.Run}, c.Paths, pool)
+		return nil
+	}
+	if h.State == HealthRebuilding {
+		// Also one that btrfs took up again when the pool was mounted.
+		return errors.New("a disk of this pool is being replaced already")
 	}
 	devid := 0
 	for _, m := range h.Members {
@@ -270,11 +466,174 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 	if devid == 0 {
 		return errors.New("no failed or missing disk to replace in this pool")
 	}
-	if _, err := run("btrfs", "replace", "start", "-f", strconv.Itoa(devid), disk.Path, mnt); err != nil {
+	if _, err := run("wipefs", "-a", disk.Path); err != nil {
 		return err
 	}
-	// The media subvolume too, if it went down with the pool.
-	media := c.unitName(filepath.Join(c.Paths.Media, pool))
-	_, _ = run("systemctl", "start", media)
+	// A check of both copies stands in the way; its mark stays, it begins again.
+	_, _ = run("systemctl", "stop", "kinolune-check-"+pool+".service")
+	// The folders of the pool, if they went down with it. When one does not come
+	// back the replacement goes on, and the state says so (FolderAway).
+	mountFolders(ctx, outside{c.Run}, c.Paths, pool)
+	// They may have come under the name of another disk than the pool has
+	// (BUG-398).
+	_, _ = run("systemd-run", "--wait", "--collect", "--quiet", "/usr/libexec/alpha/alpha-notify", "mounts")
+	if err := c.startReplace(ctx, pool, devid, disk.Path, mnt); err != nil {
+		return err
+	}
+	return nil
+}
+
+// How long startReplace waits for btrfs to say that it began, and how often
+// it asks (tests shorten both).
+var (
+	replaceWait = 20 * time.Second
+	replacePoll = 200 * time.Millisecond
+)
+
+// startReplace runs `btrfs replace` as a unit of its own and returns when it
+// has begun. Not as a child: the kernel copies in the name of the process
+// that asked, and drops the replacement when that process is killed. Without
+// -B btrfs leaves such a process behind, in the unit of this helper, and
+// systemd kills all of it when the helper has answered (BUG-396).
+//
+// Then the same unit mirrors what was written while the disk was missing:
+// btrfs keeps it in one copy, on the old disk, also after the replacement.
+// Were that disk to die next, the pool would be lost (BUG-396).
+func (c *Creator) startReplace(ctx context.Context, pool string, devid int, disk, mnt string) error {
+	unit := "kinolune-replace-" + pool + ".service"
+	status := func() string {
+		out, _ := c.Run.Run(ctx, "", "btrfs", "replace", "status", "-1", mnt)
+		return out
+	}
+	before := status()
+	// Left over from a replacement that failed; systemd-run refuses its name.
+	_, _ = c.Run.Run(ctx, "", "systemctl", "reset-failed", unit)
+	args := append([]string{"--unit=" + unit, "--service-type=exec", "--expand-environment=no", "--description=Kinolune OS: a new disk for the pool " + pool},
+		poolCommand(info(c.Paths, pool), mnt, strconv.Itoa(devid), disk)...)
+	if out, err := c.Run.Run(ctx, "", "systemd-run", args...); err != nil {
+		return fmt.Errorf("the replacement was not started: %w: %s", err, strings.TrimSpace(out))
+	}
+	for end := time.Now().Add(replaceWait); ; {
+		now := status()
+		switch {
+		case percentRE.MatchString(now), now != before && strings.Contains(now, "finished on "):
+			return nil
+		}
+		// While the unit runs, a replacement that btrfs ended is asked for again.
+		if out, _ := c.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState,ExecMainStatus", unit); strings.Contains(out, "ActiveState=failed") {
+			switch {
+			case strings.Contains(out, "ExecMainStatus=28\n"):
+				return ErrPoolFull
+			case now != before && cutOffRE.MatchString(now):
+				return fmt.Errorf("the replacement was cut off: %s", strings.TrimSpace(now))
+			}
+			return fmt.Errorf("btrfs did not start the replacement, see `journalctl -u %s`", unit)
+		}
+		if time.Now().After(end) {
+			return errors.New("btrfs does not say that the replacement began")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(replacePoll):
+		}
+	}
+}
+
+// ErrPoolFull: btrfs has no room to work in and refuses to replace the disk.
+// The pool is as it was, its files can be read (BUG-420).
+var ErrPoolFull = errors.New("btrfs has too little free space in the pool to replace the disk")
+
+// poolScript is the only place that starts a replacement or a balance. It runs
+// in a unit of its own and trusts nobody: when the pool is not mounted, its
+// folder is a plain one on the disk of the system, and btrfs would take that
+// disk for the pool (BUG-396). It stands inside the pool all the time, so
+// nobody can unmount it between the check and the work, and names it ".".
+//
+// systemd must not expand the variables in it: --expand-environment=no.
+//
+// Arguments: folder, UUID, data and metadata profile ("" keeps them), and for
+// a replacement the devid and the new disk; for a check both empty and the mark
+// that it takes away.
+const poolScript = `set -u
+mnt=$1 uuid=$2 data=$3 meta=$4 devid=${5:-} disk=${6:-} mark=${7:-}
+refuse() { echo "refused, nothing was changed: $1" >&2; exit 1; }
+fsid() { btrfs filesystem show "$1" 2>/dev/null | sed -n 's/.* uuid: //p'; }
+[ -n "$uuid" ] || refuse "the filesystem of the pool is unknown"
+cd -- "$mnt" || refuse "no folder $mnt"
+mountpoint -q -- "$mnt" || refuse "$mnt is not mounted"
+[ "$(stat -c %d:%i .)" = "$(stat -c %d:%i -- "$mnt")" ] || refuse "$mnt was mounted anew"
+[ "$(fsid .)" = "$uuid" ] || refuse "$mnt is not the pool $uuid"
+for system in / /var /sysroot; do
+  [ "$(fsid "$system")" != "$uuid" ] || refuse "$uuid is the filesystem of $system"
+done
+if [ -n "$mark" ]; then
+  # Both copies are compared, and the older one is put right. The mark goes only
+  # after a pass that found nothing. A replacement that goes on comes first.
+  while btrfs replace status -1 . | grep -q '% done'; do sleep 10; done
+  for pass in 1 2 3; do
+    said=$(LC_ALL=C btrfs scrub start -B . 2>&1); code=$?
+    echo "$said"
+    case "$code $said" in "0 "*"no errors found"*) rm -f -- "$mark"; exit 0 ;; esac
+  done
+  echo failed > "$mark"
+  exit 1
+fi
+if [ -n "$devid" ]; then
+  btrfs filesystem show . | grep -Eq "^[[:space:]]*devid[[:space:]]+$devid[[:space:]]" || refuse "the pool has no disk $devid"
+  # One that a restart has cut off stands in the way of the next.
+  case $(btrfs replace status -1 . 2>/dev/null) in *"suspended on "*) btrfs replace cancel . ;; esac
+  # btrfs reserves space while it replaces, and refuses at the very start when
+  # there is none ("No space left on device"); nothing has changed then. What is
+  # reserved and quite empty is given back, and it is asked again. Nothing more:
+  # packing half empty reservations ("usage" above 0) stopped the filesystem of
+  # a nearly full pool with an error (BUG-420).
+  try=1
+  until said=$(LC_ALL=C btrfs replace start -B -f "$devid" "$disk" . 2>&1); do
+    echo "$said" >&2
+    case $said in *"No space left on device"*) ;; *) exit 1 ;; esac
+    [ "$try" -lt 3 ] || exit 28
+    try=$((try + 1))
+    btrfs balance start -dusage=0 -musage=0 . >/dev/null 2>&1 || true
+    btrfs filesystem sync . || true
+    sleep 1
+  done
+  # The pool goes by the name of another disk now (BUG-398).
+  [ ! -x /usr/libexec/alpha/alpha-notify ] || /usr/libexec/alpha/alpha-notify mounts || true
+fi
+said=0
+[ -z "$data" ] || btrfs balance start --force "-dconvert=$data,soft" "-mconvert=$meta,soft" "-sconvert=$meta,soft" . || said=$?
+# udev has seen the new disk while it was being filled and called it not ready.
+# Whoever starts a mount of the pool later would wait for it in vain.
+btrfs filesystem show . | sed -n 's|.* path \(/dev/[^ ]*\)$|\1|p' | xargs -r timeout 30 udevadm trigger --settle --action=change || true
+exit "$said"`
+
+// poolCommand is poolScript for pool x: with a devid it replaces that disk
+// first. Then everything that is not stored as the layout says is brought into
+// it; what is right already is left alone ("soft"). Without --force btrfs
+// refuses to touch the copies of its own system area.
+func poolCommand(x Pool, mnt string, replace ...string) []string {
+	data, meta := "", ""
+	if m := layoutRE.FindStringSubmatch(x.Layout); m != nil {
+		data, meta = m[1], m[2]
+	}
+	return append([]string{"sh", "-c", poolScript, "kinolune-pool", mnt, x.UUID, data, meta}, replace...)
+}
+
+// Mirror finishes what a replacement leaves when it is cut off, and heals
+// pools repaired before BUG-396 was fixed. In a unit of its own, like the
+// replacement. A second one while the first runs is refused by systemd.
+func Mirror(ctx context.Context, run Runner, p Paths, pool string) error {
+	x := info(p, pool)
+	if !layoutRE.MatchString(x.Layout) {
+		return nil
+	}
+	cmd := poolCommand(x, filepath.Join(p.Pools, pool))
+	unit := "kinolune-mirror-" + pool + ".service"
+	_, _ = run.Run(ctx, "", "systemctl", "reset-failed", unit)
+	if out, err := run.Run(ctx, "", "systemd-run", append([]string{"--unit=" + unit, "--service-type=exec", "--expand-environment=no",
+		"--description=Kinolune OS: a second copy in the pool " + pool}, cmd...)...); err != nil {
+		return fmt.Errorf("the second copy was not started: %w: %s", err, strings.TrimSpace(out))
+	}
 	return nil
 }

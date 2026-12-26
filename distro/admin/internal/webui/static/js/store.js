@@ -228,7 +228,7 @@ export const worst = (...levels) => levels.reduce((a, b) => ((RANK[b] ?? 0) > (R
 /** Lamp levels of API states, shared by the tree, tables and headers. */
 export const levels = {
   drive: (d) => ({ ok: 'ok', warning: 'warn', failing: 'bad' }[d && d.health && d.health.status] || 'unknown'),
-  pool: (p) => ({ ok: 'ok', degraded: 'bad', rebuilding: 'warn' }[p && p.health && p.health.state] || (p && p.health ? 'unknown' : (p && p.mounted === false ? 'bad' : 'ok'))),
+  pool: (p) => ({ ok: 'ok', degraded: 'bad', rebuilding: 'warn', checking: 'warn', down: 'bad' }[p && p.health && p.health.state] || (p && p.health ? 'unknown' : (p && p.mounted === false ? 'bad' : 'ok'))),
   service: (u) => ({ active: 'ok', failed: 'bad', activating: 'warn', reloading: 'warn', deactivating: 'warn' }[u && u.active_state] || 'off'),
   device: (d) => (d && d.state === 'activated' ? 'ok' : 'off'),
   connectivity: (n) => ({ full: 'ok', limited: 'warn', portal: 'warn', none: 'bad' }[n && n.connectivity] || 'unknown'),

@@ -1092,8 +1092,22 @@ paths:
                           type: object
                           description: DIST-017; absent when the storage helper did not answer
                           properties:
-                            state: {type: string, enum: [ok, degraded, rebuilding, unknown]}
+                            state: {type: string, enum: [ok, degraded, rebuilding, checking, down, unknown], description: "ok only when mounted, complete and checked"}
                             rebuild: {type: number, description: 0–1 of a running rebuild, -1 none}
+                            interrupted: {type: boolean, description: the last replacement of a disk was cut off, nothing fills the new disk (BUG-396)}
+                            one_copy: {type: boolean, description: "all disks are there, but part of the pool lies on one of them only; the system makes the second copy by itself (BUG-396)"}
+                            folder_away: {type: boolean, description: "the pool is mounted, its media folder is not; a restart brings it back (BUG-396)"}
+                            problem: {type: string, enum: [disk_missing, two_same, disk_older, refused, check_failed], description: why the pool is not mounted or its check failed (BUG-396)}
+                            old_disks:
+                              type: array
+                              description: Disks that were replaced earlier and are still in the machine; nothing writes to them
+                              items:
+                                type: object
+                                properties:
+                                  device: {type: string}
+                                  model: {type: string}
+                                  serial: {type: string}
+                                  size: {type: integer}
                             members:
                               type: array
                               items:

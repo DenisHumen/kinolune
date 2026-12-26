@@ -185,11 +185,17 @@ impl Catalog {
             return Ok(0);
         };
         let ctx = self.source_sync_lock();
+        let secrets = ctx
+            .secrets
+            .as_deref()
+            .map(|store| pa_sources::sync::ReadAhead::new(&conn, store, ctx.seal.as_ref()))
+            .transpose()
+            .map_err(|e| Error::Sync(e.to_string()))?;
         let tx = conn.transaction()?;
         let now = now_ms();
         let n = pa_sources::sync::reconcile(
             &tx,
-            ctx.secrets.as_deref(),
+            secrets.as_ref().map(|s| s as &dyn SecretStore),
             ctx.seal.as_ref(),
             &mut |c, body| replica.record(c, body, now).map(|op| (op.hlc, op.op_id)),
         )
