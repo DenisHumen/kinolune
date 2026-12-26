@@ -304,7 +304,10 @@ fn a_server_contacts_our_relay_only_for_a_subscriber() {
     assert_eq!(seen.problem, Some(RemoteProblem::PlusInactive));
     assert_eq!(seen.route.unwrap().transport, Transport::Lan);
     let node = home.health().unwrap().node_id;
-    assert_eq!(manager.plus_relay_nodes().unwrap(), [node.clone()]);
+    assert_eq!(
+        manager.plus_relay_nodes().unwrap(),
+        std::slice::from_ref(&node)
+    );
     std::thread::sleep(Duration::from_secs(4));
     assert_eq!(wire.seen(), 0, "a waiting server and its app call nobody");
 
