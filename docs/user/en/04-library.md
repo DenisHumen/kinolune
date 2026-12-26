@@ -64,7 +64,7 @@ You cannot delete a movie from the library: Kinolune does not touch your files. 
 
 ## Search
 
-Start typing a title, year, artist or album — results appear at once, grouped into Movies, TV Shows, Episodes and Music. Recent searches are kept on the device, per profile; remove them one by one, with "Clear history", or in Settings → Privacy.
+Start typing a title, year, artist or album — results appear at once, grouped into Movies, TV Shows, Episodes and Music. Recent searches are kept on the device, per profile; remove them one by one, with "Clear history", or in Settings → Profile → Privacy.
 
 On a TV you can type on a paired phone ([more](10-devices-and-tv.md#typing-from-your-phone)). On Android TV, voice search works: "find … in Kinolune".
 

@@ -242,6 +242,8 @@ class _ProfileTile extends StatelessWidget {
           SizedBox(height: d.isTv ? 18 : 16),
           GestureDetector(
             onTap: () => onTap(context),
+            // The disc above is the button and says the name (BUG-402).
+            excludeFromSemantics: true,
             child: ExcludeSemantics(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,

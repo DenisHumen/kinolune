@@ -599,6 +599,9 @@ pub(crate) fn request_error(e: reqwest::Error, what: &dyn fmt::Display) -> VfsEr
     } else {
         ErrorKind::Other
     };
+    // `what` names the path; the address would repeat it in the log, where
+    // plain folder names in a URL cannot be told from an API (BUG-400).
+    let e = e.without_url();
     let mut msg = format!("{what}: {e}");
     let mut cur = std::error::Error::source(&e);
     while let Some(s) = cur {

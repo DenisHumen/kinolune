@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::Error;
-use crate::repair::{TableRepair, has_sqlite_header, quick_check, remove_db, sibling, unix_ms};
+use crate::repair::{TableRepair, has_sqlite_header, io, quick_check, remove_db, sibling, unix_ms};
 
 /// The folder of the copies, next to the database.
 pub const BACKUPS_DIR: &str = "backups";
@@ -31,6 +31,8 @@ pub const DAILY_KEEP: usize = 3;
 pub const PRE_MIGRATION_KEEP: usize = 2;
 /// The age of the newest daily copy after which a new one is made.
 pub const DAILY_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
+/// The age after which an unfinished copy is nobody's any more.
+const UNFINISHED_MS: i64 = 60 * 60 * 1000;
 
 /// Tables with what the user made: losing rows of one of them in a repair
 /// makes the rollback to a copy worth it. Everything else (files, parses,
@@ -177,10 +179,6 @@ fn now_ms() -> i64 {
     i64::try_from(unix_ms()).unwrap_or(i64::MAX)
 }
 
-fn io(e: std::io::Error) -> Error {
-    Error::Io(e.to_string())
-}
-
 /// Flushes the finished file at `path` to the disk. Opened for writing:
 /// Windows refuses to flush a read-only handle (access denied, BUG-118).
 fn sync_file(path: &Path) -> std::io::Result<()> {
@@ -191,12 +189,14 @@ fn sync_file(path: &Path) -> std::io::Result<()> {
 }
 
 /// Makes a copy of the database `conn` has open (the file at `db`) and
-/// drops the oldest copies of that kind beyond what is kept. Returns the
+/// drops the oldest copies of that kind beyond what is kept, and unfinished
+/// ones of an earlier run. Returns the
 /// path of the new copy; a copy that fails `quick_check` is deleted and an
 /// error is returned.
 pub fn make_copy(conn: &Connection, db: &Path, kind: CopyKind) -> Result<PathBuf, Error> {
     let dir = backups_dir(db);
     std::fs::create_dir_all(&dir).map_err(io)?;
+    drop_unfinished(db);
     let name = db_name(db);
     let mut ms = now_ms();
     let target = loop {
@@ -224,6 +224,34 @@ pub fn make_copy(conn: &Connection, db: &Path, kind: CopyKind) -> Result<PathBuf
     }
     prune(db, kind);
     Ok(target)
+}
+
+/// Deletes what a copy cut short by the end of the process left behind
+/// (BUG-399): `<name>.tmp-<unix ms>`, up to the size of the library, and its
+/// journal. A younger one may still be being written.
+fn drop_unfinished(db: &Path) {
+    let prefix = format!("{}.tmp-", db_name(db));
+    let Ok(entries) = std::fs::read_dir(backups_dir(db)) else {
+        return;
+    };
+    let now = now_ms();
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let Some(rest) = name.to_str().and_then(|n| n.strip_prefix(&prefix)) else {
+            continue;
+        };
+        let ms = ["-journal", "-wal", "-shm"]
+            .iter()
+            .find_map(|ext| rest.strip_suffix(ext))
+            .unwrap_or(rest);
+        let ours = !ms.is_empty() && ms.bytes().all(|b| b.is_ascii_digit());
+        let old = ms
+            .parse::<i64>()
+            .is_ok_and(|t| now.saturating_sub(t) > UNFINISHED_MS);
+        if ours && old && e.file_type().is_ok_and(|t| t.is_file()) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
 }
 
 /// Deletes the copies of `kind` beyond the newest ones that are kept.
@@ -410,6 +438,46 @@ mod tests {
         std::fs::write(&db, b"damaged").unwrap();
         restore(&db, &copy).unwrap();
         assert!(is_intact(&db));
+        assert!(copy.exists());
+    }
+
+    /// BUG-399: a copy cut short by the end of the process is dropped by the
+    /// next one, once it is nobody's any more. Nothing else is touched.
+    #[test]
+    fn unfinished_copies_are_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let conn = crate::open(&db).unwrap();
+        let backups = backups_dir(&db);
+        std::fs::create_dir(&backups).unwrap();
+        let (old, young) = (now_ms() - UNFINISHED_MS - 1000, now_ms() - 60_000);
+        let drop_these = [
+            format!("library.db.tmp-{old}"),
+            format!("library.db.tmp-{old}-journal"),
+            format!("library.db.tmp-{old}-wal"),
+        ];
+        let keep_these = [
+            format!("library.db.tmp-{young}"),
+            format!("library.db.tmp-{young}-journal"),
+            format!("library.db.tmp-{old}.db"),
+            format!("library.db.tmp-{old}-mine"),
+            "library.db.tmp-".to_owned(),
+            "library.db.tmp-notes".to_owned(),
+            "library.db.tmp--5".to_owned(),
+            format!("other.db.tmp-{old}"),
+            format!("my library.db.tmp-{old}"),
+            "library.db.restored".to_owned(),
+        ];
+        for n in drop_these.iter().chain(&keep_these) {
+            std::fs::write(backups.join(n), "x").unwrap();
+        }
+        let copy = make_copy(&conn, &db, CopyKind::Daily).unwrap();
+        for n in &drop_these {
+            assert!(!backups.join(n).exists(), "{n}");
+        }
+        for n in &keep_these {
+            assert!(backups.join(n).exists(), "{n}");
+        }
         assert!(copy.exists());
     }
 

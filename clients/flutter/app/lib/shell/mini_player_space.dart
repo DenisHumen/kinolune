@@ -29,6 +29,50 @@ class MiniPlayerSpace extends StatelessWidget {
   );
 }
 
+/// Adds what the mini player covers to the bottom padding of the pages under
+/// it, so that the last thing of a page scrolls clear of it (BUG-402): the
+/// pages end above their padding ([KDensity.bottomOf]). While nothing plays
+/// the padding is as it was.
+class ClearOfMiniPlayer extends StatelessWidget {
+  const ClearOfMiniPlayer({
+    super.key,
+    required this.height,
+    required this.gap,
+    this.plate,
+    required this.child,
+  });
+
+  /// The mini player as it is laid out; null or 0 while nothing plays.
+  final ValueListenable<double?> height;
+
+  /// How far above the end of the page it stands.
+  final double gap;
+
+  /// A part of [height] that the padding has already.
+  final ValueListenable<double?>? plate;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([height, plate]),
+    builder: (context, child) {
+      final media = MediaQuery.of(context);
+      final own = (height.value ?? 0) - (plate?.value ?? 0);
+      return MediaQuery(
+        data: own <= 0
+            ? media
+            : media.copyWith(
+                padding: media.padding.copyWith(
+                  bottom: media.padding.bottom + own + gap,
+                ),
+              ),
+        child: child!,
+      );
+    },
+    child: child,
+  );
+}
+
 class _Bottom extends FloatingActionButtonLocation {
   const _Bottom();
 

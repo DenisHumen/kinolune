@@ -280,10 +280,28 @@ void main() {
     await settle(t, 2);
   });
 
+  test('the notice names the real way to the switch (BUG-402)', () {
+    for (final lang in ['ru', 'en', 'uk']) {
+      final l = lookupAppLocalizations(Locale(lang));
+      var at = 0;
+      for (final step in [
+        l.navSettings,
+        l.settingsGroupProfile,
+        l.settingsPrivacyTitle,
+        l.settingsInstallCount,
+      ]) {
+        final found = l.installCountNoticeWhere.indexOf(step, at);
+        expect(found, isNot(-1), reason: '$lang: $step');
+        at = found + step.length;
+      }
+    }
+  });
+
   testWidgets('Settings → Privacy: the switch, only with a backend', (t) async {
     setSurface(t, const Size(1280, 1000));
     final c = _Counter();
-    final s = await demoServices(installCount: c.count, advancedSettings: true);
+    // BUG-402: with the settings of a fresh install, as the notice says.
+    final s = await demoServices(installCount: c.count);
     s.locale.value = const Locale('ru');
     await c.count.start();
     await t.pumpWidget(testApp(s, section: Section.settings));

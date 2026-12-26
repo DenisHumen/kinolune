@@ -3,7 +3,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../platform/form_factor.dart';
-import '../shell/app_shell.dart' show AppShellState;
 
 /// Where the notice card stands while a [NoticeRoomPage] is open.
 abstract final class NoticeRoom {
@@ -25,10 +24,7 @@ abstract final class NoticeRoom {
     SchedulerBinding.instance
       ..addPostFrameCallback((_) {
         final page = _open.lastOrNull;
-        final mini = page?._mini?.value ?? 0;
-        bottom.value = page == null
-            ? null
-            : page._bottom + gap + (mini > 0 ? mini + gap : 0);
+        bottom.value = page == null ? null : page._bottom + gap;
       })
       ..ensureVisualUpdate();
   }
@@ -40,11 +36,10 @@ abstract final class NoticeRoom {
 /// list, so that every row can be scrolled clear of the card. Not on a TV:
 /// the remote reaches the rows under it.
 mixin NoticeRoomPage<T extends StatefulWidget> on State<T> {
+  /// The tab bar and the mini player (`ClearOfMiniPlayer`).
   double _bottom = 0;
-  ValueNotifier<double?>? _mini;
 
-  /// What the card takes at the bottom of this page now, with the mini
-  /// player under it.
+  /// What the card takes at the bottom of this page now.
   double get noticeRoom {
     final card = NoticeRoom.card.value;
     final bottom = NoticeRoom.bottom.value;
@@ -65,11 +60,6 @@ mixin NoticeRoomPage<T extends StatefulWidget> on State<T> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final mini = context.findAncestorStateOfType<AppShellState>()?.miniHeight;
-    if (mini != _mini) {
-      _mini?.removeListener(NoticeRoom._sync);
-      _mini = mini?..addListener(NoticeRoom._sync);
-    }
     _bottom = MediaQuery.paddingOf(context).bottom;
     // Not under another page, nor in a hidden section of the shell.
     final shown =
@@ -85,7 +75,6 @@ mixin NoticeRoomPage<T extends StatefulWidget> on State<T> {
   void dispose() {
     NoticeRoom.card.removeListener(_onCard);
     NoticeRoom.bottom.removeListener(_onCard);
-    _mini?.removeListener(NoticeRoom._sync);
     NoticeRoom._open.remove(this);
     NoticeRoom._sync();
     super.dispose();
