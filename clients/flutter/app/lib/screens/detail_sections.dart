@@ -1525,11 +1525,7 @@ class _TechInfoSectionState extends State<TechInfoSection> {
               ],
             ),
           ),
-        WaysRow(
-          item: widget.item,
-          version: widget.version,
-          labelWidth: labelW,
-        ),
+        WaysRow(item: widget.item, version: widget.version, labelWidth: labelW),
         if (t == null && widget.notProbedHint)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
