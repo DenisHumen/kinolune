@@ -2,4 +2,5 @@
   - Что: CMFormatDescription с `dvcC`/`dvvC`, HDR-метаданные, EDR на iOS и macOS.
   - deps: PLAY-APL-005 · size: L · parallel: no · веха: M5 · ref: 02 §2.3
   - done when: Apple TV 4K переключает телевизор в DV для P5 и P8.1 из MKV.
+  - Состояние: код есть, не проверено · 2026-12-26 · Код для HDR10, HLG и Dolby Vision 5 и 8.1 готов. Осталось проверить на Apple TV 4K, что телевизор переходит в Dolby Vision
   - Сделано в коде 2026-12-16 (ADR-0254): описания формата с HDR10, HLG, `dvcC`/`dvvC` для DV P5 и P8.1; P7 — в PLAY-APL-007. Осталось: проверка на Apple TV 4K с телевизором DV.
