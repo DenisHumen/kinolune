@@ -17,6 +17,7 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_server_family.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/family_sources_sheet.dart';
@@ -473,5 +474,46 @@ void main() {
       ['Impact', 'Impact Zone'],
     );
     family.dispose();
+  });
+
+  // LIB-034: the same file on both servers is not a question.
+  testWidgets('one file on two servers plays at once, from the next server '
+      'when the first has gone', (tester) async {
+    final env = await _env();
+    for (final s in [env.nas, env.pc]) {
+      s.titles.removeWhere((t) => t.tmdbId == _dune);
+      s.titles.add(
+        FakeFamilyTitle(
+          'Dune',
+          year: 2021,
+          tmdbId: _dune,
+          path: '${s.name}/Dune.mkv',
+          contentId: '10:00000000000000aa',
+        ),
+      );
+    }
+    await env.family.refreshAll();
+    final title = env.family.titleOf(_duneCard)!;
+    expect(title.sources, hasLength(2));
+    expect(title.choices, hasLength(1));
+    setSurface(tester, _sizes[FormFactor.desktop]!, dpr: 1);
+    await tester.pumpWidget(
+      testApp(
+        env.services,
+        formFactor: FormFactor.desktop,
+        section: Section.movies,
+      ),
+    );
+    await settle(tester);
+    env.nas.online = false; // The card does not know it yet.
+    await _tap(tester, _card(_duneCard));
+    expect(find.byType(FamilySourcesDialog), findsNothing);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(env.link.calls.where((c) => c.startsWith('play ')), [
+      'play srv-nas NAS/Dune.mkv',
+      'play srv-pc PC/Dune.mkv',
+    ]);
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 2);
   });
 }

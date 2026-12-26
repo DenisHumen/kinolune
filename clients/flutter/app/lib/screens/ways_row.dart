@@ -98,9 +98,8 @@ class _WaysRowState extends State<WaysRow> {
             width: widget.labelWidth,
             child: Text(
               context.l10n.detailTechWays,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: KColors.textTertiary,
-              ),
+              style: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: KColors.textTertiary),
             ),
           ),
           Expanded(
