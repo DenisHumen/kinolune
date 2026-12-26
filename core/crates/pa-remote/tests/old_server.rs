@@ -43,7 +43,10 @@ fn old_server() -> (String, Arc<AtomicUsize>) {
                     r#"{"access_token":"a","token_type":"Bearer","expires_in":900,"refresh_token":"r","refresh_expires_in":9,"scope":"admin"}"#,
                 )
             } else if first.starts_with("POST /api/v1/auth/challenge") {
-                (200, r#"{"challenge":"00","server_id":"srv","expires_ms":1}"#)
+                (
+                    200,
+                    r#"{"challenge":"00","server_id":"srv","expires_ms":1}"#,
+                )
             } else if first.starts_with("POST /api/v1/auth/device") {
                 count.fetch_add(1, Ordering::SeqCst);
                 (400, r#"{"error":"request body: unknown field `family`"}"#)

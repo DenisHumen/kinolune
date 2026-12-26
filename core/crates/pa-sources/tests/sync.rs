@@ -639,7 +639,10 @@ fn the_own_server_goes_to_every_device_and_its_session_to_none() {
     let ops = phone.outgoing();
     assert_eq!(ops.len(), 1);
     let wire = outbox::encode(&ops[0]).unwrap();
-    assert!(!wire.contains(TOKEN) && !wire.contains("\"secret\""), "{wire}");
+    assert!(
+        !wire.contains(TOKEN) && !wire.contains("\"secret\""),
+        "{wire}"
+    );
     assert_eq!(tv.apply(&ops[0]), Applied::Changed);
     let s = tv.manager.list().unwrap().remove(0);
     assert_eq!(s.kind, SourceKind::Kinolune);
@@ -769,21 +772,23 @@ fn a_new_certificate_comes_over_but_does_not_get_the_old_session() {
     assert_eq!(all[0].options.tls_pin.as_deref(), Some(NEW_PIN));
     assert_eq!(tv.password_of(own), None, "the token was for the old one");
     // An op cannot put another server under an id that has a session.
-    let op = phone.replica.record(
-        &phone.conn,
-        pa_sync::OpBody::SourceUpsert {
-            source: "k1000000000000000000000000000000".into(),
-            config: serde_json::json!({
-                "kind": "kinolune", "name": "x", "uri": "https://evil.example:8487",
-                "username": "Anna", "options": {}, "scan_into_library": true,
-                "auto_scan": true, "enabled": true, "sync": "settings",
-            })
-            .to_string(),
-            secret: None,
-        },
-        phone.clock_ms + 10_000,
-    )
-    .unwrap();
+    let op = phone
+        .replica
+        .record(
+            &phone.conn,
+            pa_sync::OpBody::SourceUpsert {
+                source: "k1000000000000000000000000000000".into(),
+                config: serde_json::json!({
+                    "kind": "kinolune", "name": "x", "uri": "https://evil.example:8487",
+                    "username": "Anna", "options": {}, "scan_into_library": true,
+                    "auto_scan": true, "enabled": true, "sync": "settings",
+                })
+                .to_string(),
+                secret: None,
+            },
+            phone.clock_ms + 10_000,
+        )
+        .unwrap();
     let refused = sync::apply_remote(&tv.conn, None, None, &op);
     assert!(refused.is_err(), "{refused:?}");
 }
@@ -810,7 +815,9 @@ fn a_source_from_before_goes_out_and_keeps_its_choices() {
             .unwrap();
     };
     // Never touched.
-    old(&format!(r#"{{"tls_pin":"{PIN}","remote":{{"enabled":false,"relay":"none"}}}}"#));
+    old(&format!(
+        r#"{{"tls_pin":"{PIN}","remote":{{"enabled":false,"relay":"none"}}}}"#
+    ));
     assert!(phone.manager.remote_to_tell(id).unwrap());
     let status = phone.manager.kinolune_remote(id).unwrap();
     assert!(status.options.effective().enabled);

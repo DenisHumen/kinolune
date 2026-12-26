@@ -124,7 +124,11 @@ mod tests {
             tls_pin: Some(pin.into()),
             ..SourceOptions::default()
         };
-        let a = sync_id("https://192.168.1.5:8487", Some("Anna"), &pinned("sha256:aa"));
+        let a = sync_id(
+            "https://192.168.1.5:8487",
+            Some("Anna"),
+            &pinned("sha256:aa"),
+        );
         assert_eq!(a.len(), 32);
         // Another address of the same server.
         assert_eq!(
@@ -134,11 +138,19 @@ mod tests {
         // Another account, another server.
         assert_ne!(
             a,
-            sync_id("https://192.168.1.5:8487", Some("Ben"), &pinned("sha256:aa"))
+            sync_id(
+                "https://192.168.1.5:8487",
+                Some("Ben"),
+                &pinned("sha256:aa")
+            )
         );
         assert_ne!(
             a,
-            sync_id("https://192.168.1.5:8487", Some("Anna"), &pinned("sha256:bb"))
+            sync_id(
+                "https://192.168.1.5:8487",
+                Some("Anna"),
+                &pinned("sha256:bb")
+            )
         );
         let ca = SourceOptions::default();
         assert_ne!(
