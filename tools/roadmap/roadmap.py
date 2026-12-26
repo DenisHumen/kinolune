@@ -12,11 +12,13 @@ machine without a virtualenv. Task format: docs/ROADMAP.md §0.1.
     python3 tools/roadmap/roadmap.py claim ID [--slug S] [--dry-run]
     python3 tools/roadmap/roadmap.py claim BUG --new "Title" --scope S [--slug S]
     python3 tools/roadmap/roadmap.py claims --pr N
+    python3 tools/roadmap/roadmap.py task-files --pr N
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import re
 import shutil
@@ -55,6 +57,18 @@ SUMMARY_ROW_RE = re.compile(r"\|\s*([A-Z]+(?:-[A-Z]+)*)\s*\|\s*(\d+)\s*(?=\|)")
 #: in a title is a typo of one of them.
 TITLE_TAGS = ("full", "store", "cloud")
 TITLE_TAG_RE = re.compile(r"\[([a-z]+)\]")
+#: The state of an open task (ROADMAP §0.1, REPO-022), one optional line of
+#: its file: `  - Состояние: <value> · <YYYY-MM-DD> · <what is left>`. Without
+#: the line nobody has looked for the task in the code yet.
+NO_CODE, PART, WRITTEN = "кода нет", "часть кода", "код есть, не проверено"
+WAITS_OWNER, WAITS_OTHER = "ждёт владельца", "ждёт другого"
+STATES = (NO_CODE, PART, WRITTEN, WAITS_OWNER, WAITS_OTHER)
+WAITING = frozenset({WAITS_OWNER, WAITS_OTHER})
+# Anything that looks like a state line, used to report malformed ones.
+STATE_LIKE_RE = re.compile(r"^\s+- \**состояние\**\s*:", re.IGNORECASE)
+STATE_RE = re.compile(
+    r"^  - Состояние: (?P<value>.+?) · (?P<date>\d{4}-\d{2}-\d{2}) · (?P<left>\S.*)$"
+)
 
 
 @dataclass
@@ -73,6 +87,19 @@ class Task:
     parallel: str | None = None
     milestone: int | None = None
     fields: dict[str, list[str]] = field(default_factory=dict)
+    state: str | None = None  # one of STATES; None: not checked, or done
+    state_date: str | None = None
+    left: str | None = None  # what is left to do
+
+    @property
+    def written(self) -> bool:
+        """The code is there, only the tests are left."""
+        return self.state == WRITTEN
+
+    @property
+    def state_text(self) -> str:
+        """The state line as written, or "" without one."""
+        return f"{self.state} · {self.state_date} · {self.left}" if self.state else ""
 
     @property
     def tags(self) -> set[str]:
@@ -155,6 +182,9 @@ def parse(text: str, report: Report | None = None) -> list[Task]:
             if f.group("key") == "deps" and len(current.fields["deps"]) == 1:
                 _parse_deps(current, f.group("value"), lineno, report)
             continue
+        if current is not None and STATE_LIKE_RE.match(line):
+            _parse_state(current, line, lineno, report)
+            continue
         if line.strip() and not line.startswith(" "):
             current = None
 
@@ -181,6 +211,34 @@ def _parse_deps(task: Task, value: str, lineno: int, report: Report) -> None:
             task.deps.append(dep)
         else:
             report.error(lineno, f"{task.id}: bad dependency ID {dep!r}")
+
+
+def _parse_state(task: Task, line: str, lineno: int, report: Report) -> None:
+    if task.done or task.cancelled:
+        return  # history: the tick says it all
+    m = STATE_RE.match(line.rstrip())
+    if not m:
+        report.error(
+            lineno,
+            f"{task.id}: state line must be "
+            "'  - Состояние: <value> · YYYY-MM-DD · <what is left>'",
+        )
+        return
+    if task.state is not None:
+        report.error(lineno, f"{task.id}: more than one '- Состояние:' line")
+        return
+    if m.group("value") not in STATES:
+        report.error(
+            lineno,
+            f"{task.id}: unknown state {m.group('value')!r} (known: {'; '.join(STATES)})",
+        )
+        return
+    try:
+        dt.date.fromisoformat(m.group("date"))
+    except ValueError:
+        report.error(lineno, f"{task.id}: no such date {m.group('date')}")
+        return
+    task.state, task.state_date, task.left = m.group("value", "date", "left")
 
 
 def find_cycles(tasks: dict[str, Task]) -> list[list[str]]:
@@ -321,13 +379,14 @@ def _check_notes(roadmap: Path, tasks: list[Task], report: Report) -> None:
 def ready_tasks(
     tasks: list[Task], workstreams: list[str] | None = None, taken: set[str] | None = None
 ) -> list[Task]:
-    """Open, non-owner tasks whose deps (and blockers) are all ticked."""
+    """Open, non-owner tasks whose deps (and blockers) are all ticked and
+    whose state does not say that they wait for somebody."""
     by_id = {t.id: t for t in tasks}
     wanted = {w.upper() for w in workstreams} if workstreams else None
     taken = taken or set()
     out = []
     for t in tasks:
-        if t.done or t.cancelled or t.owner or t.id in taken:
+        if t.done or t.cancelled or t.owner or t.id in taken or t.state in WAITING:
             continue
         if wanted is not None and t.workstream not in wanted:
             continue
@@ -399,6 +458,8 @@ def cmd_next(args: argparse.Namespace) -> int:
     ready = ready_tasks(tasks, args.workstream, taken)
     if args.size:
         ready = [t for t in ready if t.size in args.size]
+    to_test = [t for t in ready if t.written]
+    to_write = [t for t in ready if not t.written]
     if args.json:
         rows = [
             {
@@ -409,14 +470,30 @@ def cmd_next(args: argparse.Namespace) -> int:
                 "parallel": t.parallel,
                 "milestone": f"M{t.milestone}" if t.milestone is not None else None,
                 "deps": t.deps,
+                "state": t.state,
+                "state_date": t.state_date,
+                "left": t.left,
             }
-            for t in ready
+            for t in to_test + to_write
         ]
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return 0
-    for t in ready:
-        print(f"{t.id:<14} M{t.milestone} {t.size} par:{t.parallel:<3} {t.title}")
-    print(f"{len(ready)} ready tasks", file=sys.stderr)
+    for heading, group in (
+        ("Только проверить (код уже есть)", to_test),
+        ("Писать код (сначала поискать, нет ли его уже)", to_write),
+    ):
+        print(f"{heading}: {len(group)}")
+        for t in group:
+            print(f"{t.id:<14} M{t.milestone} {t.size} par:{t.parallel:<3} {t.title}")
+            if t.state:
+                print(f"{'':<14} {t.state_text}")
+        print()
+    waiting = sum(t.state in WAITING for t in tasks)
+    print(
+        f"{len(ready)} ready tasks ({len(to_test)} to test, {len(to_write)} to write); "
+        f"{waiting} wait for the owner or another task",
+        file=sys.stderr,
+    )
     return 0
 
 
@@ -506,15 +583,22 @@ CATALOG_AUTO = "🤖"
 CATALOG_OPEN = ("⬜", "❌")
 
 
-def bar(done: int, total: int, width: int = 20, pending: int = 0) -> str:
-    """`▓▓▓▒░░ 45% (90/200)`: ▓ merged, ▒ done in an open PR not merged yet
-    (REPO-020), ░ open; the second percentage counts the unmerged ones."""
+def bar(done: int, total: int, width: int = 20, pending: int = 0, written: int = 0) -> str:
+    """`▓▓▓▒▚░░ 45% (90/200)`: ▓ merged, ▒ done in an open PR not merged yet
+    (REPO-020), ▚ written but not tested (REPO-022), ░ open; the second
+    percentage counts the unmerged ones."""
     pct = 0 if total == 0 else round(100 * done / total)
     filled = 0 if total == 0 else round(width * done / total)
     wait = 0 if total == 0 else min(width - filled, round(width * pending / total))
-    text = f"{'▓' * filled}{'▒' * wait}{'░' * (width - filled - wait)} {pct}% ({done}/{total})"
+    code = 0 if total == 0 else min(width - filled - wait, round(width * written / total))
+    text = (
+        f"{'▓' * filled}{'▒' * wait}{'▚' * code}{'░' * (width - filled - wait - code)}"
+        f" {pct}% ({done}/{total})"
+    )
     if pending:
         text += f" + {round(100 * pending / total)}% не слито ({pending})"
+    if written:
+        text += f" + {round(100 * written / total)}% написано, не проверено ({written})"
     return text
 
 
@@ -626,8 +710,6 @@ def done_ids_by_day(path: Path, since_days: int) -> list[tuple[str, set[str]]]:
 def forecast(tasks: list[Task], history: list[tuple[str, set[str]]], today: str | None = None) -> str | None:
     """«≈ N дн. (до D) · скорость …» for the main bar: remaining effort of the
     system divided by the effort ticked per day over `history`."""
-    import datetime as dt
-
     side = SIDE_MILESTONES
     main = {t.id: t for t in tasks if not t.cancelled and t.milestone not in side}
     if len(history) < 2:
@@ -683,7 +765,8 @@ def tree_lines(
     def node(prefix: str, label: str, group: list[Task], note: str = "", width: int = 16) -> None:
         rows.append((prefix + label, bar(
             sum(t.done for t in group), len(group), width,
-            sum(1 for t in group if not t.done and t.id in PENDING)), note))
+            sum(1 for t in group if not t.done and t.id in PENDING),
+            sum(t.written and t.id not in PENDING for t in group)), note))
 
     def milestones(group: list[Task]) -> str:
         ms = sorted({t.milestone for t in group if t.milestone is not None})
@@ -802,7 +885,6 @@ def git_head(path: Path) -> str:
 
 def cmd_page(args: argparse.Namespace) -> int:
     """Live progress page (REPO-015): DIR/index.html and DIR/README.md."""
-    import datetime as dt
     import os
 
     import progress_page
@@ -856,6 +938,13 @@ def cmd_claims(args: argparse.Namespace) -> int:
     import claim
 
     return claim.cmd_claims(args)
+
+
+def cmd_task_files(args: argparse.Namespace) -> int:
+    """This PR updates the file of every task in its title (REPO-022)."""
+    import claim
+
+    return claim.cmd_task_files(args)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -952,6 +1041,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_claims.add_argument("--pr", type=int, required=True, help="number of the PR to check")
     p_claims.set_defaults(func=cmd_claims)
+
+    p_files = sub.add_parser(
+        "task-files", help="check that a PR updates the file of every task in its title (CI, needs gh)"
+    )
+    p_files.add_argument("--pr", type=int, required=True, help="number of the PR to check")
+    p_files.set_defaults(func=cmd_task_files)
 
     args = parser.parse_args(argv)
     return args.func(args)
