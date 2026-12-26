@@ -6384,6 +6384,19 @@
       }
     }
   },
+  "plusFreeEndBody": "It will not turn into a paid one by itself and nothing will be charged. Subscribe to keep cloud sync and access away from home.",
+  "plusFreeEndLater": "Not now",
+  "plusFreeEndOver": "Your free subscription has ended",
+  "plusFreeEndOverBody": "Nothing was charged. Everything on your devices and at home works as before; cloud sync and access away from home need a subscription.",
+  "plusFreeEndSoon": "Your free subscription runs until {date}",
+  "@plusFreeEndSoon": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "plusFreeEndToday": "Last day of your free subscription",
   "plusPaywallActive": "Active until {date}",
   "@plusPaywallActive": {
     "placeholders": {

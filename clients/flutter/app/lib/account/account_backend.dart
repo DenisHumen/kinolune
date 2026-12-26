@@ -221,6 +221,7 @@ class AccountSubscription {
     this.tokenExpiresAtMs,
     this.cloudReadOnly = false,
     this.services = const [],
+    this.freeUntilMs,
   });
 
   static const none = AccountSubscription();
@@ -258,8 +259,12 @@ class AccountSubscription {
   /// when it is named here: a backend may have no provider to ask.
   final List<String> services;
 
+  /// When Kinolune+ given for free (a gift code) ends or ended, Unix ms;
+  /// null without one and while anything bought runs (SUB-028).
+  final int? freeUntilMs;
+
   /// The backend's `GET v1/entitlement`: `{token, plan: free|plus,
-  /// until_ms?, read_only, exp_ms, services?}`. `plus` is the whole plan
+  /// until_ms?, read_only, exp_ms, services?, free_until_ms?}`. `plus` is the whole plan
   /// until `until_ms`.
   factory AccountSubscription.fromWire(Map<String, Object?> j) {
     final plus = j['plan'] == 'plus';
@@ -271,6 +276,7 @@ class AccountSubscription {
       tokenExpiresAtMs: (j['exp_ms'] as num?)?.toInt(),
       cloudReadOnly: !plus && j['read_only'] == true,
       services: _strings(j['services']),
+      freeUntilMs: (j['free_until_ms'] as num?)?.toInt(),
     );
   }
 
@@ -286,6 +292,7 @@ class AccountSubscription {
         tokenExpiresAtMs: (j['token_expires_at_ms'] as num?)?.toInt(),
         cloudReadOnly: j['cloud_read_only'] == true,
         services: _strings(j['services']),
+        freeUntilMs: (j['free_until_ms'] as num?)?.toInt(),
       );
 
   static List<String> _strings(Object? list) => [
@@ -305,6 +312,7 @@ class AccountSubscription {
     'token_expires_at_ms': ?tokenExpiresAtMs,
     if (cloudReadOnly) 'cloud_read_only': true,
     if (services.isNotEmpty) 'services': services,
+    'free_until_ms': ?freeUntilMs,
   };
 }
 
