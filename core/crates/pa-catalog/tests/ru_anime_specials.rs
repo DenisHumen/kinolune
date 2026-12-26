@@ -517,8 +517,21 @@ fn an_unsure_special_does_not_mix_with_its_series() {
     let cat = Catalog::open(dir.path().join("library.db")).unwrap();
     cat.add_source(None, "local", "Аниме", root.to_str().unwrap(), None)
         .unwrap();
-    // The second run asks again only what waits.
-    for _ in 0..2 {
+    // The second run asks again only what waits; before the third the special
+    // has the wrong film an older version took it for.
+    for run in 0..3 {
+        if run == 2 {
+            Connection::open(cat.path())
+                .unwrap()
+                .execute_batch(
+                    "INSERT INTO external_ids (work_id, provider, ext_kind, ext_id)
+                         SELECT id, 'tmdb', 'movie', '514710' FROM works WHERE kind = 'movie';
+                     UPDATE work_metadata SET outcome = 'matched';
+                     UPDATE matches SET decided_by = 'scorer', model_version = 'scorer_v9',
+                                        state = 'auto', features_json = NULL;",
+                )
+                .unwrap();
+        }
         cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
         cat.fetch_metadata(
             &providers(),
@@ -550,6 +563,15 @@ fn an_unsure_special_does_not_mix_with_its_series() {
             }
         }
     }
+    let film: i64 = Connection::open(cat.path())
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM external_ids WHERE ext_kind = 'movie'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(film, 0, "the wrong card is gone");
     let waiting = cat.review_items(20).unwrap();
     assert_eq!(waiting.len(), 1, "{waiting:?}");
     assert!(waiting[0].sample_path.ends_with(ova));

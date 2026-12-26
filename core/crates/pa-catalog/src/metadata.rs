@@ -2488,7 +2488,10 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
         fatal: None,
     };
     // Works someone decided (user fix, NFO ids) keep that decision.
-    let undecided = (work.tmdb_id.is_none() || work.rescore) && work.anilist_id.is_none();
+    // A decision taken again is asked whole, as the first time: its AniList id
+    // is of that decision too (BUG-414).
+    let undecided = (work.tmdb_id.is_none() || work.rescore)
+        && (work.anilist_id.is_none() || (work.rescore && !work.frames));
     // A show folder may be anime named in Russian (`Гильгамеш/`): the local
     // database is asked as for anime; its answer counts only if TMDB does
     // not know a live-action work of that name (META-032).
@@ -3550,16 +3553,26 @@ fn may_join(
         if apart {
             film_again(tx, owner)?;
         }
-        tx.execute(
-            "UPDATE matches SET state = 'auto', decided_by = 'rule', explanation_json = NULL,
-                                updated_at_ms = ?2
-             WHERE work_id = ?1 AND state = 'auto_review'",
-            params![owner, now],
-        )?;
+        undecide(tx, owner, now)?;
         record_state(tx, owner, "not_found", language, None, now)?;
         set_anime_pending(tx, owner, false)?;
     }
     Ok(true)
+}
+
+/// The files of `work` keep it by their names alone: its provider card is
+/// gone.
+fn undecide(tx: &Transaction<'_>, work: i64, now: i64) -> Result<(), Error> {
+    tx.execute(
+        concat!(
+            "UPDATE matches AS m SET state = 'auto', decided_by = 'rule',
+                                     explanation_json = NULL, updated_at_ms = ?2
+             WHERE m.work_id = ?1 AND ",
+            crate::numbering::recomputable!()
+        ),
+        params![work, now],
+    )?;
+    Ok(())
 }
 
 /// A special the found series made an episode of it ([`apply`], ADR-0227) is
@@ -4785,6 +4798,13 @@ impl Catalog {
                 Outcome::Matched(_) | Outcome::NotFound(..)
                     if let Some((candidates, extras)) = apart =>
                 {
+                    let waits = matches!(outcome, Outcome::Matched(f)
+                        if f.tmdb.as_ref().is_some_and(|t| t.apart));
+                    if waits && work.rescore {
+                        // The card of the last decision was another work's.
+                        crate::review::clear_provider_data(&t, work.id, now)?;
+                        undecide(&t, work.id, now)?;
+                    }
                     let missed = extras.unreachable.as_deref();
                     record_state(&t, work.id, "not_found", &language, missed, now)?;
                     // The scorer that found nothing (BUG-009): a newer one
@@ -4797,8 +4817,6 @@ impl Catalog {
                         ),
                         params![work.id, MODEL_VERSION],
                     )?;
-                    let waits = matches!(outcome, Outcome::Matched(f)
-                        if f.tmdb.as_ref().is_some_and(|t| t.apart));
                     crate::numbering::mark_apart(&t, work.id, waits)?;
                     crate::review::set_candidates(&t, work.id, candidates)?;
                     // Daily-show episodes TVmaze or TheTVDB named (META-012).

@@ -456,14 +456,18 @@ pub fn renumber_files(
                 .entry_named(t)
                 .or_else(|| series.entry_suffixed(t, titles))
         });
-        // Numbered from its own start: `S01` of a sequel is not the
-        // series' first season.
-        let own_start = parsed.season.is_none_or(|s| s == 1) && !parsed.episodes.is_empty();
+        let numbers = if parsed.absolute.is_empty() {
+            &parsed.episodes
+        } else {
+            &parsed.absolute
+        };
+        // Numbered from its own start: `S01` of a sequel, or its bare `- 05`,
+        // is not the series' first season.
+        let own_start = parsed.season.is_none_or(|s| s == 1) && !numbers.is_empty();
         let place = place_of(&parsed).filter(|_| own_start);
         let sequel = place.is_some() || own.is_some_and(|e| !starts_series(series, e));
         let counted = |to: &dyn Fn(u32) -> Option<SeasonEpisode>| -> Vec<Projections> {
-            let at: Option<Vec<Projections>> = parsed
-                .episodes
+            let at: Option<Vec<Projections>> = numbers
                 .iter()
                 .map(|n| {
                     let at = to(n.number).filter(|_| n.fraction.is_none())?;
@@ -487,7 +491,13 @@ pub fn renumber_files(
             .then(|| sequels.as_ref()?.second_season(parsed.title.as_deref()))
             .flatten();
         let decided = if let Some(place) = place {
-            Some(counted(&|n| place.episode(n)))
+            let found = counted(&|n| place.episode(n));
+            // `Show Subtitle - 26` may go on with the count of the series.
+            let goes_on = found.is_empty()
+                && parsed.season.is_none()
+                && matches!(place, Place::At { episodes, .. }
+                    if numbers.iter().all(|n| n.number > episodes));
+            (!goes_on).then_some(found)
         } else if let Some(second) = second {
             Some(counted(&|n| second.episode(n))).filter(|e| !e.is_empty())
         } else if running && is_main && parsed.season == Some(1) {
@@ -1315,6 +1325,16 @@ mod tests {
         let r = run(&s, &sequel);
         assert_eq!(tmdb(&r.files), [SeasonEpisode::new(2, 5)]);
         assert!(r.unplaced.is_empty());
+        // The same with a bare number, which may also run on.
+        let bare = files(&[
+            "Quiet Shore Falling Star/[Grp] Quiet Shore Falling Star - 05.mkv",
+            "Quiet Shore Falling Star/[Grp] Quiet Shore Falling Star - 26.mkv",
+        ]);
+        let r = run(&s, &bare);
+        assert_eq!(
+            tmdb(&r.files),
+            [SeasonEpisode::new(2, 5), SeasonEpisode::new(2, 1)]
+        );
         // One long season that both entries fill.
         let r = run(&dated("Quiet Shore", &[(37, 2007)]), &sequel);
         assert_eq!(tmdb(&r.files), [SeasonEpisode::new(1, 30)]);
