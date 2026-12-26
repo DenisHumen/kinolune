@@ -1,12 +1,13 @@
 From: Kinolune contributors
-Subject: [PATCH] demux_lavf: seek to the very start of MPEG-TS and MPEG-PS
+Subject: [PATCH] demux_lavf: seek to the very start of an MPEG-TS file
 
 libavformat searches these files by DTS and stops at any packet, but the start
 time of a file is a PTS. With B-frames the first keyframe has a lower DTS, so
 a seek to the start time ended a few packets behind it, and the picture came
 back only with the next keyframe. A timeline (EDL) seeks to the start of every
-segment: each clip of a Blu-ray title and each VOB of a DVD title lost its
-first group of pictures, up to a second. Not sent upstream yet.
+segment: each clip (.m2ts) of a Blu-ray title lost its first group of
+pictures, up to a second. MPEG-PS is searched in the same way. Not sent
+upstream yet.
 
 --- a/demux/demux_lavf.c
 +++ b/demux/demux_lavf.c
