@@ -382,7 +382,7 @@ class _ShowDetailState extends State<_ShowDetail> {
     await showDetailMenu(
       context,
       label: l.showEpisodeOrder,
-      anchor: boxOf(_more.currentContext),
+      anchor: detailBoxOf(_more.currentContext),
       sections: [
         DetailMenuSection(title: l.showEpisodeOrder, [
           for (final o in eps.available)
@@ -580,7 +580,7 @@ class _ShowDetailState extends State<_ShowDetail> {
           ?trailerLanguageEntry(
             context,
             _trailer,
-            anchor: () => boxOf(_more.currentContext),
+            anchor: () => detailBoxOf(_more.currentContext),
           ),
         ]),
         DetailMenuSection(title: l.detailMenuSectionEpisodes, [

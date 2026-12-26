@@ -142,7 +142,7 @@ Future<bool> runDetailAction(
 }
 
 /// The global box of [context], where the menu of a button opens.
-Rect? boxOf(BuildContext? context) {
+Rect? detailBoxOf(BuildContext? context) {
   final box = context?.findRenderObject();
   if (box is! RenderBox || !box.hasSize || !box.attached) return null;
   return box.localToGlobal(Offset.zero) & box.size;
@@ -379,7 +379,7 @@ class DetailMoreButton extends StatelessWidget {
           showDetailMenu(
             context,
             label: l.commonCardMenuLabel(title),
-            anchor: boxOf(context),
+            anchor: detailBoxOf(context),
             sections: sections(),
           ),
         ),

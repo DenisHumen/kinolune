@@ -321,7 +321,7 @@ class _MovieDetailState extends State<_MovieDetail> {
         ?trailerLanguageEntry(
           context,
           _trailer,
-          anchor: () => boxOf(_more.currentContext),
+          anchor: () => detailBoxOf(_more.currentContext),
         ),
         // NET-019: the copy's state in words (a TV has no tooltips).
         ?offlineMenuEntry(context, item, versions: _versions),
