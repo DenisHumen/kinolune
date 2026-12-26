@@ -735,6 +735,34 @@ mod tests {
         );
     }
 
+    /// SUB-043: `mark` is new. Senders from before it have none, and a build
+    /// from before it passes over a field it does not know, as this one does.
+    #[test]
+    fn a_deletion_with_and_without_a_mark() {
+        let old: OpBody = serde_json::from_str(r#"{"op":"source.delete","source":"s1"}"#).unwrap();
+        assert_eq!(
+            old,
+            OpBody::SourceDelete {
+                source: "s1".into(),
+                mark: None
+            }
+        );
+        assert!(!serde_json::to_string(&old).unwrap().contains("mark"));
+        let newer: OpBody =
+            serde_json::from_str(r#"{"op":"source.delete","source":"s1","later":{"a":1}}"#)
+                .unwrap();
+        assert_eq!(newer, old);
+        let mark = removal_mark("smb", "smb://nas/films/", Some(" Anna "));
+        assert_eq!(mark, removal_mark("smb", "smb://nas/films", Some("anna")));
+        assert_ne!(mark, removal_mark("smb", "smb://nas/films", None));
+        let with = |mark: &str| OpBody::SourceDelete {
+            source: "s1".into(),
+            mark: Some(mark.into()),
+        };
+        assert!(with(&mark).validate().is_ok());
+        assert!(with("smb://nas").validate().is_err(), "never the address");
+    }
+
     #[test]
     fn source_ops_refuse_credentials_in_clear() {
         let ok = OpBody::SourceUpsert {

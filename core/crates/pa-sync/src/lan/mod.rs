@@ -36,6 +36,7 @@ pub mod backend;
 pub mod election;
 pub mod folder_trust;
 pub mod join;
+pub mod join_away;
 pub mod pair;
 pub mod server;
 pub mod service;
@@ -174,6 +175,9 @@ pub enum LanEvent {
     HubChanged(Option<String>),
     /// The link to the user's server with this id (SYNC-023) is up or gone.
     ServerLink(String, bool),
+    /// The server `new` of the family answered where `old` was (SUB-043):
+    /// the user set it up anew.
+    ServerReplaced { old: String, new: String },
     /// The roster or the family key changed: save the family.
     FamilyChanged,
     /// This device was revoked: forget the family; the node stops talking.

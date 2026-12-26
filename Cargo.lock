@@ -4118,6 +4118,7 @@ dependencies = [
  "pa-probe",
  "pa-proxy",
  "pa-recognition",
+ "pa-runtime",
  "pa-scanner",
  "pa-secrets",
  "pa-sources",

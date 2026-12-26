@@ -314,6 +314,11 @@ impl Catalog {
             }
         }
 
+        // Devices the family did not let in (SUB-043).
+        for (body, from) in crate::refused::state(&conn)? {
+            out.add(body, Vec::new(), from, now);
+        }
+
         // Favourite channels and the Twitch sign-in, unless it was sealed
         // with a key the family no longer uses.
         {

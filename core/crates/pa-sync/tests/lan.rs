@@ -439,6 +439,83 @@ async fn strangers_and_revoked_devices_are_refused() {
     assert!(pc2.links().is_empty());
 }
 
+/// SUB-043: the phone was let in while the PC was off. The PC has never
+/// heard of it, the phone brings the roster the laptop signed; a stranger
+/// with a roster of the family but no place in it stays outside.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_member_let_in_by_another_is_known_by_the_signed_roster() {
+    let mut keys = Keys::new(&[
+        ("pc", DeviceClass::Desktop),
+        ("laptop", DeviceClass::Desktop),
+    ]);
+    let before = keys.family("pc");
+    let laptop = keys.family("laptop");
+    let phone = DeviceIdentity::generate("phone").unwrap();
+    keys.roster
+        .admit(
+            laptop.identity(),
+            "phone",
+            "phone",
+            DeviceKind::Phone,
+            phone.public(),
+            5,
+        )
+        .unwrap();
+    let store = MemoryStore::new();
+    phone.save(&store).unwrap();
+    keys.stores
+        .push(("phone".into(), DeviceClass::Mobile, store));
+    assert!(before.authorize("phone").is_err(), "not known yet");
+
+    // Somebody who copied the roster (it is no secret) under the name of
+    // the phone, with keys of its own.
+    let evil = DeviceIdentity::generate("phone").unwrap();
+    let mut stolen = Roster::from_json(&keys.roster.to_json()).unwrap();
+    assert!(
+        Family::new(evil.duplicate(), stolen, FamilyKey::generate(1).unwrap()).is_err(),
+        "no family with keys that are not in it"
+    );
+    stolen = Roster::found(&evil, "phone", DeviceKind::Phone, 1).unwrap();
+    stolen
+        .admit(
+            &evil,
+            "pc",
+            "pc",
+            DeviceKind::Desktop,
+            before.identity().public(),
+            2,
+        )
+        .unwrap();
+    let evil = Family::new(evil, stolen, FamilyKey::generate(1).unwrap()).unwrap();
+
+    let (pc, mut heard) = LanNode::start(config(DeviceClass::Desktop), before)
+        .await
+        .unwrap();
+    let (evil, _rx) = LanNode::start(config(DeviceClass::Mobile), evil)
+        .await
+        .unwrap();
+    evil.peer_up("pc", DeviceClass::Desktop, pc.local_addr());
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(pc.links().is_empty(), "a family of its own is not ours");
+    drop(evil);
+
+    let (phone, _rx) = LanNode::start(config(DeviceClass::Mobile), keys.family("phone"))
+        .await
+        .unwrap();
+    phone.peer_up("pc", DeviceClass::Desktop, pc.local_addr());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while pc.links() != ["phone"] || phone.hub().as_deref() != Some("pc") {
+        assert!(Instant::now() < deadline, "the PC does not let it in");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(pc.with_family(|f| f.authorize("phone").is_ok()));
+    let mut told = false;
+    while let Ok(e) = heard.try_recv() {
+        told |= e == LanEvent::FamilyChanged;
+    }
+    assert!(told, "the app saves the family");
+}
+
 fn private_port() -> u16 {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let nanos = SystemTime::now()

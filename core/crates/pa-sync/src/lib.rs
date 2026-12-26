@@ -108,6 +108,7 @@ pub mod outbox;
 pub mod pages;
 pub mod profiles;
 pub mod proto;
+pub mod refused;
 pub mod remote;
 pub mod seal;
 pub mod setup;

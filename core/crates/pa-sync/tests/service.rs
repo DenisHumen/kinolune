@@ -1066,7 +1066,13 @@ fn join_requests_survive_a_flood() {
             format!("10.0.2.{n}").parse().unwrap(),
         );
     }
-    assert!(other.service.join_acks_txt().len() <= MAX_KNOWN);
+    // (Besides them the declined one is told «no», SUB-043.)
+    let (no, open): (Vec<_>, Vec<_>) = other
+        .service
+        .join_acks_txt()
+        .into_iter()
+        .partition(|txt| txt.iter().any(|(k, _)| k == "no"));
+    assert_eq!((no.len(), open.len()), (1, MAX_KNOWN));
 
     // A new request of the same device (a new nonce): a new code.
     tv.service.join_ask(&family).unwrap();

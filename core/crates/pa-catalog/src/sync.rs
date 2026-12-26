@@ -423,6 +423,9 @@ impl Catalog {
         if matches!(op.body, OpBody::UploadEvent { .. }) {
             return self.apply_remote_upload(op);
         }
+        if crate::refused::is_refused_op(&op.body) {
+            return self.apply_remote_refused(op);
+        }
         if crate::ui_settings::is_ui_setting_op(&op.body) {
             return self.apply_remote_ui_setting(op);
         }
