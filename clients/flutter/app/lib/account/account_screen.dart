@@ -389,7 +389,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 final u? => l.accountBannedUntil(_date(u)),
                 null => l.accountBannedForever,
               },
-              subtitleLines: 3,
+              subtitleLines: wholeSubtitle,
             ),
             if (ban.reason.isNotEmpty)
               SettingsTile(
@@ -406,7 +406,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 icon: Icons.credit_card_off_outlined,
                 title: l.accountBannedStoreTitle,
                 subtitle: l.accountBannedStoreHow,
-                subtitleLines: 4,
+                subtitleLines: wholeSubtitle,
               ),
           ]),
         _Rows([

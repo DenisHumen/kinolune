@@ -8,6 +8,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
@@ -18,6 +19,8 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'support/test_app.dart' show loadAppFonts, setSurface;
 
 /// In-memory backend: the browser sign-in completes on the first poll
 /// (unless [pending]).
@@ -157,8 +160,8 @@ class _Backend implements AccountBackend, SignInProvidersSource {
       Uint8List.fromList(utf8.encode('{"account":"acc-1"}'));
 }
 
-Widget _app(Widget child) => MaterialApp(
-  locale: const Locale('en'),
+Widget _app(Widget child, {String locale = 'en'}) => MaterialApp(
+  locale: Locale(locale),
   supportedLocales: AppLocalizations.supportedLocales,
   localizationsDelegates: kLocalizationsDelegates,
   home: child,
@@ -184,7 +187,8 @@ void main() {
     return true;
   }
 
-  Widget screen({VoidCallback? subscribe}) => _app(
+  Widget screen({VoidCallback? subscribe, String locale = 'en'}) => _app(
+    locale: locale,
     AccountScreen(
       controller: controller,
       openUrl: open,
@@ -499,6 +503,51 @@ void main() {
     expect(find.text('Reason: chargeback fraud'), findsOneWidget);
     expect(find.byKey(const ValueKey('account-gift')), findsNothing);
     expect(find.text('Cancel the App Store subscription'), findsOneWidget);
+  });
+
+  // BUG-406: how to stop paying was the part behind «…».
+  group('phone, the whole text', () {
+    setUpAll(loadAppFonts);
+
+    for (final code in const ['ru', 'en', 'uk']) {
+      for (final scale in const [1.0, 2.0, 3.0]) {
+        testWidgets('$code, text ×$scale: a blocked account is told all', (
+          t,
+        ) async {
+          final l = lookupAppLocalizations(Locale(code));
+          setSurface(t, const Size(390, 844), dpr: 2);
+          t.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+          backend._account = const CloudAccount(
+            id: 'acc-1',
+            provider: AccountProvider.apple,
+            ban: AccountBan(reason: 'spam', cancelInStore: ['app_store']),
+          );
+          await t.pumpWidget(
+            FormFactorScope(
+              formFactor: FormFactor.phone,
+              child: screen(locale: code),
+            ),
+          );
+          await _press(t, 'account-sign-in-google');
+          await t.pumpAndSettle();
+          final cut = <String>[];
+          for (final (key, words) in [
+            ('account-ban', l.accountBannedForever),
+            ('account-ban-store', l.accountBannedStoreHow),
+          ]) {
+            final text = t.renderObject<RenderParagraph>(
+              find.descendant(
+                of: find.byKey(ValueKey(key)),
+                matching: find.text(words),
+              ),
+            );
+            if (text.didExceedMaxLines) cut.add(key);
+          }
+          expect(cut, isEmpty, reason: 'cut with «…»');
+        });
+      }
+    }
   });
 
   test('the ban survives a restart (saved form)', () {

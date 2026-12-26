@@ -71,3 +71,20 @@ String genreName(AppLocalizations l, String genre) {
   final at = _places[other ?? said];
   return at == null ? genre : _names(l)[at];
 }
+
+/// Letters that Unicode keeps apart from the rest of their alphabet, each
+/// with the one it comes after.
+const _after = {
+  'ґ': 'г\uffff',
+  'є': 'е\uffff',
+  'ё': 'е\uffff',
+  'і': 'и\ufffe',
+  'ї': 'и\uffff',
+};
+
+/// What the [name] of a genre is sorted by: the order of the alphabet,
+/// «Історія» before «Комедія».
+String genreOrder(String name) => name.toLowerCase().replaceAllMapped(
+  RegExp('[ґєёії]'),
+  (m) => _after[m[0]]!,
+);

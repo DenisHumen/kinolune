@@ -21,6 +21,7 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/glass_pill.dart';
 import 'package:kinolune/widgets/long_press_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
@@ -81,12 +82,13 @@ Future<AppServices> _services(
   LibraryQueries Function(LibraryQueries q)? wrap,
   Preferences? preferences,
   OfflineController? offline,
+  Map<String, List<String>> genres = _genres,
 }) async {
   final lib = FakeLibrary.items(items, progress: progress, versions: versions);
   final LibraryQueries q = MemoryLibraryQueries(
     lib,
     supportsFilters: filters,
-    genresOf: (i) => _genres[i.id] ?? const [],
+    genresOf: (i) => genres[i.id] ?? const [],
     badgeSource: filters ? lib.badges : null,
   );
   final s = AppServices(
@@ -257,6 +259,107 @@ void main() {
       expect(_order(t, _titles), ['Delta Blues']);
       await _tapKey(t, 'filter-genre-Drama');
       expect(find.text('Nothing matches this filter'), findsOneWidget);
+    });
+
+    // BUG-404: the library keeps English names, the app says its own.
+    for (final (code, drama, comedy) in const [
+      ('ru', 'Драма', 'Комедия'),
+      ('uk', 'Драма', 'Комедія'),
+    ]) {
+      testWidgets('$code: genres in the language of the app', (t) async {
+        final s = await _services(_items);
+        await s.setLocale(Locale(code));
+        await _pump(t, s);
+        Finder says(String genre, String text) => find.descendant(
+          of: find.byKey(ValueKey('filter-genre-$genre')),
+          matching: find.text(text),
+        );
+        expect(says('Drama', drama), findsOneWidget);
+        expect(says('Comedy', comedy), findsOneWidget);
+        expect(find.text('Drama'), findsNothing);
+        // It still asks for the name the library keeps.
+        await _tapKey(t, 'filter-genre-Drama');
+        expect(_order(t, _titles), [
+          'Alpha Station',
+          'Charlie Game',
+          'Zulu Dawn',
+        ]);
+      });
+
+      testWidgets('$code, phone: the sheet and the line of what is chosen', (
+        t,
+      ) async {
+        final s = await _services(_items);
+        await s.setLocale(Locale(code));
+        await _pump(t, s, ff: FormFactor.phone);
+        await _tapKey(t, 'library-options');
+        await _tapKey(t, 'filter-genre-Drama');
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('filter-genre-Drama')),
+            matching: find.text(drama),
+          ),
+          findsOneWidget,
+        );
+        await t.tapAt(const Offset(200, 20));
+        await settle(t, 8);
+        final line = t.widget<Text>(
+          find.byKey(const ValueKey('library-active-filters')),
+        );
+        expect(line.data, endsWith(' · $drama'));
+      });
+    }
+
+    // In order as they are said, not as the library keeps them.
+    for (final (code, said) in const [
+      ('ru', ['Боевик', 'Драма', 'История', 'Комедия', 'Приключения', 'Ужасы']),
+      // «І» has its place after «И», not at the end.
+      ('uk', ['Бойовик', 'Драма', 'Жахи', 'Історія', 'Комедія', 'Пригоди']),
+    ]) {
+      testWidgets('$code: genres are in the order of the alphabet', (t) async {
+        final s = await _services(
+          _items,
+          genres: {
+            'm-alpha': [
+              'Action',
+              'Adventure',
+              'Comedy',
+              'Drama',
+              'History',
+              'Horror',
+            ],
+          },
+        );
+        await s.setLocale(Locale(code));
+        await _pump(t, s);
+        final chips = t
+            .widgetList<FilterPill>(
+              find.byType(FilterPill, skipOffstage: false),
+            )
+            .where((w) => '${w.key}'.contains('filter-genre-'));
+        expect([for (final c in chips) c.label], said);
+      });
+    }
+
+    testWidgets('one genre in two languages is one chip for both', (t) async {
+      final s = await _services(
+        _items,
+        genres: {
+          ..._genres,
+          'm-zulu': ['драма'],
+        },
+      );
+      await s.setLocale(const Locale('ru'));
+      await _pump(t, s);
+      expect(find.text('Драма'), findsOneWidget);
+      await _tapKey(t, 'filter-genre-Drama');
+      expect(_order(t, _titles), [
+        'Alpha Station',
+        'Charlie Game',
+        'Zulu Dawn',
+      ]);
+      await _tapKey(t, 'filter-genre-Drama');
+      expect(_order(t, _titles), _titles);
     });
 
     testWidgets('v0 fallback hides the filters', (t) async {
