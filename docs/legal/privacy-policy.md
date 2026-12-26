@@ -1,8 +1,8 @@
 # Политика конфиденциальности / Privacy Policy
 
-> Версия 5 · 2026-12-25 (LEGAL-007): аккаунт Kinolune и что хранит наш сервер — §5.2, счётчик установок — §5.1. Действует для сборок, в которых есть вход в аккаунт (с 0.1.0-alpha.31).
+> Версия 6 · 2026-12-26: облачные хранилища, Last.fm и ListenBrainz — §4, как часто проверяются обновления — §4, запись об устройстве — §5.2, дети — §8. Версия 5 (LEGAL-007) добавила аккаунт Kinolune (§5.2) и счётчик установок (§5.1). Действует для сборок, в которых есть вход в аккаунт (с 0.1.0-alpha.31).
 > Ответы для анкет App Store и Google Play: [store-privacy.md](store-privacy.md).
-> **Это не юридическая консультация.** Перед публикацией в сторах текст стоит показать юристу.
+> **Это не юридическая консультация. Юрист этот текст не читал.** Перед публикацией в сторах его стоит показать юристу. / A lawyer has not read this text.
 >
 > *English version below — [jump to English](#english). Українською про акаунт і лічильник — [нижче](#ukrainian).*
 
@@ -69,7 +69,9 @@
 | **LRCLIB** | Синхронизированные тексты песен | Исполнитель, трек, альбом, длительность |
 | **Twitch** (API Helix, видео, чат) и сервисы эмодзи **7TV**, **BTTV**, **FFZ** | Раздел Twitch | Ваш токен Twitch после входа по коду устройства (пароль Twitch приложение не видит), ID каналов и VOD, сообщения чата, которые вы отправляете |
 | **Trakt** | **Только если вы подключили** свой аккаунт Trakt | История и прогресс просмотра, оценки, список «посмотреть позже» — в ваш аккаунт Trakt |
-| **Plex**, **Jellyfin**, **Emby** | Если вы добавили такой сервер | Запросы к **вашему** серверу; для Plex — также вход через plex.tv |
+| **Last.fm** (ws.audioscrobbler.com), **ListenBrainz** (api.listenbrainz.org) | **Только если вы подключили** свой аккаунт там | Что играет сейчас и что вы прослушали: исполнитель, трек, альбом, длительность, номер и ID MusicBrainz трека, время — в ваш аккаунт у этого сервиса |
+| **Google Диск**, **OneDrive**, **Dropbox**, **MEGA** | **Только если вы добавили** такое хранилище как источник | Вход у самого сервиса и запросы к **вашему** хранилищу: список папок и чтение файлов; приложение в нём ничего не меняет. У MEGA вход — по почте и паролю в приложении: пароль не отправляется, уходит вычисленный из него ключ |
+| **Plex**, **Jellyfin**, **Emby**, **Nextcloud**, **Subsonic** (и совместимые, например Navidrome) | Если вы добавили такой сервер | Запросы к **вашему** серверу; для Plex — также вход через plex.tv |
 | **Релеи iroh** (встроенный в ваш сервер или ваш собственный; ретранслятор Kinolune+ — только с подпиской) | Удалённый доступ к **вашему** серверу, если вы его включили | Соединение зашифровано от устройства до сервера; релей видит только IP-адреса и зашифрованный трафик, но не содержимое. У ретранслятора Kinolune+ есть месячный предел трафика, поэтому мы храним, сколько байт за месяц прошло за счёт аккаунта: без времени, содержимого и собеседников, около трёх месяцев; удаляется вместе с аккаунтом |
 | **GitHub** (github.com, raw.githubusercontent.com, GitHub Pages, ghcr.io) | Обновление таблиц маппинга аниме и подписанного конфига приложения; проверка обновлений в сборках вне сторов; загрузка обновлений NAS-ОС | Обычный HTTP-запрос файла (IP, User-Agent) |
 | **GitHub** (api.github.com, github.com, raw.githubusercontent.com): базы аниме | Раз в сутки, если не выключено в «Настройки → Метаданные → Обновлять базу аниме» (включено по умолчанию): проверка последнего выпуска anime-offline-database (cedya77, ODbL) и, если он новее, загрузка (~6 МБ) с проверкой; так же обновляется список сопоставлений эпизодов Anime-Lists | Прямой запрос с вашего устройства без учётной записи, токена и идентификаторов устройства; GitHub видит ваш IP-адрес и User-Agent приложения |
@@ -77,7 +79,7 @@
 | **Хостинг загрузок** (например, Cloudflare R2) | Скачивание ISO и обновлений NAS-ОС | Обычный HTTP-запрос файла |
 | **Провайдер LLM** (только ваш ключ API) | **Только если вы включили** помощь LLM в распознавании с собственным ключом | Имена файлов и папок, которые нужно распознать. По умолчанию используется локальная модель или функция выключена |
 
-**Проверка обновлений** (только сборки с GitHub, не из магазинов): раз в сутки и по кнопке «Проверить обновления» приложение напрямую с устройства читает подписанный список выпусков своего канала на сайте проекта (GitHub Pages, `…github.io/kinolune/updates/`), а описание найденного выпуска — у `api.github.com` (пока на сайте нет списка канала — и сам список выпусков). Запросы содержат только User-Agent `Kinolune` — без аккаунта, токена, cookie, версии приложения и идентификаторов устройства; файл обновления скачивается с GitHub так же. Ежедневную проверку можно выключить: «Настройки → О программе → Обновления → Проверять обновления раз в день».
+**Проверка обновлений** (только сборки с GitHub, не из магазинов): не чаще раза в шесть часов (если ответа не было — снова через полчаса) и по кнопке «Проверить обновления» приложение напрямую с устройства читает подписанный список выпусков своего канала на сайте проекта (GitHub Pages, `…github.io/kinolune/updates/`), а описание найденного выпуска — у `api.github.com` (пока на сайте нет списка канала — и сам список выпусков). Запросы содержат только User-Agent `Kinolune` — без аккаунта, токена, cookie, версии приложения и идентификаторов устройства; файл обновления скачивается с GitHub так же. Автоматическую проверку можно выключить: «Настройки → О программе → Обновления → Проверять обновления автоматически».
 
 Синхронизация между **вашими** устройствами идёт напрямую по локальной сети (обнаружение через mDNS), через вашу сетевую папку (служебные файлы `.Kinolune/state/`) или через ваш собственный сервер. Проект при этом ничего не получает.
 
@@ -105,7 +107,7 @@
 Больше в отметке ничего нет: ни имени устройства, ни аккаунта, ни сведений о медиатеке, источниках и просмотрах. Как при любом запросе, сервер видит IP-адрес, но в статистику он не записывается. Хэш дневного идентификатора удаляется через два дня, остаются только суммы по дням, платформам и версиям.
 
 - Счётчик включён по умолчанию, но **до первой отправки** приложение показывает на Главной карточку «Счётчик установок» с кнопками «Понятно» и «Выключить». Если на карточку не ответить, отметки начнутся со следующего запуска.
-- Выключить его можно в любой момент: «Настройки → Конфиденциальность → Учитывать эту установку». После этого ничего не отправляется.
+- Выключить его можно в любой момент: «Настройки → Профиль → Конфиденциальность → Учитывать эту установку». После этого ничего не отправляется.
 - **Медиасервер** ничего не отправляет, пока его администратор не ответит на веб-странице сервера, в мастере настройки или на главной: там написано, что уходит, и стоит галочка «Учитывать этот сервер» (по умолчанию включена). Если сервер настроен только через приложение и веб-страницу никто не открывал, отметок нет.
 - Выключить счётчик сервера можно той же галочкой, переменной `ALPHA_MEDIA_INSTALL_COUNT=off` или строкой `install_count = false` в разделе `[stats]` файла настроек.
 - В сборках без адреса нашего сервера счётчика нет вовсе, как и этих пунктов в приложении и на странице сервера.
@@ -123,7 +125,7 @@
 | Номер аккаунта (случайный), дата создания и второй случайный номер — для магазинов | Связать ваш вход и устройства; второй номер называют магазину при покупке Kinolune+, чтобы она попала к вам | Пока есть аккаунт |
 | Через кого вы вошли (Google или Apple), ваш номер у них, **почта**, даты первого и последнего входа | Узнать вас при следующем входе, ответить на письмо в поддержку | Пока есть аккаунт |
 | Вход: отпечаток ключа сеанса, когда начат и до какого числа | Держать вас в аккаунте | До выхода или 30 дней без использования |
-| Устройства: открытый ключ, платформа (например, `windows`), даты | Отличать ваши устройства, чтобы чужое не выдало себя за них | Пока устройство в аккаунте |
+| Устройства: открытый ключ, платформа (например, `windows`), даты | Отличать ваши устройства, чтобы чужое не выдало себя за них | Пока есть аккаунт. Выход из аккаунта эту запись не стирает |
 | Kinolune+: до какого числа и откуда (подарок, магазин) | Знать, что вам доступно | Пока есть аккаунт |
 
 - От Google мы просим только подтверждение входа и адрес почты (`openid`, `email`). Имя, фото, контакты, Диск и YouTube не запрашиваем и не получаем. Эти данные служат только для входа и поддержки: мы их не продаём, не передаём, не используем для рекламы и не обучаем на них ИИ.
@@ -148,7 +150,7 @@
 
 ### 8. Дети
 
-Приложение не предназначено специально для детей, и в сегодняшних сборках ни у кого не собирает персональные данные, в том числе у детей до 13 лет (до 16 — в ЕС). Детские профили и родительский контроль работают локально.
+Приложение не предназначено специально для детей. Без аккаунта мы не храним ничьих персональных данных, в том числе детей. Аккаунт необязателен; если в него войти, сервер хранит то, что перечислено в §5.2. Возраст при входе мы не спрашиваем. Удалить аккаунт со всеми этими данными можно в приложении (§5.2). Детские профили и родительский контроль работают локально.
 
 ### 9. Безопасность
 
@@ -233,7 +235,9 @@ Requests go **from your device or your own server straight to the service**, nev
 | **LRCLIB** | Synced lyrics | Artist, track, album, duration |
 | **Twitch** (Helix API, video, chat) and emote services **7TV**, **BTTV**, **FFZ** | Twitch section | Your Twitch token after device-code sign-in (the app never sees your Twitch password), channel and VOD IDs, chat messages you send |
 | **Trakt** | **Only if you connect** your Trakt account | Watch history and progress, ratings, watchlist — to your Trakt account |
-| **Plex**, **Jellyfin**, **Emby** | If you add such a server | Requests to **your** server; for Plex also sign-in via plex.tv |
+| **Last.fm** (ws.audioscrobbler.com), **ListenBrainz** (api.listenbrainz.org) | **Only if you connect** your account there | What plays now and what you listened to: artist, track, album, duration, track number and MusicBrainz ID, time — to your account with that service |
+| **Google Drive**, **OneDrive**, **Dropbox**, **MEGA** | **Only if you add** such a storage as a source | Sign-in with the service itself and requests to **your** storage: listing folders and reading files; the app changes nothing there. For MEGA you sign in with your email and password in the app: the password is not sent, only a key computed from it |
+| **Plex**, **Jellyfin**, **Emby**, **Nextcloud**, **Subsonic** (and compatible ones such as Navidrome) | If you add such a server | Requests to **your** server; for Plex also sign-in via plex.tv |
 | **iroh relays** (the one built into your server or your own; the Kinolune+ relay only with a subscription) | Remote access to **your** server, if enabled | Connections are end-to-end encrypted between device and server; a relay sees only IP addresses and encrypted traffic, never content. Traffic through the Kinolune+ relay has a monthly limit, so we keep how many bytes passed on behalf of the account each month: no times, content or who talked to whom, for about three months; deleted with the account |
 | **GitHub** (github.com, raw.githubusercontent.com, GitHub Pages, ghcr.io) | Updating anime mapping tables and the signed app config; update checks in non-store builds; NAS OS updates | Plain HTTP file request (IP, User-Agent) |
 | **GitHub** (api.github.com, github.com, raw.githubusercontent.com): anime databases | Once a day, unless turned off in Settings → Metadata → "Update the anime database" (on by default): the latest release of anime-offline-database (cedya77, ODbL) is checked and, if newer, downloaded (~6 MB) and verified; the Anime-Lists episode mapping list is refreshed the same way | A direct request from your device with no account, token or device identifier; GitHub sees your IP address and the app's User-Agent |
@@ -241,7 +245,7 @@ Requests go **from your device or your own server straight to the service**, nev
 | **Download hosting** (e.g. Cloudflare R2) | Downloading the NAS OS ISO and updates | Plain HTTP file request |
 | **LLM provider** (your own API key only) | **Only if you enable** LLM-assisted matching with your own key | File and folder names to be matched. By default a local model is used or the feature is off |
 
-**Update checks** (GitHub builds only, not store builds): once a day and when you press "Check for updates" the app reads the signed release list of its channel from the project site (GitHub Pages, `…github.io/kinolune/updates/`) and the notes of a found release from `api.github.com` (and, while the site has no list for the channel yet, the list itself), straight from your device. The requests carry only the User-Agent `Kinolune` — no account, token, cookie, app version or device identifier; an update file is downloaded from GitHub the same way. You can turn the daily check off: Settings → About → Updates → "Check for updates once a day".
+**Update checks** (GitHub builds only, not store builds): every six hours at most (again after half an hour if there was no answer) and when you press "Check for updates", the app reads the signed release list of its channel from the project site (GitHub Pages, `…github.io/kinolune/updates/`) and the notes of a found release from `api.github.com` (and, while the site has no list for the channel yet, the list itself), straight from your device. The requests carry only the User-Agent `Kinolune` — no account, token, cookie, app version or device identifier; an update file is downloaded from GitHub the same way. You can turn the automatic check off: Settings → About → Updates → "Check for updates automatically".
 
 Sync between **your own** devices goes directly over your local network (mDNS discovery), through your network share (`.Kinolune/state/` files) or through your own server. The project receives nothing.
 
@@ -269,7 +273,7 @@ To know how many people use Kinolune and on which platforms, the app and the med
 There is nothing else in it: no device name, no account, nothing about your library, sources or viewing. As with any request, the server sees an IP address, but it is not written to the statistics. The hash of the daily identifier is deleted after two days; only totals by day, platform and version remain.
 
 - The count is on by default, but **before the first mark is sent** the app shows a "Counting installs" card on Home with "Got it" and "Turn off". If you leave it unanswered, marks start with the next launch.
-- You can turn it off at any time: Settings → Privacy → "Count this install". Nothing is sent after that.
+- You can turn it off at any time: Settings → Profile → Privacy → "Count this install". Nothing is sent after that.
 - The **media server** sends nothing until its administrator answers on the server's web page, in the setup or on the home page: it says what is sent and has a "Count this server" box (on by default). If the server was set up only through the app and nobody opened its web page, no marks are sent.
 - You can turn the server's count off with the same box, with `ALPHA_MEDIA_INSTALL_COUNT=off`, or with `install_count = false` in the `[stats]` section of its configuration file.
 - Builds without our server's address have no counter at all, and no such setting in the app or on the server's page.
@@ -287,7 +291,7 @@ What the server keeps once you have signed in:
 | An account number (random), the date it was made, and a second random number for stores | To tie your sign-in and devices together; the second one is told to a store when you buy Kinolune+, so that the purchase reaches you | As long as the account exists |
 | Who you signed in with (Google or Apple), your number there, your **email**, the dates of the first and the last sign-in | To know you the next time, to answer a support request | As long as the account exists |
 | The sign-in: a fingerprint of the session key, when it began and when it ends | To keep you signed in | Until you sign out, or 30 days without use |
-| Devices: a public key, the platform (for example `windows`), dates | To tell your devices from someone else's | As long as the device is on the account |
+| Devices: a public key, the platform (for example `windows`), dates | To tell your devices from someone else's | As long as the account exists. Signing out does not erase this record |
 | Kinolune+: until when and where from (a gift, a store) | To know what you may use | As long as the account exists |
 
 - We ask Google only to confirm the sign-in and for your email address (`openid`, `email`). We do not ask for or receive your name, photo, contacts, Drive or YouTube. This data serves the sign-in and support only: we do not sell it, share it, use it for ads or train AI on it.
@@ -312,7 +316,7 @@ The project is funded by voluntary donations. Non-store builds link to donation 
 
 ### 8. Children
 
-The app is not directed specifically at children, and today's builds collect no personal data from anyone, including children under 13 (under 16 in the EU). Kids profiles and parental controls work locally.
+The app is not directed specifically at children. Without an account we keep nobody's personal data, children's included. An account is optional; once someone signs in, the server keeps what §5.2 lists. We do not ask for an age at sign-in. The account and all this data can be deleted in the app (§5.2). Kids profiles and parental controls work locally.
 
 ### 9. Security
 
@@ -342,10 +346,10 @@ This policy changes only through a public pull request in the repository, and it
 
 - **Ми не знаємо, що ви дивитеся.** Медіатека, історія переглядів, пошук і паролі до нас не потрапляють. Реклами й трекінгу немає.
 - **Обліковий запис необов'язковий і безкоштовний.** Усе на ваших пристроях і вашому сервері працює без нього. Вхід — через Google (згодом і через Apple) у вашому браузері; пароля ми не бачимо.
-- **Що зберігає сервер, коли ви увійшли:** випадковий номер облікового запису, дату створення та другий випадковий номер — для магазинів; через кого ви увійшли, ваш номер там, **пошту**, дати першого й останнього входу; відбиток ключа сеансу, його початок і строк (до виходу або 30 днів без використання); пристрої — відкритий ключ, платформа, дати; до якого числа діє Kinolune+ і звідки вона. Від Google ми просимо лише підтвердження входу й адресу пошти (`openid`, `email`). Ці дані ми не продаємо, не передаємо, не використовуємо для реклами й не навчаємо на них ШІ.
+- **Що зберігає сервер, коли ви увійшли:** випадковий номер облікового запису, дату створення та другий випадковий номер — для магазинів; через кого ви увійшли, ваш номер там, **пошту**, дати першого й останнього входу; відбиток ключа сеансу, його початок і строк (до виходу або 30 днів без використання); пристрої — відкритий ключ, платформа, дати (поки існує обліковий запис: вихід цей запис не стирає); до якого числа діє Kinolune+ і звідки вона. Від Google ми просимо лише підтвердження входу й адресу пошти (`openid`, `email`). Ці дані ми не продаємо, не передаємо, не використовуємо для реклами й не навчаємо на них ШІ.
 - **IP-адресу** сервер бачить, як за будь-якого запиту; для захисту від перебору до доби зберігає її відбиток, зроблений із секретним ключем. Ключа в базі немає, і за самою базою адресу не відновити; сама адреса не записується.
 - **Kinolune+.** Хмарна синхронізація вмикається лише вами, її дані зашифровані ключем, якого в нас немає. Своїми пристроями можна керувати й поза домом: сервер знає, які з них зараз на зв'язку, передає їм зашифровані команди й не зберігає їх. Адреса для сповіщень є на сервері, лише поки діє Kinolune+; коли вона закінчується, адресу видаляють протягом години.
 - **Вивантажити й видалити:** «Налаштування → Обліковий запис Kinolune». Видалення стирає все із сервера одразу, з резервних копій — не пізніше ніж за 31 день. Дані на ваших пристроях залишаються. Відбиток входу заблокованого облікового запису залишається до кінця блокування. Сервер орендовано в Європейському Союзі.
 - **Журнал команди.** Ми записуємо, хто з нас і коли відкривав картку облікового запису або щось у ньому змінював. До вивантаження журнал не входить; після видалення облікового запису його номер із журналу стирається.
-- **Лічильник установок.** Раз на день застосунок і медіасервер повідомляють: тип, платформа, версія, випадкове число на один день і чи це перша позначка. Застосунок попереджає про це до першого надсилання; вимкнути — «Налаштування → Конфіденційність».
+- **Лічильник установок.** Раз на день застосунок і медіасервер повідомляють: тип, платформа, версія, випадкове число на один день і чи це перша позначка. Застосунок попереджає про це до першого надсилання; вимкнути — «Налаштування → Профіль → Конфіденційність».
 - У збірках, які ви зібрали самі, та у збірках F-Droid немає ні облікового запису, ні лічильника.
