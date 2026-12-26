@@ -24,6 +24,7 @@ import 'package:kinolune/account/sign_in_ways.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:pa_core/pa_core.dart';
 
+import '../support/file_keystore.dart';
 import '../support/native_library.dart';
 
 final _base = Uri.parse(Platform.environment['PA_SIGNIN_BACKEND']!);
@@ -115,7 +116,7 @@ void main() {
   setUpAll(() async {
     dir = await Directory.systemTemp.createTemp('pa-signin-live');
     await RustLib.init(externalLibrary: openBuiltCoreLibrary());
-    await secretsOpenDefault(dataDir: dir.path);
+    await openFileKeystore(dir);
   });
 
   test('the ways to sign in come from the backend', () async {
