@@ -39,6 +39,7 @@ mkfs.btrfs -q -f -d raid1 -m raid1 "${loops[0]}" "${loops[1]}"
 uuid="$(blkid -s UUID -o value "${loops[0]}")"
 mount "${loops[0]}" pools/mirror
 head -c 400M /dev/urandom > pools/mirror/film && sync
+btrfs -q subvolume create pools/mirror/media; mkdir -p pools/mirror/media/.snapshots pools/mirror/snapshots/media media/mirror; touch pools/mirror/snapshots/media/old
 want="$(sha256sum < pools/mirror/film)"
 umount pools/mirror
 losetup -d "${loops[1]}" # one disk is gone
@@ -69,6 +70,7 @@ btrfs scrub start -B pools/mirror | grep -q 'no errors found' || { echo "FAIL: s
 echo "OK the replacement went on without the helper, the files are intact"
 
 # Cut off on the way: no word about a rebuild, and it can be started again.
+umount -q media/mirror/.snapshots media/mirror || true
 umount pools/mirror; losetup -d "${loops[0]}"; btrfs device scan --forget
 mount -o degraded,ro "${loops[2]}" pools/mirror || { echo "FAIL: the new disk alone does not hold the pool"; exit 1; }
 [[ "$(sha256sum < pools/mirror/film)$(sha256sum < pools/mirror/later)" == "${want}${late}" ]] || { echo "FAIL: files on the new disk alone"; exit 1; }
@@ -95,6 +97,7 @@ echo "OK started again, the pool is whole"
 # disk, so that btrfs itself would not refuse. That one must stay as it is.
 # The disk that is gone is number 1: the system disk has that number, too.
 one="$(btrfs filesystem show pools/mirror | awk '$2 == 1 {print $NF}')"
+umount -q media/mirror/.snapshots media/mirror || true
 umount pools/mirror; losetup -d "${one}"; btrfs device scan --forget
 truncate -s 600M sys; sys="$(losetup -f --show sys)"; loops+=("${sys}")
 mkfs.btrfs -q -f "${sys}"; mount "${sys}" pools; mkdir -p pools/mirror
@@ -108,6 +111,7 @@ whole
     || { echo "FAIL: the disk of the system was replaced:"; echo "${before}"; btrfs filesystem show pools; exit 1; }
 [[ -z "${bad:-}" && "$s" == "STATE=ok INTERRUPTED=false MEMBERS=2" ]] || { echo "FAIL: a pool that was not mounted: $s"; exit 1; }
 mountpoint -q pools/mirror || { echo "FAIL: the pool is mounted for the helper only"; exit 1; }
+mountpoint -q media/mirror && [[ -e media/mirror/.snapshots/old ]] || { echo "FAIL: the media folder or its versions did not come back"; exit 1; }
 [[ "$(sha256sum < pools/mirror/film)" == "${want}" ]] || { echo "FAIL: the file after the third time"; exit 1; }
 echo "OK a pool that was not mounted: mounted for everybody and whole, the system disk untouched"
 
@@ -124,7 +128,7 @@ echo "OK refused: a plain folder, another filesystem, that of the system, a disk
 
 # BUG-398: a pool as earlier versions made it, its previous versions without the option. After a
 # replacement btrfs shows it under another disk, and systemd ties the mounts to that one.
-umount pools/mirror pools
+umount media/mirror/.snapshots media/mirror pools/mirror pools
 a="$(losetup -f --show d1)"; b="$(losetup -f --show d2)"; c="$(losetup -f --show d3)"; loops+=("$a" "$b" "$c")
 wipefs -aq "$a" "$b" "$c"; mkfs.btrfs -q -f -d raid1 -m raid1 "$a" "$b"
 mkdir -p pools/mirror media/mirror

@@ -295,6 +295,22 @@ func addPool(t *testing.T, p Paths, name, uuid string) {
 	}
 }
 
+// addFolders: the media folder of the pool and its previous versions.
+func addFolders(t *testing.T, p Paths, name, uuid string) {
+	t.Helper()
+	c := &Creator{Paths: p}
+	media := filepath.Join(p.Media, name)
+	for where, unit := range map[string]string{
+		media: mountUnit("media", "/dev/disk/by-uuid/"+uuid, media, "subvol=media,noatime", ""),
+		filepath.Join(media, ".snapshots"): "[Mount]\nWhat=" + filepath.Join(p.Pools, name, "snapshots", "media") +
+			"\nWhere=" + filepath.Join(media, ".snapshots") + "\nType=none\nOptions=bind,ro\n",
+	} {
+		if err := os.WriteFile(c.unitPath(where), []byte(unit), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // lostDisk answers `btrfs filesystem show` as btrfs-progs 6.19 does for a
 // mirror without its first disk: unmounted, the missing devid is not listed.
 type lostDisk struct {
@@ -328,6 +344,7 @@ func TestReplaceMountsThePoolDegradedFirst(t *testing.T) {
 	f.out = map[string]string{"btrfs replace status": "0.1% done, 0 write errs, 0 uncorr. read errs"}
 	c := &Creator{Run: f, Paths: paths(t), Exists: func(p string) bool { return strings.HasPrefix(p, "/dev/") }}
 	addPool(t, c.Paths, "mirror", "1a2b")
+	addFolders(t, c.Paths, "mirror", "1a2b")
 	if err := c.Replace(context.Background(), "mirror", Disk{Path: "/dev/sdg", Size: gib(8)}); err != nil {
 		t.Fatal(err)
 	}
@@ -335,9 +352,9 @@ func TestReplaceMountsThePoolDegradedFirst(t *testing.T) {
 	all := strings.Join(f.calls, "\n")
 	mount := strings.Index(all, "mount -o degraded,subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=no UUID=1a2b "+mnt)
 	replace := strings.Index(all, " kinolune-pool "+mnt+" 1a2b raid1 raid1 1 /dev/sdg")
-	look := strings.Index(all, "udevadm trigger --settle --action=change /dev/sdf\n")
-	media := strings.Index(all, "systemctl start "+c.unitName(filepath.Join(c.Paths.Media, "mirror")))
-	if mount < 0 || look < mount || replace < look || media < replace {
+	media := strings.Index(all, " mount -o subvol=media,noatime UUID=1a2b "+filepath.Join(c.Paths.Media, "mirror")+"\n")
+	versions := strings.Index(all, " mount -o bind,ro "+mnt+"/snapshots/media "+filepath.Join(c.Paths.Media, "mirror", ".snapshots")+"\n")
+	if mount < 0 || media < mount || versions < media || replace < versions || strings.Contains(all, "systemctl start") {
 		t.Fatalf("%s", all)
 	}
 }

@@ -693,6 +693,9 @@ if (( HDDS >= 7 )); then
             "$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
         check "round ${round}: the pool is mounted for everybody, with the media folder and its versions" in_place
         check "round ${round}: not tied to a disk after the replacement" test -z "$(tied)"
+        check "round ${round}: the media folder can be mounted anew at once, as a restore of versions does" \
+            vm "timeout 20 systemctl restart var-srv-media-mirror.mount"
+        check "round ${round}: everything is in place after that" in_place
         check "round ${round}: btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
         check "round ${round}: everything has its second copy" test -z \
             "$(vm "btrfs filesystem df /var/srv/pools/mirror 2>/dev/null | grep -v '^GlobalReserve' | grep -v ', RAID1: ' | grep -v 'total=0.00B' || true")"

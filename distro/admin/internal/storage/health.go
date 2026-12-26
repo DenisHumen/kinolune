@@ -369,22 +369,6 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 			return err
 		}
 		h = Status(ctx, c.Run, c.Paths, pool, c.Exists)
-		// udev called the disks of the incomplete pool not ready, and systemd
-		// would wait for them and then give up on the media folder. Now that
-		// the pool is mounted they are: let udev look again. By systemd: this
-		// helper does not hear udev.
-		look := []string{"--wait", "--collect", "--quiet", "--description=Kinolune OS: the disks of the pool " + pool + " are ready",
-			"udevadm", "trigger", "--settle", "--action=change"}
-		disks := 0
-		for _, m := range h.Members {
-			if m.Device != "" && m.State != MemberMissing {
-				look = append(look, m.Device)
-				disks++
-			}
-		}
-		if disks > 0 {
-			_, _ = run("systemd-run", look...)
-		}
 	}
 	if h.State == HealthRebuilding {
 		// Also one that btrfs took up again when the pool was mounted.
@@ -403,17 +387,12 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 	if _, err := run("wipefs", "-a", disk.Path); err != nil {
 		return err
 	}
+	// The folders of the pool, if they went down with it. When one does not come
+	// back the replacement goes on, and the state says so (FolderAway).
+	c.mountFolders(ctx, pool)
 	if err := c.startReplace(ctx, pool, devid, disk.Path, mnt); err != nil {
 		return err
 	}
-	// The media subvolume too, if it went down with the pool. When it does not
-	// come back the replacement goes on, and the state says so (FolderAway).
-	media := c.unitName(filepath.Join(c.Paths.Media, pool))
-	_, _ = run("systemctl", "start", media)
-	// It may have come under the name of another disk than the pool has
-	// (BUG-398). kinolune-pool-mounts.service sees to that as well; here the
-	// answer waits for it.
-	_, _ = run("systemd-run", "--wait", "--collect", "--quiet", "/usr/libexec/alpha/alpha-notify", "mounts")
 	return nil
 }
 
@@ -423,6 +402,38 @@ var (
 	replaceWait = 20 * time.Second
 	replacePoll = 200 * time.Millisecond
 )
+
+// mountFolders mounts the media folder of a mounted pool and its previous
+// versions, as their units say, but not through systemd: that waits for the
+// disk with the UUID of the pool. While a disk is replaced this name goes to
+// the new one before udev calls it ready, and systemd gives up after 45 s.
+func (c *Creator) mountFolders(ctx context.Context, pool string) {
+	media := filepath.Join(c.Paths.Media, pool)
+	for _, dir := range []string{media, filepath.Join(media, ".snapshots")} {
+		if _, _, mounted := Usage(dir); mounted {
+			continue
+		}
+		data, err := os.ReadFile(c.unitPath(dir))
+		if err != nil {
+			continue // a pool without previous versions yet
+		}
+		unit := map[string]string{}
+		for _, l := range strings.Split(string(data), "\n") {
+			if k, v, ok := strings.Cut(l, "="); ok {
+				unit[k] = v
+			}
+		}
+		what := unit["What"]
+		if uuid, ok := strings.CutPrefix(what, "/dev/disk/by-uuid/"); ok {
+			what = "UUID=" + uuid
+		}
+		_, _ = c.Run.Run(ctx, "", "systemd-run", "--wait", "--collect", "--quiet", "--description=Kinolune OS: mount "+dir,
+			"mount", "-o", unit["Options"], what, dir)
+	}
+	// They may have come under the name of another disk than the pool has
+	// (BUG-398).
+	_, _ = c.Run.Run(ctx, "", "systemd-run", "--wait", "--collect", "--quiet", "/usr/libexec/alpha/alpha-notify", "mounts")
+}
 
 // startReplace runs `btrfs replace` as a unit of its own and returns when it
 // has begun. Not as a child: the kernel copies in the name of the process
@@ -520,8 +531,12 @@ if [ -n "$devid" ]; then
   # The pool goes by the name of another disk now (BUG-398).
   [ ! -x /usr/libexec/alpha/alpha-notify ] || /usr/libexec/alpha/alpha-notify mounts || true
 fi
-[ -n "$data" ] || exit 0
-exec btrfs balance start --force "-dconvert=$data,soft" "-mconvert=$meta,soft" "-sconvert=$meta,soft" .`
+said=0
+[ -z "$data" ] || btrfs balance start --force "-dconvert=$data,soft" "-mconvert=$meta,soft" "-sconvert=$meta,soft" . || said=$?
+# udev has seen the new disk while it was being filled and called it not ready.
+# Whoever starts a mount of the pool later would wait for it in vain.
+btrfs filesystem show . | sed -n 's|.* path \(/dev/[^ ]*\)$|\1|p' | xargs -r timeout 30 udevadm trigger --settle --action=change || true
+exit "$said"`
 
 // poolCommand is poolScript for pool x: with a devid it replaces that disk
 // first. Then everything that is not stored as the layout says is brought into

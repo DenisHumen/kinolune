@@ -33,6 +33,7 @@ func TestReplaceOnRealBtrfs(t *testing.T) {
 	p := Paths{Pools: env[0] + "/pools", Media: env[0] + "/media", Units: env[0] + "/units"}
 	c := &Creator{Run: realRun{}, Paths: p}
 	addPool(t, p, "mirror", env[1])
+	addFolders(t, p, "mirror", env[1])
 	if h := Status(context.Background(), c.Run, p, "mirror", nil); h.State != HealthDegraded {
 		t.Fatalf("before: %+v", h)
 	}
