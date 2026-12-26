@@ -2470,7 +2470,7 @@ class RustLibrary
       account: _account(account),
       cacheDir: _onlineSubtitlesDir,
     );
-    final sub = r.subtitle == null ? null : _sidecarOf(sourceId, r.subtitle!);
+    final sub = r.subtitle == null ? null : _sidecarOf(r.subtitle!);
     if (r.nextToVideo) _notify();
     return OnlineSubtitleDownload(
       subtitle: sub,
