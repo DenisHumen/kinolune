@@ -283,12 +283,13 @@ fn synced_rows(conn: &Connection) -> Result<Vec<Row>> {
 }
 
 /// A secret store that already holds the passwords [`reconcile`] is about to
-/// send, read before its transaction (BUG-412). A password changed since has
-/// a key of its own and is asked of the store itself.
+/// send, read before its transaction (BUG-412). One that is missing is
+/// remembered too and not asked for again. A password changed since has a key
+/// of its own and is asked of the store itself.
 #[derive(Debug)]
 pub struct ReadAhead<'a> {
     store: &'a dyn SecretStore,
-    read: HashMap<String, SecretString>,
+    read: HashMap<String, Option<SecretString>>,
 }
 
 impl<'a> ReadAhead<'a> {
@@ -303,8 +304,8 @@ impl<'a> ReadAhead<'a> {
             let due = row.seen.as_deref() != Some(seen_of(&row, seal).as_str());
             if let (true, SourceSync::WithPassword, Some(_), Some(cred)) =
                 (due, row.mode, seal, row.credential_ref)
-                && let Some(password) = store.get(&SecretKey::new(cred.clone())?)?
             {
+                let password = store.get(&SecretKey::new(cred.clone())?)?;
                 read.insert(cred, password);
             }
         }
@@ -315,7 +316,7 @@ impl<'a> ReadAhead<'a> {
 impl SecretStore for ReadAhead<'_> {
     fn get(&self, key: &SecretKey) -> std::result::Result<Option<SecretString>, SecretError> {
         match self.read.get(key.as_str()) {
-            Some(password) => Ok(Some(password.clone())),
+            Some(password) => Ok(password.clone()),
             None => self.store.get(key),
         }
     }

@@ -326,10 +326,9 @@ impl SecretStore for Keychain {
     }
 }
 
-/// Sending a source to the family reads its password before it takes the
-/// library, and the password goes along.
-#[test]
-fn reading_a_password_holds_nobody_up() {
+/// Sends two sources to the family over a slow keychain. Returns whether the
+/// library was free while it was asked, and how many passwords went along.
+fn send_sources(with_passwords: bool) -> (bool, usize) {
     let dir = tempfile::tempdir().unwrap();
     let cat = Catalog::open(dir.path().join("library.db")).unwrap();
     let keychain = Arc::new(Keychain {
@@ -342,15 +341,21 @@ fn reading_a_password_holds_nobody_up() {
         .unwrap();
     cat.enable_sync("tv").unwrap();
     let manager = SourceManager::open(cat.path(), secrets).unwrap();
+    let db = Connection::open(cat.path()).unwrap();
     for host in ["one", "two"] {
         let mut new = NewSource::new(SourceKind::Smb, host, format!("smb://{host}.local/media"))
             .with_login("anna", SecretString::new("not-a-real-password"));
         new.sync = SourceSync::WithPassword;
-        manager.create(new).unwrap();
+        let source = manager.create(new).unwrap();
+        if !with_passwords {
+            let of = "SELECT credential_ref FROM sources WHERE id = ?1";
+            let key: String = db.query_row(of, [source.id], |r| r.get(0)).unwrap();
+            let key = SecretKey::new(key).unwrap();
+            assert!(keychain.store.delete(&key).unwrap());
+        }
     }
     keychain.other.asked.store(false, Ordering::Relaxed);
     assert_eq!(cat.sync_sources().unwrap(), 2);
-    assert!(keychain.other.was_free());
     let ops = cat.pending_ops(10).unwrap();
     let sealed = ops.iter().filter(|op| {
         matches!(
@@ -358,5 +363,19 @@ fn reading_a_password_holds_nobody_up() {
             pa_catalog::pa_sync::OpBody::SourceUpsert { secret, .. } if secret.is_some()
         )
     });
-    assert_eq!(sealed.count(), 2);
+    (keychain.other.was_free(), sealed.count())
+}
+
+/// Sending a source to the family reads its password before it takes the
+/// library, and the password goes along.
+#[test]
+fn reading_a_password_holds_nobody_up() {
+    assert_eq!(send_sources(true), (true, 2));
+}
+
+/// A password that is gone from the keychain is not asked for again while
+/// the library is held.
+#[test]
+fn a_missing_password_holds_nobody_up() {
+    assert_eq!(send_sources(false), (true, 0));
 }
