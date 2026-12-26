@@ -293,6 +293,11 @@ jobs:
           # The plugin must resolve libmpv from the bundle (RUNPATH=$ORIGIN).
           ldd "$dir/lib/libmedia_kit_video_plugin.so" | grep -F "libmpv.so.2 => $dir/lib/libmpv.so.2" \
             || { echo "::error::media_kit_video does not load the bundled libmpv"; exit 1; }
+          # No library is looked for outside the bundle (a folder of this runner).
+          for f in "$exe" "$dir"/lib/*.so*; do
+            rpath=$(patchelf --print-rpath "$f" 2>/dev/null || true)
+            case "$rpath" in ''|'$ORIGIN'|'$ORIGIN/lib') ;; *) echo "::error::$f has RUNPATH $rpath"; exit 1 ;; esac
+          done
           [ -f "$dir/licenses/libmpv/BUILDINFO.txt" ] || { echo "::error::libmpv licences missing"; exit 1; }
           # SMB sources (LIB-019): pa-smb2 opens lib/libsmb2.so.7 next to the
           # executable; it must load and export what pa-smb2 calls.
