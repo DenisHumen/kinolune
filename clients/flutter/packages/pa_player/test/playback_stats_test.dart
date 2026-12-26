@@ -606,7 +606,8 @@ void main() {
       await t.tap(find.byKey(const ValueKey('info-stats-export')));
       await t.pumpAndSettle();
       expect(saved, isNotNull);
-      expect(saved!['playback.txt'], contains('Title: Film'));
+      // BUG-400: the report may go into a public issue.
+      expect(saved!['playback.txt'], isNot(contains('Film')));
       expect(saved!['playback.txt'], contains('Video: h264 · 1920×1080'));
       expect(
         PlaybackStats.fromJson(
