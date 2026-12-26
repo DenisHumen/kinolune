@@ -41,6 +41,7 @@
 | **Нативные модули Android** | плеер Media3 и хранилище секретов на эмуляторах телефона (API 34) и Android TV (API 36), JUnit; пропущенный без причины тест валит прогон (CI-006) | `clients/android/`, `tools/ci/android-instrumented.sh`, `android.yml` | мин | ночью |
 | **Матрица воспроизведения** | «файлы × платформы × движки»: открыть, 10 с, seek, смена дорожки (QA-003) — [README](../../tools/qa/playback/README.md) | `tools/qa/playback/`, `playback-matrix.yml` | мин | ночью и перед релизом |
 | **Производительность** | Бюджеты: сетка 10 000 элементов 60 fps, холодный старт < 2 с, скан 10 000 файлов < 60 с (QA-006, M1) — [performance.md](performance.md) | `benches/`, профили Flutter (`integration_test/perf_test.dart`, `tool/perf_bench.sh`) | мин | на PR (Linux, Xvfb, информационно); регрессия > 20 % помечает PR |
+| **Настоящие FFmpeg и libmpv** | Проба файлов, картинки перемотки, отпечаток звука и превью сервера на наших готовых библиотеках и образцах `tools/qa/media`; плеер на настоящем libmpv без окна и звука. Нет библиотеки или образца — красный, а не «пропущено» (BUG-408) | `pa-probe/tests/media.rs`, `pa-trickplay/tests/generate.rs`, `pa-catalog/tests/music_sound.rs`, `server/tests/trickplay_server.rs`, `pa_player/test/*_libmpv_test.dart` | мин | `main` (по путям), ночью, вручную — `real-libs.yml` |
 | **Сеть** | netem: задержка, потери, полоса, обрыв; плеер не буферизует при запасе 2×, индикатор «сеть против битрейта» верен (QA-007, ADR-0133) | `pa_player/test/netem_libmpv_test.dart`, `tools/qa/netem/run.sh` | ~3 мин | PR (движок плеера), `main`, вручную — `netem.yml` |
 | **Сетевые бэкенды** | Контракт `pa_vfs::contract` против Samba (SMB 3.1.1/2.0.2, подпись, шифрование), WebDAV (nginx, Apache, rclone, Nextcloud), OpenSSH, vsftpd (FTP/FTPS), NFS-Ganesha и `nfsd` ядра (NFSv3/v4) в Docker; каждый на чистой сети и под netem (CI-012) — [tools/qa/net-integration/README.md](../../tools/qa/net-integration/README.md) | `core/crates/pa-vfs-*/tests/contract_servers.rs`, `tools/qa/net-integration/` | ~5 мин на бэкенд | PR (сетевые бэкенды), `main`, ночью, вручную — `net-integration.yml` |
 | **Хаос кластера** | 3–5 серверов одной семьи в Docker: разрывы и потери сети, `kill -9`, полный диск, прыжки часов; после починки все показывают одно и то же и ни одна подтверждённая правка не потеряна (SYNC-020). Сценарий целиком задан сидом: `chaos.py <alpha-media> --runs 1 --seed N` | `tools/qa/cluster/chaos.py` | ~20 с на сценарий | ночью (1 000 сценариев), вручную — `cluster-chaos.yml` |
@@ -220,7 +221,9 @@ Chromecast с Google TV, Fire TV, Apple TV 4K, HDR-телевизор с Dolby V
   повторяет его и не блокирует слияние, а через 14 дней запись подсвечивается. Больше двух тестов
   в карантине в одной области — повод остановить новые фичи в ней.
 - **Пропуск по окружению** (нет FFmpeg, нет тестовых медиа, нет секрета) — явный, с сообщением,
-  что запустить; молчаливое `return` в тесте запрещено.
+  что запустить; молчаливое `return` в тесте запрещено. Там, где всё нужное обязано быть
+  (`real-libs.yml`), пропуск — ошибка: `PA_TEST_REQUIRE_LIBS=1` в тестах Rust,
+  `tools/ci/libmpv_skips.py` для плеера.
 - **Тайм-ауты:** unit-тест — до 1 с, интеграционный — до 30 с; дольше — переносится в ночной прогон.
 - Временно отключённый ручной пункт чек-листа сопровождается issue и сроком.
 
