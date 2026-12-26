@@ -43,6 +43,16 @@ If something is wrong, the script says what: Docker is not running, the port is 
 
 The rest of this page is for those who want the details.
 
+## When you are away from home
+
+- **At home** the app talks to the server directly. Our servers take no part in it.
+- **Away with Kinolune+** the app goes through our relay by itself, there is nothing to set up. Open Kinolune at home once, near the server: that is how the server learns of the subscription. We have not switched the relay on for everybody yet; until it runs, the app works at home as usual.
+- **Without Kinolune+** neither the app nor the server contacts us. The free ways stay: an address of your own (port forwarding, DDNS) or a relay of your own. For an address of your own the server must be told to accept connections from outside the home network: the line `clients = "any"` in its settings file.
+- **Switch it off** in the app; what is off does not come back by itself, not after an update either. What the server's settings file (section `[remote]`) or `ALPHA_MEDIA_REMOTE` says goes before the app.
+- The film travels encrypted: we do not see what you watch. We count the amount of traffic and, like any server, see the IP address.
+
+On your other devices of the same device family the server appears by itself. They sign in with their own key, without the password, and can watch but not manage the server. A new password on the server shuts them out until you sign in with it again.
+
 ## Docker
 
 - **Docker installed by the script** starts with the computer and works through `sudo`. The script does not add you to the `docker` group, because that gives all the rights of root. To work without `sudo`: `sudo usermod -aG docker $USER`, then sign in again. Removing the server leaves Docker in place.
