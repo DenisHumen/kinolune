@@ -107,3 +107,73 @@ class KinoluneLogo extends StatelessWidget {
     );
   }
 }
+
+/// The flat mark (design/brand/v3/mark.svg) in one colour: the watermark of
+/// a picture that is missing (DSN-060). Drawn, not loaded: a grid of cards
+/// has it in its first frame.
+class FlatMark extends StatelessWidget {
+  const FlatMark({super.key, required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _FlatMarkPainter(color));
+}
+
+class _FlatMarkPainter extends CustomPainter {
+  const _FlatMarkPainter(this.color);
+
+  final Color color;
+
+  /// Both paths of mark.svg, in its box of 1024.
+  static final Path _mark = _build();
+
+  static Path _build() {
+    final path = Path()..fillType = PathFillType.evenOdd;
+    void arc(
+      double r,
+      double x,
+      double y, {
+      bool large = false,
+      bool cw = true,
+    }) => path.arcToPoint(
+      Offset(x, y),
+      radius: Radius.circular(r),
+      largeArc: large,
+      clockwise: cw,
+    );
+    path.moveTo(502.25, 55.46);
+    arc(457.14, 944.16, 696.08, large: true, cw: false);
+    arc(10.06, 929.53, 683.56, cw: false);
+    arc(370.74, 508.76, 73.58);
+    arc(10.06, 502.25, 55.46, cw: false);
+    path
+      ..close()
+      ..moveTo(769.43, 769.06);
+    arc(366.63, 371.97, 192.87);
+    arc(391.31, 769.43, 769.06, cw: false);
+    path
+      ..close()
+      ..moveTo(875.53, 406.9);
+    arc(68.57, 875.53, 525.67);
+    path.lineTo(669.66, 644.53);
+    arc(68.57, 566.81, 585.14);
+    path.lineTo(566.81, 347.43);
+    arc(68.57, 669.66, 288.04);
+    return path..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..scale(size.width / 1024, size.height / 1024)
+      ..drawPath(_mark, Paint()..color = color)
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_FlatMarkPainter old) => old.color != color;
+}

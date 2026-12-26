@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'artwork_image.dart';
+import 'logo.dart';
 import '../theme/kinolune_theme.dart';
 
 enum ArtStyle { poster, backdrop, album }
@@ -37,6 +38,11 @@ class BrandPlaceholder extends StatelessWidget {
   final String? title;
   final String? subtitle;
 
+  /// Music has its note, everything else the mark, both of one weight.
+  Widget _sign(double size) => style == ArtStyle.album
+      ? Icon(Icons.music_note_rounded, size: size, color: KColors.overlay(.16))
+      : FlatMark(size: size, color: KColors.overlay(.14));
+
   @override
   Widget build(BuildContext context) {
     // Artwork is decorative: the card or page names the title (QA-009:
@@ -63,13 +69,7 @@ class BrandPlaceholder extends StatelessWidget {
                 c.maxWidth > 420 ||
                     style == ArtStyle.backdrop && c.maxHeight > c.maxWidth
                 ? const SizedBox.shrink()
-                : Icon(
-                    style == ArtStyle.album
-                        ? Icons.music_note_rounded
-                        : Icons.movie_outlined,
-                    size: (c.biggest.shortestSide * .3).clamp(12.0, 96.0),
-                    color: KColors.overlay(.16),
-                  ),
+                : _sign((c.biggest.shortestSide * .3).clamp(12.0, 96.0)),
           ),
         ),
       ),

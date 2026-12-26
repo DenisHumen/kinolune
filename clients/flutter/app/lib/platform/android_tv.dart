@@ -207,7 +207,8 @@ class TvArtFiles {
           if (await f.exists()) return f.path;
         }
       }
-      return await _png('placeholder', () async {
+      // Named by its drawing: a kept file is never drawn again (DSN-060).
+      return await _png('placeholder-v3', () async {
         final b = await rootBundle.load('assets/placeholders/backdrop.png');
         return b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes);
       });
