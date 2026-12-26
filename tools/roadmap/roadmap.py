@@ -12,6 +12,7 @@ machine without a virtualenv. Task format: docs/ROADMAP.md §0.1.
     python3 tools/roadmap/roadmap.py claim ID [--slug S] [--dry-run]
     python3 tools/roadmap/roadmap.py claim BUG --new "Title" --scope S [--slug S]
     python3 tools/roadmap/roadmap.py claims --pr N
+    python3 tools/roadmap/roadmap.py task-files --pr N
 """
 
 from __future__ import annotations
@@ -939,6 +940,13 @@ def cmd_claims(args: argparse.Namespace) -> int:
     return claim.cmd_claims(args)
 
 
+def cmd_task_files(args: argparse.Namespace) -> int:
+    """This PR updates the file of every task in its title (REPO-022)."""
+    import claim
+
+    return claim.cmd_task_files(args)
+
+
 def main(argv: list[str] | None = None) -> int:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--file", default=str(DEFAULT_FILE), help="path to ROADMAP.md")
@@ -1033,6 +1041,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_claims.add_argument("--pr", type=int, required=True, help="number of the PR to check")
     p_claims.set_defaults(func=cmd_claims)
+
+    p_files = sub.add_parser(
+        "task-files", help="check that a PR updates the file of every task in its title (CI, needs gh)"
+    )
+    p_files.add_argument("--pr", type=int, required=True, help="number of the PR to check")
+    p_files.set_defaults(func=cmd_task_files)
 
     args = parser.parse_args(argv)
     return args.func(args)

@@ -36,6 +36,9 @@ docs/tasks/<workstream>/<ID>.md is written by the claimant.
 `check_pr` is the other half (REPO-021, workflow DCO): a PR is red while an
 older open PR holds the same task, however the two were opened.
 
+`check_task_files` (REPO-022, the same workflow): a PR that names a task in its
+title updates the file of that task, so the plan says what is written.
+
 Every `git` and `gh` call goes through one injectable `run` function, so the
 unit tests (test_claim.py) need neither git nor GitHub. `gh` gets argument
 lists, never a shell; the PR body goes through stdin.
@@ -448,6 +451,49 @@ def check_pr(number: int, run: Runner = subprocess_run, out=sys.stdout, err=sys.
     if not doubles:
         print("no older open PR holds the tasks of this one", file=out)
     return EXIT_REFUSED if doubles else EXIT_OK
+
+
+#: PRs that owe no task file: a release and a revert (Dependabot by author).
+FREE_TITLE_RE = re.compile(r"^(?:chore\(release\)|revert\b)", re.I)
+DEPENDABOT = frozenset({"dependabot", "dependabot[bot]", "app/dependabot"})
+
+
+def missing_task_files(pr: dict, files: list[str]) -> list[str]:
+    """IDs of the title whose task file and notes the PR leaves alone."""
+    title = str(pr.get("title", ""))
+    author = str((pr.get("author") or {}).get("login", ""))
+    if pr.get("isDraft") or author in DEPENDABOT or FREE_TITLE_RE.match(title):
+        return []
+    touched = {m[1] for f in files if (m := re.fullmatch(
+        rf"docs/(?:tasks/(?:[^/]+/)+|roadmap/notes/)({roadmap.ID_RE})\.md", f))}
+    return [i for i in dict.fromkeys(roadmap.PR_ID_RE.findall(title)) if i not in touched]
+
+
+def check_task_files(number: int, run: Runner = subprocess_run, out=sys.stdout,
+                     err=sys.stderr) -> int:
+    """CI: 1 when the PR names a task in its title but not in its files."""
+    try:
+        pr = json.loads(run(["gh", "pr", "view", str(number), "--json", "title,isDraft,author"]))
+        # `gh pr view --json files` stops at 100 files; a moved file has two names.
+        files = run(["gh", "api", "--paginate",
+                     f"repos/{{owner}}/{{repo}}/pulls/{number}/files?per_page=100",
+                     "--jq", ".[] | .filename, (.previous_filename // empty)"]).splitlines()
+    except CommandError as exc:
+        print(f"task files not checked: {exc}", file=err)
+        return EXIT_REFUSED
+    missing = missing_task_files(pr, files)
+    for task_id in missing:
+        print(f"::error title=Task file not updated::{task_id} is in the title, but this PR does "
+              f"not change its file: tick docs/tasks/{roadmap.workstream_of(task_id)}/{task_id}.md "
+              f"or write there what is left (line «Состояние»), or in "
+              f"docs/roadmap/notes/{task_id}.md.", file=out)
+    if not missing:
+        print("every task of the title has its file in this PR (or none is owed)", file=out)
+    return EXIT_REFUSED if missing else EXIT_OK
+
+
+def cmd_task_files(args: argparse.Namespace) -> int:
+    return check_task_files(args.pr)
 
 
 def cmd_claims(args: argparse.Namespace) -> int:
