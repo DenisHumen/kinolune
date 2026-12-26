@@ -215,9 +215,15 @@ s.stop()
 sh("passwd -l root")
 ok("whoever gave root a password is asked for that one")
 
-sh("usermod -L anna")
+# On an installed machine there is the administrator of the installer, too.
+others = [u for u in sh("getent group wheel | cut -d: -f4").split(",")
+          if u and sh(f"getent shadow {u} | cut -d: -f2").startswith("$")]
+for u in others:
+    sh(f"usermod -L {u}")
 s = Screen("rescue")
 s.wait("No administrator with a password")
 s.wait("locked")
 s.stop()
+for u in others:
+    sh(f"usermod -U {u}")
 ok("no administrator: the ways that are left are named")
