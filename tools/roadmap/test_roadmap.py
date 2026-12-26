@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
 """Unit tests for roadmap.py: python3 -m unittest discover -s tools/roadmap"""
 
+import contextlib
+import io
+import json
+import tempfile
 import textwrap
 import unittest
 from pathlib import Path
@@ -57,6 +61,59 @@ class ParseTest(unittest.TestCase):
         self.assertTrue(b.cancelled)
         self.assertEqual(b.title, "Old thing")
         self.assertEqual(c.blocked_by, ["DEC-001", "DEC-002"])
+
+
+def with_state(id_, line, **kw):
+    return task(id_, **kw) + f"  - Состояние: {line}\n"
+
+
+class StateTest(unittest.TestCase):
+    """REPO-022: the optional «Состояние» line of an open task."""
+
+    WRITTEN = "код есть, не проверено · 2026-12-26 · проверить на Windows · и на Android"
+
+    def lint(self, *tasks):
+        found, report = roadmap.lint(section("CORE", *tasks))
+        return found, report.errors
+
+    def test_parses(self):
+        (a, b), errs = self.lint(with_state("CORE-001", self.WRITTEN), task("CORE-002"))
+        self.assertEqual(errs, [])
+        self.assertTrue(a.written)
+        self.assertEqual(a.state_date, "2026-12-26")
+        self.assertEqual(a.left, "проверить на Windows · и на Android")
+        self.assertEqual(a.state_text, self.WRITTEN)
+        self.assertEqual((b.state, b.written, b.state_text), (None, False, ""))
+
+    def test_every_value(self):
+        for value in roadmap.STATES:
+            (t,), errs = self.lint(with_state("CORE-001", f"{value} · 2026-12-26 · всё"))
+            self.assertEqual((errs, t.state), ([], value))
+
+    def test_errors(self):
+        for line, want in (
+            ("готово · 2026-12-26 · ничего", "unknown state 'готово'"),
+            ("кода нет · 2026-02-30 · всё", "no such date 2026-02-30"),
+            ("кода нет · 26.12.2026 · всё", "state line must be"),
+            ("кода нет · 2026-12-26", "state line must be"),
+            ("кода нет", "state line must be"),
+        ):
+            (t,), errs = self.lint(with_state("CORE-001", line))
+            self.assertEqual(len(errs), 1, errs)
+            self.assertIn(want, errs[0])
+            self.assertIsNone(t.state)
+
+    def test_misspelled_key_and_second_line(self):
+        for line in ("  - состояние: кода нет · 2026-12-26 · всё\n",
+                     "  - **Состояние**: кода нет · 2026-12-26 · всё\n"):
+            self.assertIn("state line must be", self.lint(task("CORE-001") + line)[1][0])
+        twice = with_state("CORE-001", self.WRITTEN) + f"  - Состояние: {self.WRITTEN}\n"
+        self.assertIn("more than one", self.lint(twice)[1][0])
+
+    def test_done_task_ignores_it(self):
+        for line in (self.WRITTEN, "как попало"):
+            (t,), errs = self.lint(with_state("CORE-001", line, mark="x"))
+            self.assertEqual((errs, t.state), ([], None))
 
 
 class LintTest(unittest.TestCase):
@@ -175,6 +232,45 @@ class NextTest(unittest.TestCase):
 
     def test_taken_by_open_pr(self):
         self.assertEqual(self.ids(taken={"CORE-002"}), ["NET-001"])
+
+
+class NextCommandTest(unittest.TestCase):
+    TEXT = section(
+        "CORE",
+        task("CORE-001"),
+        with_state("CORE-002", "код есть, не проверено · 2026-12-26 · Windows"),
+        with_state("CORE-003", "ждёт владельца · 2026-12-26 · ключ"),
+        with_state("CORE-004", "ждёт другого · 2026-12-26 · CORE-001"),
+        with_state("CORE-005", "часть кода · 2026-12-26 · экран"),
+    )
+
+    def run_next(self, *args):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "plan.md"
+            path.write_text(self.TEXT, encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = roadmap.main(["next", "--offline", "--file", str(path), *args])
+        self.assertEqual(code, 0, err.getvalue())
+        return out.getvalue(), err.getvalue()
+
+    def test_tests_first_then_code_and_nothing_that_waits(self):
+        out, err = self.run_next()
+        test, write = out.split("Писать код")
+        self.assertIn("Только проверить (код уже есть): 1", test)
+        self.assertIn("CORE-002", test)
+        self.assertIn("2026-12-26 · Windows", test)
+        self.assertIn("CORE-001", write)
+        self.assertIn("часть кода · 2026-12-26 · экран", write)
+        self.assertNotIn("CORE-003", out)
+        self.assertNotIn("CORE-004", out)
+        self.assertIn("3 ready tasks (1 to test, 2 to write); 2 wait", err)
+
+    def test_json_has_the_state(self):
+        rows = json.loads(self.run_next("--json")[0])
+        self.assertEqual([r["id"] for r in rows], ["CORE-002", "CORE-001", "CORE-005"])
+        self.assertEqual((rows[0]["state"], rows[0]["left"]), (roadmap.WRITTEN, "Windows"))
+        self.assertIsNone(rows[1]["state"])
 
 
 class RealRoadmapTest(unittest.TestCase):
@@ -342,6 +438,26 @@ class ProgressTest(unittest.TestCase):
     def test_bar(self) -> None:
         self.assertEqual(roadmap.bar(1, 4, 4), "▓░░░ 25% (1/4)")
         self.assertEqual(roadmap.bar(0, 0, 2), "░░ 0% (0/0)")
+        self.assertEqual(roadmap.bar(1, 4, 4, written=1),
+                         "▓▚░░ 25% (1/4) + 25% написано, не проверено (1)")
+        self.assertEqual(roadmap.bar(1, 4, 4, pending=1, written=2),
+                         "▓▒▚▚ 25% (1/4) + 25% не слито (1) + 50% написано, не проверено (2)")
+        self.assertEqual(roadmap.bar(3, 4, 2, pending=1, written=1)[:2], "▓▓")
+
+    def test_written_tasks_in_the_main_bar_and_the_themes(self) -> None:
+        state = "код есть, не проверено · 2026-12-26 · Windows"
+        tasks = roadmap.parse(
+            section("CORE", task("CORE-001", mark="x"), with_state("CORE-002", state))
+            + section("TWI", task("TWI-001"), task("TWI-002"))
+        )
+        find = lambda label: next(l for l in roadmap.tree_lines(tasks) if label in l)  # noqa: E731
+        self.assertIn("25% (1/4) + 25% написано, не проверено (1)", find("Система"))
+        self.assertIn("50% (1/2) + 50% написано, не проверено (1)", find("Ядро и источники"))
+        self.assertNotIn("написано", find("Twitch"))
+        roadmap.PENDING.add("CORE-002")  # ticked in an open PR: counted once
+        self.addCleanup(roadmap.PENDING.clear)
+        self.assertNotIn("написано", find("Система"))
+        self.assertIn("не слито (1)", find("Система"))
 
 
 if __name__ == "__main__":
