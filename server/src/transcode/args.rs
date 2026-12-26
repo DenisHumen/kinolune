@@ -785,7 +785,8 @@ mod tests {
         }));
         let line = args.join(" ");
         assert!(
-            line.contains("-noaccurate_seek -ss 56.667 -copyts -start_at_zero -i file:/m/film.mkv")
+            line.contains("-noaccurate_seek -ss 56.667 -format_whitelist")
+                && line.contains("-copyts -start_at_zero -i file:/m/film.mkv")
         );
         assert!(
             line.contains("-c:v copy -tag:v hvc1 -strict unofficial -c:a eac3 -ac 6 -b:a 640k")
@@ -951,7 +952,9 @@ mod tests {
             output: Path::new("/data/optimized/7-4000.mp4.part"),
         }));
         let line = args.join(" ");
-        assert!(line.contains("-progress pipe:1 -i file:/media/Movies/a $(b).mkv"));
+        assert!(line.contains(&format!(
+            "-progress pipe:1 -format_whitelist {FORMATS} -i file:/media/Movies/a $(b).mkv"
+        )));
         assert!(line.contains("-map 0:v:0 -map 0:a:1"));
         assert!(line.contains("-vf scale=-2:720:flags=bicubic,format=yuv420p -c:v libopenh264"));
         assert!(line.contains("-b:v 3800k -maxrate 3800k -bufsize 7600k"));

@@ -177,7 +177,7 @@ mod tests {
             std::fs::create_dir_all(&films).unwrap();
             let film = films.join("a.mkv");
             std::fs::write(&film, b"film").unwrap();
-            if let Err(e) = only_write_to(&[&data, Path::new("/nowhere")]) {
+            if let Err(e) = only_write_to(&[&data, Path::new("/dev"), Path::new("/nowhere")]) {
                 eprintln!("SKIPPED: {e}");
                 return;
             }
