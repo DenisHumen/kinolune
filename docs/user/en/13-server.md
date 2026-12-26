@@ -125,9 +125,11 @@ docker compose logs kinolune-server | grep -E 'hardware test run|transcoding rea
 
 | Graphics card | Linux service | Docker |
 |---|---|---|
-| **Intel** (built in, since 2014) and **AMD** | works: steps below | not yet: the image has no drivers. The server converts on the processor |
-| **NVIDIA** | works with the system's FFmpeg and NVIDIA's own driver: steps below | not yet: FFmpeg in the image has no NVENC |
+| **Intel** (built in, since 2014) and **AMD** | supported: steps below | not yet: the image has no drivers. The server converts on the processor |
+| **NVIDIA** | supported with the system's FFmpeg and NVIDIA's own driver: steps below | not yet: FFmpeg in the image has no NVENC |
 | **Raspberry Pi and other ARM** | found by itself if the system's FFmpeg can do it; little tested | not yet |
+
+This has hardly been tested on real graphics cards yet. After restarting the server, check with the command above which `encoder` it chose. If it is the processor, films still play, only the load is higher.
 
 **Intel and AMD.** Install the drivers and your system's FFmpeg: only that one can use them.
 
