@@ -187,7 +187,7 @@ export function poolWord(p) {
   if (p.mounted === false) return t('pool.not_mounted');
   const hl = p.health;
   if (!hl) return t('pool.health_ok');
-  const w = ({ ok: t('pool.health_ok'), degraded: t('pool.health_degraded'), rebuilding: t('pool.health_rebuilding') })[hl.state] || t('pool.health_unknown');
+  const w = ({ ok: t('pool.health_ok'), degraded: t('pool.health_degraded'), rebuilding: t('pool.health_rebuilding'), checking: t('pool.health_checking'), down: t('pool.not_mounted') })[hl.state] || t('pool.health_unknown');
   return hl.rebuild >= 0 ? `${w} · ${percent(hl.rebuild)}` : w;
 }
 

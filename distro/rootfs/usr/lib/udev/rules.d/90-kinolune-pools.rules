@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# A disk of a pool is gone: look at the pools now and not in five minutes. btrfs
+# shows the pool under another disk then, and systemd must not tie it to that
+# one (BUG-398).
+ACTION=="remove", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="btrfs", RUN+="/usr/bin/systemctl --no-block start alpha-pool-health.service"

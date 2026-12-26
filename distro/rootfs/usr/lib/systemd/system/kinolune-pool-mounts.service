@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+# After every mount of a pool: systemd must not tie it to one of the disks
+# (BUG-398). Started by the drop-ins of var-srv-pools-.mount.d and
+# var-srv-media-.mount.d, so for every pool, whenever it was made.
+[Unit]
+Description=Kinolune OS: the pools stay mounted when a disk dies
+# Several mounts within seconds are usual.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/alpha-notify mounts
