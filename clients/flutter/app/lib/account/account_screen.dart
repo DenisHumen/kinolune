@@ -167,16 +167,17 @@ class _AccountScreenState extends State<AccountScreen> {
     _phase = _c.phase;
     if (_phase != AccountPhase.signedIn || before == _phase || !mounted) return;
     final services = Services.maybeOf(context);
-    if (services == null || !canFindDevices(services, _c)) return;
-    unawaited(
-      openFindDevices(
-        context,
-        account: _c,
-        cloudSync: widget.cloudSync,
-        onWatch: widget.onWatch,
-      ),
-    );
+    if (services != null && canFindDevices(services, _c)) _findDevices();
   }
+
+  void _findDevices() => unawaited(
+    openFindDevices(
+      context,
+      account: _c,
+      cloudSync: widget.cloudSync,
+      onWatch: widget.onWatch,
+    ),
+  );
 
   late AccountPhase _phase = _c.phase;
 
@@ -600,6 +601,19 @@ class _AccountScreenState extends State<AccountScreen> {
             onTap: _c.busy ? null : () => unawaited(_c.refresh()),
           ),
         ]),
+        // SUB-043: no other device yet, and the search was left.
+        if (Services.maybeOf(context) case final services?
+            when ban == null && canFindDevices(services, _c))
+          _Rows([
+            SettingsTile(
+              key: const ValueKey('account-find-devices'),
+              icon: Icons.devices_rounded,
+              title: l.findDevicesAction,
+              subtitle: l.findDevicesActionHint,
+              subtitleLines: 2,
+              onTap: _findDevices,
+            ),
+          ]),
         _Rows([
           // SUB-040: no switch that only answers "Kinolune+ needed" while
           // Kinolune+ cannot be bought.

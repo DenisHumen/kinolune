@@ -386,6 +386,13 @@ void main() {
     expect(find.byType(FindDevicesPage), findsOneWidget);
     expect(pc.requests, hasLength(1));
     expect(laptop.accountId, 'acc-1');
+    // Left, it can be opened again from the page of the account.
+    await t.tap(_key('find-devices-cancel'));
+    await settle(t);
+    expect(pc.requests, isEmpty);
+    await t.tap(_key('account-find-devices'));
+    await settle(t);
+    expect(pc.requests, hasLength(1));
   });
 
   testWidgets('with other devices already a sign-in opens nothing', (t) async {

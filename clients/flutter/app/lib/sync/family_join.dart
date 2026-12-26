@@ -162,14 +162,14 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
     return p != null && (p.locked || p.pickerPending);
   }
 
-  bool? _could;
+  (bool, bool, bool)? _here;
 
   /// Who watches changed, or a film ended: what waited for it.
   void _again() {
-    final can = !_nobodyHere && !_restricted && !(widget.held?.value ?? false);
-    if (can == _could) return;
-    _could = can;
-    if (can) unawaited(_refresh());
+    final here = (_nobodyHere, _restricted, widget.held?.value ?? false);
+    if (here == _here) return;
+    _here = here;
+    unawaited(_refresh());
   }
 
   Future<void> _refresh() async {
@@ -642,6 +642,7 @@ class FamilyJoinOffer extends StatefulWidget {
     super.key,
     this.gapAfter = 0,
     this.onJoined,
+    this.onWatch,
     this.onLater,
     this.main = false,
     this.art = true,
@@ -661,6 +662,9 @@ class FamilyJoinOffer extends StatefulWidget {
 
   /// After joining.
   final VoidCallback? onJoined;
+
+  /// «Смотреть» on the page of the search (SUB-043): the first run ends.
+  final VoidCallback? onWatch;
 
   /// «Не сейчас» next to «Присоединиться» (BUG-072, the Home banner); no
   /// button without it.
@@ -746,9 +750,11 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
       context,
       account: account,
       cloudSync: sharedCloudSyncController(_sync!, account),
-      onWatch: widget.onJoined,
+      onWatch: widget.onWatch,
     );
-    if (!_disposed) unawaited(_look());
+    if (_disposed) return;
+    if (_sync!.paired) widget.onJoined?.call();
+    unawaited(_look());
   }
 
   AccountController? _ownAccount() {

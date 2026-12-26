@@ -647,7 +647,11 @@ class _WelcomeStep extends StatelessWidget {
     );
     // SYNC-015: the user's devices in the LAN let this one in with one tap;
     // nothing while none is in sight.
-    final family = FamilyJoinOffer(gapAfter: 12, art: fit.wide);
+    final family = FamilyJoinOffer(
+      gapAfter: 12,
+      art: fit.wide,
+      onWatch: onSetupDone,
+    );
     // SUB-043: whoever has Kinolune elsewhere signs in, and everything comes
     // from there: nothing is set up a second time.
     final have = !setUp || !accountOffered
@@ -657,7 +661,7 @@ class _WelcomeStep extends StatelessWidget {
             icon: Icons.devices_rounded,
             label: l.onboardingHaveDevices,
             selected: false,
-            onTap: () => openAccount(context, onWatch: onSetupDone),
+            onTap: () => openOwnDevices(context, onWatch: onSetupDone),
           );
     if (!fit.wide) {
       final side = math
@@ -769,7 +773,7 @@ class _WelcomeStep extends StatelessWidget {
                               icon: Icons.devices_rounded,
                               label: l.onboardingHaveDevices,
                               onPressed: () =>
-                                  openAccount(context, onWatch: onSetupDone),
+                                  openOwnDevices(context, onWatch: onSetupDone),
                             ),
                           if (demo != null)
                             KButton(
