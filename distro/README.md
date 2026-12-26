@@ -150,7 +150,7 @@ distro/tests/vm-install.sh                  # ~20 минут: установка
 Workflow `.github/workflows/distro.yml`:
 
 - **PR** (в том числе из форков) — только сборка, токен read-only, без секретов: `podman build` → `bootc-base-imagectl rechunk` (стабильные слои, обновление качает только изменённое) → `bootc container lint` → SBOM (syft, SPDX JSON, артефакт workflow) → `tests/signature-policy.sh`.
-- **push в `main`** с изменениями в `distro/**` или в самом workflow (BUG-031: раньше этого триггера не было, и после первой ручной публикации новые версии не выходили) — то же, плюс push `ghcr.io/denishumen/alpha-os:<ver>` (`<ver>` = `45.YYYYMMDD.<run>`), подпись cosign по digest и SBOM как attestation (если есть секрет `COSIGN_PRIVATE_KEY`), затем `:nightly` переносится на тот же digest. Ручной запуск на `main` (`promote: none`) делает то же. **Тег `os-vX.Y.Z`** — публикует `:X.Y.Z` (без `:nightly`). Из PR ничего не публикуется.
+- **push в `main`** с изменениями в `distro/**` или в самом workflow (BUG-031: раньше этого триггера не было, и после первой ручной публикации новые версии не выходили) — то же, плюс push `ghcr.io/denishumen/alpha-os:<ver>` (`<ver>` = `45.YYYYMMDD.<run>`), подпись cosign по digest и SBOM как attestation (если есть секрет `COSIGN_PRIVATE_KEY`), но `:nightly` ещё не трогает. Рядом идут проверки в QEMU (`vm-install`, `vm-greenboot`, `vm-desktop`). Когда зелёные все, отдельная задача переносит `:nightly` на этот digest (CI-022). Красная, отменённая или пропущенная проверка оставляет `:nightly` на прежней сборке; версия `:<ver>` при этом уже опубликована. Проверки собирают свой образ из того же коммита, а не берут опубликованный. Ручной запуск на `main` (`promote: none`) делает то же. **Тег `os-vX.Y.Z`** — публикует `:X.Y.Z` (без `:nightly`). Из PR ничего не публикуется.
 - **promote** (ручной запуск, окружение `release`): переносит `:beta` или `:stable` на digest уже опубликованной версии. Если `distro/keys/alpha-os.pub` закоммичен, сначала проверяет подпись этим ключом; пока ключа нет — переносит неподписанную версию с предупреждением в журнале.
 
 ### Имя образа: пока `alpha-os`
@@ -197,7 +197,7 @@ bootc хранит в origin развёртывания, как проверят
 
 ### Шаги владельца: публикация и каналы
 
-1. **Новая версия.** Достаточно влить PR с изменениями в `distro/**`: workflow `distro` на `main` публикует `:<ver>` и переносит `:nightly`. Вручную: Actions → distro → Run workflow, ветка `main`, `promote: none`. Номер версии — в сводке запуска («Pushed …:<ver>»).
+1. **Новая версия.** Достаточно влить PR с изменениями в `distro/**`: workflow `distro` на `main` публикует `:<ver>` и, когда прошли проверки в QEMU, переносит `:nightly` (около полутора часов). Если проверка упала случайно: «Re-run failed jobs» в том же запуске, после зелёной `:nightly` переедет сам. Назад, на сборку старше нынешней, он не переносится (`distro/scripts/move-nightly.sh`). Вручную: Actions → distro → Run workflow, ветка `main`, `promote: none`. Номер версии — в сводке запуска («Pushed …:<ver>»).
 2. **Проверка.** `skopeo inspect docker://ghcr.io/denishumen/alpha-os:<ver>` без входа (анонимно) показывает образ; с ключом — `cosign verify --key distro/keys/alpha-os.pub ghcr.io/denishumen/alpha-os:<ver>`.
 3. **Promote.** Actions → distro → Run workflow, ветка `main`, `promote: beta` (или `stable`), `version: <ver>`. Запуск ждёт одобрения в окружении `release`. Обычно: сначала `beta`, через несколько дней та же версия — в `stable`.
 4. **Откат канала.** Тот же promote с предыдущей версией: тег переносится назад, устройства, которые ещё не обновились, остаются на ней.
@@ -213,7 +213,7 @@ bootc хранит в origin развёртывания, как проверят
 Новый ISO для них не нужен: установленная система берёт обновления из реестра.
 
 1. База `fedora-bootc` закреплена по digest в обоих Containerfile. По понедельникам workflow `distro-base` открывает PR, который передвигает её на текущую (`distro/scripts/update-base.sh`), и запускает на его ветке проверки в QEMU.
-2. PR вливают, когда проверки зелёные. Слияние само публикует `:nightly`.
+2. PR вливают, когда проверки зелёные. После слияния сборка попадает в `:nightly`, когда пройдут проверки на `main`.
 3. В `:beta` и `:stable` сборку переносит владелец (promote). Пока он этого не сделал, у людей исправления нет.
 4. Каждый день `distro/scripts/security-age.py` сверяет `:nightly` со списком исправлений Fedora. Если серьёзному (Critical, Important) больше 14 дней, проверка красная. За возрастом `:stable` она не следит.
 

@@ -2,7 +2,7 @@
 # Security fixes of Fedora in Kinolune OS (BUG-390, distro/README.md «Исправления безопасности»).
 #  - every day: red when the published :nightly lacks a serious fix for more than two weeks;
 #  - Mondays, after base-image-mirror: a PR that moves the pinned base image, and the VM tests
-#    of `distro` on its branch. Merging it publishes a new :nightly; nothing here publishes.
+#    of `distro` on its branch. Merging it brings a new :nightly after the VM tests on main; nothing here publishes.
 name: distro-base
 
 on:
@@ -73,7 +73,7 @@ jobs:
           {
             echo "Еженедельное обновление базового образа Kinolune OS: с ним приходят исправления безопасности Fedora (BUG-390)."
             echo; echo '```'; cat result.txt; echo '```'; echo
-            echo "Проверки в QEMU запущены на этой ветке: Actions → distro. Вливать, когда они зелёные. После слияния новая сборка сама попадает в \`:nightly\`, в \`:beta\` и \`:stable\` её переносит владелец."
+            echo "Проверки в QEMU запущены на этой ветке: Actions → distro. Вливать, когда они зелёные. После слияния новая сборка попадает в \`:nightly\`, когда пройдут проверки на main, в \`:beta\` и \`:stable\` её переносит владелец."
           } > body.md
           gh pr create --base main --head "$branch" --title "build(dist): move the base image of Kinolune OS" --body-file body.md
           gh workflow run distro.yml --ref "$branch" -f promote=none
