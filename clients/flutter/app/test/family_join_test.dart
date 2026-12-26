@@ -103,10 +103,7 @@ void main() {
     final ask = await tv.joinAsk(phone.offeredFamilyId);
     await settle(t);
     expect(_dialog, findsOneWidget);
-    expect(
-      find.text(en.familyJoinNew('Living room TV')),
-      findsOneWidget,
-    );
+    expect(find.text(en.familyJoinNew('Living room TV')), findsOneWidget);
     expect(find.text(ask.shortCode!), findsOneWidget);
     expect(find.text(en.familyJoinRequestDuplicate), findsNothing);
     await capture(t, 'sync-015-request');

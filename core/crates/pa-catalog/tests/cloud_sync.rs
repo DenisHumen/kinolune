@@ -473,7 +473,7 @@ fn an_upgrade_asks_where_the_cloud_may_have_been_switched_off() {
     use pa_library::rusqlite::Connection;
     let choice = |before: &str| {
         let mut conn = Connection::open_in_memory().unwrap();
-        pa_library::configure(&conn).unwrap();
+        pa_library::configure(&mut conn).unwrap();
         let last = pa_library::MIGRATIONS
             .iter()
             .position(|m| m.name.contains("SUB-043"))
