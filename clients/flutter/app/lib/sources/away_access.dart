@@ -11,6 +11,7 @@ import 'dart:io' show InternetAddress, InternetAddressType, NetworkInterface;
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 
+import 'home_memory.dart';
 import 'remote_access.dart';
 
 /// The connections of this device and its own addresses.
@@ -44,13 +45,16 @@ Future<DeviceNetwork> _readDeviceNetwork() async {
 
 /// Whether this device surely is not in the home network of the server at
 /// [address] (its address at home). Mobile data alone is; on Wi-Fi only when
-/// none of the device's own addresses is of the server's network and no
-/// device of the family is seen ([familySeen]). A VPN, a name instead of an
-/// address or no answer: not sure, so false.
+/// this device knows the networks the server answers from ([home],
+/// home_memory.dart), is in none of them nor in the server's own, and no
+/// device of the family is seen ([familySeen]). A server behind a second
+/// router, a VPN, a name instead of an address or no answer: not sure, so
+/// false.
 bool surelyAway({
   required DeviceNetwork network,
   required String address,
   required bool familySeen,
+  required Set<String> home,
 }) {
   final links = network.links.toSet()..remove(ConnectivityResult.none);
   if (links.isEmpty || links.contains(ConnectivityResult.vpn)) return false;
@@ -58,29 +62,16 @@ bool surelyAway({
       links.contains(ConnectivityResult.wifi) ||
       links.contains(ConnectivityResult.ethernet);
   if (links.contains(ConnectivityResult.mobile) && !lan) return true;
-  if (!lan || familySeen) return false;
+  if (!lan || familySeen || home.isEmpty) return false;
   final server = InternetAddress.tryParse(Uri.tryParse(address)?.host ?? '');
-  if (server == null || !_private(server)) return false;
+  if (server == null || !isPrivateAddress(server)) return false;
   final own = [
     for (final a in network.own)
-      if (a.type == InternetAddressType.IPv4 && !a.isLoopback) a,
+      if (a.type == InternetAddressType.IPv4 && !a.isLoopback) networkOf(a),
   ];
-  return own.isNotEmpty && !own.any((a) => _sameNetwork(a, server));
-}
-
-/// A home network: 10/8, 172.16/12, 192.168/16.
-bool _private(InternetAddress a) {
-  if (a.type != InternetAddressType.IPv4) return false;
-  final b = a.rawAddress;
-  return b[0] == 10 ||
-      (b[0] == 172 && b[1] >= 16 && b[1] < 32) ||
-      (b[0] == 192 && b[1] == 168);
-}
-
-/// The mask of the interface is not known here; homes have /24.
-bool _sameNetwork(InternetAddress a, InternetAddress b) {
-  final x = a.rawAddress, y = b.rawAddress;
-  return x[0] == y[0] && x[1] == y[1] && x[2] == y[2];
+  return own.isNotEmpty &&
+      !own.contains(networkOf(server)) &&
+      !own.any(home.contains);
 }
 
 /// What the app says when the own server cannot be reached from here.

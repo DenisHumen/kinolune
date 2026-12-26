@@ -29,6 +29,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/away_access.dart';
+import 'package:kinolune/sources/home_memory.dart';
 import 'package:kinolune/sources/plus_relay.dart' show relayRuns;
 import 'package:kinolune/sources/remote_access.dart';
 import 'package:kinolune/sources/source_manager.dart';
@@ -72,7 +73,9 @@ void main() {
       DeviceNetwork n, {
       String address = _address,
       bool seen = false,
-    }) => surelyAway(network: n, address: address, familySeen: seen);
+      Set<String> home = const {'192.168.1'},
+    }) =>
+        surelyAway(network: n, address: address, familySeen: seen, home: home);
 
     test('mobile data alone', () {
       expect(away(_net(_mobile)), isTrue);
@@ -97,6 +100,13 @@ void main() {
       expect(away(_net(const [ConnectivityResult.none])), isFalse);
       expect(away(_net(const [])), isFalse);
       expect(away(_net(_wifi)), isFalse);
+      // The server is behind a second router: it answered from here before.
+      expect(
+        away(_net(_wifi, ['192.168.0.7']), home: {'192.168.1', '192.168.0'}),
+        isFalse,
+      );
+      // Never seen at home by this device: it cannot know.
+      expect(away(_net(_wifi, ['192.168.0.7']), home: {}), isFalse);
       for (final address in [
         'https://nas.local:8487',
         'https://203.0.113.4:8487',
@@ -109,6 +119,31 @@ void main() {
           reason: address,
         );
       }
+    });
+  });
+
+  group('the memory of home', () {
+    test('networks and silence are kept over restarts', () async {
+      final prefs = MemoryPreferences();
+      final first = HomeMemory(prefs);
+      final home = _net(_wifi, ['192.168.0.7', '127.0.0.1']);
+      // Silent before anything is known about home: says nothing.
+      await first.silent('1', home);
+      expect(await first.silentAtHome('1'), isFalse);
+      await first.answered('1', home, lan: true);
+      await first.answered('1', _net(_wifi, ['192.168.1.9']), lan: true);
+      // Through our relay from a hotel: not a home.
+      await first.answered('1', _net(_wifi, ['10.1.2.3']), lan: false);
+      expect(await HomeMemory(prefs).networks('1'), {'192.168.0', '192.168.1'});
+      // It fell silent on the way out: not at home, no word about it.
+      await first.silent('1', _net(_mobile));
+      await first.silent('1', _net(_wifi, ['10.1.2.3']));
+      expect(await first.silentAtHome('1'), isFalse);
+      await first.silent('1', home);
+      expect(await HomeMemory(prefs).silentAtHome('1'), isTrue);
+      await first.answered('1', _net(_mobile), lan: false);
+      expect(await HomeMemory(prefs).silentAtHome('1'), isFalse);
+      expect(await first.networks('2'), isEmpty);
     });
   });
 
@@ -391,6 +426,22 @@ void main() {
       expect(find.byType(AwayOfferWindow), findsNothing);
       expect(find.byType(PlayerScreen), findsOneWidget);
       expect(availability.retried, hasLength(1));
+      await t.pumpWidget(const SizedBox());
+      await settle(t);
+    });
+
+    testWidgets('no offer: the server was silent at home already', (t) async {
+      final at = await open(t);
+      final id = services.managedSources
+          .firstWhere((m) => m.type == SourceType.kinolune)
+          .id;
+      final home = _net(_wifi, ['192.168.1.7']);
+      await services.homeMemory.answered(id, home, lan: true);
+      await services.homeMemory.silent(id, home);
+      unawaited(playVideo(at, _film));
+      await settle(t, 8);
+      expect(find.byType(AwayOfferWindow), findsNothing);
+      expect(find.byType(PlayerScreen), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await settle(t);
     });

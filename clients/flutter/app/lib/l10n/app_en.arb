@@ -7663,7 +7663,7 @@
   "@serverAwayNeutral": {
     "description": "SRV-029: body in a store build that sells nothing: no word about paying"
   },
-  "serverAwayOffer": "With Kinolune+ you can watch it from anywhere, through our servers.",
+  "serverAwayOffer": "If the server at home is on, you can watch it from anywhere with Kinolune+, through our servers.",
   "@serverAwayOffer": {
     "description": "SRV-029: body of the offer away from home"
   },
@@ -7679,7 +7679,7 @@
   "@serverAwaySoon": {
     "description": "SRV-029: body while our relay does not run yet"
   },
-  "serverAwayTitle": "The server is at home, and you are not",
+  "serverAwayTitle": "The server cannot be reached from here",
   "@serverAwayTitle": {
     "description": "SRV-029: title of the window away from home"
   },
@@ -7708,6 +7708,43 @@
   "serverCompatUpdateServer": "The server is too old for this version of the app. Update the server.",
   "@serverCompatUpdateServer": {
     "description": "Server screen (PKG-001): the server is too old for this app."
+  },
+  "serverFamilyAsk": "Let your other devices in without the password?",
+  "@serverFamilyAsk": {
+    "description": "SRV-029."
+  },
+  "serverFamilyAskNo": "Not now",
+  "@serverFamilyAskNo": {
+    "description": "SRV-029."
+  },
+  "serverFamilyAskYes": "Let them in",
+  "@serverFamilyAskYes": {
+    "description": "SRV-029."
+  },
+  "serverFamilyDetail": "They sign in as your account and see your whole library, but cannot change the server",
+  "@serverFamilyDetail": {
+    "description": "SRV-029."
+  },
+  "serverFamilyDetailNames": "{devices}: they sign in as your account and see your whole library, but cannot change the server",
+  "@serverFamilyDetailNames": {
+    "description": "SRV-029.",
+    "placeholders": {
+      "devices": {
+        "type": "String"
+      }
+    }
+  },
+  "serverFamilyLost": "If one of them is lost, remove it in “Devices” first.",
+  "@serverFamilyLost": {
+    "description": "SRV-029."
+  },
+  "serverFamilyPassword": "You can change it on a device where you signed in to the server with the password.",
+  "@serverFamilyPassword": {
+    "description": "SRV-029."
+  },
+  "serverFamilyTitle": "My other devices, without the password",
+  "@serverFamilyTitle": {
+    "description": "SRV-029."
   },
   "serverManageAddFolder": "Add a folder",
   "@serverManageAddFolder": {
@@ -8047,6 +8084,15 @@
   "@serverRemoteInvalid": {
     "description": "Error: a relay or server address cannot be used."
   },
+  "serverRemotePlusUsers": "The server uses our relay because of the Kinolune+ of: {names}",
+  "@serverRemotePlusUsers": {
+    "description": "SRV-029.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "serverRemotePrivacy": "Through our servers everything goes encrypted: we cannot see what you watch. We count the amount of traffic and, like any server, see the IP address.",
   "@serverRemotePrivacy": {
     "description": "SRV-029: small print about our relay. Must stay true, see the privacy policy"
@@ -8194,6 +8240,10 @@
       }
     }
   },
+  "serverRemoteStillOn": "Off on your devices. The server itself can still be reached from outside. If it is yours, it switches off when the app where you signed in with the password is near it.",
+  "@serverRemoteStillOn": {
+    "description": "SRV-029."
+  },
   "serverRemoteSubtitle": "Watch this server outside home: over mobile data or someone else's Wi-Fi",
   "@serverRemoteSubtitle": {
     "description": "Subtitle of the remote access switch."
@@ -8254,9 +8304,14 @@
   "@serverSetupAddedAlone": {
     "description": "SRV-029: this device has no family"
   },
-  "serverSetupAddedDevices": "It will appear on your other devices too, without a password.",
+  "serverSetupAddedDevices": "It will appear on your other devices too, without the password: {devices}.",
   "@serverSetupAddedDevices": {
-    "description": "SRV-029: the family of devices signs in by itself"
+    "description": "SRV-029: the family of devices signs in by itself",
+    "placeholders": {
+      "devices": {
+        "type": "String"
+      }
+    }
   },
   "serverSetupAddedPassword": "On your other devices the server asks for the password once.",
   "@serverSetupAddedPassword": {
@@ -8365,7 +8420,7 @@
       }
     }
   },
-  "serverSetupFoldersNone": "No folders chosen yet",
+  "serverSetupFoldersNone": "Open the folder with your films and press “Add this folder”",
   "@serverSetupFoldersNone": {
     "description": "No folder chosen."
   },
@@ -8446,6 +8501,10 @@
   "serverSetupNameEmpty": "Enter a name",
   "@serverSetupNameEmpty": {
     "description": "SRV-029: under the empty field"
+  },
+  "serverSetupNotConnected": "The folders are saved, but the app could not connect to the server.",
+  "@serverSetupNotConnected": {
+    "description": "SRV-029."
   },
   "serverSetupOpenLibrary": "Open the library",
   "@serverSetupOpenLibrary": {

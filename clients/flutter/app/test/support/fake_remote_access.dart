@@ -47,6 +47,35 @@ class FakeRemoteAccess extends RemoteAccessLink {
     return true;
   }
 
+  /// What the server itself has; null: not its owner, or out of reach.
+  ServerRemote? own;
+
+  @override
+  Future<ServerRemote?> server(String sourceId) async => own;
+
+  @override
+  Future<ServerRemote?> saveServer(
+    String sourceId, {
+    bool? enabled,
+    RemoteRelay? relay,
+    String? relayUrl,
+  }) async {
+    calls.add('server $enabled');
+    return own;
+  }
+
+  /// Whether the other devices are let in; null: no family there.
+  FamilyAccess? others;
+
+  @override
+  Future<FamilyAccess?> family(String sourceId) async => others;
+
+  @override
+  Future<void> keepFamilyOut(String sourceId) async {
+    calls.add('keepFamilyOut $sourceId');
+    others = (allowed: false, canChange: true);
+  }
+
   @override
   Future<bool> letFamilyIn(String sourceId) async {
     calls.add('letFamilyIn $sourceId');

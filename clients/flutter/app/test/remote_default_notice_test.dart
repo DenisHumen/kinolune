@@ -135,6 +135,22 @@ void main() {
     expect(services.notices.current, isNull);
   });
 
+  testWidgets('switched off here: the owner\'s app says it to the server, '
+      'once', (t) async {
+    final (services, remote) = await open(
+      t,
+      const RemoteAccessState(problem: RemoteProblem.off),
+    );
+    // Out of reach, or not the owner's app: nothing is lost.
+    expect(remote.calls, isEmpty);
+    remote.own = const ServerRemote(enabled: true);
+    for (var i = 0; i < 2; i++) {
+      final d = RemoteDefaults(services, post: (_) {});
+      await d.run();
+    }
+    expect(remote.calls, ['server false']);
+  });
+
   testWidgets('not told in a kid\'s profile', (t) async {
     final (services, remote) = await open(t, _default, kid: true);
     expect(remote.calls.where((c) => c.startsWith('told')), isEmpty);

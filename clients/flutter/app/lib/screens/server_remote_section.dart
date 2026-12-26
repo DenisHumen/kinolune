@@ -17,13 +17,14 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/l10n.dart';
 import '../plus/plus_availability.dart';
 import '../plus/plus_store.dart';
+import '../services/app_services.dart';
 import '../sources/plus_relay.dart' show relayRuns;
 import '../sources/remote_access.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/kinolune_plus.dart';
-import '../sync/device_sync.dart' show SyncDeviceKind;
+import '../sync/device_sync.dart';
 import '../widgets/device_art.dart';
 import '../widgets/form_window.dart';
 import '../widgets/settings_tiles.dart';
@@ -104,8 +105,145 @@ class ServerMore extends StatelessWidget {
       title: l.serverMore,
       detail: l.serverMoreDetail,
       open: open,
-      children: [ServerRemoteSection(link: link, sourceId: sourceId)],
+      children: [
+        ServerRemoteSection(link: link, sourceId: sourceId),
+        ServerFamilySwitch(link: link, sourceId: sourceId),
+      ],
     );
+  }
+}
+
+/// The names of the person's other devices, for a sentence.
+String otherDeviceNames(DeviceSync sync) => [
+  for (final d in sync.available ? sync.devices() : const <SyncDevice>[])
+    if (!d.thisDevice && d.kind != SyncDeviceKind.server) d.name,
+].join(', ');
+
+/// Whether the other devices of the family use the server without the
+/// password (SRV-029). Nothing where the server or the family has no such
+/// thing; read only where this device did not sign in with the password.
+class ServerFamilySwitch extends StatefulWidget {
+  const ServerFamilySwitch({
+    super.key,
+    required this.link,
+    required this.sourceId,
+  });
+
+  final RemoteAccessLink link;
+  final String sourceId;
+
+  @override
+  State<ServerFamilySwitch> createState() => _ServerFamilySwitchState();
+}
+
+class _ServerFamilySwitchState extends State<ServerFamilySwitch> {
+  FamilyAccess? _family;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final family = await widget.link.family(widget.sourceId);
+    if (mounted) setState(() => _family = family);
+  }
+
+  Future<void> _set(bool on) async {
+    if (_busy) return;
+    _busy = true;
+    setState(() => _error = null);
+    try {
+      if (on) {
+        await widget.link.letFamilyIn(widget.sourceId);
+      } else {
+        await widget.link.keepFamilyOut(widget.sourceId);
+      }
+      await _load();
+    } catch (e) {
+      debugPrint('Access of the other devices not changed: $e');
+      if (mounted) {
+        setState(() => _error = context.l10n.serverSetupErrorNetwork);
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final family = _family;
+    if (family == null) return const SizedBox.shrink();
+    final l = context.l10n;
+    final names = switch (Services.maybeOf(context)) {
+      final s? => otherDeviceNames(s.sync),
+      null => '',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 14),
+        FormSwitch(
+          key: const ValueKey('server-family-switch'),
+          title: l.serverFamilyTitle,
+          detail: names.isEmpty
+              ? l.serverFamilyDetail
+              : l.serverFamilyDetailNames(names),
+          value: family.allowed,
+          onChanged: family.canChange ? _set : null,
+        ),
+        if (!family.canChange) FormNote(l.serverFamilyPassword),
+        if (_error case final e?) FormTrouble(child: CalmErrorText(e)),
+      ],
+    );
+  }
+}
+
+/// Asks once whether the person's other devices may use server [sourceId]
+/// without the password: after a sign-in with the password where they may
+/// not. Never silently: a new password on the server may be there to keep a
+/// lost device out.
+Future<void> askFamilyIn(BuildContext context, String sourceId) async {
+  final services = Services.read(context);
+  final link = services.remoteAccess;
+  final names = otherDeviceNames(services.sync);
+  if (link == null || names.isEmpty) return;
+  final family = await link.family(sourceId);
+  if (family == null || family.allowed || !family.canChange) return;
+  if (!context.mounted) return;
+  final yes = await showKForm<bool>(
+    context: context,
+    maxWidth: 460,
+    builder: (context) {
+      final l = context.l10n;
+      return FormWindow(
+        key: const ValueKey('server-family-ask'),
+        title: l.serverFamilyAsk,
+        cancelKey: const ValueKey('server-family-no'),
+        cancelLabel: l.serverFamilyAskNo,
+        main: FormAction(
+          key: const ValueKey('server-family-yes'),
+          icon: Icons.devices_rounded,
+          label: l.serverFamilyAskYes,
+          onPressed: () => Navigator.pop(context, true),
+        ),
+        children: [
+          Text(l.serverFamilyDetailNames(names)),
+          const SizedBox(height: 10),
+          FormNote(l.serverFamilyLost),
+        ],
+      );
+    },
+  );
+  if (yes != true) return;
+  try {
+    await link.letFamilyIn(sourceId);
+  } catch (e) {
+    // The switch under «Дополнительно» does it later.
+    debugPrint('The other devices not let in: $e');
   }
 }
 
@@ -129,6 +267,9 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
 
   /// What the server itself has, for its owner.
   ServerRemote? _server;
+
+  /// [_server] was asked for.
+  bool _asked = false;
   bool _checking = false;
   String? _error;
   final _relayUrl = TextEditingController();
@@ -166,7 +307,11 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
     await _check();
     if (!mounted) return;
     final server = await widget.link.server(widget.sourceId);
-    if (mounted) setState(() => _server = server);
+    if (!mounted) return;
+    setState(() {
+      _server = server;
+      _asked = true;
+    });
   }
 
   /// What the person would have on again after switching it off: the
@@ -266,6 +411,13 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
     final s = _state;
     if (s == null) return const SizedBox.shrink();
     final server = _server;
+    // Off for the person's devices, but not at the server: said, not hidden.
+    final stillOn =
+        !s.enabled &&
+        !s.automatic &&
+        !s.serverOff &&
+        _asked &&
+        (server == null || server.enabled && !server.enabledInConfig);
     final relays = [
       RemoteRelay.automatic,
       RemoteRelay.none,
@@ -343,6 +495,27 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
             ),
           ),
         ),
+        if (stillOn)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Semantics(
+              liveRegion: true,
+              child: FormNote(
+                l.serverRemoteStillOn,
+                key: const ValueKey('server-remote-still-on'),
+                icon: Icons.info_outline_rounded,
+              ),
+            ),
+          ),
+        if (server != null && server.enabled && server.plusUsers.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: FormNote(
+              l.serverRemotePlusUsers(server.plusUsers.join(', ')),
+              key: const ValueKey('server-remote-plus-users'),
+              icon: Icons.info_outline_rounded,
+            ),
+          ),
         if (server != null && (server.enabledInConfig || server.relayInConfig))
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),

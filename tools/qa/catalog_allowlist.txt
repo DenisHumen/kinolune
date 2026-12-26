@@ -187,7 +187,9 @@ server-manage-error  # error text of Settings → Server (SRV-021)
 server-manage-status  # «Всё актуально» / «Идёт сканирование» text (SRV-021, SRC-179)
 server-remote-config  # SRV-029: note that the config file decides, cited as SET-780
 server-remote-direct-lan  # SRV-029: note under the own address of the server
+server-remote-plus-users # a line of text (SET-898)
 server-remote-privacy  # SRV-029: small print about our relay
+server-remote-still-on # a line of text (SET-898)
 server-scan-*  # dynamic prefix; scan row of a chosen folder (SRV-021, SRC-174)
 server-scan-files-*  # dynamic prefix; «Найдено N файлов» text (SRV-021, SRC-174)
 server-setup  # page of the own-server setup (SRV-021); its steps are cited as SRC-170…SRC-176

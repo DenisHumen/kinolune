@@ -135,6 +135,39 @@ void main() {
     relayRuns.value = null;
   });
 
+  testWidgets('off here and still on at the server: said', (t) async {
+    final l = lookupAppLocalizations(const Locale('ru'));
+    setSurface(t, const Size(390, 844));
+    for (final (own, off, said) in [
+      (null, false, true),
+      (const ServerRemote(enabled: true), false, true),
+      (const ServerRemote(enabled: false), false, false),
+      (const ServerRemote(enabled: true, enabledInConfig: true), false, false),
+      (null, true, false),
+    ]) {
+      final link = _Link(
+        RemoteAccessState(problem: RemoteProblem.off, serverOff: off),
+      )..own = own;
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(_app(link, 'ru', FormFactor.phone));
+      await settle(t);
+      expect(
+        find.text(l.serverRemoteStillOn),
+        said ? findsOneWidget : findsNothing,
+      );
+    }
+  });
+
+  testWidgets('whose Kinolune+ keeps the server on our relay', (t) async {
+    final l = lookupAppLocalizations(const Locale('ru'));
+    final link = _Link(
+      const RemoteAccessState(enabled: true, relay: RemoteRelay.plus),
+    )..own = const ServerRemote(enabled: true, plusUsers: ['Guest']);
+    await t.pumpWidget(_app(link, 'ru', FormFactor.phone));
+    await settle(t);
+    expect(find.text(l.serverRemotePlusUsers('Guest')), findsOneWidget);
+  });
+
   for (final form in FormFactor.values) {
     for (final lang in ['ru', 'en', 'uk']) {
       testWidgets('${form.name} $lang: off, on again, relay, status', (

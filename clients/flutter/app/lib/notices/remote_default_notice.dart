@@ -82,7 +82,12 @@ class RemoteDefaults {
   Future<void> _one(RemoteAccessLink link, ManagedSource m) async {
     try {
       final state = await link.state(m.id);
-      if (_disposed || !state.automatic || !state.enabled) return;
+      if (_disposed) return;
+      if (!state.enabled) return await _offThere(link, m.id, state);
+      if (await services.preferences.read(_offKey(m.id)) != null) {
+        await services.preferences.write(_offKey(m.id), null);
+      }
+      if (_disposed || !state.automatic) return;
       if (state.tellDefault) _tell(m, state);
       final now = services.clock();
       final asked = _asked[m.id];
@@ -92,6 +97,27 @@ class RemoteDefaults {
     } catch (e) {
       debugPrint('Access to ${m.id} away from home not followed: $e');
     }
+  }
+
+  static String _offKey(String id) => 'server_remote_off_$id';
+
+  /// The person switched access off, maybe on a device that may not change
+  /// the server or away from it: the owner's app does it at the server, once
+  /// for every «off», when it is in reach.
+  Future<void> _offThere(
+    RemoteAccessLink link,
+    String id,
+    RemoteAccessState state,
+  ) async {
+    if (state.serverOff) return;
+    final prefs = services.preferences;
+    if (await prefs.read(_offKey(id)) != null) return;
+    final server = await link.server(id);
+    if (server == null) return;
+    if (server.enabled && !server.enabledInConfig) {
+      await link.saveServer(id, enabled: false);
+    }
+    await prefs.write(_offKey(id), 'sent');
   }
 
   void _tell(ManagedSource m, RemoteAccessState state) {

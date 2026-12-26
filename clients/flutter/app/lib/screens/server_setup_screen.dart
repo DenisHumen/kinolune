@@ -42,7 +42,7 @@ import '../widgets/focusable.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show addFoundKinoluneServer;
 import 'server_compat_notice.dart';
-import 'server_remote_section.dart' show ServerMore;
+import 'server_remote_section.dart' show ServerMore, otherDeviceNames;
 import 'server_sync_section.dart' show connectServerSync;
 import '../widgets/calm_error.dart';
 import '../sync/device_sync.dart';
@@ -165,7 +165,8 @@ String serverErrorText(
     ServerErrorCode.conflict when owner => l.serverSetupErrorTaken,
     ServerErrorCode.conflict => l.serverSetupErrorFolderTaken,
     ServerErrorCode.invalid when owner => l.serverSetupPasswordShort,
-    ServerErrorCode.network => l.serverSetupErrorNetwork,
+    ServerErrorCode.network ||
+    ServerErrorCode.answerLost => l.serverSetupErrorNetwork,
     ServerErrorCode.untrusted when owner => l.sourcesFirstConnectProofFailed,
     ServerErrorCode.untrusted => l.serverSetupErrorUntrusted,
     ServerErrorCode.locked => l.serverSetupErrorLocked,
@@ -345,6 +346,9 @@ enum _Others {
   /// They ask for the password once.
   password,
 
+  /// The same, because the person wanted it so.
+  asked,
+
   /// There are none this device knows of.
   none,
 }
@@ -385,6 +389,13 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
 
   /// A TV has no eye in the field.
   bool _letters = false;
+
+  /// The person's other devices are let in without the password.
+  bool _family = true;
+
+  /// The last try reached the proven server, its answer did not come: the
+  /// owner may be this very person.
+  bool _answerLost = false;
 
   /// The owner exists and this device is signed in.
   ServerSession? _session;
@@ -468,7 +479,8 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   }
 
   Future<void> _continue() async {
-    final link = Services.read(context).serverSetup;
+    final services = Services.read(context);
+    final link = services.serverSetup;
     final probe = _probe;
     if (_busy || link == null || probe == null) return;
     if (_plainHttp && !_plainHttpOk) return;
@@ -487,17 +499,17 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       _busy = true;
       _codeError = _nameError = _passwordError = _error = null;
     });
+    // Kept here: the person may leave the page while the server answers.
+    final password = _password.text;
     try {
-      final session = await link.setup(
-        address: probe.address,
-        fingerprint: _fingerprint,
-        name: name,
-        password: _password.text,
-        setupCode: setupCodeIn(_code.text),
-      );
-      if (!mounted) return;
-      await _ownerCreated(session, name);
+      final session = await _own(link, probe, name, password);
+      _answerLost = false;
+      await _ownerCreated(services, session, name, password);
     } catch (e) {
+      _answerLost =
+          e is ServerAdminException &&
+          (e.code == ServerErrorCode.answerLost ||
+              _answerLost && e.code == ServerErrorCode.network);
       if (!mounted) return;
       setState(() => _busy = false);
       final text = serverErrorText(l, e, owner: true);
@@ -522,44 +534,93 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     }
   }
 
-  Future<void> _ownerCreated(ServerSession session, String name) async {
-    final services = Services.read(context);
+  /// Makes the owner. When the answer to an earlier try was lost, the owner
+  /// may exist already: then these very name and password sign in.
+  Future<ServerSession> _own(
+    ServerSetupLink link,
+    ServerProbe probe,
+    String name,
+    String password,
+  ) async {
+    try {
+      return await link.setup(
+        address: probe.address,
+        fingerprint: _fingerprint,
+        name: name,
+        password: password,
+        setupCode: setupCodeIn(_code.text),
+      );
+    } on ServerAdminException catch (e) {
+      // Without the code of the server any more: `forbidden` or `conflict`.
+      if (!_answerLost ||
+          e.code != ServerErrorCode.conflict &&
+              e.code != ServerErrorCode.forbidden) {
+        rethrow;
+      }
+      try {
+        return await link.signIn(
+          address: probe.address,
+          fingerprint: _fingerprint,
+          name: name,
+          password: password,
+        );
+      } on ServerAdminException catch (_) {
+        throw e;
+      }
+    }
+  }
+
+  /// Goes to its end also when the page is gone: the one-time code is used
+  /// up, and the server is this person's.
+  Future<void> _ownerCreated(
+    AppServices services,
+    ServerSession session,
+    String name,
+    String password,
+  ) async {
     services.serverSessions.keep(session);
     _owner = name;
     // Leaving now loses nothing: the server is in the list already.
-    await _addSource();
-    if (!mounted) return;
-    setState(() {
-      _session = session;
-      _busy = false;
-    });
+    await _addSource(services, password);
+    if (mounted) {
+      setState(() {
+        _session = session;
+        _busy = false;
+      });
+    }
     unawaited(_tellFamily(services, session));
   }
 
   /// Signs this device in to the server as a source (SRV-006): its library
-  /// then shows with the same screens as every other source.
-  Future<void> _addSource() async {
-    if (_sourceId != null) return;
-    final services = Services.read(context);
+  /// then shows with the same screens as every other source. False: it is
+  /// not in the list yet.
+  Future<bool> _addSource(AppServices services, String password) async {
+    if (_sourceId != null) return true;
     final link = services.kinolune;
     final probe = _probe;
-    if (link == null || probe == null) return;
+    if (link == null || probe == null) return false;
     try {
       final saved = await link.signIn(
         address: probe.address,
         fingerprint: probe.fingerprint,
         username: _owner,
-        password: _password.text,
+        password: password,
         name: widget.server.name,
       );
       await services.addedMediaServer(saved);
       _sourceId = saved.id;
-      // SRV-029: «Дополнительно» is on this very page, no line later.
-      await services.remoteAccess?.told(saved.id);
     } catch (e) {
       // Tried again with the folders; the server is set up either way.
       debugPrint('server source not added yet: $e');
+      return false;
     }
+    try {
+      // SRV-029: «Дополнительно» is on this very page, no line later.
+      await services.remoteAccess?.told(_sourceId!);
+    } catch (e) {
+      debugPrint('Not kept as told: $e');
+    }
+    return true;
   }
 
   /// SYNC-023: a new server syncs this device's family from the start, and
@@ -574,7 +635,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     var letIn = false;
     try {
       await connectServerSync(sync, session, fingerprint: _fingerprint);
-      if (_sourceId case final id?) {
+      if (_sourceId case final id? when _family) {
         letIn = await services.remoteAccess?.letFamilyIn(id) ?? false;
       }
     } catch (e) {
@@ -586,6 +647,8 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
           ? _Others.none
           : letIn
           ? _Others.letIn
+          : !_family
+          ? _Others.asked
           : _Others.password,
     );
   }
@@ -616,7 +679,10 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       problem: (raw) => serverFolderProblem(context.l10n, raw),
       onFinished: _scanned,
     );
-    await _addSource();
+    final services = Services.read(context);
+    final hadSource = _sourceId != null;
+    final added = await _addSource(services, _password.text);
+    if (added && !hadSource) unawaited(_tellFamily(services, session));
     final refused = <String, String>{};
     for (final c in _chosen) {
       if (scan.has(c)) continue;
@@ -642,9 +708,9 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     setState(() {
       _busy = false;
       _refused = refused;
-      _saved = refused.isEmpty;
+      _saved = refused.isEmpty && added;
       _error = refused.isEmpty
-          ? null
+          ? (added ? null : l.serverSetupNotConnected)
           : l.serverSetupFoldersFailed(
               [
                 for (final c in _chosen)
@@ -682,11 +748,8 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   Future<void> _scanned() async {
     if (!mounted) return;
     setState(() {});
-    await _addSource();
     final id = _sourceId;
-    if (id != null && mounted) {
-      unawaited(Services.read(context).scan(sourceId: id));
-    }
+    if (id != null) unawaited(Services.read(context).scan(sourceId: id));
   }
 
   // -------------------------------------------------------------- the page
@@ -773,7 +836,14 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
           label: l.serverSetupAddServer,
           onPressed: () async {
             final nav = Navigator.of(context);
-            final added = await addFoundKinoluneServer(context, server);
+            // What was typed is not typed again.
+            String? typed(String s) => s.trim().isEmpty ? null : s;
+            final added = await addFoundKinoluneServer(
+              context,
+              server,
+              username: typed(_name.text),
+              password: typed(_password.text),
+            );
             if (added != null) nav.pop(true);
           },
         ),
@@ -844,8 +914,8 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     if (_session != null) {
       return FormAction(
         key: const ValueKey('server-folders-save'),
-        icon: _refused.isEmpty ? Icons.check_rounded : Icons.refresh_rounded,
-        label: _refused.isEmpty ? l.commonSave : l.commonScreenErrorRetry,
+        icon: _error == null ? Icons.check_rounded : Icons.refresh_rounded,
+        label: _error == null ? l.commonSave : l.commonScreenErrorRetry,
         busy: _busy,
         onPressed: _chosen.isEmpty ? null : _save,
       );
@@ -927,6 +997,16 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
           title: l.serverSetupShowPassword,
           value: _letters,
           onChanged: (on) => setState(() => _letters = on),
+        ),
+      // Who else gets in, before it happens (SRV-029).
+      if (otherDeviceNames(Services.of(context).sync) case final names
+          when names.isNotEmpty)
+        FormSwitch(
+          key: const ValueKey('server-owner-family'),
+          title: l.serverFamilyTitle,
+          detail: l.serverFamilyDetailNames(names),
+          value: _family,
+          onChanged: _busy ? null : (on) => setState(() => _family = on),
         ),
       if (_plainHttp) ...[
         const SizedBox(height: 14),
@@ -1041,8 +1121,10 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
         liveRegion: true,
         child: FormNote(
           switch (others) {
-            _Others.letIn => l.serverSetupAddedDevices,
-            _Others.password => l.serverSetupAddedPassword,
+            _Others.letIn => l.serverSetupAddedDevices(
+              otherDeviceNames(Services.of(context).sync),
+            ),
+            _Others.password || _Others.asked => l.serverSetupAddedPassword,
             _Others.none => l.serverSetupAddedAlone,
           },
           key: const ValueKey('server-setup-others'),

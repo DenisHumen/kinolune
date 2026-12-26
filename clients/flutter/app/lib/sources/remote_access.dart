@@ -213,6 +213,7 @@ class ServerRemote {
     this.relayInConfig = false,
     this.builtinAvailable = false,
     this.internetClients = false,
+    this.plusUsers = const [],
   });
 
   factory ServerRemote.fromCore(CoreServerRemote r) => ServerRemote(
@@ -221,6 +222,7 @@ class ServerRemote {
     relayInConfig: r.relayFrom == 'config',
     builtinAvailable: r.builtinAvailable,
     internetClients: r.internetClients,
+    plusUsers: r.plusUsers,
   );
 
   final bool enabled;
@@ -234,7 +236,14 @@ class ServerRemote {
 
   /// The server's own address answers the internet.
   final bool internetClients;
+
+  /// Names of the accounts whose Kinolune+ keeps the server on our relay.
+  final List<String> plusUsers;
 }
+
+/// Whether the other devices of the family use the server without the
+/// password.
+typedef FamilyAccess = ({bool allowed, bool canChange});
 
 /// Remote access of the user's own servers.
 abstract class RemoteAccessLink {
@@ -258,6 +267,13 @@ abstract class RemoteAccessLink {
   /// Lets the other devices of the family in without the password. False:
   /// the server is not in the family yet, or too old.
   Future<bool> letFamilyIn(String sourceId) async => false;
+
+  /// Whether they may; null: the server is not in the family, too old or out
+  /// of reach.
+  Future<FamilyAccess?> family(String sourceId) async => null;
+
+  /// Takes it back: the other devices are signed out of the server.
+  Future<void> keepFamilyOut(String sourceId) async {}
 
   /// What the server itself has; null when this person does not own it, it
   /// is out of reach or too old.
@@ -365,8 +381,9 @@ class CoreRemoteAccessLink extends RemoteAccessLink {
 
   /// This account has no Kinolune+ any more: the servers within reach leave
   /// our relay.
-  Future<void> endPlusRelay() =>
-      _guard(() async => _core.kinolunePlusRelayEnd());
+  /// The number of them that could not be told.
+  Future<int> endPlusRelay() =>
+      _guard(() async => (await _core.kinolunePlusRelayEnd()).missed);
 
   @override
   Future<void> told(String sourceId) =>
@@ -379,6 +396,21 @@ class CoreRemoteAccessLink extends RemoteAccessLink {
   @override
   Future<bool> letFamilyIn(String sourceId) =>
       _guard(() => _core.kinoluneLetFamilyIn(id: int.parse(sourceId)));
+
+  @override
+  Future<FamilyAccess?> family(String sourceId) async {
+    try {
+      final f = await _core.kinoluneFamilyDevices(id: int.parse(sourceId));
+      return f == null ? null : (allowed: f.allowed, canChange: f.canChange);
+    } on SourcesError catch (e) {
+      debugPrint('Access of the other devices not read: ${e.code}');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> keepFamilyOut(String sourceId) =>
+      _guard(() async => _core.kinoluneKeepFamilyOut(id: int.parse(sourceId)));
 
   @override
   Future<ServerRemote?> server(String sourceId) async {

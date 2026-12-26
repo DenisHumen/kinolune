@@ -70,8 +70,11 @@ Future<bool> reachOwnServer(
       network: await deviceNetwork(),
       address: server.address,
       familySeen: availability.targets.any((t) => t.isPeer && t.status.isUp),
+      home: await services.homeMemory.networks(server.id),
     );
-    if (!away) return true;
+    // It was silent at home already: it is switched off, and nothing here
+    // would wake it.
+    if (!away || await services.homeMemory.silentAtHome(server.id)) return true;
     busy?.call();
     final RemoteAccessState state;
     try {

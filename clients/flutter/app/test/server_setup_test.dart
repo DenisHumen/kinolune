@@ -248,6 +248,9 @@ class FakeSetupLink implements ServerSetupLink {
   /// What the next [setup] fails with, once.
   ServerAdminException? fail;
 
+  /// [setup] answers only after this.
+  Completer<void>? hold;
+
   /// PKG-001: what [compat] answers (not recorded in [calls]).
   ServerCompat compatAnswer = const ServerCompat(serverMajor: 1);
 
@@ -275,11 +278,15 @@ class FakeSetupLink implements ServerSetupLink {
     String? setupCode,
   }) async {
     calls.add('setup $address $fingerprint $name ${password.length}');
+    if (hold case final h?) await h.future;
     if (fail case final e?) {
       fail = null;
+      // The server did its part, only the answer is lost.
+      if (e.code == ServerErrorCode.answerLost) setUp = true;
       if (e.code == ServerErrorCode.conflict) setUp = true;
       throw e;
     }
+    if (setUp) throw const ServerAdminException(ServerErrorCode.conflict);
     if (setupCode != _code) {
       throw const ServerAdminException(ServerErrorCode.forbidden, 'code');
     }
@@ -309,6 +316,9 @@ class FakeLink implements KinoluneLink {
   final FakeSourceManager manager;
   final calls = <String>[];
 
+  /// So many sign-ins fail.
+  int fails = 0;
+
   @override
   Future<KinoluneServerInfo> probe(String address) async {
     calls.add('probe $address');
@@ -328,6 +338,10 @@ class FakeLink implements KinoluneLink {
     String? name,
   }) async {
     calls.add('signIn $address $fingerprint $username');
+    if (fails > 0) {
+      fails--;
+      throw const SourceException(SourceErrorCode.unreachable);
+    }
     return manager.create(
       SourceDraft(
         type: SourceType.kinolune,
@@ -358,7 +372,16 @@ class _Env {
   final FakeLink link;
   final FakeSourceManager manager;
   final FakeRemoteAccess remote;
+
+  String get others => _others(services.sync);
 }
+
+String _others(DeviceSync sync) => [
+  for (final d in sync.devices())
+    if (!d.thisDevice && d.kind != SyncDeviceKind.server) d.name,
+].join(', ');
+
+Finder _key(String k) => find.byKey(ValueKey(k));
 
 /// Whether the focus is in the widget with [key].
 bool _focusIn(String key) {
@@ -546,7 +569,7 @@ void main() {
         // 4. Saved: the scan goes on in the same place, live.
         await _tap(tester, 'server-folders-save');
         expect(find.text(l.serverSetupAdded), findsOneWidget);
-        expect(find.text(l.serverSetupAddedDevices), findsOneWidget);
+        expect(find.text(l.serverSetupAddedDevices(env.others)), findsOneWidget);
         expect(session.listeners, greaterThan(0));
         expect(session.calls.where((c) => c.startsWith('add ')), [
           'add Movies /media/Movies video',
@@ -891,6 +914,80 @@ void main() {
       expect(env.services.managedSources.single.type, SourceType.kinolune);
     });
 
+    testWidgets('left while the server answers: it is in the list all the '
+        'same', (tester) async {
+      final env = await open(tester);
+      final hold = env.setup.hold = Completer<void>();
+      await owner(tester);
+      Navigator.of(tester.element(find.byType(ServerSetupScreen))).pop();
+      await settle(tester);
+      expect(env.services.managedSources, isEmpty);
+      hold.complete();
+      await settle(tester);
+      expect(env.services.managedSources.single.type, SourceType.kinolune);
+      expect(env.remote.calls.any((c) => c.startsWith('letFamilyIn')), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the answer was lost: the same button goes on, nobody else '
+        'is blamed', (tester) async {
+      final env = await open(tester);
+      env.setup.fail = const ServerAdminException(ServerErrorCode.answerLost);
+      await owner(tester);
+      expect(find.text(l.serverSetupErrorNetwork), findsOneWidget);
+      await _tap(tester, 'server-owner-submit');
+      expect(find.text(l.serverSetupYours('Denys')), findsOneWidget);
+      expect(find.text(l.serverSetupErrorTaken), findsNothing);
+      expect(env.services.managedSources, hasLength(1));
+    });
+
+    testWidgets('an unproven server gets no password after a lost answer', (
+      tester,
+    ) async {
+      final env = await open(tester);
+      env.setup.fail = const ServerAdminException(ServerErrorCode.network);
+      await owner(tester);
+      env.setup.setUp = true;
+      await _tap(tester, 'server-owner-submit');
+      expect(env.setup.calls.where((c) => c.startsWith('signIn')), isEmpty);
+      // The form keeps what was typed.
+      await _tap(tester, 'server-setup-add-instead');
+      expect(_typed(tester, 'kinolune-user'), 'Denys');
+      expect(_typed(tester, 'kinolune-password'), 'a long home password');
+    });
+
+    testWidgets('folders saved, but the app is not signed in: not «added»', (
+      tester,
+    ) async {
+      final env = await open(tester);
+      env.link.fails = 2;
+      await owner(tester);
+      await _tap(tester, 'server-folder-/media');
+      await _tap(tester, 'server-folder-pick-/media/Movies');
+      await _tap(tester, 'server-folders-save');
+      expect(find.text(l.serverSetupAdded), findsNothing);
+      expect(find.text(l.serverSetupNotConnected), findsOneWidget);
+      expect(find.text(l.commonScreenErrorRetry), findsOneWidget);
+      await _tap(tester, 'server-folders-save');
+      expect(find.text(l.serverSetupAdded), findsOneWidget);
+      expect(env.services.managedSources, hasLength(1));
+      // The folder went to the server once.
+      expect(
+        env.setup.session!.calls.where((c) => c.startsWith('add ')),
+        hasLength(1),
+      );
+      await settle(tester, 8);
+    });
+
+    testWidgets('who gets in is named, and can be left out', (tester) async {
+      final env = await open(tester);
+      expect(_key('server-owner-family'), findsOneWidget);
+      expect(find.textContaining(env.others), findsWidgets);
+      await _tap(tester, 'server-owner-family');
+      await owner(tester);
+      expect(env.remote.calls.any((c) => c.startsWith('letFamilyIn')), isFalse);
+    });
+
     testWidgets('«Дополнительно» opens the way to the server', (tester) async {
       final env = await open(tester);
       env.remote.current = const RemoteAccessState(
@@ -911,7 +1008,11 @@ void main() {
         false,
         l.serverSetupAddedPassword,
       ),
-      ('the family is let in', true, l.serverSetupAddedDevices),
+      (
+        'the family is let in',
+        true,
+        l.serverSetupAddedDevices(_others(FakeDeviceSync.demo())),
+      ),
     ]) {
       testWidgets('the other devices: $what', (tester) async {
         final env = await open(tester);

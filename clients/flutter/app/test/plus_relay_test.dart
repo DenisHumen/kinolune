@@ -14,6 +14,12 @@ void main() {
   Object? noToken;
   int ends = 0;
 
+  /// Servers the end did not reach.
+  int missed = 0;
+
+  /// What is kept over restarts.
+  String? kept;
+
   PlusRelayController controller() => PlusRelayController(
     grant:
         ({
@@ -35,7 +41,12 @@ void main() {
       if (noToken case final Object e) throw e;
       return 'tok';
     },
-    end: () async => ends++,
+    end: () async {
+      ends++;
+      return missed;
+    },
+    recall: () async => kept,
+    remember: (id) async => kept = id,
     baseUrl: () => Uri.parse('https://api.example.test'),
     allowed: () => allowed,
     now: () => now,
@@ -49,6 +60,8 @@ void main() {
     fail = null;
     noToken = null;
     ends = 0;
+    missed = 0;
+    kept = null;
     relayRuns.value = null;
   });
 
@@ -82,6 +95,23 @@ void main() {
     await c.entitlementsChanged();
     await c.entitlementsChanged();
     expect(ends, 1);
+  });
+
+  test('it ended while the app was closed: the next start says so', () async {
+    await controller().grantNow();
+    expect(kept, 'acc');
+    allowed = false;
+    noToken = const AccountException('plus_required');
+    // Nobody at home the first time: said again later, then no more.
+    missed = 1;
+    final c = controller();
+    await c.entitlementsChanged();
+    expect((ends, kept), (1, 'acc'));
+    missed = 0;
+    final next = controller();
+    await next.entitlementsChanged();
+    await next.entitlementsChanged();
+    expect((ends, kept), (2, null));
   });
 
   test('somebody who never had it ends nothing', () async {

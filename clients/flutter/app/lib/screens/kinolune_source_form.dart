@@ -19,6 +19,7 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
+import 'server_remote_section.dart' show askFamilyIn;
 import '../widgets/form_window.dart';
 
 /// The add or edit form of the own Kinolune server; pops the saved source.
@@ -166,6 +167,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
               name: name,
             );
       final shown = await services.addedMediaServer(saved);
+      if (mounted) await askFamilyIn(context, saved.id);
       if (mounted) Navigator.of(context).pop(shown);
     } catch (e) {
       _fail(e);
