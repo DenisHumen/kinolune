@@ -65,7 +65,7 @@ pub use repair::{
 pub use rusqlite;
 
 use rusqlite::config::DbConfig;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, MAIN_DB, OpenFlags, TransactionBehavior};
 
 /// Checksums of seven released migrations whose comments were edited on
 /// main for a few hours (2026-12-04, ADR numbers in place of `ADR-NNNN`,
@@ -205,7 +205,7 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection, Error> {
             | OpenFlags::SQLITE_OPEN_NO_MUTEX
             | OpenFlags::SQLITE_OPEN_URI,
     )?;
-    configure(&conn)?;
+    configure(&mut conn)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     migrate(&mut conn)?;
     container::follow(&conn, &path.to_string_lossy())?;
@@ -218,7 +218,7 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection, Error> {
 /// Opens a migrated in-memory database (tests, previews).
 pub fn open_in_memory() -> Result<Connection, Error> {
     let mut conn = Connection::open_in_memory()?;
-    configure(&conn)?;
+    configure(&mut conn)?;
     migrate(&mut conn)?;
     profiles::activate_recent(&conn)?;
     Ok(conn)
@@ -226,7 +226,18 @@ pub fn open_in_memory() -> Result<Connection, Error> {
 
 /// Per-connection settings. Every connection to a library database must
 /// have them: foreign keys are off by default in SQLite.
-pub fn configure(conn: &Connection) -> Result<(), Error> {
+///
+/// BUG-412: `transaction()` and `unchecked_transaction()` of a connection
+/// that can write take the write lock at once (`BEGIN IMMEDIATE`). Nearly
+/// all of them read before they write, and SQLite refuses a read that turns
+/// into a write after another connection wrote, without the busy timeout.
+/// So they are for writing: a read alone needs no transaction, or a
+/// read-only connection, where it stays deferred and holds nobody up. What
+/// waits for something else (a server, the keychain) does it before.
+pub fn configure(conn: &mut Connection) -> Result<(), Error> {
+    if !conn.is_readonly(MAIN_DB)? {
+        conn.set_transaction_behavior(TransactionBehavior::Immediate);
+    }
     conn.pragma_update(None, "foreign_keys", true)?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     // LIB-030 (1): on Apple systems a plain fsync does not reach the disk
@@ -266,6 +277,33 @@ pub fn durably<T, E: From<rusqlite::Error>>(
     let _ = conn.pragma_update(None, "fullfsync", false);
     let _ = conn.pragma_update(None, "synchronous", before);
     out
+}
+
+/// Runs `f` as one unit: a savepoint inside the caller's transaction,
+/// otherwise a transaction that takes the write lock at once. A savepoint
+/// alone would be a deferred transaction, see [`configure`] (BUG-412).
+pub(crate) fn unit<T>(
+    conn: &Connection,
+    f: impl FnOnce(&Connection) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let (begin, commit, rollback) = if conn.is_autocommit() {
+        ("BEGIN IMMEDIATE", "COMMIT", "ROLLBACK")
+    } else {
+        (
+            "SAVEPOINT pa_unit",
+            "RELEASE pa_unit",
+            "ROLLBACK TO pa_unit; RELEASE pa_unit",
+        )
+    };
+    conn.execute_batch(begin)?;
+    let done = f(conn).and_then(|v| {
+        conn.execute_batch(commit)?;
+        Ok(v)
+    });
+    if done.is_err() {
+        let _ = conn.execute_batch(rollback);
+    }
+    done
 }
 
 /// True if the connection holds a pa_library v0 (Dart) database.
@@ -335,6 +373,20 @@ pub fn migrate_until(conn: &mut Connection, until: Option<i64>) -> Result<Migrat
         }
     }
 
+    let pending: Vec<_> = known
+        .iter()
+        .filter(|m| !is_applied(m.version) && until.is_none_or(|u| m.version <= u))
+        .collect();
+    // BUG-412: every open comes here. Without news it takes no write lock,
+    // so it does not wait for a scan.
+    if let (Some(db_version), true) = (db_latest, pending.is_empty()) {
+        return Ok(MigrationReport {
+            applied: Vec::new(),
+            db_version,
+            db_is_newer: db_version > known_latest,
+        });
+    }
+
     // All pending migrations and their history rows in one transaction.
     let tx = conn.transaction()?;
     tx.execute_batch(&format!(
@@ -346,10 +398,7 @@ pub fn migrate_until(conn: &mut Connection, until: Option<i64>) -> Result<Migrat
         ) STRICT"
     ))?;
     let mut applied_now = Vec::new();
-    for m in known
-        .iter()
-        .filter(|m| !is_applied(m.version) && until.is_none_or(|u| m.version <= u))
-    {
+    for m in pending {
         tx.execute_batch(m.sql)?;
         tx.execute(
             &format!(

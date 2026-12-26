@@ -14,7 +14,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 use crate::Error;
 
@@ -253,6 +253,8 @@ impl TasteStore {
     }
 
     fn with(mut conn: Connection) -> Result<Self, Error> {
+        // BUG-412: `tidy` reads before it deletes.
+        conn.set_transaction_behavior(TransactionBehavior::Immediate);
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.pragma_update(None, "secure_delete", true)?;
         conn.pragma_update_and_check(None, "journal_mode", "TRUNCATE", |_| Ok(()))?;

@@ -168,8 +168,13 @@ pub fn index_music(
     });
     result?;
 
-    let tx = conn.transaction()?;
+    // BUG-412: the folders are listed before the transaction, on a share
+    // that takes its time; other writers would wait for it.
     let mut folders = HashMap::new();
+    for album_id in &touched {
+        pick_art(conn, *album_id, source_id, vfs, &mut folders)?;
+    }
+    let tx = conn.transaction()?;
     for album_id in touched {
         if music::refresh_album(&tx, album_id, now)? {
             report.albums_refreshed += 1;

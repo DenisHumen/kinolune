@@ -31,8 +31,10 @@
 //! source that other devices already know leaves them with a
 //! `source.delete` when it becomes personal (UI-034).
 
+use std::collections::HashMap;
+
 use pa_library::rusqlite::{Connection, OptionalExtension, params};
-use pa_secrets::{SecretKey, SecretStore, SecretString};
+use pa_secrets::{Backend, SecretError, SecretKey, SecretStore, SecretString};
 use pa_sync::seal::{self, SealKey};
 use pa_sync::{Hlc, Op, OpBody, OpId, Stamp};
 use serde::{Deserialize, Serialize};
@@ -186,6 +188,9 @@ fn set_tombstone(conn: &Connection, sync_id: &str, stamp: &Stamp) -> Result<()> 
 /// With [`SourceSync::WithPassword`] the password is read from `secrets`
 /// and sealed with `seal`; without a key (not paired) or a store, the op
 /// carries no password and the receivers keep theirs.
+///
+/// The keychain may take seconds to answer: hand over a [`ReadAhead`], so
+/// that the transaction does not hold up other writers meanwhile.
 pub fn reconcile(
     conn: &Connection,
     secrets: Option<&dyn SecretStore>,
@@ -196,17 +201,7 @@ pub fn reconcile(
         record(conn, body).map_err(|e| Error::Invalid(format!("sync: {e}")))
     };
     let mut recorded = 0;
-    let rows: Vec<Row> = {
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {ROW_COLUMNS} FROM sources
-              WHERE sync_mode > 0 AND sync_id IS NOT NULL AND kind IN ('smb', 'webdav', 'subsonic')
-                -- UI-025: personal media never leaves the device.
-                AND content_type <> 'personal'"
-        ))?;
-        stmt.query_map([], read_row)?
-            .collect::<std::result::Result<_, _>>()?
-    };
-    for row in rows {
+    for row in synced_rows(conn)? {
         let seen = seen_of(&row, seal);
         if row.seen.as_deref() == Some(seen.as_str()) {
             continue;
@@ -272,6 +267,70 @@ pub fn reconcile(
         recorded += 1;
     }
     Ok(recorded)
+}
+
+/// The sources that sync.
+fn synced_rows(conn: &Connection) -> Result<Vec<Row>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {ROW_COLUMNS} FROM sources
+          WHERE sync_mode > 0 AND sync_id IS NOT NULL AND kind IN ('smb', 'webdav', 'subsonic')
+            -- UI-025: personal media never leaves the device.
+            AND content_type <> 'personal'"
+    ))?;
+    Ok(stmt
+        .query_map([], read_row)?
+        .collect::<std::result::Result<_, _>>()?)
+}
+
+/// A secret store that already holds the passwords [`reconcile`] is about to
+/// send, read before its transaction (BUG-412). A password changed since has
+/// a key of its own and is asked of the store itself.
+#[derive(Debug)]
+pub struct ReadAhead<'a> {
+    store: &'a dyn SecretStore,
+    read: HashMap<String, SecretString>,
+}
+
+impl<'a> ReadAhead<'a> {
+    /// Reads them from `store`.
+    pub fn new(
+        conn: &Connection,
+        store: &'a dyn SecretStore,
+        seal: Option<&SealKey>,
+    ) -> Result<Self> {
+        let mut read = HashMap::new();
+        for row in synced_rows(conn)? {
+            let due = row.seen.as_deref() != Some(seen_of(&row, seal).as_str());
+            if let (true, SourceSync::WithPassword, Some(_), Some(cred)) =
+                (due, row.mode, seal, row.credential_ref)
+                && let Some(password) = store.get(&SecretKey::new(cred.clone())?)?
+            {
+                read.insert(cred, password);
+            }
+        }
+        Ok(Self { store, read })
+    }
+}
+
+impl SecretStore for ReadAhead<'_> {
+    fn get(&self, key: &SecretKey) -> std::result::Result<Option<SecretString>, SecretError> {
+        match self.read.get(key.as_str()) {
+            Some(password) => Ok(Some(password.clone())),
+            None => self.store.get(key),
+        }
+    }
+
+    fn set(&self, key: &SecretKey, value: &SecretString) -> std::result::Result<(), SecretError> {
+        self.store.set(key, value)
+    }
+
+    fn delete(&self, key: &SecretKey) -> std::result::Result<bool, SecretError> {
+        self.store.delete(key)
+    }
+
+    fn backend(&self) -> Backend {
+        self.store.backend()
+    }
 }
 
 /// Forgets what was sent (the device left its family): after the next

@@ -88,11 +88,11 @@ impl Merged {
 /// A connection of its own to the library at `db`, which is open (and
 /// migrated) already: the history must not hold the one the app reads with.
 pub fn connect(db: &Path) -> Result<Connection, Error> {
-    let conn = Connection::open_with_flags(
+    let mut conn = Connection::open_with_flags(
         db,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    crate::configure(&conn)?;
+    crate::configure(&mut conn)?;
     Ok(conn)
 }
 
