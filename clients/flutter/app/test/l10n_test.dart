@@ -256,6 +256,9 @@ void main() {
         // SRV-013: reaching the own server outside the home.
         'serverOs',
         'serverRemote',
+        // SRV-029: away from home, and what is closed.
+        'serverAway',
+        'serverMore',
         'serverSync',
         // PLAY-012: Google Cast and AirPlay.
         'cast',

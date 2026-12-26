@@ -557,6 +557,8 @@ void main() {
           find.text('${l.serverSetupScanFiles(3)} · ${l.serverSetupScanDone}'),
           findsNWidgets(2),
         );
+        expect(find.text(l.serverSetupScanFiles(6)), findsOneWidget);
+        expect(find.text(l.serverSetupScanBody), findsNothing);
         expect(
           _focusIn('server-setup-open-library'),
           isTrue,

@@ -680,6 +680,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   /// The scan is done: the app reads the server's library now.
   Future<void> _scanned() async {
     if (!mounted) return;
+    setState(() {});
     await _addSource();
     final id = _sourceId;
     if (id != null && mounted) {
@@ -794,7 +795,12 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       ),
       title: _saved ? l.serverSetupAdded : server.name,
       lead: _saved
-          ? l.serverSetupScanBody
+          ? switch (_scan) {
+              final scan? when scan.finished => l.serverSetupScanFiles(
+                scan.files,
+              ),
+              _ => l.serverSetupScanBody,
+            }
           : '${l.sourcesKinoluneFound(probe.version)} · ${server.address}',
       main: _action(l),
       children: [
@@ -1336,6 +1342,11 @@ class _ServerScan extends ChangeNotifier {
   Timer? _poll;
   bool _finished = false;
   bool _disposed = false;
+
+  bool get finished => _finished;
+
+  /// In all folders together.
+  int get files => folders.fold(0, (n, s) => n + s.files);
 
   bool has(ChosenFolder c) =>
       folders.any((s) => s.chosen.folder.path == c.folder.path);

@@ -11,7 +11,6 @@ import 'dart:io' show InternetAddress;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
@@ -25,9 +24,7 @@ import 'package:kinolune/plus/plus_store.dart';
 import 'package:kinolune/screens/away_offer.dart';
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/services/app_services.dart';
-import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
-import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/away_access.dart';
@@ -36,7 +33,6 @@ import 'package:kinolune/sources/remote_access.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/form_window.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/testing.dart';
 
 import 'support/fake_remote_access.dart';
 import 'support/test_app.dart';
@@ -332,20 +328,14 @@ void main() {
           status: status,
         ),
       ]);
-      services = AppServices(
+      services = await demoServices(
         library: lib,
-        secureStore: MemorySecureStore(),
         preferences: prefs,
-        playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
-        sourceManager: manager,
-        sync: FakeDeviceSync.demo(),
-        clock: () => demoNow,
-        imageCache: demoImageCache(),
-        remoteAccess: remote,
+        sourceManager: (_) => manager,
         availability: availability,
-        profileStore: kid ? FakeProfiles.demo(kidActive: true) : null,
+        profiles: kid ? FakeProfiles.demo(kidActive: true) : null,
       );
-      await services.init();
+      services.remoteAccess = remote;
       setSurface(t, const Size(390, 844));
       await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
       await settle(t);

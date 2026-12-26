@@ -8047,7 +8047,7 @@
   "@serverRemoteInvalid": {
     "description": "Error: a relay or server address cannot be used."
   },
-  "serverRemotePrivacy": "Everything is sent encrypted: we cannot see what you watch. We count the amount of traffic and, like any server, see the IP address.",
+  "serverRemotePrivacy": "Through our servers everything goes encrypted: we cannot see what you watch. We count the amount of traffic and, like any server, see the IP address.",
   "@serverRemotePrivacy": {
     "description": "SRV-029: small print about our relay. Must stay true, see the privacy policy"
   },
@@ -8287,7 +8287,7 @@
   "@serverSetupCodeEmpty": {
     "description": "SRV-029: under the empty field"
   },
-  "serverSetupCodeHint": "The install command showed it. You can paste it whole. It is also in setup-code.txt in the server’s data folder.",
+  "serverSetupCodeHint": "The install command showed it. It is also in setup-code.txt in the server’s data folder.",
   "@serverSetupCodeHint": {
     "description": "Where the setup code is."
   },
