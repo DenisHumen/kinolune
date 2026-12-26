@@ -328,13 +328,17 @@ fn offline() -> Vec<OfflineEntry> {
 
 /// The list a device downloads, alone: no MAL ids in it. The metadata run
 /// joins it with anime-offline-database (BUG-414).
-fn mappings() -> MappingIndex {
+fn mappings(list: &str) -> MappingIndex {
     let mut index = MappingIndex::new();
-    index.add_anime_lists(anime_lists::parse(LIST).unwrap());
+    index.add_anime_lists(anime_lists::parse(list).unwrap());
     index
 }
 
 fn providers() -> MetadataProviders {
+    providers_with(LIST)
+}
+
+fn providers_with(list: &str) -> MetadataProviders {
     let transport: Arc<dyn HttpTransport> = Arc::new(Fake);
     let cache = Arc::new(MemoryCache::default());
     let clock = Arc::new(ManualClock::at_unix(1_800_000_000));
@@ -360,7 +364,7 @@ fn providers() -> MetadataProviders {
             cache,
             clock,
         ))),
-        anime_mappings: Some(Arc::new(mappings())),
+        anime_mappings: Some(Arc::new(mappings(list))),
         anime_titles: Some(Arc::new(AnimeTitles::new(offline()))),
         extra: Default::default(),
         ai: None,
@@ -372,6 +376,10 @@ fn providers() -> MetadataProviders {
 type Got = (String, Option<String>, Option<i64>, Option<i64>, String);
 
 fn recognise(files: &[&str]) -> Vec<(String, Got)> {
+    recognise_with(files, &providers())
+}
+
+fn recognise_with(files: &[&str], providers: &MetadataProviders) -> Vec<(String, Got)> {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("media");
     for (i, f) in files.iter().enumerate() {
@@ -382,7 +390,7 @@ fn recognise(files: &[&str]) -> Vec<(String, Got)> {
         .unwrap();
     cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
     cat.fetch_metadata(
-        &providers(),
+        providers,
         &MetadataOptions::default(),
         &CancelToken::new(),
         &mut |_, _| {},
@@ -494,6 +502,39 @@ fn special_without_mapping_is_season_0_of_the_parent_series() {
     assert_eq!(kind, "show");
     assert_eq!(tmdb.as_deref(), Some("tv:30980"));
     assert_eq!(state, "auto_review");
+}
+
+/// BUG-414: the list says two things of the special: the number is a guess,
+/// for one voice-over of it and for several.
+#[test]
+fn a_special_the_list_contradicts_itself_on_is_a_question_in_every_voice_over() {
+    let plain = r#"tmdbtv="30977" tmdbseason="0"><name>Railgun OVA</name>"#;
+    assert!(LIST.contains(plain));
+    let list = LIST.replace(
+        plain,
+        &format!(
+            r#"{plain}<mapping-list><mapping anidbseason="1" tvdbseason="0">;1-4;</mapping></mapping-list>"#
+        ),
+    );
+    let name = "Некий научный Рейлган С этого момента Мисака-сан является центром внимания";
+    let files = [
+        format!("{name} (Озвучка AniDUB).mp4"),
+        format!("{name} (Субтитры).mp4"),
+    ];
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    for n in 1..=2 {
+        let got = recognise_with(&files[..n], &providers_with(&list));
+        assert_eq!(got.len(), n);
+        for (file, (_, tmdb, _, _, state)) in &got {
+            assert_eq!(tmdb.as_deref(), Some("tv:30977"), "{file}");
+            assert_eq!(state, "auto_review", "{n} files, {file}: {got:?}");
+        }
+        // Without the contradiction the number is sure, for both too.
+        for (file, (_, _, season, episode, state)) in recognise(&files[..n]) {
+            assert_eq!((season, episode), (Some(0), Some(1)), "{file}");
+            assert_eq!(state, "auto", "{file}");
+        }
+    }
 }
 
 /// BUG-414: a special whose place in the series is a guess waits under its

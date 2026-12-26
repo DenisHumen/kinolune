@@ -103,6 +103,9 @@ struct Tv {
     /// (`"1x1-1x25"`).
     #[serde(default)]
     groups: Vec<Vec<String>>,
+    /// Not Japanese animation: an English series with actors.
+    #[serde(default)]
+    live_action: bool,
 }
 
 #[derive(Deserialize)]
@@ -430,10 +433,15 @@ impl Fake {
                                 "air_date": show.season_years.get(s).map(|y| format!("{y}-04-01")),
                             }))
                             .collect();
+                        let (lang, genre) = if show.live_action {
+                            ("en", json!([{ "id": 35, "name": "комедия" }]))
+                        } else {
+                            ("ja", json!([{ "id": 16, "name": "мультфильм" }]))
+                        };
                         ok(json!({
                             "id": show.id, "name": show.name, "original_name": show.original,
-                            "original_language": "ja", "first_air_date": format!("{}-04-01", show.year),
-                            "status": "Ended", "genres": [{ "id": 16, "name": "мультфильм" }],
+                            "original_language": lang, "first_air_date": format!("{}-04-01", show.year),
+                            "status": "Ended", "genres": genre,
                             "seasons": seasons,
                         }))
                     }
@@ -922,6 +930,26 @@ fn files_of_other_lengths_are_not_versions() {
     let asked = review(720_000);
     assert_eq!(asked.len(), 2, "{asked:?}");
     assert!(asked.iter().all(|f| f.ends_with("S01E02.mkv")), "{asked:?}");
+}
+
+/// BUG-414: a file of two episodes is as long as both; beside the same
+/// episodes in single files it is a version, anime or not.
+#[test]
+fn a_file_of_two_episodes_is_a_version() {
+    let name = "joined_episodes_are_versions.toml";
+    let Some((_, tree)) = trees().into_iter().find(|(n, _)| n == name) else {
+        return;
+    };
+    let got = run_after(
+        &tree,
+        Some(
+            "UPDATE files SET duration_ms = CASE WHEN path LIKE '%E11-E12.mkv'
+                                                 THEN 2880000 ELSE 1440000 END;
+             UPDATE matches SET model_version = 'scorer_v9';",
+        ),
+    );
+    let d = diff(&tree, &got);
+    assert!(d.is_empty(), "{}", d.join("\n"));
 }
 
 #[test]
