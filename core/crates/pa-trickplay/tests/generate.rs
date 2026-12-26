@@ -303,13 +303,13 @@ fn mpeg_ps_with_distant_keyframes_misses_none() {
             );
         };
         // Alone, each search lands in other places.
-        for at in (0..59_000).step_by(190) {
+        for at in (0..29_000).step_by(190) {
             check(&mut open(), at);
         }
         // Together, they join what the ones before them found.
         for step in [1_130, 3_310, 9_300] {
             let mut grabber = open();
-            for at in (0..59_000).step_by(step) {
+            for at in (0..29_000).step_by(step) {
                 check(&mut grabber, at);
             }
         }

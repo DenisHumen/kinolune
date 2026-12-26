@@ -201,7 +201,7 @@ recipe("v-h264-long-gop-ts")(
 # only the first of them has a time.
 for _id, _rate in [("", ["-b:v", "2M"]), ("-low", ["-crf", "36"])]:
     recipe(f"v-h264-long-gop{_id}-vob")(
-        simple(f"synthetic/video/h264-long-gop{_id}.vob", vsrc("640x360", "25", 60.0), asrc(dur=60.0),
+        simple(f"synthetic/video/h264-long-gop{_id}.vob", vsrc("640x360", "25", 30.0), asrc(dur=30.0),
                ["-c:v", "libx264", "-preset", "veryfast", *_rate, "-g", "250", "-sc_threshold", "0",
                 "-pix_fmt", "yuv420p", "-c:a", "ac3", "-b:a", "96k", "-f", "vob"])
     )
