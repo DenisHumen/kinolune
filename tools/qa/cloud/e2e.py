@@ -99,6 +99,9 @@ class Proxy:
                         up.putheader(k, v)
                 up.putheader("content-length", str(len(body)))
                 up.endheaders(body)
+                # Only there: a request that is over may be half closed early.
+                if self.path.startswith("/v1/sync/events"):
+                    threading.Thread(target=self.gone, args=(up.sock,), daemon=True).start()
                 r = up.getresponse()
                 proxy.log.append((time.time(), self.command, self.path, r.status))
                 self.send_response(r.status)
@@ -113,10 +116,19 @@ class Proxy:
                         proxy.wire += piece
                         self.wfile.write(piece)
                         self.wfile.flush()
-                except OSError:
+                except (OSError, http.client.HTTPException):
                     pass
                 finally:
                     up.close()
+
+            def gone(self, up: socket.socket):
+                """The app closed the event stream: so does this side, at once,
+                as the server in front of the real backend does."""
+                try:
+                    if not self.connection.recv(1):
+                        up.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
 
             do_GET = do_POST = do_PUT = do_DELETE = relay
 
@@ -814,6 +826,56 @@ def relay(r: Run) -> None:
     check("with the film on it", "Home Film 2001.mkv" in seen.get("names", []), seen)
 
 
+REMOTE_TITLE = "Ночной поезд"
+
+
+def remote(r: Run) -> None:
+    """SUB-039: the remote reaches the TV through the account's mailbox."""
+    # Started again without mDNS they do not find each other: not at home.
+    for name in ("Phone", "TV"):
+        r.device(name).stop()
+    phone, tv = r.device("Phone"), r.device("TV")
+
+    def sees(d: Device, other: str, away: bool) -> bool:
+        s = d("devices").get(other)
+        return s is not None and not s["online"] and s["away"] is away
+
+    until("the phone sees the TV away from home", lambda: sees(phone, "TV", True), 20)
+    until("the TV sees the phone", lambda: sees(tv, "Phone", True), 20)
+    tv("remote_got")
+    times = []
+    for n in range(5):
+        began = time.time()
+        check("a command leaves the phone", phone("remote_send", kind="command", to="TV", body=f'{{"v":1,"do":"walrus-e2e","n":{n}}}'))
+        got: list = []
+        while not got and time.time() - began < 10:
+            got = tv("remote_got")
+            time.sleep(0.02)
+        times.append(time.time() - began)
+        check("the TV gets it as it was", got == [{"kind": "command", "from": "Phone", "body": f'{{"v":1,"do":"walrus-e2e","n":{n}}}'}], got)
+    check(f"each within 1 s (worst {max(times):.2f} s)", max(times) <= 1)
+    state = json.dumps({"v": 1, "title": REMOTE_TITLE, "playing": True}, ensure_ascii=False)
+    check("the TV tells what plays", tv("remote_send", kind="state", body=state))
+    got = []
+    until("the phone knows what plays", lambda: got.extend(phone("remote_got")) or got, 10)
+    check("and every word of it", got == [{"kind": "state", "from": "TV", "body": state}], got)
+    time.sleep(2)
+    again = tv("remote_got") + phone("remote_got")
+    check("nothing comes twice", again == [], again)
+    # The database that keeps the frames is what `ciphertext` reads.
+    since = time.time()
+    tv.stop()
+    until("the TV closed: the phone knows", lambda: sees(phone, "TV", False), 20)
+    phone("remote_send", kind="command", to="TV", body='{"v":1,"do":"late"}')
+    time.sleep(1)
+    check("nothing is sent to a closed app", phone.proxy.count("/v1/sync/remote", since) == 0)
+    tv = r.device("TV")
+    until("the TV is back", lambda: sees(phone, "TV", True), 20)
+    time.sleep(2)
+    late = tv("remote_got")
+    check("and gets nothing late", late == [], late)
+
+
 def ban(r: Run) -> None:
     """A ban stops the cloud, not the app."""
     phone, tv = r.device("Phone"), r.device("TV")
@@ -823,6 +885,7 @@ def ban(r: Run) -> None:
     s = phone("refresh")
     check("the app says why", s["ban"] == "e2e reason", s)
     check("cloud features are off", s["features"] == [], s)
+    until("the banned phone reaches nobody away from home", lambda: not phone("devices")["TV"]["away"], 40, 1)
     check("still signed in (to see the reason)", s["phase"] == "signedIn", s)
     phone("watch", film=0, ms=7000000)
     check("local features go on", phone("progress", film=0) == 7000000)
@@ -902,7 +965,7 @@ def readable(data: bytes, secrets: list[str]) -> list[str]:
 def ciphertext(r: Run) -> None:
     """Nothing readable went over the wire or into the server's database."""
     secrets = ["Анна", "First Film", "Second Film", "First", PAIR["login"], PAIR["access_token"],
-               PAIR["refresh_token"], "Секретный", *CHAT_SECRETS, "walrus-e2e"]
+               PAIR["refresh_token"], "Секретный", REMOTE_TITLE, *CHAT_SECRETS, "walrus-e2e"]
     dump = r.work / "server"
     shutil.rmtree(dump, ignore_errors=True)
     dump.mkdir()
@@ -1210,8 +1273,8 @@ def answers(server: OwnServer) -> bool:
 
 
 SCENARIOS = [
-    accounts, family, sync_both_ways, twitch, restore, three, chat, live, polling, offline, push, relay, ban, removed,
-    no_plus, patched, ciphertext, rates, avatar, before, account_key,
+    accounts, family, sync_both_ways, twitch, restore, three, chat, live, polling, offline, push, relay, remote, ban,
+    removed, no_plus, patched, ciphertext, rates, avatar, before, account_key,
     server_account,
 ]
 
