@@ -109,15 +109,7 @@ pub(crate) fn atomically<T>(
     if !conn.is_autocommit() {
         return f(conn);
     }
-    conn.execute_batch("BEGIN IMMEDIATE")?;
-    let done = f(conn).and_then(|v| {
-        conn.execute_batch("COMMIT")?;
-        Ok(v)
-    });
-    if done.is_err() && !conn.is_autocommit() {
-        let _ = conn.execute_batch("ROLLBACK");
-    }
-    done
+    crate::unit(conn, f)
 }
 
 /// [`atomically`] with freed space overwritten: text that goes away must not

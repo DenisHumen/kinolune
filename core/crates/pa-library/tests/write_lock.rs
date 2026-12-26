@@ -3,10 +3,16 @@
 //! its start. A deferred one that reads first is refused at once when
 //! another connection wrote in between, whatever the busy timeout says.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::Barrier;
 use std::time::{Duration, Instant};
 
+use pa_library::progress::{
+    LocalOnly, PositionReport, ProgressChange, ProgressSink, SinkError, Thresholds, report_position,
+};
 use pa_library::rusqlite::{Connection, ErrorCode, OpenFlags};
+use pa_model::{MediaKey, MediaKind};
 
 fn database() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
@@ -143,4 +149,116 @@ fn opening_does_not_wait_for_a_writer() {
     assert!(start.elapsed() < Duration::from_secs(2));
     assert_ne!(name(&conn), "writing");
     tx.commit().unwrap();
+}
+
+/// A sink with a bug: it panics inside the transaction of the writer.
+struct Panicking;
+
+impl ProgressSink for Panicking {
+    fn device_id(&self) -> &str {
+        "tv"
+    }
+
+    fn record_change(
+        &mut self,
+        _conn: &Connection,
+        _change: ProgressChange,
+        _now_ms: i64,
+    ) -> Result<(), SinkError> {
+        panic!("a bug in the sink")
+    }
+}
+
+fn report(movie: u64) -> PositionReport {
+    PositionReport {
+        profile_id: 1,
+        key: MediaKey::TmdbMovie { id: movie },
+        kind: MediaKind::Movie,
+        position_ms: 60_000,
+        duration_ms: Some(7_200_000),
+    }
+}
+
+fn save(conn: &mut Connection, sink: &mut dyn ProgressSink, movie: u64) {
+    report_position(conn, sink, &Thresholds::default(), &report(movie), 1).unwrap();
+}
+
+fn save_and_panic(conn: &mut Connection, movie: u64) {
+    let saved = catch_unwind(AssertUnwindSafe(|| save(conn, &mut Panicking, movie)));
+    assert!(saved.is_err());
+}
+
+fn rows(conn: &Connection) -> i64 {
+    conn.query_row("SELECT count(*) FROM progress", [], |r| r.get(0))
+        .unwrap()
+}
+
+/// `Catalog` goes on with its connection after a panic: a transaction left
+/// open would swallow all later progress and lock every other writer out.
+#[test]
+fn a_panic_leaves_no_transaction_open() {
+    let (_dir, db) = database();
+    let mut conn = pa_library::open(&db).unwrap();
+    let other = pa_library::open(&db).unwrap();
+    other.busy_timeout(Duration::ZERO).unwrap();
+
+    save_and_panic(&mut conn, 1);
+    assert!(conn.is_autocommit());
+    assert_eq!(rows(&conn), 0, "nothing of the failed write is kept");
+    save(&mut conn, &mut LocalOnly::new("tv"), 2);
+    assert_eq!(rows(&other), 1, "later progress is committed");
+    rename(&other, "other").unwrap();
+}
+
+/// Inside a caller's transaction only the failed write is undone.
+#[test]
+fn a_panic_in_a_savepoint_keeps_the_rest_of_the_transaction() {
+    let (_dir, db) = database();
+    let mut conn = pa_library::open(&db).unwrap();
+    conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+    save(&mut conn, &mut LocalOnly::new("tv"), 1);
+    save_and_panic(&mut conn, 2);
+    assert!(!conn.is_autocommit());
+    save(&mut conn, &mut LocalOnly::new("tv"), 3);
+    conn.execute_batch("COMMIT").unwrap();
+    assert_eq!(rows(&pa_library::open(&db).unwrap()), 2);
+}
+
+/// Opens `db` on four connections at the same moment.
+fn open_together(db: &PathBuf) -> Vec<String> {
+    let start = Barrier::new(4);
+    std::thread::scope(|s| {
+        let all: Vec<_> = (0..4)
+            .map(|_| {
+                s.spawn(|| {
+                    start.wait();
+                    pa_library::open(db).err().map(|e| e.to_string())
+                })
+            })
+            .collect();
+        all.into_iter().filter_map(|t| t.join().unwrap()).collect()
+    })
+}
+
+/// The app opens a library on several connections. The first of them to get
+/// the write lock creates or updates the schema, the others find it done.
+#[test]
+fn connections_that_open_together_migrate_once() {
+    let mut failed = Vec::new();
+    for _ in 0..15 {
+        let dir = tempfile::tempdir().unwrap();
+        // A new library, then one from the build before the last migration.
+        failed.extend(open_together(&dir.path().join("new.db")));
+
+        let db = dir.path().join("old.db");
+        let mut old = Connection::open(&db).unwrap();
+        pa_library::configure(&mut old).unwrap();
+        old.pragma_update(None, "journal_mode", "WAL").unwrap();
+        let versions: Vec<i64> = pa_library::MIGRATIONS.iter().map(|m| m.version).collect();
+        let before = versions[versions.len() - 2];
+        pa_library::migrate_until(&mut old, Some(before)).unwrap();
+        drop(old);
+        failed.extend(open_together(&db).into_iter().map(|e| format!("old: {e}")));
+    }
+    assert!(failed.is_empty(), "{} failed: {failed:#?}", failed.len());
 }
