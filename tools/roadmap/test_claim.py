@@ -197,6 +197,17 @@ class ClaimTest(unittest.TestCase):
         self.assertIn("feat/REPO-002-claim", out)
         self.assertIn("'feat(repo): claim tool [REPO-002]'", out)
 
+    def test_prints_the_state(self):
+        _, out, _ = run_claim(self.fake(), dry_run=True)
+        self.assertIn("REPO-002 has no state: search the code", out)
+        state = "код есть, не проверено · 2026-12-26 · проверить на Windows"
+        path = Path(self.tmp) / "plan.md"
+        path.write_text(section("REPO", task("REPO-002") + f"  - Состояние: {state}\n"),
+                        encoding="utf-8")
+        code, out, err = run_claim(self.fake(), dry_run=True, file=str(path))
+        self.assertEqual(code, claim.EXIT_OK, err)
+        self.assertIn(f"REPO-002 state: {state}", out)
+
     def test_refuses_on_roadmap_state(self):
         for id_ in ("REPO-001", "REPO-003", "REPO-004", "REPO-005"):
             fake = self.fake()

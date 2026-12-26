@@ -383,6 +383,11 @@ def claim(args: argparse.Namespace, run: Runner = subprocess_run, out=sys.stdout
             if head.strip() != plan.branch:
                 return refuse(f"worktree path exists and is not on {plan.branch}: {plan.worktree}")
 
+        if task.state:
+            say(f"{task_id} state: {task.state_text}")
+        elif not args.new:
+            say(f"{task_id} has no state: search the code for it before writing")
+
         if args.dry_run:
             what = "resumed (branch already pushed)" if resume else "claimed"
             say(f"dry run: {task_id} can be {what}; would run:")
