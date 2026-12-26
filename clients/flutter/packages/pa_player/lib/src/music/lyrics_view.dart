@@ -52,7 +52,7 @@ class LyricsSession extends ChangeNotifier {
         _set(found == null ? LyricsStatus.notFound : LyricsStatus.found, found);
       },
       onError: (Object e) {
-        debugPrint('Lyrics of ${track.title} not loaded: $e');
+        debugPrint('Lyrics of ${track.logName} not loaded: $e');
         if (generation == _generation) _set(LyricsStatus.notFound, null);
       },
     );

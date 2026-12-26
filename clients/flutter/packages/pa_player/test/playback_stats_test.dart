@@ -144,14 +144,9 @@ void main() {
 
     test('report: readable rows and the model JSON', () {
       final s = PlaybackStats.fromJson(_fixtureJson());
-      final files = playbackReportFiles(
-        s,
-        title: 'Film',
-        extra: const {'A/V sync': '3 ms'},
-      );
+      final files = playbackReportFiles(s, extra: const {'A/V sync': '3 ms'});
       expect(files.keys, ['playback.txt', 'playback.json']);
       final txt = files['playback.txt']!;
-      expect(txt, contains('Title: Film'));
       expect(txt, contains('Video: hevc Main 10 · 3840×2160 · 23.976 fps'));
       expect(txt, contains('HDR: Dolby Vision 8 · MaxCLL 1000 · MaxFALL 400'));
       expect(txt, contains('Decoder: Hardware (vaapi)'));
