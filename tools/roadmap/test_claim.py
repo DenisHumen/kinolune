@@ -153,6 +153,57 @@ class DoubleClaimTest(unittest.TestCase):
         self.assertEqual(claim.check_pr(5, broken, io.StringIO(), io.StringIO()), 1)
 
 
+class TaskFilesTest(unittest.TestCase):
+    """REPO-022: a PR updates the file of every task in its title."""
+
+    def missing(self, title, *files, **kw):
+        return claim.missing_task_files({"title": title, **kw}, list(files))
+
+    def test_task_file_open_or_done_or_notes(self):
+        title = "fix(lib): x [PLAY-AND-007]"
+        for path in ("docs/tasks/PLAY-AND/PLAY-AND-007.md",
+                     "docs/tasks/done/PLAY-AND/PLAY-AND-007.md",
+                     "docs/roadmap/notes/PLAY-AND-007.md"):
+            self.assertEqual(self.missing(title, "core/a.rs", path), [])
+        for path in ("core/a.rs", "docs/tasks/PLAY-AND/PLAY-AND-008.md",
+                     "docs/checks/mac/PLAY-AND-007.md", "x/docs/roadmap/notes/PLAY-AND-007.md"):
+            self.assertEqual(self.missing(title, path), ["PLAY-AND-007"])
+
+    def test_every_id_of_the_title(self):
+        title = "fix: x [BUG-001] [BUG-002] [BUG-001]"
+        self.assertEqual(self.missing(title), ["BUG-001", "BUG-002"])
+        self.assertEqual(self.missing(title, "docs/tasks/BUG/BUG-002.md"), ["BUG-001"])
+
+    def test_free_prs(self):
+        self.assertEqual(self.missing("docs: no task"), [])
+        self.assertEqual(self.missing("fix: x [BUG-001]", isDraft=True), [])
+        self.assertEqual(self.missing("revert: x [BUG-001]"), [])
+        self.assertEqual(self.missing('Revert "fix: x [BUG-001]"'), [])
+        self.assertEqual(self.missing("chore(release): release app 1.0 [BUG-001]"), [])
+        self.assertEqual(
+            self.missing("build(deps): x [BUG-001]", author={"login": "app/dependabot"}), [])
+        self.assertEqual(self.missing("fix: x [BUG-001]", author={"login": "me"}), ["BUG-001"])
+
+    def check(self, title, files, fail=False):
+        def run(cmd, input=None):
+            if fail:
+                raise claim.CommandError(cmd, 1, "boom")
+            return files if cmd[1] == "api" else json.dumps({"title": title, "isDraft": False})
+        out, err = io.StringIO(), io.StringIO()
+        return claim.check_task_files(7, run=run, out=out, err=err), out.getvalue(), err.getvalue()
+
+    def test_exit_codes_and_a_message_in_one_line(self):
+        code, out, _ = self.check("fix: x [BUG-001]", "core/a.rs\n")
+        self.assertEqual(code, claim.EXIT_REFUSED)
+        self.assertEqual(out.count("\n"), 1)
+        self.assertIn("docs/tasks/BUG/BUG-001.md", out)
+        code, _, _ = self.check("fix: x [BUG-001]", "core/a.rs\ndocs/tasks/done/BUG/BUG-001.md\n")
+        self.assertEqual(code, claim.EXIT_OK)
+        code, _, err = self.check("", "", fail=True)
+        self.assertEqual(code, claim.EXIT_REFUSED)
+        self.assertIn("not checked", err)
+
+
 class ClaimTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -196,6 +247,17 @@ class ClaimTest(unittest.TestCase):
         self.assertEqual(fake.mutating(), [])
         self.assertIn("feat/REPO-002-claim", out)
         self.assertIn("'feat(repo): claim tool [REPO-002]'", out)
+
+    def test_prints_the_state(self):
+        _, out, _ = run_claim(self.fake(), dry_run=True)
+        self.assertIn("REPO-002 has no state: search the code", out)
+        state = "код есть, не проверено · 2026-12-26 · проверить на Windows"
+        path = Path(self.tmp) / "plan.md"
+        path.write_text(section("REPO", task("REPO-002") + f"  - Состояние: {state}\n"),
+                        encoding="utf-8")
+        code, out, err = run_claim(self.fake(), dry_run=True, file=str(path))
+        self.assertEqual(code, claim.EXIT_OK, err)
+        self.assertIn(f"REPO-002 state: {state}", out)
 
     def test_refuses_on_roadmap_state(self):
         for id_ in ("REPO-001", "REPO-003", "REPO-004", "REPO-005"):

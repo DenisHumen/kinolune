@@ -2,3 +2,4 @@
   - Что: ручной и полуавтоматический прогон на iPhone, iPad, Mac (M-серия), Apple TV 4K (2021/2022): HDR10, DV P5/P8.1/P7, TrueHD Atmos, DTS-HD MA, AFR.
   - deps: PLAY-APL-007, PLAY-APL-008, PLAY-APL-009, QA-002 · size: M · parallel: yes · веха: M5 · ref: 02 §2.3–2.4
   - done when: результаты в `docs/dev/device-matrix.md`, блокеров нет.
+  - Состояние: ждёт другого · 2026-12-26 · Прогона ещё не было: в матрице устройств есть только Android. Это ручная проверка на iPhone, iPad, Mac и Apple TV после PLAY-APL-007, 008 и 009
