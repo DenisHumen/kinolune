@@ -7,6 +7,7 @@
 
 import 'dart:convert';
 
+import '../integration/library.dart';
 import '../services/preferences.dart';
 
 /// When the banner plays the trailer by itself (muted). The «Трейлер»
@@ -55,8 +56,14 @@ class TrailerSettings {
       prefs.write(internetKey, on ? null : 'false');
 
   /// `Preferences` key of the languages chosen on the pages of titles
-  /// (DSN-019): a JSON object, item id → ISO 639-1.
+  /// (DSN-019): a JSON object, [_work] → ISO 639-1.
   static const languagesKey = 'trailers_languages';
+
+  /// The title at TMDB, `movie:603`. Not the id of the row: a library made
+  /// anew gives that one to another film. Null without a TMDB id: such a
+  /// title has no internet trailers to choose from.
+  static String? _work(LibraryItem item) =>
+      item.tmdbId == null ? null : '${item.kind.name}:${item.tmdbId}';
 
   static Future<Map<String, String>> _languages(Preferences prefs) async {
     final raw = await prefs.read(languagesKey);
@@ -71,17 +78,21 @@ class TrailerSettings {
     }
   }
 
-  /// The language chosen for the trailer of [itemId]; null: by itself.
-  static Future<String?> readLanguage(Preferences prefs, String itemId) async =>
-      (await _languages(prefs))[itemId];
+  /// The language chosen for the trailer of [item]; null: by itself.
+  static Future<String?> readLanguage(
+    Preferences prefs,
+    LibraryItem item,
+  ) async => (await _languages(prefs))[_work(item)];
 
   static Future<void> writeLanguage(
     Preferences prefs,
-    String itemId,
+    LibraryItem item,
     String? language,
   ) async {
+    final work = _work(item);
+    if (work == null) return;
     final all = await _languages(prefs);
-    language == null ? all.remove(itemId) : all[itemId] = language;
+    language == null ? all.remove(work) : all[work] = language;
     await prefs.write(languagesKey, all.isEmpty ? null : jsonEncode(all));
   }
 }

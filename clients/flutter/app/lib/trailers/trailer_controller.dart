@@ -121,7 +121,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     if (services == null || language == _trailer?.language) return;
     await TrailerSettings.writeLanguage(
       services.preferences,
-      item.id,
+      item,
       language == _languages.firstOrNull ? null : language,
     );
     final found = await findTrailer(
@@ -452,7 +452,7 @@ Future<Trailer?> findTrailer(
         serverUrl: server,
         language: await TrailerSettings.readLanguage(
           services.preferences,
-          item.id,
+          item,
         ),
       );
     } catch (e) {

@@ -38,7 +38,7 @@ import 'support/test_app.dart';
 
 final _now = DateTime(2026, 11, 17, 20);
 
-LibraryItem _movie(String id, String title) => LibraryItem(
+LibraryItem _movie(String id, String title, {int? tmdb}) => LibraryItem(
   id: id,
   kind: ItemKind.movie,
   title: title,
@@ -47,10 +47,11 @@ LibraryItem _movie(String id, String title) => LibraryItem(
   filePath: '/media/Movies/$title/$title.mkv',
   durationMs: 116 * 60000,
   addedAt: _now,
+  tmdbId: tmdb,
 );
 
 final _own = _movie('m-own', 'Arrival');
-final _online = _movie('m-online', 'Dune');
+final _online = _movie('m-online', 'Dune', tmdb: 438631);
 
 const _ownDetails = ItemDetails(
   genres: ['Drama'],
@@ -787,19 +788,41 @@ void main() {
 
     test('kept per title; the usual one leaves nothing behind', () async {
       final p = MemoryPreferences();
-      expect(await TrailerSettings.readLanguage(p, 'a'), isNull);
-      await TrailerSettings.writeLanguage(p, 'a', 'ja');
-      await TrailerSettings.writeLanguage(p, 'b', 'ru');
-      expect(await TrailerSettings.readLanguage(p, 'a'), 'ja');
-      expect(await TrailerSettings.readLanguage(p, 'b'), 'ru');
-      await TrailerSettings.writeLanguage(p, 'a', null);
-      expect(await TrailerSettings.readLanguage(p, 'a'), isNull);
-      await TrailerSettings.writeLanguage(p, 'b', null);
+      final a = _movie('1', 'A', tmdb: 10);
+      final b = _movie('2', 'B', tmdb: 20);
+      expect(await TrailerSettings.readLanguage(p, a), isNull);
+      await TrailerSettings.writeLanguage(p, a, 'ja');
+      await TrailerSettings.writeLanguage(p, b, 'ru');
+      expect(await TrailerSettings.readLanguage(p, a), 'ja');
+      expect(await TrailerSettings.readLanguage(p, b), 'ru');
+      await TrailerSettings.writeLanguage(p, a, null);
+      expect(await TrailerSettings.readLanguage(p, a), isNull);
+      await TrailerSettings.writeLanguage(p, b, null);
       expect(p.values, isEmpty);
       for (final broken in ['[]', 'ja', '{"a": 1}']) {
         p.values[TrailerSettings.languagesKey] = broken;
-        expect(await TrailerSettings.readLanguage(p, 'a'), isNull);
+        expect(await TrailerSettings.readLanguage(p, a), isNull);
       }
+    });
+
+    test('belongs to the film, not to its row in the library', () async {
+      final p = MemoryPreferences();
+      await TrailerSettings.writeLanguage(p, _movie('1', 'A', tmdb: 10), 'ja');
+      // The library made anew: the rows are given out in another order.
+      Future<String?> read(LibraryItem i) => TrailerSettings.readLanguage(p, i);
+      expect(await read(_movie('7', 'A', tmdb: 10)), 'ja');
+      expect(await read(_movie('1', 'B', tmdb: 20)), isNull);
+      expect(await read(_movie('1', 'C')), isNull);
+      // A show may have the number of a film.
+      const show = LibraryItem(
+        id: '1',
+        kind: ItemKind.show,
+        title: 'A',
+        tmdbId: 10,
+      );
+      expect(await read(show), isNull);
+      await TrailerSettings.writeLanguage(p, _movie('3', 'C'), 'ja');
+      expect(await read(_movie('3', 'C')), isNull);
     });
 
     testWidgets('chosen in «•••», plays at once and on the next visit', (
@@ -892,10 +915,7 @@ void main() {
       await pressKey(t, LogicalKeyboardKey.select);
       await settle(t, 6);
       expect(onMore(), isTrue, reason: 'the focus is where it was');
-      expect(
-        await TrailerSettings.readLanguage(s.preferences, 'm-online'),
-        'ru',
-      );
+      expect(await TrailerSettings.readLanguage(s.preferences, _online), 'ru');
       // «Вверх» plays it, in the language that was chosen.
       await pressKey(t, LogicalKeyboardKey.arrowUp);
       final full = _platform.surfaces.last;
