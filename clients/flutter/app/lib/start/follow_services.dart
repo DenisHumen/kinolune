@@ -318,6 +318,9 @@ Future<core.CoreRemoteConfig?> _openRemoteConfig(String dataDir) async {
 /// is on sale. Turning it off hides purchases only; entitlements stay.
 void _applyPlusConfig(core.CoreRemoteConfig config) {
   final on = config.isEnabled(feature: kPlusEnabledFlag);
-  plusAvailability.remoteEnabled = on;
+  plusAvailability
+    ..remoteEnabled = on
+    // SRV-029: what the app may promise away from home.
+    ..relayOn = config.isEnabled(feature: kPlusRelayFlag);
   debugPrint('Plus ${on ? 'on sale' : 'not on sale'} (remote config)');
 }

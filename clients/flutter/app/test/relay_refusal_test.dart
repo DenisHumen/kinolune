@@ -51,7 +51,7 @@ class _Core implements CoreSources {
   Object? noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
-class _Link implements RemoteAccessLink {
+class _Link extends RemoteAccessLink {
   _Link(this.current);
 
   RemoteAccessState current;

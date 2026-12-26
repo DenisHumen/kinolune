@@ -341,7 +341,7 @@ class _ScanLink extends srv.FakeSetupLink {
   }
 }
 
-class _Way implements RemoteAccessLink {
+class _Way extends RemoteAccessLink {
   _Way(this.at);
 
   final RemoteAccessState at;

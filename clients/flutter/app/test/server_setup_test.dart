@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SRV-021 in the app: a Kinolune server without an owner is found on the
-// network and set up without a browser — owner (with the server's setup
-// code; this device is signed in as a source at once), two folders picked
-// on the server with a type each, the scan with live progress, then the
-// library. On phone, desktop and TV, in ru, en and uk. Also: the home
+// SRV-021, SRV-029 in the app: a Kinolune server without an owner is found
+// on the network and set up on one page without a browser — the server's
+// setup code, a name and a password (this device is signed in as a source
+// at once, the family's devices are let in), two folders picked on the
+// server right there, saved, the scan with live progress, then the
+// library. On phone, desktop and TV, in ru, en and uk. What went wrong
+// stands beside its field and loses nothing. Also: the home
 // notice, «Добавить этот сервер» for a server that is set up, and
 // «Настройки → Сервер» (folders, add, remove, rescan).
 
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -31,13 +34,16 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/kinolune_link.dart';
+import 'package:kinolune/sources/remote_access.dart';
 import 'package:kinolune/sources/server_admin.dart';
 import 'package:kinolune/sources/server_notice.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/twitch/twitch_archive.dart' show TwitchRecordRule;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
+import 'support/fake_remote_access.dart';
 import 'support/test_app.dart';
 
 const _fp =
@@ -138,6 +144,9 @@ class FakeSession implements ServerSession {
     );
   }
 
+  /// What the server says to a folder, once.
+  final refuse = <String, ServerAdminException>{};
+
   /// The server does not answer.
   bool away = false;
 
@@ -156,6 +165,7 @@ class FakeSession implements ServerSession {
     required ServerFolderKind kind,
   }) async {
     calls.add('add $name $path ${kind.content}');
+    if (refuse.remove(path) case final e?) throw e;
     final id = _next++;
     final lib = ServerLibrary(
       id: id,
@@ -235,6 +245,9 @@ class FakeSetupLink implements ServerSetupLink {
   bool setUp = false;
   FakeSession? session;
 
+  /// What the next [setup] fails with, once.
+  ServerAdminException? fail;
+
   /// PKG-001: what [compat] answers (not recorded in [calls]).
   ServerCompat compatAnswer = const ServerCompat(serverMajor: 1);
 
@@ -262,6 +275,11 @@ class FakeSetupLink implements ServerSetupLink {
     String? setupCode,
   }) async {
     calls.add('setup $address $fingerprint $name ${password.length}');
+    if (fail case final e?) {
+      fail = null;
+      if (e.code == ServerErrorCode.conflict) setUp = true;
+      throw e;
+    }
     if (setupCode != _code) {
       throw const ServerAdminException(ServerErrorCode.forbidden, 'code');
     }
@@ -333,19 +351,36 @@ class FakeLink implements KinoluneLink {
 }
 
 class _Env {
-  _Env(this.services, this.setup, this.link, this.manager);
+  _Env(this.services, this.setup, this.link, this.manager, this.remote);
 
   final AppServices services;
   final FakeSetupLink setup;
   final FakeLink link;
   final FakeSourceManager manager;
+  final FakeRemoteAccess remote;
 }
+
+/// Whether the focus is in the widget with [key].
+bool _focusIn(String key) {
+  final at = FocusManager.instance.primaryFocus?.context;
+  if (at == null) return false;
+  var inside = at.widget.key == ValueKey(key);
+  at.visitAncestorElements((e) {
+    inside = inside || e.widget.key == ValueKey(key);
+    return !inside;
+  });
+  return inside;
+}
+
+String _typed(WidgetTester tester, String key) =>
+    tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
 
 Future<_Env> _services({
   List<DiscoveredServer> servers = const [_newServer],
   bool onboarded = false,
   Locale locale = const Locale('en'),
   bool kid = false,
+  DeviceSync? sync,
 }) async {
   final lib = FakeLibrary(scanStepDelay: Duration.zero);
   final manager = FakeSourceManager(lib);
@@ -354,6 +389,7 @@ Future<_Env> _services({
   if (kid) await prefs.write(Preferences.profilesPickerOnStart, 'false');
   final setup = FakeSetupLink();
   final link = FakeLink(manager);
+  final remote = FakeRemoteAccess();
   final s = AppServices(
     library: lib,
     secureStore: MemorySecureStore(),
@@ -361,16 +397,17 @@ Future<_Env> _services({
     playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
     sourceManager: manager,
     discovery: StaticSourceDiscovery(const [], servers: servers),
-    sync: FakeDeviceSync.demo(),
+    sync: sync ?? FakeDeviceSync.demo(),
     clock: () => demoNow,
     imageCache: demoImageCache(),
     kinolune: link,
+    remoteAccess: remote,
     serverSetup: setup,
     profileStore: kid ? FakeProfiles.demo(kidActive: true) : null,
   );
   await s.init();
   await s.setLocale(locale);
-  return _Env(s, setup, link, manager);
+  return _Env(s, setup, link, manager, remote);
 }
 
 Future<void> _tap(WidgetTester tester, String key) async {
@@ -422,44 +459,44 @@ void main() {
         await _tap(tester, 'found-server-setup-srv-1');
         expect(find.byType(ServerSetupScreen), findsOneWidget);
         expect(env.setup.calls.first, 'probe 192.168.1.50:8487 $_fp');
-        expect(find.text(l.serverSetupStep(1, 4)), findsOneWidget);
-        if (form == FormFactor.tv) {
-          // The remote starts in the first field.
-          final focused = FocusManager.instance.primaryFocus?.context;
-          expect(
-            focused == null
-                ? null
-                : find
-                      .ancestor(
-                        of: find.byWidget(focused.widget),
-                        matching: find.byKey(
-                          const ValueKey('server-owner-name'),
-                        ),
-                      )
-                      .evaluate()
-                      .isNotEmpty,
-            isTrue,
-          );
-        }
+        expect(find.text('Living room'), findsOneWidget);
+        // The first question is the code, the cursor stands in it.
+        expect(_focusIn('server-owner-code'), isTrue);
+        // Nothing to choose about the way to the server.
+        expect(find.byKey(const ValueKey('server-more')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('server-owner-code-paste')),
+          form == FormFactor.tv ? findsNothing : findsOneWidget,
+        );
 
-        // 2. The owner; a wrong code is said in words, a right one goes on.
+        // 2. Code, name and password, all on this page. Wrong ones are said
+        // beside their field, and what is typed stays.
+        await _tap(tester, 'server-owner-submit');
+        expect(find.text(l.serverSetupCodeEmpty), findsOneWidget);
+        expect(find.text(l.serverSetupNameEmpty), findsOneWidget);
+        expect(_focusIn('server-owner-code'), isTrue);
+        await _enter(tester, 'server-owner-code', 'WRONG');
         await _enter(tester, 'server-owner-name', 'Denys');
         await _enter(tester, 'server-owner-password', 'short');
-        await _enter(tester, 'server-owner-repeat', 'short');
-        await _tap(tester, 'server-owner-next');
-        expect(find.byKey(const ValueKey('server-owner-code')), findsNothing);
-        expect(find.text(l.serverSetupPasswordShort), findsWidgets);
+        await _tap(tester, 'server-owner-submit');
+        expect(_focusIn('server-owner-password'), isTrue);
+        expect(env.setup.calls.where((c) => c.startsWith('setup')), isEmpty);
         await _enter(tester, 'server-owner-password', 'a long home password');
-        await _enter(tester, 'server-owner-repeat', 'a long home password');
-        // DSN-054: one question at a time, the code of the server is next.
-        await _tap(tester, 'server-owner-next');
-        expect(find.text(l.serverSetupStep(2, 4)), findsOneWidget);
-        await _enter(tester, 'server-owner-code', 'WRONG');
         await _tap(tester, 'server-owner-submit');
         expect(find.text(l.serverSetupErrorCode), findsOneWidget);
-        await _enter(tester, 'server-owner-code', _code);
+        expect(_focusIn('server-owner-code'), isTrue);
+        expect(_typed(tester, 'server-owner-name'), 'Denys');
+        expect(_typed(tester, 'server-owner-password'), 'a long home password');
+        // However it is typed.
+        await _enter(tester, 'server-owner-code', 'k7qm 2xpa 9rtd 4hwe');
         await _tap(tester, 'server-owner-submit');
-        expect(find.text(l.serverSetupStep(3, 4)), findsOneWidget);
+        // The same page: the fields are one line now, the folders are here.
+        expect(find.text(l.serverSetupYours('Denys')), findsOneWidget);
+        expect(find.text(l.serverSetupFoldersTitle), findsOneWidget);
+        expect(find.byKey(const ValueKey('server-owner-code')), findsNothing);
+        if (form == FormFactor.tv) {
+          expect(_focusIn('server-folder-/media'), isTrue);
+        }
         // This device is connected at once: the server is a source.
         expect(env.link.calls, ['signIn $_address $_fp Denys']);
         expect(
@@ -474,6 +511,12 @@ void main() {
         expect(sync.servers, [
           (id: 'srv-1', address: _address, code: 'one-time'),
         ]);
+        // SRV-029: then its devices are let in, and no line comes later.
+        final id = env.services.managedSources.single.id;
+        expect(env.remote.calls, ['told $id', 'letFamilyIn $id']);
+        // «Дополнительно» is there, closed.
+        expect(find.byKey(const ValueKey('server-more')), findsOneWidget);
+        expect(find.byKey(const ValueKey('server-remote')), findsNothing);
 
         // 3. Two folders on the server. LIB-031: the type is not asked —
         // a folder may hold anything and the app sorts it; telling the
@@ -500,9 +543,10 @@ void main() {
           findsOneWidget,
         );
 
-        // 4. The scan, live.
-        await _tap(tester, 'server-folders-next');
-        expect(find.text(l.serverSetupStep(4, 4)), findsOneWidget);
+        // 4. Saved: the scan goes on in the same place, live.
+        await _tap(tester, 'server-folders-save');
+        expect(find.text(l.serverSetupAdded), findsOneWidget);
+        expect(find.text(l.serverSetupAddedDevices), findsOneWidget);
         expect(session.listeners, greaterThan(0));
         expect(session.calls.where((c) => c.startsWith('add ')), [
           'add Movies /media/Movies video',
@@ -513,27 +557,11 @@ void main() {
           find.text('${l.serverSetupScanFiles(3)} · ${l.serverSetupScanDone}'),
           findsNWidgets(2),
         );
-        // The end has words of its own (DSN-054).
-        expect(find.text(l.serverSetupReadyTitle), findsOneWidget);
-        expect(find.text(l.serverSetupScanFiles(6)), findsOneWidget);
-        expect(find.text(l.serverSetupScanTitle), findsNothing);
-        if (form == FormFactor.tv) {
-          final focused = FocusManager.instance.primaryFocus?.context;
-          expect(
-            focused != null &&
-                find
-                    .ancestor(
-                      of: find.byWidget(focused.widget),
-                      matching: find.byKey(
-                        const ValueKey('server-setup-open-library'),
-                      ),
-                    )
-                    .evaluate()
-                    .isNotEmpty,
-            isTrue,
-            reason: 'one OK opens the library',
-          );
-        }
+        expect(
+          _focusIn('server-setup-open-library'),
+          isTrue,
+          reason: 'one OK opens the library',
+        );
 
         // Then the library: the setup and the first run end.
         await _tap(tester, 'server-setup-open-library');
@@ -711,6 +739,219 @@ void main() {
       await settle(tester);
     });
   }
+
+  group('one page (SRV-029)', () {
+    final l = lookupAppLocalizations(const Locale('ru'));
+
+    Future<_Env> open(WidgetTester tester, {DeviceSync? sync}) async {
+      final env = await _services(
+        onboarded: true,
+        locale: const Locale('ru'),
+        sync: sync,
+      );
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(env.services));
+      await settle(tester);
+      await _tap(tester, 'home-server-banner');
+      return env;
+    }
+
+    Future<void> owner(WidgetTester tester) async {
+      await _enter(tester, 'server-owner-code', _code);
+      await _enter(tester, 'server-owner-name', 'Denys');
+      await _enter(tester, 'server-owner-password', 'a long home password');
+      await _tap(tester, 'server-owner-submit');
+    }
+
+    test('the code out of what was pasted', () {
+      for (final text in [
+        _code,
+        ' $_code\n',
+        _code.toLowerCase(),
+        _code.replaceAll('-', ''),
+        _code.replaceAll('-', ' '),
+        'Setup code: $_code',
+        'the code $_code is for one use',
+        'kinolune://setup?server=srv-1&code=$_code',
+      ]) {
+        expect(setupCodeIn(text), _code, reason: text);
+      }
+      expect(setupCodeIn(' WRONG '), 'WRONG');
+      expect(setupCodeIn(''), '');
+    });
+
+    testWidgets('«Вставить» takes the code and goes to the next question', (
+      tester,
+    ) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => call.method == 'Clipboard.getData'
+            ? {'text': 'Setup code: ${_code.toLowerCase()}\n'}
+            : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await open(tester);
+      await _tap(tester, 'server-owner-code-paste');
+      expect(_typed(tester, 'server-owner-code'), _code);
+      expect(_focusIn('server-owner-name'), isTrue);
+    });
+
+    testWidgets('a code that is known already is in its field', (tester) async {
+      final env = await _services(onboarded: true);
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(env.services));
+      await settle(tester);
+      unawaited(
+        openServerSetup(
+          tester.element(find.byType(HomeScreen)),
+          _newServer,
+          code: _code.toLowerCase(),
+        ),
+      );
+      await settle(tester);
+      expect(_typed(tester, 'server-owner-code'), _code);
+    });
+
+    testWidgets('no answer: said over the action, nothing is lost, the same '
+        'button tries again', (tester) async {
+      final env = await open(tester);
+      env.setup.fail = const ServerAdminException(ServerErrorCode.network);
+      await owner(tester);
+      expect(find.text(l.serverSetupErrorNetwork), findsOneWidget);
+      expect(_typed(tester, 'server-owner-code'), _code);
+      await _tap(tester, 'server-owner-submit');
+      expect(find.text(l.serverSetupYours('Denys')), findsOneWidget);
+      expect(find.text(l.serverSetupErrorNetwork), findsNothing);
+    });
+
+    testWidgets('too many tries: beside the code', (tester) async {
+      final env = await open(tester);
+      env.setup.fail = const ServerAdminException(ServerErrorCode.locked);
+      await owner(tester);
+      expect(find.text(l.serverSetupErrorLocked), findsOneWidget);
+      expect(_focusIn('server-owner-code'), isTrue);
+    });
+
+    testWidgets('somebody was faster: the sign-in instead', (tester) async {
+      final env = await open(tester);
+      env.setup.fail = const ServerAdminException(ServerErrorCode.conflict);
+      await owner(tester);
+      expect(find.text(l.serverSetupErrorTaken), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('server-setup-add-instead')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a folder the server refuses: named, the others are saved '
+        'once, «Повторить» saves the rest', (tester) async {
+      final env = await open(tester);
+      await owner(tester);
+      final session = env.setup.session!;
+      session.refuse['/media/Music'] = const ServerAdminException(
+        ServerErrorCode.forbidden,
+      );
+      await _tap(tester, 'server-folder-/media');
+      await _tap(tester, 'server-folder-pick-/media/Movies');
+      await _tap(tester, 'server-folder-pick-/media/Music');
+      await _tap(tester, 'server-folders-save');
+      expect(find.text(l.serverSetupFoldersFailed('Music')), findsOneWidget);
+      expect(find.text(l.serverSetupErrorOutside), findsOneWidget);
+      expect(find.text(l.serverSetupAdded), findsNothing);
+      // The one that is saved cannot be taken back here.
+      expect(
+        find.byKey(const ValueKey('server-chosen-remove-/media/Movies')),
+        findsNothing,
+      );
+      expect(find.text(l.commonScreenErrorRetry), findsOneWidget);
+      await _tap(tester, 'server-folders-save');
+      expect(find.text(l.serverSetupAdded), findsOneWidget);
+      expect(session.calls.where((c) => c.startsWith('add ')), [
+        'add Movies /media/Movies video',
+        'add Music /media/Music video',
+        'add Music /media/Music video',
+      ]);
+      await settle(tester, 8);
+    });
+
+    testWidgets('left after the owner: the server is in the list', (
+      tester,
+    ) async {
+      final env = await open(tester);
+      await owner(tester);
+      Navigator.of(tester.element(find.byType(ServerSetupScreen))).pop();
+      await settle(tester);
+      expect(env.services.managedSources.single.type, SourceType.kinolune);
+    });
+
+    testWidgets('«Дополнительно» opens the way to the server', (tester) async {
+      final env = await open(tester);
+      env.remote.current = const RemoteAccessState(
+        enabled: true,
+        automatic: true,
+        relay: RemoteRelay.plus,
+        nodeId: 'n',
+      );
+      await owner(tester);
+      await _tap(tester, 'server-more');
+      expect(find.byKey(const ValueKey('server-remote')), findsOneWidget);
+      expect(find.text(l.serverRemoteRelayAuto), findsOneWidget);
+    });
+
+    for (final (what, letIn, text) in [
+      (
+        'an old server asks for the password',
+        false,
+        l.serverSetupAddedPassword,
+      ),
+      ('the family is let in', true, l.serverSetupAddedDevices),
+    ]) {
+      testWidgets('the other devices: $what', (tester) async {
+        final env = await open(tester);
+        env.remote.letIn = letIn;
+        await owner(tester);
+        await _tap(tester, 'server-folder-/media');
+        await _tap(tester, 'server-folder-pick-/media/Movies');
+        await _tap(tester, 'server-folders-save');
+        expect(find.text(text), findsOneWidget);
+        await settle(tester, 8);
+      });
+    }
+
+    testWidgets('the other devices: none are connected', (tester) async {
+      await open(
+        tester,
+        sync: FakeDeviceSync(id: 'me', name: 'Phone'),
+      );
+      await owner(tester);
+      await _tap(tester, 'server-folder-/media');
+      await _tap(tester, 'server-folder-pick-/media/Movies');
+      await _tap(tester, 'server-folders-save');
+      expect(find.text(l.serverSetupAddedAlone), findsOneWidget);
+      await settle(tester, 8);
+    });
+
+    testWidgets('a TV shows the password on request', (tester) async {
+      final env = await _services(onboarded: true);
+      setSurface(tester, const Size(960, 540), dpr: 2);
+      await tester.pumpWidget(testApp(env.services, formFactor: FormFactor.tv));
+      await settle(tester);
+      await _tap(tester, 'home-server-banner');
+      bool hidden() => tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('server-owner-password')),
+          )
+          .obscureText;
+      expect(hidden(), isTrue);
+      await _tap(tester, 'server-owner-password-show');
+      expect(hidden(), isFalse);
+    });
+  });
 
   testWidgets('the setup of a server that got an owner meanwhile offers '
       'the sign-in', (tester) async {
@@ -906,7 +1147,7 @@ void main() {
     (Size(390, 844), 0.0, 2.0),
     (Size(390, 844), 336.0, 2.0),
   ]) {
-    testWidgets('the first question of the setup keeps «Next» in sight: '
+    testWidgets('the page of the setup keeps «Continue» in sight: '
         '$size, keyboard $keyboard, text $text (DSN-054)', (tester) async {
       final env = await _services(onboarded: true, locale: const Locale('ru'));
       setSurface(tester, size);
@@ -920,13 +1161,13 @@ void main() {
       await settle(tester);
       await _tap(tester, 'home-server-banner');
       final next = tester.getRect(
-        find.byKey(const ValueKey('server-owner-next')),
+        find.byKey(const ValueKey('server-owner-submit')),
       );
       expect(next.bottom, lessThanOrEqualTo(size.height - keyboard));
       expect(next.top, greaterThan(0));
       // The field that has the focus is over it.
       final name = tester.getRect(
-        find.byKey(const ValueKey('server-owner-name')),
+        find.byKey(const ValueKey('server-owner-code')),
       );
       expect(name.bottom, lessThanOrEqualTo(next.top));
       expect(name.top, greaterThanOrEqualTo(0));

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// «Настройки → Сервер → <сервер> → Удалённый доступ» (SRV-013, ADR-0225):
-// the switch (off by default), how to connect outside the home (no relay
-// with the server's direct address, the server's built-in relay, the
-// user's own relay, Kinolune+ while it is shown) and a plain status line:
-// at home, directly, through a relay with its quality cap, or why it
-// cannot work. Opening the section at home lets the app remember the
-// server's node id and relay.
+// «Настройки → Сервер → <сервер> → Дополнительно» and the same row of the
+// setup page (SRV-013, ADR-0225; SRV-029, ADR-0262): the switch (on by
+// default), how to connect outside the home (by itself, no relay with the
+// server's own address, the server's built-in relay, the user's own relay,
+// Kinolune+) and a plain status line: at home, directly, through a relay
+// with its quality cap, or why it cannot work. For the owner the same
+// answers go to the server too; what its config file says is shown and
+// stays. Opening the section at home lets the app remember the server's
+// node id and relay.
 
 import 'dart:async';
 
@@ -15,7 +17,9 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/l10n.dart';
 import '../plus/plus_availability.dart';
 import '../plus/plus_store.dart';
+import '../sources/plus_relay.dart' show relayRuns;
 import '../sources/remote_access.dart';
+import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/kinolune_plus.dart';
@@ -47,7 +51,12 @@ String remoteAccessStatusText(AppLocalizations l, RemoteAccessState s) {
     RemoteProblem.serverOff => l.serverRemoteProblemServerOff,
     RemoteProblem.noPath => l.serverRemoteProblemNoPath,
     RemoteProblem.noServerRelay => l.serverRemoteProblemNoServerRelay,
-    RemoteProblem.plusInactive => l.serverRemoteProblemPlus,
+    RemoteProblem.plusInactive =>
+      plusRelayRuns ? l.serverRemoteProblemPlus : l.serverRemoteProblemPlusSoon,
+    RemoteProblem.waiting =>
+      plusRelayRuns
+          ? l.serverRemoteProblemWaiting
+          : l.serverRemoteProblemNotReady,
     RemoteProblem.relayLimitReached => relayReasonText(
       l,
       RelayRefusalReason.limitReached,
@@ -60,11 +69,45 @@ String remoteAccessStatusText(AppLocalizations l, RemoteAccessState s) {
 
 /// The label of relay choice [r].
 String remoteRelayLabel(AppLocalizations l, RemoteRelay r) => switch (r) {
+  RemoteRelay.automatic => l.serverRemoteRelayAuto,
   RemoteRelay.none => l.serverRemoteRelayNone,
   RemoteRelay.builtin => l.serverRemoteRelayBuiltin,
   RemoteRelay.custom => l.serverRemoteRelayCustom,
   RemoteRelay.plus => l.serverRemoteRelayPlus,
 };
+
+/// Whether our relay runs: the backend's own answer first, then the signed
+/// remote config (SRV-029).
+bool get plusRelayRuns => relayRuns.value ?? plusAvailability.relayOn;
+
+/// «Дополнительно»: everything about the way to the server that nobody has
+/// to choose, closed (SRV-029).
+class ServerMore extends StatelessWidget {
+  const ServerMore({
+    super.key,
+    required this.link,
+    required this.sourceId,
+    this.open = false,
+  });
+
+  final RemoteAccessLink link;
+  final String sourceId;
+
+  /// Open from the start: the person came to change it.
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return FormMore(
+      rowKey: const ValueKey('server-more'),
+      title: l.serverMore,
+      detail: l.serverMoreDetail,
+      open: open,
+      children: [ServerRemoteSection(link: link, sourceId: sourceId)],
+    );
+  }
+}
 
 /// Remote access of the server of source [sourceId].
 class ServerRemoteSection extends StatefulWidget {
@@ -83,6 +126,9 @@ class ServerRemoteSection extends StatefulWidget {
 
 class _ServerRemoteSectionState extends State<ServerRemoteSection> {
   RemoteAccessState? _state;
+
+  /// What the server itself has, for its owner.
+  ServerRemote? _server;
   bool _checking = false;
   String? _error;
   final _relayUrl = TextEditingController();
@@ -118,7 +164,18 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
     }
     // At home this remembers the server's node id and relay.
     await _check();
+    if (!mounted) return;
+    final server = await widget.link.server(widget.sourceId);
+    if (mounted) setState(() => _server = server);
   }
+
+  /// What the person would have on again after switching it off: the
+  /// default, unless they had a way of their own.
+  RemoteRelay _whenOn(RemoteAccessState s) =>
+      s.relay == RemoteRelay.plus ||
+          (s.relay == RemoteRelay.none && s.direct == null)
+      ? RemoteRelay.automatic
+      : s.relay;
 
   Future<void> _check() async {
     if (_checking) return;
@@ -141,27 +198,64 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
     String? text(TextEditingController c) =>
         c.text.trim().isEmpty ? null : c.text.trim();
     setState(() => _error = null);
+    final way = relay ?? (enabled == true ? _whenOn(s) : s.choice);
+    final relayUrl = text(_relayUrl);
     try {
       final saved = await widget.link.save(
         widget.sourceId,
         RemoteAccessSettings(
           enabled: enabled ?? s.enabled,
-          relay: relay ?? s.relay,
-          relayUrl: text(_relayUrl),
+          relay: way,
+          relayUrl: relayUrl,
           direct: text(_direct),
         ),
       );
       if (!mounted) return;
       _show(saved);
+      // The owner's answer is the server's too: «off» means off for all.
+      if (_server case final server?) {
+        final custom = way == RemoteRelay.custom;
+        final on = server.enabledInConfig ? null : enabled;
+        final how =
+            server.relayInConfig ||
+                (custom ? relayUrl == null : relay == null && enabled != true)
+            ? null
+            : way;
+        if (on != null || how != null) {
+          final now = await widget.link.saveServer(
+            widget.sourceId,
+            enabled: on,
+            relay: how,
+            relayUrl: relayUrl,
+          );
+          if (!mounted) return;
+          setState(() => _server = now ?? server);
+        }
+      }
       if (saved.enabled) unawaited(_check());
     } catch (e) {
-      if (mounted) setState(() => _error = context.l10n.serverRemoteInvalid);
+      debugPrint('Remote access not saved: $e');
+      if (!mounted) return;
+      final l = context.l10n;
+      setState(
+        () => _error = switch (e) {
+          SourceException(
+            code: SourceErrorCode.unreachable || SourceErrorCode.timedOut,
+          ) =>
+            l.serverSetupErrorNetwork,
+          _ => l.serverRemoteInvalid,
+        },
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([plusAvailability, plusEntitlements]),
+    listenable: Listenable.merge([
+      plusAvailability,
+      plusEntitlements,
+      relayRuns,
+    ]),
     builder: (context, _) => _build(context),
   );
 
@@ -171,23 +265,27 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
     final theme = Theme.of(context);
     final s = _state;
     if (s == null) return const SizedBox.shrink();
+    final server = _server;
     final relays = [
+      RemoteRelay.automatic,
       RemoteRelay.none,
-      RemoteRelay.builtin,
+      if (server == null ||
+          server.builtinAvailable ||
+          s.choice == RemoteRelay.builtin)
+        RemoteRelay.builtin,
       RemoteRelay.custom,
-      // Kinolune+ is hidden until it is on sale; a stored choice stays
-      // shown, and so does the relay of a user who has Kinolune+ while
-      // sales are stopped (SUB-035).
+      // «Automatic» already is Kinolune+ where the server has no relay of
+      // its own; by name it is a choice once it is on sale, for a user who
+      // has it (SUB-035), or when it was chosen.
       if (kinolunePlusLaunched ||
           kinolunePlusAllows('remote_relay') ||
-          s.relay == RemoteRelay.plus)
+          s.choice == RemoteRelay.plus)
         RemoteRelay.plus,
     ];
     return Column(
       key: const ValueKey('server-remote'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 22),
         SettingsSwitchTile(
           key: const ValueKey('server-remote-switch'),
           icon: Icons.public_rounded,
@@ -245,13 +343,22 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
             ),
           ),
         ),
+        if (server != null && (server.enabledInConfig || server.relayInConfig))
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: FormNote(
+              l.serverRemoteFromConfig,
+              key: const ValueKey('server-remote-config'),
+              icon: Icons.lock_outline_rounded,
+            ),
+          ),
         if (s.enabled) ...[
           SettingsChoiceTile<RemoteRelay>(
             key: const ValueKey('server-remote-relay'),
             icon: Icons.alt_route_rounded,
             title: l.serverRemoteRelay,
             hint: l.serverRemoteRelayHint,
-            value: s.relay,
+            value: s.choice,
             options: relays,
             label: (r) => remoteRelayLabel(l, r),
             onChanged: (r) => _save(relay: r),
@@ -274,6 +381,11 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
                     keyboardType: TextInputType.url,
                     onSubmitted: (_) => _save(),
                   ),
+                if (s.relay == RemoteRelay.plus)
+                  FormNote(
+                    l.serverRemotePrivacy,
+                    key: const ValueKey('server-remote-privacy'),
+                  ),
                 KField(
                   fieldKey: const ValueKey('server-remote-direct'),
                   label: l.serverRemoteDirect,
@@ -282,6 +394,14 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
                   keyboardType: TextInputType.url,
                   onSubmitted: (_) => _save(),
                 ),
+                if (server != null &&
+                    !server.internetClients &&
+                    s.direct != null)
+                  FormNote(
+                    l.serverRemoteDirectLan,
+                    key: const ValueKey('server-remote-direct-lan'),
+                    icon: Icons.info_outline_rounded,
+                  ),
                 if (_error case final e?)
                   FormTrouble(
                     child: CalmErrorText(

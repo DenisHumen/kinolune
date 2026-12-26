@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SRV-013: «Удалённый доступ» in «Настройки → Сервер → <сервер>». Off by
-// default; turning it on saves and checks; the relay choice (no relay,
-// the server's relay, the user's own with its URL; Kinolune+ hidden while
-// the subscription is hidden); clear status lines: at home, directly,
-// through a relay with the quality cap, and why it cannot work. On phone,
-// desktop and TV, in ru, en and uk.
+// SRV-013, SRV-029: «Доступ вне дома» under «Дополнительно» of a server.
+// Turning it on saves and checks; the way (by itself, no relay, the
+// server's relay, the user's own with its URL; Kinolune+ by name only once
+// it is on sale); clear status lines: at home, directly, through a relay
+// with the quality cap, and why it cannot work. The owner's answers go to
+// the server too, its config file wins. On phone, desktop and TV, in ru,
+// en and uk.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/plus/plus_availability.dart';
 import 'package:kinolune/screens/server_remote_section.dart';
+import 'package:kinolune/sources/plus_relay.dart' show relayRuns;
 import 'package:kinolune/sources/remote_access.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
@@ -18,7 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
 
-class _Link implements RemoteAccessLink {
+class _Link extends RemoteAccessLink {
   _Link(this.current);
 
   RemoteAccessState current;
@@ -45,9 +48,11 @@ class _Link implements RemoteAccessLink {
     if (s.relayUrl case final u? when !u.startsWith('http')) {
       throw const SourceException(SourceErrorCode.invalidSettings, 'relay');
     }
+    final auto = s.relay == RemoteRelay.automatic;
     return current = RemoteAccessState(
       enabled: s.enabled,
-      relay: s.relay,
+      automatic: auto && s.enabled,
+      relay: auto ? RemoteRelay.plus : s.relay,
       relayUrl: s.relayUrl,
       direct: s.direct,
       nodeId: current.nodeId,
@@ -60,23 +65,48 @@ class _Link implements RemoteAccessLink {
     calls.add('check');
     return current = onCheck?.call(current) ?? current;
   }
+
+  /// What the server itself has; null: not the owner.
+  ServerRemote? own;
+
+  @override
+  Future<ServerRemote?> server(String sourceId) async => own;
+
+  @override
+  Future<ServerRemote?> saveServer(
+    String sourceId, {
+    bool? enabled,
+    RemoteRelay? relay,
+    String? relayUrl,
+  }) async {
+    calls.add('server ${enabled ?? '-'} ${relay?.name ?? '-'}');
+    return own;
+  }
 }
 
-Widget _app(RemoteAccessLink link, String lang, FormFactor form) =>
-    FormFactorScope(
-      formFactor: form,
-      child: MaterialApp(
-        locale: Locale(lang),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: kLocalizationsDelegates,
-        home: Scaffold(
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [ServerRemoteSection(link: link, sourceId: '7')],
-          ),
-        ),
+Widget _app(
+  RemoteAccessLink link,
+  String lang,
+  FormFactor form, {
+  bool more = false,
+}) => FormFactorScope(
+  formFactor: form,
+  child: MaterialApp(
+    locale: Locale(lang),
+    supportedLocales: AppLocalizations.supportedLocales,
+    localizationsDelegates: kLocalizationsDelegates,
+    home: Scaffold(
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          more
+              ? ServerMore(link: link, sourceId: '7')
+              : ServerRemoteSection(link: link, sourceId: '7'),
+        ],
       ),
-    );
+    ),
+  ),
+);
 
 Finder _key(String k) => find.byKey(ValueKey(k));
 
@@ -98,11 +128,16 @@ const _sizes = {
 
 void main() {
   setUpAll(loadAppFonts);
-  tearDown(() => debugKinolunePlusLaunched = null);
+  setUp(() => plusAvailability.relayOn = true);
+  tearDown(() {
+    debugKinolunePlusLaunched = null;
+    plusAvailability.relayOn = false;
+    relayRuns.value = null;
+  });
 
   for (final form in FormFactor.values) {
     for (final lang in ['ru', 'en', 'uk']) {
-      testWidgets('${form.name} $lang: off by default, on, relay, status', (
+      testWidgets('${form.name} $lang: off, on again, relay, status', (
         t,
       ) async {
         final l = lookupAppLocalizations(Locale(lang));
@@ -112,8 +147,8 @@ void main() {
         );
         await t.pumpWidget(_app(link, lang, form));
         await settle(t);
-        // Off by default: only the switch and the status; opening it at
-        // home checks (and so remembers the server).
+        // Off: only the switch and the status; opening it at home checks
+        // (and so remembers the server).
         expect(find.text(l.serverRemoteTitle), findsOneWidget);
         expect(_status(t), l.serverRemoteStatusOff);
         expect(_key('server-remote-relay'), findsNothing);
@@ -122,14 +157,18 @@ void main() {
         // On: saved, checked; at home the home network wins.
         link.onCheck = (s) => RemoteAccessState(
           enabled: s.enabled,
+          automatic: s.automatic,
           relay: s.relay,
           nodeId: 'n',
           route: RemoteRoute.lan,
         );
         await _tap(t, 'server-remote-switch');
-        expect(link.calls.sublist(2), ['save true none - -', 'check']);
+        expect(link.calls.sublist(2), ['save true automatic - -', 'check']);
         expect(_status(t), l.serverRemoteStatusLan);
         expect(_key('server-remote-relay'), findsOneWidget);
+        expect(find.text(l.serverRemoteRelayAuto), findsOneWidget);
+        // What our relay sees is said beside it.
+        expect(find.text(l.serverRemotePrivacy), findsOneWidget);
 
         // The server's relay; away from home it goes through it.
         link.onCheck = (s) => RemoteAccessState(
@@ -142,9 +181,9 @@ void main() {
         );
         await _tap(t, 'server-remote-relay');
         // Kinolune+ is hidden while the subscription is.
-        expect(_key('server-remote-relay-3'), findsNothing);
+        expect(_key('server-remote-relay-4'), findsNothing);
         expect(find.text(l.serverRemoteRelayPlus), findsNothing);
-        await _tap(t, 'server-remote-relay-1');
+        await _tap(t, 'server-remote-relay-2');
         expect(link.calls.last, 'check');
         expect(link.current.relay, RemoteRelay.builtin);
         expect(_status(t), l.serverRemoteStatusRelay(4));
@@ -196,9 +235,114 @@ void main() {
     await settle(t);
     await _tap(t, 'server-remote-relay');
     expect(find.text(l.serverRemoteRelayPlus), findsOneWidget);
-    await _tap(t, 'server-remote-relay-3');
+    await _tap(t, 'server-remote-relay-4');
     // Without the subscription it says so; the free ways stay.
     expect(_status(t), l.serverRemoteProblemPlus);
+  });
+
+  for (final form in FormFactor.values) {
+    testWidgets('«Дополнительно» is closed: ${form.name}', (t) async {
+      final l = lookupAppLocalizations(const Locale('ru'));
+      setSurface(t, _sizes[form]!);
+      final link = _Link(
+        const RemoteAccessState(
+          enabled: true,
+          automatic: true,
+          relay: RemoteRelay.plus,
+        ),
+      );
+      await t.pumpWidget(_app(link, 'ru', form, more: true));
+      await settle(t);
+      expect(find.text(l.serverMore), findsOneWidget);
+      expect(find.text(l.serverMoreDetail), findsOneWidget);
+      // Closed it asks nothing.
+      expect(link.calls, isEmpty);
+      await _tap(t, 'server-more');
+      expect(find.text(l.serverRemoteTitle), findsOneWidget);
+    });
+  }
+
+  group('the owner', () {
+    const automatic = RemoteAccessState(
+      enabled: true,
+      automatic: true,
+      relay: RemoteRelay.plus,
+      nodeId: 'n',
+    );
+    Future<_Link> open(
+      WidgetTester t,
+      ServerRemote? own, [
+      RemoteAccessState s = automatic,
+    ]) async {
+      setSurface(t, _sizes[FormFactor.desktop]!);
+      final link = _Link(s)..own = own;
+      await t.pumpWidget(_app(link, 'ru', FormFactor.desktop));
+      await settle(t);
+      link.calls.clear();
+      return link;
+    }
+
+    final l = lookupAppLocalizations(const Locale('ru'));
+
+    testWidgets('off and on go to the server too', (t) async {
+      final link = await open(t, const ServerRemote(enabled: true));
+      await _tap(t, 'server-remote-switch');
+      expect(link.calls, ['save false automatic - -', 'server false -']);
+      link.calls.clear();
+      await _tap(t, 'server-remote-switch');
+      expect(link.calls, containsAll(['server true automatic']));
+      expect(link.current.automatic, isTrue);
+    });
+
+    testWidgets('another way goes there, an address alone does not', (t) async {
+      final link = await open(t, const ServerRemote(enabled: true));
+      await _tap(t, 'server-remote-relay');
+      // The server has no relay of its own: not a choice.
+      expect(find.text(l.serverRemoteRelayBuiltin), findsNothing);
+      await _tap(t, 'server-remote-relay-1');
+      expect(link.calls, contains('server - none'));
+      link.calls.clear();
+      await t.enterText(_key('server-remote-direct'), 'home.example.org');
+      await _tap(t, 'server-remote-save');
+      expect(link.calls.where((c) => c.startsWith('server')), isEmpty);
+      // The server answers the home network only: said, or it never works.
+      expect(_key('server-remote-direct-lan'), findsOneWidget);
+    });
+
+    testWidgets('an address keeps the default', (t) async {
+      final link = await open(t, null);
+      await t.enterText(_key('server-remote-direct'), 'home.example.org');
+      await _tap(t, 'server-remote-save');
+      expect(link.calls.first, 'save true automatic - home.example.org');
+    });
+
+    testWidgets('the config file wins and is named', (t) async {
+      final link = await open(
+        t,
+        const ServerRemote(
+          enabled: true,
+          enabledInConfig: true,
+          relayInConfig: true,
+        ),
+      );
+      expect(find.text(l.serverRemoteFromConfig), findsOneWidget);
+      await _tap(t, 'server-remote-switch');
+      expect(link.calls.where((c) => c.startsWith('server')), isEmpty);
+    });
+  });
+
+  test('what is said about Kinolune+ follows whether our relay runs', () {
+    final l = lookupAppLocalizations(const Locale('ru'));
+    String text(RemoteProblem p) =>
+        remoteAccessStatusText(l, RemoteAccessState(enabled: true, problem: p));
+    expect(text(RemoteProblem.waiting), l.serverRemoteProblemWaiting);
+    expect(text(RemoteProblem.plusInactive), l.serverRemoteProblemPlus);
+    plusAvailability.relayOn = false;
+    expect(text(RemoteProblem.waiting), l.serverRemoteProblemNotReady);
+    expect(text(RemoteProblem.plusInactive), l.serverRemoteProblemPlusSoon);
+    // The backend knows better than the flag.
+    relayRuns.value = true;
+    expect(text(RemoteProblem.waiting), l.serverRemoteProblemWaiting);
   });
 
   test('status lines say why it cannot work', () {
