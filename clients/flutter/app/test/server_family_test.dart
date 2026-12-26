@@ -508,6 +508,7 @@ void main() {
     env.nas.online = false; // The card does not know it yet.
     await _tap(tester, _card(_duneCard));
     expect(find.byType(FamilySourcesDialog), findsNothing);
+    await settle(tester, 10);
     expect(find.byType(PlayerScreen), findsOneWidget);
     expect(env.link.calls.where((c) => c.startsWith('play ')), [
       'play srv-nas NAS/Dune.mkv',

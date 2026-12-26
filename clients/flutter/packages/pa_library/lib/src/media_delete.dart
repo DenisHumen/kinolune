@@ -168,7 +168,9 @@ class _RustMediaDelete implements LibraryMediaDelete {
       // Without a server that only shows a file another source deletes
       // (LIB-034).
       final sources = await _library.core.libraryDeleteSources(itemId: item.id);
-      final writable = await Future.wait(sources.map(_canWrite));
+      final writable = await Future.wait([
+        for (final id in sources) _canWrite(id.toInt()),
+      ]);
       return writable.every((w) => w);
     } catch (_) {
       // Not known now (the source is offline): offer it, the delete says.
