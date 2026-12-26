@@ -88,6 +88,30 @@ void main() {
       expect(retries, 1);
     });
 
+    // BUG-399: the library is sound; the words say what is in the way.
+    for (final (code, text) in [
+      ('no_space', 'The device is out of space'),
+      ('busy', 'try again in a minute'),
+    ]) {
+      testWidgets('${ff.name}: $code is not damage', (t) async {
+        var retries = 0;
+        await t.pumpWidget(
+          LibraryOpenErrorApp(
+            formFactor: ff,
+            reason: LibraryError(code: code, message: 'sqlite: x'),
+            onRetry: () => retries++,
+            onRepair: (_) async => fail('nothing to repair'),
+          ),
+        );
+        await _still(t);
+        expect(find.textContaining(text), findsOneWidget);
+        expect(find.byKey(const ValueKey('library-open-repair')), findsNothing);
+        await t.tap(find.byKey(const ValueKey('library-open-retry')));
+        await t.pump();
+        expect(retries, 1);
+      });
+    }
+
     testWidgets('${ff.name}: «Repair» asks first, repairs, opens again', (
       t,
     ) async {
