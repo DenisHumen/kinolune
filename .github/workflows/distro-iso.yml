@@ -92,5 +92,6 @@ jobs:
           path: |
             ${{ env.ISO_DIR }}/*.iso
             ${{ env.ISO_DIR }}/*.iso.sha256
+            ${{ env.ISO_DIR }}/*-packages.tsv
           retention-days: 7
           compression-level: 0
