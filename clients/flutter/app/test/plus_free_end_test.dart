@@ -148,8 +148,11 @@ void main() {
       bool empty = false,
     }) async {
       if (signedIn) {
-        await account.signIn(AccountProvider.google, (_) async => true);
+        account.phase == AccountPhase.signedIn
+            ? await account.refresh()
+            : await account.signIn(AccountProvider.google, (_) async => true);
         expect(account.phase, AccountPhase.signedIn);
+        expect(account.subscription.freeUntilMs, backend.sub.freeUntilMs);
       }
       final s = await demoServices(empty: empty, preferences: prefs);
       s.locale.value = const Locale('ru');
