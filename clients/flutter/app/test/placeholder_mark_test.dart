@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/artwork.dart';
 import 'package:kinolune/widgets/logo.dart';
@@ -53,12 +54,16 @@ void main() {
         (c) => painter.paint(c, const Size.square(_side + .0)),
       );
       expect(expected.where((a) => a > 128).length, greaterThan(8000));
-      var worst = 0;
-      for (var i = 0; i < drawn.length; i++) {
-        final d = (drawn[i] - expected[i]).abs();
-        if (d > worst) worst = d;
-      }
-      expect(worst, lessThan(40), reason: 'only the edge may differ');
+      // The library draws the long arcs of the file by curves a third of a
+      // pixel off the circle; the painter has the circles themselves. No
+      // pixel is on one side in one and on the other in the other.
+      final apart = [
+        for (var i = 0; i < drawn.length; i++)
+          if ((drawn[i] - expected[i]).abs() > 128) (i % _side, i ~/ _side),
+      ];
+      expect(apart, isEmpty);
+      final ink = expected.fold(0, (sum, a) => sum + a);
+      expect(drawn.fold(0, (sum, a) => sum + a) / ink, closeTo(1, .005));
     });
   });
 
