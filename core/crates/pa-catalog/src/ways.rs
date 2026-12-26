@@ -377,10 +377,7 @@ impl Catalog {
     /// What the file of a movie or an episode is, `<size>:<OSHash>`: equal in
     /// two libraries that have the same file. `None` before it is hashed.
     pub fn content_id(&self, item: &crate::Item) -> Result<Option<String>, Error> {
-        if !matches!(
-            item.kind,
-            crate::ItemKind::Movie | crate::ItemKind::Episode
-        ) {
+        if !matches!(item.kind, crate::ItemKind::Movie | crate::ItemKind::Episode) {
             return Ok(None);
         }
         let conn = self.lock();
