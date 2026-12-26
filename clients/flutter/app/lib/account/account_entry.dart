@@ -18,6 +18,7 @@ import '../widgets/kinolune_plus.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/whole_words.dart';
 import 'account_controller.dart';
+import 'account_photo.dart';
 import 'account_screen.dart';
 
 /// Whether this build has accounts at all.
@@ -69,7 +70,8 @@ class AccountEntry extends StatelessWidget {
 
 /// The account in Settings and «О программе»: a card of its own over the
 /// list, larger than a row of it, its sign and its words on the lines of the
-/// signs and the words below. Signed in it has the picture of the person.
+/// signs and the words below. Signed in it has the photo of the account or
+/// the picture of the person.
 class AccountCard extends StatelessWidget {
   const AccountCard({super.key, this.sign = 34});
 
@@ -139,7 +141,8 @@ class AccountCard extends StatelessWidget {
                               size: 30,
                               color: ink ?? KColors.textPrimary,
                             )
-                          : ProfileAvatar(
+                          : AccountPhoto(
+                              photo: c?.avatar,
                               avatar: AvatarRef.parse(active?.avatar),
                               name: active?.name ?? '',
                               size: side,
