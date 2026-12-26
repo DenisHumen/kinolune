@@ -672,7 +672,7 @@ async fn load() -> (Duration, Duration) {
         came.extend(reader.await.unwrap());
     }
     let (mut fanout, mut acks) = (Vec::new(), Vec::new());
-    let sent_ops = sent_ops.lock().unwrap();
+    let sent_ops = std::mem::take(&mut *sent_ops.lock().unwrap());
     for (at, text) in came {
         match proto::decode(text.as_str()).unwrap() {
             Message::PbUpdate(u) => {
@@ -683,7 +683,6 @@ async fn load() -> (Duration, Duration) {
             other => panic!("unexpected {other:?}"),
         }
     }
-    drop(sent_ops);
     fanout.sort();
     acks.sort();
 
