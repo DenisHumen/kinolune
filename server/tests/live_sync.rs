@@ -587,7 +587,9 @@ fn a_server_set_up_anew_comes_back_on_every_device() {
 
     assert!(tv.service.devices().iter().all(|d| d.device_id != home.id));
     assert!(tv.service.start().unwrap());
-    wait("the TV has the new server", SETTLE, || linked(&tv, &home.id));
+    wait("the TV has the new server", SETTLE, || {
+        linked(&tv, &home.id)
+    });
     assert!(tv.service.devices().iter().all(|d| d.device_id != old));
     both_ways(&phone, &tv, 1);
 
