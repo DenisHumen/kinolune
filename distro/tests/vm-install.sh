@@ -654,7 +654,21 @@ fi
 
 # --- the recovery mode (BUG-381), last: it makes users and passwords of its own -----------
 log "Last step: an administrator signs in to the rescue and emergency modes"
-vm python3 -B - < "${DISTRO_DIR}/tests/rescue_login.py" | tee "${W}/rescue-login.log" >&2 || die "FAILED: recovery mode"
+# The emergency mode stops everything that needs sysinit.target, SSH too, until "exit" goes on
+# with the usual start: the test is a service that stays, and its answer is read afterwards.
+vm_put "${DISTRO_DIR}/tests/rescue_login.py" /root/rescue_login.py
+vm "printf '%s\n' '[Unit]' 'DefaultDependencies=no' 'IgnoreOnIsolate=yes' '[Service]' 'Type=exec' 'RemainAfterExit=yes' \
+    'StandardOutput=file:/run/rescue-login.log' 'StandardError=inherit' \
+    'ExecStart=/usr/bin/python3 -B /root/rescue_login.py' > /run/systemd/system/rescue-login-test.service && \
+    systemctl daemon-reload && systemctl start --no-block rescue-login-test.service"
+state=""
+for _ in $(seq 1 120); do
+    sleep 5
+    state="$(vm systemctl show -p SubState --value rescue-login-test.service 2>/dev/null || true)"
+    [[ "${state}" == exited || "${state}" == failed ]] && break
+done
+vm cat /run/rescue-login.log | tee "${W}/rescue-login.log" >&2 || true
+[[ "${state}" == exited ]] || die "FAILED: recovery mode (${state:-no answer})"
 check "SELinux denied nothing in the recovery mode" test -z \
     "$(vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'rescue|sulogin|comm=\"(su|runuser)\"'" || true)"
 
