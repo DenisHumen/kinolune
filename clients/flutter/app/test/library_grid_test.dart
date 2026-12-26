@@ -21,6 +21,7 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/glass_pill.dart';
 import 'package:kinolune/widgets/long_press_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
@@ -306,6 +307,37 @@ void main() {
           find.byKey(const ValueKey('library-active-filters')),
         );
         expect(line.data, endsWith(' · $drama'));
+      });
+    }
+
+    // In order as they are said, not as the library keeps them.
+    for (final (code, said) in const [
+      ('ru', ['Боевик', 'Драма', 'История', 'Комедия', 'Приключения', 'Ужасы']),
+      // «І» has its place after «И», not at the end.
+      ('uk', ['Бойовик', 'Драма', 'Жахи', 'Історія', 'Комедія', 'Пригоди']),
+    ]) {
+      testWidgets('$code: genres are in the order of the alphabet', (t) async {
+        final s = await _services(
+          _items,
+          genres: {
+            'm-alpha': [
+              'Action',
+              'Adventure',
+              'Comedy',
+              'Drama',
+              'History',
+              'Horror',
+            ],
+          },
+        );
+        await s.setLocale(Locale(code));
+        await _pump(t, s);
+        final chips = t
+            .widgetList<FilterPill>(
+              find.byType(FilterPill, skipOffstage: false),
+            )
+            .where((w) => '${w.key}'.contains('filter-genre-'));
+        expect([for (final c in chips) c.label], said);
       });
     }
 

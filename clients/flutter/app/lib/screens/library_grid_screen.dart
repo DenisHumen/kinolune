@@ -1035,13 +1035,15 @@ class _Toolbar extends StatelessWidget {
   );
 
   /// The genres as the app says them, each with the names the library keeps
-  /// for it: «Comedy» and «комедия» are one chip (BUG-404).
-  Map<String, List<String>> _genres(AppLocalizations l) {
+  /// for it: «Comedy» and «комедия» are one chip (BUG-404). In order as they
+  /// are said.
+  List<MapEntry<String, List<String>>> _genres(AppLocalizations l) {
     final out = <String, List<String>>{};
     for (final g in facets?.genres ?? const <FacetCount<String>>[]) {
       (out[genreName(l, g.value)] ??= []).add(g.value);
     }
-    return out;
+    return out.entries.toList()
+      ..sort((a, b) => genreOrder(a.key).compareTo(genreOrder(b.key)));
   }
 
   /// The filters by kind, each with its heading in the phone's sheet.
@@ -1072,7 +1074,7 @@ class _Toolbar extends StatelessWidget {
       (
         l.libraryFilterGenres,
         [
-          for (final MapEntry(key: name, value: kept) in _genres(l).entries)
+          for (final MapEntry(key: name, value: kept) in _genres(l))
             FilterPill(
               key: ValueKey('filter-genre-${kept.first}'),
               label: name,
