@@ -5,8 +5,7 @@
 # (packaging/linux/test/repo-test.sh): install the README way, start the app
 # under Xvfb, publish a newer version, `apt upgrade` / `dnf upgrade` pick it,
 # a tampered or unsigned InRelease / repomd.xml is refused. Signed with a
-# throwaway key made in the run; no secrets. The AppImage of the same release
-# starts in an Arch Linux container (packaging/linux/test/arch-appimage.sh).
+# throwaway key made in the run; no secrets.
 #
 # The bundle comes from the newest app-v* release (its AppImage); the release
 # workflow runs the same test on the bundle it has just built.
@@ -50,8 +49,8 @@ jobs:
           "./kinolune-$v-x86_64.AppImage" --appimage-extract >/dev/null
           mv squashfs-root/usr/lib/kinolune "$RUNNER_TEMP/bundle"
           echo "Bundle of $tag" >> "$GITHUB_STEP_SUMMARY"
-      - name: Repository test in containers
-        run: packaging/linux/test/repo-test.sh "$RUNNER_TEMP/bundle"
       - name: The AppImage of the newest release starts on Arch Linux (PKG-002)
-        if: ${{ !cancelled() }}
         run: packaging/linux/test/arch-appimage.sh "$(find "$RUNNER_TEMP/rel" -name 'kinolune-*-x86_64.AppImage')"
+      - name: Repository test in containers
+        if: ${{ !cancelled() }}
+        run: packaging/linux/test/repo-test.sh "$RUNNER_TEMP/bundle"
