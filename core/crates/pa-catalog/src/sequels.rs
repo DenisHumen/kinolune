@@ -38,8 +38,9 @@ pub(crate) enum Place {
         offset: u32,
         episodes: u32,
     },
-    /// A sequel for certain, but TMDB has no place that fits.
-    Unknown,
+    /// A sequel for certain, but TMDB has no place that fits. `episodes`:
+    /// how many the series has that it is, if it is one.
+    Unknown { episodes: Option<u32> },
 }
 
 impl Place {
@@ -64,6 +65,8 @@ pub(crate) struct Sequels<'a> {
     anime: &'a AnimeTitles,
     /// The entry the series begins with.
     first: Option<&'a OfflineEntry>,
+    /// TMDB's names lead to `first`, not only those of the files.
+    first_sure: bool,
 }
 
 /// The entry `title` names: the whole title, not a part of it.
@@ -96,17 +99,29 @@ impl<'a> Sequels<'a> {
     /// the year picks the entry the series begins with.
     pub(crate) fn new(series: &'a Series, anime: &'a AnimeTitles, titles: &[String]) -> Self {
         let year = series.tmdb_years.get(&1).copied();
-        let first = series
-            .names
-            .iter()
-            .chain(titles)
-            .filter_map(|n| entry_of(anime, n))
-            .find(|e| is_series(e) && e.year.map(i32::from) == year);
+        let find = |names: &[String]| {
+            names
+                .iter()
+                .filter_map(|n| entry_of(anime, n))
+                .find(|e| is_series(e) && e.year.map(i32::from) == year)
+        };
+        let sure = find(&series.names);
         Self {
             series,
             anime,
-            first,
+            first: sure.or_else(|| find(titles)),
+            first_sure: sure.is_some(),
         }
+    }
+
+    /// The names of the first season in the database, when it is that one for
+    /// certain: a sequel of the same year may be named by the files alone.
+    pub(crate) fn first_names(&self) -> impl Iterator<Item = &'a str> {
+        self.first
+            .filter(|_| self.first_sure)
+            .into_iter()
+            .flat_map(|e| std::iter::once(&e.title).chain(&e.synonyms))
+            .map(String::as_str)
     }
 
     fn names_series(&self, title: &str) -> bool {
@@ -145,7 +160,9 @@ impl<'a> Sequels<'a> {
         if !sequel {
             return None;
         }
-        Some(self.fit(entry, year).unwrap_or(Place::Unknown))
+        Some(self.fit(entry, year).unwrap_or(Place::Unknown {
+            episodes: entry.episodes.filter(|&n| n > 0 && is_series(entry)),
+        }))
     }
 
     fn fit(&self, entry: &OfflineEntry, year: i32) -> Option<Place> {

@@ -756,6 +756,9 @@ struct TmdbData {
     /// Season → its last episode, where the anime database counts more than
     /// TMDB (BUG-414).
     known: std::collections::BTreeMap<u32, u32>,
+    /// Files of an anime → whether their title is a name of the series
+    /// (BUG-414).
+    named: std::collections::BTreeMap<i64, bool>,
 }
 
 #[derive(Debug)]
@@ -956,9 +959,10 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
     let mut files = Vec::new();
     {
         // Of a show too: whether it is anime is known only from what TMDB or
-        // the Anime-Lists list says of it (BUG-414). A film's files too: an OVA or a special the scan took for a film
-        // becomes an episode of its series when the found record says so
-        // (BUG-086, ADR-0227); the renumbering reads them only then.
+        // the Anime-Lists list says of it (BUG-414). A film's files too: an
+        // OVA or a special the scan took for a film becomes an episode of its
+        // series when the found record says so (BUG-086, ADR-0227); the
+        // renumbering reads them only then.
         let mut stmt = conn.prepare(concat!(
             "SELECT DISTINCT f.id, f.path FROM matches m JOIN files f ON f.id = m.file_id
                  WHERE m.work_id = ?1 AND ",
@@ -2206,6 +2210,7 @@ fn fetch_tmdb(
         files: renumbered,
         unplaced,
         known,
+        named,
     } = numbering;
     let apart = !unplaced.is_empty() && unplaced.len() == work.files.len();
     let mut wanted = work.seasons.clone();
@@ -2241,20 +2246,24 @@ fn fetch_tmdb(
             unplaced,
             apart,
             known,
+            named,
         },
         confidence,
     )))
 }
 
-/// Puts the special `anidb`, one file, on the number
+/// Puts the files of the special `anidb` on the number
 /// [`special_number`](crate::shikimori_fallback::special_number) finds in
-/// `data`; `false` when the number is a guess or there is none.
+/// `data`, every voice-over of it; `false` when the number is a guess or
+/// there is none. Its later episodes keep their own numbers, which are sure
+/// when they follow the first one.
 fn sure_special(
     data: &mut TmdbData,
     mappings: &pa_anime_mappings::MappingIndex,
     anidb: u32,
     aired: Option<&str>,
 ) -> bool {
+    use pa_recognition::numbering::{Canonical, SeasonEpisode};
     let Ok(tv) = u32::try_from(data.details.id) else {
         return false;
     };
@@ -2265,19 +2274,22 @@ fn sure_special(
         .flat_map(|s| &s.episodes)
         .map(|e| (e.episode_number, e.air_date.clone()))
         .collect();
-    let [file] = data.renumbered.as_mut_slice() else {
-        // Several files number themselves; none has no episode to take.
-        return !data.renumbered.is_empty();
-    };
-    let [episode] = file.episodes.as_mut_slice() else {
-        return true;
-    };
-    let Some((number, sure)) =
+    if data.renumbered.is_empty() {
+        return false;
+    }
+    let Some((first, mut sure)) =
         crate::shikimori_fallback::special_number(mappings, tv, anidb, aired, &season)
     else {
         return false;
     };
-    episode.tmdb = Some(pa_recognition::numbering::SeasonEpisode::new(0, number));
+    for episode in data.renumbered.iter_mut().flat_map(|f| &mut f.episodes) {
+        match episode.canonical {
+            Canonical::Anidb { number, .. } if number > 1 => {
+                sure &= episode.tmdb == Some(SeasonEpisode::new(0, first + number - 1));
+            }
+            _ => episode.tmdb = Some(SeasonEpisode::new(0, first)),
+        }
+    }
     sure
 }
 
@@ -4613,6 +4625,7 @@ fn apply(
         crate::numbering::flag_unplaced(tx, target, &t.unplaced, now)?;
         crate::numbering::mark_apart(tx, target, t.apart)?;
         crate::numbering::mark_known(tx, target, &t.known)?;
+        crate::numbering::mark_named(tx, target, &t.named)?;
     }
     crate::numbering::flag_title_collisions(tx, target, now)?;
     crate::numbering::flag_beyond_provider(tx, target, now)?;

@@ -36,6 +36,7 @@ use pa_recognition::numbering::{
 };
 use pa_recognition::parse::{ParsedName, parse};
 use pa_recognition::title::TitleKey;
+use pa_recognition::title::variants::clean_query;
 
 use crate::Error;
 use crate::sequels::{Place, Sequels};
@@ -82,6 +83,9 @@ pub struct Renumbering {
     /// Season → its last episode, where anime-offline-database counts more
     /// episodes than TMDB has: those are no question (BUG-414).
     pub known: BTreeMap<u32, u32>,
+    /// `files.id` → whether the title of the file is a name of the series
+    /// ([`flag_title_collisions`]); one entry per file (BUG-414).
+    pub named: BTreeMap<i64, bool>,
 }
 
 /// A file whose season the renumbering read differently from the scan
@@ -375,6 +379,76 @@ fn runs_on(series: &Series, files: &[(i64, ParsedName)], known: &BTreeMap<u32, u
         && (first + 1..=last).all(|n| written.contains(&n))
 }
 
+/// `title` as a name of a series: without what the release adds to it — the
+/// voice-over, the quality, `Season 1`, `TV-1` (BUG-414). `Show OVA`, `Show
+/// Movie` and `Show 2` keep their words: they are other works.
+fn series_title(title: &str) -> String {
+    let clean = clean_query(title);
+    let f = &clean.features;
+    let other_work = f.specials || f.ova || f.film || f.part.is_some();
+    let key = TitleKey::new(if other_work { title } else { &clean.title });
+    let first = (key.season.is_some() || key.part.is_some())
+        && key.season.is_none_or(|s| s == 1)
+        && key.part.is_none_or(|p| p == 1)
+        && key.year.is_none()
+        && !key.loose.split(' ').any(|w| w == "final");
+    let name = if first { key.base } else { key.loose };
+    match name.strip_suffix(" tv") {
+        Some(rest) => rest.to_owned(),
+        None => name,
+    }
+}
+
+/// How a sequel in a folder of its own goes on with the count of its series
+/// instead of beginning at 1 (BUG-414).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RunsOn {
+    /// `S01E13…E24` of the second half of season 1: the TMDB numbers of that
+    /// season.
+    Season(u32),
+    /// The running count over all seasons.
+    Series,
+    /// Both readings fit and differ.
+    Unclear,
+}
+
+/// Whether the `numbers` of one folder go on with the count of the series:
+/// some are past the episodes of the entry the folder is named after, and
+/// all of them stand in its place `(season, offset, episodes)` or after it
+/// when counted from before. Numbers that all fit the entry are its own.
+fn sequel_runs_on(
+    series: &Series,
+    known: &BTreeMap<u32, u32>,
+    (season, offset, episodes): (u32, u32, Option<u32>),
+    numbers: &BTreeSet<u32>,
+) -> Option<RunsOn> {
+    let size = *series.tmdb_seasons.get(&season)?;
+    let size = known.get(&season).copied().unwrap_or(0).max(size);
+    let own = episodes
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| size.saturating_sub(offset));
+    if *numbers.last()? <= own {
+        return None;
+    }
+    let before = (1..season)
+        .map(|s| series.tmdb_seasons.get(&s).copied())
+        .sum::<Option<u32>>();
+    let total: u32 = series.tmdb_seasons.range(1..).map(|(_, n)| n).sum();
+    let (&first, &last) = (numbers.first()?, numbers.last()?);
+    let in_season = first > offset && last <= size;
+    let in_series = before.is_some_and(|b| first > b + offset && last <= total);
+    // An episode more than TMDB has asks alone ([`flag_beyond_provider`]).
+    let past = offset > 0
+        && (offset + 1..=size).contains(&first)
+        && series.tmdb_seasons.last_key_value().map(|(&s, _)| s) == Some(season);
+    match (in_season, in_series) {
+        (true, true) if before != Some(0) => Some(RunsOn::Unclear),
+        (true, _) => Some(RunsOn::Season(season)),
+        (false, true) => Some(RunsOn::Series),
+        (false, false) => past.then_some(RunsOn::Season(season)),
+    }
+}
+
 /// [`renumber_with`] that also asks anime-offline-database `anime` where a
 /// sequel, a second season or an episode TMDB lacks belongs when the
 /// Anime-Lists list does not say it (BUG-414, `crate::sequels`).
@@ -391,6 +465,10 @@ pub fn renumber_files(
         .iter()
         .find_map(|t| series.entry_named(t))
         .or_else(|| anidb.and_then(|a| series.entry(a)));
+    let folders: HashMap<i64, &str> = files
+        .iter()
+        .map(|(id, path)| (*id, path.rsplit_once('/').map_or("", |(d, _)| d)))
+        .collect();
     let files: Vec<(i64, ParsedName)> = files
         .iter()
         .map(|(id, path)| (*id, named_season(parse(path).best().parsed.clone())))
@@ -408,6 +486,54 @@ pub fn renumber_files(
             .entry_named(t)
             .or_else(|| series.entry_suffixed(t, titles))
     };
+    // The names of the series: TMDB's, and those of the entry it begins with.
+    let names: HashSet<String> = series
+        .names
+        .iter()
+        .chain(
+            series
+                .entries
+                .iter()
+                .filter(|e| {
+                    let start = Placement::Season {
+                        season: 1,
+                        offset: 0,
+                    };
+                    e.tmdb == Some(start)
+                })
+                .flat_map(|e| &e.titles),
+        )
+        .map(String::as_str)
+        .chain(sequels.iter().flat_map(Sequels::first_names))
+        .map(series_title)
+        .collect();
+    let named = files
+        .iter()
+        .map(|(id, p)| {
+            let title = p.title.as_deref();
+            (*id, title.is_none_or(|t| names.contains(&series_title(t))))
+        })
+        .collect();
+    // Numbered from its own start: `S01` of a sequel, or its bare `- 05`,
+    // is not the series' first season.
+    let own_start = |p: &ParsedName| {
+        p.season.is_none_or(|s| s == 1) && !(p.episodes.is_empty() && p.absolute.is_empty())
+    };
+    // The numbers of every folder under one title.
+    let mut counts: HashMap<(&str, &str), BTreeSet<u32>> = HashMap::new();
+    for (id, p) in files.iter().filter(|(_, p)| own_start(p)) {
+        if let Some(title) = p.title.as_deref() {
+            let numbers = if p.absolute.is_empty() {
+                &p.episodes
+            } else {
+                &p.absolute
+            };
+            counts
+                .entry((folders[id], title))
+                .or_default()
+                .extend(numbers.iter().map(|n| n.number));
+        }
+    }
     // The place of every title the list has no entry for, asked once.
     let mut places: HashMap<String, Option<Place>> = HashMap::new();
     if let Some(sequels) = &sequels {
@@ -421,14 +547,21 @@ pub fn renumber_files(
             }
         }
     }
-    let place_of = |p: &ParsedName| {
+    let place_of = |id: i64, p: &ParsedName| {
         let title = p.title.as_deref()?;
-        places.get(title).copied().flatten()
+        let place = places.get(title).copied().flatten()?;
+        // Every number is past the episodes of its entry: it is the count of
+        // the series, read as written.
+        let first = counts.get(&(folders[&id], title)).and_then(BTreeSet::first);
+        match (place, first) {
+            (Place::Unknown { episodes: Some(n) }, Some(&first)) if first > n => None,
+            _ => Some(place),
+        }
     };
     let main: Vec<(i64, ParsedName)> = files
         .iter()
-        .filter(|(_, p)| {
-            place_of(p).is_none()
+        .filter(|(id, p)| {
+            place_of(*id, p).is_none()
                 && p.title
                     .as_deref()
                     .and_then(own_entry)
@@ -448,9 +581,11 @@ pub fn renumber_files(
     };
     let mut out = Renumbering {
         known,
+        named,
         ..Default::default()
     };
-    for (id, mut parsed) in files {
+    for (id, parsed) in &files {
+        let (id, mut parsed) = (*id, parsed.clone());
         let own = parsed.title.as_deref().and_then(|t| {
             series
                 .entry_named(t)
@@ -461,10 +596,8 @@ pub fn renumber_files(
         } else {
             &parsed.absolute
         };
-        // Numbered from its own start: `S01` of a sequel, or its bare `- 05`,
-        // is not the series' first season.
-        let own_start = parsed.season.is_none_or(|s| s == 1) && !numbers.is_empty();
-        let place = place_of(&parsed).filter(|_| own_start);
+        let own_start = own_start(&parsed);
+        let place = place_of(id, &parsed).filter(|_| own_start);
         let sequel = place.is_some() || own.is_some_and(|e| !starts_series(series, e));
         let counted = |to: &dyn Fn(u32) -> Option<SeasonEpisode>| -> Vec<Projections> {
             let at: Option<Vec<Projections>> = numbers
@@ -490,7 +623,35 @@ pub fn renumber_files(
         let second = astray
             .then(|| sequels.as_ref()?.second_season(parsed.title.as_deref()))
             .flatten();
-        let decided = if let Some(place) = place {
+        let stands = match place {
+            Some(Place::At {
+                season,
+                offset,
+                episodes,
+            }) => Some((season, offset, Some(episodes))),
+            Some(Place::Unknown { .. }) => None,
+            None => own
+                .filter(|&e| own_start && !starts_series(series, e))
+                .and_then(|e| match series.entries[e].tmdb? {
+                    Placement::Season { season, offset } if season >= 1 => Some((
+                        season,
+                        u32::try_from(offset).ok()?,
+                        series.entries[e].episodes,
+                    )),
+                    _ => None,
+                }),
+        };
+        let on = stands.and_then(|at| {
+            let title = parsed.title.as_deref()?;
+            sequel_runs_on(series, &out.known, at, counts.get(&(folders[&id], title))?)
+        });
+        let decided = if let Some(on) = on {
+            Some(counted(&|n| match on {
+                RunsOn::Season(season) => Some(SeasonEpisode::new(season, n)),
+                RunsOn::Series => tmdb_absolute(&bare, n),
+                RunsOn::Unclear => None,
+            }))
+        } else if let Some(place) = place {
             let found = counted(&|n| place.episode(n));
             // `Show Subtitle - 26` may go on with the count of the series.
             let goes_on = found.is_empty()
@@ -501,10 +662,7 @@ pub fn renumber_files(
         } else if let Some(second) = second {
             Some(counted(&|n| second.episode(n))).filter(|e| !e.is_empty())
         } else if running && is_main && parsed.season == Some(1) {
-            Some(counted(&|n| match bare.resolve(Written::Absolute(n))? {
-                Canonical::Tmdb(t) => Some(t),
-                Canonical::Anidb { .. } => None,
-            }))
+            Some(counted(&|n| tmdb_absolute(&bare, n)))
         } else {
             None
         };
@@ -570,6 +728,15 @@ pub fn renumber_files(
         }
     }
     out
+}
+
+/// The TMDB episode of the running count `n`; `bare` is a layout without
+/// AniDB entries.
+fn tmdb_absolute(bare: &Series, n: u32) -> Option<SeasonEpisode> {
+    match bare.resolve(Written::Absolute(n))? {
+        Canonical::Tmdb(t) => Some(t),
+        Canonical::Anidb { .. } => None,
+    }
 }
 
 /// Whether entry `e` is the one the series begins with, or one the list
@@ -910,14 +1077,41 @@ pub(crate) fn is_apart(tx: &Transaction<'_>, work: i64) -> Result<bool, Error> {
     )?)
 }
 
+/// Marks whether the titles of the files of an anime `work` are names of its
+/// series ([`Renumbering::named`]): `features_json.series_name`, read by
+/// [`flag_title_collisions`], also when no provider is at hand (BUG-414).
+pub(crate) fn mark_named(
+    tx: &Transaction<'_>,
+    work: i64,
+    named: &BTreeMap<i64, bool>,
+) -> Result<(), Error> {
+    let mut stmt = tx.prepare_cached(concat!(
+        "UPDATE matches AS m SET features_json = json_set(
+             CASE WHEN json_valid(m.features_json) THEN m.features_json ELSE '{}' END,
+             '$.series_name', ?3)
+         WHERE m.file_id = ?1 AND m.work_id = ?2 AND ",
+        recomputable!()
+    ))?;
+    for (file, named) in named {
+        stmt.execute(params![file, work, i64::from(*named)])?;
+    }
+    Ok(())
+}
+
 /// A file on an episode another file is on too.
 struct Shared {
     match_id: i64,
     episode: i64,
     folder: String,
+    /// The title as written ([`TitleKey::loose`]).
+    written: String,
+    /// The title without the words of the release ([`series_title`]).
     title: String,
+    /// The title is a name of the series ([`mark_named`]).
+    named: bool,
     auto: bool,
     season: Option<i64>,
+    /// The length of one episode: a file of two is as long as both.
     duration_ms: Option<i64>,
 }
 
@@ -927,13 +1121,16 @@ const OTHER_LENGTH: f64 = 0.15;
 const OTHER_LENGTH_MS: i64 = 3 * 60 * 1000;
 
 /// BUG-414, a layout self-check: files of two folders with different names
-/// on one episode of `work` may be versions (the series in two languages)
-/// or two seasons. They are not versions when
+/// on one episode of an anime `work` may be versions (the series in two
+/// languages) or two seasons. They are not versions when
 ///
-/// - one name is the other with more words (`Show` and `Show Subtitle`), and
-///   no provider calls the whole series by the longer one: the files of the
-///   longer name ask;
-/// - they last differently ([`OTHER_LENGTH`]): all of them ask.
+/// - one name is the other with more words (`Show` and `Show Subtitle`),
+///   the words are not those of a release (a voice-over, `Season 1`:
+///   [`series_title`]), and nobody calls the series or its first season by
+///   the longer one: the files of the longer name ask;
+/// - their episodes last differently ([`OTHER_LENGTH`]): all of them ask.
+///
+/// Only anime cuts its seasons into works with names of their own.
 ///
 /// The reason is `signals.season_collision` = the season written in the file
 /// and `?`. Returns the number of matches flagged.
@@ -942,11 +1139,27 @@ pub(crate) fn flag_title_collisions(
     work: i64,
     now: i64,
 ) -> Result<usize, Error> {
+    let anime: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM works WHERE id = ?1 AND kind = 'anime')
+             OR EXISTS (SELECT 1 FROM matches m
+                        WHERE m.work_id = ?1 AND json_valid(m.features_json)
+                          AND json_extract(m.features_json, '$.series_name') IS NOT NULL)",
+        [work],
+        |r| r.get(0),
+    )?;
+    if !anime {
+        return Ok(0);
+    }
     let shared: Vec<Shared> = {
         let mut stmt = tx.prepare_cached(concat!(
             "SELECT m.id, me.episode_id, f.path, m.state = 'auto' AND ",
             recomputable!(),
-            ", e.season_number, f.duration_ms
+            ", e.season_number,
+                    f.duration_ms / (SELECT count(*) FROM match_episodes a
+                                     WHERE a.match_id = m.id),
+                    CASE WHEN json_valid(m.features_json)
+                         THEN ifnull(json_extract(m.features_json, '$.series_name'), 0)
+                         ELSE 0 END
              FROM matches m JOIN match_episodes me ON me.match_id = m.id
              JOIN episodes e ON e.id = me.episode_id
              JOIN files f ON f.id = m.file_id
@@ -957,12 +1170,14 @@ pub(crate) fn flag_title_collisions(
         ))?;
         stmt.query_map([work], |r| {
             let path: String = r.get(2)?;
-            let title = parse(&path).best().parsed.title.clone();
+            let title = parse(&path).best().parsed.title.clone().unwrap_or_default();
             Ok(Shared {
                 match_id: r.get(0)?,
                 episode: r.get(1)?,
                 folder: path.rsplit_once('/').map_or("", |(d, _)| d).to_owned(),
-                title: title.map(|t| TitleKey::new(&t).loose).unwrap_or_default(),
+                written: TitleKey::new(&title).loose,
+                title: series_title(&title),
+                named: r.get(6)?,
                 auto: r.get(3)?,
                 season: r.get(4)?,
                 duration_ms: r.get(5)?,
@@ -978,7 +1193,7 @@ pub(crate) fn flag_title_collisions(
             "SELECT text FROM titles WHERE work_id = ?1 AND source NOT IN ('local', '')",
         )?;
         stmt.query_map([work], |r| r.get::<_, String>(0))?
-            .map(|t| t.map(|t| TitleKey::new(&t).loose))
+            .map(|t| t.map(|t| series_title(&t)))
             .collect::<Result<_, _>>()?
     };
     let longer = |a: &str, b: &str| {
@@ -989,10 +1204,10 @@ pub(crate) fn flag_title_collisions(
     for on_one in shared.chunk_by(|a, b| a.episode == b.episode) {
         for a in on_one {
             for b in on_one {
-                if a.folder == b.folder || a.title == b.title || !a.auto {
+                if a.folder == b.folder || a.written == b.written || !a.auto {
                     continue;
                 }
-                let subtitle = longer(&a.title, &b.title) && !names.contains(&a.title);
+                let subtitle = longer(&a.title, &b.title) && !a.named && !names.contains(&a.title);
                 let lengths = match (a.duration_ms, b.duration_ms) {
                     (Some(x), Some(y)) if x > 0 && y > 0 => {
                         #[allow(clippy::cast_precision_loss)]
@@ -1283,6 +1498,72 @@ mod tests {
             Some(101),
         );
         assert_eq!(tmdb(&r), [SeasonEpisode::new(0, 3)], "{r:?}");
+    }
+
+    /// BUG-414: what a release adds to a name, and what makes it another one.
+    #[test]
+    fn release_words_are_not_part_of_a_name() {
+        let show = series_title("Glass Harbor");
+        for same in [
+            "Glass Harbor Озвучка AniStar",
+            "Glass Harbor Озвучка Дримкаст",
+            "Glass Harbor Субтитры",
+            "Glass Harbor Season 1",
+            "Glass Harbor Part 1",
+            "Glass Harbor TV-1",
+            "Glass Harbor ТВ-1",
+            "Glass Harbor TV",
+        ] {
+            assert_eq!(series_title(same), show, "{same}");
+        }
+        for other in [
+            "Glass Harbor Falling Star",
+            "Glass Harbor Falling Star Озвучка AniStar",
+            "Glass Harbor 2",
+            "Glass Harbor Season 2",
+            "Glass Harbor Part 2",
+            "Glass Harbor Final Season",
+            "Glass Harbor OVA",
+            "Glass Harbor Movie",
+            "Glass Harbor Specials",
+        ] {
+            assert_ne!(series_title(other), show, "{other}");
+        }
+    }
+
+    /// BUG-414: the numbers of a sequel's folder, its own or the series'.
+    #[test]
+    fn a_sequel_counts_from_its_start_or_goes_on() {
+        let on = |seasons: &[(u32, u32)], at, numbers: std::ops::RangeInclusive<u32>| {
+            let s = series(7, seasons.iter().copied(), None);
+            sequel_runs_on(&s, &BTreeMap::new(), at, &numbers.collect())
+        };
+        let half = (1, 12, Some(12));
+        assert_eq!(on(&[(1, 24)], half, 1..=12), None);
+        assert_eq!(on(&[(1, 24)], half, 13..=24), Some(RunsOn::Season(1)));
+        assert_eq!(on(&[(1, 24)], half, 20..=20), Some(RunsOn::Season(1)));
+        // Its own twelve and the next ones; one more than TMDB has.
+        assert_eq!(on(&[(1, 36)], half, 1..=24), None);
+        assert_eq!(on(&[(1, 24)], half, 13..=25), Some(RunsOn::Season(1)));
+        // A long second half: 13 and 14 are its own.
+        assert_eq!(on(&[(1, 36)], (1, 12, Some(24)), 13..=14), None);
+        assert_eq!(
+            on(&[(1, 36)], (1, 12, Some(24)), 13..=36),
+            Some(RunsOn::Season(1))
+        );
+        // Another season, and the second half of one.
+        assert_eq!(
+            on(&[(1, 12), (2, 12)], (2, 0, Some(12)), 13..=24),
+            Some(RunsOn::Series)
+        );
+        assert_eq!(
+            on(&[(1, 12), (2, 24)], (2, 12, Some(12)), 13..=24),
+            Some(RunsOn::Season(2))
+        );
+        assert_eq!(
+            on(&[(1, 3), (2, 24)], (2, 12, Some(6)), 16..=20),
+            Some(RunsOn::Unclear)
+        );
     }
 
     fn anime(entries: &[(u32, &str, &str, u32, u16)]) -> crate::AnimeTitles {
