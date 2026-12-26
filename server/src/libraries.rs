@@ -637,7 +637,12 @@ impl Libraries {
     /// The same for the files in it (`chmod 600`): they are found and cannot
     /// be played. Looked at once after a scan, `files` are those of the
     /// library then. Blocking.
-    fn closed_files(&self, id: i64, root: &Path, files: Option<&[String]>) -> Option<(u64, PathBuf)> {
+    fn closed_files(
+        &self,
+        id: i64,
+        root: &Path,
+        files: Option<&[String]>,
+    ) -> Option<(u64, PathBuf)> {
         if let Some(files) = files {
             let mut closed = files
                 .iter()
@@ -645,7 +650,9 @@ impl Libraries {
                 .filter(|f| places::is_closed_file(f));
             let first = closed.next();
             let n = closed.count() as u64 + u64::from(first.is_some());
-            self.inner.closed.set_files(id, (n, first.unwrap_or_default()));
+            self.inner
+                .closed
+                .set_files(id, (n, first.unwrap_or_default()));
         }
         let (n, first) = self.inner.closed.files(id)?;
         if n == 0 || places::is_closed_file(&first) {

@@ -1233,10 +1233,9 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
               ],
             ),
           // Not here at all: the end of the install command decides.
-          if ((_roots?.installCommand, _roots?.limited) case (
-            final install?,
-            final limited?,
-          ) when open == null && closed == null)
+          if ((_roots?.installCommand, _roots?.limited)
+              case (final install?, final limited?)
+              when open == null && closed == null)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
               child: TerminalCommand(

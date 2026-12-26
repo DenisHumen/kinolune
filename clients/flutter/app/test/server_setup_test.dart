@@ -840,11 +840,15 @@ void main() {
           final env = await _services(onboarded: true, locale: Locale(lang));
           final session = FakeSession('Denys')
             ..closed.add('/media/Movies')
-            ..rootsAnswer = ServerFolderRoots([
-              FakeSession.closedFolder('Movies', '/media/Movies'),
-              const ServerFolder(name: 'media', path: '/media'),
-              const ServerFolder(name: '/', path: '/'),
-            ], limited: false, installCommand: 'curl x | sh -s -- --docker');
+            ..rootsAnswer = ServerFolderRoots(
+              [
+                FakeSession.closedFolder('Movies', '/media/Movies'),
+                const ServerFolder(name: 'media', path: '/media'),
+                const ServerFolder(name: '/', path: '/'),
+              ],
+              limited: false,
+              installCommand: 'curl x | sh -s -- --docker',
+            );
           final picked = <String>[];
           setSurface(tester, _sizes[form]!, dpr: 1);
           await tester.pumpWidget(testApp(env.services, formFactor: form));

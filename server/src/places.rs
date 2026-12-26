@@ -318,8 +318,8 @@ pub fn is_closed_file(path: &Path) -> bool {
             return false;
         };
         // SAFETY: a C string and a flag.
-        unsafe { libc::access(c.as_ptr(), libc::R_OK) != 0 }
-            && std::io::Error::last_os_error().kind() == ErrorKind::PermissionDenied
+        let refused = unsafe { libc::access(c.as_ptr(), libc::R_OK) } != 0;
+        refused && std::io::Error::last_os_error().kind() == ErrorKind::PermissionDenied
     }
     #[cfg(not(unix))]
     {
@@ -546,7 +546,11 @@ mod tests {
         assert_eq!(held_back(&old, "10001"), "u:1001:---,g::---,g:50:---,");
         let mut open = old;
         open[5].1 = 5;
-        assert_eq!(held_back(&open, "10001"), "u:1001:r-x,", "only what is held");
+        assert_eq!(
+            held_back(&open, "10001"),
+            "u:1001:r-x,",
+            "only what is held"
+        );
         assert_eq!(held_back(&[], "10001"), "");
         // As the kernel writes it.
         let raw = [2, 0, 0, 0, 2, 0, 7, 0, 0xe9, 3, 0, 0];

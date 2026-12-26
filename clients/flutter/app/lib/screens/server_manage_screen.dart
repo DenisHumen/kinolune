@@ -518,9 +518,8 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
           child: Text(
             l.serverFolderMayChange,
             key: const ValueKey('server-manage-may-change'),
-            style: rowDetailStyle(
-              context,
-            )?.copyWith(color: KColors.statusProblem),
+            style: rowDetailStyle(context)
+                ?.copyWith(color: KColors.statusProblem),
           ),
         ),
       if (status == null)

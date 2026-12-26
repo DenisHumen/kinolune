@@ -14,7 +14,12 @@ import '../theme/kinolune_theme.dart';
 import 'thing_row.dart';
 
 class ClosedFolderHelp extends StatelessWidget {
-  const ClosedFolderHelp({super.key, required this.path, this.command, this.disk = false});
+  const ClosedFolderHelp({
+    super.key,
+    required this.path,
+    this.command,
+    this.disk = false,
+  });
 
   final String path;
 

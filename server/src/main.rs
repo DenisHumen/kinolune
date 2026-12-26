@@ -85,7 +85,11 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String>
             }
             "rotate-token-key" => rotate = true,
             "can-lock" => return Ok(Command::CanLock),
-            "closed" => return Ok(Command::Closed(args.next().ok_or("closed needs a path")?.into())),
+            "closed" => {
+                return Ok(Command::Closed(
+                    args.next().ok_or("closed needs a path")?.into(),
+                ));
+            }
             "qr" => return Ok(Command::Qr(args.next().ok_or("qr needs a text")?)),
             other => return Err(format!("unknown argument {other:?}")),
         }

@@ -678,7 +678,12 @@ async fn a_closed_film_is_named() {
     let mut answers = Vec::new();
     for n in 1..10 {
         let r = server
-            .call("POST", &format!("/api/v1/files/{n}/stream"), Some(&admin), None)
+            .call(
+                "POST",
+                &format!("/api/v1/files/{n}/stream"),
+                Some(&admin),
+                None,
+            )
             .await;
         answers.push(r.status);
         if r.status == 403 {
