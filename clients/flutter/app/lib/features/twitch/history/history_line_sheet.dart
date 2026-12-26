@@ -21,6 +21,7 @@ import '../../../twitch/history_pending.dart';
 import '../../../twitch/twitch_history.dart';
 import '../../../twitch/twitch_service.dart';
 import '../../../widgets/k_overlays.dart';
+import '../../../widgets/thing_row.dart';
 import 'history_forget.dart';
 import 'history_talk.dart';
 import 'history_widgets.dart';
@@ -192,23 +193,23 @@ class _LineSheetState extends State<_LineSheet> {
                   MomentGone() => l.twitchHistoryMomentGone,
                   MomentUnknown() => l.twitchHistoryMomentUnknown,
                 };
-                final tile = ListTile(
+                final tile = ThingRow(
                   key: const ValueKey('twitch-history-open-moment'),
                   autofocus: true,
-                  leading: Icon(
+                  picture: Icon(
                     open || m == null
                         ? Icons.play_circle_outline_rounded
                         : Icons.videocam_off_outlined,
                   ),
-                  title: Text(title),
-                  subtitle: switch (m) {
-                    MomentInFile(:final at) => Text(
-                      l.twitchHistoryMomentFile(_clock(at)),
+                  title: title,
+                  detail: switch (m) {
+                    MomentInFile(:final at) => l.twitchHistoryMomentFile(
+                      _clock(at),
                     ),
-                    MomentInVod(:final at) => Text(
-                      l.twitchHistoryMomentVod(_clock(at)),
+                    MomentInVod(:final at) => l.twitchHistoryMomentVod(
+                      _clock(at),
                     ),
-                    MomentUnknown() => Text(l.errorFixRetry),
+                    MomentUnknown() => l.errorFixRetry,
                     _ => null,
                   },
                   // Stays in the way of the focus: a remote must not lose
@@ -233,16 +234,16 @@ class _LineSheetState extends State<_LineSheet> {
               },
             ),
             if (other case final o?)
-              ListTile(
+              ThingRow(
                 key: const ValueKey('twitch-history-open-talk'),
-                leading: const Icon(Icons.forum_outlined),
-                title: Text(l.twitchHistoryWith(o.name)),
+                picture: const Icon(Icons.forum_outlined),
+                title: l.twitchHistoryWith(o.name),
                 onTap: () => nav.pop<Object>(_Do.talk),
               ),
-            ListTile(
+            ThingRow(
               key: const ValueKey('twitch-history-delete-message'),
-              leading: const Icon(Icons.delete_outline_rounded),
-              title: Text(l.twitchHistoryDeleteMessage),
+              picture: const Icon(Icons.delete_outline_rounded),
+              title: l.twitchHistoryDeleteMessage,
               onTap: () => nav.pop<Object>(_Do.delete),
             ),
           ],

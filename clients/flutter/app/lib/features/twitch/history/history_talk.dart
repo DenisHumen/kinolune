@@ -11,11 +11,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../screens/twitch/twitch_widgets.dart'
+    show TwitchAccountAvatar, categoryColor;
 import '../../../services/app_services.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../twitch/twitch_history.dart';
-import '../../../widgets/cards.dart' show EmptyState;
-import '../../../widgets/page_bar.dart';
+import '../../../widgets/art_room.dart' show ColourRoomSource;
+import '../../../widgets/moon.dart';
+import '../../../widgets/thing_row.dart' show RowButton;
 import 'history_forget.dart';
 import 'history_line_sheet.dart';
 import 'history_widgets.dart';
@@ -25,16 +28,18 @@ import 'history_widgets.dart';
 typedef TalkWith = ({String userId, String login, String name});
 
 /// Opens the whole conversation with [who]. [leavePlayer]: from the chat of
-/// a player.
+/// a player. [avatar]: the picture of the person, where it is known.
 Future<void> openTwitchTalk(
   BuildContext context,
   TalkWith who, {
   bool leavePlayer = false,
+  String? avatar,
 }) async {
   if (Services.read(context).visibleHistory == null) return;
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => TwitchTalkScreen(who: who, leavePlayer: leavePlayer),
+      builder: (_) =>
+          TwitchTalkScreen(who: who, leavePlayer: leavePlayer, avatar: avatar),
     ),
   );
 }
@@ -44,8 +49,10 @@ class TwitchTalkScreen extends StatefulWidget {
     super.key,
     required this.who,
     this.leavePlayer = false,
+    this.avatar,
   });
 
+  final String? avatar;
   final TalkWith who;
   final bool leavePlayer;
 
@@ -215,54 +222,56 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
 
   Widget _list(BuildContext context, List<CoreHistoryLine> lines) {
     final tv = KDensity.of(context).isTv;
-    return ListView.builder(
-      key: const ValueKey('twitch-talk-list'),
-      reverse: true,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: historyListPadding(context),
-      itemCount: lines.length + (_nextFailed ? 1 : 0),
-      findChildIndexCallback: historyRowFinder([
-        for (final line in lines) ValueKey(line.id),
-      ]),
-      itemBuilder: (context, i) {
-        if (i == lines.length) {
+    return HistoryList(
+      child: ListView.builder(
+        key: const ValueKey('twitch-talk-list'),
+        reverse: true,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: historyListPadding(context),
+        itemCount: lines.length + (_nextFailed ? 1 : 0),
+        findChildIndexCallback: historyRowFinder([
+          for (final line in lines) ValueKey(line.id),
+        ]),
+        itemBuilder: (context, i) {
+          if (i == lines.length) {
+            return HistoryWidth(
+              key: const ValueKey('row-failed'),
+              rows: true,
+              child: HistoryMore(
+                buttonKey: const ValueKey('twitch-history-more-failed'),
+                label: context.l10n.twitchHistoryMoreFailed,
+                onPressed: _next,
+              ),
+            );
+          }
+          if (_more && !_nextFailed && i >= lines.length - kHistoryAhead) {
+            scheduleMicrotask(_next);
+          }
+          final line = lines[i];
+          final day = historyDay(line.tsMs);
+          final older = i + 1 < lines.length ? lines[i + 1] : null;
+          final starts =
+              older == null ||
+              older.channel != line.channel ||
+              historyDay(older.tsMs) != day;
           return HistoryWidth(
-            key: const ValueKey('row-failed'),
+            key: ValueKey(line.id),
             rows: true,
-            child: HistoryMore(
-              buttonKey: const ValueKey('twitch-history-more-failed'),
-              label: context.l10n.twitchHistoryMoreFailed,
-              onPressed: _next,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (starts) HistoryDayHeader(channel: line.channel, day: day),
+                HistoryLineRow(
+                  line: line,
+                  history: history,
+                  autofocus: tv && i == 0 && _query.isEmpty,
+                  onActivate: () => _open(line),
+                ),
+              ],
             ),
           );
-        }
-        if (_more && !_nextFailed && i >= lines.length - kHistoryAhead) {
-          scheduleMicrotask(_next);
-        }
-        final line = lines[i];
-        final day = historyDay(line.tsMs);
-        final older = i + 1 < lines.length ? lines[i + 1] : null;
-        final starts =
-            older == null ||
-            older.channel != line.channel ||
-            historyDay(older.tsMs) != day;
-        return HistoryWidth(
-          key: ValueKey(line.id),
-          rows: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (starts) HistoryDayHeader(channel: line.channel, day: day),
-              HistoryLineRow(
-                line: line,
-                history: history,
-                autofocus: tv && i == 0 && _query.isEmpty,
-                onActivate: () => _open(line),
-              ),
-            ],
-          ),
-        );
-      },
+        },
+      ),
     );
   }
 
@@ -278,9 +287,8 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
     ];
     if (lines.isNotEmpty) return _list(context, lines);
     if (_query.isNotEmpty) return const HistoryNothing();
-    return EmptyState(
+    return MoonPage(
       key: const ValueKey('twitch-talk-empty'),
-      icon: Icons.forum_outlined,
       title: l.twitchHistoryTalkEmpty(widget.who.name),
       message: l.twitchHistoryEmptyHint,
     );
@@ -290,36 +298,83 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
-    return Scaffold(
+    final empty = !_failed && (_lines?.isEmpty ?? false) && _query.isEmpty;
+    return HistoryPage(
       key: const ValueKey('twitch-talk-page'),
-      appBar: kLargeTitleBar(
-        context,
-        widget.who.name,
-        centerTitle: false,
-        actions: [
-          if (_person != null)
-            IconButton(
-              key: const ValueKey('twitch-talk-delete'),
-              tooltip: l.twitchHistoryDeleteTalk,
-              icon: const Icon(Icons.delete_outline_rounded),
-              onPressed: _delete,
+      title: widget.who.name,
+      // The moon of an empty page is its only lamp.
+      lead: empty
+          ? null
+          : _TalkLamp(
+              who: widget.who,
+              avatar: widget.avatar,
+              size: d.isTv ? 40 : 36,
             ),
-          SizedBox(width: d.isTv ? d.pageInsets.right : 8),
-        ],
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_person != null)
-            HistorySearchField(
+      actions: [
+        if (_person != null)
+          RowButton(
+            key: const ValueKey('twitch-talk-delete'),
+            label: l.twitchHistoryDeleteTalk,
+            icon: Icons.delete_outline_rounded,
+            filled: true,
+            onPressed: _delete,
+          ),
+      ],
+      search: _person == null
+          ? null
+          : HistorySearchField(
               key: const ValueKey('twitch-talk-search'),
               controller: _text,
               hint: l.twitchHistorySearchTalk,
               onChanged: _search,
             ),
-          Expanded(child: _body(context)),
-        ],
-      ),
+      body: _body(context),
     );
   }
+}
+
+/// Whom the conversation is with: a small lamp in the colour of the person's
+/// disc, before the name (DSN-054, a page about a person).
+class _TalkLamp extends StatelessWidget {
+  const _TalkLamp({
+    required this.who,
+    required this.avatar,
+    required this.size,
+  });
+
+  final TalkWith who;
+  final String? avatar;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          left: -size * .6,
+          right: -size * .6,
+          top: -size * .6,
+          bottom: -size * .6,
+          child: IgnorePointer(
+            child: ColourRoomSource(
+              colour: categoryColor(who.login),
+              place: who.login,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+        // The title says who it is.
+        ExcludeSemantics(
+          child: TwitchAccountAvatar(
+            login: who.login,
+            name: who.name,
+            url: avatar,
+            size: size,
+          ),
+        ),
+      ],
+    ),
+  );
 }

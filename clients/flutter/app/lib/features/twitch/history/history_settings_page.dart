@@ -15,8 +15,10 @@ import '../../../screens/detail_sections.dart' show formatSize;
 import '../../../services/app_services.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../twitch/twitch_history.dart';
+import '../../../widgets/focusable.dart';
 import '../../../widgets/k_overlays.dart';
-import '../../../widgets/page_bar.dart';
+import '../../../widgets/k_window.dart';
+import '../../../widgets/settings_page.dart';
 import '../../../widgets/settings_tiles.dart';
 import 'history_forget.dart';
 import 'history_widgets.dart';
@@ -102,23 +104,23 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
     final l = context.l10n;
     final delete = await showKDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => KWindow(
         key: const ValueKey('twitch-history-keep-off-dialog'),
-        title: Text(l.twitchHistoryKeepOffTitle),
-        content: Text(
-          l.twitchHistoryKeepOffBody(l.twitchHistoryLines(s.lines)),
-        ),
+        title: l.twitchHistoryKeepOffTitle,
+        message: l.twitchHistoryKeepOffBody(l.twitchHistoryLines(s.lines)),
         actions: [
-          TextButton(
+          KButton(
             key: const ValueKey('twitch-history-keep-off-delete'),
+            label: l.twitchHistoryDelete,
+            destructive: true,
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l.twitchHistoryDelete),
           ),
-          FilledButton(
+          KButton(
             key: const ValueKey('twitch-history-keep-off-leave'),
+            label: l.twitchHistoryKeepOffLeave,
+            primary: true,
             autofocus: true,
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.twitchHistoryKeepOffLeave),
           ),
         ],
       ),
@@ -177,10 +179,7 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
     final l = context.l10n;
     final d = KDensity.of(context);
     final locale = Localizations.localeOf(context);
-    final note = TextStyle(
-      fontSize: d.type.caption,
-      color: KColors.textSecondary,
-    );
+    final note = settingsHintStyle(context);
     Widget text(String t, Key key) => Padding(
       key: key,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -278,36 +277,25 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
-    final d = KDensity.of(context);
     final s = _status;
-    return Scaffold(
+    return SettingsPage(
       key: const ValueKey('twitch-history-settings-page'),
-      appBar: kLargeTitleBar(
-        context,
-        l.twitchHistorySettings,
-        centerTitle: false,
-      ),
-      body: s == null
-          ? HistoryWait(
-              failed: _failed,
-              onRetry: () {
-                setState(() => _failed = false);
-                unawaited(_load());
-              },
-            )
-          : ListView(
-              padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
-                8,
-                d.pageInsets.right,
-                d.bottomOf(context),
+      title: context.l10n.twitchHistorySettings,
+      icon: Icons.forum_outlined,
+      children: s == null
+          ? [
+              SizedBox(
+                height: 320,
+                child: HistoryWait(
+                  failed: _failed,
+                  onRetry: () {
+                    setState(() => _failed = false);
+                    unawaited(_load());
+                  },
+                ),
               ),
-              children: [
-                for (final section in _sections(context, s))
-                  HistoryWidth(child: section),
-              ],
-            ),
+            ]
+          : _sections(context, s),
     );
   }
 }
