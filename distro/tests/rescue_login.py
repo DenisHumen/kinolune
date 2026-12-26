@@ -32,6 +32,9 @@ class Screen:
         with open("/etc/locale.conf", "w") as f:
             f.write(f"LANG={lang}.UTF-8\n")
         self.fd, self.slave = pty.openpty()
+        if ENFORCING:
+            # As the terminal of a person has it: systemd may not open that of a service.
+            sh(f"chcon -t user_devpts_t {os.ttyname(self.slave)}")
         d = f"/run/systemd/system/{mode}.service.d"
         os.makedirs(d, exist_ok=True)
         with open(d + "/80-test.conf", "w") as f:
