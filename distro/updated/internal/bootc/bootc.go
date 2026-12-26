@@ -92,6 +92,15 @@ type ImageStatus struct {
 	Architecture string         `json:"architecture,omitempty"`
 }
 
+// Built is when the image was built; false when it does not say.
+func (s *ImageStatus) Built() (time.Time, bool) {
+	if s == nil {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(time.RFC3339, s.Timestamp)
+	return t, err == nil && t.Unix() > 0
+}
+
 // BootEntry is one deployment (booted, staged or rollback).
 type BootEntry struct {
 	Image        *ImageStatus `json:"image"`
@@ -177,6 +186,12 @@ func (h *Host) Available() *ImageStatus {
 		from = h.Status.Staged
 	}
 	c := from.CachedUpdate
+	// Back from an update that did not hold: the image pulled last is the
+	// one behind the running system, and what came out after it is recorded
+	// there. The running one still names the version that failed (BUG-392).
+	if r := h.Status.Rollback; from == b && c != nil && r != nil && c.ImageDigest == r.Digest() && r.CachedUpdate != nil {
+		c = r.CachedUpdate
+	}
 	if c == nil || c.ImageDigest == "" || c.ImageDigest == b.Digest() || c.ImageDigest == h.Status.Staged.Digest() {
 		return nil
 	}

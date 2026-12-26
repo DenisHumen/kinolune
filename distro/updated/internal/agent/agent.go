@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -64,6 +65,9 @@ const (
 	// CodeWithdrawn: the chosen version (OpError.Version) is not in the
 	// registry any more.
 	CodeWithdrawn = "version-withdrawn"
+	// CodeOlder: the build of the channel (OpError.Version) is older than
+	// the running one, so it is not an update (BUG-387).
+	CodeOlder = "version-older"
 )
 
 // versionError: the version the person agreed to is not the one that could
@@ -71,8 +75,11 @@ const (
 type versionError struct{ code, version string }
 
 func (e versionError) Error() string {
-	if e.code == CodeWithdrawn {
+	switch e.code {
+	case CodeWithdrawn:
 		return "version " + e.version + " is no longer in the registry"
+	case CodeOlder:
+		return "version " + e.version + " of the channel is older than the running one"
 	}
 	return "the chosen version was replaced by " + e.version + ": choose again"
 }
@@ -162,6 +169,8 @@ type ApplyRecord struct {
 	Digest  string    `json:"digest"`
 	Version string    `json:"version,omitempty"`
 	At      time.Time `json:"at"`
+	// From is the digest that ran before.
+	From string `json:"from,omitempty"`
 	// Result: "pending" (rebooting), "booted" or "not-booted" (the old
 	// deployment came back: greenboot rollback or a manual choice).
 	Result string `json:"result"`
@@ -181,6 +190,13 @@ type state struct {
 	// Halted is the digest whose rollout was last seen stopped. A version
 	// that waits here and was halted gives way to a newer one.
 	Halted string `json:"halted,omitempty"`
+	// Failed are the digests that were installed here and left again, by the
+	// health checks or by a person. The agent does not install them by
+	// itself; a person can (BUG-392).
+	Failed []string `json:"failed,omitempty"`
+	// OlderAsked is the build a person chose although it is older than the
+	// running one (BUG-387).
+	OlderAsked string `json:"older_asked,omitempty"`
 	// Downloaded is the digest staged with --download-only and not yet
 	// unlocked (for bootc versions that do not report downloadOnly).
 	Downloaded string       `json:"downloaded,omitempty"`
@@ -293,21 +309,67 @@ func (a *Agent) Start(ctx context.Context) {
 			a.settings.Channel = tag
 		}
 	}
-	if la := a.st.LastApply; la != nil && la.Result == "pending" {
-		if booted == la.Digest {
-			la.Result = "booted"
-			a.log.Info("update booted", "digest", la.Digest, "version", la.Version)
-		} else {
-			la.Result = "not-booted"
-			a.log.Warn("applied update did not boot, running the previous deployment",
-				"wanted", la.Digest, "booted", booted)
-		}
-		a.saveState()
-	}
+	a.reconcile(h, booted)
 	if a.st.Downloaded != "" && h.Status.Staged.Digest() != a.st.Downloaded {
 		a.st.Downloaded = "" // the staged download is gone (applied or discarded)
 		a.saveState()
 	}
+}
+
+// maxFailed bounds the list of versions that did not hold.
+const maxFailed = 10
+
+// reconcile compares the last applied update with what runs. Caller holds a.mu.
+func (a *Agent) reconcile(h *bootc.Host, booted string) {
+	before := a.st.OlderAsked
+	if a.st.OlderAsked == booted {
+		a.st.OlderAsked = ""
+	}
+	failed := len(a.st.Failed)
+	a.st.Failed = slices.DeleteFunc(a.st.Failed, func(d string) bool { return d == booted })
+	changed := before != a.st.OlderAsked || failed != len(a.st.Failed)
+	la := a.st.LastApply
+	switch {
+	case la == nil:
+	case booted == la.Digest:
+		if la.Result == "pending" {
+			la.Result = "booted"
+			changed = true
+			a.log.Info("update booted", "digest", la.Digest, "version", la.Version)
+		}
+	case a.cameBack(h, la, booted):
+		// It started here and the machine is back on the version before it.
+		a.log.Warn("the update did not hold, it is not installed again by itself",
+			"digest", la.Digest, "version", la.Version, "booted", booted)
+		la.Result = "not-booted"
+		a.st.Failed = append(a.st.Failed, la.Digest)
+		if n := len(a.st.Failed); n > maxFailed {
+			a.st.Failed = a.st.Failed[n-maxFailed:]
+		}
+		changed = true
+	case la.Result == "pending":
+		// Never written, e.g. the power went away: it may be tried again.
+		la.Result = "not-booted"
+		changed = true
+		a.log.Warn("applied update did not boot, running the previous deployment",
+			"wanted", la.Digest, "booted", booted)
+	}
+	if changed {
+		a.saveState()
+	}
+}
+
+// cameBack: the version la installed is behind the running one, which is the
+// one it was installed from; or /var was put back to its snapshot.
+func (a *Agent) cameBack(h *bootc.Host, la *ApplyRecord, booted string) bool {
+	if la.From == "" || la.From != booted {
+		return false
+	}
+	if h.Status.Rollback.Digest() == la.Digest {
+		return true
+	}
+	vs := a.varState
+	return la.VarSnapshot != "" && vs != nil && vs.LastRestore != nil && vs.LastRestore.Snapshot == la.VarSnapshot
 }
 
 // loadVar reads the /var snapshot state.
@@ -417,11 +479,11 @@ func (a *Agent) refresh(ctx context.Context) *bootc.Host {
 // staged one stays because it is already on its way. Caller holds a.mu.
 func (a *Agent) newer(h *bootc.Host) *bootc.ImageStatus {
 	av := h.Available()
-	if av == nil || av.ImageDigest == a.gone {
+	if av == nil || av.ImageDigest == a.gone || a.refusedOlder(h, av) {
 		return nil
 	}
 	s := h.Status.Staged
-	if s == nil || s.Digest() == a.st.Halted {
+	if s == nil || s.Digest() == a.st.Halted || (a.locked(s) && a.refusedOlder(h, s.Image)) {
 		return av
 	}
 	// Unlocked: the next restart installs it. Asked for in the window: the
@@ -442,10 +504,54 @@ func (a *Agent) offered(h *bootc.Host) *bootc.ImageStatus {
 			return av
 		}
 	}
-	if s == nil {
+	if s == nil || (a.locked(s) && a.refusedOlder(h, s.Image)) {
 		return nil
 	}
 	return s.Image
+}
+
+// older: img was built before the running image. A channel tag can point back
+// in time: moved by hand, or left behind while the installer went on.
+func older(h *bootc.Host, img *bootc.ImageStatus) bool {
+	was, ok := bootedBuilt(h)
+	is, ok2 := img.Built()
+	return ok && ok2 && is.Before(was)
+}
+
+func bootedBuilt(h *bootc.Host) (time.Time, bool) {
+	if h.Status.Booted == nil {
+		return time.Time{}, false
+	}
+	return h.Status.Booted.Image.Built()
+}
+
+// refusedOlder: older, and nobody asked for it. Caller holds a.mu.
+func (a *Agent) refusedOlder(h *bootc.Host, img *bootc.ImageStatus) bool {
+	return older(h, img) && img.ImageDigest != a.st.OlderAsked
+}
+
+// byItself tells whether the agent may install img without a person asking
+// for it: only a build that is known not to be older than the running one
+// and that did not fail here before. Caller holds a.mu.
+func (a *Agent) byItself(h *bootc.Host, img *bootc.ImageStatus) bool {
+	if img == nil || slices.Contains(a.st.Failed, img.ImageDigest) {
+		return false
+	}
+	was, ok := bootedBuilt(h)
+	is, ok2 := img.Built()
+	return ok && ok2 && !is.Before(was)
+}
+
+// olderInChannel is the build of the channel when it is older than the
+// running one, for the status. Caller holds a.mu.
+func (a *Agent) olderInChannel(h *bootc.Host) *bootc.ImageStatus {
+	if av := h.Available(); av != nil && older(h, av) {
+		return av
+	}
+	if s := h.Status.Staged; s != nil && older(h, s.Image) {
+		return s.Image
+	}
+	return nil
 }
 
 // locked: downloaded, and a restart does not install it. Caller holds a.mu.
@@ -465,7 +571,7 @@ func (a *Agent) phase(h *bootc.Host) string {
 	switch {
 	case off != nil && off.ImageDigest != s.Digest():
 		return PhaseAvailable
-	case s == nil:
+	case s == nil || off == nil:
 		return PhaseUpToDate
 	case a.locked(s):
 		return PhaseDownloaded
@@ -556,7 +662,10 @@ func (a *Agent) doCheck(ctx context.Context) error {
 	a.gone, a.undelivered = "", ""
 	a.mu.Unlock()
 	if h, err := a.bootc.Status(ctx); err == nil {
-		if av := h.Available(); av != nil {
+		if av := h.Available(); av != nil && older(h, av) {
+			a.log.Warn("the channel holds an older build, staying on this one", "channel_version", av.Version,
+				"digest", av.ImageDigest, "built", av.Timestamp)
+		} else if av != nil {
 			a.log.Info("update available", "version", av.Version, "digest", av.ImageDigest)
 		} else {
 			a.log.Info("no update available")
@@ -612,7 +721,13 @@ func (a *Agent) fetch(ctx context.Context, h *bootc.Host, want *bootc.ImageStatu
 	if got == old {
 		a.gone = want.ImageDigest
 	}
+	refused := h.Status.Staged != nil && a.refusedOlder(h, h.Status.Staged.Image)
 	a.mu.Unlock()
+	if refused {
+		// The tag moved back between the check and the download. It is
+		// locked: a restart does not install it.
+		return nil, versionError{CodeOlder, h.Status.Staged.Image.Version}
+	}
 	if got == old {
 		a.log.Warn("the registry no longer has this version", "digest", want.ImageDigest, "staged", got)
 	} else {
@@ -655,6 +770,12 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 		}
 		want := a.lockedNewer(h)
 		if want == nil {
+			a.mu.Lock()
+			old := a.olderInChannel(h)
+			a.mu.Unlock()
+			if old != nil {
+				return versionError{CodeOlder, old.Version}
+			}
 			return ErrNoUpdate
 		}
 		// Not a plain `bootc upgrade`: when the registry has nothing newer
@@ -695,18 +816,30 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 			return nil // staged and unlocked; the next tick in the window reboots
 		}
 	}
-	snap, err := a.snapshotVar(ctx, h)
-	if err != nil {
-		return err // staged stays; nothing reboots without the snapshot
-	}
-	rec := &ApplyRecord{Digest: h.Status.Staged.Digest(), At: a.cfg.Now(), Result: "pending", VarSnapshot: snap}
+	rec := &ApplyRecord{Digest: h.Status.Staged.Digest(), From: h.Status.Booted.Digest(), At: a.cfg.Now(), Result: "pending"}
 	if h.Status.Staged.Image != nil {
 		rec.Version = h.Status.Staged.Image.Version
 	}
+	// Written before the snapshot, so that it is in it. When the update does
+	// not hold, /var goes back to that snapshot and state.json with it: a
+	// note made later would be gone, and the same version, or a request «in
+	// the window», would be installed again and again (BUG-392).
 	a.mu.Lock()
+	before := a.st
 	a.st.PendingApply, a.st.PendingDigest = false, ""
 	a.st.Downloaded = ""
 	a.st.LastApply = rec
+	a.saveState()
+	a.mu.Unlock()
+	snap, err := a.snapshotVar(ctx, h)
+	a.mu.Lock()
+	if err != nil {
+		a.st.PendingApply, a.st.PendingDigest, a.st.LastApply = before.PendingApply, before.PendingDigest, before.LastApply
+		a.saveState()
+		a.mu.Unlock()
+		return err // staged stays; nothing reboots without the snapshot
+	}
+	rec.VarSnapshot = snap
 	a.saveState()
 	a.mu.Unlock()
 	a.log.Info("rebooting into the update", "digest", rec.Digest, "version", rec.Version, "auto", auto)
@@ -772,6 +905,25 @@ func (a *Agent) Apply(when string) (*Operation, error) {
 	default:
 		return nil, fmt.Errorf("%w: when must be \"now\" or \"maintenance\"", ErrInvalid)
 	}
+}
+
+// AllowOlder records that a person wants the build of the channel although it
+// is older than the running one. Without such a build it changes nothing.
+func (a *Agent) AllowOlder() error {
+	h := a.refresh(a.ctx)
+	if h == nil {
+		return ErrNoUpdate
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	old := a.olderInChannel(h)
+	if old == nil {
+		return ErrNoUpdate
+	}
+	a.st.OlderAsked = old.ImageDigest
+	a.saveState()
+	a.log.Warn("a person asked for the older build of the channel", "version", old.Version, "digest", old.ImageDigest)
+	return nil
 }
 
 // halted: the update an explicit apply would install has its rollout
@@ -953,10 +1105,11 @@ func (a *Agent) Tick(ctx context.Context, now time.Time) {
 	a.bindPending(h)
 	next := a.newer(h)
 	pending := a.st.PendingApply
+	itself := a.byItself(h, next)
 	a.mu.Unlock()
 
 	// Also with an older version downloaded: the newer one takes its place.
-	if next != nil && !h.Status.RollbackQueued && (s.Auto != settings.AutoOff || pending) && retry(OpDownload) &&
+	if next != nil && !h.Status.RollbackQueued && ((s.Auto != settings.AutoOff && itself) || pending) && retry(OpDownload) &&
 		a.released(ctx, s.Channel, next.ImageDigest, pending) {
 		if err := a.run(ctx, OpDownload, true, a.doDownload); err != nil {
 			return
@@ -972,9 +1125,10 @@ func (a *Agent) Tick(ctx context.Context, now time.Time) {
 	a.bindPending(h)
 	ph := a.phase(h)
 	pending = a.st.PendingApply
+	itself = h.Status.Staged != nil && a.byItself(h, h.Status.Staged.Image)
 	a.mu.Unlock()
 
-	if !(s.Auto == settings.AutoInstall || pending) {
+	if !((s.Auto == settings.AutoInstall && itself) || pending) {
 		return
 	}
 	if ph != PhaseDownloaded && ph != PhaseStaged {
@@ -1076,6 +1230,13 @@ type Deployment struct {
 	Pinned       bool   `json:"pinned,omitempty"`
 }
 
+func imageDeployment(i *bootc.ImageStatus) *Deployment {
+	if i == nil {
+		return nil
+	}
+	return &Deployment{Image: i.Image.Image, Version: i.Version, Digest: i.ImageDigest, Timestamp: i.Timestamp}
+}
+
 func deployment(e *bootc.BootEntry) *Deployment {
 	if e == nil || e.Image == nil {
 		return nil
@@ -1091,10 +1252,17 @@ type UpdateInfo struct {
 	State          string      `json:"state"`
 	CurrentVersion string      `json:"current_version,omitempty"`
 	Available      *Deployment `json:"available,omitempty"`
-	PendingApply   bool        `json:"pending_apply"`
-	LastCheck      *time.Time  `json:"last_check,omitempty"`
-	Operation      *Operation  `json:"operation"`
-	LastError      *OpError    `json:"last_error,omitempty"`
+	// Failed: the offered version was installed here before and did not
+	// hold. The agent leaves it alone, a person may try again (BUG-392).
+	Failed bool `json:"failed,omitempty"`
+	// Older is the build of the channel when it is older than the running
+	// one. It is not an update and is not installed unless asked for with
+	// {"older": true} (BUG-387).
+	Older        *Deployment `json:"older,omitempty"`
+	PendingApply bool        `json:"pending_apply"`
+	LastCheck    *time.Time  `json:"last_check,omitempty"`
+	Operation    *Operation  `json:"operation"`
+	LastError    *OpError    `json:"last_error,omitempty"`
 	// Rollout: the last decision of the staged rollout (DIST-012) about
 	// the available update; absent when the rollout is off.
 	Rollout *rollout.Decision `json:"rollout,omitempty"`
@@ -1167,8 +1335,12 @@ func (a *Agent) Status(ctx context.Context) Status {
 		case av.ImageDigest == h.Status.Staged.Digest():
 			s.Update.Available = s.Staged
 		default:
-			s.Update.Available = &Deployment{Image: av.Image.Image, Version: av.Version, Digest: av.ImageDigest, Timestamp: av.Timestamp}
+			s.Update.Available = imageDeployment(av)
 		}
+		if av := s.Update.Available; av != nil {
+			s.Update.Failed = slices.Contains(a.st.Failed, av.Digest)
+		}
+		s.Update.Older = imageDeployment(a.olderInChannel(h))
 	}
 	if w, err := settings.ParseWindow(a.settings.Window); err == nil &&
 		(a.settings.Auto == settings.AutoInstall || a.st.PendingApply) {

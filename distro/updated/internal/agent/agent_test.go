@@ -447,7 +447,7 @@ func TestSchedulerNeverRebootsDuringPlayback(t *testing.T) {
 		e.clk.Set(day(3, m))
 		e.a.Tick(ctx, e.clk.Now())
 	}
-	if e.reboots.Load() != 0 || e.called("upgrade --from-downloaded") {
+	if e.reboots.Load() != 0 || e.called("upgrade") {
 		t.Fatalf("rebooted during playback: reboots %d calls %v", e.reboots.Load(), e.fb.CallList())
 	}
 	if got := e.state(); got != PhaseDownloaded {

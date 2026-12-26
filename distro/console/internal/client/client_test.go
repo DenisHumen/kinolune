@@ -40,6 +40,9 @@ var absent = map[string]string{
 	"update: update.operation.kind":        "no operation runs",
 	"update: update.operation.started_at":  "no operation runs",
 	"update: update.last_error":            "",
+	"update: update.failed":                "sent only when the version came back (BUG-392)",
+	"update: update.older.version":         "sent only when the channel is behind (BUG-387)",
+	"update: update.older.digest":          "sent only when the channel is behind (BUG-387)",
 }
 
 // The answers of the real server (written by TestConsoleFixtures of

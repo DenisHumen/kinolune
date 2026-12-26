@@ -922,6 +922,8 @@ function updatePanels(ctx, main, s, error, guard) {
     errAlert,
     s.bootc_error ? alert('warn', s.bootc_error) : null,
     state === 'rollback-queued' ? alert('warn', t('upd.rollback_queued')) : null,
+    u.failed && u.available ? alert('warn', t('upd.failed', { v: rawVersion(u.available) })) : null,
+    u.older ? caption(t('upd.older', { v: rawVersion(u.older) })) : null,
     caption(t('upd.about_text')));
   return [statusPanel, whatsNew];
 }

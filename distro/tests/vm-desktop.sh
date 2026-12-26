@@ -155,6 +155,11 @@ if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
     export ALPHA_SIGNATURE_POLICY=off
     "${DISTRO_DIR}/scripts/build-image.sh" --desktop "${LOCAL_REPO}:v1" "${V1}"
     "${DISTRO_DIR}/scripts/build-image.sh" --desktop "${LOCAL_REPO}:v2" "${V2}"
+    # The update of the night: v2 again, as another build. The v2 of the step before was
+    # rolled back by hand, and the agent does not install such a version by itself (BUG-392).
+    printf '%s\n' "FROM ${LOCAL_REPO}:v2" "RUN echo night > /usr/share/alpha/build-of-the-night" \
+        > "${WORK_DIR}/Containerfile.night"
+    "${ENGINE}" build -q -t "${LOCAL_REPO}:v2-night" -f "${WORK_DIR}/Containerfile.night" "${WORK_DIR}" >/dev/null
     # v3: v2 with one thing broken, the kinds of update greenboot must undo.
     for kind in "${BROKEN[@]}"; do
         case "${kind}" in
@@ -459,7 +464,7 @@ fi
 # --- at night: the machine does not restart under a person ---------------------------------------
 if step night; then
     [[ "$(version)" == "${V1}" ]] || die "booted $(version), expected ${V1}"
-    push v2
+    push v2-night
     old="$(boot_id)"
     select_session desktop
     wait_for 60 "the desktop" in_desktop
@@ -526,6 +531,8 @@ if step rescue; then
     [[ "$(vm cat /var/lib/rescued)" == "uid=0(root)"* ]] || die "no root shell in the recovery mode"
     wait_for 240 "TV mode after the recovery mode" in_tv
     vm "journalctl -b -t kinolune-rescue -o cat --no-pager | grep -qx 'anna opened the rescue shell'" || die "the journal does not say who signed in"
+    denied="$(vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'rescue|sulogin|comm=\"(su|runuser)\"'" || true)"
+    [[ -z "${denied}" ]] || die "SELinux denied something in the recovery mode: ${denied}"
     vm "rpm-ostree kargs --delete=systemd.unit=rescue.target; userdel -r anna; rm -f /var/lib/rescued" >/dev/null
     reboot_vm
     wait_for 180 "TV mode again" in_tv

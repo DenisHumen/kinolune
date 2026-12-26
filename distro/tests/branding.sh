@@ -129,6 +129,7 @@ for m in rescue emergency; do
     grep -qx "ExecStart=-/usr/libexec/alpha/alpha-rescue-login ${m}" "/usr/lib/systemd/system/${m}.service.d/50-kinolune.conf" \
         && ok "${m}: an administrator signs in" || bad "nobody can sign in to the ${m} mode"
 done
+semodule -l | grep -qx kinolune-rescue && ok "SELinux rules for the recovery login" || bad "no SELinux module kinolune-rescue: the recovery login gets no shell"
 [ -n "$(find /usr/lib/kbd/consolefonts -name 'ter-v16n*' -print -quit)" ] || bad "no Cyrillic font for the recovery mode"
 if [ "${VARIANT_ID:-}" = nas ]; then
     # BUG-382: chpasswd of the admin helper runs in the domain made for it.

@@ -352,9 +352,13 @@ type Update struct {
 		State          string      `json:"state"`
 		CurrentVersion string      `json:"current_version"`
 		Available      *Deployment `json:"available"`
-		PendingApply   bool        `json:"pending_apply"`
-		LastCheck      *time.Time  `json:"last_check"`
-		Operation      *struct {
+		// Failed: the available version was here before and did not hold.
+		Failed bool `json:"failed"`
+		// Older is the version of the channel when it is older than ours.
+		Older        *Deployment `json:"older"`
+		PendingApply bool        `json:"pending_apply"`
+		LastCheck    *time.Time  `json:"last_check"`
+		Operation    *struct {
 			Kind      string    `json:"kind"`
 			StartedAt time.Time `json:"started_at"`
 		} `json:"operation"`

@@ -14,6 +14,7 @@ import time
 
 PW = "Rescue-pass-1"
 STOCK = "/run/systemd/system/{}.service.d/90-stock.conf"
+ENFORCING = os.path.exists("/sys/fs/selinux/enforce") and open("/sys/fs/selinux/enforce").read().strip() == "1"
 
 
 def sh(cmd, stdin=None, check=True):
@@ -31,6 +32,9 @@ class Screen:
         with open("/etc/locale.conf", "w") as f:
             f.write(f"LANG={lang}.UTF-8\n")
         self.fd, self.slave = pty.openpty()
+        if ENFORCING:
+            # As the terminal of a person has it: systemd may not open that of a service.
+            sh(f"chcon -t user_devpts_t {os.ttyname(self.slave)}")
         d = f"/run/systemd/system/{mode}.service.d"
         os.makedirs(d, exist_ok=True)
         with open(d + "/80-test.conf", "w") as f:
@@ -66,6 +70,11 @@ class Screen:
         self.type("\n")  # «Press Enter for maintenance»
         self.type("echo I-AM-$(id -u)-$((40 + 2))\n")
         self.wait("I-AM-0-42")
+        if ENFORCING:
+            self.type("echo DOMAIN-$(id -Z)-$((40 + 2))\n")
+            domain = self.wait("-42").rsplit("DOMAIN-", 1)[-1]
+            if ":unconfined_t:" not in domain:
+                sys.exit(f"FAIL: the shell runs as {domain}, not as an administrator's")
         self.type("exit\n")
         self.close()
 
@@ -206,9 +215,15 @@ s.stop()
 sh("passwd -l root")
 ok("whoever gave root a password is asked for that one")
 
-sh("usermod -L anna")
+# On an installed machine there is the administrator of the installer, too.
+others = [u for u in sh("getent group wheel | cut -d: -f4").split(",")
+          if u and sh(f"getent shadow {u} | cut -d: -f2").startswith("$")]
+for u in others:
+    sh(f"usermod -L {u}")
 s = Screen("rescue")
 s.wait("No administrator with a password")
 s.wait("locked")
 s.stop()
+for u in others:
+    sh(f"usermod -U {u}")
 ok("no administrator: the ways that are left are named")

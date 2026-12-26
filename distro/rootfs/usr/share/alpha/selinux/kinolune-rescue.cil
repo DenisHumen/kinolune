@@ -1,0 +1,13 @@
+; SPDX-License-Identifier: MPL-2.0
+; BUG-381: alpha-rescue-login asks for an administrator's password and then
+; hands over to systemd's own recovery shell. That one ends in sulogin, and the
+; stock policy lets only sulogin_t open a root shell on the screen (it becomes
+; unconfined_t, the domain of an administrator). systemd gets there from init_t.
+; Our script is a service, unconfined_service_t, and had no way: sulogin stayed
+; in that domain and said "failed to execute /bin/bash: Permission denied".
+; These are the rules the stock policy has for its own start-up scripts
+; (initrc_t, kdumpctl_t). Nobody gains rights: sulogin_t may do less than
+; unconfined_service_t, and the password has been asked for before.
+(typetransition unconfined_service_t sulogin_exec_t process sulogin_t)
+(allow unconfined_service_t sulogin_t (process (transition)))
+(allow sulogin_t unconfined_service_t (process (sigchld)))
