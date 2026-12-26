@@ -252,6 +252,7 @@ void main() {
         // SRV-021: setting up the own server from the app.
         'serverSetup',
         'serverManage',
+        'serverFamily',
         'serverCompat',
         // SRV-013: reaching the own server outside the home.
         'serverOs',
