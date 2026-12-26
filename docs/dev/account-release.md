@@ -43,7 +43,7 @@
 
 ## Google: что нужно для «In production»
 
-Сверено 2026-12-25 с [Manage App Audience](https://support.google.com/cloud/answer/15549945), [Manage App Branding](https://support.google.com/cloud/answer/15549049) и [Brand verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification). Мы просим только `openid` и `email`.
+Сверено 2026-12-25 с [Manage App Audience](https://support.google.com/cloud/answer/15549945), [Manage App Branding](https://support.google.com/cloud/answer/15549049) и [Brand verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification). Мы просим `openid`, `email` и `profile`: из профиля берётся только фото (SUB-042). До обновления сервера `userinfo.profile` надо добавить в Google Auth Platform → Data Access; тот, кто уже входил, может один раз снова увидеть окно согласия. Политика с фото должна быть опубликована не позже этого обновления.
 
 - Проверка разрешений (sensitive scopes) не нужна, страницы «приложение не проверено» и предела в 100 человек с такими разрешениями нет.
 - Нужны: название, почта поддержки, почта разработчика, главная страница, политика конфиденциальности. Оба адреса — на домене, который указан в Authorized domains (`kinolune.com`); политика та же, на которую ссылается главная страница.

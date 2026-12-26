@@ -55,7 +55,7 @@ pub mod views;
 
 use std::fmt;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub use migrations::{MIGRATIONS, MigrationFile};
 pub use repair::{
@@ -65,7 +65,7 @@ pub use repair::{
 pub use rusqlite;
 
 use rusqlite::config::DbConfig;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, ErrorCode, MAIN_DB, OpenFlags, TransactionBehavior};
 
 /// Checksums of seven released migrations whose comments were edited on
 /// main for a few hours (2026-12-04, ADR numbers in place of `ADR-NNNN`,
@@ -205,8 +205,8 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection, Error> {
             | OpenFlags::SQLITE_OPEN_NO_MUTEX
             | OpenFlags::SQLITE_OPEN_URI,
     )?;
-    configure(&conn)?;
-    conn.pragma_update(None, "journal_mode", "WAL")?;
+    configure(&mut conn)?;
+    use_wal(&conn)?;
     migrate(&mut conn)?;
     container::follow(&conn, &path.to_string_lossy())?;
     // TWI-053: after a rollback the lines the user deleted since go again.
@@ -215,10 +215,28 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection, Error> {
     Ok(conn)
 }
 
+/// Switches the file to the write-ahead log; a file that has it stays as it
+/// is. Of several connections that switch a new file at the same moment
+/// SQLite refuses all but one at once, without the busy timeout (BUG-412).
+fn use_wal(conn: &Connection) -> rusqlite::Result<()> {
+    let start = Instant::now();
+    loop {
+        match conn.pragma_update(None, "journal_mode", "WAL") {
+            Err(e)
+                if e.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
+                    && start.elapsed() < BUSY_TIMEOUT =>
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            done => return done,
+        }
+    }
+}
+
 /// Opens a migrated in-memory database (tests, previews).
 pub fn open_in_memory() -> Result<Connection, Error> {
     let mut conn = Connection::open_in_memory()?;
-    configure(&conn)?;
+    configure(&mut conn)?;
     migrate(&mut conn)?;
     profiles::activate_recent(&conn)?;
     Ok(conn)
@@ -226,7 +244,18 @@ pub fn open_in_memory() -> Result<Connection, Error> {
 
 /// Per-connection settings. Every connection to a library database must
 /// have them: foreign keys are off by default in SQLite.
-pub fn configure(conn: &Connection) -> Result<(), Error> {
+///
+/// BUG-412: `transaction()` and `unchecked_transaction()` of a connection
+/// that can write take the write lock at once (`BEGIN IMMEDIATE`). Nearly
+/// all of them read before they write, and SQLite refuses a read that turns
+/// into a write after another connection wrote, without the busy timeout.
+/// So they are for writing: a read alone needs no transaction, or a
+/// read-only connection, where it stays deferred and holds nobody up. What
+/// waits for something else (a server, the keychain) does it before.
+pub fn configure(conn: &mut Connection) -> Result<(), Error> {
+    if !conn.is_readonly(MAIN_DB)? {
+        conn.set_transaction_behavior(TransactionBehavior::Immediate);
+    }
     conn.pragma_update(None, "foreign_keys", true)?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     // LIB-030 (1): on Apple systems a plain fsync does not reach the disk
@@ -268,6 +297,69 @@ pub fn durably<T, E: From<rusqlite::Error>>(
     out
 }
 
+/// Runs `f` as one unit: a savepoint inside the caller's transaction,
+/// otherwise a transaction that takes the write lock at once. A savepoint
+/// alone would be a deferred transaction, see [`configure`] (BUG-412).
+/// If `f` fails or panics, nothing of it is kept.
+pub(crate) fn unit<T>(
+    conn: &Connection,
+    f: impl FnOnce(&Connection) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let unit = Unit::begin(conn)?;
+    let v = f(conn)?;
+    unit.commit()?;
+    Ok(v)
+}
+
+/// The open transaction or savepoint of [`unit`]. Dropped without a commit
+/// (an error, a panic) it rolls back: the connection is used again after a
+/// panic, and a transaction left open would swallow all later writes.
+struct Unit<'c> {
+    conn: &'c Connection,
+    /// Not inside a transaction of the caller.
+    alone: bool,
+    committed: bool,
+}
+
+impl<'c> Unit<'c> {
+    fn begin(conn: &'c Connection) -> rusqlite::Result<Self> {
+        let alone = conn.is_autocommit();
+        conn.execute_batch(if alone {
+            "BEGIN IMMEDIATE"
+        } else {
+            "SAVEPOINT pa_unit"
+        })?;
+        Ok(Self {
+            conn,
+            alone,
+            committed: false,
+        })
+    }
+
+    fn commit(mut self) -> rusqlite::Result<()> {
+        self.conn.execute_batch(if self.alone {
+            "COMMIT"
+        } else {
+            "RELEASE pa_unit"
+        })?;
+        self.committed = true;
+        Ok(())
+    }
+}
+
+impl Drop for Unit<'_> {
+    fn drop(&mut self) {
+        if !self.committed {
+            // Fails if SQLite has rolled the transaction back itself.
+            let _ = self.conn.execute_batch(if self.alone {
+                "ROLLBACK"
+            } else {
+                "ROLLBACK TO pa_unit; RELEASE pa_unit"
+            });
+        }
+    }
+}
+
 /// True if the connection holds a pa_library v0 (Dart) database.
 pub fn is_legacy_v0(conn: &Connection) -> Result<bool, Error> {
     let tables = user_tables(conn)?;
@@ -289,6 +381,56 @@ pub fn migrate(conn: &mut Connection) -> Result<MigrationReport, Error> {
 /// [`migrate`], applying only migrations up to `until` (the repair of a
 /// damaged file rebuilds it at the schema version it had, BUG-076).
 pub fn migrate_until(conn: &mut Connection, until: Option<i64>) -> Result<MigrationReport, Error> {
+    let report = |applied: Vec<i64>, db_latest: Option<i64>| {
+        let db_version = applied.iter().copied().chain(db_latest).max().unwrap_or(0);
+        MigrationReport {
+            applied,
+            db_version,
+            db_is_newer: db_version > latest_version(),
+        }
+    };
+    // BUG-412: every open comes here. Without news it takes no write lock,
+    // so it does not wait for a scan.
+    let (pending, db_latest) = pending_migrations(conn, until)?;
+    if pending.is_empty() && db_latest.is_some() {
+        return Ok(report(Vec::new(), db_latest));
+    }
+
+    // All pending migrations and their history rows in one transaction.
+    // Another connection may have applied them while this one waited for the
+    // write lock: only what is pending now counts.
+    let tx = conn.transaction()?;
+    let (pending, db_latest) = pending_migrations(&tx, until)?;
+    tx.execute_batch(&format!(
+        "CREATE TABLE IF NOT EXISTS {HISTORY_TABLE} (
+            version INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            applied_on TEXT NOT NULL,
+            checksum TEXT NOT NULL
+        ) STRICT"
+    ))?;
+    let mut applied_now = Vec::new();
+    for m in pending {
+        tx.execute_batch(m.sql)?;
+        tx.execute(
+            &format!(
+                "INSERT INTO {HISTORY_TABLE} (version, name, applied_on, checksum) \
+                 VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?3)"
+            ),
+            rusqlite::params![m.version, m.name, m.checksum()],
+        )?;
+        applied_now.push(m.version);
+    }
+    tx.commit()?;
+    Ok(report(applied_now, db_latest))
+}
+
+/// Checks the migration history of the database. Returns the migrations up
+/// to `until` it does not have yet, and the newest version it has.
+fn pending_migrations(
+    conn: &Connection,
+    until: Option<i64>,
+) -> Result<(Vec<&'static MigrationFile>, Option<i64>), Error> {
     let tables = user_tables(conn)?;
     if !tables.is_empty() && !tables.iter().any(|t| t == HISTORY_TABLE) {
         return Err(Error::ForeignDatabase {
@@ -335,44 +477,11 @@ pub fn migrate_until(conn: &mut Connection, until: Option<i64>) -> Result<Migrat
         }
     }
 
-    // All pending migrations and their history rows in one transaction.
-    let tx = conn.transaction()?;
-    tx.execute_batch(&format!(
-        "CREATE TABLE IF NOT EXISTS {HISTORY_TABLE} (
-            version INTEGER PRIMARY KEY,
-            name TEXT NOT NULL,
-            applied_on TEXT NOT NULL,
-            checksum TEXT NOT NULL
-        ) STRICT"
-    ))?;
-    let mut applied_now = Vec::new();
-    for m in known
+    let pending = known
         .iter()
         .filter(|m| !is_applied(m.version) && until.is_none_or(|u| m.version <= u))
-    {
-        tx.execute_batch(m.sql)?;
-        tx.execute(
-            &format!(
-                "INSERT INTO {HISTORY_TABLE} (version, name, applied_on, checksum) \
-                 VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?3)"
-            ),
-            rusqlite::params![m.version, m.name, m.checksum()],
-        )?;
-        applied_now.push(m.version);
-    }
-    tx.commit()?;
-
-    let db_version = applied_now
-        .iter()
-        .copied()
-        .chain(db_latest)
-        .max()
-        .unwrap_or(0);
-    Ok(MigrationReport {
-        applied: applied_now,
-        db_version,
-        db_is_newer: db_version > known_latest,
-    })
+        .collect();
+    Ok((pending, db_latest))
 }
 
 /// Newest schema version this build knows.

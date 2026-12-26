@@ -13,6 +13,9 @@
 //! KINOLUNE_TEST_TRICKPLAY_CLIP=<a video of a minute or more> \
 //!   cargo nextest run -p pa-server --test trickplay_server
 //! ```
+//!
+//!   Without them it is skipped, or fails with `PA_TEST_REQUIRE_LIBS=1`
+//!   (CI: real-libs.yml).
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -381,6 +384,10 @@ async fn the_server_makes_previews_after_a_scan() {
         std::env::var_os(pa_probe::LIB_DIR_ENV),
         std::env::var_os("KINOLUNE_TEST_TRICKPLAY_CLIP").map(PathBuf::from),
     ) else {
+        assert!(
+            std::env::var_os("PA_TEST_REQUIRE_LIBS").is_none(),
+            "required, but PA_FFMPEG_LIB_DIR or KINOLUNE_TEST_TRICKPLAY_CLIP is not set"
+        );
         eprintln!("skipped: needs PA_FFMPEG_LIB_DIR and KINOLUNE_TEST_TRICKPLAY_CLIP");
         return;
     };

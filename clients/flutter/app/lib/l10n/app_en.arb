@@ -261,7 +261,7 @@
   "@accountExportFailed": {
     "description": "Snackbar when the export file could not be saved."
   },
-  "accountExportHint": "The data of your account as a JSON file: email, sign-ins, devices, Kinolune+.",
+  "accountExportHint": "The data of your account as a JSON file: email, photo, sign-ins, devices, Kinolune+.",
   "@accountExportHint": {
     "description": "Hint under the export button."
   },
@@ -314,7 +314,7 @@
       }
     }
   },
-  "accountFreeGives": "The account is free, one for all your devices. Kinolune+ gift codes are added to it. We keep your email and the list of devices, and nothing about your library or viewing.",
+  "accountFreeGives": "The account is free, one for all your devices. Kinolune+ gift codes are added to it. We keep your email, your photo if there is one and the list of devices, and nothing about your library or viewing.",
   "@accountFreeGives": {
     "description": "Under the sign-in buttons: what a free account gives and what the service keeps"
   },
@@ -368,6 +368,50 @@
   "accountPageSkip": "Continue without an account",
   "accountPageTitle": "Sign in to Kinolune",
   "accountPageWaiting": "Waiting for you to sign in…",
+  "accountPhotoChange": "Change photo",
+  "@accountPhotoChange": {
+    "description": "SUB-042: opens the menu of the account photo"
+  },
+  "accountPhotoChoose": "Choose a photo",
+  "@accountPhotoChoose": {
+    "description": "SUB-042: opens the file window, also its title"
+  },
+  "accountPhotoFailed": "Could not save the photo. Try again later",
+  "@accountPhotoFailed": {
+    "description": "SUB-042: the service did not take the new photo or its removal"
+  },
+  "accountPhotoRemove": "Remove photo",
+  "@accountPhotoRemove": {
+    "description": "SUB-042"
+  },
+  "accountPhotoRemoveNote": "Signing in with Google again will not bring it back.",
+  "@accountPhotoRemoveNote": {
+    "description": "SUB-042: under the question whether to remove the photo"
+  },
+  "accountPhotoRemoveTitle": "Remove the photo?",
+  "@accountPhotoRemoveTitle": {
+    "description": "SUB-042"
+  },
+  "accountPhotoRemoved": "Photo removed",
+  "@accountPhotoRemoved": {
+    "description": "SUB-042"
+  },
+  "accountPhotoSaved": "Photo saved",
+  "@accountPhotoSaved": {
+    "description": "SUB-042"
+  },
+  "accountPhotoTooLarge": "This picture is too large. Choose a smaller one",
+  "@accountPhotoTooLarge": {
+    "description": "SUB-042: more megabytes or pixels than the app opens"
+  },
+  "accountPhotoTooMany": "The photo was changed too often. Try again later",
+  "@accountPhotoTooMany": {
+    "description": "SUB-042: the service asked to wait"
+  },
+  "accountPhotoUnreadable": "This file cannot be opened. Choose a JPEG or PNG",
+  "@accountPhotoUnreadable": {
+    "description": "SUB-042: not a picture, or of a kind this system does not read (HEIC)"
+  },
   "accountPlanActive": "Kinolune+ is active",
   "@accountPlanActive": {
     "description": "Subscription status: active, end unknown."

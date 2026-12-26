@@ -19,6 +19,25 @@ import (
 // Image is one image in the fake registry.
 type Image struct {
 	Digest, Version string
+	// Built is the build time; empty: DefaultBuilt, NoDate: the image does
+	// not say.
+	Built string
+}
+
+// DefaultBuilt is the build time of an Image that names none.
+const DefaultBuilt = "2026-11-20T03:00:00Z"
+
+// NoDate in Image.Built: bootc reports no timestamp.
+const NoDate = "-"
+
+func (i Image) timestamp() any {
+	switch i.Built {
+	case "":
+		return DefaultBuilt
+	case NoDate:
+		return nil
+	}
+	return i.Built
 }
 
 type deployment struct {
@@ -101,13 +120,24 @@ func (f *Fake) Boot() {
 	f.cached = map[string]Image{}
 }
 
-// GreenbootRollback simulates a failed boot of the new deployment that
-// greenboot rolled back: the staged deployment is lost, the old one runs.
+// GreenbootRollback simulates a new deployment that was started, failed its
+// checks and was left by greenboot: the old one runs, the failed one stays
+// behind it as the rollback, and what the last check found is still recorded.
 func (f *Fake) GreenbootRollback() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.staged != nil && !f.staged.locked {
+		f.rollback = f.staged
+	}
 	f.staged = nil
-	f.cached = map[string]Image{}
+}
+
+// PowerCut simulates a power cut before the staged deployment was written:
+// it is gone, everything else is as it was.
+func (f *Fake) PowerCut() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.staged = nil
 }
 
 // look is what every contact with the registry does: a digest other than the
@@ -216,7 +246,7 @@ func (f *Fake) entry(d *deployment) map[string]any {
 		"image": map[string]any{
 			"image":       map[string]any{"image": d.ref, "transport": "registry"},
 			"version":     d.img.Version,
-			"timestamp":   "2026-11-20T03:00:00Z",
+			"timestamp":   d.img.timestamp(),
 			"imageDigest": d.img.Digest,
 		},
 		"cachedUpdate": nil,
@@ -234,6 +264,7 @@ func (f *Fake) entry(d *deployment) map[string]any {
 		e["cachedUpdate"] = map[string]any{
 			"image":       map[string]any{"image": d.ref, "transport": "registry"},
 			"version":     c.Version,
+			"timestamp":   c.timestamp(),
 			"imageDigest": c.Digest,
 		}
 	}
