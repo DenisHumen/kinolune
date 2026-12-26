@@ -64,7 +64,7 @@ curl -fsSL https://kinolune.com/install.sh | sh -s -- --service
 - **Оновити** — запустіть ту саму команду ще раз. Медіатека й налаштування збережуться. Якщо під час оновлення зникло світло, повторіть команду: те, що сервер зберіг після цього, лишиться.
 - **Після невдалого оновлення** файли версії, яка не запустилася, лишаються в теці даних, у `.failed-update-<дата>`: останні дві-три. Їх можна видалити.
 - **Видалити** — та сама команда, і в кінці ` --uninstall`. Медіатека й налаштування лишаться в `/var/lib/kinolune-server` і `/etc/kinolune-server`. Якщо ви встановите сервер знову, вони повернуться. Щоб видалити й їх, закінчіть команду на ` --uninstall --purge`. Якщо всередині цих тек під'єднано диск або іншу теку, скрипт нічого не видалить і назве її.
-- **Апаратне відео Intel/AMD:** додайте `--with-vaapi`, і скрипт установить драйвери VA-API.
+- **Відео на відеокарті:** [окремий розділ](#прискорення-відео-відеокартою).
 - **Журнал:** `journalctl -u kinolune-server -f`. **Налаштування:** `/etc/kinolune-server/env`, після зміни виконайте `sudo systemctl restart kinolune-server`.
 - **Ключ секретів.** Ключі сервера (підпис входу, ключі родини пристроїв) зашифровані ключем `/etc/kinolune-server/secrets.key`, його читає лише root і сама служба сервера. Він лежить окремо від даних: копія `/var/lib/kinolune-server` без нього нічого не відкриває. Зберігайте копію ключа окремо від резервної копії даних: без ключа пристрої доведеться підключати до сервера заново.
 
@@ -92,8 +92,161 @@ docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-
 - Сервер працює в мережі хоста (`network_mode: host`), щоб застосунки знаходили його самі.
 - **Оновити:** `docker compose pull && docker compose up -d`. **Журнал:** `docker compose logs -f`.
 - **Код налаштування.** Під час першого запуску сервер пише в журнал (`docker compose logs kinolune-server`), що код лежить у `/var/lib/kinolune-server/setup-code.txt`. Показати код: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. Застосунок спитає його, коли ви додасте сервер.
-- Апаратне відео (`/dev/dri`) типово вимкнене. Щоб увімкнути, розкоментуйте блок `devices` у `compose.yaml`.
+- Відеокарта в Docker поки що не використовується: в образі немає драйверів. Потрібна — ставте сервер [службою](#прискорення-відео-відеокартою).
 - **Сервер установлено раніше, без ключа?** Завантажте новий `compose.yaml` і виконайте `docker compose up -d`. Сервер сам створить ключ, перешифрує ним секрети й видалить старий ключ із тому даних.
+
+## Файл налаштувань
+
+Більшості вистачає сторінки сервера. Файл потрібен для розділів нижче.
+
+- **Служба Linux:** створіть `/etc/kinolune-server/server.toml` і один раз підключіть його:
+
+  ```bash
+  echo 'ALPHA_MEDIA_CONFIG=/etc/kinolune-server/server.toml' | sudo tee -a /etc/kinolune-server/env
+  sudo systemctl restart kinolune-server
+  ```
+
+- **Docker Compose:** покладіть `server.toml` поруч із `compose.yaml`, додайте до `environment` рядок `ALPHA_MEDIA_CONFIG: /etc/kinolune/server.toml`, до `volumes` — рядок `- ./server.toml:/etc/kinolune/server.toml:ro` і виконайте `docker compose up -d`.
+
+Після кожної зміни сервер треба перезапустити: `sudo systemctl restart kinolune-server` або `docker compose restart`. Якщо у файлі помилка, сервер не запуститься й напише в журнал, що не так.
+
+## Прискорення відео відеокартою
+
+Зазвичай сервер віддає фільм як є, і відеокарта йому не потрібна. Вона допомагає, коли фільм доводиться перекодовувати на ходу: пристрій не вміє його відтворити, ви дивитеся поза домом або готуєте меншу копію для завантаження. Без відеокарти все це теж працює, але 4K завантажить процесор повністю.
+
+Під час запуску сервер сам пробує всі способи й бере перший, що спрацював. Який вибрано, видно в журналі:
+
+```bash
+journalctl -u kinolune-server | grep -E 'hardware test run|transcoding ready' | tail     # служба
+docker compose logs kinolune-server | grep -E 'hardware test run|transcoding ready'       # Docker
+```
+
+`encoder="h264_vaapi"`, `h264_qsv` або `h264_nvenc` — працює відеокарта; `libopenh264` або `libx264` — процесор.
+
+| Відеокарта | Служба Linux | Docker |
+|---|---|---|
+| **Intel** (вбудована, з 2014 року) та **AMD** | працює: кроки нижче | поки що ні: в образі немає драйверів. Сервер перекодовує процесором |
+| **NVIDIA** | працює з FFmpeg із системи та фірмовим драйвером: кроки нижче | поки що ні: в образі FFmpeg без NVENC |
+| **Raspberry Pi та інші ARM** | визначається само, якщо FFmpeg системи це вміє; перевірено мало | поки що ні |
+
+**Intel та AMD.** Установіть драйвери й FFmpeg своєї системи: лише він уміє ними користуватися.
+
+```bash
+curl -fsSL https://kinolune.com/install.sh | sh -s -- --service --with-vaapi
+sudo apt install ffmpeg        # Fedora: sudo dnf install ffmpeg-free, Arch: sudo pacman -S ffmpeg
+sudo systemctl restart kinolune-server
+```
+
+У Fedora `ffmpeg-free` і стандартні драйвери AMD не кодують H.264: потрібні пакунки з RPM Fusion.
+
+**NVIDIA.** Установіть фірмовий драйвер (команда `nvidia-smi` має показати карту) та `ffmpeg` із системи й перезапустіть сервер.
+
+Вибрати спосіб самому або вимкнути відеокарту — у [файлі налаштувань](#файл-налаштувань):
+
+```toml
+[transcode]
+hwaccel = "vaapi"        # auto, none, nvenc, qsv, vaapi, amf, rkmpp, v4l2m2m
+max_transcodes = 2       # скільки фільмів перекодовувати одночасно
+```
+
+## Доступ поза домом
+
+Типово сервер видно лише в домашній мережі. Є три способи дивитися його з іншого місця; усі безкоштовні. **Не відкривайте порт 8487 в інтернет.**
+
+**1. Tailscale — найпростіше.** [Tailscale](https://tailscale.com/) з’єднує ваші пристрої в закриту мережу. Потрібен його обліковий запис.
+
+1. Установіть Tailscale на комп’ютер із сервером і на телефон, увійдіть в один і той самий обліковий запис.
+2. На комп’ютері із сервером один раз виконайте команду: сам сервер адреси Tailscale (100.x.y.z) не пускає, а вона передає йому підключення лише з вашої закритої мережі.
+
+   ```bash
+   sudo tailscale serve --bg --tcp 8487 tcp://localhost:8487
+   ```
+
+3. У Kinolune додайте адресу: «Налаштування → Сервер → ваш сервер → Віддалений доступ → Адреса сервера поза домом»: `https://<ім’я або адреса з Tailscale>:8487`.
+
+**2. Вбудоване з’єднання Kinolune.** Застосунок і сервер знаходять одне одного напряму, без чужих серверів посередині.
+
+1. Увімкніть його у [файлі налаштувань](#файл-налаштувань):
+
+   ```toml
+   [remote]
+   enabled = true
+   port = 41641             # будь-який вільний порт UDP
+   ```
+
+2. На роутері перенаправте цей порт UDP на комп’ютер із сервером. Сам сервер порти на роутері не відкриває.
+3. **Удома**, в одній мережі із сервером, відкрийте в застосунку «Налаштування → Сервер → ваш сервер → Віддалений доступ» і ввімкніть його: застосунок запам’ятає, як знайти сервер ззовні. Там само вкажіть домашню адресу в інтернеті або ім’я DDNS.
+4. «Перевірити» покаже, яким шляхом іде з’єднання.
+
+**3. Власний ретранслятор — якщо пряме з’єднання неможливе.** Так буває, коли провайдер не дає окремої адреси (CGNAT) або ви в закритій мережі. Ретранслятор передає вже зашифровані дані й не може їх прочитати. Якість через нього — до 4 Мбіт/с.
+
+- **Вбудований у сервер.** Треба перенаправити один порт TCP:
+
+  ```toml
+  [remote]
+  enabled = true
+  relay = "builtin"
+
+  [remote.relay_server]
+  listen = "0.0.0.0:3340"
+  url = "http://my-home.example.net:3340"     # так його видно з інтернету
+  ```
+
+  У застосунку виберіть «Relay сервера (вбудований)».
+- **На орендованому сервері** — для CGNAT, коли вдома порт перенаправити не можна. Підійде будь-який [iroh-relay](https://github.com/n0-computer/iroh): `relay = "https://relay.example.net"`, у застосунку — «Свій relay» і та сама адреса.
+
+## Резервна копія
+
+Копіювати треба дві речі та **зберігати їх окремо одна від одної**: дані (медіатека, переглянуте, люди, налаштування) і ключ, яким зашифровано паролі. Самі фільми сюди не входять.
+
+**Служба Linux.** Сервер на хвилину зупиняється, щоб база в копії була цілою:
+
+```bash
+sudo systemctl stop kinolune-server
+sudo tar -czf kinolune-data-$(date +%F).tar.gz --exclude=./cache -C /var/lib/kinolune-server .
+sudo cp /etc/kinolune-server/secrets.key kinolune-secrets.key
+sudo cp /etc/kinolune-server/env kinolune-env
+sudo systemctl start kinolune-server
+```
+
+Якщо ви створили `server.toml`, скопіюйте і його. Віднесіть копії на інший диск, а ключ — в інше місце.
+
+**Повернути** — на цей самий або на новий комп’ютер. Спершу встановіть сервер звичайною командою, тієї самої версії, що була, або новішої. Потім:
+
+```bash
+sudo systemctl stop kinolune-server
+sudo find /var/lib/kinolune-server -mindepth 1 -delete
+sudo tar -xzf kinolune-data-<дата>.tar.gz -C /var/lib/kinolune-server
+sudo cp kinolune-env /etc/kinolune-server/env
+sudo install -o root -g kinolune-server -m 0640 kinolune-secrets.key /etc/kinolune-server/secrets.key
+sudo chown -R kinolune-server:kinolune-server /var/lib/kinolune-server
+sudo systemctl start kinolune-server
+```
+
+Пристрої підключаться самі: для них це той самий сервер.
+
+**Docker Compose** (у теці з `compose.yaml`):
+
+```bash
+docker compose stop
+docker compose cp kinolune-server:/var/lib/kinolune-server ./kinolune-data
+docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-secrets.key
+docker compose start
+```
+
+Повернути:
+
+```bash
+docker compose down --volumes        # видаляє нинішні дані сервера
+docker compose create
+docker compose cp ./kinolune-data/. kinolune-server:/var/lib/kinolune-server
+docker compose cp ./kinolune-secrets.key kinolune-server:/var/lib/kinolune-keys/secrets.key
+docker compose run --rm --user 0 --cap-add CHOWN --cap-add DAC_OVERRIDE --entrypoint chown kinolune-server \
+  -R 10001:10001 /var/lib/kinolune-server /var/lib/kinolune-keys
+docker compose start
+```
+
+Раз на кілька місяців перевіряйте, що копія повертається, — наприклад, на іншому комп’ютері.
 
 ## Якщо ключі могли витекти
 
