@@ -25,7 +25,7 @@ enum UpdateKind {
   /// write): the app shows how to update by hand.
   linuxArchive,
 
-  /// A copy a package manager installed (.deb, .rpm, Flatpak, Snap): the
+  /// A copy a package manager installed (.deb, .rpm, AUR, Flatpak, Snap): the
   /// app only says a release exists and links its file (PKG-022).
   linuxPackage,
 
@@ -73,7 +73,7 @@ class UpdateTarget {
   /// `aarch64` on Linux.
   final String arch;
 
-  /// `deb`, `rpm`, `flatpak` or `snap` for [UpdateKind.linuxPackage].
+  /// `deb`, `rpm`, `pacman`, `flatpak` or `snap` for [UpdateKind.linuxPackage].
   final String? packageType;
 
   /// The app installs the update itself here.
@@ -141,9 +141,10 @@ class UpdateTarget {
             arch: arch,
           );
         }
-        // A .deb or .rpm writes its kind next to the executable.
+        // A .deb, .rpm or AUR package (PKG-004) writes its kind next to the
+        // executable.
         final type = read('${_dirname(exe)}/package-type')?.trim();
-        if (type == 'deb' || type == 'rpm') {
+        if (type == 'deb' || type == 'rpm' || type == 'pacman') {
           return UpdateTarget(
             UpdateKind.linuxPackage,
             arch: arch,

@@ -333,6 +333,19 @@ void main() {
       );
       expect(rpm.assetIn(release)?.name, 'kinolune-$ver-linux-x86_64.rpm');
 
+      // The AUR packages (PKG-004): pacman owns the folder, so never "unpack
+      // the archive over it"; the release has no file for them.
+      final aur = await detect(
+        'linux',
+        exe,
+        read: {'/usr/lib/kinolune/package-type': 'pacman\n'},
+      );
+      expect(aur.kind, UpdateKind.linuxPackage);
+      expect(aur.packageType, 'pacman');
+      expect(aur.selfInstalls, isFalse);
+      expect(aur.assetIn(release), isNull);
+      expect(aur.downloadLink(release), release.page);
+
       final flatpak = await detect('linux', exe, env: {'FLATPAK_ID': 'x'});
       expect(flatpak.kind, UpdateKind.linuxPackage);
       expect(flatpak.assetIn(release), isNull);
