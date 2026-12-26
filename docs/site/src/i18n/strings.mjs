@@ -35,7 +35,7 @@ export const strings = {
   uk: {
     'meta.title': 'Kinolune — вільний медіаплеєр для дому',
     'meta.description':
-      'Фільми, серіали, аніме, музика і Twitch на всіх ваших пристроях — без хмари й акаунтів. Відкритий код, MPL-2.0.',
+      'Фільми, серіали, аніме, музика і Twitch на всіх ваших пристроях, обліковий запис не потрібен. Відкритий код, MPL-2.0.',
     'nav.label': 'Розділи сайту',
     'nav.features': 'Можливості',
     'nav.install': 'Встановити',
@@ -50,7 +50,7 @@ export const strings = {
       'Kinolune сам розпізнає фільми, серіали й аніме у ваших папках і мережевих дисках та відтворює майже будь-який формат — на компʼютері, телефоні й телевізорі.',
     'hero.download': 'Завантажити',
     'hero.source': 'Код на GitHub',
-    'hero.note': 'Безкоштовно і з відкритим кодом. Без реклами, акаунтів і стеження.',
+    'hero.note': 'Безкоштовно і з відкритим кодом. Без реклами, обліковий запис не потрібен.',
     'features.title': 'Можливості',
     'features.recognition.title': 'Розпізнає сам',
     'features.recognition.text':
@@ -203,7 +203,7 @@ export const strings = {
   en: {
     'meta.title': 'Kinolune — a free media player for your home',
     'meta.description':
-      'Movies, shows, anime, music and Twitch on all your devices — no cloud, no accounts. Open source, MPL-2.0.',
+      'Movies, shows, anime, music and Twitch on all your devices, no account needed. Open source, MPL-2.0.',
     'nav.label': 'Site sections',
     'nav.features': 'Features',
     'nav.install': 'Install',
@@ -218,7 +218,7 @@ export const strings = {
       'Kinolune recognises the movies, shows and anime in your folders and network drives by itself and plays almost any format — on your computer, phone and TV.',
     'hero.download': 'Download',
     'hero.source': 'Code on GitHub',
-    'hero.note': 'Free and open source. No ads, no accounts, no tracking.',
+    'hero.note': 'Free and open source. No ads, no account needed.',
     'features.title': 'Features',
     'features.recognition.title': 'Recognises by itself',
     'features.recognition.text':
@@ -371,7 +371,7 @@ export const strings = {
   ru: {
     'meta.title': 'Kinolune — свободный медиаплеер для дома',
     'meta.description':
-      'Фильмы, сериалы, аниме, музыка и Twitch на всех ваших устройствах — без облака и аккаунтов. Открытый код, MPL-2.0.',
+      'Фильмы, сериалы, аниме, музыка и Twitch на всех ваших устройствах, аккаунт не нужен. Открытый код, MPL-2.0.',
     'nav.label': 'Разделы сайта',
     'nav.features': 'Возможности',
     'nav.install': 'Установить',
@@ -386,7 +386,7 @@ export const strings = {
       'Kinolune сам распознаёт фильмы, сериалы и аниме в ваших папках и сетевых дисках и воспроизводит почти любой формат — на компьютере, телефоне и телевизоре.',
     'hero.download': 'Скачать',
     'hero.source': 'Код на GitHub',
-    'hero.note': 'Бесплатно и с открытым кодом. Без рекламы, аккаунтов и слежки.',
+    'hero.note': 'Бесплатно и с открытым кодом. Без рекламы, аккаунт не нужен.',
     'features.title': 'Возможности',
     'features.recognition.title': 'Распознаёт сам',
     'features.recognition.text':

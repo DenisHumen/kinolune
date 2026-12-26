@@ -22,6 +22,7 @@ Tapping the open section again takes you back to its start.
 - The banner at the top: "Play" and "More info" (for a show, "Episodes"). Hovering or focusing a card in a row switches the banner to it.
 - **Continue Watching** — started movies, episodes and Twitch videos with a progress bar and time left. Tap to resume.
 - **Up Next** — the next episode after the one you finished.
+- **For you now** — what suits this time of the day, and why. Worked out on your device only ([more](15-for-you.md)).
 - **Favorites**, **Recently Added Movies**, **Recently Added TV Shows**, pinned smart shelves, genre rows.
 - **My videos**, **Music**, **Sources** (a source card opens its files).
 - If another of your devices is playing something right now, the top shows "Playing on …" with "Continue on this device".
@@ -63,7 +64,7 @@ You cannot delete a movie from the library: Kinolune does not touch your files. 
 
 ## Search
 
-Start typing a title, year, artist or album — results appear at once, grouped into Movies, TV Shows, Episodes and Music. Recent searches are kept on the device, per profile; remove them one by one, with "Clear history", or in Settings → Privacy.
+Start typing a title, year, artist or album — results appear at once, grouped into Movies, TV Shows, Episodes and Music. Recent searches are kept on the device, per profile; remove them one by one, with "Clear history", or in Settings → Profile → Privacy.
 
 On a TV you can type on a paired phone ([more](10-devices-and-tv.md#typing-from-your-phone)). On Android TV, voice search works: "find … in Kinolune".
 

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
     show
         BuildContext,
+        Locale,
         Navigator,
         PageRouteBuilder,
         RawDialogRoute,
@@ -16,13 +17,16 @@ import 'package:flutter/widgets.dart'
         ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'package:pa_player/pa_player.dart' show PlayerScreen, PlayerScreenState;
@@ -408,6 +412,48 @@ void main() {
       await settle(t);
       expect(find.byType(TwitchChannelScreen), findsNothing);
     });
+
+    // BUG-401: every kind of stream link, not the channel alone.
+    for (final who in ['kid', 'adult, Streams off', 'adult']) {
+      for (final link in [
+        'kinolune://channel/somechannel',
+        'kinolune://twitch/live/somechannel',
+        'kinolune://twitch/vod/123456?t=1000',
+      ]) {
+        testWidgets('$link: $who', (t) async {
+          setSurface(t, const Size(1280, 800));
+          final s = await demoServices(
+            preferences: MemoryPreferences()
+              ..values[Preferences.profilesPickerOnStart] = 'false',
+            profiles: FakeProfiles.demo(kidActive: who == 'kid'),
+            twitchNative: true,
+          );
+          await s.setShowTwitch(who != 'adult, Streams off');
+          await s.profileControl.init();
+          var played = 0;
+          Future<void> player(BuildContext _, TwitchPlayTarget _) async =>
+              played++;
+          s.twitch
+            ..nativePlayer = player
+            ..embedPlayer = player;
+          await t.pumpWidget(testApp(s));
+          await settle(t);
+          openAppLink(_shell(t), AppLink.parse(link)!).ignore();
+          await settle(t);
+          final pages = find
+              .byType(TwitchChannelScreen, skipOffstage: false)
+              .evaluate()
+              .length;
+          final hidden = find.text(
+            lookupAppLocalizations(const Locale('en')).twitchLinkHidden,
+          );
+          expect(played + pages, who == 'adult' ? 1 : 0);
+          expect(hidden, who == 'adult' ? findsNothing : findsOneWidget);
+          await t.pumpWidget(const SizedBox());
+          await settle(t, 2);
+        });
+      }
+    }
   });
 
   group('a link while a film plays (BUG-272)', () {
@@ -637,6 +683,7 @@ void main() {
 
     testWidgets('a stream takes its place', (t) async {
       final (s, engines) = await app(t);
+      await s.setShowTwitch(true);
       final during = <int>[];
       Future<void> player(BuildContext _, TwitchPlayTarget _) async =>
           during.add(players.evaluate().length);

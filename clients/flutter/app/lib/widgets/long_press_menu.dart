@@ -877,7 +877,8 @@ class _Panel<T> extends StatelessWidget {
             child: Text(
               sectionTitles[i]!,
               key: ValueKey('long-press-menu-section-$i'),
-              maxLines: 1,
+              // A reason (DSN-018) is a sentence.
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: KColors.textTertiary,

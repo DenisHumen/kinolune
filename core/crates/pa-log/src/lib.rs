@@ -7,8 +7,8 @@
 //!   `<dir>/opt-in`. Turning it off deletes the logs and crash reports.
 //! - **Redaction.** Every line is passed through [`Redactor`] before it is
 //!   written, and again when the report is built: home directories, URL
-//!   tokens, the pa-proxy token, OAuth/Twitch tokens and passwords never
-//!   reach the disk.
+//!   tokens, the pa-proxy token, OAuth/Twitch tokens, passwords and the
+//!   names of the user's files (BUG-400) never reach the disk.
 //! - **Logs.** `tracing` events of the core (a global subscriber, see
 //!   [`install`]) and lines from the app ([`Diagnostics::log`]) go to
 //!   `<dir>/logs/kinolune.log`, rotated by size ([`Rotation`]).
@@ -27,6 +27,7 @@
 //!   ADR-0125), redacted again on the way out.
 
 mod crash;
+mod names;
 pub mod redact;
 mod report;
 mod rotate;
@@ -52,6 +53,9 @@ use rotate::RotatingFile;
 
 /// File whose presence records the opt-in.
 const OPT_IN: &str = "opt-in";
+/// The key of the tokens that stand for file names (BUG-400); never in the
+/// report.
+const NAMES_KEY: &str = "names-key";
 const LOGS: &str = "logs";
 const CRASHES: &str = "crashes";
 /// Crash reports kept; older ones are deleted.
@@ -92,9 +96,29 @@ impl Diagnostics {
             log: Mutex::new(None),
         };
         if enabled {
+            d.load_names_key();
             crash::collect_native(&d);
         }
         d
+    }
+
+    /// Takes the key of the file tokens of the earlier runs, or keeps a new
+    /// one, so that a file has one token in the whole log. Without the file
+    /// (it cannot be written) the key lasts for this run.
+    fn load_names_key(&self) {
+        let path = self.dir.join(NAMES_KEY);
+        let mut redactor = self.redactor.write().unwrap_or_else(|e| e.into_inner());
+        match fs::read(&path)
+            .ok()
+            .and_then(|k| names::Salt::try_from(k).ok())
+        {
+            Some(salt) => redactor.set_salt(salt),
+            None => {
+                let salt = names::new_salt();
+                redactor.set_salt(salt);
+                let _ = fs::write(&path, salt);
+            }
+        }
     }
 
     /// The directory of the logs and crash reports.
@@ -124,6 +148,7 @@ impl Diagnostics {
                 "Diagnostics are on: logs and crash reports stay on this device \
                  until you export them.\n",
             )?;
+            self.load_names_key();
             self.enabled.store(true, Ordering::Release);
             crash::arm_native(&self.crashes_dir());
         } else {
@@ -131,6 +156,7 @@ impl Diagnostics {
             crash::disarm_native();
             *self.log.lock().unwrap_or_else(|e| e.into_inner()) = None;
             self.clear()?;
+            remove_file_if_exists(&self.dir.join(NAMES_KEY))?;
             remove_file_if_exists(&self.dir.join(OPT_IN))?;
             // Empty now: leave no trace.
             let _ = fs::remove_dir(&self.dir);
@@ -447,9 +473,25 @@ mod tests {
         let s = again.status();
         assert_eq!((s.log_files, s.crash_reports), (1, 1));
         let log = fs::read_to_string(&again.log_files()[0]).unwrap();
-        assert!(log.contains("hello from ~/x"), "{log}");
+        assert!(log.contains("hello from ~/<path:"), "{log}");
         again.set_enabled(false).unwrap();
         assert!(!tmp.path().join("diagnostics").exists());
+    }
+
+    /// BUG-400: a file has one token in the logs of all runs.
+    #[test]
+    fn file_tokens_survive_a_restart() {
+        let tmp = tempfile::tempdir().unwrap();
+        let line = "/mnt/films/Some Film.mkv";
+        let d = diag(tmp.path());
+        d.set_enabled(true).unwrap();
+        let token = d.redact(line);
+        assert!(!token.contains("Film"), "{token}");
+        assert_eq!(diag(tmp.path()).redact(line), token);
+        // Turned off and on again: nothing ties the new log to the old one.
+        d.set_enabled(false).unwrap();
+        d.set_enabled(true).unwrap();
+        assert_ne!(d.redact(line), token);
     }
 
     #[test]

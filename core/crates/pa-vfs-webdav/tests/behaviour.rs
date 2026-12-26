@@ -172,6 +172,16 @@ fn a_dropped_connection_is_unavailable() {
     let fs = WebDavFs::new(WebDavConfig::new(&url)).unwrap();
     let e = fs.stat(&p("/film.mkv")).unwrap_err();
     assert_eq!(e.kind(), ErrorKind::Unavailable, "{e}");
+    // BUG-400: the path once, and no address with the same name in it.
+    let mut text = e.to_string();
+    assert!(text.contains(": /film.mkv: "), "{text}");
+    let mut cause = std::error::Error::source(&e);
+    while let Some(c) = cause {
+        text.push_str(&format!(": {c}"));
+        cause = c.source();
+    }
+    assert!(!text.contains("http://"), "{text}");
+    assert_eq!(text.matches("film").count(), 1, "{text}");
 }
 
 #[test]

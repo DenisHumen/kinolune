@@ -33,8 +33,8 @@ class Screen:
             f.write(f"LANG={lang}.UTF-8\n")
         self.fd, self.slave = pty.openpty()
         if ENFORCING:
-            # The label of a real screen: sulogin may not use that of a terminal of SSH.
-            sh(f"chcon -t tty_device_t {os.ttyname(self.slave)}")
+            # As the terminal of a person has it: systemd may not open that of a service.
+            sh(f"chcon -t user_devpts_t {os.ttyname(self.slave)}")
         d = f"/run/systemd/system/{mode}.service.d"
         os.makedirs(d, exist_ok=True)
         with open(d + "/80-test.conf", "w") as f:
@@ -215,9 +215,15 @@ s.stop()
 sh("passwd -l root")
 ok("whoever gave root a password is asked for that one")
 
-sh("usermod -L anna")
+# On an installed machine there is the administrator of the installer, too.
+others = [u for u in sh("getent group wheel | cut -d: -f4").split(",")
+          if u and sh(f"getent shadow {u} | cut -d: -f2").startswith("$")]
+for u in others:
+    sh(f"usermod -L {u}")
 s = Screen("rescue")
 s.wait("No administrator with a password")
 s.wait("locked")
 s.stop()
+for u in others:
+    sh(f"usermod -U {u}")
 ok("no administrator: the ways that are left are named")

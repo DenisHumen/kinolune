@@ -93,6 +93,8 @@ enum LibraryItemAction {
   playlistRemove,
   playlistUp,
   playlistDown,
+  notInterested,
+  lessLikeThis,
 
   /// The second level: what is asked for once in a while.
   more,
@@ -112,6 +114,17 @@ class PlaylistPlace {
   final VoidCallback? onDown;
 }
 
+/// The menu was opened on a card of «Для вас сейчас» (DSN-018): why the
+/// title is there, and how to send it away.
+class ForYouPlace {
+  const ForYouPlace({required this.onDismiss, this.reason});
+
+  final String? reason;
+
+  /// «Не интересно», with `similar` «Меньше похожего».
+  final void Function({required bool similar}) onDismiss;
+}
+
 /// Actions that need [LibraryLists] (LIB-010).
 const _needLists = {LibraryItemAction.favorite, LibraryItemAction.playlist};
 
@@ -128,7 +141,8 @@ const _notForKids = {
 /// chosen action. For an episode, [show] is its show when the caller has
 /// it (the preview names it, «Go to show» opens it). [continueAt] is the
 /// progress time of a «Continue watching» or «Up next» card: the menu then
-/// offers to hide it from Home. [playlist]: opened on a playlist's page.
+/// offers to hide it from Home. [playlist]: opened on a playlist's page,
+/// [forYou]: in «Для вас сейчас».
 Future<void> showLibraryItemMenu(
   BuildContext context,
   LibraryItem item, {
@@ -137,6 +151,7 @@ Future<void> showLibraryItemMenu(
   LibraryItem? show,
   DateTime? continueAt,
   PlaylistPlace? playlist,
+  ForYouPlace? forYou,
 }) async {
   final l = context.l10n;
   final services = Services.read(context);
@@ -325,7 +340,15 @@ Future<void> showLibraryItemMenu(
       LibraryItemAction.favorite,
       if (!tv) LibraryItemAction.share,
     ]),
+    // Why the title is offered stands over what sends it away.
+    sectionTitles: [forYou?.reason],
     sections: [
+      group([
+        if (forYou != null) ...[
+          LibraryItemAction.notInterested,
+          LibraryItemAction.lessLikeThis,
+        ],
+      ]),
       group([
         if (playlist?.onUp != null) LibraryItemAction.playlistUp,
         if (playlist?.onDown != null) LibraryItemAction.playlistDown,
@@ -423,6 +446,10 @@ Future<void> showLibraryItemMenu(
       playlist?.onUp?.call();
     case LibraryItemAction.playlistDown:
       playlist?.onDown?.call();
+    case LibraryItemAction.notInterested:
+      forYou?.onDismiss(similar: false);
+    case LibraryItemAction.lessLikeThis:
+      forYou?.onDismiss(similar: true);
     case LibraryItemAction.more ||
         LibraryItemAction.markUnwatched ||
         LibraryItemAction.favorite ||
@@ -864,6 +891,8 @@ IconData _icon(
   LibraryItemAction.playlistRemove => Icons.playlist_remove_rounded,
   LibraryItemAction.playlistUp => Icons.arrow_upward_rounded,
   LibraryItemAction.playlistDown => Icons.arrow_downward_rounded,
+  LibraryItemAction.notInterested => Icons.not_interested_rounded,
+  LibraryItemAction.lessLikeThis => Icons.thumb_down_outlined,
   LibraryItemAction.more => Icons.more_horiz_rounded,
 };
 
@@ -903,6 +932,8 @@ String _label(
   LibraryItemAction.playlistRemove => l.musicPlaylistRemoveTrack,
   LibraryItemAction.playlistUp => l.libraryPlaylistMoveUp,
   LibraryItemAction.playlistDown => l.libraryPlaylistMoveDown,
+  LibraryItemAction.notInterested => l.forYouNotInterested,
+  LibraryItemAction.lessLikeThis => l.forYouLessLikeThis,
 };
 
 /// Plays a movie from its saved position; a show from its episode in

@@ -21,6 +21,7 @@ import '../sync/device_sync.dart';
 import '../sync/family_join.dart';
 import '../sync/new_device_setup.dart';
 import '../theme/kinolune_theme.dart';
+import '../twitch/removed_device_warning.dart';
 import '../twitch/twitch_auth_sync.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/calm_error.dart';
@@ -1108,13 +1109,8 @@ class _TwitchSignInPanel extends StatelessWidget {
                 icon: Icons.logout_rounded,
                 text: l.devicesTwitchOffHere,
               ),
-            if (state.removedDeviceMaySignIn && login != null)
-              WorkNotice(
-                key: const ValueKey('devices-twitch-removed-device-warning'),
-                icon: Icons.warning_amber_rounded,
-                tone: KColors.statusWarning,
-                text: l.twitchRevokeRotationWarning,
-              ),
+            if (state.removedDeviceMaySignIn)
+              RemovedDeviceWarning(auth: auth, state: state),
             for (final d in devices)
               _TwitchDeviceRow(
                 device: d,

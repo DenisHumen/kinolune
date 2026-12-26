@@ -7,6 +7,9 @@
 #
 # Texts come from SPDX license-list-data at a pinned tag and are verified by
 # SHA-256, so the repository does not carry copies of foreign licence texts.
+# Those it has anyway (LICENSES/) are taken from there. The others have two
+# addresses: raw.githubusercontent.com answered 503 to the arm64 runners for
+# hours, and a release must not hang on that.
 # Which component uses which licence: THIRD-PARTY-NOTICES.md.
 set -euo pipefail
 
@@ -23,6 +26,7 @@ ced6622122ce451cb1ea0c3c3f507a640e2a44c075c04900ddd9fae8acb5369f FTL
 [ $# -eq 1 ] || { sed -n '4,10p' "$0" >&2; exit 2; }
 dest="$1"
 mkdir -p "$dest"
+own="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/LICENSES"
 
 while read -r sum id; do
     [ -n "$id" ] || continue
@@ -30,9 +34,23 @@ while read -r sum id; do
     if [ -f "$f" ] && printf '%s  %s\n' "$sum" "$f" | sha256sum -c --quiet - 2>/dev/null; then
         continue
     fi
-    curl -fsSL --retry 3 -o "$f.part" \
-        "https://raw.githubusercontent.com/spdx/license-list-data/$SPDX_TAG/text/$id.txt"
-    printf '%s  %s\n' "$sum" "$f.part" | sha256sum -c --quiet - \
-        || { echo "fetch-licences.sh: checksum mismatch for $id" >&2; exit 1; }
+    ok=""
+    for from in "$own/$id.txt" \
+        "https://raw.githubusercontent.com/spdx/license-list-data/$SPDX_TAG/text/$id.txt" \
+        "https://cdn.jsdelivr.net/gh/spdx/license-list-data@$SPDX_TAG/text/$id.txt"; do
+        case "$from" in
+            https://*) curl -fsSL --retry 2 --connect-timeout 20 -o "$f.part" "$from" || continue ;;
+            *)
+                [ -f "$from" ] || continue
+                cp "$from" "$f.part"
+                ;;
+        esac
+        if printf '%s  %s\n' "$sum" "$f.part" | sha256sum -c --quiet - 2>/dev/null; then
+            ok=1
+            break
+        fi
+        echo "fetch-licences.sh: checksum mismatch for $id from $from" >&2
+    done
+    [ -n "$ok" ] || { rm -f "$f.part"; echo "fetch-licences.sh: no source gave $id" >&2; exit 1; }
     mv "$f.part" "$f"
 done <<< "$LICENCES"

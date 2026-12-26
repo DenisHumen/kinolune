@@ -291,7 +291,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
       openNewServer(nav.context, serverId).ignore();
       return;
     }
-    if (login == null) return;
+    // Twitch hidden meanwhile (Settings, a restricted profile): BUG-401.
+    if (login == null || !_services.twitchVisible) return;
     final favorite = _services.twitch.favorites
         .where((f) => f.login == login)
         .firstOrNull;

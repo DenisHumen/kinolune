@@ -1112,6 +1112,7 @@ class _HistoryChip extends StatelessWidget {
           ),
           Tooltip(
             message: l.searchHistoryRemove(query),
+            excludeFromSemantics: true,
             child: KFocusable(
               onActivate: onRemove,
               focusNode: removeNode,

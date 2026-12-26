@@ -638,6 +638,7 @@ class _CollapsedRow extends StatelessWidget {
       message: text,
       preferBelow: false,
       waitDuration: const Duration(milliseconds: 300),
+      excludeFromSemantics: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Center(

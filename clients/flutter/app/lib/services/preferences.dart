@@ -153,9 +153,8 @@ abstract class Preferences {
   /// app's default palette (`KColors.defaultPalette`).
   static const designPalette = 'design_palette';
 
-  /// 'false' turns off «Персональные подборки» (LIB-032, ADR-NNNN): no
-  /// watch journal is kept and picks keep their plain order; absent = on.
-  /// The journal and the taste never leave the device either way.
+  /// 'false' turned off «Персональные подборки» (LIB-032) for everybody;
+  /// what a profile starts from ([profileRecommendations]).
   static const recommendationsEnabled = 'recommendations_enabled';
 
   /// 'false' turns off haptic feedback on phones (UI-062); absent = on.
@@ -325,6 +324,11 @@ abstract class Preferences {
   /// UI-047: the profile is in the "just watch" mode (`true`; absent = off).
   static String profileJustWatch(String syncId) =>
       'profiles_just_watch_$syncId';
+
+  /// DSN-018: «Учитывать мои просмотры» of the profile, `true` or `false`;
+  /// absent: [recommendationsEnabled], and on without it. Never synced.
+  static String profileRecommendations(String syncId) =>
+      '${recommendationsEnabled}_$syncId';
   static String profileSearchHistory(String syncId) =>
       syncId == 'default' ? searchHistory : '${searchHistory}_$syncId';
 

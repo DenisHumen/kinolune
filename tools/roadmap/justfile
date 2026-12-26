@@ -27,6 +27,10 @@ claim *args:
 claims *args:
     @{{ python }} -B "{{ script }}" claims {{ args }}
 
+# This PR updates the file of every task in its title (REPO-022), e.g. `just roadmap task-files --pr 1411`
+task-files *args:
+    @{{ python }} -B "{{ script }}" task-files {{ args }}
+
 # Unit tests of the roadmap tool
 test:
     @{{ python }} -B -m unittest discover -s "{{ source_directory() }}" -t "{{ source_directory() }}"

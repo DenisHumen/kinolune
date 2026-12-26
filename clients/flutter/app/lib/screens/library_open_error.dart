@@ -14,7 +14,8 @@ import 'package:pa_design/pa_design.dart'
     show PaCrescent, PaGlassSettings, PaLightScope;
 
 import '../errors/error_view.dart';
-import '../errors/friendly_errors.dart' show ErrorFix, errorFixLabel;
+import '../errors/friendly_errors.dart'
+    show ErrorFix, errorCodeOf, errorFixLabel;
 import '../integration/library.dart' show LibraryRepairMode, isLibraryInUse;
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
@@ -148,6 +149,13 @@ class _LibraryOpenErrorScreenState extends State<LibraryOpenErrorScreen> {
     final theme = Theme.of(context).textTheme;
     final repairError = _repairError;
     final inUse = isLibraryInUse(widget.reason);
+    // BUG-399: the file is sound, there is no room to open it or another
+    // program holds it. A repair would not help.
+    final passing = switch (errorCodeOf(widget.reason)) {
+      'no_space' => l.errorNoSpace, // l10n-ignore
+      'busy' => l.errorBusy, // l10n-ignore
+      _ => null,
+    };
     final low = MediaQuery.sizeOf(context).height < 560;
     // Calm (DSN-054): nothing is lost, so nothing is red. The moon of the
     // first run, one sentence, one action; the repair is the second step.
@@ -176,7 +184,10 @@ class _LibraryOpenErrorScreenState extends State<LibraryOpenErrorScreen> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      inUse ? l.libraryOpenInUseText : l.libraryOpenFailedText,
+                      passing ??
+                          (inUse
+                              ? l.libraryOpenInUseText
+                              : l.libraryOpenFailedText),
                       textAlign: TextAlign.center,
                       style: theme.bodyLarge?.copyWith(
                         color: KColors.textSecondary,
@@ -201,7 +212,10 @@ class _LibraryOpenErrorScreenState extends State<LibraryOpenErrorScreen> {
                       onPressed: _busy ? null : _retry,
                     ),
                     // A repair under another running app would fight it.
-                    if (widget.onRepair != null && !_busy && !inUse) ...[
+                    if (widget.onRepair != null &&
+                        !_busy &&
+                        !inUse &&
+                        passing == null) ...[
                       const SizedBox(height: 12),
                       KButton(
                         key: const ValueKey('library-open-repair'),

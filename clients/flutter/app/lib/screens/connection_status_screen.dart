@@ -131,10 +131,13 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
   }
 }
 
-/// The dot of a status in the place of a row's sign.
-Widget _dot(Availability status) => SizedBox.square(
-  dimension: 24,
-  child: Center(child: AvailabilityDot(status)),
+/// The dot of a status in the place of a row's sign. The row says the status
+/// in words, so a screen reader does not hear it from the dot too (BUG-402).
+Widget _dot(Availability status) => ExcludeSemantics(
+  child: SizedBox.square(
+    dimension: 24,
+    child: Center(child: AvailabilityDot(status)),
+  ),
 );
 
 /// What a target is: the kind of a source, a device of the family, the

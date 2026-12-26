@@ -531,6 +531,8 @@ if step rescue; then
     [[ "$(vm cat /var/lib/rescued)" == "uid=0(root)"* ]] || die "no root shell in the recovery mode"
     wait_for 240 "TV mode after the recovery mode" in_tv
     vm "journalctl -b -t kinolune-rescue -o cat --no-pager | grep -qx 'anna opened the rescue shell'" || die "the journal does not say who signed in"
+    denied="$(vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'rescue|sulogin|comm=\"(su|runuser)\"'" || true)"
+    [[ -z "${denied}" ]] || die "SELinux denied something in the recovery mode: ${denied}"
     vm "rpm-ostree kargs --delete=systemd.unit=rescue.target; userdel -r anna; rm -f /var/lib/rescued" >/dev/null
     reboot_vm
     wait_for 180 "TV mode again" in_tv
