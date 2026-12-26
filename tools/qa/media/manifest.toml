@@ -164,6 +164,28 @@ streams = [
 ]
 
 [[file]]
+id = "v-h264-long-gop-vob"
+path = "synthetic/video/h264-long-gop.vob"
+what = "H.264 в MPEG-PS, 10 с между ключевыми кадрами: переход по байтам попадает внутрь кадра"
+used_by = ["PLAY-009"]
+expect = { format = "mpeg", duration = 60.0 }
+streams = [
+  { type = "video", codec = "h264", fps = "25/1" },
+  { type = "audio", codec = "ac3", channels = 2 },
+]
+
+[[file]]
+id = "v-h264-long-gop-low-vob"
+path = "synthetic/video/h264-long-gop-low.vob"
+what = "H.264 в MPEG-PS, 10 с между ключевыми кадрами: время есть не у каждого кадра"
+used_by = ["PLAY-009"]
+expect = { format = "mpeg", duration = 60.0 }
+streams = [
+  { type = "video", codec = "h264", fps = "25/1" },
+  { type = "audio", codec = "ac3", channels = 2 },
+]
+
+[[file]]
 id = "v-h264-late-video-mkv"
 path = "synthetic/video/h264-late-video.mkv"
 what = "H.264 + AC-3 в MKV: звук с нуля, картинка с 1,5 с"

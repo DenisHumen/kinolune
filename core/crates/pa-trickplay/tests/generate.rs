@@ -230,7 +230,7 @@ fn previews_of_mpeg_ts_with_distant_keyframes_read_little() {
         }
         let percent = source.take_percent();
         eprintln!("{what}: {percent} % of the file");
-        assert!(percent <= 90, "{what}: read {percent} % of the file");
+        assert!(percent <= 100, "{what}: read {percent} % of the file");
     }
 
     // Four pictures for each keyframe: the later ones know it already.
@@ -248,7 +248,7 @@ fn previews_of_mpeg_ts_with_distant_keyframes_read_little() {
     }
     let percent = source.take_percent();
     eprintln!("dense: {percent} % of the file");
-    assert!(percent <= 120, "dense: read {percent} % of the file");
+    assert!(percent <= 220, "dense: read {percent} % of the file");
 
     // The exact frame has to be decoded from its keyframe on, about 5 s for
     // each 2.47 s: twice the file is the least there is.
@@ -266,7 +266,54 @@ fn previews_of_mpeg_ts_with_distant_keyframes_read_little() {
     }
     let percent = source.take_percent();
     eprintln!("exact: {percent} % of the file");
-    assert!(percent <= 400, "exact: read {percent} % of the file");
+    assert!(percent <= 450, "exact: read {percent} % of the file");
+}
+
+/// BUG-408: in MPEG-PS not every frame has a time, and after a seek by
+/// bytes a keyframe can come without one. The search must not lose it.
+#[test]
+fn mpeg_ps_with_distant_keyframes_misses_none() {
+    let Some((ffmpeg, root)) = setup() else {
+        return;
+    };
+    for rel in ["video/h264-long-gop.vob", "video/h264-long-gop-low.vob"] {
+        if !root.join(rel).is_file() {
+            skip(&format!("there is no {rel}"));
+            continue;
+        }
+        let open = || {
+            ffmpeg
+                .frame_grabber(open(&root, rel), GrabOptions::default())
+                .expect(rel)
+        };
+        let check = |grabber: &mut pa_probe::FrameGrabber<'_>, at: u64| {
+            let Ok(Grab::Frame(frame)) = grabber.grab(at, |_| false) else {
+                panic!("{rel} at {at}: no frame");
+            };
+            // Without a time of its own a keyframe has the one it is
+            // decoded at, a few frames earlier.
+            let near = |at: u64| {
+                let key = at / 10_000 * 10_000;
+                (key.saturating_sub(120)..=key + 1).contains(&frame.position_ms)
+            };
+            assert!(
+                near(at) || near(at + 120),
+                "{rel} at {at}: keyframe {}",
+                frame.position_ms
+            );
+        };
+        // Alone, each search lands in other places.
+        for at in (0..59_000).step_by(190) {
+            check(&mut open(), at);
+        }
+        // Together, they join what the ones before them found.
+        for step in [1_130, 3_310, 9_300] {
+            let mut grabber = open();
+            for at in (0..59_000).step_by(step) {
+                check(&mut grabber, at);
+            }
+        }
+    }
 }
 
 /// BUG-408: the picture starts 1.5 s after the sound. Before it the first

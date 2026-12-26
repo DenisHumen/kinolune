@@ -6,8 +6,9 @@
 //! scaled down to an RGB thumbnail by libswscale. Only the keyframe is
 //! decoded. With an index in the file only its packet is read, so one grab
 //! costs one seek and one intra frame, which keeps network sources fast;
-//! MPEG-TS has no index and costs a second seek and about a second of the
-//! file (`FrameGrabber::find_key`).
+//! MPEG-TS has no index: there the stretch from the keyframe to the time is
+//! read as well, on average a little more than half the distance between
+//! keyframes, but only once by one grabber (`FrameGrabber::find_key`).
 //!
 //! One grabber is single-threaded; parallel extraction opens one grabber per
 //! worker over the same (`Sync`) source.
@@ -108,20 +109,77 @@ enum NextKey {
     /// A keyframe at this position, its packet left in `pkt`.
     At(u64),
     /// The stream is past the limit: no keyframe before it from here on.
-    Late,
+    /// The `dts` of the packet it stopped at.
+    Late(Option<i64>),
     /// The end of the file or of the packet budget.
     End,
+}
+
+/// Where a seek goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// The keyframe at or before this time in milliseconds. In a file
+    /// without an index, some packet at or before it.
+    Time(u64),
+    /// The first packet from this byte on.
+    Byte(i64),
 }
 
 /// The keyframe [`FrameGrabber::find_key`] left in `pkt`.
 #[derive(Debug, Clone, Copy)]
 struct FoundKey {
     ms: u64,
-    /// The seek after which reading comes to it (`None`: the first byte).
-    target: Option<u64>,
+    dts: Option<i64>,
+    /// Its first byte in a file without an index.
+    pos: Option<i64>,
+    /// The seek after which reading comes to it.
+    target: Place,
     /// The file is read past it already.
     read_on: bool,
 }
+
+/// A keyframe found in a file without an index, and how far the file after
+/// it is known.
+#[derive(Debug, Clone, Copy)]
+struct KnownKey {
+    key: FoundKey,
+    /// No packet after it up to this `dts` is a keyframe.
+    until: i64,
+}
+
+/// What a search knows about the stretch before the wanted time.
+#[derive(Debug, Clone, Copy)]
+struct Searched {
+    /// Packets from this `dts` on were looked at (`None`: none yet).
+    from: Option<i64>,
+    /// Those up to this `dts` are no keyframes; `None` if reading ended
+    /// before that was certain.
+    until: Option<i64>,
+}
+
+impl Searched {
+    fn new() -> Self {
+        Self {
+            from: None,
+            until: Some(i64::MAX),
+        }
+    }
+
+    /// Reading stopped at a packet with this `dts`.
+    fn stopped(&mut self, dts: Option<i64>) {
+        self.until = match (self.until, dts) {
+            // Where an earlier stretch begins.
+            (until, Some(dts)) if self.from.is_some_and(|from| dts >= from) => until,
+            (Some(until), Some(dts)) => Some(until.min(dts.saturating_sub(1))),
+            _ => None,
+        };
+    }
+}
+
+/// The shortest step back of [`FrameGrabber::find_key`], in milliseconds.
+const MIN_STEP: u64 = 1000;
+/// It gives up stepping back this far from the wanted time.
+const MAX_BACK: u64 = 340_000;
 
 /// A source whose reads fail once a flag is set.
 #[derive(Debug)]
@@ -156,6 +214,22 @@ pub struct FrameGrabber<'a> {
     sws: *mut SwsContext,
     sws_input: (c_int, c_int, c_int),
     stream: c_int,
+    /// The container has no index and can be sought by bytes.
+    no_index: bool,
+    size: u64,
+    /// Average number of bytes in a millisecond of the file.
+    bytes_per_ms: i64,
+    /// `dts` and first byte of the first packet of the stream read after
+    /// the last seek that has a time.
+    landed: Option<(i64, i64)>,
+    /// The last seek went to the first byte.
+    from_start: bool,
+    /// `dts` of the packet that follows the last one, as far as is known.
+    next_dts: Option<i64>,
+    /// The keyframes [`Self::find_key`] had to look for, by time.
+    known: Vec<KnownKey>,
+    /// How far before the wanted time they were, on average.
+    distance: Option<u64>,
     time_base: AVRational,
     start: i64,
     source_size: (u32, u32),
@@ -227,7 +301,8 @@ impl<'a> FrameGrabber<'a> {
     ) -> Result<Self, ProbeError> {
         let d = &ffmpeg.decode_api()?.functions;
         let f = &ffmpeg.functions;
-        if source.size() == 0 {
+        let size = source.size();
+        if size == 0 {
             return Err(ProbeError::new(ProbeErrorKind::InvalidData, "empty file"));
         }
         let source: Arc<dyn ByteSource> = match &opts.cancel {
@@ -260,6 +335,14 @@ impl<'a> FrameGrabber<'a> {
             sws: null_mut(),
             sws_input: (0, 0, -1),
             stream: -1,
+            no_index: false,
+            size,
+            bytes_per_ms: 0,
+            landed: None,
+            from_start: true,
+            next_dts: None,
+            known: Vec::new(),
+            distance: None,
             time_base: AVRational::default(),
             start: 0,
             source_size: (0, 0),
@@ -355,6 +438,14 @@ impl<'a> FrameGrabber<'a> {
             }
             let st = &**ctx.streams.add(index);
             self.stream = c_int::try_from(index).unwrap_or(0);
+            self.no_index = ctx
+                .iformat
+                .as_ref()
+                .filter(|format| !format.name.is_null())
+                .is_some_and(|format| {
+                    let name = std::ffi::CStr::from_ptr(format.name);
+                    name == c"mpegts" || name == c"mpeg"
+                });
             self.time_base = st.time_base;
             self.start = if st.start_time == sys::AV_NOPTS_VALUE {
                 0
@@ -366,6 +457,11 @@ impl<'a> FrameGrabber<'a> {
             } else {
                 ts_ms(st.duration, 0, st.time_base)
             };
+            self.bytes_per_ms = self
+                .duration_ms
+                .and_then(|ms| self.size.checked_div(ms))
+                .and_then(|bytes| i64::try_from(bytes).ok())
+                .unwrap_or(0);
         }
         Ok(())
     }
@@ -446,6 +542,12 @@ impl<'a> FrameGrabber<'a> {
     pub fn grab(&mut self, at_ms: u64, seen: impl Fn(u64) -> bool) -> Result<Grab, ProbeError> {
         if self.opts.is_cancelled() {
             return Err(cancelled());
+        }
+        if let Some(i) = self.known_at(at_ms) {
+            let key_ms = self.known[i].key.ms;
+            if seen(key_ms) {
+                return Ok(Grab::Same(key_ms));
+            }
         }
         let Some(key) = self.find_key(at_ms)? else {
             return Ok(Grab::End);
@@ -586,127 +688,287 @@ impl<'a> FrameGrabber<'a> {
     /// With an index (MP4, Matroska) the first seek lands on it. MPEG-TS has
     /// none: the seek bisects by time and lands on any packet at or before
     /// `at_ms`, usually past the keyframe, and the next one is up to a GOP
-    /// late. Then the search steps back and reads forward to the last
-    /// keyframe that is not after `at_ms`.
+    /// late. Then the search steps back until it meets a keyframe: by bytes,
+    /// because each bisection reads the file in several places. A step is
+    /// read only up to where the one before it began, and what was found is
+    /// kept in `known`, so no stretch is searched twice.
     fn find_key(&mut self, at_ms: u64) -> Result<Option<FoundKey>, ProbeError> {
-        let mut target = at_ms;
-        let mut step = 1000;
-        let mut late = false;
-        let mut whole = false;
-        for attempt in 0..6 {
-            self.seek(Some(target))?;
-            match self.next_key_packet(Some(at_ms))? {
-                NextKey::At(ms) => {
-                    let ms = if attempt > 0 {
-                        self.last_key(ms, at_ms)?
-                    } else {
-                        ms
-                    };
-                    return Ok(Some(FoundKey {
-                        ms,
-                        target: Some(target),
-                        read_on: attempt > 0,
-                    }));
-                }
-                NextKey::Late => late = true,
-                NextKey::End => {}
+        if let Some(i) = self.known_at(at_ms) {
+            let key = self.known[i].key;
+            if self.return_to(key)? {
+                return Ok(Some(key));
             }
-            if target == 0 {
-                whole = true;
+            self.known.remove(i);
+        }
+        let mut searched = Searched::new();
+        let mut target = Place::Time(at_ms);
+        // Half the usual distance: few seeks, and little is read before the
+        // keyframe. Longer steps when it is farther than usual.
+        let (mut step, usual) = self.distance.map_or((MIN_STEP, 0), |distance| {
+            let step = (distance / 2).max(MIN_STEP);
+            (step, step * 4)
+        });
+        // How far before `at_ms` the search is, in milliseconds.
+        let mut back = 0;
+        let mut late = false;
+        loop {
+            self.seek(target)?;
+            match self.next_key_packet(Some(at_ms), searched.from)? {
+                NextKey::At(ms) => {
+                    let key = self.found(ms, target);
+                    return if back == 0 {
+                        Ok(Some(key))
+                    } else {
+                        self.last_key(key, at_ms, searched).map(Some)
+                    };
+                }
+                NextKey::Late(dts) => {
+                    late = true;
+                    searched.stopped(dts);
+                }
+                NextKey::End => searched.until = None,
+            }
+            if let Some((dts, _)) = self.landed {
+                searched.from = Some(searched.from.map_or(dts, |from| from.min(dts)));
+            }
+            if let Some(key) = self.join_known(at_ms, searched) {
+                if self.return_to(key)? {
+                    return Ok(Some(key));
+                }
+                self.known.retain(|known| known.key.ms != key.ms);
+            }
+            if matches!(target, Place::Time(0) | Place::Byte(0)) || back >= MAX_BACK {
                 break;
             }
-            target = target.saturating_sub(step);
-            step *= 4;
+            if back > usual {
+                step *= 2;
+            }
+            // Not far into a stretch that is known already.
+            let this_step = self.to_known(searched).map_or(step, |gap| gap.min(step));
+            back += this_step;
+            target = self.step_back(target, this_step, at_ms.saturating_sub(back));
         }
-        // From the first byte: a seek to 0 by bisection can pass the first
-        // keyframe too. Not when keyframes are only very far apart (or the
-        // times jump): the next one is closer than the start of the file.
-        // Containers that cannot seek by bytes start at `at_ms` again.
-        if (whole || !late) && self.seek(None).is_ok() {
-            match self.next_key_packet(None)? {
-                NextKey::At(ms) => {
-                    let read_on = ms <= at_ms;
-                    let ms = if read_on {
-                        self.last_key(ms, at_ms)?
-                    } else {
-                        ms
-                    };
-                    return Ok(Some(FoundKey {
-                        ms,
-                        target: None,
-                        read_on,
-                    }));
-                }
-                NextKey::Late | NextKey::End => {}
+        // All keyframes are later than `at_ms`, or a seek to 0 by bisection
+        // passed the first one: from the first byte. Not when keyframes are
+        // only very far apart (or the times jump): the next one is closer
+        // than the start of the file. Matroska takes a seek by bytes and
+        // then misses its first keyframe: with an index by time first.
+        let from_start = matches!(target, Place::Time(0) | Place::Byte(0)) || !late;
+        if from_start && self.no_index {
+            let key = self.first_key(at_ms, searched)?;
+            if key.is_some() {
+                return Ok(key);
             }
         }
-        self.seek(Some(at_ms))?;
-        Ok(match self.next_key_packet(None)? {
-            NextKey::At(ms) => Some(FoundKey {
-                ms,
-                target: Some(at_ms),
-                read_on: false,
-            }),
-            NextKey::Late | NextKey::End => None,
-        })
+        self.seek(Place::Time(at_ms))?;
+        if let NextKey::At(ms) = self.next_key_packet(None, None)? {
+            return Ok(Some(self.found(ms, Place::Time(at_ms))));
+        }
+        if from_start && !self.no_index {
+            return self.first_key(at_ms, searched);
+        }
+        Ok(None)
     }
 
-    /// Reads on from the keyframe `ms` in `pkt` to the last one at or before
-    /// `at_ms`; leaves that one in `pkt` and returns its position.
-    fn last_key(&mut self, mut ms: u64, at_ms: u64) -> Result<u64, ProbeError> {
+    /// The place `step` milliseconds before `target`, where the last seek
+    /// went; `ms` is its time.
+    fn step_back(&self, target: Place, step: u64, ms: u64) -> Place {
+        let landed = self.landed.map(|(_, pos)| pos).filter(|pos| *pos >= 0);
+        let from = match (target, landed) {
+            (Place::Byte(byte), Some(pos)) => byte.min(pos),
+            (Place::Byte(byte), None) => byte,
+            (Place::Time(_), Some(pos)) if self.no_index && self.bytes_per_ms > 0 => pos,
+            (Place::Time(_), _) => return Place::Time(ms),
+        };
+        let bytes = i64::try_from(step)
+            .unwrap_or(i64::MAX)
+            .saturating_mul(self.bytes_per_ms);
+        Place::Byte(from.saturating_sub(bytes).max(0))
+    }
+
+    /// Milliseconds from the part `searched` back into the stretch after a
+    /// known keyframe before it.
+    fn to_known(&self, searched: Searched) -> Option<u64> {
+        let from = searched.from?;
+        let known = self.known.iter().rev().find(|known| known.until < from)?;
+        // Half a second more: the bytes of a millisecond vary.
+        ts_ms(from, known.until, self.time_base).map(|gap| gap + 500)
+    }
+
+    /// Reads from the first byte to the last keyframe at or before `at_ms`,
+    /// or to the first one of the file; `None` if there is none or the
+    /// container cannot be sought by bytes.
+    fn first_key(
+        &mut self,
+        at_ms: u64,
+        searched: Searched,
+    ) -> Result<Option<FoundKey>, ProbeError> {
+        if self.seek(Place::Byte(0)).is_err() {
+            return Ok(None);
+        }
+        let NextKey::At(ms) = self.next_key_packet(None, None)? else {
+            return Ok(None);
+        };
+        let key = self.found(ms, Place::Byte(0));
+        if ms > at_ms {
+            return Ok(Some(key));
+        }
+        self.last_key(key, at_ms, searched).map(Some)
+    }
+
+    /// The keyframe at `ms` in `pkt`, read after a seek to `target`.
+    fn found(&self, ms: u64, target: Place) -> FoundKey {
+        // SAFETY: `pkt` is ours; its fields are plain numbers.
+        let (dts, pos) = unsafe { ((*self.pkt).dts, (*self.pkt).pos) };
+        FoundKey {
+            ms,
+            dts: (dts != sys::AV_NOPTS_VALUE).then_some(dts),
+            pos: (self.no_index && pos >= 0).then_some(pos),
+            target,
+            read_on: false,
+        }
+    }
+
+    /// Reads on from `key` in `pkt` to the last keyframe at or before
+    /// `at_ms`, up to the part already `searched`; leaves that one in `pkt`.
+    fn last_key(
+        &mut self,
+        mut key: FoundKey,
+        at_ms: u64,
+        mut searched: Searched,
+    ) -> Result<FoundKey, ProbeError> {
         loop {
             // `key_pkt` is empty between the calls.
             std::mem::swap(&mut self.pkt, &mut self.key_pkt);
-            let next = self.next_key_packet(Some(at_ms));
-            if let Ok(NextKey::At(later)) = next {
-                ms = later;
-            } else {
-                // Nothing was kept in `pkt`: the best one goes back.
-                std::mem::swap(&mut self.pkt, &mut self.key_pkt);
-            }
-            match next {
-                Ok(NextKey::At(_)) => {
-                    // SAFETY: `key_pkt` holds the earlier keyframe.
-                    unsafe { (self.f.av_packet_unref)(self.key_pkt) };
+            let next = self.next_key_packet(Some(at_ms), searched.from);
+            if let Ok(NextKey::At(ms)) = next {
+                // SAFETY: `key_pkt` holds the earlier keyframe.
+                unsafe { (self.f.av_packet_unref)(self.key_pkt) };
+                let later = self.found(ms, key.target);
+                if let Some(dts) = later.dts {
+                    self.remember(key, dts.saturating_sub(1));
                 }
-                Ok(NextKey::Late | NextKey::End) => return Ok(ms),
+                key = later;
+                continue;
+            }
+            // Nothing was kept in `pkt`: the best one goes back.
+            std::mem::swap(&mut self.pkt, &mut self.key_pkt);
+            match next {
+                Ok(NextKey::Late(dts)) => searched.stopped(dts),
+                Ok(_) => searched.until = None,
                 Err(e) => {
                     // SAFETY: `pkt` holds the best keyframe, not used now.
                     unsafe { (self.f.av_packet_unref)(self.pkt) };
                     return Err(e);
                 }
             }
+            if let Some(until) = searched.until {
+                self.remember(key, until);
+            }
+            self.learn(at_ms.saturating_sub(key.ms));
+            key.read_on = true;
+            return Ok(key);
         }
+    }
+
+    /// Index in `known` of the keyframe shown at `at_ms`, if it is certain
+    /// that no other one lies between them.
+    fn known_at(&self, at_ms: u64) -> Option<usize> {
+        let i = self
+            .known
+            .partition_point(|known| known.key.ms <= at_ms)
+            .checked_sub(1)?;
+        // A packet is never shown before its `dts`.
+        ts_ms(
+            self.known[i].until.saturating_add(1),
+            self.start,
+            self.time_base,
+        )
+        .is_some_and(|ms| ms > at_ms)
+        .then_some(i)
+    }
+
+    /// The known keyframe whose stretch meets the one just `searched`.
+    fn join_known(&mut self, at_ms: u64, searched: Searched) -> Option<FoundKey> {
+        let (from, until) = (searched.from?, searched.until?);
+        let known = self
+            .known
+            .iter_mut()
+            .rev()
+            .find(|known| known.key.dts.is_some_and(|dts| dts < from))?;
+        if known.key.ms > at_ms || known.until.saturating_add(1) < from {
+            return None;
+        }
+        known.until = known.until.max(until);
+        let key = known.key;
+        self.learn(at_ms - key.ms);
+        Some(key)
+    }
+
+    fn remember(&mut self, key: FoundKey, until: i64) {
+        // Its time is a guess.
+        if key.dts.is_none() {
+            return;
+        }
+        let i = self.known.partition_point(|known| known.key.ms < key.ms);
+        match self.known.get_mut(i) {
+            Some(known) if known.key.ms == key.ms => known.until = known.until.max(until),
+            _ => self.known.insert(i, KnownKey { key, until }),
+        }
+    }
+
+    fn learn(&mut self, distance: u64) {
+        self.distance = Some(
+            self.distance
+                .map_or(distance, |usual| (usual * 3 + distance) / 4),
+        );
     }
 
     /// Seeks again and reads up to `key`; `false` if it is not there.
     fn return_to(&mut self, key: FoundKey) -> Result<bool, ProbeError> {
+        // To the packet itself, or where it was found the first time.
+        if let Some(pos) = key.pos {
+            self.seek(Place::Byte(pos))?;
+            if self.read_up_to(key.ms)? {
+                return Ok(true);
+            }
+        }
         self.seek(key.target)?;
+        self.read_up_to(key.ms)
+    }
+
+    /// Reads up to the keyframe at `key_ms`; `false` if it is not there.
+    fn read_up_to(&mut self, key_ms: u64) -> Result<bool, ProbeError> {
         loop {
-            match self.next_key_packet(None)? {
-                NextKey::At(ms) if ms >= key.ms => return Ok(true),
+            match self.next_key_packet(Some(key_ms), None)? {
+                NextKey::At(ms) if ms == key_ms => return Ok(true),
                 NextKey::At(_) => {
                     // SAFETY: `pkt` holds an earlier keyframe.
                     unsafe { (self.f.av_packet_unref)(self.pkt) };
                 }
-                NextKey::Late | NextKey::End => return Ok(false),
+                NextKey::Late(_) | NextKey::End => return Ok(false),
             }
         }
     }
 
-    /// Seeks to the keyframe at or before `at_ms`, or to the first byte.
-    fn seek(&mut self, at_ms: Option<u64>) -> Result<(), ProbeError> {
-        let Some(at_ms) = at_ms else {
-            // SAFETY: `fmt` and `dec` are open.
-            let ret = unsafe {
-                let ret = (self.d.av_seek_frame)(self.fmt, -1, 0, decode::AVSEEK_FLAG_BYTE);
-                (self.d.avcodec_flush_buffers)(self.dec);
-                ret
-            };
-            if ret < 0 {
-                return Err(self.error(ret, "cannot seek"));
+    fn seek(&mut self, place: Place) -> Result<(), ProbeError> {
+        self.landed = None;
+        self.from_start = place == Place::Byte(0);
+        self.next_dts = None;
+        let at_ms = match place {
+            Place::Time(at_ms) => at_ms,
+            Place::Byte(pos) => {
+                // SAFETY: `fmt` and `dec` are open.
+                let ret = unsafe {
+                    let ret = (self.d.av_seek_frame)(self.fmt, -1, pos, decode::AVSEEK_FLAG_BYTE);
+                    (self.d.avcodec_flush_buffers)(self.dec);
+                    ret
+                };
+                if ret < 0 {
+                    return Err(self.error(ret, "cannot seek"));
+                }
+                return Ok(());
             }
-            return Ok(());
         };
         let tb = self.time_base;
         let ts = if tb.num > 0 && tb.den > 0 {
@@ -734,14 +996,30 @@ impl<'a> FrameGrabber<'a> {
     }
 
     /// Reads up to the next keyframe packet of the stream (left in `pkt`).
-    /// With `until_ms`, stops at the first packet decoded after it.
-    fn next_key_packet(&mut self, until_ms: Option<u64>) -> Result<NextKey, ProbeError> {
+    /// Stops at the first packet decoded after `until_ms`, or with a `dts`
+    /// of `end` or later.
+    fn next_key_packet(
+        &mut self,
+        until_ms: Option<u64>,
+        end: Option<i64>,
+    ) -> Result<NextKey, ProbeError> {
         for _ in 0..self.opts.max_packets {
             match self.read_packet()? {
                 None => return Ok(NextKey::End),
                 Some(true) => {
                     // SAFETY: `pkt` holds the packet just read.
-                    let p = unsafe { &*self.pkt };
+                    let p = unsafe { &mut *self.pkt };
+                    // MPEG-PS gives a time only to the first frame that
+                    // starts in a packet of its own; the others follow.
+                    if p.dts == sys::AV_NOPTS_VALUE
+                        && let Some(next) = self.next_dts
+                    {
+                        p.dts = next;
+                    }
+                    self.next_dts = (p.dts != sys::AV_NOPTS_VALUE)
+                        .then(|| p.dts.saturating_add(p.duration.max(0)));
+                    let dts = (p.dts != sys::AV_NOPTS_VALUE).then_some(p.dts);
+                    self.landed = self.landed.or(dts.map(|dts| (dts, p.pos)));
                     let key = p.flags & decode::AV_PKT_FLAG_KEY != 0;
                     // A keyframe is shown at `pts`. The others are only
                     // compared with the limit: `dts` never goes back.
@@ -751,14 +1029,19 @@ impl<'a> FrameGrabber<'a> {
                         p.dts
                     };
                     let ms = ts_ms(ts, self.start, self.time_base);
-                    let late = ms.zip(until_ms).is_some_and(|(ms, until)| ms > until);
-                    if key && !late {
+                    let late = ms.zip(until_ms).is_some_and(|(ms, until)| ms > until)
+                        || dts.zip(end).is_some_and(|(dts, end)| dts >= end);
+                    // After a seek into a frame the next one can come glued
+                    // to its rest and without a time. A keyframe then has to
+                    // be read from farther back.
+                    let unknown = ms.is_none() && self.no_index && !self.from_start;
+                    if key && !late && !unknown {
                         return Ok(NextKey::At(ms.unwrap_or(0)));
                     }
                     // SAFETY: as above.
                     unsafe { (self.f.av_packet_unref)(self.pkt) };
                     if late {
-                        return Ok(NextKey::Late);
+                        return Ok(NextKey::Late(dts));
                     }
                 }
                 Some(false) => {}
