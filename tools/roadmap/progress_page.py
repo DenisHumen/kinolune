@@ -222,6 +222,7 @@ def classify(
         ver, total = e.checks
         if not t.done:
             e.status = WIP if e.prs else TODO
+            e.note = t.state_text
         elif total:
             e.status = DONE if ver == total else UNVERIFIED
             e.note = f"на устройствах ✅ {ver}/{total}"
@@ -237,6 +238,11 @@ def classify(
 
 def counts(entries: list[Entry]) -> dict[str, int]:
     return {s: sum(e.status == s for e in entries) for s in STATUSES}
+
+
+def written(entries: list[Entry]) -> int:
+    """Tasks nobody works on now whose code is there but not tested."""
+    return sum(e.status == TODO and e.task.written for e in entries)
 
 
 def groups(entries: list[Entry]) -> list[tuple[str, str, list[Entry]]]:
@@ -283,6 +289,8 @@ class Page:
     generated: str  # «2026-11-20 14:05 UTC»
     prs_known: bool
     cancelled: int = 0
+    #: Bar label → open tasks whose code is there but not tested (REPO-022).
+    written: dict[str, int] = field(default_factory=dict)
 
 
 def build(
@@ -307,7 +315,10 @@ def build(
     main = [t for t in nobug if t.milestone not in side]
     wd, wt = roadmap.weighted(main)
 
+    written_in: dict[str, int] = {}
+
     def b(label: str, group: list[Task], note: str = "") -> tuple[str, int, int, str]:
+        written_in[label] = sum(t.written for t in group)
         return (label, sum(t.done for t in group), len(group), note)
 
     bars = [
@@ -327,7 +338,7 @@ def build(
     return Page(
         entries=entries, tree=tree, bars=bars, forecast=eta, repo=repo, sha=sha,
         generated=generated, prs_known=prs is not None,
-        cancelled=sum(t.cancelled for t in tasks),
+        cancelled=sum(t.cancelled for t in tasks), written=written_in,
     )
 
 
@@ -382,7 +393,7 @@ def render_markdown(page: Page, digest: str = "") -> str:
     if not page.prs_known:
         out += ["> ⚠️ Список открытых PR недоступен: статус «в работе» не показан.", ""]
     for label, d, n, note in page.bars:
-        out.append(f"- **{label}** `{roadmap.bar(d, n, 20)}`" + (f" · {note}" if note else ""))
+        out.append(f"- **{label}** `{roadmap.bar(d, n, 20, written=page.written.get(label, 0))}`" + (f" · {note}" if note else ""))
     if page.forecast:
         out.append(f"- **Прогноз** {page.forecast}")
     out += [
@@ -407,7 +418,7 @@ def render_markdown(page: Page, digest: str = "") -> str:
         done = sum(e.task.done for e in group)
         out += [
             f"<details><summary><b>{_md_text(name)}</b> "
-            f"<code>{roadmap.bar(done, len(group), 10)}</code> · {_status_line(gc)}</summary>",
+            f"<code>{roadmap.bar(done, len(group), 10, written=written(group))}</code> · {_status_line(gc)}</summary>",
             "",
         ]
         if note:
@@ -422,7 +433,7 @@ def render_markdown(page: Page, digest: str = "") -> str:
                 meta.append("владелец")
             meta += [f"[#{p.number}]({pr_url(page, p)})" + (" черновик" if p.draft else "") for p in e.prs]
             if e.note:
-                meta.append(e.note)
+                meta.append(_md_text(e.note))
             out.append(f"- {bits[0]} · " + " · ".join(meta))
         out += ["", "</details>", ""]
     out += [
@@ -434,7 +445,8 @@ def render_markdown(page: Page, digest: str = "") -> str:
         f"{EMOJI[UNVERIFIED]} сделано, не проверено — `[x]`, но проверки задачи в "
         "`docs/qa/test-catalog.md` не все ✅ (или у задачи приложения нет строк в каталоге); "
         f"{EMOJI[DONE]} готово — `[x]` и проверки на устройствах ✅ (или проверять на устройстве нечего: "
-        "решения, репозиторий, CI, документы)."
+        "решения, репозиторий, CI, документы). "
+        "▚ — код есть, не проверено (строка «Состояние» в файле задачи)."
         + (f" Отменённых задач: {page.cancelled}, они не показаны." if page.cancelled else ""),
         "",
     ]
@@ -472,6 +484,7 @@ background:var(--todo-bg);padding:0 3px;border-radius:4px}
 .track{height:10px;border-radius:5px;background:var(--track);overflow:hidden;display:flex}
 .track i{display:block;height:100%}
 .f-done{background:var(--done)}.f-unv{background:var(--unv)}.f-wip{background:var(--wip)}
+.f-code{background:var(--unv);opacity:.5}
 .big .track{height:14px;border-radius:7px}
 .forecast{margin-top:8px;font-size:13.5px}
 .stack{margin:10px 0 4px}
@@ -582,9 +595,12 @@ def render_html(page: Page, digest: str = "") -> str:
     h.append('<section class="card">')
     for i, (label, d, n, note) in enumerate(page.bars):
         big = " big" if i < 2 else ""
+        code = page.written.get(label, 0)
+        if code:
+            note = f"написано, не проверено: {code}" + (f" · {note}" if note else "")
         h.append(
             f'<div class="bar{big}"><span class="name">{_e(label)}</span>'
-            f'{_track([("f-done", d)], n)}<span class="pct">{roadmap.pct(d, n)}% · {d}/{n}</span>'
+            f'{_track([("f-done", d), ("f-code", code)], n)}<span class="pct">{roadmap.pct(d, n)}% · {d}/{n}</span>'
             + (f'<span class="note">{_e(note)}</span>' if note else "")
             + "</div>"
         )
@@ -612,14 +628,17 @@ def render_html(page: Page, digest: str = "") -> str:
     h.append("<h2>По темам</h2>")
     for name, note, group in groups(page.entries):
         gc = counts(group)
+        code = written(group)
         # Open the themes that have work in progress.
         is_open = "1" if gc[WIP] else "0"
         h.append(
             f'<details class="sec" data-open="{is_open}"{" open" if gc[WIP] else ""}><summary>'
             f'<span class="t">{_e(name)}</span>'
             f'<span class="sc">{EMOJI[WIP]} {gc[WIP]} · {EMOJI[UNVERIFIED]} {gc[UNVERIFIED]} · '
-            f'{EMOJI[DONE]} {gc[DONE]} · {EMOJI[TODO]} {gc[TODO]}</span>'
-            + _track([("f-done", gc[DONE]), ("f-unv", gc[UNVERIFIED]), ("f-wip", gc[WIP])], len(group))
+            f'{EMOJI[DONE]} {gc[DONE]} · {EMOJI[TODO]} {gc[TODO]}'
+            + (f" (написано, не проверено: {code})" if code else "") + "</span>"
+            + _track([("f-done", gc[DONE]), ("f-unv", gc[UNVERIFIED]), ("f-wip", gc[WIP]),
+                      ("f-code", code)], len(group))
             + "</summary>"
         )
         if note:
