@@ -669,7 +669,10 @@ for _ in $(seq 1 120); do
 done
 vm cat /run/rescue-login.log | tee "${W}/rescue-login.log" >&2 || true
 [[ "${state}" == exited ]] || die "FAILED: recovery mode (${state:-no answer})"
+# sulogin gives its terminal a label of its own. It may do that to a screen, not to the terminal
+# this test imitates one with: only that denial is left out. vm-desktop.sh has a real screen.
 check "SELinux denied nothing in the recovery mode" test -z \
-    "$(vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'rescue|sulogin|comm=\"(su|runuser)\"'" || true)"
+    "$(vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'rescue|sulogin|comm=\"(su|runuser)\"' | \
+        grep -vE 'denied +\{ relabelfrom \} .*comm=\"sulogin\" .*dev=\"devpts\" .*:sulogin_t:s0 tcontext=[^ ]*:user_devpts_t:s0 tclass=chr_file'" || true)"
 
 log "ALL CHECKS PASSED"
