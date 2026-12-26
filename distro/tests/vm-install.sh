@@ -657,10 +657,11 @@ if (( HDDS >= 7 )); then
     system_disk="$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
     present=(5 6) spare=7
     # BUG-398: systemd must not have tied a mount of the pool to one of its disks.
+    # systemd reads the mount table a few times a second at most: up to 3 s to see what is there.
     tied() {
-        vm "for u in var-srv-pools-mirror var-srv-media-mirror var-srv-media-mirror-.snapshots \
+        vm "for n in \$(seq 1 10); do t=\$(for u in var-srv-pools-mirror var-srv-media-mirror var-srv-media-mirror-.snapshots \
             var-srv-pools-media var-srv-media-media var-srv-media-media-.snapshots; do
-            systemctl show -p BindsTo -p StopPropagatedFrom --value \$u.mount; done | grep '\.device' || true"
+            systemctl show -p BindsTo -p StopPropagatedFrom --value \$u.mount; done | grep '\.device'); [ -z \"\$t\" ] && exit; sleep 0.3; done; echo \"\$t\""
     }
     # The versions of a pool are mounted anew: once more under whatever name.
     check "not tied to a disk after the pool was made" test -z "$(tied)"
