@@ -119,7 +119,7 @@ pa-proxy = { path = "../core/crates/pa-proxy" }
 # Path traversal fuzzing of file serving (SRV-007).
 proptest.workspace = true
 # Validates live responses against the spec (JSON Schema 2020-12, SRV-002).
-jsonschema = { version = "0.61.2", default-features = false }
+jsonschema = { version = "0.66.0", default-features = false }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "rt-multi-thread"] }
 tokio-tungstenite.workspace = true
