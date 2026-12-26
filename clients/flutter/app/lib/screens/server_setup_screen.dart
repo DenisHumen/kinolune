@@ -26,7 +26,8 @@
 
 import 'dart:async';
 
-import 'package:flutter/services.dart' show Clipboard;
+import 'package:flutter/services.dart'
+    show Clipboard, KeyEvent, KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
@@ -966,19 +967,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       FormOutset(child: RowsHeading(l.serverSetupFoldersTitle)),
       IgnorePointer(
         ignoring: _busy,
-        // The folders come a moment later: only then the remote can stand on
-        // the first of them, and the page looks again where to put it.
-        child: KDensity.of(context).isTv
-            ? NotificationListener<SizeChangedLayoutNotification>(
-                onNotification: (_) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) setState(() {});
-                  });
-                  return true;
-                },
-                child: SizeChangedLayoutNotifier(child: picker),
-              )
-            : picker,
+        child: KDensity.of(context).isTv ? _RemoteStays(child: picker) : picker,
       ),
       FormOutset(child: RowsHeading(l.serverSetupFoldersChosen)),
       if (_chosen.isEmpty)
@@ -1101,6 +1090,110 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       detailLines: 5,
     );
   }
+}
+
+/// Keeps the remote of a TV among the folders of [child] (SRV-029). They
+/// are read from the server at every step, and nothing can be focused
+/// meanwhile: without this the light would jump to the action of the page.
+/// Leaving with an arrow is leaving.
+class _RemoteStays extends StatefulWidget {
+  const _RemoteStays({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_RemoteStays> createState() => _RemoteStaysState();
+}
+
+class _RemoteStaysState extends State<_RemoteStays> {
+  final _node = FocusNode(
+    debugLabel: 'server-folders',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// The row the remote was on.
+  Key? _row;
+
+  /// An arrow was pressed just now: what moves is the person.
+  bool _arrow = false;
+  Timer? _look;
+  int _looks = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_moved);
+    // The first folders are on their way.
+    _comeBack();
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_moved);
+    _look?.cancel();
+    _node.dispose();
+    super.dispose();
+  }
+
+  /// The focus is somewhere else. The node of this widget is not told when
+  /// the row that had it is gone, so the manager is asked.
+  void _moved() {
+    final now = FocusManager.instance.primaryFocus;
+    final inside = now != null && now.ancestors.contains(_node);
+    if (inside) {
+      _look?.cancel();
+      _row = _rowOf(now) ?? _row;
+    } else if (_inside && !_arrow) {
+      _comeBack();
+    }
+    _inside = inside;
+  }
+
+  bool _inside = false;
+
+  static Key? _rowOf(FocusNode? node) =>
+      node?.context?.findAncestorWidgetOfExactType<ThingRow>()?.key;
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyUpEvent &&
+        {
+          LogicalKeyboardKey.arrowUp,
+          LogicalKeyboardKey.arrowDown,
+          LogicalKeyboardKey.arrowLeft,
+          LogicalKeyboardKey.arrowRight,
+        }.contains(event.logicalKey)) {
+      _arrow = true;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _arrow = false)
+        ..scheduleFrame();
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Looks for a folder to stand on until the server has answered.
+  void _comeBack() {
+    _looks = 0;
+    _look?.cancel();
+    _look = Timer.periodic(const Duration(milliseconds: 50), (t) {
+      if (!mounted || ++_looks > 100) return t.cancel();
+      final all = [
+        for (final n in _node.traversalDescendants)
+          if (n.canRequestFocus && n is! FocusScopeNode) n,
+      ];
+      if (all.isEmpty) return;
+      final rows = all.where((n) => _rowOf(n) != null);
+      t.cancel();
+      (rows.where((n) => _rowOf(n) == _row).firstOrNull ??
+              rows.firstOrNull ??
+              all.first)
+          .requestFocus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Focus(focusNode: _node, onKeyEvent: _onKey, child: widget.child);
 }
 
 class _ErrorLine extends StatelessWidget {

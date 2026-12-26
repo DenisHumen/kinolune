@@ -938,6 +938,84 @@ void main() {
       await settle(tester, 8);
     });
 
+    testWidgets('the remote alone goes from the code to the library', (
+      tester,
+    ) async {
+      final env = await _services(onboarded: true);
+      setSurface(tester, const Size(960, 540), dpr: 2);
+      await tester.pumpWidget(testApp(env.services, formFactor: FormFactor.tv));
+      await settle(tester);
+      await _tap(tester, 'home-server-banner');
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await settle(tester, 6);
+      }
+
+      /// Down until the focus is in [key].
+      Future<void> down(String key) async {
+        for (var i = 0; i < 12 && !_focusIn(key); i++) {
+          await press(LogicalKeyboardKey.arrowDown);
+        }
+        expect(_focusIn(key), isTrue, reason: key);
+      }
+
+      await tester.enterText(
+        find.byKey(const ValueKey('server-owner-code')),
+        _code,
+      );
+      await down('server-owner-name');
+      await tester.enterText(
+        find.byKey(const ValueKey('server-owner-name')),
+        'Denys',
+      );
+      await down('server-owner-password');
+      await tester.enterText(
+        find.byKey(const ValueKey('server-owner-password')),
+        'a long home password',
+      );
+      await down('server-owner-submit');
+      await press(LogicalKeyboardKey.select);
+      expect(_focusIn('server-folder-/media'), isTrue);
+
+      // Into the folder: the remote stays among the folders.
+      await press(LogicalKeyboardKey.select);
+      bool among() =>
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<ServerFolderPicker>() !=
+          null;
+      expect(among(), isTrue, reason: 'opened a folder');
+      await down('server-folder-/media/Movies');
+      // One deeper with the arrows, and back.
+      await press(LogicalKeyboardKey.select);
+      expect(find.text('/media/Movies'), findsOneWidget);
+      expect(among(), isTrue, reason: 'opened a folder inside');
+      if (_focusIn('server-folder-add')) {
+        await press(LogicalKeyboardKey.arrowUp);
+      }
+      if (_focusIn('server-folder-roots')) {
+        await press(LogicalKeyboardKey.arrowLeft);
+      }
+      expect(_focusIn('server-folder-up'), isTrue);
+      await press(LogicalKeyboardKey.select);
+      expect(among(), isTrue, reason: 'one folder up');
+      await down('server-folder-/media/Movies');
+      await press(LogicalKeyboardKey.arrowRight);
+      expect(_focusIn('server-folder-pick-/media/Movies'), isTrue);
+      await press(LogicalKeyboardKey.select);
+      expect(
+        find.byKey(const ValueKey('server-chosen-/media/Movies')),
+        findsOneWidget,
+      );
+      expect(among(), isTrue, reason: 'picked a folder');
+
+      await down('server-folders-save');
+      await press(LogicalKeyboardKey.select);
+      expect(_focusIn('server-setup-open-library'), isTrue);
+      await settle(tester, 8);
+      await press(LogicalKeyboardKey.select);
+      expect(find.byType(ServerSetupScreen), findsNothing);
+    });
+
     testWidgets('a TV shows the password on request', (tester) async {
       final env = await _services(onboarded: true);
       setSurface(tester, const Size(960, 540), dpr: 2);
