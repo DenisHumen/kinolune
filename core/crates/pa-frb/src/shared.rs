@@ -141,3 +141,28 @@ pub(crate) fn sources_changed(db: &Path) {
         }
     }
 }
+
+/// Source `id` of the library database at `db` is about to be deleted: the
+/// family hears of it while the way there still exists (SUB-043). A failure
+/// does not stop the deletion.
+pub(crate) fn leave_source(db: &Path, id: i64) {
+    let targets: Vec<(Weak<Catalog>, Weak<SyncService>)> = SOURCE_SYNC
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .filter(|s| same_file(&s.db, db))
+        .map(|s| (s.catalog.clone(), s.service.clone()))
+        .collect();
+    for (catalog, service) in targets {
+        let (Some(catalog), Some(service)) = (catalog.upgrade(), service.upgrade()) else {
+            continue;
+        };
+        let trust = service
+            .folder_trust()
+            .map(|t| Box::new(t) as Box<dyn pa_catalog::pa_sync::folder::FolderTrust>);
+        if let Err(e) = catalog.leave_source(id, trust) {
+            tracing::warn!(error = %e, "the removal of a source was not told");
+        }
+        service.flush();
+    }
+}

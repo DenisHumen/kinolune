@@ -509,7 +509,10 @@ impl CoreSources {
 
     /// Deletes a source and its password (and, if it syncs, on the paired
     /// devices too).
+    /// SUB-043: when the devices sync through a folder on it, the last word
+    /// is written there first; that takes at most a few seconds.
     pub fn delete(&self, id: i64) -> SourcesResult<()> {
+        crate::shared::leave_source(&self.db_path, id);
         self.inner.delete(id)?;
         crate::shared::sources_changed(&self.db_path);
         Ok(())

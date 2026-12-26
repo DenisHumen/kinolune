@@ -91,7 +91,7 @@ fn stamp_json(stamp: &Stamp) -> String {
     .unwrap_or_default()
 }
 
-fn parse_stamp(text: Option<String>) -> Option<Stamp> {
+pub(crate) fn parse_stamp(text: Option<String>) -> Option<Stamp> {
     let s: StampJson = serde_json::from_str(&text?).ok()?;
     Some((s.hlc, s.op_id))
 }
@@ -196,6 +196,7 @@ pub fn reconcile(
         record(conn, body).map_err(|e| Error::Invalid(format!("sync: {e}")))
     };
     let mut recorded = 0;
+    crate::sync_leave::renew_left(conn)?;
     let rows: Vec<Row> = {
         let mut stmt = conn.prepare(&format!(
             "SELECT {ROW_COLUMNS} FROM sources
@@ -229,8 +230,12 @@ pub fn reconcile(
         };
         let body = OpBody::SourceUpsert {
             source: row.sync_id.clone(),
-            config: serde_json::to_string(&row.config)
-                .map_err(|e| Error::Invalid(format!("config: {e}")))?,
+            config: crate::sync_leave::with_added(
+                conn,
+                row.id,
+                serde_json::to_string(&row.config)
+                    .map_err(|e| Error::Invalid(format!("config: {e}")))?,
+            )?,
             secret,
         };
         let stamp = rec(conn, body)?;
@@ -266,6 +271,7 @@ pub fn reconcile(
     for sync_id in pending {
         let body = OpBody::SourceDelete {
             source: sync_id.clone(),
+            mark: crate::sync_leave::mark_of(conn, &sync_id)?,
         };
         let stamp = rec(conn, body)?;
         set_tombstone(conn, &sync_id, &stamp)?;
@@ -284,7 +290,7 @@ pub fn reset(conn: &Connection) -> Result<()> {
         [],
     )?;
     conn.execute("DELETE FROM source_sync_tombstones", [])?;
-    Ok(())
+    crate::sync_leave::reset(conn)
 }
 
 /// Checks a received config the way [`crate::SourceManager::create`] checks
@@ -338,7 +344,19 @@ pub fn apply_remote(
             secret.as_deref(),
             &stamp,
         ),
-        OpBody::SourceDelete { source } => delete(conn, secrets, source, &stamp),
+        OpBody::SourceDelete { source, mark } => {
+            let applied = delete(conn, secrets, source, &stamp)?;
+            // Without a mark only the id went, or an older sender told it.
+            crate::sync_leave::keep_mark(conn, source, mark.as_deref())?;
+            let Some(mark) = mark else {
+                return Ok(applied);
+            };
+            let left = crate::sync_leave::left_here(conn, source, mark, &stamp)?;
+            Ok(match applied {
+                Applied::Unchanged if left => Applied::Changed,
+                applied => applied,
+            })
+        }
         _ => Ok(Applied::Unchanged),
     }
 }
@@ -408,6 +426,18 @@ fn upsert(
                 params![id, sync_id],
             )?;
             row = row_by_sync_id(conn, sync_id)?;
+        }
+    }
+    if row.is_none() {
+        use crate::sync_leave::{SameShare, refused_here, same_share};
+        if refused_here(conn, sync_id, &c, config)? {
+            return Ok(Applied::Unchanged);
+        }
+        match same_share(conn, sync_id, &c, stamp)? {
+            SameShare::No => {}
+            SameShare::Ours => return Ok(Applied::Unchanged),
+            SameShare::TheirsKeptSettings => return Ok(Applied::Changed),
+            SameShare::Theirs => row = row_by_sync_id(conn, sync_id)?,
         }
     }
 
@@ -513,6 +543,7 @@ fn upsert(
         "DELETE FROM source_sync_tombstones WHERE sync_id = ?1",
         [sync_id],
     )?;
+    crate::sync_leave::keep_added(conn, id, config)?;
     // Mark it as seen in the form this device compares, so reconcile does
     // not send it back.
     let applied = row_by_sync_id(conn, sync_id)?.ok_or(Error::NotFound(id))?;

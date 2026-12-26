@@ -49,3 +49,29 @@ pub fn trust(id: &str) -> Option<&'static dyn FolderTrust> {
         .get(id)
         .map(|s| s as &dyn FolderTrust)
 }
+
+/// [`trust`] as an owned value, as [`pa_catalog::Catalog::leave_source`]
+/// takes it.
+pub fn family_trust(id: &'static str) -> Option<Box<dyn FolderTrust>> {
+    struct Of(&'static dyn FolderTrust);
+    impl FolderTrust for Of {
+        fn device_id(&self) -> &str {
+            self.0.device_id()
+        }
+        fn sign(&self, text: &str) -> String {
+            self.0.sign(text)
+        }
+        fn check_device(&self, device: &str) -> Result<(), pa_catalog::pa_sync::folder::Refusal> {
+            self.0.check_device(device)
+        }
+        fn verify(
+            &self,
+            device: &str,
+            text: &str,
+            sig: &str,
+        ) -> Result<(), pa_catalog::pa_sync::folder::Refusal> {
+            self.0.verify(device, text, sig)
+        }
+    }
+    trust(id).map(|t| Box::new(Of(t)) as Box<dyn FolderTrust>)
+}

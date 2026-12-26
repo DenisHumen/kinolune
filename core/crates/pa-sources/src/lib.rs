@@ -78,6 +78,7 @@ pub mod setup;
 mod smb_browse;
 mod subsonic;
 pub mod sync;
+pub mod sync_leave;
 
 pub use address::{
     PLAYLIST_FILE_PREFIX, ServerAddress, SmbAddress, file_uri_to_path, path_to_file_uri,
