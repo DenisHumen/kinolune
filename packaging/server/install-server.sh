@@ -186,7 +186,8 @@ add_media() {
     case $dir in
     *[:,]*) die "a folder with ':' or ',' in its name cannot be used: $1" "папку с «:» или «,» в имени использовать нельзя: $1" "теку з «:» або «,» в імені використати не можна: $1" ;;
     esac
-    media="$media$(cd "$dir" && pwd)
+    # Whoever runs this may be shut out of it, too: then as it was typed.
+    media="$media$(cd "$dir" 2>/dev/null && pwd || printf '%s' "${dir%/}")
 "
 }
 

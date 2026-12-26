@@ -355,7 +355,7 @@ if [[ $only == *docker* ]]; then
     line y --uninstall --purge --yes > "$work/6d.log" || { cat "$work/6d.log"; fail "no removal"; }
     is_plain /home/anna 700 || fail "the pass stayed: $(root getfacl -cp /home/anna)"
     root test ! -e /etc/tmpfiles.d/kinolune-server.conf || fail "tmpfiles.d stayed"
-    root sh -c "umount $disks/DISK 2>/dev/null; rmdir $disks/DISK 2>/dev/null; true"
+    root sh -c "umount $disks/DISK 2>/dev/null; rmdir $disks/DISK $disks 2>/dev/null; true"
     line y > /dev/null && line y --uninstall --purge --yes > /dev/null || fail "not installed once more"
     root test ! -e "$disks" || fail "the folder of the disks stayed: $disks"
     ok "back to one folder, forth and away without a trace"
@@ -430,7 +430,7 @@ if [[ $only == *docker* ]]; then
     # Without setfacl, and as root: the package is asked for, by name.
     root sh -c 'mkdir -p /srv/away && mv /usr/bin/setfacl /usr/bin/getfacl /srv/away/ && for p in apt-get dnf; do
         printf "#!/bin/sh\ncase \" \$* \" in *\" acl \"*) cp /srv/away/*facl /usr/bin/ ;; esac\n" > /usr/local/bin/$p; chmod 755 /usr/local/bin/$p; done'
-    use_user=root use_home=/root install
+    use_user=root use_home=/root install --docker
     root test -x /usr/bin/setfacl || fail "root gets a command that is not there"
     root rm /usr/local/bin/apt-get /usr/local/bin/dnf
     root sh -c "$(api closed /home /home/anna)"
