@@ -194,6 +194,8 @@ void main() {
         'app',
         'shell',
         'home',
+        // DSN-018.
+        'forYou',
         'library',
         'music',
         'search',

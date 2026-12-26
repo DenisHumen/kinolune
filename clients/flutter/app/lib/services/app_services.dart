@@ -40,6 +40,7 @@ import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/continue_hidden.dart';
+import '../library/for_you.dart';
 import '../library/library_queries.dart';
 import '../library/watched_episodes.dart';
 import '../library/watched_titles.dart';
@@ -1114,10 +1115,22 @@ class AppServices extends ChangeNotifier {
   /// On by default; off keeps lyrics lookups on the device (privacy).
   final ValueNotifier<bool> lyricsOnline = ValueNotifier(true);
 
-  /// «Персональные подборки» (LIB-032): the on-device watch journal and
-  /// taste may shape the picks. On by default; everything stays on the
-  /// device (ADR-NNNN).
-  final ValueNotifier<bool> recommendationsEnabled = ValueNotifier(true);
+  /// «Для вас сейчас» (DSN-018, ADR-0241): the journal of what is watched
+  /// here and the row made from it, of the active profile. Everything stays
+  /// on the device.
+  late final ForYouController forYou = ForYouController(
+    switch (library) {
+      final LibraryForYou l => l,
+      _ => null,
+    },
+    preferences: preferences,
+    profile: () => profileControl.active?.syncId ?? 'default', // l10n-ignore
+    language: () => (locale.value ?? systemLocale()).toLanguageTag(),
+    clock: clock,
+  );
+
+  /// «Учитывать мои просмотры» (LIB-032): on by default.
+  ValueNotifier<bool> get recommendationsEnabled => forYou.enabled;
 
   /// Lyrics for Now Playing (MUS-006): the file's tags and `.lrc` through
   /// the core, then LRCLIB while [lyricsOnline] is on, cached on disk.
@@ -1579,8 +1592,6 @@ class AppServices extends ChangeNotifier {
     sourceManager.setSshRsaAllowed(sshRsaKeys.value);
     lyricsOnline.value =
         await preferences.read(Preferences.lyricsOnline) != 'false';
-    recommendationsEnabled.value =
-        await preferences.read(Preferences.recommendationsEnabled) != 'false';
     reduceTransparencyMode.value = ReduceTransparencyMode.fromPreference(
       await preferences.read(Preferences.reduceTransparency),
     );
@@ -1688,15 +1699,21 @@ class AppServices extends ChangeNotifier {
     // PLAY-AND-003: a Media3 playback cut off with the app keeps its place,
     // with the profile that watched: before another one can be picked.
     final watched = profileControl.active?.id;
-    final cutOff = restoreMedia3Progress(
-      library,
-      since: clock(),
-      stillWanted: () => profileControl.active?.id == watched,
+    // DSN-018: the core records nothing until it is told so, and the end of
+    // that playback may belong to the journal. The screen waits for neither.
+    final since = clock();
+    final cutOff = forYou.load().then(
+      (_) => restoreMedia3Progress(
+        library,
+        since: since,
+        stillWanted: () => profileControl.active?.id == watched,
+      ),
     );
     // Folder sync may change the library before [startSync].
     _syncSub ??= sync.events.listen(_onSyncEvent);
     profileControl
       ..beforeSwitch = (() => cutOff)
+      ..onLeft = forYou.leave
       ..onSwitched = _onProfileSwitched
       ..addListener(notifyListeners)
       ..addListener(_updateTwitchShown);
@@ -2722,14 +2739,9 @@ class AppServices extends ChangeNotifier {
     await preferences.write(Preferences.lyricsOnline, value ? null : 'false');
   }
 
-  /// «Персональные подборки» (LIB-032).
-  Future<void> setRecommendationsEnabled(bool value) async {
-    recommendationsEnabled.value = value;
-    await preferences.write(
-      Preferences.recommendationsEnabled,
-      value ? null : 'false',
-    );
-  }
+  /// «Учитывать мои просмотры» of the active profile (LIB-032, DSN-018).
+  Future<void> setRecommendationsEnabled(bool value) =>
+      forYou.setEnabled(value);
 
   /// Palette for comparison (DSN-036); null = the default palette. Every
   /// screen is redrawn with it at once.
@@ -3272,6 +3284,9 @@ class AppServices extends ChangeNotifier {
     final music = musicQueue.switchProfile().catchError((Object e) {
       debugPrint('Music queue not switched for the profile: $e');
     });
+    // DSN-018: the core stopped recording with the old profile. Nothing else
+    // waits for it: it may be busy with a scan.
+    final picks = forYou.load();
     // SYNC-021: the interface settings the new profile has in the family.
     await applySyncedSettings();
     // TWI-009: a kid profile stops "X is live" alerts at once; recordings
@@ -3301,6 +3316,7 @@ class AppServices extends ChangeNotifier {
     }
     // MUS-003: the music queue and smart playlists are per profile.
     await music;
+    await picks;
     try {
       await _secretLoads.run('scrobbling', scrobbling.load);
       await smartPlaylists.load();
@@ -3376,7 +3392,7 @@ class AppServices extends ChangeNotifier {
     continuousPlayback.dispose();
     sshRsaKeys.dispose();
     lyricsOnline.dispose();
-    recommendationsEnabled.dispose();
+    forYou.dispose();
     skipSeconds.dispose();
     skipMode.dispose();
     sleepTimer.dispose();

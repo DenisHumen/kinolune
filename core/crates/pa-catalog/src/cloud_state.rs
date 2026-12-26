@@ -10,9 +10,10 @@
 //! something newer it changes nothing.
 
 use pa_library::progress as lib_progress;
-use pa_library::rusqlite::{Connection, params};
+use pa_library::rusqlite::{Connection, OptionalExtension, params};
 use pa_model::MediaKey;
 use pa_sync::seal::SealKey;
+use pa_sync::twitch_auth::Left;
 use pa_sync::{Hlc, Op, OpBody, OpId, outbox, ui_settings};
 use serde::Deserialize;
 
@@ -48,6 +49,61 @@ pub(crate) fn keep_twitch_auth(conn: &Connection, op: &Op) -> Result<(), Error> 
         params![profile, outbox::encode(op)?],
     )?;
     Ok(())
+}
+
+/// The row of `twitch_auth_last` that is no op but says how the family ended
+/// ([`Left`]); no profile has this id, and its payload does not decode as an
+/// op, so [`twitch_auth`] passes over it.
+const LEFT_ROW: &str = "*left";
+
+/// The device has no family any more: its last sign-in op goes, and `left`
+/// stays until [`Catalog::twitch_left_done`]. Without a reason an earlier one
+/// is kept.
+pub(crate) fn forget_twitch_auth(conn: &Connection, left: Option<Left>) -> Result<(), Error> {
+    conn.execute(
+        "DELETE FROM twitch_auth_last WHERE profile <> ?1",
+        [LEFT_ROW],
+    )?;
+    let word = match left {
+        None => return Ok(()),
+        Some(Left::Removed) => "removed",
+        Some(Left::Alone) => "alone",
+    };
+    conn.execute(
+        "INSERT INTO twitch_auth_last (profile, payload) VALUES (?1, json_quote(?2))
+         ON CONFLICT (profile) DO UPDATE SET payload = excluded.payload",
+        [LEFT_ROW, word],
+    )?;
+    Ok(())
+}
+
+impl Catalog {
+    /// How this device's family ended, while its shared Twitch sign-in has
+    /// not been dealt with yet (BUG-045). Kept across restarts.
+    pub fn twitch_left(&self) -> Result<Option<Left>, Error> {
+        let word: Option<String> = self
+            .lock()
+            .query_row(
+                "SELECT json_extract(payload, '$') FROM twitch_auth_last WHERE profile = ?1",
+                [LEFT_ROW],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(match word.as_deref() {
+            Some("removed") => Some(Left::Removed),
+            Some("alone") => Some(Left::Alone),
+            _ => None,
+        })
+    }
+
+    /// The shared sign-in is dealt with: [`Self::twitch_left`] is `None`.
+    pub fn twitch_left_done(&self) -> Result<(), Error> {
+        self.lock().execute(
+            "DELETE FROM twitch_auth_last WHERE profile = ?1",
+            [LEFT_ROW],
+        )?;
+        Ok(())
+    }
 }
 
 fn twitch_auth(conn: &Connection) -> Result<Vec<Op>, Error> {

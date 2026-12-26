@@ -26,6 +26,7 @@ use pa_sync::lan::service::{
 };
 use pa_sync::music::MusicAction;
 use pa_sync::remote::RemoteAction;
+use pa_sync::twitch_auth::Left;
 use pa_sync::twitch_watch::TwitchWatchAction;
 use pa_sync::{Op, OpId, Replica, outbox};
 
@@ -34,6 +35,7 @@ use pa_sync::{Op, OpId, Replica, outbox};
 struct TestLibrary {
     conn: Mutex<Connection>,
     replica: Mutex<Option<Replica>>,
+    left: Mutex<Option<Left>>,
 }
 
 impl TestLibrary {
@@ -41,6 +43,7 @@ impl TestLibrary {
         Arc::new(Self {
             conn: Mutex::new(pa_library::open_in_memory().unwrap()),
             replica: Mutex::new(None),
+            left: Mutex::new(None),
         })
     }
 
@@ -86,6 +89,11 @@ impl SyncLibrary for TestLibrary {
     fn disable(&self) -> Result<(), String> {
         *self.replica.lock().unwrap() = None;
         Ok(())
+    }
+
+    fn leave(&self, left: Left) -> Result<(), String> {
+        *self.left.lock().unwrap() = Some(left);
+        self.disable()
     }
 
     fn pending(&self) -> Result<Vec<Op>, String> {
@@ -307,6 +315,8 @@ fn pair_by_qr_then_progress_and_watched_sync() {
     assert_eq!(pc.service.devices().len(), 1);
     assert!(!pc.service.is_paired());
     assert!(!pc.service.is_running());
+    // BUG-045: the library learns that it was the last other device.
+    assert_eq!(*pc.library.left.lock().unwrap(), Some(Left::Alone));
 }
 
 #[test]
@@ -345,6 +355,7 @@ fn pair_by_typed_code_over_mdns() {
     phone.service.unpair(phone.service.device_id()).unwrap();
     assert!(phone.service.devices().is_empty());
     assert!(!phone.service.is_running());
+    assert_eq!(*phone.library.left.lock().unwrap(), Some(Left::Removed));
 }
 
 /// SYNC-003: heartbeats reach the other device without touching the

@@ -3,6 +3,8 @@
 // PLAY-012 (ADR-0153): casting a library item — from a detail page or from
 // the player's OSD — with the same progress path as the app's player.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
@@ -66,6 +68,7 @@ Future<bool> castItem(
   if (!context.mounted) return false;
 
   final reporter = JellyfinReporter(services.jellyfin);
+  final journal = services.forYou.recorder();
   final request = CastRequest(
     itemId: item.id,
     title: item.kind == ItemKind.episode
@@ -81,9 +84,10 @@ Future<bool> castItem(
     serverStream: serverItem
         ? (ms) => serverStreamUrl(services, item, ms)
         : null,
-    onProgress: castProgressSaver(services, item, reporter),
+    onProgress: castProgressSaver(services, item, reporter, journal: journal),
     onEnded: () {
       reporter.close();
+      unawaited(journal.close());
       if (services.handoff.playingItemId == item.id) services.handoff.end();
     },
   );

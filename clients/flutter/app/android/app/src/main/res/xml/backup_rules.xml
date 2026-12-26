@@ -3,4 +3,6 @@
 <!-- Android 6–11 Auto Backup: secrets are encrypted with a device-bound Keystore key, so a restored copy can never be decrypted. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="kinolune_secrets.xml" />
+    <!-- DSN-018: what a person watches stays on the device. -->
+    <exclude domain="file" path="taste" />
 </full-backup-content>
