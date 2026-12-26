@@ -65,6 +65,20 @@ DynamicRange? rangeOf(String? gamma, int? dvProfile) {
   };
 }
 
+/// The Dolby Vision profile of the video: from the [record] of its track, or 7
+/// when the track has none, its decoder saw no Dolby Vision ([decoded]) and the
+/// picture still leaves the filters with it ([shown]): the metadata came from
+/// an enhancement layer in another track. Only Blu-ray discs do that, and they
+/// do not say it in the file (PLAY-017). [decoded] and [shown] are mpv's
+/// `colormatrix`.
+int? dvProfileOf({int? record, String? decoded, String? shown}) {
+  if (record != null && record > 0) return record;
+  const dolbyVision = 'dolbyvision';
+  return shown == dolbyVision && decoded != null && decoded != dolbyVision
+      ? 7
+      : null;
+}
+
 /// Playback time from mpv's `time-pos`; null when unknown.
 Duration? mpvPlayed(String? timePos) {
   final v = double.tryParse(timePos ?? '');
@@ -119,7 +133,11 @@ Future<PlaybackStats> readMpvStats(
   final version = await prop('mpv-version');
   final hwdec = await prop('hwdec-current');
   final hw = hwdec != null && hwdec != 'no';
-  final dv = positive(await i('current-tracks/video/dolby-vision-profile'));
+  final dv = dvProfileOf(
+    record: await i('current-tracks/video/dolby-vision-profile'),
+    decoded: await prop('video-params/colormatrix'),
+    shown: await prop('video-out-params/colormatrix'),
+  );
   final range = rangeOf(await prop('video-params/gamma'), dv);
   final hdr = range != null && range != DynamicRange.sdr;
   final width = positive(await i('video-params/w'));

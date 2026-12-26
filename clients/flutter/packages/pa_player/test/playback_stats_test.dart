@@ -360,6 +360,38 @@ void main() {
       expect(pcm.check(), isNull);
     });
 
+    test('PLAY-017: Dolby Vision 7 of a disc, from the second track', () async {
+      final disc = await read({
+        'video-format': 'hevc',
+        'video-params/gamma': 'pq',
+        'video-params/colormatrix': 'bt.2020-ncl',
+        'video-out-params/colormatrix': 'dolbyvision',
+      });
+      expect(disc.dynamicRange, DynamicRange.dolbyVision7);
+      expect(disc.dvProfile, 7);
+      expect(disc.check(), isNull);
+      // A disc without it, and the moment before the first picture.
+      for (final shown in ['bt.2020-ncl', null]) {
+        final hdr10 = await read({
+          'video-params/gamma': 'pq',
+          'video-params/colormatrix': 'bt.2020-ncl',
+          'video-out-params/colormatrix': ?shown,
+        });
+        expect(hdr10.dynamicRange, DynamicRange.hdr10);
+        expect(hdr10.dvProfile, isNull);
+      }
+      expect(
+        dvProfileOf(decoded: 'dolbyvision', shown: 'dolbyvision'),
+        isNull,
+        reason: 'one track without a record can be any profile',
+      );
+      expect(
+        dvProfileOf(record: 8, decoded: 'bt.2020-ncl', shown: 'dolbyvision'),
+        8,
+      );
+      expect(dvProfileOf(record: 0), isNull);
+    });
+
     test('QA-007: no decoder bitrate before the first second of playback', () {
       // Paused for the cache before the first frame, libmpv reported 3.0
       // Mbps for a 2.1 Mbps film on a slow link.
