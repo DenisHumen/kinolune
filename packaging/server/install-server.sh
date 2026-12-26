@@ -98,6 +98,7 @@ SECRETS_DROPIN=/etc/systemd/system/$SERVICE.service.d/secrets-key.conf
 FOLDERS_DROPIN=/etc/systemd/system/$SERVICE.service.d/folders.conf
 CHOSEN=$CONF_DIR/whole-computer
 PASSES=$CONF_DIR/passes
+NAMED=$CONF_DIR/media-folders
 PORT=8487
 # The firewall rules this script added, one per line.
 FIREWALL_MARK=$CONF_DIR/firewall-port
@@ -1535,17 +1536,14 @@ docker_main() {
     TMPFILES=/etc/tmpfiles.d/$NAME.conf
     pass_user=$IMAGE_USER
     [ -z "$old" ] || passes=$(label "$NAME" app.kinolune.passes | tr ':' '\n')
-    # The folders named by the person; with the whole computer those that are
-    # not in it anyway.
+    # The folders named by the person beside the whole computer: they may be
+    # where it does not look (/var/films).
     extra=
     if [ "$whole" = 1 ]; then
         extra=$media
         media=$(whole_folders)
         extra=$(printf '%s\n' "$extra" | while IFS= read -r d; do
-            [ -n "$d" ] || continue
-            printf '%s\n' "$media" | while IFS= read -r m; do
-                case $d/ in "${m:-/nowhere}"/*) echo in ;; esac
-            done | grep -q in || printf '%s\n' "$d"
+            [ -z "$d" ] || printf '%s\n' "$media" | grep -qxF -- "$d" || printf '%s\n' "$d"
         done)
         media="$media
 $extra"
@@ -2104,8 +2102,11 @@ service_remove() {
     pass_user=$SVC_USER
     TMPFILES=/etc/tmpfiles.d/$SERVICE.conf
     [ ! -r "$PASSES" ] || take_passes "$(cat "$PASSES")"
+    [ ! -r "$NAMED" ] || while IFS= read -r d; do
+        [ ! -d "$d" ] || setfacl -R -x "u:$SVC_USER" "$d" 2>/dev/null || true
+    done < "$NAMED"
     close_disks
-    rm -f "$UNIT" "$BIN" "$BIN.new" "$STAMP" "$SECRETS_DROPIN" "$FOLDERS_DROPIN" "$PASSES" "$CHOSEN"
+    rm -f "$UNIT" "$BIN" "$BIN.new" "$STAMP" "$SECRETS_DROPIN" "$FOLDERS_DROPIN" "$PASSES" "$CHOSEN" "$NAMED"
     rm -rf "$BUNDLE" "$BUNDLE.new" "$OLD" "$OLD.new"
     rmdir "${SECRETS_DROPIN%/*}" 2>/dev/null || true
     systemctl daemon-reload
@@ -2267,6 +2268,7 @@ service_undo() {
     close_new
     [ ! -e "$work/passes.before" ] || cat "$work/passes.before" > "$PASSES"
     [ ! -e "$work/chosen.before" ] || cat "$work/chosen.before" > "$CHOSEN"
+    [ ! -e "$work/named.before" ] || cat "$work/named.before" > "$NAMED"
     if [ -z "$old_version" ]; then
         # The first install: away with what this run added, and nothing else.
         systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
@@ -2344,7 +2346,7 @@ remember_added() {
     added=
     added_user=
     getent passwd "$SVC_USER" >/dev/null || added_user=1
-    for f in "$DATA_DIR" "$SYSUSERS" "$ENV_FILE" "$SECRETS_KEY" "$CONF_DIR" "${SECRETS_DROPIN%/*}" "$FOLDERS_DROPIN" "$CHOSEN" "$PASSES"; do
+    for f in "$DATA_DIR" "$SYSUSERS" "$ENV_FILE" "$SECRETS_KEY" "$CONF_DIR" "${SECRETS_DROPIN%/*}" "$FOLDERS_DROPIN" "$CHOSEN" "$PASSES" "$NAMED"; do
         [ -e "$f" ] || [ -L "$f" ] || added="$added $f"
     done
     if [ ! -e "$STAMP" ]; then
@@ -2357,15 +2359,48 @@ remember_added() {
     added="$added $BIN $BIN.new $BUNDLE $BUNDLE.new $UNIT $STAMP $SECRETS_DROPIN"
 }
 
+# --media: the server must be able to open every folder on the way. What it
+# gets there goes to $PASSES, to be taken back one day.
+media_rights() {
+    old_ifs=$IFS
+    IFS='
+'
+    for d in $media; do
+        command -v setfacl >/dev/null 2>&1 || pkg_install acl || true
+        up=$d
+        while up=${up%/*} && [ -n "$up" ]; do
+            as_server test -x "$up" || {
+                setfacl -m "u:$SVC_USER:x" "$up" || true
+                passes="$passes$up
+"
+                passes_new="$passes_new$up
+"
+            }
+            case $up in */*) ;; *) break ;; esac
+        done
+        setfacl -R -m "u:$SVC_USER:rX" "$d" 2>/dev/null ||
+            say "  could not give the server access to $d" "  не удалось дать серверу доступ к $d" "  не вдалося дати серверу доступ до $d"
+    done
+    IFS=$old_ifs
+    printf '%s' "$passes" > "$PASSES"
+}
+
 # The settings of the service about folders. Somebody who gave it folders to
 # write to by hand (ReadWritePaths) keeps them.
+unit_value() { printf '%s' "$1" | sed -e 's/%/%%/g' -e 's/[\\"]/\\&/g'; }
 folders_dropin() {
     if [ -f "$loader" ]; then set -- "$loader" --library-path "$work/pkg/bundle/lib" "$work/pkg/alpha-media"; else set -- "$work/pkg/alpha-media"; fi
     {
         echo "# Written by install-server.sh (SRV-028), again at every update."
         echo "[Service]"
         home=$(person_home)
-        [ "$whole" != 1 ] || [ -z "$home" ] || printf 'Environment="ALPHA_MEDIA_HOME=%s"\n' "$(printf '%s' "$home" | sed -e 's/%/%%/g' -e 's/[\\"]/\\&/g')"
+        [ "$whole" != 1 ] || [ -z "$home" ] || printf 'Environment="ALPHA_MEDIA_HOME=%s"\n' "$(unit_value "$home")"
+        # The folders the person named: the only ones, or beside the rest.
+        folders=$(sed '/^$/d' "$NAMED" 2>/dev/null | tr '\n' ':' | sed 's/:$//') || folders=
+        if [ -n "$folders" ]; then
+            [ "$whole" != 1 ] || { folders=/:$folders; echo "Environment=ALPHA_MEDIA_WHOLE_COMPUTER=on"; }
+            printf 'Environment="ALPHA_MEDIA_ROOTS=%s"\n' "$(unit_value "$folders")"
+        fi
         if grep -rqs '^ *ReadWritePaths=' "${FOLDERS_DROPIN%/*}"; then
             :
         elif timeout 10 "$@" can-lock >/dev/null 2>&1; then
@@ -2478,26 +2513,10 @@ ENV
     fi
     [ -z "$old_version" ] || cat "$CHOSEN" > "$work/chosen.before" 2>/dev/null || true
     if [ "$whole" = 1 ]; then open_folders "$(id -G "$SVC_USER")"; fi
-    printf '%s' "$passes" > "$PASSES"
     printf '%s\n' "$whole" > "$CHOSEN"
-    # --media: the server must be able to open every folder on the way.
-    if [ -n "$media" ]; then
-        old_ifs=$IFS
-        IFS='
-'
-        for d in $media; do
-            command -v setfacl >/dev/null 2>&1 || pkg_install acl || true
-            up=$d
-            while up=${up%/*} && [ -n "$up" ]; do
-                as_server test -x "$up" || setfacl -m "u:$SVC_USER:x" "$up" || true
-                case $up in */*) ;; *) break ;; esac
-            done
-            setfacl -R -m "u:$SVC_USER:rX" "$d" 2>/dev/null ||
-                say "  could not give the server access to $d" "  не удалось дать серверу доступ к $d" "  не вдалося дати серверу доступ до $d"
-        done
-        IFS=$old_ifs
-    fi
-
+    [ ! -e "$NAMED" ] || cp "$NAMED" "$work/named.before"
+    [ -z "$media" ] || printf '%s' "$media" > "$NAMED"
+    media_rights
     if [ -n "$old_version" ]; then
         step "Updating" "Обновляю" "Оновлюю"
         systemctl stop "$SERVICE"
@@ -2570,8 +2589,10 @@ DROPIN
     # Back to a few folders: they have rights of their own.
     if [ -n "$old_version" ] && [ "$whole" = 0 ]; then
         take_passes "$passes"
-        : > "$PASSES"
+        passes=
         close_disks
+        media=$(cat "$NAMED" 2>/dev/null) || media=
+        media_rights
     fi
     if [ -z "$old_version" ]; then firewall_open
     elif [ "$port" != "$old_port" ]; then firewall_move

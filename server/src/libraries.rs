@@ -262,6 +262,10 @@ struct Inner {
     ///
     /// [`FoldersConfig::whole`]: crate::config::FoldersConfig::whole
     whole: bool,
+    /// With the whole computer: folders of `[folders] roots` that would be
+    /// refused by their place (`/var/films`, `/mnt/.films`), so somebody
+    /// named them (canonical).
+    beside: Vec<PathBuf>,
     /// The server's own folders (canonical): no library may be in them.
     own: Vec<PathBuf>,
     closed: places::Closed,
@@ -338,8 +342,18 @@ impl Libraries {
     ) -> Self {
         let config_paths = config.libraries.iter().map(|l| l.path.clone());
         let folders = &config.folders;
-        let whole = folders.whole && !folders.roots.is_empty();
-        let named = !whole && !folders.roots.is_empty();
+        let named = !folders.whole && !folders.roots.is_empty();
+        // With `/` itself in reach there is nothing to put together.
+        let whole = folders.whole
+            && !folders.roots.is_empty()
+            && !folders.roots.iter().any(|r| r.parent().is_none());
+        let beside: Vec<PathBuf> = folders
+            .roots
+            .iter()
+            .filter(|_| folders.whole)
+            .filter_map(|r| std::fs::canonicalize(r).ok())
+            .filter(|r| places::is_system(r) || places::is_hidden(Path::new("/"), r))
+            .collect();
         let mut roots = folders.roots.clone();
         roots.extend(config_paths.clone());
         let roots = if folders.roots.is_empty() {
@@ -369,6 +383,7 @@ impl Libraries {
                 );
             }
             first.extend(usual);
+            first.extend(beside.iter().cloned());
             first.extend(config_paths);
             first.extend(filesystem_roots());
             first
@@ -399,6 +414,7 @@ impl Libraries {
                 shortcuts,
                 named,
                 whole,
+                beside,
                 own,
                 closed: media.closed().clone(),
                 config_paths: config.libraries.iter().map(|l| l.path.clone()).collect(),
@@ -500,14 +516,16 @@ impl Libraries {
     /// a library (SRV-028): not a folder of the system, not hidden, not the
     /// server's own.
     fn is_offered(&self, dir: &Path) -> bool {
-        let root = if self.inner.named {
-            self.inner.roots.iter().find(|r| dir.starts_with(r))
+        let named = if self.inner.named {
+            &self.inner.roots
         } else {
-            None
+            &self.inner.beside
         };
+        // Below a folder that somebody named only hidden ones are refused.
+        let root = named.iter().find(|r| dir.starts_with(r));
         !self.inner.own.iter().any(|o| dir.starts_with(o))
             && !places::is_hidden(root.map_or(Path::new("/"), |r| r), dir)
-            && (self.inner.named || !places::is_system(dir))
+            && (root.is_some() || !places::is_system(dir))
     }
 
     /// `path` as the folder of a library: inside the roots, offered,

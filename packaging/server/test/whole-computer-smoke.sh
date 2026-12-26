@@ -165,7 +165,8 @@ echo KEY > .ssh/id_ed25519; echo LOGINS > .config/browser/logins; echo MINE > di
 ln -s ../../.ssh/id_ed25519 "Videos/Dune (2021)/Heat.1995.mkv"
 chmod 700 .ssh .config; chmod 600 .ssh/id_ed25519 diary.txt
 chown -R anna:anna /home/anna
-mkdir -p /data/films && head -c 100000 /dev/urandom > /data/films/Ronin.1998.mkv
+mkdir -p /data/films /var/films && head -c 100000 /dev/urandom > /data/films/Ronin.1998.mkv
+head -c 100000 /dev/urandom > /var/films/Alien.1979.mkv
 HOME
 root systemd-run -q --unit agent -p User=anna python3 -c '
 import os, socket
@@ -305,9 +306,13 @@ if [[ $only == *docker* ]]; then
     [[ $(api status) == "Films|"[23]"|-|-" ]] || fail "--media does not read the folder below the closed home: $(api status)"
     in_server ls /home/anna/projects >/dev/null 2>&1 && fail "--media shows the rest of the home folder"
     is_plain /home/anna 700 || fail "--media left the pass: $(root getfacl -cp /home/anna)"
-    line y --whole-computer > "$work/6c.log" || { cat "$work/6c.log"; fail "no --whole-computer"; }
+    line y --whole-computer --media /var/films > "$work/6c.log" || { cat "$work/6c.log"; fail "no --whole-computer"; }
     wait_health
-    [[ $(api roots) == "whole /home/anna"* ]] || fail "--whole-computer: $(api roots)"
+    [[ $(api roots) == "whole /home/anna"*" /var/films"* ]] || fail "--whole-computer: $(api roots)"
+    [[ $(api add Alien /var/films) == 201 ]] || fail "a folder that anna named is refused"
+    line y > "$work/6e.log" || { cat "$work/6e.log"; fail "no update"; }
+    wait_health
+    [[ $(api status) == *"Alien|1|-|-"* ]] || fail "the update forgot the folder that anna named: $(api status)"
     line y --uninstall --purge --yes > "$work/6d.log" || { cat "$work/6d.log"; fail "no removal"; }
     is_plain /home/anna 700 || fail "the pass stayed: $(root getfacl -cp /home/anna)"
     root test ! -e /etc/tmpfiles.d/kinolune-server.conf || fail "tmpfiles.d stayed"
@@ -378,6 +383,14 @@ if [[ $only == *service* ]]; then
     grep -q 'whole computer?' "$work/8b.log" && fail "asked about what was chosen"
     wait_health
     [[ $(api status) == "Films|"[23]"|-|-" ]] || fail "the update lost the films: $(api status)"
+    line y --service --whole-computer --media /var/films --from-file /srv/server.tar.gz > "$work/8d.log" || { cat "$work/8d.log"; fail "the update failed"; }
+    wait_health
+    [[ $(api roots) == "whole /home/anna"*" /var/films"* ]] || fail "--whole-computer --media: $(api roots)"
+    [[ $(api add Alien /var/films) == 201 && $(api folders /) == *" /data"* ]] || fail "a folder that anna named is refused"
+    line y --service --media /home/anna/Videos --from-file /srv/server.tar.gz > "$work/8e.log" || { cat "$work/8e.log"; fail "no way back to one folder"; }
+    wait_health
+    [[ $(api roots) == "limited /home/anna/Videos" ]] || fail "--media shows more: $(api roots)"
+    [[ $(api status) == *"Films|"[23]"|-|-"* ]] || fail "--media does not read the folder below the closed home: $(api status)"
     line y --service --uninstall --purge --yes > "$work/8c.log" || { cat "$work/8c.log"; fail "no removal"; }
     is_plain /home/anna 700 || fail "the pass stayed: $(root getfacl -cp /home/anna)"
     root test ! -e /etc/tmpfiles.d/kinolune-server.conf || fail "tmpfiles.d stayed"

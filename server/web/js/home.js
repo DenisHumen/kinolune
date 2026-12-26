@@ -52,7 +52,7 @@ function foldersSection() {
           l.closed_folders > 1 ? ` ${t('library.closed.more', { n: l.closed_folders })}` : null) : null,
         ...howToOpen(l.open_command)), l.managed === 'config' ? null : remove);
     }));
-  });
+  }, false);
   add.addEventListener('click', () => {
     add.hidden = true;
     let chosen = null;

@@ -586,7 +586,9 @@ pub struct FoldersConfig {
     /// `roots` are the folders of the whole computer, mounted into a
     /// container one by one (SRV-028): the picker shows them as `/`. They
     /// were not named by the owner, so folders of the system and hidden
-    /// ones are refused as they are without `roots`.
+    /// ones are refused as they are without `roots`; only a root that is
+    /// such a folder itself (`/var/films`) was. `/` among the roots: the
+    /// real disk, and the others beside it.
     pub whole: bool,
     /// Home folder of whoever installed the server: the picker begins there
     /// (the server's own home is its data).

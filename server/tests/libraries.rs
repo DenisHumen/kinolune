@@ -509,7 +509,14 @@ async fn mounted_folders_are_shown_as_the_whole_computer() {
     media(&anna, "Videos/a.mkv", 1);
     media(&disk, "Films/b.mkv", 2);
     std::fs::create_dir_all(tmp.path().join("container")).unwrap();
-    let mut config = config(vec![home.clone(), disk.clone()], Vec::new());
+    // A place that is refused by itself, but somebody named it.
+    let beside = tmp.path().join(".films");
+    media(&beside, "Heat (1995)/Heat.1995.mkv", 3);
+    std::fs::create_dir_all(beside.join(".secret")).unwrap();
+    let mut config = config(
+        vec![home.clone(), disk.clone(), beside.clone()],
+        Vec::new(),
+    );
     config.folders.whole = true;
     config.folders.home = Some(anna.clone());
     let (server, _s) = start(&config, &tmp.path().join("data")).await;
@@ -532,8 +539,16 @@ async fn mounted_folders_are_shown_as_the_whole_computer() {
     let r = server.get(&list(Path::new("/")), &admin).await;
     assert_eq!(r.status, 200, "{}", r.text());
     let v = r.json();
-    assert_eq!(v["folders"].as_array().unwrap().len(), 2, "{v}");
-    assert_eq!(v["folders"][0]["path"], real(&disk).to_str().unwrap());
+    assert_eq!(v["folders"].as_array().unwrap().len(), 3, "{v}");
+    assert_eq!(v["folders"][1]["path"], real(&disk).to_str().unwrap());
+    assert!(
+        paths.contains(&real(&beside).to_str().unwrap()),
+        "{paths:?}"
+    );
+    let r = add(&server, &admin, "Heat", &beside).await;
+    assert_eq!(r.status, 201, "named by the owner: {}", r.text());
+    let r = add(&server, &admin, "x", &beside.join(".secret")).await;
+    assert_eq!(r.status, 403, "{}", r.text());
     let r = server.get(&list(&disk), &admin).await;
     assert_eq!(r.json()["parent"], "/", "up to the whole computer");
     let r = server.get(&list(&tmp.path().join("container")), &admin).await;

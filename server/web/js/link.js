@@ -75,8 +75,11 @@ function repairNotice(r) {
   return notice;
 }
 
-/** The panel with the running scan; `onchange` gets every answer. */
-export function scanPanel(onchange) {
+/**
+ * The panel with the running scan; `onchange` gets every answer. `help`: it
+ * also says which folder is closed (the list of folders does that itself).
+ */
+export function scanPanel(onchange, help = true) {
   const repair = el('div', { hidden: true });
   const title = el('p', {});
   const detail = el('p', { class: 'small muted' });
@@ -96,7 +99,7 @@ export function scanPanel(onchange) {
     node.dataset.state = running ? 'running' : 'done';
     const library = s.scan && s.libraries.find((l) => l.id === s.scan.library_id);
     // SRV-028: nothing found for lack of rights is not «nothing found».
-    const closed = s.libraries.find((l) => l.closed_folders > 0);
+    const closed = help && s.libraries.find((l) => l.closed_folders > 0);
     title.textContent = running ? (library ? t('scan.running', { name: library.name }) : t('scan.queued')) : closed && !files ? t('library.closed') : files ? tn('scan.files', files) : t('scan.empty');
     bar.hidden = !running;
     if (s.scan?.total) bar.value = s.scan.processed / s.scan.total; else bar.removeAttribute('value');
@@ -105,7 +108,7 @@ export function scanPanel(onchange) {
       : closed ? t('library.closed.text', { path: closed.closed_folder })
       : failed ? t('scan.failed', { name: failed.name, message: failed.last_error })
         : s.metadata ? t('scan.metadata') : files ? t('scan.ready') : t('scan.empty.text');
-    const command = (!running && closed?.open_command) || '';
+    const command = (!running && closed && closed.open_command) || '';
     if (open.dataset.command !== command) {
       open.dataset.command = command;
       open.replaceChildren(...howToOpen(command));
