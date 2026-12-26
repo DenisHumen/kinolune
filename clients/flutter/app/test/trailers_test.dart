@@ -891,8 +891,18 @@ void main() {
       expect(on(const ValueKey('trailer-language-ru')), isTrue);
       await pressKey(t, LogicalKeyboardKey.select);
       await settle(t, 6);
-      expect(_platform.surfaces.last.trailer.videoKey, 'ruTrailer01');
       expect(onMore(), isTrue, reason: 'the focus is where it was');
+      expect(
+        await TrailerSettings.readLanguage(s.preferences, 'm-online'),
+        'ru',
+      );
+      // «Вверх» plays it, in the language that was chosen.
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+      final full = _platform.surfaces.last;
+      expect(full.muted, isFalse);
+      expect(full.trailer.videoKey, 'ruTrailer01');
+      await _systemBack(t);
+      expect(onMore(), isTrue);
       await _close(t);
     });
 
