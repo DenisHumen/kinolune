@@ -105,23 +105,34 @@ void main() {
     }
     t.binding.attachRootWidget(
       t.binding.wrapWithDefaultView(
-        MaterialApp(
-          home: Row(
-            children: [
-              for (final node in nodes)
-                FittedBox(
-                  child: Focus(
-                    focusNode: node,
-                    autofocus: node == nodes.first,
-                    child: const SizedBox(width: 50, height: 50),
-                  ),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Shortcuts(
+            shortcuts: WidgetsApp.defaultShortcuts,
+            child: Actions(
+              actions: WidgetsApp.defaultActions,
+              child: FocusTraversalGroup(
+                child: Row(
+                  children: [
+                    for (final node in nodes)
+                      FittedBox(
+                        child: Focus(
+                          focusNode: node,
+                          child: const SizedBox(width: 50, height: 50),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),
     );
-    // The focus is given in a microtask, no frame is drawn.
+    // Built, as runApp does, and not laid out: that is the first frame's.
+    t.binding.buildOwner!.buildScope(t.binding.rootElement!);
+    // The focus is given in a microtask.
+    nodes.first.requestFocus();
     await t.idle();
     expect(nodes.first.hasPrimaryFocus, isTrue);
     expect(
