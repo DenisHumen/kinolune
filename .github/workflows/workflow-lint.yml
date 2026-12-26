@@ -51,6 +51,9 @@ on:
       - "tools/ci/test_land.py"
       - "tools/ci/enable-kvm.sh"
       - "tools/ci/test_enable_kvm.py"
+      - "tools/ci/test_distro_workflow.py"
+      - "distro/scripts/move-nightly.sh"
+      - "distro/tests/move-nightly.sh"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
   push:
@@ -96,6 +99,9 @@ on:
       - "tools/ci/test_land.py"
       - "tools/ci/enable-kvm.sh"
       - "tools/ci/test_enable_kvm.py"
+      - "tools/ci/test_distro_workflow.py"
+      - "distro/scripts/move-nightly.sh"
+      - "distro/tests/move-nightly.sh"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
 
@@ -140,6 +146,15 @@ jobs:
       - name: /dev/kvm of the heavy jobs (CI-020)
         if: ${{ !cancelled() }}
         run: python3 -B -m unittest tools/ci/test_enable_kvm.py
+      # CI-022: who follows :nightly gets what it points to.
+      - name: ":nightly moves only after the VM tests"
+        if: ${{ !cancelled() }}
+        run: python3 -B -m unittest tools/ci/test_distro_workflow.py
+      - name: ":nightly never goes back (a registry of the test, nothing is published)"
+        if: ${{ !cancelled() }}
+        env:
+          ENGINE: docker
+        run: distro/tests/move-nightly.sh
       - name: crate paths blocks match Cargo.toml (affected.py sync-paths)
         if: ${{ !cancelled() }}
         run: python3 tools/ci/affected.py sync-paths --check
