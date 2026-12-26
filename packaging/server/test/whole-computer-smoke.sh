@@ -49,7 +49,7 @@ ok() { echo "OK [$distro]: $*"; }
 
 apt='apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends systemd systemd-sysv dbus docker.io iptables udisks2 acl sudo curl ca-certificates iproute2 python3 bsdutils procps >/dev/null && rm -rf /var/lib/apt/lists/*'
 case $distro in
-debian) base=debian:trixie-slim prep=$apt disks=/media/anna ;;
+debian) base=debian:trixie-slim prep=${apt/docker.io/docker.io docker-cli} disks=/media/anna ;;
 ubuntu) base=ubuntu:24.04 prep=$apt disks=/media/anna ;;
 fedora) base=fedora:43 disks=/run/media/anna
     prep='dnf install -y -q systemd moby-engine docker-cli udisks2 acl sudo curl iproute python3 util-linux util-linux-script procps-ng findutils >/dev/null && dnf clean all >/dev/null' ;;
