@@ -13,7 +13,9 @@ workflow (linux-repo.yml) copies the newest signed pair of each channel to
 Every asset listed in SHA256SUMS is described (name, sha256, size, URL);
 a listed file that is missing or hashes differently, or a name that does not
 follow `kinolune-<version>-<rest>` (docs/dev/update-manifests.md), is an
-error. The `compat` block (PKG-001) — the server API and the sync protocol
+error. Every build carries its `flavor` (ADR-0007, PKG-014); a file that is
+neither a known kind of build nor a known document is an error, so nothing is
+released unmarked. The `compat` block (PKG-001) — the server API and the sync protocol
 this release speaks — is read from the source tree (--root, default: this
 checkout), so it cannot drift from the code. Output is deterministic for the
 same input (sorted, fixed key order) apart from --issued-at, which defaults
@@ -38,6 +40,11 @@ REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SKIP = {SUMS, SUMS + ".minisig", "releases.json", "releases.json.minisig"}
 # What follows `kinolune-<version>-` in an asset name: platform, arch, kind.
 ASSET_REST_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]*$")
+# Builds of the app, by the end of the name: each gets a `flavor` (PKG-014).
+BUILDS = (".AppImage", ".apk", ".deb", ".dmg", ".exe", ".rpm", ".tar.gz", ".zip")
+# Files about the release: no code of ours inside, so no flavor.
+DOCUMENTS = ("-sbom.spdx.json", "-third-party.tar")
+FLAVORS = ("store", "full")
 ROOT = Path(__file__).resolve().parents[2]
 # Where the protocol versions live (PKG-001); see compat_from_source().
 CLIENT_API = "core/crates/pa-remote/src/lib.rs"
@@ -114,7 +121,20 @@ def compat_from_source(root: Path) -> dict:
     }
 
 
-def build(version: str, repo: str, assets: Path, issued_at: str, compat: dict | None = None) -> dict:
+def asset_flavor(name: str, flavor: str) -> str | None:
+    """`flavor` for a build, None for a document of the release."""
+    if name.endswith(DOCUMENTS):
+        return None
+    if name.endswith(BUILDS):
+        return flavor
+    raise ManifestError(f"{name!r}: neither a build nor a known document, its flavor is unknown (PKG-014)")
+
+
+def build(
+    version: str, repo: str, assets: Path, issued_at: str, compat: dict | None = None, flavor: str = "full"
+) -> dict:
+    if flavor not in FLAVORS:
+        raise ManifestError(f"{flavor!r} is not a flavor ({', '.join(FLAVORS)})")
     if not VERSION_RE.match(version):
         raise ManifestError(f"{version!r} is not a semver version")
     if not REPO_RE.match(repo):
@@ -138,14 +158,16 @@ def build(version: str, repo: str, assets: Path, issued_at: str, compat: dict | 
         actual = sha256(path)
         if actual != sums[name]:
             raise ManifestError(f"{name}: checksum mismatch")
-        items.append(
-            {
-                "name": name,
-                "sha256": actual,
-                "size": path.stat().st_size,
-                "url": f"{base}/{name}",
-            }
-        )
+        item = {
+            "name": name,
+            "sha256": actual,
+            "size": path.stat().st_size,
+            "url": f"{base}/{name}",
+        }
+        mark = asset_flavor(name, flavor)
+        if mark:
+            item["flavor"] = mark
+        items.append(item)
     if not items:
         raise ManifestError("no assets")
     doc = {
@@ -172,10 +194,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--issued-at", help="RFC 3339 UTC time (default: now)")
     ap.add_argument("--root", type=Path, default=ROOT, help="source tree for the compat block (default: this checkout)")
+    ap.add_argument("--flavor", choices=FLAVORS, default="full", help="flavor of the builds (GitHub Releases: full)")
     args = ap.parse_args(argv)
     issued = args.issued_at or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
-        doc = build(args.version, args.repo, args.assets, issued, compat_from_source(args.root))
+        doc = build(args.version, args.repo, args.assets, issued, compat_from_source(args.root), args.flavor)
     except (ManifestError, OSError) as e:
         print(f"release_manifest: {e}", file=sys.stderr)
         return 1

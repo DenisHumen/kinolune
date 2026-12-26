@@ -12,13 +12,15 @@
       "name": "kinolune-0.1.0-alpha.24-linux-x86_64.AppImage",
       "sha256": "7e462834cc5eb23458003f8dbd836dc11a8c20aecbea2b574205d9c921c96427",
       "size": 9,
-      "url": "https://github.com/DenisHumen/kinolune/releases/download/app-v0.1.0-alpha.24/kinolune-0.1.0-alpha.24-linux-x86_64.AppImage"
+      "url": "https://github.com/DenisHumen/kinolune/releases/download/app-v0.1.0-alpha.24/kinolune-0.1.0-alpha.24-linux-x86_64.AppImage",
+      "flavor": "full"
     },
     {
       "name": "kinolune-0.1.0-alpha.24-windows-x64-setup.exe",
       "sha256": "9752eb62a6845a78a9e2eaeb4a6eb2d93a1b654ee8665f71d516cfaca3e7cf57",
       "size": 6,
-      "url": "https://github.com/DenisHumen/kinolune/releases/download/app-v0.1.0-alpha.24/kinolune-0.1.0-alpha.24-windows-x64-setup.exe"
+      "url": "https://github.com/DenisHumen/kinolune/releases/download/app-v0.1.0-alpha.24/kinolune-0.1.0-alpha.24-windows-x64-setup.exe",
+      "flavor": "full"
     }
   ],
   "compat": {
