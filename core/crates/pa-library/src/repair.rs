@@ -366,13 +366,16 @@ fn backup_before_migrations(path: &Path) -> Result<(), Error> {
 
 /// The newest applied migration, if the history can be read.
 fn schema_version(conn: &Connection) -> Option<i64> {
+    stored_version(conn).ok().flatten()
+}
+
+/// [`schema_version`], or why the history could not be read.
+fn stored_version(conn: &Connection) -> rusqlite::Result<Option<i64>> {
     conn.query_row(
         &format!("SELECT max(version) FROM {HISTORY_TABLE}"),
         [],
-        |r| r.get::<_, Option<i64>>(0),
+        |r| r.get(0),
     )
-    .ok()
-    .flatten()
 }
 
 pub(crate) fn sibling(path: &Path, suffix: &str) -> PathBuf {
@@ -427,7 +430,12 @@ pub(crate) fn io(e: std::io::Error) -> Error {
 
 /// There was no room for the repair: it will do once there is.
 fn no_room(e: &Error) -> bool {
-    matches!(e, Error::Sqlite(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull))
+    let Error::Sqlite(rusqlite::Error::SqliteFailure(f, _)) = e else {
+        return false;
+    };
+    f.code == rusqlite::ErrorCode::DiskFull
+        // The 32 KB `-shm` of the new database did not fit.
+        || f.extended_code == rusqlite::ffi::SQLITE_IOERR_SHMSIZE
 }
 
 /// Repairs the database at `path`, which `conn` has open, without closing
@@ -652,8 +660,16 @@ fn rebuild(path: &Path, old: &Path) -> Result<(Vec<TableRepair>, usize), Error> 
     // pending migrations run afterwards as on any start.
     // BUG-078: without a readable schema there is nothing to save; a new
     // empty library in its place would look like a lost one.
-    let version = schema_version(&src)
-        .ok_or_else(|| Error::Io("the damaged library has no readable schema".to_owned()))?;
+    let version = match stored_version(&src).map_err(Error::Sqlite) {
+        Ok(Some(version)) => version,
+        // The first read makes the `-shm` of the working copy.
+        Err(e) if no_room(&e) => return Err(e),
+        _ => {
+            return Err(Error::Io(
+                "the damaged library has no readable schema".to_owned(),
+            ));
+        }
+    };
     crate::migrate_until(&mut conn, Some(version))?;
     conn.pragma_update(None, "foreign_keys", false)?;
 
@@ -999,6 +1015,14 @@ mod tests {
         assert_eq!(std::fs::read(sibling(&b, "-wal")).unwrap(), b"of another");
         let full = io(std::io::Error::from(std::io::ErrorKind::StorageFull));
         assert!(no_room(&full), "{full}");
+        for (code, want) in [
+            (rusqlite::ffi::SQLITE_IOERR_SHMSIZE, true),
+            (rusqlite::ffi::SQLITE_IOERR_READ, false),
+            (rusqlite::ffi::SQLITE_CORRUPT, false),
+        ] {
+            let e = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None);
+            assert_eq!(no_room(&Error::Sqlite(e)), want, "{code}");
+        }
         let e = put_back(&a, &b, Error::Io("disk full".to_owned()));
         assert!(e.to_string().contains("kept as a"), "{e}");
     }
@@ -1097,5 +1121,53 @@ mod tests {
                 assert_eq!(tags(&conn), 1);
             }
         }
+    }
+
+    /// A library that is really damaged, a copy without the user's last tag,
+    /// and any amount of room between none and enough: the older copy never
+    /// takes the place of the library.
+    #[test]
+    #[ignore = "needs a small disk: PA_SMALL_DISK"]
+    fn a_full_disk_brings_no_older_copy_back() {
+        let disk = PathBuf::from(std::env::var("PA_SMALL_DISK").expect("PA_SMALL_DISK"));
+        let mut refused = 0;
+        // A multiple of the page size; the library itself is about 1.5 MB.
+        for free_kb in (0usize..4200).step_by(12) {
+            let dir = tempfile::tempdir_in(&disk).unwrap();
+            let db = library(dir.path());
+            let (conn, _) = open_repairing(&db).unwrap();
+            backups::make_copy(&conn, &db, backups::CopyKind::Daily).unwrap();
+            conn.execute_batch(
+                "INSERT INTO user_tags (profile_id, name, name_key, created_at_ms)
+                 SELECT id, 'newer', 'newer', 2 FROM profiles;
+                 CREATE TABLE junk(a); CREATE INDEX junk_i ON junk(a);
+                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+                 INSERT INTO junk SELECT i FROM n;",
+            )
+            .unwrap();
+            let page: i64 = conn
+                .query_row(
+                    "SELECT rootpage FROM sqlite_schema WHERE name = 'junk_i'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            drop(conn);
+            break_page(&db, (page as u64 - 1) * 4096);
+            let filler = dir.path().join("filler");
+            let mut f = std::fs::File::create(&filler).unwrap();
+            while std::io::Write::write(&mut f, &[1u8; 4096]).is_ok_and(|n| n > 0) {}
+            let full = f.metadata().unwrap().len();
+            f.set_len(full - (free_kb as u64) * 1024).unwrap();
+            match open_repairing(&db) {
+                Ok((conn, _)) => assert_eq!(tags(&conn), 2, "{free_kb} KB free"),
+                Err(_) => refused += 1,
+            }
+            drop(f);
+            std::fs::remove_file(&filler).unwrap();
+            let (conn, _) = open_repairing(&db).unwrap();
+            assert_eq!(tags(&conn), 2, "{free_kb} KB free, then enough");
+        }
+        assert!(refused > 0, "the disk was full at times");
     }
 }
