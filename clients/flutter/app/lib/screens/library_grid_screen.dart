@@ -34,6 +34,7 @@ import '../widgets/anchored_grid.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
@@ -1033,6 +1034,16 @@ class _Toolbar extends StatelessWidget {
     sources: filter.sources,
   );
 
+  /// The genres as the app says them, each with the names the library keeps
+  /// for it: «Comedy» and «комедия» are one chip (BUG-404).
+  Map<String, List<String>> _genres(AppLocalizations l) {
+    final out = <String, List<String>>{};
+    for (final g in facets?.genres ?? const <FacetCount<String>>[]) {
+      (out[genreName(l, g.value)] ??= []).add(g.value);
+    }
+    return out;
+  }
+
   /// The filters by kind, each with its heading in the phone's sheet.
   List<(String, List<Widget>)> groups(AppLocalizations l) {
     final f = facets;
@@ -1061,19 +1072,19 @@ class _Toolbar extends StatelessWidget {
       (
         l.libraryFilterGenres,
         [
-          for (final g in f?.genres ?? const <FacetCount<String>>[])
+          for (final MapEntry(key: name, value: kept) in _genres(l).entries)
             FilterPill(
-              key: ValueKey('filter-genre-${g.value}'),
-              label: g.value,
-              selected: filter.genres.contains(g.value),
+              key: ValueKey('filter-genre-${kept.first}'),
+              label: name,
+              selected: filter.genres.any(kept.contains),
               onTap: () => onFilter(
                 _copy(
-                  genres: filter.genres.contains(g.value)
+                  genres: filter.genres.any(kept.contains)
                       ? [
                           for (final x in filter.genres)
-                            if (x != g.value) x,
+                            if (!kept.contains(x)) x,
                         ]
-                      : [...filter.genres, g.value],
+                      : [...filter.genres, ...kept],
                 ),
               ),
             ),
@@ -1312,7 +1323,7 @@ class _ActiveFilters extends StatelessWidget {
           WatchState.inProgress => l.libraryFilterInProgress,
           WatchState.watched => l.libraryFilterWatched,
         },
-      ...filter.genres,
+      ...{for (final g in filter.genres) genreName(l, g)},
       if (years != null) l.libraryDecade(years),
       for (final r in filter.resolutions) _resolutionLabel(r),
       for (final h in filter.hdr) _hdrLabel(h),
