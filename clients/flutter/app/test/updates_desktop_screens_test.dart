@@ -214,7 +214,8 @@ void main() {
           final copy = find.byKey(
             const ValueKey('updates-package-command-copy'),
           );
-          await t.ensureVisible(copy);
+          // To the middle: the notice floats over the lower corner.
+          await Scrollable.ensureVisible(t.element(copy), alignment: .4);
           await settle(t, 4);
           await t.tap(copy);
           await settle(t, 4);
