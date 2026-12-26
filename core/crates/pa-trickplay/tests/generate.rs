@@ -21,7 +21,7 @@ use pa_trickplay::{
 };
 use pa_vfs::{ByteSource, LocalFs, Vfs, VfsPath};
 
-/// The synthetic videos (3 s each) the decoders must handle.
+/// The synthetic videos (2–3 s each) the decoders must handle.
 const VIDEOS: &[&str] = &[
     "video/h264-aac.mp4",
     "video/h264-aac-moov-at-end.mp4",
@@ -33,7 +33,7 @@ const VIDEOS: &[&str] = &[
     "video/mpeg2-interlaced-ac3.ts",
     "video/h264-ac3.m2ts",
     "video/mpeg4-asp-mp3.avi",
-    "video/hevc-hdr10.mkv",
+    "hdr/hdr10-hevc-1080p.mkv",
 ];
 
 /// Skips the test; fails it with `PA_TEST_REQUIRE_LIBS` set, as in CI
