@@ -2420,6 +2420,19 @@ class AppServices extends ChangeNotifier {
   /// Sources asked for while another scan ran (BUG-228).
   final _scanQueue = <String>{};
 
+  /// Forgets how the last scan of source [id] ended: it was corrected, and
+  /// the old failure says nothing about it any more (BUG-405).
+  void forgetScanResult(String id) {
+    if (sessionScans.remove(id) == null) return;
+    // Its error is not left in the line of the scan either.
+    if (!_scanRunning &&
+        _scan?.error != null &&
+        sessionScans.values.every((s) => s.error == null)) {
+      _scan = null;
+    }
+    notifyListeners();
+  }
+
   /// Scans one source or all of them; progress is published via [scanProgress].
   /// One scan at a time: a source asked for during another waits its turn.
   Future<void> scan({String? sourceId}) async {

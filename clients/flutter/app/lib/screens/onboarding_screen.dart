@@ -921,6 +921,8 @@ class _SourcesStepState extends State<_SourcesStep> {
     if (source == null) return;
     final saved = await showEditSourceDialog(context, source);
     if (saved == null) return;
+    // The scan may have to wait for another one, or not come at all.
+    services.forgetScanResult(id);
     if (saved.scanIntoLibrary) unawaited(services.scan(sourceId: id));
     // «Исправить» goes away: the remote does not stay on nothing.
     if (!mounted || !KDensity.of(context).isTv) return;
