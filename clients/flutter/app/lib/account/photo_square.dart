@@ -13,7 +13,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugPrint, defaultTargetPlatform;
 
 /// Why a file cannot be the photo.
 enum PhotoProblem {
@@ -45,12 +46,29 @@ const kPhotoPixelLimit = 100 * 1000 * 1000;
 /// The largest photo it sends, bytes.
 const kPhotoSendLimit = 1000 * 1000;
 
+/// What the file window of Windows and Linux shows. Its own list of pictures
+/// has no HEIC: the photos of an iPhone would be missing without a word. So
+/// they are shown, and one that does not open is answered with the reason.
+const _pictures = [
+  'jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif', 'heic', 'heif', //
+];
+
 /// Lets the person choose a picture; null: changed their mind. Throws
 /// [PhotoException].
 Future<Uint8List?> pickPhotoFile(String title) async {
+  final allowed = switch (defaultTargetPlatform) {
+    TargetPlatform.windows => _pictures,
+    // The window of Linux tells IMG_1.HEIC from img_1.heic.
+    TargetPlatform.linux => [
+      ..._pictures,
+      for (final e in _pictures) e.toUpperCase(),
+    ],
+    _ => null,
+  };
   final file = await FilePicker.pickFile(
     dialogTitle: title,
-    type: FileType.image,
+    type: allowed == null ? FileType.image : FileType.custom,
+    allowedExtensions: allowed,
   );
   if (file == null) return null;
   try {

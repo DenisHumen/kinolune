@@ -12,11 +12,16 @@ import 'package:flutter/painting.dart';
 
 import 'account_backend.dart';
 
+/// When the app asks for the Google photo after a sign-in: the backend
+/// fetches it only after it has answered, and a slow download takes a while.
+/// Each wait begins when the question before it was answered.
+const kAvatarFollowUp = [Duration(seconds: 4), Duration(seconds: 8)];
+
 class AccountAvatar extends ChangeNotifier {
   AccountAvatar(
     this._backend, {
     this.onSessionEnded,
-    this.lookAgainAfter = const Duration(seconds: 4),
+    this.lookAgainAfter = kAvatarFollowUp,
   });
 
   final AccountBackend? _backend;
@@ -24,9 +29,8 @@ class AccountAvatar extends ChangeNotifier {
   /// The backend said that the session is over.
   final Future<void> Function()? onSessionEnded;
 
-  /// The backend fetches the Google photo after the sign-in has answered:
-  /// the app asks once more this much later.
-  final Duration lookAgainAfter;
+  /// See [kAvatarFollowUp].
+  final List<Duration> lookAgainAfter;
 
   /// Which session the photo is of; a new one with every sign-in. A late
   /// answer of an older one changes nothing.
@@ -170,13 +174,25 @@ class AccountAvatar extends ChangeNotifier {
   }
 
   /// After a fresh sign-in with Google: its photo may come a moment later.
-  void lookAgain() {
-    if (_token == null || !_supported || _key != null) return;
+  /// Asks until it is there, as often as [lookAgainAfter] says.
+  void lookAgain() => _lookAfter(lookAgainAfter);
+
+  void _lookAfter(List<Duration> waits) {
+    if (_token == null || !_supported || _key != null || waits.isEmpty) return;
+    final session = _session;
     final asked = mark;
+    bool off() => _session != session || asked != _changes || _key != null;
     _again?.cancel();
-    _again = Timer(lookAgainAfter, () {
-      if (asked == _changes && _key == null) unawaited(_ask());
+    _again = Timer(waits.first, () async {
+      if (off()) return;
+      await _ask();
+      if (!off()) _lookAfter(waits.sublist(1));
     });
+  }
+
+  /// The account page opened: the photo may have changed on another device.
+  void lookNow() {
+    if (_supported && !_saving) unawaited(_ask());
   }
 
   /// Sends [png] as the new photo. True when it is saved, false when the

@@ -36,6 +36,9 @@ class _Photos extends SignInBackend implements AccountAvatarSource {
   }
 
   bool known = true;
+
+  /// Who signs in next.
+  String id = 'acc-1';
   AccountProvider provider = AccountProvider.apple;
   AccountBan? ban;
   Uint8List? photo;
@@ -49,7 +52,7 @@ class _Photos extends SignInBackend implements AccountAvatarSource {
   final sent = <Uint8List>[];
 
   CloudAccount get _me => CloudAccount(
-    id: 'acc-1',
+    id: id,
     provider: provider,
     email: 'mia.lindholm@example.org',
     ban: ban,
@@ -59,7 +62,7 @@ class _Photos extends SignInBackend implements AccountAvatarSource {
 
   @override
   Future<AccountSession?> pollBrowserSignIn(BrowserSignIn r) async =>
-      AccountSession(token: 't', account: _me);
+      AccountSession(token: 't $id', account: _me);
 
   @override
   Future<CloudAccount> account(String token) async => _me;
@@ -407,9 +410,38 @@ void main() {
     pick = () => chosen.future;
     await press(t, _key('account-photo-edit'));
     await press(t, _key('account-sign-out'));
+    backend.id = 'acc-2';
+    await t.runAsync(() => c.signIn(backend.provider, (_) async => true));
+    await settle(t);
+    expect(c.account?.id, 'acc-2');
     chosen.complete(file);
     await settle(t);
     expect(backend.sent, isEmpty);
+    expect(c.avatar.exists, isFalse);
+    // The next account may choose its own.
+    pick = () async => file;
+    await press(t, _key('account-photo-edit'));
+    expect(backend.sent, hasLength(1));
+  });
+
+  testWidgets('a photo changed on another device is there on opening', (
+    t,
+  ) async {
+    await t.runAsync(() => c.signIn(backend.provider, (_) async => true));
+    backend
+      ..photo = file
+      ..version = 5;
+    expect(c.avatar.exists, isFalse);
+    await t.pumpWidget(
+      MaterialApp(
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: kLocalizationsDelegates,
+        home: AccountScreen(controller: c),
+      ),
+    );
+    await settle(t);
+    expect(_key('account-photo'), findsOneWidget);
+    expect(c.busy, isFalse);
   });
 
   testWidgets('a photo that does not open leaves the disc of the person', (

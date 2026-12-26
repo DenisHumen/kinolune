@@ -112,6 +112,8 @@ class _AccountScreenState extends State<AccountScreen> {
   void initState() {
     super.initState();
     unawaited(_c.loadSignInWays());
+    // A refresh that is running brings the photo itself.
+    if (!_c.busy) _c.avatar.lookNow();
   }
 
   Future<bool> _browse(Uri url) => (widget.openUrl ?? openExternalLink)(url);

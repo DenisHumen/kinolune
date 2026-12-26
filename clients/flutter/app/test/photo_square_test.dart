@@ -5,9 +5,10 @@
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/photo_square.dart';
 
@@ -50,6 +51,31 @@ final _turned = base64Decode(
   'AAAAAAAEwBoCHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUwGfrgAAAAAAAAAAAAAAAAA'
   'AAAAAAAAAAAAAAAAAABMAaAhwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH//Z',
 );
+
+/// Notes what the file window was asked to show; nothing is chosen in it.
+class _Window extends FilePickerPlatform {
+  FileType? type;
+  List<String>? extensions;
+
+  @override
+  Future<PlatformFile?> pickFile({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async {
+    this.type = type;
+    extensions = allowedExtensions;
+    return null;
+  }
+}
 
 /// A PNG of [w]×[h] drawn by [draw].
 Future<Uint8List> _png(int w, int h, void Function(ui.Canvas c) draw) async {
@@ -209,5 +235,26 @@ void main() {
       readPhoto(File('no/such/file').openRead()),
       fails(PhotoProblem.unreadable),
     );
+  });
+
+  test('the file window shows HEIC where its own list has none', () async {
+    final window = FilePickerPlatform.instance = _Window();
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final (system, type, shown) in [
+      (TargetPlatform.windows, FileType.custom, ['jpg', 'png', 'heic']),
+      (TargetPlatform.linux, FileType.custom, ['jpg', 'JPG', 'heic', 'HEIC']),
+      (TargetPlatform.android, FileType.image, null),
+      (TargetPlatform.iOS, FileType.image, null),
+      (TargetPlatform.macOS, FileType.image, null),
+    ]) {
+      debugDefaultTargetPlatformOverride = system;
+      expect(await pickPhotoFile('Photo'), isNull);
+      expect(window.type, type, reason: '$system');
+      expect(
+        window.extensions,
+        shown == null ? isNull : containsAll(shown),
+        reason: '$system',
+      );
+    }
   });
 }

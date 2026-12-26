@@ -143,7 +143,7 @@ class AccountController extends ChangeNotifier {
     this.platform,
     int Function()? nowMs,
     this.claimFollowUp = const Duration(seconds: 20),
-    this.avatarFollowUp = const Duration(seconds: 4),
+    this.avatarFollowUp = kAvatarFollowUp,
   }) : _backend = backend,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
@@ -191,9 +191,9 @@ class AccountController extends ChangeNotifier {
   final Duration claimFollowUp;
   Timer? _claimFollowUpTimer;
 
-  /// After a sign-in with Google its photo is asked for again this much
-  /// later (SUB-042).
-  final Duration avatarFollowUp;
+  /// After a sign-in with Google its photo is asked for again after these
+  /// waits (SUB-042).
+  final List<Duration> avatarFollowUp;
 
   /// The photo of the account; it tells its own listeners.
   late final avatar = AccountAvatar(

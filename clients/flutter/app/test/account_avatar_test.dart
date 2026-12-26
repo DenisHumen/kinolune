@@ -61,7 +61,10 @@ void main() {
     backend: backend,
     store: store,
     entitlements: MemoryEntitlements(),
-    avatarFollowUp: const Duration(milliseconds: 60),
+    avatarFollowUp: const [
+      Duration(milliseconds: 60),
+      Duration(milliseconds: 60),
+    ],
   );
 
   Future<bool> signIn([AccountProvider p = AccountProvider.google]) =>
@@ -396,7 +399,7 @@ void main() {
     expect(server.requests, hasLength(before));
   });
 
-  test('after a Google sign-in its photo is asked for once more', () async {
+  test('after a Google sign-in its photo is asked for again', () async {
     await signIn();
     expect(c.avatar.exists, isFalse);
     server.putAvatar(jpeg);
@@ -404,7 +407,24 @@ void main() {
     expect(count('GET v1/entitlement'), 1);
     expect(c.busy, isFalse);
 
-    // Still none: no third question.
+    // Slower than the first question: the second one finds it.
+    await c.signOut();
+    server
+      ..putAvatar(null)
+      ..requests.clear();
+    await signIn();
+    final gate = backend.account_ = Completer<void>();
+    await until(() => count('GET v1/account') == 2);
+    await quiet();
+    server.putAvatar(jpeg);
+    backend.account_ = null;
+    gate.complete();
+    await until(() => c.avatar.bytes != null);
+    // It is there: no more questions.
+    await quiet();
+    expect(count('GET v1/account') - count('GET v1/account/'), 3);
+
+    // Still none: two questions and no more.
     await c.signOut();
     server
       ..putAvatar(null)
@@ -412,7 +432,7 @@ void main() {
     await signIn();
     await quiet();
     await quiet();
-    expect(count('GET v1/account'), 2);
+    expect(count('GET v1/account'), 3);
 
     // Not at the start of the app, not with Apple.
     server.requests.clear();
@@ -428,21 +448,18 @@ void main() {
     expect(count('GET v1/account'), 1);
   });
 
-  test(
-    'the second question is not asked after a sign-out or a choice',
-    () async {
-      await signIn();
-      await c.signOut();
-      server.requests.clear();
-      await quiet();
-      expect(server.requests, isEmpty);
+  test('no further question is asked after a sign-out or a choice', () async {
+    await signIn();
+    await c.signOut();
+    server.requests.clear();
+    await quiet();
+    expect(server.requests, isEmpty);
 
-      await signIn();
-      await c.avatar.set(png);
-      await quiet();
-      await c.avatar.remove();
-      await quiet();
-      expect(count('GET v1/account') - count('GET v1/account/'), 1);
-    },
-  );
+    await signIn();
+    await c.avatar.set(png);
+    await quiet();
+    await c.avatar.remove();
+    await quiet();
+    expect(count('GET v1/account') - count('GET v1/account/'), 1);
+  });
 }
