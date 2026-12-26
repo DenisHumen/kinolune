@@ -34,7 +34,6 @@ Free and open source; works without a cloud or an account.</p>
 - **Music:** gapless FLAC, song lyrics.
 - **Twitch:** live streams with chat and past broadcasts, several streams at once.
 - **Your data stays with you:** no account needed, no ads, and we do not see what you watch. Devices at home find each other and share watch progress directly.
-- **What we know:** once a day the app tells us that it is installed: platform, version and a random number for that day, [and you can turn it off](docs/user/en/11-privacy.md). An account is optional, for Kinolune+.
 
 <table>
   <tr>
@@ -80,6 +79,8 @@ Free and open source; works without a cloud or an account.</p>
 | Your own server | Linux and Mac: `curl -fsSL https://kinolune.com/install.sh \| sh -s -- --docker` ([details](docs/user/en/13-server.md)); or [Kinolune OS](docs/user/en/14-nas-os.md), a system for a separate computer with disks |
 
 These are early alpha versions, and some things may not work yet. If you find a bug, [tell us about it](https://github.com/DenisHumen/kinolune/issues).
+
+Once a day the app tells us that it is installed: platform, version and a random number for that day, [and you can turn it off](docs/user/en/11-privacy.md). An account is optional, for Kinolune+.
 
 ## Kinolune OS
 
