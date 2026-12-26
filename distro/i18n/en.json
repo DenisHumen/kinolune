@@ -29,6 +29,7 @@
   "err.unavailable": "The service is unavailable.",
   "err.update_agent_unavailable": "The update service does not respond.",
   "err.system": "System error. See the service log for details.",
+  "err.pool_full": "The disk was not replaced: btrfs has too little free space in this storage to do it. Your files are safe and open from the remaining disk; do not disconnect it. What helps: create a separate storage on the new disk and copy the files there. Deleting files here may not help.",
   "err.timeout": "The server did not answer in 15 s.",
   "err.wrong_admin_password": "Wrong administrator password.",
   "err.network": "No connection to the server.",

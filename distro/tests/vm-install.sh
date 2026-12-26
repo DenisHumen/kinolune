@@ -697,6 +697,9 @@ if (( HDDS >= 7 )); then
         check "round ${round}: everything has its second copy" test -z \
             "$(vm "btrfs filesystem df /var/srv/pools/mirror 2>/dev/null | grep -v '^GlobalReserve' | grep -v ', RAID1: ' | grep -v 'total=0.00B' || true")"
         check "round ${round}: the files on the mirror are intact" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+        # btrfs reserves space for every replacement and gives it back later, by itself. Nobody
+        # replaces a disk every few seconds; doing so uses the disk up with reservations (BUG-420).
+        ((round == ${MIRROR_ROUNDS:-5})) || { vm sync; sleep 40; }
         # The old disk is plugged in again; what is left on it must not come back to life.
         vm "for h in /sys/class/scsi_host/host*/scan; do echo '- - -' > \$h; done; udevadm settle; \
             d=\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'); test -n \"\$d\" && wipefs -aq /dev/\$d"

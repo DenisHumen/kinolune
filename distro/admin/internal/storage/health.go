@@ -452,10 +452,15 @@ func (c *Creator) startReplace(ctx context.Context, pool string, devid int, disk
 		switch {
 		case percentRE.MatchString(now), now != before && strings.Contains(now, "finished on "):
 			return nil
-		case now != before && cutOffRE.MatchString(now):
-			return fmt.Errorf("the replacement was cut off: %s", strings.TrimSpace(now))
 		}
-		if out, _ := c.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState", "--value", unit); strings.TrimSpace(out) == "failed" {
+		// While the unit runs, a replacement that btrfs ended is asked for again.
+		if out, _ := c.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState,ExecMainStatus", unit); strings.Contains(out, "ActiveState=failed") {
+			switch {
+			case strings.Contains(out, "ExecMainStatus=28\n"):
+				return ErrPoolFull
+			case now != before && cutOffRE.MatchString(now):
+				return fmt.Errorf("the replacement was cut off: %s", strings.TrimSpace(now))
+			}
 			return fmt.Errorf("btrfs did not start the replacement, see `journalctl -u %s`", unit)
 		}
 		if time.Now().After(end) {
@@ -468,6 +473,10 @@ func (c *Creator) startReplace(ctx context.Context, pool string, devid int, disk
 		}
 	}
 }
+
+// ErrPoolFull: btrfs has no room to work in and refuses to replace the disk.
+// The pool is as it was, its files can be read (BUG-420).
+var ErrPoolFull = errors.New("btrfs has too little free space in the pool to replace the disk")
 
 // poolScript is the only place that starts a replacement or a balance. It runs
 // in a unit of its own and trusts nobody: when the pool is not mounted, its
@@ -493,7 +502,21 @@ for system in / /var /sysroot; do
 done
 if [ -n "$devid" ]; then
   btrfs filesystem show . | grep -Eq "^[[:space:]]*devid[[:space:]]+$devid[[:space:]]" || refuse "the pool has no disk $devid"
-  btrfs replace start -B -f "$devid" "$disk" . || exit
+  # btrfs reserves space while it replaces, and refuses at the very start when
+  # there is none ("No space left on device"); nothing has changed then. What is
+  # reserved and quite empty is given back, and it is asked again. Nothing more:
+  # packing half empty reservations ("usage" above 0) stopped the filesystem of
+  # a nearly full pool with an error (BUG-420).
+  try=1
+  until said=$(LC_ALL=C btrfs replace start -B -f "$devid" "$disk" . 2>&1); do
+    echo "$said" >&2
+    case $said in *"No space left on device"*) ;; *) exit 1 ;; esac
+    [ "$try" -lt 3 ] || exit 28
+    try=$((try + 1))
+    btrfs balance start -dusage=0 -musage=0 . >/dev/null 2>&1 || true
+    btrfs filesystem sync . || true
+    sleep 1
+  done
   # The pool goes by the name of another disk now (BUG-398).
   [ ! -x /usr/libexec/alpha/alpha-notify ] || /usr/libexec/alpha/alpha-notify mounts || true
 fi

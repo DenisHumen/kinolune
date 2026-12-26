@@ -202,6 +202,7 @@ type replaceRun struct {
 	fakeRun
 	status []string
 	unit   string // ActiveState
+	exit   string // ExecMainStatus
 	noUnit error  // systemd-run fails
 }
 
@@ -215,7 +216,7 @@ func (r *replaceRun) Run(ctx context.Context, stdin, name string, args ...string
 		}
 		return s, nil
 	case strings.HasPrefix(cmd, "systemctl show"):
-		return r.unit + "\n", nil
+		return "ActiveState=" + r.unit + "\nExecMainStatus=" + r.exit + "\n", nil
 	case strings.HasPrefix(cmd, "systemd-run --unit=kinolune-replace-"):
 		return "", r.noUnit
 	}
@@ -233,7 +234,9 @@ func TestReplaceSaysYesOnlyWhenItBegan(t *testing.T) {
 	}{
 		"runs":                     {replaceRun{status: []string{never, never, never, "0.1% done, 0 write errs"}, unit: "active"}, true},
 		"done before we looked":    {replaceRun{status: []string{old, old, strings.ReplaceAll(old, "01.Dec", "25.Dec")}, unit: "inactive"}, true},
-		"cut off at once":          {replaceRun{status: []string{never, never, canceled}, unit: "active"}, false},
+		"cut off at once":          {replaceRun{status: []string{never, never, canceled}, unit: "failed"}, false},
+		"refused, asked again":     {replaceRun{status: []string{never, never, canceled, canceled, "0.1% done, 0 write errs"}, unit: "active"}, true},
+		"too full":                 {replaceRun{status: []string{never, never, canceled}, unit: "failed", exit: "28"}, false},
 		"again after a cut-off":    {replaceRun{status: []string{canceled, canceled, canceled, "0.1% done, 0 write errs"}, unit: "active"}, true},
 		"btrfs refuses":            {replaceRun{status: []string{never}, unit: "failed"}, false},
 		"systemd refuses":          {replaceRun{status: []string{never}, noUnit: errors.New("exit status 1")}, false},
@@ -245,6 +248,9 @@ func TestReplaceSaysYesOnlyWhenItBegan(t *testing.T) {
 		c := &Creator{Run: &f, Paths: paths(t), Exists: func(string) bool { return true }}
 		addPool(t, c.Paths, "mirror", "1a2b")
 		err := c.Replace(context.Background(), "mirror", Disk{Path: "/dev/sdg", Size: gib(8)})
+		if errors.Is(err, ErrPoolFull) != (tc.run.exit == "28") {
+			t.Errorf("%s: too full? %v", name, err)
+		}
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: err = %v", name, err)
 		}
