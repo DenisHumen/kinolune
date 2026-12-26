@@ -449,7 +449,7 @@ if [[ $only == *docker* ]]; then
     root umount /mnt/fat
 
     # A closed folder that is not hers: one advice, and it helps.
-    root sh -c 'mkdir -p /srv/closed && cp /data/films/*.mkv /srv/closed/ && chown -R boris:boris /srv/closed && chmod 750 /srv/closed'
+    root sh -c 'mkdir -p /srv/closed && cp /data/films/*.mkv /srv/closed/ && chown -R boris:boris /srv/closed && chmod 700 /srv/closed'
     install --media /srv/closed
     command=$(sed -n 's/^ *\(sudo setfacl .*\)$/\1/p' "$work/8.log" | tr -d '\r')
     [[ -n $command ]] || { cat "$work/8.log"; fail "no advice for a closed folder"; }
