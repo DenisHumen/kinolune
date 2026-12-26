@@ -104,9 +104,9 @@ pub fn keyframes(input: &Path) -> Vec<OsString> {
 /// not here: a file named `film.avi` that is one of them would have FFmpeg
 /// open any other file of the computer.
 const FORMATS: &str = "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg,mpegvideo,asf,flv,\
-live_flv,rm,ogg,mxf,nut,ivf,dv,wtv,gxf,nsv,vob,h264,hevc,m4v,av1,obu,vc1,mjpeg,rawvideo,\
+live_flv,rm,ogg,mxf,nut,ivf,dv,wtv,gxf,nsv,vob,h264,hevc,m4v,av1,obu,vvc,vc1,mjpeg,rawvideo,\
 mp3,aac,ac3,eac3,ac4,truehd,mlp,dts,dtshd,flac,wav,w64,aiff,caf,ape,wv,tta,tak,dsf,iff,\
-amr,au,xwma,loas,opus,spdif";
+amr,au,xwma,loas,iamf,opus,spdif";
 
 /// `file:<path>`: the input can only be a local file, whatever its name.
 fn file_url(path: &Path) -> OsString {

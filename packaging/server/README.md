@@ -182,5 +182,6 @@ packaging/server/test/binary-smoke.sh bin target/release/alpha-media   # /health
 packaging/server/test/binary-smoke.sh image kinolune-server             # /health у образа
 packaging/server/test/systemd-smoke.sh target/release/alpha-media       # systemctl start в контейнере с systemd
 packaging/server/test/install-smoke.sh debian kinolune-server-*-musl.tar.gz  # установщик: debian|ubuntu|fedora|arch
+packaging/server/test/whole-computer-smoke.sh fedora kinolune-server    # весь компьютер, закрытая домашняя папка, обновление с alpha.3 (SRV-028)
 packaging/server/test/compose-smoke.sh kinolune-server                   # docker compose up -d, /health и mDNS из соседнего контейнера
 ```
