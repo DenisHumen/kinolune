@@ -50,6 +50,9 @@ impl Error {
         if self.is_corrupt() {
             return "database_corrupt";
         }
+        if let Some(code) = self.passing_code() {
+            return code;
+        }
         match self {
             Self::Library(e) => match e {
                 pa_library::Error::Invalid(_) => "invalid",
@@ -75,6 +78,24 @@ impl Error {
 }
 
 impl Error {
+    /// BUG-399: the database is fine, but there is no room to work with it
+    /// (`no_space`) or another program holds it (`busy`).
+    fn passing_code(&self) -> Option<&'static str> {
+        use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked, DiskFull};
+        let Self::Library(pa_library::Error::Sqlite(rusqlite::Error::SqliteFailure(f, _))) = self
+        else {
+            return None;
+        };
+        match f.code {
+            DiskFull => Some("no_space"),
+            // The `-shm` file next to the database could not grow to its
+            // 32 KB: how a full disk shows itself on open.
+            _ if f.extended_code == rusqlite::ffi::SQLITE_IOERR_SHMSIZE => Some("no_space"),
+            DatabaseBusy | DatabaseLocked => Some("busy"),
+            _ => None,
+        }
+    }
+
     /// SQLite found a damaged page (`SQLITE_CORRUPT`, "database disk image
     /// is malformed") or a file that is not a database (`SQLITE_NOTADB`):
     /// retrying does not help, the file needs a repair (BUG-076).
@@ -144,6 +165,18 @@ mod tests {
                 !code.is_empty() && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'),
                 "{e}: {code}"
             );
+        }
+        // BUG-399: the app says what to do about it, not «report a bug».
+        for (sqlite, code) in [
+            (rusqlite::ffi::SQLITE_FULL, "no_space"),
+            (rusqlite::ffi::SQLITE_IOERR_SHMSIZE, "no_space"),
+            (rusqlite::ffi::SQLITE_BUSY, "busy"),
+            (rusqlite::ffi::SQLITE_LOCKED, "busy"),
+            (rusqlite::ffi::SQLITE_IOERR_READ, "database"),
+            (rusqlite::ffi::SQLITE_CORRUPT, "database_corrupt"),
+        ] {
+            let e = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(sqlite), None);
+            assert_eq!(Error::from(e).code(), code, "{sqlite}");
         }
         assert_eq!(Error::NotFound("x".into()).code(), "not_found");
         assert_eq!(

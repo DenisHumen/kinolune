@@ -31,11 +31,18 @@ const SECRETS: &[&str] = &[
     "tmdbsecret00",
     "cookieValue123",
     "sessionId42abc",
+    // BUG-400: what somebody watches.
+    "Holiday 2025",
+    "film.mkv",
+    "Videos",
+    "Movies",
 ];
 
 fn lines() -> Vec<String> {
     vec![
         format!("scan {HOME}/Videos/Holiday 2025.mkv"),
+        r"scan D:\Movies\Holiday 2025 (1080p).mkv: denied".into(),
+        r#"skipped path="Movies/Holiday 2025.mkv" step=1"#.into(),
         format!(r"open {WIN_HOME}\Videos\film.mkv"),
         "watching /home/bob/Movies/x.mkv".into(),
         "smb://alice:hunter2@nas.local/media/a.mkv".into(),
@@ -147,15 +154,15 @@ fn report_has_no_user_paths_or_tokens() {
             .unwrap()
     };
     let log = text("logs/kinolune.log");
-    assert!(log.contains("scan ~/Videos/Holiday 2025.mkv"), "{log}");
-    assert!(log.contains("nas.local/media/a.mkv"), "{log}");
+    assert!(log.contains("scan ~/<file:"), "{log}");
+    assert!(log.contains("@nas.local/<file:"), "{log}");
     assert!(log.contains("pa_test"), "{log}");
     let config = text("config.txt");
     assert!(config.contains("ui_locale: ru"), "{config}");
-    assert!(config.contains("last_folder: ~/Videos"), "{config}");
+    assert!(config.contains("last_folder: ~/<path:"), "{config}");
     assert!(config.contains("profiles_pin: <redacted>"), "{config}");
     let playback = text("extra/playback.txt");
-    assert!(playback.contains("Source: ~/Videos/film.mkv"), "{playback}");
+    assert!(playback.contains("Source: ~/<file:"), "{playback}");
     assert!(playback.contains("Dropped frames: 2"), "{playback}");
 
     // The issue link carries no secret either, and is a GitHub link.
@@ -175,6 +182,50 @@ fn report_has_no_user_paths_or_tokens() {
             "link leaks {s:?}: {url}"
         );
     }
+}
+
+/// BUG-400: a log written before the names were cut is cleaned when the
+/// report is made, and two lines about one file can still be told.
+#[test]
+fn an_old_log_is_cleaned_in_the_report() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = open(tmp.path());
+    d.set_enabled(true).unwrap();
+    d.log("info", "app", r"open D:\Films\Some Film (2024).mkv");
+    let log = tmp.path().join("diagnostics/logs/kinolune.log");
+    let new = std::fs::read_to_string(&log).unwrap();
+    assert!(!new.contains("Some Film"), "{new}");
+    std::fs::write(
+        &log,
+        format!(
+            "{new}t INFO app: open D:\\Films\\Some Film (2024).mkv: denied\n\
+             t INFO pa_catalog: work=7 title=Some(\"Some Film\") year=Some(2024)\n\
+             t INFO app: Lyrics of Some Film not loaded: x\n"
+        ),
+    )
+    .unwrap();
+    // A second start: the key of the tokens is the same.
+    let d = open(tmp.path());
+    let out = tmp.path().join("report.zip");
+    d.export_report(&out, &info()).unwrap();
+    let bytes = std::fs::read(&out).unwrap();
+    let raw = String::from_utf8_lossy(&bytes);
+    assert!(
+        !raw.contains("Some Film") && !raw.contains("Films"),
+        "{raw}"
+    );
+    let tokens: Vec<&str> = raw
+        .match_indices("open D:\\<file:")
+        .map(|(i, m)| &raw[i + m.len()..i + m.len() + 12])
+        .collect();
+    assert_eq!(tokens.len(), 2, "{raw}");
+    assert_eq!(tokens[0], tokens[1], "one file, one token");
+    assert!(tokens[0].ends_with(".mkv"), "{tokens:?}");
+    let key = std::fs::read(tmp.path().join("diagnostics/names-key")).unwrap();
+    assert!(
+        !bytes.windows(key.len()).any(|w| w == key),
+        "the key stays on the device"
+    );
 }
 
 #[test]
@@ -249,7 +300,7 @@ fn report_has_full_version_and_settings_without_secrets() {
                 "tmdb_api_key".into(),
                 "9e107d9d372bb6826bd81d3542a419d6".into(),
             ),
-            ("profiles_pin".into(), "1234".into()),
+            ("profiles_pin".into(), "pin-9z8y".into()),
             (
                 "last_source".into(),
                 "smb://alice:hunter2@nas.local/media".into(),
@@ -295,7 +346,7 @@ fn report_has_full_version_and_settings_without_secrets() {
         "q8xzb3twitchoauthtoken5k2m9",
         "hunter2",
         "9e107d9d372bb6826bd81d3542a419d6",
-        "1234",
+        "pin-9z8y",
         "alice",
     ] {
         assert!(

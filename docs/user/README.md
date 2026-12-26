@@ -2,9 +2,9 @@
 
 # Руководство пользователя Kinolune / Kinolune user guide
 
-Kinolune — свободный медиаплеер для фильмов, сериалов, музыки и аудиокниг. Он работает только на ваших устройствах: аккаунта, облака и серверов проекта нет.
+Kinolune — свободный медиаплеер для фильмов, сериалов, музыки и аудиокниг. Медиатека и просмотр работают на ваших устройствах, аккаунт для этого не нужен.
 
-Kinolune is a free media player for movies, shows, music and audiobooks. It runs only on your devices: there is no account, no cloud and no project servers.
+Kinolune is a free media player for movies, shows, music and audiobooks. Your library and playback run on your devices, and no account is needed for that.
 
 | Русский | English |
 |---|---|

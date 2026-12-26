@@ -190,12 +190,19 @@ void main() {
     }
   });
 
+  // BUG-402: with the settings of a fresh install, at the path the notice
+  // names, and also after the notice was read.
   testWidgets('Settings → Privacy says where passwords are', (tester) async {
-    setSurface(tester, const Size(1280, 4000));
-    final s = await demoServices(
-      secretStorage: _fallback,
-      advancedSettings: true,
+    final notice = secretFallbackNotice(en, _fallback);
+    expect(
+      notice,
+      contains(
+        '${en.navSettings} → ${en.settingsGroupProfile} → '
+        '${en.settingsPrivacyTitle}',
+      ),
     );
+    setSurface(tester, const Size(1280, 4000));
+    final s = await demoServices(secretStorage: _fallback);
     await s.dismissSecretNotice();
     await tester.pumpWidget(testApp(s, section: Section.settings));
     await settle(tester);

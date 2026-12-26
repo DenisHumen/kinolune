@@ -16,7 +16,7 @@
 | `macos/sign-release.sh`, `apple/keychain.sh` | Developer ID, нотаризация и DMG без предупреждений, когда владелец добавит ключи Apple (PKG-008, [apple-release.md](../../docs/dev/apple-release.md)); временная связка ключей |
 | `.github/workflows/testflight.yml`, `apple/testflight.sh` | iOS и tvOS в TestFlight, только вручную (PKG-012) |
 | `../homebrew/kinolune.rb.in` | Шаблон cask, заполняет `tools/release/homebrew_cask.py`; не публикуется |
-| `THIRD-PARTY-NOTICES.md`, `fetch-licences.sh` | Уведомления и тексты лицензий (скачиваются из SPDX license-list-data по закреплённому тегу с проверкой SHA-256); кладутся в tar.gz, AppImage и в `kinolune-<v>-licenses.tar.gz` |
+| `THIRD-PARTY-NOTICES.md`, `fetch-licences.sh` | Уведомления и тексты лицензий (свои — из `LICENSES/`, остальные скачиваются из SPDX license-list-data по закреплённому тегу с двух адресов; SHA-256 проверяется всегда); кладутся в tar.gz, AppImage и в `kinolune-<v>-licenses.tar.gz` |
 
 Версия Flutter закреплена в `env.FLUTTER_VERSION` обоих workflow (сейчас 3.50.4) — менять вместе.
 

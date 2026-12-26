@@ -205,7 +205,7 @@ impl Fetcher {
                 tracing::warn!(
                     target: "pa_metadata",
                     provider = self.provider,
-                    path = %request.path,
+                    endpoint = request.path.trim_start_matches('/'),
                     "request failed: {}",
                     e.0
                 );
@@ -223,7 +223,7 @@ impl Fetcher {
                     tracing::warn!(
                         target: "pa_metadata",
                         provider = self.provider,
-                        path = %request.path,
+                        endpoint = request.path.trim_start_matches('/'),
                         status,
                         "HTTP error: {e}"
                     );
@@ -246,7 +246,7 @@ impl Fetcher {
             tracing::warn!(
                 target: "pa_metadata",
                 provider = self.provider,
-                path = %request.path,
+                endpoint = request.path.trim_start_matches('/'),
                 status,
                 attempt = retry + 1,
                 wait_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),

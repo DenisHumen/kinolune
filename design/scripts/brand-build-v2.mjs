@@ -240,7 +240,7 @@ const metainfo = `<?xml version="1.0" encoding="UTF-8"?>
 ${tr('summary', 'Movies, shows and music from your own library', 'Фильмы, сериалы и музыка из вашей медиатеки', 'Фільми, серіали та музика з вашої медіатеки')}
   <description>
 ${tr('p', 'Kinolune plays your movies, shows and music from local folders, network shares (SMB, NFS, WebDAV) and media servers. It recognises what you have, adds posters and descriptions, remembers where you stopped and works offline.', 'Kinolune воспроизводит фильмы, сериалы и музыку из локальных папок, сетевых дисков (SMB, NFS, WebDAV) и медиасерверов. Он сам узнаёт, что у вас есть, добавляет постеры и описания, помнит, где вы остановились, и работает без интернета.', 'Kinolune відтворює фільми, серіали та музику з локальних тек, мережевих дисків (SMB, NFS, WebDAV) і медіасерверів. Він сам розпізнає, що у вас є, додає постери й описи, пам’ятає, де ви зупинилися, і працює без інтернету.', '    ')}
-${tr('p', 'Everything runs on your device and is free; no account is needed.', 'Всё работает на вашем устройстве и бесплатно, аккаунт не нужен.', 'Усе працює на вашому пристрої та безкоштовно, обліковий запис не потрібен.', '    ')}
+${tr('p', 'Your library and playback run on your device, free of charge and without an account.', 'Медиатека и просмотр работают на вашем устройстве, бесплатно и без аккаунта.', 'Медіатека та перегляд працюють на вашому пристрої, безкоштовно й без облікового запису.', '    ')}
   </description>
   <launchable type="desktop-id">${APP_ID}.desktop</launchable>
   <icon type="stock">${APP_ID}</icon>

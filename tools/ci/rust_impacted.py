@@ -80,6 +80,10 @@ EXTRA_INPUTS: dict[str, tuple[str, ...]] = {
     "tools/ci/prebuilt.sh": ("pa-player-io",),
     # The server's web page copies the palette; a test compares them (SRV-026).
     "design/tokens/generated/web/tokens.css": ("pa-server",),
+    # What Android backs up must leave out the tables of the picks (DSN-018).
+    "clients/flutter/app/android/app/src/main/res/xml/**": ("pa-library",),
+    # The app's own log lines pass the redactor (BUG-400).
+    "clients/flutter/**": ("pa-log",),
 }
 # Crates rust.yml also tests on Windows and macOS (job test-os).
 OS_CRATES = (

@@ -25,6 +25,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
 import '../sources/server_admin.dart';
@@ -99,6 +100,7 @@ Future<bool> openNewServer(
       _sayAdded(context);
       return true;
     }
+    if (!await ensureSourcesAllowed(context) || !context.mounted) return false;
     final at = Uri.parse('https://$address');
     final added = await addFoundKinoluneServer(
       context,
@@ -116,8 +118,13 @@ Future<bool> openNewServer(
     debugPrint('New server not found on this LAN');
     return false;
   }
+  // BUG-401: a link or a notification is no way around the parent PIN.
+  if (!context.mounted ||
+      !await ensureSourcesAllowed(context) ||
+      !context.mounted) {
+    return false;
+  }
   unawaited(services.serverNotices?.seen.mark(id));
-  if (!context.mounted) return false;
   return openServerSetup(context, server);
 }
 

@@ -167,6 +167,7 @@ class OsUpdateButton extends StatelessWidget {
         final label = l.osUpdateNotice(c.state?.availableVersion ?? '');
         final icon = Tooltip(
           message: label,
+          excludeFromSemantics: true,
           child: KFocusable(
             key: const ValueKey('os-update-icon'),
             onActivate: () => showOsUpdateMenu(context, c),

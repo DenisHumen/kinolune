@@ -138,6 +138,7 @@ void main() {
     testWidgets('opens the channel, also when it started the app', (t) async {
       setSurface(t, const Size(1280, 800));
       final s = await demoServices();
+      await s.setShowTwitch(true);
       s.locale.value = const Locale('ru');
       // Before the app listens: as when the tap launched it.
       NotificationTaps.instance.handle('twitch/channel/lunaforge');
@@ -154,6 +155,17 @@ void main() {
       NotificationTaps.instance.handle('twitch/channel/novamarsh');
       await settle(t, 8);
       expect(_key('twitch-channel-page-novamarsh'), findsOneWidget);
+      await _close(t);
+    });
+
+    testWidgets('opens nothing while Streams is hidden (BUG-401)', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final s = await demoServices();
+      await t.pumpWidget(testApp(s));
+      await settle(t, 8);
+      NotificationTaps.instance.handle('twitch/channel/lunaforge');
+      await settle(t, 8);
+      expect(_key('twitch-channel-page-lunaforge'), findsNothing);
       await _close(t);
     });
   });
