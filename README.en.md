@@ -29,11 +29,11 @@ Free and open source; works without a cloud or an account.</p>
 ## What it does
 
 - **Recognises films, series and anime by their file names** and fetches posters, overviews, seasons and episodes itself. No renaming needed.
-- **Takes files from anywhere:** folders on the computer, a NAS over SMB, WebDAV, cloud drives, Plex, Jellyfin and Emby libraries.
+- **Takes files from anywhere:** folders on the computer, a NAS over SMB and NFS, WebDAV, cloud drives, Plex, Jellyfin and Emby libraries.
 - **Plays whatever is in the library:** 4K and HDR, external and built-in subtitles, intro skipping, resuming where you stopped on another device.
 - **Music:** gapless FLAC, song lyrics.
 - **Twitch:** live streams with chat and past broadcasts, several streams at once.
-- **Your data stays with you:** no account, ads or tracking. Devices at home find each other and share watch progress directly.
+- **Your data stays with you:** no account needed, no ads, and we do not see what you watch. Devices at home find each other and share watch progress directly.
 
 <table>
   <tr>
@@ -76,9 +76,11 @@ Free and open source; works without a cloud or an account.</p>
 | Windows, macOS, Android, Android TV | [latest release](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) |
 | Linux | apt, dnf or AppImage — [instructions](docs/user/en/01-install.md#linux) |
 | iPhone, iPad, Apple TV | in preparation |
-| Your own server | [Docker in one command](docs/user/en/13-server.md) or [Kinolune OS](docs/user/en/14-nas-os.md), a system for a separate computer with disks |
+| Your own server | Linux and Mac: `curl -fsSL https://kinolune.com/install.sh \| sh -s -- --docker` ([details](docs/user/en/13-server.md)); or [Kinolune OS](docs/user/en/14-nas-os.md), a system for a separate computer with disks |
 
 These are early alpha versions, and some things may not work yet. If you find a bug, [tell us about it](https://github.com/DenisHumen/kinolune/issues).
+
+Once a day the app tells us that it is installed: platform, version and a random number for that day, [and you can turn it off](docs/user/en/11-privacy.md). An account is optional, for Kinolune+.
 
 ## Kinolune OS
 

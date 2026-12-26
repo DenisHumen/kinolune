@@ -62,8 +62,12 @@ func (m *Model) updatesPage() *page {
 			rows = append(rows, m.indented(m.t("upd.rollback_queued"))...)
 		}
 		if u.LastError != nil && u.Operation == nil {
-			rows = append(rows, m.indented(m.t("tui.upd_failed"))...)
-			rows = append(rows, m.indented(m.cut(u.LastError.Message, 3*(bodyW-2)))...)
+			if key := "upd.err." + u.LastError.Code; m.d.Has(key) {
+				rows = append(rows, m.indented(m.t(key, "v", u.LastError.Version))...)
+			} else {
+				rows = append(rows, m.indented(m.t("tui.upd_failed"))...)
+				rows = append(rows, m.indented(m.cut(u.LastError.Message, 3*(bodyW-2)))...)
+			}
 		}
 		rows = append(rows, row{})
 		current := u.CurrentVersion

@@ -21,6 +21,7 @@ use pa_library::rusqlite::params;
 use pa_scanner::{CancelToken, FolderOptions, MusicOptions, ScanError, ScanEvent, ScanOptions};
 use pa_vfs::{Vfs, VfsPath};
 
+use crate::for_you::Hidden;
 use crate::{Catalog, Error, sources};
 
 /// Stage of a running scan.
@@ -434,6 +435,9 @@ impl Catalog {
                 // offline copies, versions); BUG-075: its automatic match is
                 // planned again at the new path.
                 let moved = pa_library::fingerprints::follow_moves(&mut conn, src.id)?;
+                // DSN-018: before the match of a file moved to a personal folder is
+                // planned again, and says no more what it was.
+                self.taste_forgets_hidden(&conn, Hidden::Any);
                 crate::recognize::replan_moved(&mut conn, src.id, &moved)?;
                 // LIB-015: v0 progress that waited for these fingerprints.
                 crate::import_v0::apply_pending(&conn)?;
@@ -705,6 +709,9 @@ impl Catalog {
             )?;
             crate::fingerprint::fill_missing(&mut conn, source_id, vfs, &mut |_, _| {})?;
             let moved = pa_library::fingerprints::follow_moves(&mut conn, source_id)?;
+            // DSN-018: before the match of a file moved to a personal folder is
+            // planned again, and says no more what it was.
+            self.taste_forgets_hidden(&conn, Hidden::Any);
             crate::recognize::replan_moved(&mut conn, source_id, &moved)?;
             crate::import_v0::apply_pending(&conn)?;
             crate::main_title::follow(&mut conn, source_id)?;

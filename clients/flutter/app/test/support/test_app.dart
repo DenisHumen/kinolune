@@ -13,6 +13,7 @@ import 'package:kinolune/diagnostics/install_count.dart';
 import 'package:kinolune/app.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/features/music/scrobbling.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/features/updates/update_controller.dart';
@@ -209,6 +210,8 @@ Future<AppServices> demoServices({
   SystemTransparency? systemTransparency,
   // SUB-030: the anonymous count of installs, when a test gives one.
   InstallCount? installCount,
+  // DSN-018: Last.fm and ListenBrainz, when a test looks at them.
+  ScrobbleBackend? scrobbleBackend,
 }) async {
   _answerPassthrough();
   library ??= empty
@@ -274,6 +277,7 @@ Future<AppServices> demoServices({
     offline: offline,
     notifier: notifier,
     systemTransparency: systemTransparency,
+    scrobbleBackend: scrobbleBackend,
   );
   await s.init();
   if (advancedSettings) await s.setShowAdvancedSettings(true);

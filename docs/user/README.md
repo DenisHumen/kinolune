@@ -2,9 +2,9 @@
 
 # Руководство пользователя Kinolune / Kinolune user guide
 
-Kinolune — свободный медиаплеер для фильмов, сериалов, музыки и аудиокниг. Он работает только на ваших устройствах: аккаунта, облака и серверов проекта нет.
+Kinolune — свободный медиаплеер для фильмов, сериалов, музыки и аудиокниг. Медиатека и просмотр работают на ваших устройствах, аккаунт для этого не нужен.
 
-Kinolune is a free media player for movies, shows, music and audiobooks. It runs only on your devices: there is no account, no cloud and no project servers.
+Kinolune is a free media player for movies, shows, music and audiobooks. Your library and playback run on your devices, and no account is needed for that.
 
 | Русский | English |
 |---|---|
@@ -22,8 +22,9 @@ Kinolune is a free media player for movies, shows, music and audiobooks. It runs
 | [Если что-то не работает](ru/12-troubleshooting.md) | [Troubleshooting](en/12-troubleshooting.md) |
 | [Свой сервер одной командой](ru/13-server.md) | [Your own server in one command](en/13-server.md) |
 | [Kinolune OS: своя система для NAS](ru/14-nas-os.md) | [Kinolune OS: a system of its own for your NAS](en/14-nas-os.md) |
+| [«Для вас сейчас»: персональные подборки](ru/15-for-you.md) | ["For you now": personal picks](en/15-for-you.md) |
 
-Українською: [Музика й аудіокниги](uk/07-music-and-audiobooks.md), [Twitch](uk/08-twitch.md), [Власний сервер однією командою](uk/13-server.md), [Kinolune OS: власна система для NAS](uk/14-nas-os.md).
+Українською: [Музика й аудіокниги](uk/07-music-and-audiobooks.md), [Twitch](uk/08-twitch.md), [Власний сервер однією командою](uk/13-server.md), [Kinolune OS: власна система для NAS](uk/14-nas-os.md), [«Для вас зараз»: персональні добірки](uk/15-for-you.md).
 
 На сайте с поиском: [denishumen.github.io/kinolune/ru/docs/](https://denishumen.github.io/kinolune/ru/docs/) · [en](https://denishumen.github.io/kinolune/en/docs/) · [uk](https://denishumen.github.io/kinolune/uk/docs/). Сайт пересобирается при каждом мерже в `main`.
 

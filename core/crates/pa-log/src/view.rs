@@ -173,14 +173,14 @@ mod tests {
         std::fs::write(
             logs.join("kinolune.log"),
             "t INFO net: GET smb://bob:hunter2@nas/share?api_key=k3y \
-             Authorization: Bearer abcdef123456 /home/alice/films\n",
+             Authorization: Bearer abcdef123456 /home/alice/films/Private.mkv\n",
         )
         .unwrap();
         let line = d.recent_log(5).join("\n");
-        for secret in ["bob", "hunter2", "k3y", "abcdef123456", "alice"] {
+        for secret in ["bob", "hunter2", "k3y", "abcdef123456", "alice", "Private"] {
             assert!(!line.contains(secret), "{secret} in {line}");
         }
-        assert!(line.contains("~/films"), "{line}");
+        assert!(line.contains("~/<file:"), "{line}");
     }
 
     #[test]

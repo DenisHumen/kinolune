@@ -504,9 +504,8 @@ class PlaybackStats {
 
   /// The plain-text report for the diagnostic zip (`playback.txt`):
   /// English rows, then the model JSON.
-  String toReport({String? title, Map<String, String> extra = const {}}) {
+  String toReport({Map<String, String> extra = const {}}) {
     final b = StringBuffer('Kinolune playback stats (PLAY-010)\n');
-    if (title != null) b.writeln('Title: $title');
     for (final (k, v) in rows()) {
       b.writeln('$k: $v');
     }
@@ -540,13 +539,13 @@ String _same(String s) => s;
 const networkVersusBitrateRow = 'Network vs bitrate';
 
 /// What the player hands to the diagnostic report (`extra/` of the zip):
-/// the readable stats and the model JSON.
+/// the readable stats and the model JSON. What was played is not told: the
+/// report goes into a public issue (BUG-400).
 Map<String, String> playbackReportFiles(
   PlaybackStats stats, {
-  String? title,
   Map<String, String> extra = const {},
 }) => {
-  'playback.txt': stats.toReport(title: title, extra: extra),
+  'playback.txt': stats.toReport(extra: extra),
   'playback.json': const JsonEncoder.withIndent('  ').convert(stats.toJson()),
 };
 

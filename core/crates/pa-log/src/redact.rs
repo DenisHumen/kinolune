@@ -19,11 +19,16 @@
 //! - `Authorization` schemes (`Bearer`, `OAuth`, `Basic`…), IRC `oauth:…`;
 //! - the pa-proxy path token (`http://127.0.0.1:<port>/<token>/…`);
 //! - JWTs and any hex run of 32+ digits (TMDB keys, Jellyfin tokens);
+//! - names of files and folders, which say what somebody watches (BUG-400,
+//!   the module `names`): `D:\<file:9f31c2ab.mkv>`; and the titles earlier
+//!   builds logged themselves (`title=…`, `query=…`, «Lyrics of …»);
 //! - literal secrets registered with [`Redactor::add_secret`].
 
 use std::borrow::Cow;
 
 use regex::Regex;
+
+use crate::names::{Names, Salt, new_salt};
 
 /// Replacement for a cut secret.
 pub const REDACTED: &str = "<redacted>";
@@ -46,6 +51,10 @@ client_secret|secret|password|passwd|pass|pwd|api_key|apikey|api-key|key|sig|sig
 x-plex-token|x-emby-token|x-mediabrowser-token|code|session|sessionid|sid|nauth|nauthsig|\
 u|p|t|s|username|user";
 
+/// Query parameters with the name of a film, a series, a song or a file.
+const NAME_PARAMS: &str = "query|q|title|name|search|searchterm|namestartswith|term|artist|album|\
+track|artist_name|album_name|track_name|filename|file_name";
+
 /// Keys of `key = value` pairs whose value is a secret.
 const SECRET_KEYS: &str = "password|passwd|pwd|secret|client_secret|token|access_token|refresh_token|\
 id_token|api_key|apikey|authorization|x-emby-token|x-plex-token|x-mediabrowser-token|cookie|\
@@ -57,6 +66,7 @@ pub struct Redactor {
     homes: Vec<String>,
     secrets: Vec<String>,
     rules: Vec<Rule>,
+    names: Names,
 }
 
 impl std::fmt::Debug for Redactor {
@@ -151,12 +161,44 @@ impl Redactor {
                 r"(?i)(/Containers/(?:Data|Shared)/(?:Application|AppGroup)/)[0-9A-F\-]{36}",
                 "${1}<app>",
             ),
+            // BUG-400: names in requests, and the lines with a title that
+            // builds before 0.1.0-alpha.31 wrote (they may still be in a log).
+            rule(
+                &format!(r#"(?i)([?&](?:{NAME_PARAMS})=)[^&#\s"'<>]+"#),
+                "${1}<name>",
+            ),
+            rule(
+                r#"\b((?:title|shown)=)(?:Some\()?"(?:[^"\\]|\\.)*"\)?"#,
+                "${1}<name>",
+            ),
+            rule(r"\b(query=).*( score=)", "${1}<name>${2}"),
+            rule(
+                r"\b(candidates=).*( queries=)\[.*\]( alt_titles_for=)",
+                "${1}<name>${2}<name>${3}",
+            ),
+            rule(r"\b(explanation=)\{.*", "${1}<name>"),
+            rule(
+                r"\b(Lyrics of |LRCLIB lookup of |pa_player: subtitle ).+( not read from the file: | not loaded: | failed: )",
+                "${1}<name>${2}",
+            ),
+            rule(
+                r"\b(Media3 did not open ).+?(: ERROR_|: [^:]*$)",
+                "${1}<name>${2}",
+            ),
+            rule(r"\b(pa_player: ).+(: no part timeline)", "${1}<name>${2}"),
         ];
         Self {
             homes,
             secrets: Vec::new(),
             rules,
+            names: Names { salt: new_salt() },
         }
+    }
+
+    /// The key of the tokens that stand for file names. With the same key
+    /// the same file has the same token in every run of the app.
+    pub(crate) fn set_salt(&mut self, salt: Salt) {
+        self.names.salt = salt;
     }
 
     /// Adds a literal secret (a token the caller holds) to cut wherever it
@@ -170,7 +212,7 @@ impl Redactor {
         }
     }
 
-    /// `text` without user paths and secrets.
+    /// `text` without user paths, names of files and secrets.
     pub fn redact<'a>(&self, text: &'a str) -> Cow<'a, str> {
         let mut out = Cow::Borrowed(text);
         for s in &self.secrets {
@@ -193,6 +235,9 @@ impl Redactor {
             if let Some(s) = replaced {
                 out = Cow::Owned(s);
             }
+        }
+        if let Some(s) = self.names.cut(&out) {
+            out = Cow::Owned(s);
         }
         out
     }
@@ -265,24 +310,27 @@ mod tests {
     #[test]
     fn known_homes_become_tilde() {
         let r = r();
+        // The rest of the path: see `names`.
+        let own = "app.kinolune/library.db";
         assert_eq!(
-            r.redact("open /home/alice/Videos/a.mkv"),
-            "open ~/Videos/a.mkv"
+            r.redact(&format!("open /home/alice/{own}")),
+            format!("open ~/{own}")
         );
-        assert_eq!(r.redact(r"C:\Users\Alice\Videos"), r"~\Videos");
-        assert_eq!(r.redact("C:/Users/Alice/Videos"), "~/Videos");
-        assert_eq!(
-            r.redact("file%3A%2F%2F%2Fhome%2Falice%2Fx"),
-            "file%3A%2F%2F~%2Fx"
-        );
+        assert_eq!(r.redact(r"C:\Users\Alice\app.kinolune"), r"~\app.kinolune");
+        assert_eq!(r.redact("C:/Users/Alice/app.kinolune"), "~/app.kinolune");
+        let s = r.redact("file%3A%2F%2F%2Fhome%2Falice%2Fx");
+        assert!(!s.contains("alice") && !s.contains("%2Fx"), "{s}");
     }
 
     #[test]
     fn unknown_homes_lose_the_user() {
         let r = Redactor::default();
-        assert!(r.redact("/home/bob/x").contains("/home/<user>/x"));
-        assert!(r.redact("/Users/bob/x").contains("/Users/<user>/x"));
-        assert!(r.redact(r"D:\Users\bob\x").contains(r"D:\Users\<user>\x"));
+        assert!(r.redact("/home/bob/x").contains("/home/<user>/<path:"));
+        assert!(r.redact("/Users/bob/x").contains("/Users/<user>/<path:"));
+        assert!(
+            r.redact(r"D:\Users\bob\x")
+                .contains(r"D:\Users\<user>\<path:")
+        );
         let ios =
             "/var/mobile/Containers/Data/Application/0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0/Library";
         assert_eq!(
@@ -297,7 +345,8 @@ mod tests {
         let s = r.redact("GET https://jf.lan/Items?api_key=abc123&Fields=x");
         assert_eq!(s, "GET https://jf.lan/Items?api_key=<redacted>&Fields=x");
         let s = r.redact("smb://bob:hunter2@nas/share/a.mkv");
-        assert_eq!(s, "smb://<redacted>@nas/share/a.mkv");
+        assert!(s.starts_with("smb://<redacted>@nas/<file:"), "{s}");
+        assert!(s.ends_with(".mkv>"), "{s}");
         let s = r.redact("rest/ping?u=bob&t=26719a1196d2a940705a59634eb18eab&s=c19b2d&v=1.16");
         assert!(
             !s.contains("bob") && !s.contains("26719a") && !s.contains("c19b2d"),
@@ -352,7 +401,10 @@ mod tests {
     #[test]
     fn home_prefix_stops_at_a_boundary() {
         let r = Redactor::with_homes(["/home/al"]);
-        assert_eq!(r.redact("/home/al/x /home/alice/y"), "~/x /home/<user>/y");
+        assert_eq!(
+            r.redact("/home/al/app.kinolune /home/alice/app.kinolune"),
+            "~/app.kinolune /home/<user>/app.kinolune"
+        );
     }
 
     #[test]

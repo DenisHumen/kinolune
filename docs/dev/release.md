@@ -18,9 +18,9 @@
 
 1. Смёржить release PR нужной компоненты — в main появятся новая версия в манифесте и `CHANGELOG.md`.
 2. Взять раздел этой версии из `CHANGELOG.md` за основу `notes.md` (первая строка — заголовок, дальше «Что нового»; для приложения стоит добавить заметное из `core/CHANGELOG.md`).
-3. Шаги 1–3 ниже на коммите merge, тег — ровно той версии, что в release PR (`app-v0.1.0-alpha.22`).
+3. Шаги 1–3 ниже, тег — ровно той версии, что в release PR (`app-v0.1.0-alpha.22`). Все шаги — на одном коммите: `precheck.sh --github` запускает сборку на **конце текущей ветки** на origin, а не на проверенном коммите. Поэтому запускать его в клоне, где выбрана ветка `main` (не отдельный коммит: у него нет имени ветки, и запуск не удастся), пока `main` равен коммиту merge, и до тега ничего в `main` не вливать.
 
-Пока смёрженный release PR не помечен как выпущенный (`autorelease: tagged`), release-please не открывает новые release PR. Workflow сам переставляет метку `autorelease: pending` → `autorelease: tagged`, как только на origin появляется тег из заголовка PR. Если тег не будет ставиться, снять метку вручную: `gh pr edit <N> --remove-label "autorelease: pending" --add-label "autorelease: tagged"`.
+Пока смёрженный release PR не помечен как выпущенный (`autorelease: tagged`), release-please не открывает новые release PR. Workflow сам переставляет метку `autorelease: pending` → `autorelease: tagged`, если тег из заголовка PR уже на origin. Сам тег его не запускает: метка сменится при следующем push в main или после ручного запуска `gh workflow run release-please.yml`. Если тег не будет ставиться, снять метку вручную: `gh pr edit <N> --remove-label "autorelease: pending" --add-label "autorelease: tagged"`.
 
 Выпуск без release PR (тег прямо с main) сбивает манифест: следующий release PR снова предложит ту же версию. Тогда поправить версию в `.github/release-please-manifest.json` отдельным PR.
 
@@ -55,7 +55,7 @@ tools/release/precheck.sh 0.1.0-alpha.19 --notes notes.md
 - Сборки идут в контейнере (`tools/release/precheck.Dockerfile`, Ubuntu 24.04 как у раннера) от имени пользователя; Flutter, Rust (rustup), Java и Android SDK — с хоста: `flutter`, `rustup`, `java` в `PATH`, задан `ANDROID_HOME`. Нужны `docker`, `git`, `curl`. Телефоны и `adb` не трогает.
 - Кэши между запусками: Cargo, pub, Gradle, libmpv/libsmb2 и их исходники — в `--cache` (по умолчанию `~/.cache/kinolune-precheck`); `build/` и `.dart_tool/` приложения — в самом клоне. Первый запуск дольше (образ, Gradle, ядро на Rust для трёх целей).
 - Если рецепт `tools/mpv` изменился и `prebuilt.yml` на main ещё не опубликовал сборку, этап native скажет, какой командой собрать её самому (около часа).
-- `--only general,linux` — отдельные этапы; `--keep-going` — не останавливаться на первой ошибке; `--jobs N` — ограничение CPU (по умолчанию 4, сервер общий).
+- `--only general,linux` — отдельные этапы; `--keep-going` — не останавливаться на первой ошибке; `--jobs N` — ограничение CPU (по умолчанию 25 или число процессоров, если их меньше; то же задаёт `PA_PRECHECK_JOBS`).
 - Нет здесь: Windows и macOS (нужны их раннеры), тест обновления «alpha.N → alpha.N+1» и установка пакетов в контейнерах `linux-packages` — это проверяет dry_run.
 
 ## 2. dry_run на GitHub (Windows и macOS)
@@ -67,9 +67,15 @@ tools/release/precheck.sh 0.1.0-alpha.19 --notes notes.md --github-wait  # до�
 
 После успешного precheck запускает `release-app.yml` через `workflow_dispatch` (это и есть dry run: собирается всё, ничего не публикуется) с `platforms=windows` и `platforms=macos` на текущей ветке и печатает ссылки. Нужен `gh auth login`. То же вручную: `gh workflow run release-app.yml -f version=0.1.0-alpha.19 -f platforms=windows` (и `macos`; `all` — все платформы).
 
+**Прогон Windows может отмениться сам.** У `release-app.yml` на одной ветке одна очередь: один прогон идёт, один ждёт, а новый вытесняет ждущий. `precheck.sh --github` запускает `windows`, затем `macos`, и если на `main` уже идёт другой прогон (например, ночной, 01:30 UTC), `windows` встаёт в очередь и отменяется запуском `macos`. Поэтому:
+
+- перед запуском проверить, что ничего не идёт: `gh run list -w release-app.yml -b main -L 3`;
+- если что-то идёт или нужен один прогон на всё — вместо `--github` запустить вручную с `platforms=all` и до конца не запускать другого;
+- отменённый прогон — не зелёный: запустить его заново. На тег это не влияет, у него своя очередь.
+
 ## 3. Тег
 
-Только когда precheck сказал «можно выпускать» и оба прогона dry_run зелёные:
+Только когда precheck сказал «можно выпускать» и dry_run зелёный на том же коммите — оба прогона (`windows` и `macos`) или один с `platforms=all`:
 
 ```sh
 git tag -a app-v0.1.0-alpha.19 -F notes.md && git push origin app-v0.1.0-alpha.19
@@ -79,4 +85,4 @@ git tag -a app-v0.1.0-alpha.19 -F notes.md && git push origin app-v0.1.0-alpha.1
 
 ## Права на запуск в CI
 
-Тот же `tools/release/check_ci_exec.py` работает в Hygiene (`exec-bits`) на каждом PR: скрипт, который workflow вызывает по пути, должен быть в git с режимом `100755` (`git update-index --chmod=+x <файл>`).
+Тот же `tools/release/check_ci_exec.py` работает в Hygiene (`exec-bits`) на каждом PR: скрипт, который workflow вызывает по пути, должен быть в git с режимом `100755` (`git update-index --chmod=+x <файл>`). Проверять на Linux или macOS: на Windows скрипт сейчас не находит ни одного файла, пишет `0 scripts` и завершается успешно.

@@ -209,6 +209,9 @@ if smb -N "${S}/Media" -c ls >/dev/null 2>&1; then die "anonymous Media access w
 smb -U "anna%E2e-pass-1" -L "${S}" | grep -q 'Kinolune OS' || die "anna: share list without 'Kinolune OS'"
 smb -U "anna%E2e-pass-1" "${S}/Media" -c 'put /etc/hostname film.txt' >/dev/null || die "anna cannot write Media"
 smb -U "anna%E2e-pass-1" "${S}/Users" -c 'put /etc/hostname anna/private.txt' >/dev/null || die "anna cannot write Users/anna"
+if smb -U "dina%Dina-pass-0" "${S}/Users" -c ls >/dev/null 2>&1; then
+    die "dina's old password still opens the shares"
+fi
 smb -U "dina%Dina-pass-1" "${S}/Users" -c 'put /etc/hostname dina/notes.txt' >/dev/null || die "dina cannot write Users/dina"
 smb -U "dina%Dina-pass-1" "${S}/Media" -c 'get film.txt /dev/null' >/dev/null || die "dina cannot read Media"
 if smb -U "dina%Dina-pass-1" "${S}/Users" -c 'get anna/private.txt /dev/null' >/dev/null 2>&1; then

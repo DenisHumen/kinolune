@@ -38,7 +38,9 @@ const README: &str = "Kinolune diagnostic report\n\
 This archive was made on your device when you chose \"Export diagnostic report\".\n\
 Nothing was sent anywhere. To report a problem, attach it to a GitHub issue\n\
 yourself. Home folders, passwords, tokens and keys were cut out\n\
-(<redacted>, <user>, ~); please look through it before you share it.\n\
+(<redacted>, <user>, ~), and so were the names of your files and folders:\n\
+<file:9f31c2ab.mkv> is the same file wherever it stands in this report.\n\
+Please look through it before you share it.\n\
 \n\
 versions.txt   app, core and system versions\n\
 config.txt     settings, without secrets\n\

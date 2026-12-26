@@ -1958,7 +1958,6 @@ class PlayerScreenState extends State<PlayerScreen>
       context,
       playbackReportFiles(
         s.playbackStats ?? const PlaybackStats(),
-        title: widget.request.title,
         extra: s.stats,
       ),
     );

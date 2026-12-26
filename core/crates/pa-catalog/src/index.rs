@@ -152,7 +152,7 @@ const RESOLUTION_SQL: &str = "(CASE
 
 /// Watch state of movies (`work_id, state, last`) for profile `?1`: watched
 /// if any key (TMDB or file) is watched, in progress if one has a position.
-const MOVIE_WATCH_SQL: &str = "
+pub(crate) const MOVIE_WATCH_SQL: &str = "
 SELECT work_id,
        CASE WHEN max(watched) = 1 THEN 2 WHEN max(position_ms) > 0 THEN 1 ELSE 0 END,
        max(updated_at_ms)
@@ -174,7 +174,7 @@ FROM (
 /// Watch state of shows for profile `?1`: watched when every present
 /// episode is, in progress when some are watched or started. Episode keys
 /// are `tmdb:episode:<show>:<season>:<episode>` or `file:<fingerprint>`.
-const SHOW_WATCH_SQL: &str = "
+pub(crate) const SHOW_WATCH_SQL: &str = "
 WITH tk AS (
   SELECT p.watched, p.position_ms, p.updated_at_ms,
          substr(p.media_key, 14, instr(substr(p.media_key, 14), ':') - 1) AS show,

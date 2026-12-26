@@ -1,0 +1,9 @@
+; SPDX-License-Identifier: MPL-2.0
+; BUG-382: alpha-admin-priv@.service (NoNewPrivileges=yes) runs chpasswd. The
+; stock policy sends chpasswd to passwd_t, the domain made for changing
+; passwords, and allows all the two need from each other, but under
+; NoNewPrivileges the change of domain itself is a separate permission. Without
+; it chpasswd stays in unconfined_service_t, which may do anything, and every
+; new password leaves a denial in the journal.
+; passwd_t may do less than unconfined_service_t: nobody gains rights by this.
+(allow unconfined_service_t passwd_t (process2 (nnp_transition)))

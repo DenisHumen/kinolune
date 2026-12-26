@@ -23,6 +23,12 @@ export function errText(e) {
   return String((e && e.message) || e);
 }
 
+/** last_error of the update agent: what it says by a code is said in the person's language. */
+export function updErrText(e) {
+  const key = `upd.err.${e.code}`;
+  return e.code && has(key) ? t(key, { v: e.version || '' }) : e.message || '';
+}
+
 /** Shows an error toast (it stays until dismissed); a 401 is left to the shell. */
 export function fail(e) {
   if (e instanceof ApiError && (e.status === 401 || e.code === 'aborted')) return;

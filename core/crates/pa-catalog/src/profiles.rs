@@ -298,6 +298,7 @@ impl Catalog {
         let profile = lib::activate(&conn, id)?;
         self.parent().end();
         self.lock_personal_libraries();
+        self.taste_off();
         Ok(profile)
     }
 
@@ -417,10 +418,12 @@ impl Catalog {
         lib::delete(&conn, id)?;
         if crate::progress::profile(&conn)? != before {
             self.parent().end();
+            self.taste_off();
         }
         // UI-032: the preview frames of its personal libraries.
         self.prune_personal_frames(&conn);
         self.chat_drop_strangers(&conn);
+        self.taste_drop_strangers(&conn);
         drop(conn);
         self.sync_profiles()?;
         Ok(())

@@ -103,7 +103,7 @@ Apple относит запуски приложения к *Product Interaction
 |---|---|
 | Does your app collect or share any of the required user data types? | **Yes** (консервативно; см. 2.3) |
 | Is all of the user data collected by your app encrypted in transit? | **Yes** — HTTPS/TLS. **[проверить]**: все ли провайдеры принимают только HTTPS; SMB/NFS в LAN идут к собственным устройствам пользователя, это не «collection» |
-| Do you provide a way for users to request that their data is deleted? | Аккаунтов нет, данные лежат на устройстве: удаление через очистку данных приложения или его удаление. В форме выбрать вариант, который позволяет указать, что данные не хранятся разработчиком **[проверить формулировку в консоли]** |
+| Do you provide a way for users to request that their data is deleted? | **Yes** для сборок с аккаунтом (с `0.1.0-alpha.31`): «Настройки → Аккаунт Kinolune → Удалить аккаунт» стирает данные с сервера сразу, из резервных копий — до 31 дня ([политика](privacy-policy.md) §5.2). Google просит ещё и адрес страницы, где об удалении можно попросить без приложения: её пока нет **[проверить]**. Данные на устройстве удаляются вместе с приложением. В сборках без аккаунта у разработчика данных нет |
 | Privacy policy URL | Опубликованная `privacy-policy` |
 | Committed to Play Families Policy | Нет (приложение не для детей) |
 

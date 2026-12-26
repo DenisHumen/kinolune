@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../l10n/l10n.dart';
+import '../os_update/os_update_error.dart';
 import '../sources/server_admin.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/calm_error.dart';
@@ -310,11 +311,11 @@ class _ServerOsSectionState extends State<ServerOsSection> {
             ],
           ),
         ),
-        if (os.error case final e? when !working)
+        if (osUpdateErrorText(l, os) case final e? when !working)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: CalmErrorText(
-              l.serverOsLastError(e),
+              e,
               textKey: const ValueKey('server-os-last-error'),
               style: theme.textTheme.bodySmall,
             ),

@@ -27,6 +27,7 @@ import '../widgets/notice_capsule.dart';
 import '../widgets/thing_row.dart';
 import 'local_os_update.dart';
 import 'os_update_controller.dart';
+import 'os_update_error.dart';
 
 /// How long the notice stays (the task asks for 3–5 s).
 const kOsUpdateNoticeTime = Duration(seconds: 4);
@@ -166,6 +167,7 @@ class OsUpdateButton extends StatelessWidget {
         final label = l.osUpdateNotice(c.state?.availableVersion ?? '');
         final icon = Tooltip(
           message: label,
+          excludeFromSemantics: true,
           child: KFocusable(
             key: const ValueKey('os-update-icon'),
             onActivate: () => showOsUpdateMenu(context, c),
@@ -445,10 +447,10 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
             textKey: const ValueKey('os-update-failure'),
             style: theme.textTheme.bodyMedium,
           ),
-        ] else if (os?.error case final e? when !working) ...[
+        ] else if (osUpdateErrorText(l, os) case final e? when !working) ...[
           const SizedBox(height: 12),
           CalmErrorText(
-            l.serverOsLastError(e),
+            e,
             textKey: const ValueKey('os-update-last-error'),
             style: theme.textTheme.bodySmall,
           ),

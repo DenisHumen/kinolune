@@ -118,6 +118,23 @@ if [ "${VARIANT_ID:-}" = desktop ]; then
     ok "Plasma has our look, one session, the app $(rpm -q --qf '%{version}' kinolune)"
 fi
 
+# --- updates and recovery: what the build has to leave in the image -----------
+# BUG-310: this automount of systemd can lose an update at shutdown.
+[ "$(systemctl is-enabled boot.automount 2>/dev/null)" = masked ] && ok "no automount over /boot" \
+    || bad "boot.automount is not masked: an update can get lost at shutdown"
+# BUG-381: root is locked, so an administrator signs in to the recovery mode.
+case "$(getent shadow root | cut -d: -f2)" in [\!*]*) ;; *) bad "root is not locked in the image" ;; esac
+[ -x /usr/libexec/alpha/alpha-rescue-login ] || bad "no alpha-rescue-login"
+for m in rescue emergency; do
+    grep -qx "ExecStart=-/usr/libexec/alpha/alpha-rescue-login ${m}" "/usr/lib/systemd/system/${m}.service.d/50-kinolune.conf" \
+        && ok "${m}: an administrator signs in" || bad "nobody can sign in to the ${m} mode"
+done
+[ -n "$(find /usr/lib/kbd/consolefonts -name 'ter-v16n*' -print -quit)" ] || bad "no Cyrillic font for the recovery mode"
+if [ "${VARIANT_ID:-}" = nas ]; then
+    # BUG-382: chpasswd of the admin helper runs in the domain made for it.
+    semodule -l | grep -qx kinolune-passwd && ok "SELinux rule for chpasswd" || bad "no SELinux module kinolune-passwd"
+fi
+
 # --- logos --------------------------------------------------------------------
 if rpm -q fedora-logos >/dev/null 2>&1; then bad "fedora-logos is installed"; else ok "no fedora-logos"; fi
 for f in /usr/share/icons/hicolor/scalable/apps/kinolune-logo-icon.svg \
