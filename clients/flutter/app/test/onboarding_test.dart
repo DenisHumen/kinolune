@@ -402,35 +402,46 @@ void main() {
     expect(find.byKey(ValueKey('onboarding-failed-$id')), findsNothing);
   });
 
-  testWidgets('a told source that failed is corrected too (BUG-405)', (
-    tester,
-  ) async {
-    final library = _RefusedLibrary();
-    final services = await _services(
-      library: library,
-      discovery: const StaticSourceDiscovery([]),
-    );
-    final added = await services.createSource(
-      const SourceDraft(
-        type: SourceType.webdav,
-        name: 'NAS',
-        address: 'http://192.168.1.20:8080/dav/',
-      ),
-    );
-    await services.scan(sourceId: added.id);
-    await _start(tester, services);
-    await _next(tester);
-    final fix = find.byKey(ValueKey('onboarding-fix-${added.id}'));
-    expect(fix, findsOneWidget);
-    library.letsIn = true;
-    await tester.tap(fix);
-    await settle(tester, 6);
-    expect(find.text(en.sourcesEditTitle), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('source-submit')));
-    await settle(tester, 20);
-    expect(fix, findsNothing);
-    expect(find.byKey(ValueKey('onboarding-failed-${added.id}')), findsNothing);
-  });
+  for (final ff in [FormFactor.desktop, FormFactor.tv]) {
+    testWidgets('${ff.name}: a told source that failed is corrected too '
+        '(BUG-405)', (tester) async {
+      final library = _RefusedLibrary();
+      final services = await _services(
+        library: library,
+        discovery: const StaticSourceDiscovery([]),
+      );
+      final added = await services.createSource(
+        const SourceDraft(
+          type: SourceType.webdav,
+          name: 'NAS',
+          address: 'http://192.168.1.20:8080/dav/',
+        ),
+      );
+      await services.scan(sourceId: added.id);
+      await _start(tester, services, formFactor: ff);
+      await _next(tester);
+      final fix = find.byKey(ValueKey('onboarding-fix-${added.id}'));
+      expect(fix, findsOneWidget);
+      library.letsIn = true;
+      await tester.tap(fix);
+      await settle(tester, 6);
+      expect(find.text(en.sourcesEditTitle), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('source-submit')));
+      await settle(tester, 20);
+      // The remote is not left on a button that went away.
+      if (ff == FormFactor.tv) {
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'onboarding-next',
+        );
+      }
+      expect(fix, findsNothing);
+      expect(
+        find.byKey(ValueKey('onboarding-failed-${added.id}')),
+        findsNothing,
+      );
+    });
+  }
 
   testWidgets('a folder on this device and an address open the add flow', (
     tester,

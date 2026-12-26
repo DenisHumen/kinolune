@@ -804,19 +804,6 @@ bool _failedSource(AppServices services, String id) =>
     services.sessionScans[id]?.error != null &&
     !services.scanningSources.contains(id);
 
-/// «Исправить» on a source that failed (BUG-405): its own form as it was
-/// filled in, then the scan again.
-Future<void> _fixSource(BuildContext context, String id) async {
-  // BUG-337: a restricted profile needs the parent PIN for this.
-  if (!await ensureSourcesAllowed(context) || !context.mounted) return;
-  final services = Services.read(context);
-  final source = services.managedSource(id);
-  if (source == null) return;
-  final saved = await showEditSourceDialog(context, source);
-  if (saved == null || !saved.scanIntoLibrary) return;
-  await services.scan(sourceId: id);
-}
-
 /// What was found on the network with a one-tap «Добавить», the two other
 /// ways (a folder on this device, an address), and the sources added so
 /// far with their scan.
@@ -922,6 +909,22 @@ class _SourcesStepState extends State<_SourcesStep> {
     } finally {
       if (mounted) setState(() => _adding.remove(id));
     }
+  }
+
+  /// «Исправить» on a source that failed (BUG-405): its own form as it was
+  /// filled in, then the scan again.
+  Future<void> _fix(String id) async {
+    // BUG-337: a restricted profile needs the parent PIN for this.
+    if (!await ensureSourcesAllowed(context) || !mounted) return;
+    final services = Services.read(context);
+    final source = services.managedSource(id);
+    if (source == null) return;
+    final saved = await showEditSourceDialog(context, source);
+    if (saved == null) return;
+    if (saved.scanIntoLibrary) unawaited(services.scan(sourceId: id));
+    // «Исправить» goes away: the remote does not stay on nothing.
+    if (!mounted || !KDensity.of(context).isTv) return;
+    widget.onward.requestFocus();
   }
 
   @override
@@ -1043,6 +1046,7 @@ class _SourcesStepState extends State<_SourcesStep> {
                         !KDensity.of(context).isCompact(context) ||
                         found.where((o) => o.name == d.name).length > 1,
                     onAdd: () => _add(d),
+                    onFix: _fix,
                   ),
               ],
             ),
@@ -1050,7 +1054,11 @@ class _SourcesStepState extends State<_SourcesStep> {
           ],
           if (others.isNotEmpty) ...[
             _ListTitle(l.onboardingSourceAdded),
-            _Panel(children: [for (final s in others) _AddedRow(id: s.id)]),
+            _Panel(
+              children: [
+                for (final s in others) _AddedRow(id: s.id, onFix: _fix),
+              ],
+            ),
             const SizedBox(height: 20),
           ],
           // Beside what was added, so that a failure is in sight on a TV too.
@@ -1266,6 +1274,7 @@ class _FoundRow extends StatelessWidget {
     required this.busy,
     required this.main,
     required this.onAdd,
+    required this.onFix,
     this.host = true,
     this.focusNode,
   });
@@ -1286,6 +1295,9 @@ class _FoundRow extends StatelessWidget {
   /// Whether the address is said.
   final bool host;
   final VoidCallback onAdd;
+
+  /// Corrects the source with this id after a failure.
+  final ValueChanged<String> onFix;
 
   @override
   Widget build(BuildContext context) {
@@ -1326,7 +1338,7 @@ class _FoundRow extends StatelessWidget {
             ? l.onboardingFindAdded
             : l.onboardingFindAdd,
         onPressed: failed
-            ? () => unawaited(_fixSource(context, added.id))
+            ? () => onFix(added.id)
             : added != null || busy
             ? null
             : onAdd,
@@ -1337,9 +1349,12 @@ class _FoundRow extends StatelessWidget {
 
 /// A source of the user's that was not found but told: a folder, an address.
 class _AddedRow extends StatelessWidget {
-  const _AddedRow({required this.id});
+  const _AddedRow({required this.id, required this.onFix});
 
   final String id;
+
+  /// Corrects the source with this id after a failure.
+  final ValueChanged<String> onFix;
 
   @override
   Widget build(BuildContext context) {
@@ -1373,7 +1388,7 @@ class _AddedRow extends StatelessWidget {
           ? KButton(
               key: ValueKey('onboarding-fix-$id'),
               label: l.errorFix,
-              onPressed: () => unawaited(_fixSource(context, id)),
+              onPressed: () => onFix(id),
             )
           : null,
     );
