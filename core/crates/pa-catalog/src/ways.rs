@@ -124,6 +124,9 @@ pub(crate) use file_name;
 /// the version (the one of the file `$chosen`, an expression, else the
 /// oldest: the lowest id among the same files of the work), then the best
 /// way to it, then the lowest id.
+///
+/// `CROSS JOIN` keeps SQLite at the few files with this hash; by itself it
+/// starts from all files of the work, for every file of the work.
 macro_rules! play_order {
     ($chosen:literal) => {
         concat!(
@@ -133,7 +136,7 @@ macro_rules! play_order {
             $chosen,
             " AND cf.oshash = f.oshash AND cf.size_bytes = f.size_bytes) THEN 0
           ELSE ifnull((SELECT min(tf.id) FROM files tf
-                         JOIN matches tm ON tm.file_id = tf.id AND tm.state <> 'rejected'
+                         CROSS JOIN matches tm ON tm.file_id = tf.id AND tm.state <> 'rejected'
                         WHERE tf.oshash = f.oshash AND tf.size_bytes = f.size_bytes
                           AND tf.missing_since_ms IS NULL AND tm.work_id = m.work_id), f.id)
           END) << 34) | (",
