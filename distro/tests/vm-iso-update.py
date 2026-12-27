@@ -504,10 +504,39 @@ def real():
     media = ssh("curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8487/health", check=False)
     record("the media server works after the first nights", h and media == "200", f"{v}, healthy {h}, /health {media}")
     record("files kept after it", shas() == KEEP, "")
+    signatures()
+
+
+def enforced():
+    """The image was built with the key of the project: only signed updates are accepted."""
+    return "ALPHA_SIGNATURE_POLICY=enforce" in ssh("cat /usr/share/alpha/version")
+
+
+def signatures():
+    """On the public registry, where our images are signed: the installed system watches the
+    signature, and refuses an image of ours from the days before there was a key."""
+    if not enforced():
+        record("fact: this image has no key, updates are not checked", None, "")
+        return
+    sig = ssh("bootc status --format=json | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"spec\"][\"image\"].get(\"signature\"))'")
+    record("the installed system accepts only signed updates", "containerPolicy" in sig, sig)
+    before = ssh("bootc status --format=json | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"spec\"][\"image\"][\"image\"])'")
+    out = ssh(f"bootc switch --enforce-container-sigpolicy {A.old_image} 2>&1 | tail -4; echo rc=${{PIPESTATUS[0]}}", timeout=1200)
+    record("an unsigned image is refused", "rc=0" not in out and "signature" in out.lower(), out)
+    after = ssh("bootc status --format=json | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"spec\"][\"image\"][\"image\"])'")
+    record("the channel stays after the refusal", before == after, f"{before} -> {after}")
 
 
 def to_local():
     v = publish()
+    if enforced():
+        # The registry of this test has no signatures: an exception in this machine alone. That
+        # signed updates are checked is seen on the public one, in real().
+        ssh("""python3 -c 'import json
+p = "/etc/containers/policy.json"
+j = json.load(open(p))
+j["transports"].setdefault("docker", {})["10.0.2.2:%d"] = [{"type": "insecureAcceptAnything"}]
+json.dump(j, open(p, "w"), indent=1)'""" % PROXY_PORT)
     ssh(f"mkdir -p /etc/containers/registries.conf.d; printf '[[registry]]\\nlocation = \"10.0.2.2:{PROXY_PORT}\"\\ninsecure = true\\n' > /etc/containers/registries.conf.d/50-test.conf")
     api("PUT", "/v1/settings", {"auto": "off"})
     idle()
