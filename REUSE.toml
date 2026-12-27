@@ -31,6 +31,7 @@ path = [
   "**/*.jsonl",
   "config/**/*.minisig",
   "config/**/*.pub",
+  "distro/keys/*.pub",
   "packaging/linux/kinolune-repo-public.asc",
   # DIST-042: the name of the machine, one word.
   "distro/desktop/rootfs/etc/hostname",
