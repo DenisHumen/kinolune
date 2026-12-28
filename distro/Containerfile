@@ -11,7 +11,7 @@
 #
 # The base is pinned by the digest of the multi-arch manifest list.
 # Bump it deliberately (one PR per bump) and re-run the VM checks in distro/README.md.
-ARG BASE_IMAGE=ghcr.io/denishumen/fedora-bootc:45@sha256:7e2f11b6594020e7af7f4f3dd81009bb150704183aacd8fb37eba15a1f847c16
+ARG BASE_IMAGE=ghcr.io/denishumen/fedora-bootc:45@sha256:5c123c97d287a0101fe4cba86b866ad2f16d2250ab7f49b6fb1a9ffe57dc17bd
 
 # Our Go daemons are built with the Go toolchain of the same pinned Fedora base
 # (no second base image to pin); only the static binaries reach the OS image.
