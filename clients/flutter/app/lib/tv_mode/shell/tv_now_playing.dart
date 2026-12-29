@@ -50,6 +50,8 @@ class TvNowPlaying extends StatelessWidget {
             light: false,
             shadow: false,
             frame: false,
+            // The rim is outside of the picture.
+            clip: false,
             semanticLabel: reads ? book.title : track!.title,
             builder: (context, focused) => TvRim(
               focused: focused,
@@ -65,10 +67,7 @@ class TvNowPlaying extends StatelessWidget {
                         PlayingBookArt(service: books)
                       else
                         Artwork(request: track, radius: 0),
-                      CustomPaint(
-                        key: const ValueKey('nav-tv-playing-share'),
-                        painter: TvThread(share),
-                      ),
+                      CustomPaint(painter: TvThread(share)),
                     ],
                   ),
                 ),

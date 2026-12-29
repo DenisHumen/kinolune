@@ -12,6 +12,8 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/parts/tv_parts.dart';
+import 'package:kinolune/tv_mode/shell/tv_now_playing.dart';
 import 'package:kinolune/tv_mode/shell/tv_top_bar.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
@@ -166,6 +168,18 @@ void main() {
     );
     await settle(t, 4);
     await capture(t, 'dsn-064-playing-focus');
+    // The rim is outside of the cover: nothing may cut it off.
+    for (final rim in find.byType(TvRim).evaluate()) {
+      final button = rim.findAncestorWidgetOfExactType<KFocusable>()!;
+      expect(button.clip, isFalse, reason: '${button.key}');
+    }
+    final share = t
+        .widgetList<CustomPaint>(
+          find.descendant(of: cover, matching: find.byType(CustomPaint)),
+        )
+        .map((p) => p.painter)
+        .whereType<TvThread>();
+    expect(share.single.share, inInclusiveRange(0, 1));
     await t.sendKeyEvent(LogicalKeyboardKey.select);
     await settle(t);
     expect(find.byType(NowPlayingScreen), findsOneWidget);
