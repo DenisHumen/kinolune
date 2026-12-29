@@ -66,7 +66,10 @@ void main() {
       // The desktop bar opens it by the title, the others anywhere.
       final title = find.byKey(const ValueKey('bar-title'));
       await t.tap(
-        title.evaluate().isEmpty
+        // DSN-064: on a TV it is the cover in the top bar.
+        ff == FormFactor.tv
+            ? find.byKey(const ValueKey('nav-tv-playing'))
+            : title.evaluate().isEmpty
             ? find.byKey(const ValueKey('now-playing-bar'))
             : title,
       );
