@@ -622,11 +622,15 @@ class _AboutState extends State<_About> {
       duration: PaMotion.of(context)
           .duration(Duration(milliseconds: _up ? 150 : 120)),
       child: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0x0008080A), Color(0xC708080A), Color(0xC708080A)],
+            colors: [
+              TvColours.room.withValues(alpha: 0),
+              TvColours.room.withValues(alpha: .78),
+              TvColours.room.withValues(alpha: .78),
+            ],
             stops: [.35, .59, 1],
           ),
         ),
@@ -693,11 +697,11 @@ class _Bar extends StatelessWidget {
     height: tvPx(6),
     width: double.infinity,
     child: ColoredBox(
-      color: const Color(0x8C000000),
+      color: TvColours.room.withValues(alpha: .55),
       child: FractionallySizedBox(
         alignment: AlignmentDirectional.centerStart,
         widthFactor: share.clamp(0.0, 1.0),
-        child: const ColoredBox(color: TvColours.text),
+        child: ColoredBox(color: TvColours.text),
       ),
     ),
   );
