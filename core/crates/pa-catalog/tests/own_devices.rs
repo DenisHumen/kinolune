@@ -327,6 +327,56 @@ fn at_home_one_tap_on_the_old_device_is_enough() {
     }
 }
 
+/// A phone that slept for a month. Meanwhile one source went, another came and
+/// a laptop was let in; the PC that did it all is off when the phone wakes up.
+/// The laptop, unknown to the phone, tells it everything, and nobody is asked.
+#[test]
+fn a_device_that_slept_catches_up_from_one_it_has_never_met() {
+    let net = home();
+    let pc = device("PC", DeviceClass::Desktop, net.clone(), false);
+    let nas = pc.add_nas();
+    pc.sign_in(ACCOUNT);
+    let phone = device("iPhone", DeviceClass::Mobile, net.clone(), false);
+    phone.sign_in(ACCOUNT);
+    phone.look();
+    same_pictures(&phone, &[&pc]);
+    let ask = pc.question().unwrap();
+    pc.service.join_allow(&ask.request_id).unwrap();
+    joined(&phone);
+    wait("the source on the phone", 25, || phone.names() == ["NAS"]);
+    phone.service.stop();
+
+    pc.catalog.leave_source(nas, None).unwrap();
+    pc.sources.delete(nas).unwrap();
+    let mut new = NewSource::new(SourceKind::Smb, "New NAS", "smb://new.local/films")
+        .with_login("anna", SecretString::new(PASSWORD));
+    new.sync = SourceSync::WithPassword;
+    pc.sources.create(new).unwrap();
+    pc.catalog.sync_sources().unwrap();
+    pc.service.flush();
+    let laptop = device("MacBook Air", DeviceClass::Desktop, net, false);
+    laptop.sign_in(ACCOUNT);
+    laptop.look();
+    same_pictures(&laptop, &[&pc]);
+    let ask = pc.question().unwrap();
+    pc.service.join_allow(&ask.request_id).unwrap();
+    joined(&laptop);
+    wait("the laptop has it", 25, || laptop.names() == ["New NAS"]);
+    pc.service.stop();
+
+    let phone = phone.restart();
+    phone.service.start().unwrap();
+    wait("the phone has caught up", 40, || {
+        phone.names() == ["New NAS"] && phone.sources.list().unwrap()[0].has_password
+    });
+    assert!(phone.service.is_paired() && phone.question().is_none());
+    assert!(laptop.question().is_none());
+    // The removed one does not come back with the phone.
+    laptop.service.flush();
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(laptop.names(), ["New NAS"]);
+}
+
 /// The two devices of the owner when both are open on the search screen: one
 /// asks, not both. The one without sources does.
 #[test]
