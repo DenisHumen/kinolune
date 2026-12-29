@@ -67,6 +67,30 @@ Future<bool> openServerSetup(
     )
     .then((v) => v ?? false);
 
+/// SRV-029: the folders of a server this person owns and has just signed in
+/// to, when it has none yet: without them it would look broken. The same
+/// page, from its second half. [sourceId]: the server among the sources.
+Future<void> openServerFolders(
+  BuildContext context,
+  DiscoveredServer server, {
+  required ServerSession session,
+  required String owner,
+  required String sourceId,
+  required String version,
+}) => Navigator.of(context).push<bool>(
+  MaterialPageRoute(
+    builder: (_) => ServerSetupScreen(
+      server: server,
+      signedIn: (
+        session: session,
+        owner: owner,
+        sourceId: sourceId,
+        version: version,
+      ),
+    ),
+  ),
+);
+
 /// SRV-023: the setup of new server [id] from a notification, a push or
 /// another server's event (`kinolune://setup?server=<id>`). Opens only
 /// when this device's LAN announces the server and it still waits to be
@@ -354,12 +378,27 @@ enum _Others {
 }
 
 class ServerSetupScreen extends StatefulWidget {
-  const ServerSetupScreen({super.key, required this.server, this.code});
+  const ServerSetupScreen({
+    super.key,
+    required this.server,
+    this.code,
+    this.signedIn,
+  });
 
   final DiscoveredServer server;
 
   /// The setup code when it is known already (a QR code, a link).
   final String? code;
+
+  /// The owner is known already ([openServerFolders]): only the folders are
+  /// left to choose.
+  final ({
+    ServerSession session,
+    String owner,
+    String sourceId,
+    String version,
+  })?
+  signedIn;
 
   @override
   State<ServerSetupScreen> createState() => _ServerSetupScreenState();
@@ -413,6 +452,18 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.signedIn case final known?) {
+      _session = known.session;
+      _owner = known.owner;
+      _sourceId = known.sourceId;
+      _probe = ServerProbe(
+        address: widget.server.address,
+        fingerprint: widget.server.fingerprint,
+        version: known.version,
+        setupRequired: false,
+      );
+      return;
+    }
     unawaited(_check());
   }
 

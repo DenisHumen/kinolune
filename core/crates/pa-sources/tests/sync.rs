@@ -699,6 +699,68 @@ fn the_own_server_goes_to_every_device_and_its_session_to_none() {
     assert_eq!(tv.manager.list().unwrap().len(), 1);
 }
 
+/// A server that was set up anew, or signed in to twice, is no second entry
+/// beside a dead one.
+#[test]
+fn a_known_server_takes_its_old_place() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    let old = phone
+        .manager
+        .create_kinolune(account(HOME, PIN, "Anna"), Some("Home"))
+        .unwrap()
+        .id;
+    for op in phone.outgoing() {
+        tv.apply(&op);
+    }
+    // The same account once more, by another address of the server.
+    let again = phone
+        .manager
+        .create_kinolune(account("https://nas.local:8487", PIN, "anna"), None)
+        .unwrap();
+    assert_eq!((again.id, again.name.as_str()), (old, "Home"));
+    // Another account of it is a source of its own.
+    let kid = phone
+        .manager
+        .create_kinolune(account(HOME, PIN, "Kid"), Some("Kid"))
+        .unwrap()
+        .id;
+    assert_ne!(kid, old);
+    phone
+        .manager
+        .update(
+            kid,
+            SourceUpdate {
+                enabled: Some(false),
+                ..SourceUpdate::default()
+            },
+        )
+        .unwrap();
+    for op in phone.outgoing() {
+        tv.apply(&op);
+    }
+    // Set up anew: another certificate, another owner, the same address.
+    let new = phone
+        .manager
+        .create_kinolune(account(HOME, NEW_PIN, "Denys"), Some("New"))
+        .unwrap();
+    assert_eq!(new.id, kid, "the entry at this address");
+    assert!(new.enabled);
+    assert_eq!(new.options.tls_pin.as_deref(), Some(NEW_PIN));
+    assert_eq!(new.username.as_deref(), Some("Denys"));
+    assert_eq!(phone.manager.list().unwrap().len(), 2);
+    for op in phone.outgoing() {
+        tv.apply(&op);
+    }
+    let there = tv.manager.list().unwrap();
+    let pins: Vec<_> = there
+        .iter()
+        .filter(|s| s.uri == HOME)
+        .map(|s| s.options.tls_pin.as_deref())
+        .collect();
+    assert_eq!(pins, [Some(NEW_PIN)], "{there:?}");
+}
+
 #[test]
 fn two_devices_that_added_the_server_themselves_have_it_once() {
     let mut phone = device("phone");

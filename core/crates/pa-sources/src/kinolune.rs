@@ -164,10 +164,31 @@ impl SourceManager {
     /// Adds the server of a signed-in `account` as a source named `name`
     /// (default "Kinolune"). The refresh token goes to the secret store.
     ///
+    /// A server that is among the sources already takes its old place
+    /// (SRV-029): the same account signed in again, or a server set up anew
+    /// at the address of an old one, whose entry could never work again.
+    /// Another account of the same server stays a source of its own.
+    ///
     /// # Errors
     ///
     /// As [`create`](Self::create).
     pub fn create_kinolune(&self, account: KinoluneAccount, name: Option<&str>) -> Result<Source> {
+        let (same, gone) = self.known_kinolune(&account)?;
+        if let Some(&id) = same.as_ref().or(gone.first()) {
+            for &old in gone.iter().filter(|&&old| old != id) {
+                self.delete(old)?;
+            }
+            if !self.get(id)?.enabled {
+                self.update(
+                    id,
+                    crate::SourceUpdate {
+                        enabled: Some(true),
+                        ..crate::SourceUpdate::default()
+                    },
+                )?;
+            }
+            return self.update_kinolune(id, account, name);
+        }
         let name = name
             .map(str::trim)
             .filter(|n| !n.is_empty())
@@ -183,6 +204,29 @@ impl SourceManager {
                 .with_options(options)
                 .with_sync(crate::SourceSync::Settings),
         )
+    }
+
+    /// What the sources know of the server of `account`: the source of this
+    /// very account, and those of a server that was at this address before
+    /// and had another certificate.
+    fn known_kinolune(&self, account: &KinoluneAccount) -> Result<(Option<i64>, Vec<i64>)> {
+        let lower = |s: &Option<String>| s.as_deref().map(str::to_lowercase);
+        let (mut same, mut gone) = (None, Vec::new());
+        for s in self.list()? {
+            if s.kind != SourceKind::Kinolune {
+                continue;
+            }
+            let here = s.uri == account.address;
+            let certificate = lower(&s.options.tls_pin) == lower(&account.fingerprint);
+            if here && !certificate {
+                gone.push(s.id);
+            } else if (here || certificate && account.fingerprint.is_some())
+                && lower(&s.username) == Some(account.user.to_lowercase())
+            {
+                same = same.or(Some(s.id));
+            }
+        }
+        Ok((same, gone))
     }
 
     /// Signs Kinolune source `id` in again with a new `account` (another

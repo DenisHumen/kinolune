@@ -19,7 +19,9 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
+import 'server_owner_session.dart' show ownerWithoutFolders;
 import 'server_remote_section.dart' show askFamilyIn;
+import 'server_setup_screen.dart' show openServerFolders;
 import '../widgets/form_window.dart';
 
 /// The add or edit form of the own Kinolune server; pops the saved source.
@@ -123,7 +125,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
       if (announced != null &&
           server.fingerprint?.toLowerCase() != announced.toLowerCase()) {
         throw const SourceException(
-          SourceErrorCode.hostKeyChanged,
+          SourceErrorCode.certificateChanged,
           'the certificate is not the announced one',
         );
       }
@@ -168,10 +170,39 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
             );
       final shown = await services.addedMediaServer(saved);
       if (mounted) await askFamilyIn(context, saved.id);
+      if (mounted && initial == null) await _folders(server, saved);
       if (mounted) Navigator.of(context).pop(shown);
     } catch (e) {
       _fail(e);
     }
+  }
+
+  /// SRV-029: a server without folders asks its owner for them right away.
+  Future<void> _folders(KinoluneServerInfo server, ManagedSource saved) async {
+    final user = _user.text.trim();
+    final session = await ownerWithoutFolders(
+      Services.read(context),
+      address: server.address,
+      fingerprint: server.fingerprint,
+      name: user,
+      password: _password.text,
+    );
+    if (session == null || !mounted) return;
+    final at = Uri.parse(server.address);
+    await openServerFolders(
+      context,
+      widget.found ??
+          DiscoveredServer(
+            name: saved.name,
+            host: at.host,
+            port: at.port,
+            fingerprint: server.fingerprint,
+          ),
+      session: session,
+      owner: user,
+      sourceId: saved.id,
+      version: server.version,
+    );
   }
 
   /// No certificate: the server speaks plain HTTP.

@@ -10401,6 +10401,7 @@
   "@sourcesCodeCopied": {
     "description": "A press on the code of a sign-in copied it."
   },
+  "sourcesConnectAgain": "Connect again",
   "sourcesDetails": "Details",
   "@sourcesDetails": {
     "description": "An entry of the menu of a source: where it is, who signs in, when it was looked through."
@@ -10423,6 +10424,7 @@
   "@sourcesErrorDetails": {
     "description": "Expands the technical error message."
   },
+  "sourcesErrorCertificateChanged": "The server has a new certificate: it looks like it was set up again. If this is your server, connect to it once more. Nothing was sent to it.",
   "sourcesErrorHoldsAdded": "A folder inside this one is already in the library as a separate source. Remove that source first, then add this folder.",
   "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was reinstalled, clear the server key in the source settings; otherwise someone may be intercepting the connection.",
   "sourcesErrorInvalid": "The source settings were not accepted. Check the address and the options.",

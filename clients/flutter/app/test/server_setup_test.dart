@@ -150,8 +150,13 @@ class FakeSession implements ServerSession {
   /// The server does not answer.
   bool away = false;
 
+  /// False: a person who only watches; the server tells them nothing.
+  bool owner = true;
+
   @override
-  Future<ServerStatus> status() async => away
+  Future<ServerStatus> status() async => !owner
+      ? throw const ServerAdminException(ServerErrorCode.forbidden)
+      : away
       ? throw const ServerAdminException(ServerErrorCode.network, 'away')
       : ServerStatus(libraries: [...libs]);
 
@@ -245,6 +250,9 @@ class FakeSetupLink implements ServerSetupLink {
   bool setUp = false;
   FakeSession? session;
 
+  /// What [signIn] finds: the owner or somebody else, folders or none.
+  bool owner = true, hasFolders = false;
+
   /// What the next [setup] fails with, once.
   ServerAdminException? fail;
 
@@ -305,7 +313,16 @@ class FakeSetupLink implements ServerSetupLink {
     if (password != 'a long home password') {
       throw const ServerAdminException(ServerErrorCode.unauthorized);
     }
-    return session = FakeSession(name);
+    final s = session = FakeSession(name)..owner = owner;
+    if (hasFolders) {
+      await s.addLibrary(
+        name: 'Movies',
+        path: '/media/Movies',
+        kind: ServerFolderKind.auto,
+      );
+      s.calls.clear();
+    }
+    return s;
   }
 }
 
@@ -569,7 +586,10 @@ void main() {
         // 4. Saved: the scan goes on in the same place, live.
         await _tap(tester, 'server-folders-save');
         expect(find.text(l.serverSetupAdded), findsOneWidget);
-        expect(find.text(l.serverSetupAddedDevices(env.others)), findsOneWidget);
+        expect(
+          find.text(l.serverSetupAddedDevices(env.others)),
+          findsOneWidget,
+        );
         expect(session.listeners, greaterThan(0));
         expect(session.calls.where((c) => c.startsWith('add ')), [
           'add Movies /media/Movies video',
@@ -654,9 +674,56 @@ void main() {
     await _enter(tester, 'kinolune-password', 'a long home password');
     await _tap(tester, 'kinolune-submit');
     expect(env.link.calls.last, 'signIn $_address $_fp Denys');
+    // SRV-029: its owner, and no folders yet: they are chosen right here.
+    expect(find.byKey(const ValueKey('server-setup-yours')), findsOneWidget);
+    expect(find.byKey(const ValueKey('server-owner-code')), findsNothing);
+    await _tap(tester, 'server-folder-/media');
+    await _tap(tester, 'server-folder-pick-/media/Movies');
+    await _tap(tester, 'server-folders-save');
+    expect(env.setup.session!.libs, hasLength(1));
+    await _tap(tester, 'server-setup-open-library');
     // Added: the row goes away.
     expect(find.byKey(const ValueKey('found-server-add-srv-2')), findsNothing);
   });
+
+  for (final (what, owner) in [
+    ('who only watches', false),
+    ('with folders', true),
+  ]) {
+    testWidgets('a person $what is not asked for folders after the sign-in', (
+      tester,
+    ) async {
+      final env = await _services(
+        servers: const [
+          DiscoveredServer(
+            name: 'NAS',
+            host: '192.168.1.50',
+            port: 8487,
+            id: 'srv-2',
+            fingerprint: _fp,
+          ),
+        ],
+      );
+      env.setup
+        ..owner = owner
+        ..hasFolders = true;
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(env.services));
+      await settle(tester);
+      await _tap(tester, 'onboarding-next');
+      await _tap(tester, 'found-server-add-srv-2');
+      await _enter(tester, 'kinolune-user', 'Denys');
+      await _enter(tester, 'kinolune-password', 'a long home password');
+      await _tap(tester, 'kinolune-submit');
+      expect(find.byKey(const ValueKey('server-setup')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('found-server-add-srv-2')),
+        findsNothing,
+      );
+      // A session that may not manage the server is not kept.
+      expect(env.setup.session!.calls, owner ? isEmpty : ['signOut']);
+    });
+  }
 
   // SRV-026: the QR code of the server's web page.
   testWidgets('the link of the web page adds a set-up server: by the '
@@ -673,6 +740,7 @@ void main() {
       <DiscoveredServer>[],
     ]) {
       final env = await _services(onboarded: true, servers: servers);
+      env.setup.hasFolders = true;
       setSurface(tester, const Size(1280, 900));
       await tester.pumpWidget(testApp(env.services));
       await settle(tester);
