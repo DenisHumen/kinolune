@@ -347,6 +347,7 @@ void main() {
       expect(pacman.packageType, 'pacman');
       expect(pacman.selfInstalls, isFalse);
       expect(pacman.updateCommand, isNull);
+      expect(pacman.assetIn(release), isNull);
       expect(pacman.downloadLink(release), release.page);
 
       final flatpak = await detect('linux', exe, env: {'FLATPAK_ID': 'x'});

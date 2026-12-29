@@ -25,7 +25,7 @@ enum UpdateKind {
   /// write): the app shows how to update by hand.
   linuxArchive,
 
-  /// A copy a package manager installed (.deb, .rpm, Flatpak, Snap): the
+  /// A copy a package manager installed (.deb, .rpm, AUR, Flatpak, Snap): the
   /// app only says a release exists and links its file (PKG-022).
   linuxPackage,
 
