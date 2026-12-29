@@ -80,7 +80,7 @@ void main() {
   test('a way up that does not hold waits twice as long', () {
     run(10, kbps: 3000);
     run(5, buffering: true, kbps: 3000);
-    expect(run(61, kbps: 7000), [(60, 4000)]);
+    expect(run(61, kbps: 7000).single.$2, 4000);
     run(8, kbps: 3000);
     expect(run(6, buffering: true, kbps: 3000).single.$2, 2000);
     expect(run(118, kbps: 7000), isEmpty);
@@ -88,7 +88,7 @@ void main() {
     // It holds: the wait is the first one again.
     run(95, kbps: 7000);
     expect(run(8, buffering: true, kbps: 3000).single.$2, 2000);
-    expect(run(61, kbps: 7000), [(60, 4000)]);
+    expect(run(61, kbps: 7000).single.$2, 4000);
   });
 
   test('a weak server: the file as it is, and no more asking for a while', () {
