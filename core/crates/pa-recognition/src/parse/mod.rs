@@ -915,6 +915,41 @@ mod tests {
         assert_eq!(folder_work("Show S01").season, Some(1));
     }
 
+    /// BUG-429: Russian anime releases number the seasons as TV runs.
+    #[test]
+    fn a_tv_run_is_a_season() {
+        for (path, season) in [
+            ("Лунный мост TV-2/Лунный мост TV-2 - 03.mkv", 2),
+            ("Лунный мост ТВ-2/Лунный мост ТВ-2 - 03.mkv", 2),
+            ("Лунный мост (ТВ-3)/Лунный мост (ТВ-3) - 03.mkv", 3),
+            ("Moon Bridge [TV-2] [03].mkv", 2),
+            ("Moon Bridge [TV2] [03] [720p].mkv", 2),
+            ("[Studio] Moon Bridge TV-1 - 03 [1080p].mkv", 1),
+            ("Moon_Bridge_TV-2_[03].mkv", 2),
+            ("Лунный мост (ТВ 2)/Лунный мост - 03.mkv", 2),
+            ("Лунный мост ТВ2/03.mkv", 2),
+        ] {
+            let p = parse(path).best().parsed.clone();
+            let title = p.title.clone().unwrap_or_default();
+            assert!(
+                title == "Лунный мост" || title == "Moon Bridge",
+                "{path}: {p:?}"
+            );
+            assert_eq!(p.season, Some(season), "{path}: {p:?}");
+            assert_eq!(p.episodes, [EpisodeNumber::whole(3)], "{path}: {p:?}");
+        }
+        assert_eq!(folder_work("Лунный мост TV-2").season, Some(2));
+        // A channel, or the name itself.
+        for (path, title) in [
+            ("TV 2 Nyhederne S01E01.mkv", "TV 2 Nyhederne"),
+            ("Reality TV 2 S01E01.mkv", "Reality TV 2"),
+        ] {
+            let p = parse(path).best().parsed.clone();
+            assert_eq!(p.title.as_deref(), Some(title), "{path}: {p:?}");
+            assert_eq!(p.season, Some(1), "{path}: {p:?}");
+        }
+    }
+
     #[test]
     fn empty_input_has_a_hypothesis() {
         assert_eq!(parse("").hypotheses.len(), 1);

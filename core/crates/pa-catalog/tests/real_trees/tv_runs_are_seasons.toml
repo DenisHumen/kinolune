@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MPL-2.0
+# Русские релизы аниме нумеруют сезоны как «TV-1», «ТВ-2» (BUG-429): вторая
+# папка — второй сезон, а не версия первого. Названия выдуманы.
+title = "TV-1 и TV-2 — сезоны"
+source = "BUG-429"
+files = [
+  "Лунный мост ТВ-1/Лунный мост ТВ-1 - {01..03}.mkv",
+  "Лунный мост ТВ-2/Лунный мост ТВ-2 - {01..03}.mkv",
+  "Tin Harbor [TV-1]/[Group] Tin Harbor [TV-1] [{01..03}].mkv",
+  "Tin Harbor [TV-2]/[Group] Tin Harbor [TV-2] [{01..03}].mkv",
+]
+
+[[tmdb.tv]]
+id = 900601
+name = "Лунный мост"
+original = "月の橋"
+year = 2013
+aka = ["Moon Bridge"]
+seasons = { 1 = 12, 2 = 12 }
+
+[[tmdb.tv]]
+id = 900602
+name = "Оловянная гавань"
+original = "錫の港"
+year = 2014
+aka = ["Tin Harbor"]
+seasons = { 1 = 12, 2 = 12 }
+
+[[expect]]
+work = "tv:900601"
+seasons = { 1 = "1-3", 2 = "1-3" }
+files = 6
+state = "auto"
+
+[[expect]]
+work = "tv:900602"
+seasons = { 1 = "1-3", 2 = "1-3" }
+files = 6
+state = "auto"
