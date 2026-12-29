@@ -17,6 +17,7 @@ import '../../screens/playback.dart';
 import '../../screens/routes.dart';
 import '../../screens/twitch/twitch_browse.dart' show openTwitchChannel;
 import '../../screens/twitch/twitch_play.dart' show playTwitch;
+import '../../services/app_services.dart';
 import '../../twitch/twitch_service.dart' show TwitchPlayTarget;
 import '../../widgets/format.dart';
 import '../../widgets/local_pictures.dart' show posterOf;
@@ -73,6 +74,14 @@ String _line(Iterable<String?> parts) =>
 String? _span(AppLocalizations l, LibraryItem i) =>
     (i.durationMs ?? 0) > 0 ? formatSpan(l, i.durationMs!) : null;
 
+/// What the wide card tells: of the [episode], if there is one. «Do not
+/// reveal» keeps back the story of an episode that was not finished.
+String? _about(BuildContext context, LibraryItem page, LibraryItem? episode) {
+  if (episode == null) return page.overview;
+  if (Services.read(context).hideSpoilers.value) return null;
+  return episode.overview ?? page.overview;
+}
+
 TvFirstCard _started(BuildContext context, ContinueEntry e) {
   final l = context.l10n;
   final item = e.item;
@@ -110,6 +119,7 @@ TvFirstCard _started(BuildContext context, ContinueEntry e) {
     seed: page!.id,
     wideUrl: page.backdropUrl ?? e.imageUrl,
     posterUrl: posterOf(context, page),
+    about: _about(context, page, episode ? item : null),
     progress: e.progress,
     onPlay: () =>
         playVideo(context, item, startPositionMs: e.progress.positionMs),
@@ -132,12 +142,15 @@ TvFirstCard _next(BuildContext context, UpNextEntry e) {
     title: e.show.title,
     facts: (_) => _line([
       if (episode) episodeCode(l, e.episode) else e.episode.year?.toString(),
-      if (episode) e.episode.title,
+      // Its name may tell what happens.
+      if (episode && !Services.read(context).hideSpoilers.value)
+        e.episode.title,
       _span(l, e.episode),
     ]),
     seed: e.show.id,
     wideUrl: e.show.backdropUrl ?? e.episode.backdropUrl,
     posterUrl: posterOf(context, e.show),
+    about: _about(context, e.show, episode ? e.episode : null),
     onPlay: () => playVideo(context, e.episode),
     onDetails: () => openItem(context, e.show),
     onMenu: (p) => showLibraryItemMenu(
@@ -159,6 +172,7 @@ TvFirstCard _added(BuildContext context, LibraryItem i) {
     seed: i.id,
     wideUrl: i.backdropUrl,
     posterUrl: posterOf(context, i),
+    about: i.overview,
     ring: false,
     onPlay: () => openItem(context, i),
     onDetails: () => openItem(context, i),
@@ -185,10 +199,7 @@ List<TvFirstCard> tvLiveCards(BuildContext context, HomeLiveController live) =>
           ]),
           seed: 'live-${s.login}',
           wideUrl: s.preview(1280, 720),
-          art: LiveFrame(
-                url: s.preview(640, 360),
-            seed: 'live-${s.login}',
-          ),
+          art: LiveFrame(url: s.preview(640, 360), seed: 'live-${s.login}'),
           onPlay: () => playTwitch(context, TwitchPlayTarget.live(s.login)),
           onDetails: () => openTwitchChannel(context, live.channelOf(s.login)),
           onMenu: (_) => openTwitchChannel(context, live.channelOf(s.login)),

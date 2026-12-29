@@ -124,6 +124,30 @@ void main() {
     await settle(t, 2);
   });
 
+  testWidgets('the story comes up on the wide card when the focus stays', (
+    t,
+  ) async {
+    await open(t);
+    double seen() => t.widget<AnimatedOpacity>(_key('tv-first-about')).opacity;
+    await settle(t, 20);
+    expect(seen(), 0, reason: 'nothing was pressed yet');
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.pump();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(seen(), 0);
+    await t.pump(const Duration(milliseconds: 300));
+    await settle(t, 4);
+    expect(seen(), 1);
+    final first = t.widget<TvFirstRow>(_key('tv-home-first')).cards.first;
+    expect(find.text(first.about!), findsOneWidget);
+    await capture(t, 'dsn-065-home-about');
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    expect(seen(), 0);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('the shelf under it is one «Down» away', (t) async {
     await open(t);
     await _press(t, LogicalKeyboardKey.arrowDown);
