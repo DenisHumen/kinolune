@@ -210,6 +210,8 @@ export 'package:pa_library/pa_library.dart'
         discUri,
         // SRV-013 the own server outside the home
         LibraryRemoteAccess,
+        LiveQuality,
+        ServerWay,
         RelayPlay,
         // UI-006 file browser
         FolderEntry,

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // BUG-228: a source added while another scan runs is scanned after it.
+// BUG-422: one corrected during its own scan is scanned again.
 
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/sources/source_manager.dart';
 
 import 'support/test_app.dart';
 
@@ -17,6 +19,9 @@ class _Library extends FakeLibrary {
 
   void finish() => _gates.removeAt(0).complete();
 
+  /// How the scans that end from now on fail.
+  String? error;
+
   @override
   Stream<ScanProgress> scan({String? sourceId}) async* {
     started.add(sourceId);
@@ -24,7 +29,7 @@ class _Library extends FakeLibrary {
     _gates.add(gate);
     yield ScanProgress(phase: ScanPhase.scanning, sourceId: sourceId);
     await gate.future;
-    yield ScanProgress(phase: ScanPhase.done, sourceId: sourceId);
+    yield ScanProgress(phase: ScanPhase.done, sourceId: sourceId, error: error);
   }
 }
 
@@ -70,5 +75,52 @@ void main() {
     await pumpEventQueue();
     expect(services.scanning, isFalse);
     expect(library.started, hasLength(3));
+  });
+
+  test('a source corrected during its scan is scanned again', () async {
+    final library = _Library();
+    final services = await demoServices(empty: true, library: library);
+    final nas = await services.createSource(
+      const SourceDraft(
+        type: SourceType.webdav,
+        name: 'NAS',
+        address: 'http://192.168.1.20:8080/dav/',
+        username: 'anna',
+        password: 'old',
+      ),
+    );
+    unawaited(services.scan(sourceId: nas.id));
+    await pumpEventQueue();
+    expect(library.started, [nas.id]);
+
+    // Only the name: the scan that runs is as good as another.
+    await services.updateSource(nas.id, draftOf(nas, name: 'Films'));
+    // The new password, from whichever form; the form may ask for a scan too.
+    await services.updateSource(nas.id, draftOf(nas, password: 'new'));
+    unawaited(services.scan(sourceId: nas.id));
+    await pumpEventQueue();
+    expect(library.started, [nas.id]);
+
+    library.error = 'wrong password';
+    library.finish();
+    await pumpEventQueue();
+    // The failure of the old password is not told.
+    expect(library.started, [nas.id, nas.id]);
+    expect(services.sessionScans[nas.id], isNull);
+    expect(services.scanProgress?.error, isNull);
+
+    library.error = null;
+    library.finish();
+    await pumpEventQueue();
+    expect(library.started, hasLength(2));
+    expect(services.scanning, isFalse);
+    expect(services.sessionScans[nas.id]!.error, isNull);
+
+    // Not being scanned: a new password is tried at once.
+    await services.updateSource(nas.id, draftOf(nas, password: 'newer'));
+    await pumpEventQueue();
+    expect(library.started, hasLength(3));
+    library.finish();
+    await pumpEventQueue();
   });
 }

@@ -28,6 +28,7 @@ export 'src/engine/level_tap.dart';
 export 'src/engine/playback_error.dart';
 export 'src/engine/playback_stats.dart';
 export 'src/engine/player_engine.dart';
+export 'src/engine/quality_governor.dart';
 export 'src/engine/short_sound.dart';
 export 'src/l10n/pa_player_strings.dart';
 export 'src/live/live_controller.dart';

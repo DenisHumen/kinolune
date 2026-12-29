@@ -356,22 +356,26 @@ class SourceDraft {
 }
 
 /// The draft that saves [m] as it is, with [password] (null: keep).
-SourceDraft draftOf(ManagedSource m, {String? password, String? address}) =>
-    SourceDraft(
-      type: m.type,
-      name: m.name,
-      address: address ?? m.address,
-      username: m.username,
-      password: password,
-      smb: m.smb,
-      tlsPin: m.tlsPin,
-      sshHostKey: m.sshHostKey,
-      altAddresses: m.altAddresses,
-      scanIntoLibrary: m.scanIntoLibrary,
-      autoScan: m.autoScan,
-      sync: m.sync,
-      lanName: m.lanName,
-    );
+SourceDraft draftOf(
+  ManagedSource m, {
+  String? password,
+  String? address,
+  String? name,
+}) => SourceDraft(
+  type: m.type,
+  name: name ?? m.name,
+  address: address ?? m.address,
+  username: m.username,
+  password: password,
+  smb: m.smb,
+  tlsPin: m.tlsPin,
+  sshHostKey: m.sshHostKey,
+  altAddresses: m.altAddresses,
+  scanIntoLibrary: m.scanIntoLibrary,
+  autoScan: m.autoScan,
+  sync: m.sync,
+  lanName: m.lanName,
+);
 
 /// Result of a speed test.
 class SpeedResult {

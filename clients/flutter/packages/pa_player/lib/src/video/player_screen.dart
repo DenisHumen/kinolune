@@ -24,6 +24,7 @@ import '../engine/media_kit_engine.dart';
 import '../engine/playback_error.dart';
 import '../engine/playback_stats.dart';
 import '../engine/player_engine.dart';
+import '../engine/quality_governor.dart';
 import '../l10n/pa_player_strings.dart';
 import '../play_request.dart';
 import '../subtitles/subtitle_overlay.dart';
@@ -876,6 +877,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (e0 is FileFactsEngine) {
       (e0 as FileFactsEngine).setFileFacts(request.fileFacts);
     }
+    _followQuality();
     final opened = engine.open(
       [request.uri],
       start: at ?? Duration(milliseconds: request.startPositionMs),
@@ -1001,6 +1003,115 @@ class PlayerScreenState extends State<PlayerScreen>
     final e = engine;
     if (e is! VideoTrackEngine) return;
     await (e as VideoTrackEngine).setVideoTrack(track);
+  }
+
+  // SRV-031: the quality of a film of the user's own server away from home.
+  QualityGovernor? _governor;
+  QualitySource? _governed;
+
+  /// The file as it is.
+  String? _fullUri;
+  Timer? _qualityTimer;
+
+  /// Seconds looked at; the film cannot stop while the app sleeps.
+  Duration _qualityNow = Duration.zero;
+  bool _qualityBusy = false;
+
+  /// Follows [request]; called when another film takes its place too.
+  void _followQuality() {
+    final source = request.quality;
+    if (identical(source, _governed)) return;
+    _qualityTimer?.cancel();
+    _governed = source;
+    _governor = null;
+    _fullUri = null;
+    if (source == null || _live) return;
+    _fullUri = request.uri;
+    _governor = QualityGovernor(fileKbps: source.fileKbps)..opened(_qualityNow);
+    _qualityTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => unawaited(_lookAtQuality()),
+    );
+  }
+
+  Future<void> _lookAtQuality() async {
+    final source = _governed;
+    final governor = _governor;
+    final full = _fullUri;
+    if (source == null || governor == null || full == null) return;
+    _qualityNow += const Duration(seconds: 1);
+    if (_qualityBusy || _engineUnavailable || !mounted) return;
+    _qualityBusy = true;
+    try {
+      final link = await source.link();
+      if (!mounted || !identical(source, _governed)) return;
+      final s = engine.state.value;
+      // The lower quality did not open: the film as it is.
+      if (governor.kbps != null && s.error != null) {
+        governor.refused(_qualityNow, stays: null);
+        await _playQuality(full);
+        return;
+      }
+      final before = governor.kbps;
+      final move = governor.sample(
+        _qualityNow,
+        playing: s.playing && !s.completed,
+        buffering: s.buffering,
+        // Subtitles inside the file are not in the lower quality: whoever
+        // reads them keeps the file.
+        link: _readsInnerSubtitles(s) && before == null
+            ? const QualityLink(away: false)
+            : link,
+      );
+      if (move is! QualityTo) return;
+      if (move.kbps == null) {
+        await _playQuality(full);
+        return;
+      }
+      final audio = s.audioTracks.where((t) => !t.external).toList();
+      final index = audio.indexWhere((t) => t.id == s.audioTrack?.id);
+      final uri = await source.uriAt(
+        move.kbps!,
+        // The lower quality has one audio track, the chosen one: the next
+        // step takes the same.
+        audio: before == null ? (index < 0 ? null : index) : _qualityAudio,
+      );
+      if (!mounted || !identical(source, _governed)) return;
+      if (uri == null) {
+        governor.refused(_qualityNow, stays: before);
+        return;
+      }
+      if (before == null) _qualityAudio = index < 0 ? null : index;
+      debugPrint(
+        'Quality away from home: ${move.kbps} kbit/s '
+        '(link ${link.kbps ?? '?'} kbit/s)',
+      );
+      await _playQuality(uri);
+    } catch (e) {
+      debugPrint('Quality away from home not changed: $e');
+    } finally {
+      _qualityBusy = false;
+    }
+  }
+
+  /// The audio track of the file that the lower quality carries.
+  int? _qualityAudio;
+
+  static bool _readsInnerSubtitles(EngineState s) {
+    final t = s.subtitleTrack;
+    return t != null && t.id != MediaTrack.off.id && !t.external;
+  }
+
+  Future<void> _playQuality(String uri) async {
+    if (uri == request.uri) return;
+    final at = engine.state.value.position;
+    final from = at > Duration.zero
+        ? at.inMilliseconds
+        : request.startPositionMs;
+    setState(() => request = request.withUri(uri, startPositionMs: from));
+    _retryAt = null;
+    await _openCurrent();
+    _governor?.opened(_qualityNow);
   }
 
   /// The user picked another angle of a disc title in the video tab
@@ -1636,6 +1747,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   @override
   void dispose() {
+    _qualityTimer?.cancel();
     if (_engineUnavailable) {
       _disposeUnavailable();
       return;
