@@ -252,6 +252,34 @@ def main() -> None:
         page.goto(a.url.replace("http://", "https://"))
         expect(page.locator("h1")).to_have_text(texts["home.title"])
 
+        # The trash (SRV-030): deleted in the app, seen here; one film comes
+        # back, the other goes for good.
+        expect(sel("trash")).to_be_hidden()
+        gone = page.evaluate('''async ([name, password]) => {
+            const send = async (method, path, body, token) => {
+                const headers = {'Content-Type': 'application/json', ...(token && {Authorization: `Bearer ${token}`})};
+                const r = await fetch(path, {method, headers, body: body && JSON.stringify(body)});
+                return [r.status, await r.json()];
+            };
+            const [, s] = await send('POST', '/api/v1/auth/login', {name, password});
+            const token = (s.tokens ?? s).access_token;
+            const [, films] = await send('GET', '/api/v1/items?kind=movie&limit=50', undefined, token);
+            return (await send('POST', '/api/v1/deletions', {items: films.items.map((i) => i.id)}, token))[0];
+        }''', ["Anna", PASSWORD])
+        assert gone == 200, f"deleting two films: {gone}"
+        page.reload()
+        lost = sel("trash").locator("[data-trash]")
+        expect(lost).to_have_count(2)
+        expect(sel("trash")).to_contain_text("30")
+        shot("trash")
+        back = sel("trash").locator('[data-trash^="Paper"]')
+        back.locator('[data-test="trash-restore"]').click()
+        expect(back).to_have_count(0)
+        page.once("dialog", lambda d: d.accept())
+        lost.first.locator('[data-test="trash-delete"]').click()
+        expect(sel("trash")).to_be_hidden()
+        expect(page.locator('[data-library="Films"]')).to_contain_text("2", timeout=30_000)
+
         # Twitch (SRV-016): this server has no application id and says so; with
         # one (answers made up here) — the code, then the channels.
         expect(sel("twitch")).to_contain_text(texts["twitch.noid"])

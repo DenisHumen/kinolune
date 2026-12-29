@@ -6,6 +6,7 @@ import { countSection } from './count.js';
 import { createLibrary, howToOpen, kindSelect, picker } from './folders.js';
 import { t, tn } from './i18n.js';
 import { linkPanel, scanPanel } from './link.js';
+import { trashSection } from './trash.js';
 import { twitchSection } from './twitch.js';
 import { act, el, errorLine, field, passwordField, show } from './ui.js';
 
@@ -126,6 +127,7 @@ export async function home(info, signedOut) {
   const count = el('div', {});
   show({ server: info.name, wide: true, title: t('home.title'), text: t('home.text') },
     foldersSection(),
+    trashSection(),
     el('h2', {}, t('home.devices')), linkPanel(null),
     peopleSection(user),
     twitchSection(),

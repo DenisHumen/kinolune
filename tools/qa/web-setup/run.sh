@@ -19,6 +19,8 @@ work=$(mktemp -d)
 cleanup() {
     docker rm -f "$name-server" "$name-browser" >/dev/null 2>&1 || true
     docker network rm "$name" >/dev/null 2>&1 || true
+    # The trash is made by the server (SRV-030).
+    docker run --rm --network none --user 0:0 --entrypoint rm -v "$work:/w" "$image" -rf /w/Videos >/dev/null 2>&1 || true
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -34,7 +36,7 @@ chmod 755 "$work" && chmod 644 "$work/server.toml"
 
 docker build -q -t kn-web-setup-browser "$here" >/dev/null
 docker network create --internal "$name" >/dev/null
-docker run -d --name "$name-server" --network "$name" -v "$work/Videos:/media/Videos:ro" \
+docker run -d --name "$name-server" --network "$name" -v "$work/Videos:/media/Videos" \
     -v "$work/server.toml:/etc/kinolune-server.toml:ro" -e ALPHA_MEDIA_CONFIG=/etc/kinolune-server.toml \
     -e ALPHA_MEDIA_NAME=Attic "$image" >/dev/null
 for _ in $(seq 60); do
