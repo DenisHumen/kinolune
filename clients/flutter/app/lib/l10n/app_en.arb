@@ -7754,6 +7754,43 @@
   "@serverCompatUpdateServer": {
     "description": "Server screen (PKG-001): the server is too old for this app."
   },
+  "serverFamilyAsk": "Let your other devices in without the password?",
+  "@serverFamilyAsk": {
+    "description": "SRV-029."
+  },
+  "serverFamilyAskNo": "Not now",
+  "@serverFamilyAskNo": {
+    "description": "SRV-029."
+  },
+  "serverFamilyAskYes": "Let them in",
+  "@serverFamilyAskYes": {
+    "description": "SRV-029."
+  },
+  "serverFamilyDetail": "They sign in as your account and see your whole library, but cannot change the server",
+  "@serverFamilyDetail": {
+    "description": "SRV-029."
+  },
+  "serverFamilyDetailNames": "{devices}: they sign in as your account and see your whole library, but cannot change the server",
+  "@serverFamilyDetailNames": {
+    "description": "SRV-029.",
+    "placeholders": {
+      "devices": {
+        "type": "String"
+      }
+    }
+  },
+  "serverFamilyLost": "If one of them is lost, remove it in “Devices” first.",
+  "@serverFamilyLost": {
+    "description": "SRV-029."
+  },
+  "serverFamilyPassword": "You can change it on a device where you signed in to the server with the password.",
+  "@serverFamilyPassword": {
+    "description": "SRV-029."
+  },
+  "serverFamilyTitle": "My other devices, without the password",
+  "@serverFamilyTitle": {
+    "description": "SRV-029."
+  },
   "serverFolderClosed": "Closed to the server",
   "@serverFolderClosed": {
     "description": "Under a folder of the server that it has no rights to read, in the folder list."
@@ -7806,43 +7843,6 @@
   "serverFolderNoAccess": "No access",
   "@serverFolderNoAccess": {
     "description": "In place of the number of files of a server folder that is empty because the server has no rights to read it."
-  },
-  "serverFamilyAsk": "Let your other devices in without the password?",
-  "@serverFamilyAsk": {
-    "description": "SRV-029."
-  },
-  "serverFamilyAskNo": "Not now",
-  "@serverFamilyAskNo": {
-    "description": "SRV-029."
-  },
-  "serverFamilyAskYes": "Let them in",
-  "@serverFamilyAskYes": {
-    "description": "SRV-029."
-  },
-  "serverFamilyDetail": "They sign in as your account and see your whole library, but cannot change the server",
-  "@serverFamilyDetail": {
-    "description": "SRV-029."
-  },
-  "serverFamilyDetailNames": "{devices}: they sign in as your account and see your whole library, but cannot change the server",
-  "@serverFamilyDetailNames": {
-    "description": "SRV-029.",
-    "placeholders": {
-      "devices": {
-        "type": "String"
-      }
-    }
-  },
-  "serverFamilyLost": "If one of them is lost, remove it in “Devices” first.",
-  "@serverFamilyLost": {
-    "description": "SRV-029."
-  },
-  "serverFamilyPassword": "You can change it on a device where you signed in to the server with the password.",
-  "@serverFamilyPassword": {
-    "description": "SRV-029."
-  },
-  "serverFamilyTitle": "My other devices, without the password",
-  "@serverFamilyTitle": {
-    "description": "SRV-029."
   },
   "serverManageAddFolder": "Add a folder",
   "@serverManageAddFolder": {
