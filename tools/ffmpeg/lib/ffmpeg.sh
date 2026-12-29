@@ -25,11 +25,12 @@ FF_COMMON_FLAGS="\
 # programs, run by the server as external processes, on shared FFmpeg
 # libraries (two static programs would carry the libraries twice). Still LGPL-2.1+: the only H.264 encoders are
 # libopenh264 (BSD-2-Clause) and the VA-API one; aac for audio; png/mjpeg for
-# thumbnails. The server only reads local files (`file:`), so the network
+# thumbnails; webvtt for the text of the subtitles in a lower quality
+# (SRV-031). The server only reads local files (`file:`), so the network
 # and every protocol but file and pipe are off. libzimg (WTFPL) gives the
 # `zscale` filter: HDR → SDR tone mapping on the CPU when no GPU can
 # (SRV-009); on the GPU it is `tonemap_vaapi`, part of FFmpeg.
-FF_SERVER_ENCODERS="aac,ac3,eac3,png,mjpeg,libopenh264,h264_vaapi,hevc_vaapi"
+FF_SERVER_ENCODERS="aac,ac3,eac3,png,mjpeg,webvtt,libopenh264,h264_vaapi,hevc_vaapi"
 
 FF_SERVER_FLAGS="\
 --enable-shared --disable-static --enable-pic \

@@ -181,6 +181,87 @@ async fn client_finds_server_and_rejects_substituted_certificate() {
     assert!(TcpStream::connect(addr).await.is_err());
 }
 
+/// One plain request to a server without TLS: the status and the body.
+async fn plain(addr: SocketAddr, method: &str, path: &str, body: &str) -> (u16, String) {
+    let mut tcp = TcpStream::connect(addr).await.unwrap();
+    let request = format!(
+        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    tcp.write_all(request.as_bytes()).await.unwrap();
+    let mut raw = String::new();
+    tcp.read_to_string(&mut raw).await.unwrap();
+    let (head, body) = raw.split_once("\r\n\r\n").unwrap();
+    let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+    (status, body.to_owned())
+}
+
+/// UI-086: the owner renames the server. The page and the LAN say the new
+/// name at once, the id stays, and a restart keeps it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_name_is_on_the_page_and_on_the_lan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mdns_port = private_port();
+    let mut config = Config {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        discovery: DiscoveryConfig {
+            enabled: true,
+            name: Some("nas".to_owned()),
+            ..DiscoveryConfig::default()
+        },
+        ..Config::default()
+    };
+    config.tls.enabled = false;
+    let server = Server::bind(&config, tmp.path())
+        .await
+        .unwrap()
+        .with_mdns(loopback_mdns(mdns_port));
+    let addr = server.local_addr().unwrap();
+    let server_id = server.server_id().to_owned();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+    let seen = tokio::task::spawn_blocking(move || {
+        let backend = MdnsBackend::with_config(loopback_mdns(mdns_port)).unwrap();
+        let discovery = Discovery::new(backend, Vec::<String>::new());
+        let rx = discovery.subscribe();
+        discovery.browse([ServiceKind::Server]).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let event = rx.recv_timeout(left).expect("the new name in time");
+            if let DiscoveryEvent::Found(s) | DiscoveryEvent::Updated(s) = event
+                && let Ok(txt) = s.server_txt()
+                && txt.name.as_deref() == Some("Living room")
+            {
+                break txt.id;
+            }
+        }
+    });
+    let info = "/api/v1/web/info";
+    assert!(plain(addr, "GET", info, "").await.1.contains("\"nas\""));
+    let name = r#"{"name":" Living room "}"#;
+    let (status, body) = plain(addr, "PUT", "/api/v1/system/name", name).await;
+    assert_eq!((status, body.as_str()), (200, r#"{"name":"Living room"}"#));
+    assert!(plain(addr, "GET", info, "").await.1.contains("Living room"));
+    assert_eq!(seen.await.unwrap(), server_id);
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+
+    let again = Server::bind(&config, tmp.path()).await.unwrap();
+    assert_eq!(again.server_id(), server_id);
+    let addr = again.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(again.run(async {
+        let _ = stopped.await;
+    }));
+    assert!(plain(addr, "GET", info, "").await.1.contains("Living room"));
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+}
+
 #[tokio::test]
 async fn certificate_survives_restart() {
     let tmp = tempfile::tempdir().unwrap();

@@ -89,6 +89,23 @@ class FakeSession implements ServerSession {
     '/media/Shows': <String>[],
   };
 
+  // An empty trash (SRV-030: server_delete_test.dart).
+  @override
+  Future<List<ServerTrashed>?> trash() async => const [];
+
+  @override
+  Future<void> restoreTrashed(ServerTrashed item) => throw UnimplementedError();
+
+  @override
+  Future<void> purgeTrashed(ServerTrashed item) => throw UnimplementedError();
+
+  // An older server (UI-086: server_machine_test.dart).
+  @override
+  Future<ServerMachine?> machine() async => null;
+
+  @override
+  Future<String> renameServer(String name) async => name;
+
   // Not Kinolune OS (DIST-035: server_os_test.dart).
   @override
   Future<ServerOsUpdate?> osUpdate() async => null;

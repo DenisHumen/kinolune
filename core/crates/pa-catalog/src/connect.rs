@@ -582,7 +582,7 @@ impl SourceOpener {
     /// delete because of the app itself (BUG-204).
     pub fn delete_items(&self, items: &[ItemRef], permanent: bool) -> Result<DeleteReport, Error> {
         self.catalog
-            .delete_items_with(items, permanent, |id, plan| {
+            .delete_items_with(items.into(), permanent, |id, plan| {
                 let paths: Vec<_> = plan.entries.iter().map(|e| e.path.clone()).collect();
                 self.close_files(id, &paths)
             })

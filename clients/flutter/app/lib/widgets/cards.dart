@@ -28,6 +28,7 @@ import 'focusable.dart';
 import 'tv_idle.dart';
 import 'watched_art.dart';
 import 'watched_dim.dart';
+import 'reach_art.dart';
 import 'whole_words.dart';
 
 export 'empty_art.dart' show EmptyArt;
@@ -119,7 +120,12 @@ class PosterCard extends StatelessWidget {
     null => _card(context, false),
   };
 
-  Widget _card(BuildContext context, bool watched) {
+  Widget _card(BuildContext context, bool watched) => ReachBuilder(
+    id: item.id,
+    builder: (context, away) => _reached(context, watched, away),
+  );
+
+  Widget _reached(BuildContext context, bool watched, bool away) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final review = reviewMark ? ReviewTileMark(itemId: item.id) : null;
@@ -178,17 +184,21 @@ class PosterCard extends StatelessWidget {
               semanticLabel: [
                 item.title,
                 if (watched && overlay == null) context.l10n.watchedDone,
+                if (away) context.l10n.outOfReachMark,
                 ?spokenNote,
               ].join(', '),
               builder: (context, active) {
-                final art = WatchedDim(
-                  watched: watched,
-                  highlighted: active,
-                  child: Builder(
-                    builder: (context) {
-                      picture = context;
-                      return poster();
-                    },
+                final art = ReachArt(
+                  away: away,
+                  child: WatchedDim(
+                    watched: watched,
+                    highlighted: active,
+                    child: Builder(
+                      builder: (context) {
+                        picture = context;
+                        return poster();
+                      },
+                    ),
                   ),
                 );
                 // UI-057: «Новая серия в чт» / «Сериал завершён».
@@ -253,7 +263,12 @@ class LandscapeCard extends StatelessWidget {
     this.onDetails,
     this.badgeLeading,
     this.watched = false,
+    this.itemId,
   });
+
+  /// The film or episode of the card (UI-085): without colour while its
+  /// only server is off. Null — not a title of the library.
+  final String? itemId;
 
   /// Drawn before [badge] (DSN-033: a Twitch VOD's round channel avatar).
   final Widget? badgeLeading;
@@ -297,7 +312,10 @@ class LandscapeCard extends StatelessWidget {
   final bool autofocus;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ReachBuilder(id: itemId, builder: _card);
+
+  Widget _card(BuildContext context, bool away) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final item = previewItem;
@@ -324,38 +342,43 @@ class LandscapeCard extends StatelessWidget {
               onContextMenu: onContextMenu,
               lift: true,
               onHighlightChange: onHighlight,
-              semanticLabel: watched
-                  ? '$title, ${context.l10n.watchedDone}'
-                  : title,
+              semanticLabel: [
+                title,
+                if (watched) context.l10n.watchedDone,
+                if (away) context.l10n.outOfReachMark,
+              ].join(', '),
               builder: (context, focused) => AspectRatio(
                 aspectRatio: 16 / 9,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (progress case final p?)
-                      ProgressStill(
-                        fraction: p,
-                        remaining: remaining,
-                        child:
-                            art ??
-                            Artwork(
-                              url: imageUrl,
-                              seed: seed,
-                              style: ArtStyle.backdrop,
-                            ),
-                      )
-                    else
-                      WatchedDim(
-                        watched: watched,
-                        highlighted: focused,
-                        child:
-                            art ??
-                            Artwork(
-                              url: imageUrl,
-                              seed: seed,
-                              style: ArtStyle.backdrop,
-                            ),
-                      ),
+                    ReachArt(
+                      away: away,
+                      child: switch (progress) {
+                        final p? => ProgressStill(
+                          fraction: p,
+                          remaining: remaining,
+                          child:
+                              art ??
+                              Artwork(
+                                url: imageUrl,
+                                seed: seed,
+                                style: ArtStyle.backdrop,
+                              ),
+                        ),
+                        null => WatchedDim(
+                          watched: watched,
+                          highlighted: focused,
+                          child:
+                              art ??
+                              Artwork(
+                                url: imageUrl,
+                                seed: seed,
+                                style: ArtStyle.backdrop,
+                              ),
+                        ),
+                      },
+                    ),
                     if (badge != null)
                       Positioned(
                         left: 8,
@@ -932,6 +955,7 @@ class PageTitle extends StatelessWidget {
       child: trailing == null
           ? WholeWords(
               text,
+              heading: true,
               style: Theme.of(context).textTheme.headlineLarge?.copyWith(
                 shadows: onPicture
                     ? [
@@ -948,7 +972,11 @@ class PageTitle extends StatelessWidget {
               alignment: MainAxisAlignment.spaceBetween,
               overflowSpacing: 8,
               children: [
-                Text(text, style: Theme.of(context).textTheme.headlineLarge),
+                Text(
+                  text,
+                  textScaler: headingScaler(context),
+                  style: Theme.of(context).textTheme.headlineLarge,
+                ),
                 trailing!,
               ],
             ),

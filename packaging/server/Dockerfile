@@ -83,7 +83,8 @@ RUN --mount=type=cache,id=kinolune-ffmpeg-src,target=/src/tools/ffmpeg/.cache \
         /out/usr/lib/kinolune-server/$p || exit 1; \
     done \
  && LD_LIBRARY_PATH=/out/usr/lib/kinolune-server/lib \
-    /out/usr/lib/kinolune-server/ffmpeg -hide_banner -encoders | grep -q libopenh264
+    /out/usr/lib/kinolune-server/ffmpeg -hide_banner -encoders > /tmp/encoders \
+ && grep -q libopenh264 /tmp/encoders && grep -q webvtt /tmp/encoders
 
 # The finished files alone: a pull request that does not touch FFmpeg takes
 # them from the published image instead of building them again
@@ -140,7 +141,12 @@ ENV ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server \
     ALPHA_MEDIA_CONTAINER=on \
     ALPHA_MEDIA_FFMPEG=/usr/lib/kinolune-server/ffmpeg \
     NO_COLOR=1
-USER 10001:10001
+# SRV-030: root for one moment. The program starts the keeper, which deletes
+# films for the owner and nothing else, and goes on as 10001 without any right
+# (server/src/keeper.rs). `--user 10001` works too: then films are deleted
+# where that account may do it by itself.
+ENV ALPHA_MEDIA_RUN_AS=10001
+USER 0:0
 WORKDIR /var/lib/kinolune-server
 VOLUME ["/var/lib/kinolune-server"]
 EXPOSE 8487/tcp 5353/udp

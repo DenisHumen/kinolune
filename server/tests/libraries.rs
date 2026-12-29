@@ -1249,3 +1249,171 @@ async fn a_library_follows_a_folder_that_got_its_real_name() {
 async fn ten_thousand_files() {
     index_and_restart(10_000).await;
 }
+
+/// SRV-030: whatever is in a library can be deleted by the owner, with nothing
+/// set up; it goes to the trash and comes back.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_owner_deletes_films_and_brings_them_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (open, closed) = (tmp.path().join("films"), tmp.path().join("archive"));
+    media(&open, "Dune (2021)/Dune.2021.mkv", 1);
+    std::fs::write(open.join("Dune (2021)/Dune.2021.ru.srt"), "1").unwrap();
+    media(&open, "Dark/Season 1/Dark.S01E01.mkv", 2);
+    media(&open, "Dark/Season 1/Dark.S01E02.mkv", 3);
+    media(&closed, "Heat (1995)/Heat.1995.mkv", 4);
+    let mut config = config(vec![tmp.path().to_owned()], Vec::new());
+    let (server, mut own) = start(&config, &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+    for (name, dir) in [("Films", &open), ("Archive", &closed)] {
+        assert_eq!(add(&server, &admin, name, dir).await.status, 201);
+    }
+    own.scans_done(Duration::from_secs(30)).await;
+    wait_for(&server, &admin, "both libraries", |v| {
+        let all = v["libraries"].as_array().unwrap();
+        let sum = |key| all.iter().map(|l| l[key].as_u64().unwrap()).sum::<u64>();
+        (sum("movies"), sum("shows")) == (2, 1)
+    })
+    .await;
+
+    let find = async |kind: &str, title: &str| -> Option<String> {
+        let list = server
+            .get(&format!("/api/v1/items?kind={kind}"), &admin)
+            .await
+            .json();
+        let found = list["items"].as_array().unwrap().iter();
+        let mut found = found.filter(|i| i["title"] == title);
+        found.next().map(|i| i["id"].as_str().unwrap().to_owned())
+    };
+    let ask = async |token: Option<&str>, path: &str, items: &[&str]| {
+        server
+            .call("POST", path, token, Some(json!({ "items": items })))
+            .await
+    };
+    let dune = find("movie", "Dune").await.unwrap();
+    let heat = find("movie", "Heat").await.unwrap();
+    let dark = find("show", "Dark").await.unwrap();
+
+    // Only the owner: nobody else, and nobody without a session.
+    let kira = member(&server, &admin).await;
+    for path in ["/api/v1/deletions", "/api/v1/deletions/plan"] {
+        assert_eq!(ask(Some(&kira), path, &[&dune]).await.status, 403);
+        assert_eq!(ask(None, path, &[&dune]).await.status, 401);
+    }
+    assert_eq!(server.get("/api/v1/deletions", &kira).await.status, 403);
+
+    // The plan changes nothing and says what goes.
+    let plan = ask(Some(&admin), "/api/v1/deletions/plan", &[&dune]).await;
+    assert_eq!(plan.status, 200, "{}", plan.text());
+    let plan = plan.json();
+    assert_eq!(plan["entries"][0]["path"], "Dune (2021)");
+    assert_eq!(plan["entries"][0]["folder"], true);
+    assert_eq!(plan["trash_days"], 30);
+    assert!(plan.get("blocked").is_none(), "{plan}");
+    assert!(open.join("Dune (2021)/Dune.2021.mkv").exists());
+
+    let item = server.get(&format!("/api/v1/items/{dune}"), &admin).await;
+    assert_eq!(item.status, 200);
+    let gone = ask(Some(&admin), "/api/v1/deletions", &[&dune]).await;
+    assert_eq!(gone.status, 200, "{}", gone.text());
+    assert!(!open.join("Dune (2021)").exists());
+    assert_eq!(find("movie", "Dune").await, None, "at once, without a scan");
+    assert!(find("movie", "Heat").await.is_some());
+
+    // One episode: the show stays.
+    let show = server.get(&format!("/api/v1/items/{dark}"), &admin).await;
+    let first = show.json()["episodes"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        ask(Some(&admin), "/api/v1/deletions", &[&first])
+            .await
+            .status,
+        200
+    );
+    assert!(!open.join("Dark/Season 1/Dark.S01E01.mkv").exists());
+    assert!(open.join("Dark/Season 1/Dark.S01E02.mkv").exists());
+
+    let trash = server.get("/api/v1/deletions", &admin).await.json();
+    let trash = trash.as_array().unwrap();
+    assert_eq!(trash.len(), 2, "{trash:?}");
+    let film = trash.iter().find(|t| t["path"] == "Dune (2021)").unwrap();
+    let days = film["expires_ms"].as_i64().unwrap() - film["deleted_ms"].as_i64().unwrap();
+    assert_eq!(days, 30 * 24 * 60 * 60 * 1000);
+    let back = format!(
+        "/api/v1/deletions/{}/{}/restore",
+        film["library_id"],
+        encode(film["id"].as_str().unwrap())
+    );
+    assert_eq!(
+        server.call("POST", &back, Some(&kira), None).await.status,
+        403
+    );
+    let r = server.call("POST", &back, Some(&admin), None).await;
+    assert_eq!(r.status, 204, "{}", r.text());
+    assert!(open.join("Dune (2021)/Dune.2021.ru.srt").exists());
+    assert_eq!(
+        find("movie", "Dune").await.as_deref(),
+        Some(&*dune),
+        "the same film"
+    );
+    assert_eq!(
+        server.call("POST", &back, Some(&admin), None).await.status,
+        404
+    );
+
+    // For good, past the trash; and out of the trash for good.
+    let body = json!({"items": [&dune], "permanent": true});
+    let r = server
+        .call("POST", "/api/v1/deletions", Some(&admin), Some(body))
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(!open.join("Dune (2021)").exists());
+    let trash = server.get("/api/v1/deletions", &admin).await.json();
+    let left = trash.as_array().unwrap();
+    assert_eq!(left.len(), 1, "only the episode: {left:?}");
+    let episode = format!(
+        "/api/v1/deletions/{}/{}",
+        left[0]["library_id"],
+        encode(left[0]["id"].as_str().unwrap())
+    );
+    for (token, status) in [(&kira, 403), (&admin, 204), (&admin, 404)] {
+        let r = server.call("DELETE", &episode, Some(token), None).await;
+        assert_eq!(r.status, status, "{}", r.text());
+    }
+
+    // Nothing but films and shows, and nothing outside of the trash.
+    for bad in ["t1", "../x", ""] {
+        assert_eq!(
+            ask(Some(&admin), "/api/v1/deletions", &[bad]).await.status,
+            400
+        );
+    }
+    assert_eq!(
+        ask(Some(&admin), "/api/v1/deletions", &[]).await.status,
+        400
+    );
+    let out = "/api/v1/deletions/1/..%2F..%2Farchive/restore";
+    assert_eq!(
+        server.call("POST", out, Some(&admin), None).await.status,
+        404
+    );
+    server.stop().await;
+
+    // An owner who wants no film to go says so once, for all of them.
+    config.folders.keep_files = true;
+    let (server, _own) = start(&config, &tmp.path().join("data")).await;
+    let ask = async |path: &str| {
+        let login = json!({"name": "Admin", "password": ADMIN_PASSWORD});
+        let r = server
+            .call("POST", "/api/v1/auth/login", None, Some(login))
+            .await;
+        let token = r.json()["access_token"].as_str().unwrap().to_owned();
+        let items = Some(json!({ "items": [&heat] }));
+        server.call("POST", path, Some(&token), items).await
+    };
+    assert_eq!(ask("/api/v1/deletions/plan").await.json()["blocked"], "off");
+    assert_eq!(ask("/api/v1/deletions").await.status, 403);
+    assert!(closed.join("Heat (1995)/Heat.1995.mkv").exists());
+    server.stop().await;
+}

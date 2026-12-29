@@ -220,10 +220,12 @@ void main() {
         'onboarding',
         'secrets',
         // SRV-016: Twitch on the user's own server.
+        'serverTrash',
         'serverTwitch',
         'browser',
         'profiles',
         'offline',
+        'outOfReach',
         // PLAY-004: Settings → Languages and sound.
         'tracks',
         // PKG-018: in-app updates.
@@ -255,6 +257,7 @@ void main() {
         'justWatch',
         // SRV-021: setting up the own server from the app.
         'serverSetup',
+        'serverMachine',
         'serverManage',
         'serverFamily',
         'serverCompat',

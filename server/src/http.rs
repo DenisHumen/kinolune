@@ -100,6 +100,7 @@ pub(crate) struct AppState {
     twitch: crate::twitch::TwitchControl,
     compat: crate::compat::CompatWatch,
     install_count: crate::install_count::InstallCount,
+    name: crate::name::ServerName,
     os_updater: crate::os_update::OsUpdater,
     remote: crate::remote::RemoteControl,
     web: crate::web::Web,
@@ -120,6 +121,12 @@ impl FromRef<AppState> for crate::remote::RemoteControl {
 impl FromRef<AppState> for crate::compat::CompatWatch {
     fn from_ref(state: &AppState) -> Self {
         state.compat.clone()
+    }
+}
+
+impl FromRef<AppState> for crate::name::ServerName {
+    fn from_ref(state: &AppState) -> Self {
+        state.name.clone()
     }
 }
 
@@ -243,6 +250,8 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(devices))
         .routes(routes!(revoke))
         .routes(routes!(crate::activity::system_activity))
+        .routes(routes!(crate::machine::machine))
+        .routes(routes!(crate::name::set))
         .routes(routes!(
             crate::install_count::status,
             crate::install_count::set
@@ -270,6 +279,13 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(libraries::scan_all))
         .routes(routes!(libraries::roots))
         .routes(routes!(libraries::folders))
+        .routes(routes!(crate::deletion::plan_deletion))
+        .routes(routes!(
+            crate::deletion::trash,
+            crate::deletion::delete_items
+        ))
+        .routes(routes!(crate::deletion::restore))
+        .routes(routes!(crate::deletion::purge))
         .routes(routes!(media::library_files))
         .routes(routes!(media::items))
         .routes(routes!(media::item))
@@ -369,6 +385,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             storage: server.storage().clone(),
             compat: server.compat().clone(),
             install_count: server.install_count().clone(),
+            name: server.name().clone(),
             os_updater: server.os_updater().clone(),
             remote: server.remote_control().clone(),
             web: web.clone(),

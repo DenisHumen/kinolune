@@ -718,20 +718,22 @@ pub(crate) fn teach(
             params![source, prefix],
             |r| r.get(0),
         )?;
-        spread(tx, source, &prefix, now)?;
+        spread(tx, source, &prefix, false, now)?;
         ids.push(id);
     }
     Ok(ids)
 }
 
 /// Decides every file under `prefix` of `source` again by the rules of the
-/// source. Files decided by NFO ids, by the user for another work or by a
-/// deeper rule of another folder stay. Returns the number of files whose
-/// match changed.
+/// source. Files decided by the user for another work or by a deeper rule of
+/// another folder stay, and those decided by NFO ids unless `over_nfo`: what
+/// a person fixed on another device is above what a file next to the film
+/// says (SRV-032). Returns the number of files whose match changed.
 pub(crate) fn spread(
     tx: &Transaction<'_>,
     source: i64,
     prefix: &str,
+    over_nfo: bool,
     now: i64,
 ) -> Result<usize, Error> {
     let rules = Rules::load(tx, source)?;
@@ -786,7 +788,7 @@ pub(crate) fn spread(
             .optional()?;
         if let Some(c) = &current {
             let user = c.state.starts_with("user_") && c.decided_by != "rule";
-            if c.decided_by == "nfo" || (user && c.work != d.work) {
+            if (c.decided_by == "nfo" && !over_nfo) || (user && c.work != d.work) {
                 continue;
             }
             if c.work == d.work {
@@ -1055,7 +1057,15 @@ pub struct SyncedRule {
     pub offset: i64,
     #[serde(default)]
     pub templates: Vec<ReleaseTemplate>,
+    /// Of a movie: its files, as [`rule_key`] writes them (SRV-032). They are
+    /// the movie wherever they are, also where the name says another title or
+    /// year and no title could tell that the rule covers them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
 }
+
+/// Files a synced movie names at most (its versions and parts).
+const MAX_FILES: usize = 16;
 
 /// The work of a synced rule: its provider ids, else its title.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1076,8 +1086,10 @@ fn synced_rule(conn: &Connection, rule: i64) -> Result<Option<SyncedRule>, Error
     let row = conn
         .query_row(
             "SELECT fr.work_id, w.title, w.kind, w.year, fr.kind_override, fr.scheme,
-                    fr.season_override, fr.episode_offset, fr.templates_json
-             FROM folder_rules fr JOIN works w ON w.id = fr.work_id WHERE fr.id = ?1",
+                    fr.season_override, fr.episode_offset, fr.templates_json,
+                    fr.source_id, trim(fr.path_prefix, '/'), s.sync_id
+             FROM folder_rules fr JOIN works w ON w.id = fr.work_id
+             JOIN sources s ON s.id = fr.source_id WHERE fr.id = ?1",
             [rule],
             |r| {
                 Ok((
@@ -1090,11 +1102,17 @@ fn synced_rule(conn: &Connection, rule: i64) -> Result<Option<SyncedRule>, Error
                     r.get::<_, Option<i64>>(6)?,
                     r.get::<_, i64>(7)?,
                     r.get::<_, String>(8)?,
+                    (
+                        r.get::<_, i64>(9)?,
+                        r.get::<_, String>(10)?,
+                        r.get::<_, Option<String>>(11)?,
+                    ),
                 ))
             },
         )
         .optional()?;
-    let Some((work, title, kind, year, kind_override, scheme, season, offset, templates)) = row
+    let Some((work, title, kind, year, kind_override, scheme, season, offset, templates, place)) =
+        row
     else {
         return Ok(None);
     };
@@ -1107,6 +1125,24 @@ fn synced_rule(conn: &Connection, rule: i64) -> Result<Option<SyncedRule>, Error
             .collect::<Result<_, _>>()?
     };
     ids.retain(|[p, _, _]| SYNCED_PROVIDERS.contains(&p.as_str()));
+    let files = match (kind.as_str(), place) {
+        ("movie", (source, prefix, Some(sync_id))) => {
+            let mut stmt = conn.prepare_cached(
+                "SELECT f.path FROM matches m JOIN files f ON f.id = m.file_id
+                 WHERE m.work_id = ?1 AND f.source_id = ?2 AND m.state <> 'rejected'
+                   AND f.missing_since_ms IS NULL ORDER BY f.path",
+            )?;
+            let mut files = Vec::new();
+            for path in stmt.query_map([work, source], |r| r.get::<_, String>(0))? {
+                let path = path?;
+                if files.len() < MAX_FILES && under(&path, &prefix) {
+                    files.push(rule_key(&sync_id, &path));
+                }
+            }
+            files
+        }
+        _ => Vec::new(),
+    };
     Ok(Some(SyncedRule {
         work: SyncedWork {
             ids,
@@ -1119,6 +1155,7 @@ fn synced_rule(conn: &Connection, rule: i64) -> Result<Option<SyncedRule>, Error
         season,
         offset,
         templates: serde_json::from_str(&templates).unwrap_or_default(),
+        files,
     }))
 }
 
@@ -1158,9 +1195,56 @@ fn synced_rules(conn: &Connection) -> Result<Vec<(i64, String)>, Error> {
         .collect())
 }
 
+/// A folder a synced rule names, here.
+struct Place {
+    source: i64,
+    /// The folder in the source.
+    prefix: String,
+    /// What the other devices see above it: a server shows its libraries as
+    /// folders of one source. Empty for a source both have.
+    above: String,
+}
+
+/// `path` below `above`, without slashes at the ends.
+fn below(above: &str, path: &str) -> String {
+    format!("{above}/{}", path.trim_matches('/'))
+        .trim_matches('/')
+        .to_owned()
+}
+
+/// The folder of `source` whose key is `key`, if there are files in it.
+fn find_in(conn: &Connection, source: i64, above: &str, key: &str) -> Result<Option<Place>, Error> {
+    let Some((sync_id, _)) = key.split_once(':') else {
+        return Ok(None);
+    };
+    let mut stmt = conn.prepare_cached(
+        "SELECT trim(path_prefix, '/') FROM folder_rules WHERE source_id = ?1
+         UNION SELECT path FROM files WHERE source_id = ?1 AND missing_since_ms IS NULL",
+    )?;
+    let mut seen = std::collections::HashSet::new();
+    for path in stmt.query_map([source], |r| r.get::<_, String>(0))? {
+        let path = path?;
+        let mut dir = path.trim_matches('/').to_owned();
+        loop {
+            if seen.insert(dir.clone()) && rule_key(sync_id, &below(above, &dir)) == key {
+                return Ok(Some(Place {
+                    source,
+                    prefix: dir,
+                    above: above.to_owned(),
+                }));
+            }
+            if dir.is_empty() {
+                break;
+            }
+            dir = dir.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
+        }
+    }
+    Ok(None)
+}
+
 /// The folder of the source with `sync_id` whose key is `key`, if this
-/// device has it: `(source id, folder)`.
-fn find_folder(conn: &Connection, key: &str) -> Result<Option<(i64, String)>, Error> {
+/// device has it.
+fn find_folder(conn: &Connection, key: &str) -> Result<Option<Place>, Error> {
     let Some((sync_id, _)) = key.split_once(':') else {
         return Ok(None);
     };
@@ -1174,25 +1258,7 @@ fn find_folder(conn: &Connection, key: &str) -> Result<Option<(i64, String)>, Er
     let Some(source) = source else {
         return Ok(None);
     };
-    let mut stmt = conn.prepare_cached(
-        "SELECT trim(path_prefix, '/') FROM folder_rules WHERE source_id = ?1
-         UNION SELECT path FROM files WHERE source_id = ?1 AND missing_since_ms IS NULL",
-    )?;
-    let mut seen = std::collections::HashSet::new();
-    for path in stmt.query_map([source], |r| r.get::<_, String>(0))? {
-        let path = path?;
-        let mut dir = path.trim_matches('/').to_owned();
-        loop {
-            if seen.insert(dir.clone()) && rule_key(sync_id, &dir) == key {
-                return Ok(Some((source, dir)));
-            }
-            if dir.is_empty() {
-                break;
-            }
-            dir = dir.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
-        }
-    }
-    Ok(None)
+    find_in(conn, source, "", key)
 }
 
 fn static_kind(kind: &str) -> &'static str {
@@ -1258,17 +1324,16 @@ fn resolve_work(tx: &Transaction<'_>, w: &SyncedWork, now: i64) -> Result<i64, E
     Ok(work)
 }
 
-/// Applies the synced `rule` of `key` if this device has its folder.
-/// Returns the local rule id.
+/// Applies the synced `rule` of `key` to its folder `place`. Returns the
+/// local rule id.
 fn resolve(
     tx: &Transaction<'_>,
     key: &str,
+    place: &Place,
     rule: &SyncedRule,
     now: i64,
-) -> Result<Option<i64>, Error> {
-    let Some((source, prefix)) = find_folder(tx, key)? else {
-        return Ok(None);
-    };
+) -> Result<i64, Error> {
+    let (source, prefix) = (place.source, place.prefix.as_str());
     let work = resolve_work(tx, &rule.work, now)?;
     if let Some(k) = rule
         .kind_override
@@ -1315,8 +1380,61 @@ fn resolve(
         params![source, prefix],
         |r| r.get(0),
     )?;
-    spread(tx, source, &prefix, now)?;
-    Ok(Some(id))
+    spread(tx, source, prefix, true, now)?;
+    let movie: bool = tx.query_row(
+        "SELECT kind = 'movie' FROM works WHERE id = ?1",
+        [work],
+        |r| r.get(0),
+    )?;
+    if movie && !rule.files.is_empty() {
+        take_files(tx, key, place, &rule.files, (id, work), now)?;
+    }
+    Ok(id)
+}
+
+/// Makes the files a synced movie names that movie, unless the person of
+/// this device decided them.
+fn take_files(
+    tx: &Transaction<'_>,
+    key: &str,
+    place: &Place,
+    files: &[String],
+    (rule, work): (i64, i64),
+    now: i64,
+) -> Result<(), Error> {
+    let Some((sync_id, _)) = key.split_once(':') else {
+        return Ok(());
+    };
+    for (file_id, path) in crate::recognize::video_files(tx, place.source, false)? {
+        if !under(&path, &place.prefix)
+            || !files.contains(&rule_key(sync_id, &below(&place.above, &path)))
+        {
+            continue;
+        }
+        let current: Option<(i64, i64, bool)> = tx
+            .query_row(
+                "SELECT id, work_id, state LIKE 'user\\_%' ESCAPE '\\' AND decided_by <> 'rule'
+                 FROM matches WHERE file_id = ?1 AND state <> 'rejected'",
+                [file_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        if let Some((id, now_work, by_user)) = current {
+            if by_user || now_work == work {
+                continue;
+            }
+            tx.execute("DELETE FROM matches WHERE id = ?1", [id])?;
+        }
+        let decision = Decision {
+            rule,
+            work,
+            role: PlanRole::Main,
+            episodes: Vec::new(),
+            scheme: None,
+        };
+        write_decision(tx, file_id, &decision, None, now)?;
+    }
+    Ok(())
 }
 
 /// Applies the rules of other devices that wait for a folder of
@@ -1355,7 +1473,8 @@ pub(crate) fn resolve_received(conn: &mut Connection, source_id: i64) -> Result<
         let Ok(rule) = serde_json::from_str::<SyncedRule>(&text) else {
             continue;
         };
-        if let Some(id) = resolve(&tx, &key, &rule, now)? {
+        if let Some(place) = find_folder(&tx, &key)? {
+            let id = resolve(&tx, &key, &place, &rule, now)?;
             let seen = synced_rule(&tx, id)?.map(|r| json(&r)).transpose()?;
             tx.execute(
                 "UPDATE folder_rule_sync SET state = 'synced', rule = ?2 WHERE rule_key = ?1",
@@ -1489,8 +1608,9 @@ impl Catalog {
                 let Ok(parsed) = serde_json::from_str::<SyncedRule>(text) else {
                     return Ok(false);
                 };
-                match resolve(&tx, rule_key, &parsed, now)? {
-                    Some(id) => {
+                match find_folder(&tx, rule_key)? {
+                    Some(place) => {
+                        let id = resolve(&tx, rule_key, &place, &parsed, now)?;
                         let seen = synced_rule(&tx, id)?.map(|r| json(&r)).transpose()?;
                         tx.execute(
                             "INSERT INTO folder_rule_sync (rule_key, rule, stamp, state)
@@ -1520,6 +1640,75 @@ impl Catalog {
             pa_library::search::sync(&conn)?;
         }
         Ok(changed)
+    }
+}
+
+impl Catalog {
+    /// A server takes a fix its devices made in its own libraries (SRV-032):
+    /// `op` is a `folder_rule.set` of a source that is this server, `shown`
+    /// are its libraries with the folder names the devices see. From then on
+    /// every device gets the right film with the list of files, also one
+    /// that never saw the op. Last writer wins, as between devices. Returns
+    /// whether something changed.
+    ///
+    /// # Errors
+    ///
+    /// The library cannot be written.
+    pub fn apply_served_rule(&self, op: &Op, shown: &[(i64, String)]) -> Result<bool, Error> {
+        let OpBody::FolderRule { rule_key, rule } = &op.body else {
+            return Ok(false);
+        };
+        let stamp: Stamp = (op.hlc.clone(), op.op_id);
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        let known: Option<Option<String>> = tx
+            .query_row(
+                "SELECT stamp FROM folder_rule_sync WHERE rule_key = ?1",
+                [rule_key],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if known.and_then(parse_stamp).is_some_and(|k| k >= stamp) {
+            return Ok(false);
+        }
+        let mut place = None;
+        for (source, name) in shown {
+            place = find_in(&tx, *source, name, rule_key)?;
+            if place.is_some() {
+                break;
+            }
+        }
+        // Not scanned here yet: asked again after the next scan.
+        let Some(place) = place else {
+            return Ok(false);
+        };
+        let now = crate::now_ms();
+        match rule {
+            Some(text) => {
+                let Ok(parsed) = serde_json::from_str::<SyncedRule>(text) else {
+                    return Ok(false);
+                };
+                resolve(&tx, rule_key, &place, &parsed, now)?;
+            }
+            None => {
+                tx.execute(
+                    "DELETE FROM folder_rules
+                     WHERE source_id = ?1 AND trim(path_prefix, '/') = ?2",
+                    params![place.source, place.prefix],
+                )?;
+            }
+        }
+        tx.execute(
+            "INSERT INTO folder_rule_sync (rule_key, rule, stamp, state)
+             VALUES (?1, ?2, ?3, 'synced')
+             ON CONFLICT (rule_key) DO UPDATE SET rule = excluded.rule,
+                 stamp = excluded.stamp, state = 'synced'",
+            params![rule_key, rule, stamp_json(&stamp)],
+        )?;
+        crate::recognize::remove_orphans(&tx)?;
+        tx.commit()?;
+        pa_library::search::sync(&conn)?;
+        Ok(rule.is_some())
     }
 }
 

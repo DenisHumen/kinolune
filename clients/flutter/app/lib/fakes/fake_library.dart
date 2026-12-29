@@ -634,6 +634,14 @@ class FakeLibrary
   /// How many deletes find the file open on the server (BUG-204).
   int busyDeletes = 0;
 
+  /// What the source refuses a plan and a delete with (SRV-030: the own
+  /// server and somebody who is not its owner); null lets them through.
+  MediaDeleteError? Function()? deleteRefusal;
+
+  void _refuseDelete() {
+    if (deleteRefusal?.call() case final e?) throw MediaDeleteException(e);
+  }
+
   /// Every [deleteMedia] call: (item ids, permanent).
   final List<(List<String>, bool)> deleteCalls = [];
 
@@ -670,7 +678,12 @@ class FakeLibrary
   }
 
   @override
-  Future<List<DeleteEntry>> deletePlan(List<String> itemIds) async => [
+  Future<List<DeleteEntry>> deletePlan(List<String> itemIds) async {
+    _refuseDelete();
+    return _plan(itemIds);
+  }
+
+  List<DeleteEntry> _plan(List<String> itemIds) => [
     for (final i in _deleteItems(itemIds))
       if (!goneItems.contains(i.id)) ...[
         DeleteEntry(
@@ -697,6 +710,7 @@ class FakeLibrary
     List<String> itemIds, {
     required bool permanent,
   }) async {
+    _refuseDelete();
     deleteCalls.add((List.of(itemIds), permanent));
     if (itemIds.any(readOnlyItems.contains)) {
       throw const MediaDeleteException(MediaDeleteError.readOnly);

@@ -639,15 +639,17 @@ impl CoreLibrary {
 
     /// The path (same source) of the playlist of film `rel_path` made at
     /// `kbps` while it plays, with the audio stream `audio` (position among
-    /// the audio streams; the default one without). Asks nothing.
+    /// the audio streams; the default one without) and the text of the
+    /// subtitle stream `subtitle`. Asks nothing.
     pub fn kinolune_live_path(
         &self,
         rel_path: String,
         kbps: u32,
         audio: Option<u32>,
+        subtitle: Option<u32>,
     ) -> Option<String> {
         let film = VfsPath::parse(&format!("/{}", rel_path.trim_start_matches('/'))).ok()?;
-        let path = pa_remote::live::live_path(&film, kbps, audio).ok()?;
+        let path = pa_remote::live::live_path(&film, kbps, audio, subtitle).ok()?;
         Some(path.as_str().trim_start_matches('/').to_owned())
     }
 

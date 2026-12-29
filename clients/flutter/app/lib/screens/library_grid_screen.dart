@@ -46,6 +46,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/named_field.dart';
 import '../widgets/poster_art.dart';
+import '../widgets/reach_art.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
@@ -1991,10 +1992,17 @@ class _ListRow extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(d.cardRadius / 2),
                   // UI-068: a watched title's poster is muted.
-                  child: WatchedDim(
-                    watched: b?.state == WatchState.watched,
-                    highlighted: focused,
-                    child: PosterArt(item: item),
+                  // UI-085: and has no colour while its server is off.
+                  child: ReachBuilder(
+                    id: item.id,
+                    builder: (context, away) => ReachArt(
+                      away: away,
+                      child: WatchedDim(
+                        watched: b?.state == WatchState.watched,
+                        highlighted: focused,
+                        child: PosterArt(item: item),
+                      ),
+                    ),
                   ),
                 ),
               ),

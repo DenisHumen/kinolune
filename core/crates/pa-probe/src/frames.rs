@@ -238,6 +238,8 @@ pub struct FrameGrabber<'a> {
     full_range: bool,
     pq: bool,
     duration_ms: Option<u64>,
+    /// How long one frame is shown, in microseconds.
+    frame_us: u64,
     avutil_major: u32,
     opts: GrabOptions,
     // Dropped after `Drop::drop` closed `fmt`, which reads through it.
@@ -351,6 +353,7 @@ impl<'a> FrameGrabber<'a> {
             full_range: false,
             pq: false,
             duration_ms: None,
+            frame_us: 40_000,
             // SAFETY: a plain version query of the loaded libavutil.
             avutil_major: unsafe { (f.avutil_version)() } >> 16,
             opts,
@@ -458,6 +461,16 @@ impl<'a> FrameGrabber<'a> {
             } else {
                 ts_ms(st.duration, 0, st.time_base)
             };
+            if let Some(fps) = st
+                .avg_frame_rate
+                .to_f64()
+                .filter(|r| (1.0..=1000.0).contains(r))
+            {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                {
+                    self.frame_us = (1_000_000.0 / fps) as u64;
+                }
+            }
             self.bytes_per_ms = self
                 .duration_ms
                 .and_then(|ms| self.size.checked_div(ms))
@@ -581,9 +594,12 @@ impl<'a> FrameGrabber<'a> {
     /// start between two keyframes): seeks to the keyframe before it and
     /// decodes on to the first frame whose time is at or after `at_ms`.
     /// Costs up to a GOP of decoding. Frame times come from `AVFrame.pts`
-    /// (see [`decode::frame_pts_offset`]); if they look wrong — no time,
-    /// or far from the keyframe the decoder started from — this returns
-    /// [`Grab::End`] and the caller keeps to keyframes.
+    /// (see [`decode::frame_pts_offset`]); if they look wrong — far from the
+    /// keyframe the decoder started from — this returns [`Grab::End`] and the
+    /// caller keeps to keyframes. A frame without a time (MPEG-PS gives one
+    /// only to the first frame of a packet, BUG-418) is one frame after the
+    /// one before it: the decoder gives them in the order they are shown.
+    /// Past the last frame it is the last one.
     ///
     /// # Errors
     ///
@@ -603,7 +619,8 @@ impl<'a> FrameGrabber<'a> {
                 return Ok(Grab::End);
             }
         }
-        let pts_offset = decode::frame_pts_offset(self.avutil_major);
+        // The time of the last frame, and how many came after it without one.
+        let mut timed = (key_ms, 0);
         let mut have_packet = true;
         let mut first = true;
         for _ in 0..self.opts.max_packets {
@@ -618,68 +635,78 @@ impl<'a> FrameGrabber<'a> {
                     return Err(self.error(ret, "cannot decode"));
                 }
             }
-            loop {
-                // SAFETY: `dec` is open and `frame` is ours.
-                let ret = unsafe { (self.d.avcodec_receive_frame)(self.dec, self.frame) };
-                if ret < 0 {
-                    break;
-                }
-                // SAFETY: `frame` holds a decoded frame; `pts_offset` is the
-                // offset of its `int64_t pts` for this libavutil.
-                let pts = unsafe {
-                    self.frame
-                        .cast::<u8>()
-                        .add(pts_offset)
-                        .cast::<i64>()
-                        .read_unaligned()
-                };
-                let Some(ms) = ts_ms(pts, self.start, self.time_base) else {
-                    // SAFETY: release the frame.
-                    unsafe { (self.d.av_frame_unref)(self.frame) };
-                    return Ok(Grab::End);
-                };
+            while let Some(ms) = self.next_frame(&mut timed, first) {
                 // The first frame out is the keyframe (or a frame next to
                 // it): anything else means the layout is not what we think.
                 if first && ms.abs_diff(key_ms) > 60_000 {
-                    // SAFETY: release the frame.
-                    unsafe { (self.d.av_frame_unref)(self.frame) };
+                    self.drop_frame(true);
                     return Ok(Grab::End);
                 }
                 first = false;
                 if ms >= at_ms {
                     let out = self.convert(ms);
-                    // SAFETY: release the frame's buffers; reset the decoder.
-                    unsafe {
-                        (self.d.av_frame_unref)(self.frame);
-                        (self.d.avcodec_flush_buffers)(self.dec);
-                    }
+                    self.drop_frame(true);
                     return out.map(Grab::Frame);
                 }
-                // SAFETY: release the frame.
-                unsafe { (self.d.av_frame_unref)(self.frame) };
+                self.drop_frame(false);
             }
             match self.read_packet()? {
                 Some(ours) => have_packet = ours,
                 None => {
                     // SAFETY: drain at the end of the file.
                     unsafe { (self.d.avcodec_send_packet)(self.dec, null()) };
-                    // One more round of receiving, then give up.
-                    // SAFETY: as above.
-                    let ret = unsafe { (self.d.avcodec_receive_frame)(self.dec, self.frame) };
-                    if ret >= 0 {
-                        let out = self.convert(at_ms);
-                        // SAFETY: release the frame; reset the decoder.
-                        unsafe {
-                            (self.d.av_frame_unref)(self.frame);
-                            (self.d.avcodec_flush_buffers)(self.dec);
+                    // The decoder still holds several frames.
+                    let mut last = Ok(Grab::End);
+                    while let Some(ms) = self.next_frame(&mut timed, first) {
+                        first = false;
+                        last = self.convert(ms).map(Grab::Frame);
+                        self.drop_frame(false);
+                        if ms >= at_ms || last.is_err() {
+                            break;
                         }
-                        return out.map(Grab::Frame);
                     }
-                    return Ok(Grab::End);
+                    self.drop_frame(true);
+                    return last;
                 }
             }
         }
         Ok(Grab::End)
+    }
+
+    /// The next frame the decoder has, left in `frame`, and when it is shown
+    /// ([`Self::grab_exact`]). `timed` is the last known time and how many
+    /// frames followed it without one.
+    fn next_frame(&mut self, timed: &mut (u64, u64), first: bool) -> Option<u64> {
+        // SAFETY: `dec` is open and `frame` is ours.
+        if unsafe { (self.d.avcodec_receive_frame)(self.dec, self.frame) } < 0 {
+            return None;
+        }
+        // SAFETY: `frame` holds a decoded frame; the offset is the one of its
+        // `int64_t pts` for this libavutil.
+        let pts = unsafe {
+            self.frame
+                .cast::<u8>()
+                .add(decode::frame_pts_offset(self.avutil_major))
+                .cast::<i64>()
+                .read_unaligned()
+        };
+        if let Some(ms) = ts_ms(pts, self.start, self.time_base) {
+            *timed = (ms, 0);
+        } else if !first {
+            timed.1 += 1;
+        }
+        Some(timed.0 + timed.1 * self.frame_us / 1000)
+    }
+
+    /// Releases the frame; `reset` also forgets what the decoder holds.
+    fn drop_frame(&mut self, reset: bool) {
+        // SAFETY: `frame` is ours, `dec` is open.
+        unsafe {
+            (self.d.av_frame_unref)(self.frame);
+            if reset {
+                (self.d.avcodec_flush_buffers)(self.dec);
+            }
+        }
     }
 
     /// Finds the keyframe at or before `at_ms` and leaves its packet in
