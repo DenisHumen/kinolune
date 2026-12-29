@@ -32,6 +32,7 @@ class PlayerBarStrings {
   String get nextChapter =>
       _t('Next chapter', 'Следующая глава', 'Наступна глава');
   String get fromStart => _t('From the start', 'С начала', 'З початку');
+  String get more => _t('More', 'Ещё', 'Ще');
   String get mute => _t('Mute (M)', 'Без звука (M)', 'Без звуку (M)');
   String get unmute =>
       _t('Turn the sound on (M)', 'Включить звук (M)', 'Увімкнути звук (M)');
