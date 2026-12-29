@@ -15,6 +15,8 @@ import 'package:flutter/widgets.dart';
 
 import '../account/account_backend.dart';
 import '../account/account_controller.dart';
+import '../plus/plus_store.dart' show plusEntitlements;
+import '../services/preferences.dart';
 import '../widgets/kinolune_plus.dart';
 import 'availability.dart';
 import 'remote_access.dart';
@@ -59,6 +61,11 @@ class PlusRelayException implements Exception {
   String toString() => 'PlusRelayException($code: $message)';
 }
 
+/// Whether our relay runs at all, by the backend's own answer (SRV-029):
+/// false after `relay_not_ready`, true once it granted a server, null while
+/// it was not asked. Set by [PlusRelayController].
+final relayRuns = ValueNotifier<bool?>(null);
+
 /// Sends one grant (the core); throws [PlusRelayException].
 typedef PlusRelayGrantCall = Future<PlusRelayGrant> Function({
   required Uri baseUrl,
@@ -73,6 +80,9 @@ class PlusRelayController extends ChangeNotifier {
     required this.relayToken,
     required this.baseUrl,
     required this.allowed,
+    this.end,
+    this.recall,
+    this.remember,
     this.every = const Duration(hours: 12),
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
@@ -80,14 +90,20 @@ class PlusRelayController extends ChangeNotifier {
   /// With the app's account and the core's remote access.
   factory PlusRelayController.forAccount(
     CoreRemoteAccessLink link,
-    AccountController account,
-  ) => PlusRelayController(
+    AccountController account, {
+    Preferences? preferences,
+  }) => PlusRelayController(
     grant: link.grantPlusRelay,
     // A banned account asks for nothing, like cloud sync.
     accountId: () => account.account?.ban == null ? account.account?.id : null,
     relayToken: () async => (await account.serviceToken('relay')).token,
     baseUrl: () => account.backendUrl,
     allowed: () => kinolunePlusAllows('remote_relay'),
+    end: link.endPlusRelay,
+    recall: preferences == null ? null : () => preferences.read(_toldKey),
+    remember: preferences == null
+        ? null
+        : (id) => preferences.write(_toldKey, id),
   );
 
   final PlusRelayGrantCall grant;
@@ -104,6 +120,45 @@ class PlusRelayController extends ChangeNotifier {
   /// Kinolune+ shows our relay (what to show only: our relay itself
   /// checks the subscription at every connection).
   final bool Function() allowed;
+
+  /// Tells the own servers that this account has no Kinolune+ any more
+  /// (SRV-029): they leave our relay.
+  /// The number of servers that could not be told now.
+  final Future<int> Function()? end;
+
+  /// The account whose Kinolune+ the servers were told of, over restarts:
+  /// a subscription may end while the app is closed.
+  final Future<String?> Function()? recall;
+  final Future<void> Function(String? accountId)? remember;
+  static const _toldKey = 'plus_relay_told';
+
+  /// The account that had Kinolune+: the servers must hear of the end.
+  String? _had;
+  bool _recalled = false;
+
+  /// The account the servers heard of in this run.
+  String? _heard;
+
+  Future<void> _recall() async {
+    if (_recalled) return;
+    _recalled = true;
+    try {
+      _had ??= await recall?.call();
+    } catch (e) {
+      debugPrint('Not known whether servers were told of the subscription: $e');
+    }
+  }
+
+  Future<void> _keep(String? id) async {
+    if (_had == id) return;
+    _had = id;
+    try {
+      await remember?.call(id);
+    } catch (e) {
+      debugPrint('Not kept whether servers were told of the subscription: $e');
+    }
+  }
+
   final Duration every;
   final DateTime Function() _now;
 
@@ -127,11 +182,46 @@ class PlusRelayController extends ChangeNotifier {
   String? _blocked;
   String? get blocked => _blocked;
 
+  /// What the person has may have changed (SRV-029). Kinolune+ is new: the
+  /// servers hear of it at once, while the person is at home. It ended: only
+  /// the backend's own word counts, never a missing network or a sign-out
+  /// (the person's other devices still use the server through our relay).
+  Future<void> entitlementsChanged() async {
+    final id = accountId();
+    if (id == null) return;
+    await _recall();
+    if (allowed()) {
+      if (_heard == id) return;
+      _heard = id;
+      return grantNow();
+    }
+    _heard = null;
+    if (_had != id) return;
+    try {
+      await relayToken();
+    } on AccountException catch (e) {
+      await _ended(id, e.code);
+    }
+  }
+
+  Future<void> _ended(String id, String code) async {
+    final end = this.end;
+    if (code != 'plus_required' || _had != id || end == null) return;
+    try {
+      // Who is out of reach now is told at the next chance.
+      if (await end() == 0) await _keep(null);
+    } catch (e) {
+      debugPrint('Servers not told that the subscription ended: $e');
+    }
+  }
+
   /// Grants now unless the last grant is fresh ([force]: always).
   Future<void> grantNow({bool force = false}) async {
     final url = baseUrl();
     final id = accountId();
     if (_busy || url == null || id == null || !allowed()) return;
+    await _recall();
+    if (_busy) return;
     final last = _last;
     if (!force && last != null && _now().difference(last) < every) return;
     // Another account has its own month.
@@ -145,14 +235,20 @@ class PlusRelayController extends ChangeNotifier {
         accountId: id,
         serviceToken: await relayToken(),
       );
+      _heard = id;
+      if ((_granted?.servers ?? 0) > 0) await _keep(id);
       _last = _now();
       _blocked = null;
+      if (_granted?.url != null) relayRuns.value = true;
       _served();
     } on AccountException catch (e) {
       _blocked = e.code;
+      await _ended(id, e.code);
     } on PlusRelayException catch (e) {
       _blocked = e.code;
+      if (e.code == 'relay_not_ready') relayRuns.value = false;
       if (e.refusal case final r?) _refused(id, r);
+      await _ended(id, e.code);
     } finally {
       _busy = false;
       notifyListeners();
@@ -209,7 +305,20 @@ class PlusRelayController extends ChangeNotifier {
   }
 
   /// The app came to the front.
-  void onResume() => unawaited(grantNow());
+  void onResume() => unawaited(_look());
+
+  DateTime? _asked;
+
+  /// Grants, or tells the end that a server has not heard yet.
+  Future<void> _look() async {
+    if (allowed()) return grantNow();
+    final asked = _asked;
+    if (asked != null && _now().difference(asked) < const Duration(hours: 1)) {
+      return;
+    }
+    _asked = _now();
+    await entitlementsChanged();
+  }
 
   @override
   void dispose() {
@@ -227,8 +336,14 @@ PlusRelayController watchPlusRelay(
   CoreRemoteAccessLink link,
   AccountController account, {
   AvailabilityService? availability,
+  Preferences? preferences,
 }) {
-  final c = PlusRelayController.forAccount(link, account)..start();
+  final c = PlusRelayController.forAccount(
+    link,
+    account,
+    preferences: preferences,
+  )..start();
+  plusEntitlements.addListener(() => unawaited(c.entitlementsChanged()));
   link.onPlusServer = () => unawaited(c.grantNow(force: true));
   availability?.addListener(() {
     final refused = availability.targets.any(
@@ -239,6 +354,6 @@ PlusRelayController watchPlusRelay(
     if (refused) unawaited(c.askWhy());
   });
   AppLifecycleListener(onResume: c.onResume);
-  unawaited(account.restored().then((_) => c.grantNow()));
+  unawaited(account.restored().then((_) => c.onResume()));
   return c;
 }

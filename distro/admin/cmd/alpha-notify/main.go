@@ -16,7 +16,10 @@
 //	                                       (alpha-space-check.timer, hourly)
 //	alpha-notify scrub                     btrfs scrub of every pool, errors noticed
 //	                                       (alpha-scrub.timer, monthly)
-//	alpha-notify health                    pools without their full set of disks
+//	alpha-notify busy                      what the pools must not be cut off from: no
+//	                                       automatic restart meanwhile (BUG-397)
+//	alpha-notify mounts                    pools stay mounted when a disk dies (BUG-398)
+//	alpha-notify health                    the same, and pools without their full set of disks
 //	                                       (alpha-pool-health.timer, every 5 minutes;
 //	                                       btrfs pools: mdadm --monitor tells about arrays)
 //
@@ -78,7 +81,14 @@ func main() {
 	case "scrub":
 		err = scrub(ctx, store)
 	case "health":
+		if e := storage.KeepMounted(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, false); e != nil {
+			log.Error("mounts of the pools", "err", e)
+		}
 		err = health(ctx, store)
+	case "busy":
+		busy(ctx)
+	case "mounts":
+		err = storage.KeepMounted(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, true)
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -197,12 +207,20 @@ func space(ctx context.Context, store *notify.Store) error {
 func health(ctx context.Context, store *notify.Store) error {
 	for _, p := range storage.List(storage.DefaultPaths) {
 		h := storage.Status(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, p.Name, nil)
-		if strings.HasPrefix(p.Layout, "mdadm") || h.State == storage.HealthUnknown {
+		if strings.HasPrefix(p.Layout, "mdadm") || h.State == storage.HealthUnknown ||
+			h.State == storage.HealthDown || h.State == storage.HealthChecking { // the pages say it
 			continue
 		}
 		key := "raid:" + p.Name
 		if h.State == storage.HealthOK {
 			_ = store.Resolve(key)
+			continue
+		}
+		if h.OneCopy {
+			// No disk to replace: the system makes the second copy itself.
+			if h.State == storage.HealthDegraded {
+				mirror(ctx, p.Name)
+			}
 			continue
 		}
 		missing := ""
@@ -221,6 +239,32 @@ func health(ctx context.Context, store *notify.Store) error {
 		}
 	}
 	return nil
+}
+
+// busy prints the pools in which a disk is filled or both copies are compared.
+func busy(ctx context.Context) {
+	for _, p := range storage.List(storage.DefaultPaths) {
+		switch h := storage.Status(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, p.Name, nil); h.State {
+		case storage.HealthRebuilding, storage.HealthChecking:
+			fmt.Printf("pool %s: %s\n", p.Name, h.State)
+		}
+	}
+}
+
+// mirror starts the second copy (BUG-396), at most once an hour: when it
+// fails, say on a full pool, it fails again at once.
+func mirror(ctx context.Context, pool string) {
+	stamp := "/run/kinolune-mirror-" + pool
+	if fi, err := os.Stat(stamp); err == nil && time.Since(fi.ModTime()) < time.Hour {
+		return
+	}
+	_ = os.Remove(stamp)
+	_ = os.WriteFile(stamp, nil, 0o600)
+	if err := storage.Mirror(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, pool); err != nil {
+		log.Error("second copy", "pool", pool, "err", err)
+		return
+	}
+	log.Info("part of the pool lies on one disk only, making the second copy", "pool", pool)
 }
 
 var statRE = regexp.MustCompile(`(?m)^\s*(\w+_errors):\s*(\d+)`)
@@ -249,6 +293,7 @@ func scrub(ctx context.Context, store *notify.Store) error {
 		key := "scrub:" + p.Name
 		if errs+uncorrectable == 0 && err == nil {
 			_ = store.Resolve(key)
+			storage.Checked(storage.DefaultPaths, p)
 			continue
 		}
 		// Errors fixed from a copy are a warning; what could not be fixed is critical.

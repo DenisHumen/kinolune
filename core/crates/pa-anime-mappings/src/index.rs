@@ -38,7 +38,7 @@ pub struct EpisodeRef {
 }
 
 /// Cross-ID and episode mapping index.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct MappingIndex {
     records: Vec<Record>,
     keys: HashMap<IdRef, Vec<usize>>,

@@ -11,6 +11,14 @@ void main() {
   String? account;
   bool allowed = true;
   Object? fail;
+  Object? noToken;
+  int ends = 0;
+
+  /// Servers the end did not reach.
+  int missed = 0;
+
+  /// What is kept over restarts.
+  String? kept;
 
   PlusRelayController controller() => PlusRelayController(
     grant:
@@ -29,7 +37,16 @@ void main() {
           );
         },
     accountId: () => account,
-    relayToken: () async => 'tok',
+    relayToken: () async {
+      if (noToken case final Object e) throw e;
+      return 'tok';
+    },
+    end: () async {
+      ends++;
+      return missed;
+    },
+    recall: () async => kept,
+    remember: (id) async => kept = id,
     baseUrl: () => Uri.parse('https://api.example.test'),
     allowed: () => allowed,
     now: () => now,
@@ -41,6 +58,81 @@ void main() {
     account = 'acc';
     allowed = true;
     fail = null;
+    noToken = null;
+    ends = 0;
+    missed = 0;
+    kept = null;
+    relayRuns.value = null;
+  });
+
+  tearDown(() => relayRuns.value = null);
+
+  test('Kinolune+ is new: the servers hear of it at once', () async {
+    final c = controller();
+    allowed = false;
+    await c.entitlementsChanged();
+    expect(calls, isEmpty);
+    allowed = true;
+    await c.entitlementsChanged();
+    await c.entitlementsChanged();
+    expect(calls, hasLength(1));
+    expect(ends, 0);
+  });
+
+  test('it ended: the servers leave our relay, once, by the word of the '
+      'backend only', () async {
+    final c = controller();
+    await c.grantNow();
+    // No network, a sign-out: nothing is known.
+    allowed = false;
+    noToken = const AccountException('network');
+    await c.entitlementsChanged();
+    account = null;
+    await c.entitlementsChanged();
+    expect(ends, 0);
+    account = 'acc';
+    noToken = const AccountException('plus_required');
+    await c.entitlementsChanged();
+    await c.entitlementsChanged();
+    expect(ends, 1);
+  });
+
+  test('it ended while the app was closed: the next start says so', () async {
+    await controller().grantNow();
+    expect(kept, 'acc');
+    allowed = false;
+    noToken = const AccountException('plus_required');
+    // Nobody at home the first time: said again later, then no more.
+    missed = 1;
+    final c = controller();
+    await c.entitlementsChanged();
+    expect((ends, kept), (1, 'acc'));
+    missed = 0;
+    final next = controller();
+    await next.entitlementsChanged();
+    await next.entitlementsChanged();
+    expect((ends, kept), (2, null));
+  });
+
+  test('somebody who never had it ends nothing', () async {
+    allowed = false;
+    noToken = const AccountException('plus_required');
+    await controller().entitlementsChanged();
+    expect(ends, 0);
+  });
+
+  test('whether our relay runs is the backend\'s answer', () async {
+    final c = controller();
+    expect(relayRuns.value, isNull);
+    fail = const PlusRelayException('relay_not_ready');
+    await c.grantNow();
+    expect(relayRuns.value, isFalse);
+    fail = const PlusRelayException('unreachable');
+    await c.grantNow();
+    expect(relayRuns.value, isFalse);
+    fail = null;
+    await c.grantNow();
+    expect(relayRuns.value, isTrue);
   });
 
   test('grants once, then at most twice a day unless forced', () async {

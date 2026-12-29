@@ -563,6 +563,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required List<String> itemIds,
   });
 
+  /// The sources that must be writable for «Удалить» on `item_id`: a
+  /// server that only shows a file another source deletes is not one of
+  /// them (LIB-034). Asks no source.
+  Future<Int64List> libraryDeleteSources({required String itemId});
+
   /// The uploads to show cards for: those on their way and those that
   /// ended in the last day.
   Future<List<CoreLiveUpload>> liveUploads();

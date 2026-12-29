@@ -33,8 +33,8 @@ async fn the_app_reaches_its_server_through_the_relay() {
             ..Default::default()
         },
         remote: RemoteConfig {
-            enabled: true,
-            relay: "builtin".into(),
+            enabled: Some(true),
+            relay: Some("builtin".into()),
             direct: false,
             relay_server: Some(RelayServerConfig {
                 listen: "127.0.0.1:0".parse().unwrap(),
@@ -187,8 +187,8 @@ async fn kinolune_plus_without_our_relay_runs_direct_only() {
             ..Default::default()
         },
         remote: RemoteConfig {
-            enabled: true,
-            relay: "kinolune-plus".into(),
+            enabled: Some(true),
+            relay: Some("kinolune-plus".into()),
             // No address of our relay (the tests never reach the internet).
             plus_relay_url: String::new(),
             port: 0,

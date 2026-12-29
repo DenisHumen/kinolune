@@ -60,6 +60,7 @@ class MusicQueueStore {
     required this.preferences,
     required this.profileId,
     required this.libraryTracks,
+    this.trackNow,
     this.positionEvery = const Duration(seconds: 15),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now,
@@ -74,6 +75,11 @@ class MusicQueueStore {
   /// Present library tracks by id; null when they cannot be read (the
   /// queue is then restored as saved).
   final Future<Map<String, PlayRequest>?> Function() libraryTracks;
+
+  /// The id the library lists the track of an old id by now: the same file
+  /// may be listed by another way, with another id (LIB-034). Null when it is
+  /// gone.
+  final Future<String?> Function(String id)? trackNow;
 
   /// The playhead of a playing track is saved this often.
   final Duration positionEvery;
@@ -150,6 +156,9 @@ class MusicQueueStore {
       } catch (e) {
         debugPrint('Music queue: library tracks not read: $e');
       }
+      final now = tracks == null || tracks.isEmpty
+          ? const <String, PlayRequest>{}
+          : await _elsewhere(json, tracks);
       // A key switch while the library was read: that profile wins.
       if (_key != key) return;
       if (_started()) return await save();
@@ -161,7 +170,7 @@ class MusicQueueStore {
             : (r) {
                 final id = r.itemId;
                 if (id == null) return r;
-                return tracks![id];
+                return tracks![id] ?? now[id];
               },
       );
     } catch (e) {
@@ -170,6 +179,48 @@ class MusicQueueStore {
     _untouched = player.queue.revision;
     _markSaved();
   }
+
+  /// Tracks of the saved queue [json] that [tracks] has by another id, by
+  /// the saved one (LIB-034): the only song with the same title, artist,
+  /// album and length, else the one the library lists for the old id. It
+  /// asks the library one song at a time, so the tags go first: a queue may
+  /// be thousands long, and an id is unknown once its source is removed.
+  Future<Map<String, PlayRequest>> _elsewhere(
+    Map<String, Object?> json,
+    Map<String, PlayRequest> tracks,
+  ) async {
+    final out = <String, PlayRequest>{};
+    Map<String, PlayRequest?>? byTags;
+    for (final list in [json['tracks'], json['recent']]) {
+      if (list is! List) continue;
+      for (final saved in list) {
+        final r = musicRequestFromJson(saved);
+        final id = r?.itemId;
+        if (r == null || id == null) continue;
+        if (tracks.containsKey(id) || out.containsKey(id)) continue;
+        if (byTags == null) {
+          byTags = {};
+          for (final t in tracks.values) {
+            // Two songs that look the same: neither is taken.
+            byTags.update(_tagsOf(t), (_) => null, ifAbsent: () => t);
+          }
+        }
+        var found = r.durationMs == null ? null : byTags[_tagsOf(r)];
+        if (found == null) {
+          try {
+            found = tracks[await trackNow?.call(id)];
+          } catch (e) {
+            debugPrint('Music queue: track $id not looked up: $e');
+          }
+        }
+        if (found != null) out[id] = found;
+      }
+    }
+    return out;
+  }
+
+  static String _tagsOf(PlayRequest r) =>
+      jsonEncode([r.title, r.artist, r.album, r.durationMs]);
 
   void _markSaved() {
     _savedRevision = player.queue.revision;

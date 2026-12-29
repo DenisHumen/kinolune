@@ -293,6 +293,109 @@ pub fn stale_files(conn: &Connection, source_id: i64) -> Result<Vec<TrackFile>, 
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// Tags the library has already read from the same bytes as `file` (equal
+/// size and OSHash) in another place, best guess first, each with the path
+/// they were read at (LIB-034). A tag may be a guess from that path: the
+/// caller compares the paths. Empty while `file` has no hash.
+pub fn known_tags(conn: &Connection, file: &TrackFile) -> Result<Vec<(TrackTags, String)>, Error> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT t.id, k.id, k.source_id, k.path, a.album_key, a.title, a.release_mbid,
+                a.release_group_mbid, t.title, t.disc_number, t.disc_total, t.track_number,
+                t.track_total, t.year, t.album_artist_tag, t.compilation_tag, t.recording_mbid,
+                t.duration_ms, t.codec, t.lossless, t.sample_rate_hz, t.bit_depth, t.channels,
+                t.bitrate_kbps, t.rg_track_gain_db, t.rg_track_peak, t.rg_album_gain_db,
+                t.rg_album_peak, t.has_embedded_art
+         FROM files f
+         JOIN files k ON k.oshash = f.oshash AND k.size_bytes = f.size_bytes AND k.id <> f.id
+         JOIN music_tracks t ON t.file_id = k.id AND t.tags_failed = 0
+                            AND t.tagged_size_bytes = k.size_bytes
+                            AND t.tagged_mtime_ms IS k.mtime_ms
+         LEFT JOIN music_albums a ON a.id = t.album_id
+         WHERE f.id = ?1
+         ORDER BY k.path <> f.path, k.id LIMIT 4",
+    )?;
+    let mut rows = stmt.query([file.file_id])?;
+    let mut out = Vec::new();
+    while let Some(r) = rows.next()? {
+        let track: i64 = r.get(0)?;
+        let at = TrackFile {
+            file_id: r.get(1)?,
+            source_id: r.get(2)?,
+            path: r.get(3)?,
+            size_bytes: file.size_bytes,
+            mtime_ms: None,
+        };
+        let key: Option<String> = r.get(4)?;
+        let names = |sql: &str| -> Result<Vec<String>, Error> {
+            Ok(conn
+                .prepare_cached(sql)?
+                .query_map([track], |r| r.get(0))?
+                .collect::<Result<_, _>>()?)
+        };
+        let mut tags = TrackTags {
+            title: r.get(8)?,
+            artists: names(
+                "SELECT ar.name FROM music_track_artists ta JOIN music_artists ar ON ar.id = ta.artist_id
+                 WHERE ta.track_id = ?1 AND ta.role = 'artist' ORDER BY ta.position",
+            )?,
+            album_artists: Vec::new(),
+            album: r.get(5)?,
+            composers: names(
+                "SELECT ar.name FROM music_track_artists ta JOIN music_artists ar ON ar.id = ta.artist_id
+                 WHERE ta.track_id = ?1 AND ta.role = 'composer' ORDER BY ta.position",
+            )?,
+            genres: names(
+                "SELECT g.name FROM music_track_genres tg JOIN music_genres g ON g.id = tg.genre_id
+                 WHERE tg.track_id = ?1 ORDER BY tg.position",
+            )?,
+            disc_number: r.get(9)?,
+            disc_total: r.get(10)?,
+            track_number: r.get(11)?,
+            track_total: r.get(12)?,
+            year: r.get(13)?,
+            compilation: r.get(15)?,
+            // `music_artists` has them by name already.
+            artist_sort_name: None,
+            artist_mbid: None,
+            recording_mbid: r.get(16)?,
+            release_mbid: r.get(6)?,
+            release_group_mbid: r.get(7)?,
+            replay_gain: ReplayGain {
+                track_gain_db: r.get(24)?,
+                track_peak: r.get(25)?,
+                album_gain_db: r.get(26)?,
+                album_peak: r.get(27)?,
+            },
+            audio: AudioInfo {
+                duration_ms: r.get::<_, Option<i64>>(17)?.and_then(|d| d.try_into().ok()),
+                codec: r.get(18)?,
+                lossless: r.get(19)?,
+                sample_rate_hz: r.get(20)?,
+                bit_depth: r.get(21)?,
+                channels: r.get(22)?,
+                bitrate_kbps: r.get(23)?,
+            },
+            has_embedded_art: r.get(28)?,
+            tags_failed: false,
+        };
+        // The album artists are stored as one text. Only a reading of it that
+        // gives the very album the track is on is taken.
+        let written: Option<String> = r.get(14)?;
+        let readings = match written {
+            Some(w) => vec![w.split("; ").map(str::to_owned).collect(), vec![w]],
+            None => vec![Vec::new()],
+        };
+        for album_artists in readings {
+            tags.album_artists = album_artists;
+            if album_key(&at, &tags).map(|(k, _)| k) == key {
+                out.push((tags, at.path));
+                break;
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Writes (inserts or replaces) the track of `file` with its artists,
 /// composers, genres and album. Run it inside a transaction: it makes
 /// several statements. Call [`refresh_album`] for the returned album ids
