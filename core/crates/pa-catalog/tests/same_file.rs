@@ -10,9 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use pa_catalog::fingerprint::oshash_file;
-use pa_catalog::{
-    Catalog, Connector, Error, Item, ItemRef, ScanStep, ServerTitle, Source, SourceOpener,
-};
+use pa_catalog::{Catalog, Connector, Error, Item, ItemRef, ServerTitle, Source, SourceOpener};
 use pa_library::rusqlite::{Connection, params};
 use pa_scanner::CancelToken;
 use pa_vfs::{
@@ -1269,8 +1267,11 @@ fn titles_a_server_knows_come_before_its_files_are_read() {
     let mut before = None;
     home.cat
         .scan(None, &CancelToken::new(), &mut |u| {
-            if u.step == ScanStep::Probing && before.is_none() {
-                let movies = home.cat.movies().unwrap();
+            // The first news of the library. With the usual order it would
+            // bring «Heat» as well, which is recognized after the reading.
+            assert!(u.error.is_none(), "{u:?}");
+            let movies = home.cat.movies().unwrap();
+            if before.is_none() && !movies.is_empty() {
                 let titles: Vec<_> = movies.into_iter().map(|m| m.title).collect();
                 before = Some((titles, home.episodes().len()));
             }
@@ -1330,7 +1331,8 @@ fn a_running_scan_does_not_hold_the_titles() {
     let mut asked = false;
     home.cat
         .scan(None, &CancelToken::new(), &mut |u| {
-            if u.step == ScanStep::Probing && !asked {
+            assert!(u.error.is_none(), "{u:?}");
+            if !asked && !home.cat.movies().unwrap().is_empty() {
                 asked = true;
                 let wait = Duration::from_millis(300);
                 let start = Instant::now();
