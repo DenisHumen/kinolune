@@ -1100,16 +1100,11 @@ impl Server {
         playback.abort();
         library_events.abort();
         previews_after_scans.abort();
-<<<<<<< HEAD
-        for task in [storage_cleanup, trash_purge].into_iter().flatten() {
-            task.abort();
-=======
         if let Some(fixes) = fixes {
             fixes.abort();
         }
-        if let Some(cleanup) = storage_cleanup {
-            cleanup.abort();
->>>>>>> origin/feat/SRV-032-a-fix-wins
+        for task in [storage_cleanup, trash_purge].into_iter().flatten() {
+            task.abort();
         }
         let _ = tokio::task::spawn_blocking(move || drop(storage_monitor)).await;
         {
