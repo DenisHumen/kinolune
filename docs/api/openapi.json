@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.20"
+    "version": "1.24"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -3382,6 +3382,16 @@
               "format": "int64",
               "minimum": 0
             }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Files with an id up to this one: the `next` this page had before, so\nthat a file taken away changes no page after it (API 1.24).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "responses": {
@@ -3394,6 +3404,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The page named in If-None-Match did not change"
           },
           "400": {
             "description": "Invalid query",
@@ -3544,6 +3557,16 @@
               "format": "int64",
               "minimum": 0
             }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Files with an id up to this one: the `next` this page had before, so\nthat a file taken away changes no page after it (API 1.24).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "responses": {
@@ -3556,6 +3579,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The page named in If-None-Match did not change"
           },
           "400": {
             "description": "Invalid query",
