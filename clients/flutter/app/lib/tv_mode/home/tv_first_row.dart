@@ -27,6 +27,7 @@ import '../parts/tv_about.dart';
 import '../parts/tv_aside.dart';
 import '../parts/tv_parts.dart';
 import '../title/tv_raise.dart';
+import 'tv_alive.dart';
 
 /// A card of the row.
 @immutable
@@ -46,7 +47,11 @@ class TvFirstCard {
     this.onDetails,
     this.onMenu,
     this.words,
+    this.film,
   });
+
+  /// Whose trailer may play over the large picture.
+  final LibraryItem? film;
 
   /// Not a film but a way to more of them: a matte card with these words.
   final String? words;
@@ -169,6 +174,9 @@ class _TvFirstRowState extends State<TvFirstRow>
   late String _picture = _at;
   bool _inRow = false, _onDetails = false;
 
+  /// The focus came to a card not by itself: the picture may come alive.
+  bool _moved = false;
+
   /// The card the remote stood on last.
   FocusNode? _last;
 
@@ -257,6 +265,7 @@ class _TvFirstRowState extends State<TvFirstRow>
       return;
     }
     setState(() {
+      _moved = _moved || _last != null;
       _inRow = true;
       _at = card.id;
       _last = FocusManager.instance.primaryFocus;
@@ -337,7 +346,11 @@ class _TvFirstRowState extends State<TvFirstRow>
                 backdropUrl: picture.wideUrl,
                 posterUrl: picture.posterUrl,
                 seed: picture.seed,
-                child: _Picture(card: picture, plan: plan),
+                child: _Picture(
+                  card: picture,
+                  plan: plan,
+                  stands: _moved && _inRow && picture.id == _at,
+                ),
               ),
             ),
             Positioned(
@@ -437,7 +450,14 @@ class _TvFirstRowState extends State<TvFirstRow>
 /// The picture of the film, whole and without words; its lower third goes
 /// into the dark of the room, where the row stands.
 class _Picture extends StatelessWidget {
-  const _Picture({required this.card, required this.plan});
+  const _Picture({
+    required this.card,
+    required this.plan,
+    required this.stands,
+  });
+
+  /// The focus is on its card.
+  final bool stands;
 
   final TvFirstCard card;
   final TvFirstPlan plan;
@@ -463,17 +483,23 @@ class _Picture extends StatelessWidget {
             stops: [from, from + (dark - from) * .5, dark, 1],
           ),
         ),
-        child: PaAnimatedSwap(
+        child: Stack(
           fit: StackFit.expand,
-          child: TvRaised(
-            key: ValueKey('tv-first-picture-${card.id}'),
-            id: card.seed,
-            child: HeroArt(
-              backdropUrl: card.wideUrl,
-              posterUrl: card.posterUrl,
-              seed: card.seed,
+          children: [
+            PaAnimatedSwap(
+              fit: StackFit.expand,
+              child: TvRaised(
+                key: ValueKey('tv-first-picture-${card.id}'),
+                id: card.seed,
+                child: HeroArt(
+                  backdropUrl: card.wideUrl,
+                  posterUrl: card.posterUrl,
+                  seed: card.seed,
+                ),
+              ),
             ),
-          ),
+            TvAlive(item: card.film, stands: stands),
+          ],
         ),
       ),
     );
