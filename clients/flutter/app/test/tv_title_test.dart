@@ -53,10 +53,15 @@ void main() {
       );
       expect(button.width, greaterThan(button.height * 1.5));
       expect(button.right, lessThan(960));
-      expect(button.center.dy, closeTo(row.center.dy, 30));
+      // One line, whatever has opened.
+      expect(
+        t.getRect(find.byKey(const ValueKey('detail-actions'))).height,
+        closeTo(row.height, 1),
+      );
+      expect(row.height, lessThan(60));
       if (said.length == 1) await capture(t, 'dsn-067-word');
     }
-    expect(said.length, greaterThan(1));
+    expect(said, containsAll(['Трейлер', 'В избранное', 'Ещё действия']));
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);

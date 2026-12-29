@@ -19,6 +19,7 @@
 import 'dart:async';
 
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show PaGlass, PaGlassLevel, PaMoonRing, PaMotion;
@@ -603,16 +604,35 @@ class DetailActionRow extends StatelessWidget {
         ],
       );
     }
-    return Wrap(
+    // DSN-067: on a TV every circle is of one group and the row is one line,
+    // also when one of them has opened into its word.
+    final (words, signs) = d.isTv
+        ? (
+            [
+              for (final w in secondary)
+                if (w is! DetailRoundButton) w,
+            ],
+            [...secondary.whereType<DetailRoundButton>(), ...round],
+          )
+        : (secondary, round);
+    final row = Wrap(
       key: const ValueKey('detail-actions'),
       spacing: gap,
       runSpacing: gap,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         ?primary,
-        ...secondary,
-        if (round.isNotEmpty) GlassGroup(children: round),
+        ...words,
+        if (signs.isNotEmpty) GlassGroup(children: signs),
       ],
+    );
+    if (!d.isTv) return row;
+    return OverflowBox(
+      alignment: AlignmentDirectional.centerStart,
+      fit: OverflowBoxFit.deferToChild,
+      minWidth: 0,
+      maxWidth: MediaQuery.sizeOf(context).width - d.pageInsets.horizontal,
+      child: row,
     );
   }
 }
