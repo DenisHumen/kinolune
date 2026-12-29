@@ -12,7 +12,9 @@
 //!   with a change of its password.
 //! - `refresh_tokens`: SHA-256 of each refresh token ever issued, with the
 //!   time it was used. Presenting a used one again is reuse: the whole
-//!   session is revoked (RFC 9700 §4.14.2).
+//!   session is revoked (RFC 9700 §4.14.2) — unless nothing issued after it
+//!   ever came back: then the answer was lost on the way, in a power cut for
+//!   example, and the device has nothing else (BUG-425).
 
 use std::path::Path;
 
@@ -23,7 +25,7 @@ use super::{Method, Role, Scope};
 /// Database file inside the data directory.
 pub const FILE: &str = "auth.sqlite3";
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS users (
@@ -60,7 +62,11 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     hash       TEXT PRIMARY KEY,
     session_id TEXT NOT NULL,
     expires_ms INTEGER NOT NULL,
-    used_ms    INTEGER
+    used_ms    INTEGER,
+    -- An access token issued together with it was used: the device has it.
+    seen_ms    INTEGER,
+    -- Its answer was lost and another one took its place.
+    lost       INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS refresh_tokens_session ON refresh_tokens (session_id);
 ";
@@ -108,6 +114,14 @@ pub enum Refresh {
     Unknown,
     /// Issued and not used yet.
     Fresh {
+        /// Its session.
+        session_id: String,
+        /// Expiry, Unix ms.
+        expires_ms: i64,
+    },
+    /// Already exchanged, but nothing that was given for it ever came back:
+    /// the answer was lost (BUG-425).
+    Lost {
         /// Its session.
         session_id: String,
         /// Expiry, Unix ms.
@@ -328,7 +342,9 @@ impl Store {
         // BUG-412: a merge reads before it writes.
         conn.set_transaction_behavior(TransactionBehavior::Immediate);
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        // Not NORMAL: a power cut would undo the last sign-ins and renewals,
+        // and the devices hold keys the server has forgotten (BUG-425).
+        conn.pragma_update(None, "synchronous", "FULL")?;
         conn.execute_batch(SCHEMA)?;
         // Schema 1 → 2 (SRV-022): `updated_ms` for replication in a server
         // family; old accounts count as changed when they were created.
@@ -341,6 +357,18 @@ impl Store {
             conn.execute_batch(
                 "ALTER TABLE users ADD COLUMN updated_ms INTEGER NOT NULL DEFAULT 0;
                  UPDATE users SET updated_ms = created_ms;",
+            )?;
+        }
+        // Schema 2 → 3 (BUG-425).
+        let has_seen: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('refresh_tokens') WHERE name = 'seen_ms')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !has_seen {
+            conn.execute_batch(
+                "ALTER TABLE refresh_tokens ADD COLUMN seen_ms INTEGER;
+                 ALTER TABLE refresh_tokens ADD COLUMN lost INTEGER NOT NULL DEFAULT 0;",
             )?;
         }
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
@@ -651,22 +679,52 @@ impl Store {
 
     /// Looks a refresh token (its hash) up.
     pub fn refresh(&self, hash: &str) -> rusqlite::Result<Refresh> {
-        let row: Option<(String, i64, Option<i64>)> = self
+        let row: Option<(String, i64, bool, bool)> = self
             .conn
             .query_row(
-                "SELECT session_id, expires_ms, used_ms FROM refresh_tokens WHERE hash = ?1",
+                "SELECT session_id, expires_ms, used_ms IS NOT NULL, EXISTS (
+                    SELECT 1 FROM refresh_tokens later
+                     WHERE later.session_id = t.session_id AND later.rowid > t.rowid
+                       AND (later.seen_ms IS NOT NULL
+                            OR later.used_ms IS NOT NULL AND later.lost = 0))
+                 FROM refresh_tokens t WHERE hash = ?1",
                 [hash],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?;
         Ok(match row {
             None => Refresh::Unknown,
-            Some((session_id, _, Some(_))) => Refresh::Used { session_id },
-            Some((session_id, expires_ms, None)) => Refresh::Fresh {
+            Some((session_id, _, true, true)) => Refresh::Used { session_id },
+            Some((session_id, expires_ms, true, false)) => Refresh::Lost {
+                session_id,
+                expires_ms,
+            },
+            Some((session_id, expires_ms, false, _)) => Refresh::Fresh {
                 session_id,
                 expires_ms,
             },
         })
+    }
+
+    /// The answer to the renewal with token `hash` never arrived: what was
+    /// issued after it is no longer good for anything.
+    pub fn give_up_later(&self, hash: &str, now_ms: i64) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE refresh_tokens SET used_ms = coalesce(used_ms, ?2), lost = 1
+              WHERE session_id = (SELECT session_id FROM refresh_tokens WHERE hash = ?1)
+                AND rowid > (SELECT rowid FROM refresh_tokens WHERE hash = ?1)",
+            params![hash, now_ms],
+        )?;
+        Ok(())
+    }
+
+    /// The device has the refresh token `hash`: it used what came with it.
+    pub fn saw_refresh(&self, hash: &str, now_ms: i64) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE refresh_tokens SET seen_ms = ?2 WHERE hash = ?1 AND seen_ms IS NULL",
+            params![hash, now_ms],
+        )?;
+        Ok(())
     }
 
     /// Marks a refresh token used; `false` if it already was (a concurrent
@@ -928,6 +986,8 @@ mod tests {
         );
         assert!(s.use_refresh("h1", 5).unwrap());
         assert!(!s.use_refresh("h1", 6).unwrap());
+        s.insert_refresh("h2", "s", 100).unwrap();
+        s.saw_refresh("h2", 7).unwrap();
         assert_eq!(
             s.refresh("h1").unwrap(),
             Refresh::Used {
@@ -935,6 +995,60 @@ mod tests {
             }
         );
         assert_eq!(s.refresh("nope").unwrap(), Refresh::Unknown);
+    }
+
+    /// BUG-425.
+    #[test]
+    fn a_lost_answer_is_not_a_theft() {
+        let s = Store::memory().unwrap();
+        s.insert_session(&session("s", Some("u"), None)).unwrap();
+        let lost = Refresh::Lost {
+            session_id: "s".into(),
+            expires_ms: 100,
+        };
+        let used = Refresh::Used {
+            session_id: "s".into(),
+        };
+        s.insert_refresh("h1", "s", 100).unwrap();
+        s.use_refresh("h1", 5).unwrap();
+        // The power went before the new one was even written.
+        assert_eq!(s.refresh("h1").unwrap(), lost);
+        // Written, but the answer never came; twice in a row.
+        s.insert_refresh("h2", "s", 100).unwrap();
+        assert_eq!(s.refresh("h1").unwrap(), lost);
+        s.give_up_later("h1", 6).unwrap();
+        s.insert_refresh("h3", "s", 100).unwrap();
+        assert_eq!(s.refresh("h1").unwrap(), lost);
+        // Exchanged further: whoever comes with an older one is a second one.
+        s.use_refresh("h3", 8).unwrap();
+        assert_eq!(s.refresh("h1").unwrap(), used);
+        assert_eq!(s.refresh("h2").unwrap(), used);
+        assert_eq!(s.refresh("h3").unwrap(), lost);
+        // Another session does not count.
+        s.insert_session(&session("other", Some("u"), None))
+            .unwrap();
+        s.insert_refresh("o1", "other", 100).unwrap();
+        s.saw_refresh("o1", 9).unwrap();
+        assert_eq!(s.refresh("h3").unwrap(), lost);
+    }
+
+    #[test]
+    fn a_store_of_schema_2_is_taken_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(
+            "CREATE TABLE refresh_tokens (hash TEXT PRIMARY KEY, session_id TEXT NOT NULL,
+                 expires_ms INTEGER NOT NULL, used_ms INTEGER);
+             INSERT INTO refresh_tokens VALUES ('h1', 's', 100, 5), ('h2', 's', 100, NULL);",
+        )
+        .unwrap();
+        drop(old);
+        let s = Store::open(&path).unwrap();
+        assert!(matches!(s.refresh("h2").unwrap(), Refresh::Fresh { .. }));
+        assert!(matches!(s.refresh("h1").unwrap(), Refresh::Lost { .. }));
+        s.saw_refresh("h2", 7).unwrap();
+        assert!(matches!(s.refresh("h1").unwrap(), Refresh::Used { .. }));
     }
 
     #[test]

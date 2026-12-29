@@ -271,6 +271,52 @@ async fn brute_force_locks_the_account_then_the_address() {
     server.stop().await;
 }
 
+/// BUG-425: the power went between "the server renewed the sign-in" and "the
+/// device got the answer". The device comes back with the key it has.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lost_answer_does_not_sign_the_device_out() {
+    let tmp = tempfile::tempdir().unwrap();
+    let server = Running::start(tmp.path()).await;
+    let first = server.setup_admin().await;
+    let renew = async |server: &Running, pair: &Value| {
+        server
+            .call(
+                "POST",
+                "/api/v1/auth/refresh",
+                None,
+                Some(json!({"refresh_token": pair["refresh_token"]})),
+            )
+            .await
+    };
+    let me = async |server: &Running, pair: &Value| {
+        server
+            .call(
+                "GET",
+                "/api/v1/auth/me",
+                Some(token(pair, "access_token")),
+                None,
+            )
+            .await
+            .status
+    };
+    // The answer to this one is lost, and the server starts anew.
+    let lost = renew(&server, &first).await;
+    assert_eq!(lost.status, 200, "{}", lost.body);
+    let lost = lost.json();
+    server.stop().await;
+    let server = Running::start(tmp.path()).await;
+    let again = renew(&server, &first).await;
+    assert_eq!(again.status, 200, "{}", again.body);
+    let again = again.json();
+    assert_eq!(me(&server, &again).await, 200);
+    // From now on the device is known to have the new key: the first one, and
+    // the one that was lost on the way, belong to somebody else.
+    let stolen = renew(&server, &lost).await;
+    assert_eq!(stolen.status, 401, "{}", stolen.body);
+    assert_eq!(me(&server, &again).await, 401, "the session has ended");
+    server.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn refresh_rotates_and_reuse_revokes_the_session() {
     let tmp = tempfile::tempdir().unwrap();
