@@ -622,6 +622,21 @@ impl CoreLibrary {
         }
     }
 
+    /// Size of film `rel_path` of the own server `source_id` in bytes, as
+    /// the server lists it; `None` for other sources or files.
+    pub fn kinolune_file_size(&self, source_id: i64, rel_path: String) -> Option<u64> {
+        let kinolune = self.catalog().sources().is_ok_and(|all| {
+            all.iter()
+                .any(|s| s.id == source_id && s.kind == "kinolune")
+        });
+        if !kinolune {
+            return None;
+        }
+        let film = VfsPath::parse(&format!("/{}", rel_path.trim_start_matches('/'))).ok()?;
+        let found = self.opener().vfs(source_id).ok()?.stat(&film).ok()?;
+        (found.size > 0).then_some(found.size)
+    }
+
     /// The path (same source) of the playlist of film `rel_path` made at
     /// `kbps` while it plays, with the audio stream `audio` (position among
     /// the audio streams; the default one without). Asks nothing.

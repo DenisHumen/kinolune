@@ -1012,22 +1012,22 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The file as it is.
   String? _fullUri;
   Timer? _qualityTimer;
-  final _qualityClock = Stopwatch()..start();
+
+  /// Seconds looked at; the film cannot stop while the app sleeps.
+  Duration _qualityNow = Duration.zero;
   bool _qualityBusy = false;
 
   /// Follows [request]; called when another film takes its place too.
   void _followQuality() {
     final source = request.quality;
     if (identical(source, _governed)) return;
-    _governed?.stop();
     _qualityTimer?.cancel();
     _governed = source;
     _governor = null;
     _fullUri = null;
     if (source == null || _live) return;
     _fullUri = request.uri;
-    _governor = QualityGovernor(fileKbps: source.fileKbps)
-      ..opened(_qualityClock.elapsed);
+    _governor = QualityGovernor(fileKbps: source.fileKbps)..opened(_qualityNow);
     _qualityTimer = Timer.periodic(
       const Duration(seconds: 1),
       (_) => unawaited(_lookAtQuality()),
@@ -1039,6 +1039,7 @@ class PlayerScreenState extends State<PlayerScreen>
     final governor = _governor;
     final full = _fullUri;
     if (source == null || governor == null || full == null) return;
+    _qualityNow += const Duration(seconds: 1);
     if (_qualityBusy || _engineUnavailable || !mounted) return;
     _qualityBusy = true;
     try {
@@ -1047,13 +1048,13 @@ class PlayerScreenState extends State<PlayerScreen>
       final s = engine.state.value;
       // The lower quality did not open: the film as it is.
       if (governor.kbps != null && s.error != null) {
-        governor.refused(_qualityClock.elapsed, stays: null);
-        await _playQuality(source, full);
+        governor.refused(_qualityNow, stays: null);
+        await _playQuality(full);
         return;
       }
       final before = governor.kbps;
       final move = governor.sample(
-        _qualityClock.elapsed,
+        _qualityNow,
         playing: s.playing && !s.completed,
         buffering: s.buffering,
         // Subtitles inside the file are not in the lower quality: whoever
@@ -1064,7 +1065,7 @@ class PlayerScreenState extends State<PlayerScreen>
       );
       if (move is! QualityTo) return;
       if (move.kbps == null) {
-        await _playQuality(source, full);
+        await _playQuality(full);
         return;
       }
       final audio = s.audioTracks.where((t) => !t.external).toList();
@@ -1077,7 +1078,7 @@ class PlayerScreenState extends State<PlayerScreen>
       );
       if (!mounted || !identical(source, _governed)) return;
       if (uri == null) {
-        governor.refused(_qualityClock.elapsed, stays: before);
+        governor.refused(_qualityNow, stays: before);
         return;
       }
       if (before == null) _qualityAudio = index < 0 ? null : index;
@@ -1085,7 +1086,7 @@ class PlayerScreenState extends State<PlayerScreen>
         'Quality away from home: ${move.kbps} kbit/s '
         '(link ${link.kbps ?? '?'} kbit/s)',
       );
-      await _playQuality(source, uri);
+      await _playQuality(uri);
     } catch (e) {
       debugPrint('Quality away from home not changed: $e');
     } finally {
@@ -1101,7 +1102,7 @@ class PlayerScreenState extends State<PlayerScreen>
     return t != null && t.id != MediaTrack.off.id && !t.external;
   }
 
-  Future<void> _playQuality(QualitySource source, String uri) async {
+  Future<void> _playQuality(String uri) async {
     if (uri == request.uri) return;
     final at = engine.state.value.position;
     final from = at > Duration.zero
@@ -1110,8 +1111,7 @@ class PlayerScreenState extends State<PlayerScreen>
     setState(() => request = request.withUri(uri, startPositionMs: from));
     _retryAt = null;
     await _openCurrent();
-    _governor?.opened(_qualityClock.elapsed);
-    if (uri == _fullUri) source.stop();
+    _governor?.opened(_qualityNow);
   }
 
   /// The user picked another angle of a disc title in the video tab
@@ -1748,7 +1748,6 @@ class PlayerScreenState extends State<PlayerScreen>
   @override
   void dispose() {
     _qualityTimer?.cancel();
-    _governed?.stop();
     if (_engineUnavailable) {
       _disposeUnavailable();
       return;

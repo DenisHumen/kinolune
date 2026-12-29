@@ -162,14 +162,6 @@ impl Live {
             e => vfs_error(&e),
         })
     }
-
-    /// Ends the transcode of file `id`, if one runs.
-    pub(crate) fn stop(&self, client: &Client, id: i64) {
-        let old = self.all().remove(&id);
-        if let Some((_, old)) = old {
-            let _ = client.close_playback(&old);
-        }
-    }
 }
 
 /// How long a read counts.

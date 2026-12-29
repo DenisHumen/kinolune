@@ -677,14 +677,6 @@ impl ServerFs {
             .map(Some)
     }
 
-    /// Ends making `film` at a lower bit rate: it is not watched any more,
-    /// or as it is.
-    pub fn stop_live(&self, film: &VfsPath) {
-        if let Ok((_, Node::Media { id, .. })) = self.node(film) {
-            self.live.stop(&self.client, id);
-        }
-    }
-
     /// The media file id and bit rate of an optimized copy's path.
     fn optimized_path(&self, path: &VfsPath) -> pa_vfs::Result<Option<(i64, u32)>> {
         let Some(rest) = path

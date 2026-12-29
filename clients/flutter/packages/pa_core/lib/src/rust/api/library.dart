@@ -536,6 +536,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// sends. Asks nothing over the network; for other sources, not away.
   Future<CoreAway> kinoluneAway({required PlatformInt64 sourceId});
 
+  /// Size of film `rel_path` of the own server `source_id` in bytes, as
+  /// the server lists it; `None` for other sources or files.
+  Future<BigInt?> kinoluneFileSize({
+    required PlatformInt64 sourceId,
+    required String relPath,
+  });
+
   /// The path (same source) of the playlist of film `rel_path` made at
   /// `kbps` while it plays, with the audio stream `audio` (position among
   /// the audio streams; the default one without). Asks nothing.

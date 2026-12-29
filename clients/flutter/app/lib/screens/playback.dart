@@ -19,6 +19,7 @@ import '../library/watch_recorder.dart';
 import '../offline/offline_downloads.dart' show OfflineState;
 import '../platform/form_factor.dart';
 import '../services/app_services.dart';
+import '../services/server_quality.dart';
 import '../sources/jellyfin_link.dart';
 import '../sources/server_family.dart' show isFamilyItem;
 import '../subtitles/online_subtitles.dart';
@@ -603,6 +604,10 @@ Future<PlayRequest> _request(
               if (s.language.isNotEmpty) s.id: s.language,
           },
     fileFacts: await appleEngineFacts(services, item, uri),
+    // SRV-031: away from home the quality follows the connection.
+    quality: uri == base && disc == null
+        ? await serverQualityOf(services.library, item)
+        : null,
   );
 }
 

@@ -964,12 +964,6 @@ async fn the_app_plays_a_lower_quality_through_its_tree() {
     // Enough for the file as it is: nothing is made.
     let e = read(playlist(900_000)).await.unwrap().unwrap_err();
     assert_eq!(e.kind(), ErrorKind::NotFound, "{e}");
-    let stop = {
-        let (fs, film) = (std::sync::Arc::clone(&fs), film.clone());
-        tokio::task::spawn_blocking(move || fs.stop_live(&film))
-    };
-    stop.await.unwrap();
-    assert_eq!(server.transcoder.session_count(), 0);
     server.stop().await;
 }
 

@@ -37,9 +37,6 @@ abstract interface class QualitySource {
   /// What to open for [kbps] with the audio track at [audio] among the audio
   /// tracks of the file; null: this quality cannot be had now.
   Future<String?> uriAt(int kbps, {int? audio});
-
-  /// The film is as it is again, or closed: the server need not make it.
-  void stop();
 }
 
 /// The qualities, best first, kbit/s; null is the file as it is.

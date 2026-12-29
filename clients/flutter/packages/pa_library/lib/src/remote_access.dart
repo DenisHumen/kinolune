@@ -18,12 +18,41 @@ class RelayPlay {
   final String? uri;
 }
 
+/// The way to the own server now.
+class ServerWay {
+  const ServerWay({required this.away, this.kbps});
+
+  /// Not in the home network.
+  final bool away;
+
+  /// How fast the server has been sending lately, kbit/s; null unknown.
+  final int? kbps;
+}
+
+/// A film the own server can make in a lower quality while it plays
+/// (SRV-031).
+abstract interface class LiveQuality {
+  /// Bit rate of the file itself, kbit/s; null unknown.
+  int? get fileKbps;
+
+  /// Asks nothing over the network.
+  Future<ServerWay> way();
+
+  /// The playlist at [kbps] with the audio track at [audio] (position among
+  /// the audio tracks of the file; the default one without).
+  Future<String?> playlist(int kbps, {int? audio});
+}
+
 /// A library that reaches the user's own server from outside the home
 /// (SRV-013): through the home network, a direct address or a relay.
 abstract interface class LibraryRemoteAccess {
   /// For [item] on the own server reached through a relay: the cap and
   /// the server's copy at it; null for other items or a direct way.
   Future<RelayPlay?> relayPlay(LibraryItem item);
+
+  /// The other qualities of [item], when it is on the own server
+  /// (SRV-031); null for other items.
+  Future<LiveQuality?> liveQuality(LibraryItem item);
 
   /// The device changed networks: the next read chooses its way again.
   Future<void> networkChanged();
