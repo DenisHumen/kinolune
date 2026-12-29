@@ -867,12 +867,19 @@ async fn the_app_asks_for_playback() {
         let client = pa_remote::Client::new(&config).unwrap();
         client.login("Admin", ADMIN_PASSWORD).unwrap();
         let mpv = client
-            .playback(id, &pa_remote::model::ClientProfile::libmpv(), None, None)
+            .playback(
+                id,
+                &pa_remote::model::ClientProfile::libmpv(),
+                None,
+                None,
+                None,
+            )
             .unwrap();
         let web = client
             .playback(
                 id,
                 &pa_remote::model::ClientProfile::browser(),
+                None,
                 None,
                 Some(4_000),
             )
@@ -941,7 +948,7 @@ async fn the_app_plays_a_lower_quality_through_its_tree() {
     };
     assert!(listed.await.unwrap(), "the film is not at {film}");
 
-    let playlist = |kbps| pa_remote::live::live_path(&film, kbps, None).unwrap();
+    let playlist = |kbps| pa_remote::live::live_path(&film, kbps, None, None).unwrap();
     let piece = |kbps, name| playlist(kbps).parent().unwrap().join(name).unwrap();
     let text = read(playlist(60)).await.unwrap().unwrap();
     let text = String::from_utf8(text).unwrap();
@@ -964,6 +971,165 @@ async fn the_app_plays_a_lower_quality_through_its_tree() {
     // Enough for the file as it is: nothing is made.
     let e = read(playlist(900_000)).await.unwrap().unwrap_err();
     assert_eq!(e.kind(), ErrorKind::NotFound, "{e}");
+    server.stop().await;
+}
+
+/// SRV-031: the subtitles inside the file that the person reads go along in
+/// the segments, and FFmpeg, on which the players stand, reads them there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_lower_quality_keeps_the_subtitles() {
+    let Some(ff) = Ffmpeg::find() else {
+        eprintln!("SKIPPED: no FFmpeg with an H.264 encoder (set KINOLUNE_TEST_FFMPEG)");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    let plain = tmp.path().join("plain.mkv");
+    ff.film(&plain);
+    let srt = |name: &str, word: &str| {
+        let path = tmp.path().join(name);
+        let text = format!(
+            "1\n00:00:01,000 --> 00:00:03,000\n{word} one\n\n\
+             2\n00:00:09,500 --> 00:00:14,000\n<i>{word}</i> two & more\n\n\
+             3\n00:00:17,000 --> 00:00:18,000\n{word} three\n"
+        );
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let made = ff
+        .cmd(&ff.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(&plain)
+        .arg("-i")
+        .arg(srt("en.srt", "Line"))
+        .arg("-i")
+        .arg(srt("uk.srt", "Рядок"))
+        .args(["-map", "0", "-map", "1", "-map", "2", "-c", "copy"])
+        .args(["-metadata:s:s:0", "language=eng"])
+        .args(["-metadata:s:s:1", "language=ukr"])
+        .arg(root.join("Movies/Test Film (2020).mkv"))
+        .output()
+        .unwrap();
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    let server = start(&tmp.path().join("data"), &root, with_ffmpeg(&ff)).await;
+    let token = admin(&server).await;
+    let id = file_id(&server, &token).await;
+    let ask = |subtitle: Value, start_ms: u64| {
+        let mut profile = small_screen();
+        profile["max_bitrate_kbps"] = 60.into();
+        json!({
+            "profile": profile, "subtitle_stream": subtitle, "start_ms": start_ms,
+        })
+    };
+    let url = format!("/api/v1/files/{id}/playback");
+    // From the middle, as when a film goes on in another quality.
+    let r = server
+        .call("POST", &url, Some(&token), Some(ask(1.into(), 12_000)))
+        .await;
+    assert_eq!(r.status, 200, "{}", r.json());
+    let playback = r.json();
+    assert_eq!(playback["subtitle_stream"], 1);
+    let base = playback["url"].as_str().unwrap();
+    let base = base.strip_suffix("index.m3u8").unwrap();
+    let dir = tmp.path().join("got");
+    std::fs::create_dir_all(&dir).unwrap();
+    // The segments as a player asks for them: from 12 s on, then the start.
+    for name in [
+        "index.m3u8",
+        "init.mp4",
+        "3.m4s",
+        "4.m4s",
+        "5.m4s",
+        "0.m4s",
+        "1.m4s",
+        "2.m4s",
+    ] {
+        let r = server
+            .call("GET", &format!("{base}{name}"), None, None)
+            .await;
+        assert_eq!(r.status, 200, "{name}");
+        std::fs::write(dir.join(name), &r.body).unwrap();
+    }
+    let ffmpeg = |program: &Path, args: &[&str]| {
+        let out = ff
+            .cmd(program)
+            .args(["-v", "error"])
+            .args(args)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{err}");
+        String::from_utf8(out.stdout).unwrap().replace('\r', "")
+    };
+    let index = dir.join("index.m3u8");
+    let index = index.to_str().unwrap();
+    // When a line comes and when it goes: `(ms, is there a text)`. The one
+    // from 9.5 to 14 s is whole though the first run began at 12.
+    let packets = ffmpeg(
+        &ff.ffprobe,
+        &[
+            "-select_streams",
+            "s",
+            "-show_entries",
+            "packet=pts_time,size",
+            "-of",
+            "csv=p=0",
+            index,
+        ],
+    );
+    let mut shown: Vec<(u32, bool)> = Vec::new();
+    for line in packets.lines().filter(|l| !l.trim().is_empty()) {
+        let mut f = line.split(',');
+        let at: f64 = f.next().unwrap().parse().unwrap();
+        // An empty text is its length alone.
+        let text = f.next().unwrap().trim() != "2";
+        if shown.last().is_none_or(|(_, before)| *before != text) {
+            shown.push(((at * 1000.0).round() as u32, text));
+        }
+    }
+    assert_eq!(
+        shown,
+        [
+            (0, false),
+            (1_000, true),
+            (3_000, false),
+            (9_500, true),
+            (14_000, false),
+            (17_000, true),
+            (18_000, false),
+        ],
+        "{packets}"
+    );
+    let all = ffmpeg(
+        &ff.ffmpeg,
+        &["-i", index, "-map", "0:s:0", "-f", "srt", "-"],
+    );
+    for line in ["Рядок one", "Рядок two & more", "Рядок three"] {
+        assert!(all.contains(line), "{all}");
+    }
+    assert!(!all.contains("Line"), "only the chosen ones: {all}");
+    // The picture and the sound are what they were.
+    let codecs = ff.codecs(&dir.join("index.m3u8"));
+    assert!(codecs.contains("h264"), "{codecs}");
+    assert!(codecs.contains("mov_text"), "{codecs}");
+
+    // Not there, or not asked for: the segments as FFmpeg made them.
+    for (subtitle, kbps) in [(Value::from(7), 50), (Value::Null, 40)] {
+        let mut body = ask(subtitle, 0);
+        body["profile"]["max_bitrate_kbps"] = kbps.into();
+        let r = server.call("POST", &url, Some(&token), Some(body)).await;
+        let playback = r.json();
+        assert!(playback["subtitle_stream"].is_null(), "{playback}");
+        let init = playback["url"].as_str().unwrap();
+        let init = init.replace("index.m3u8", "init.mp4");
+        let r = server.call("GET", &init, None, None).await;
+        assert!(!r.body.windows(4).any(|w| w == b"tx3g"));
+    }
     server.stop().await;
 }
 
