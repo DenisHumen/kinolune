@@ -230,6 +230,11 @@ impl AnimeTitles {
         &self.index
     }
 
+    /// Every entry.
+    pub fn entries(&self) -> impl Iterator<Item = &OfflineEntry> {
+        self.entries.iter()
+    }
+
     /// The entry at index record `position`.
     pub fn entry_at(&self, position: usize) -> Option<&OfflineEntry> {
         self.entries.get(position)

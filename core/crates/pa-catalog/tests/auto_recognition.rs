@@ -282,8 +282,15 @@ const CORPUS: &[(&str, Work)] = &[
 ];
 
 /// The second season, named as its own title: TMDB has it inside the
-/// series, so it joins `Darker than Black`.
+/// series, so it joins `Darker than Black`, as its season 2 and never as
+/// versions of season 1 (BUG-414).
 const GEMINI: &str = "Darker than Black Ryuusei no Gemini";
+
+/// The lines of the Anime-Lists list a device downloads for it.
+const LIST: &str = r#"<anime-list>
+  <anime anidbid="4906" tvdbid="80042" defaulttvdbseason="1" tmdbtv="31718" tmdbseason="1"><name>Darker Than Black: Kuro no Keiyakusha</name></anime>
+  <anime anidbid="6644" tvdbid="80042" defaulttvdbseason="2" tmdbtv="31718" tmdbseason="2"><name>Darker Than Black: Ryuusei no Gemini</name></anime>
+</anime-list>"#;
 
 /// Works TMDB returns for many queries (a page is never a single result).
 const DECOYS: &[Work] = &[
@@ -372,6 +379,12 @@ impl Work {
         if self.tv {
             d["episode_run_time"] = json!([24]);
             d["seasons"] = json!([{"season_number": 1, "episode_count": self.episodes}]);
+            if self.titles().any(|t| t.contains("Ryuusei no Gemini")) {
+                d["seasons"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"season_number": 2, "episode_count": 12}));
+            }
         } else {
             d["runtime"] = json!(100);
         }
@@ -479,6 +492,8 @@ impl HttpTransport for Transport {
 fn providers(fake: &Arc<FakeTmdb>) -> MetadataProviders {
     let mut config = TmdbConfig::default();
     config.retry.max_retries = 0;
+    let mut list = pa_catalog::pa_anime_mappings::MappingIndex::new();
+    list.add_anime_lists(pa_catalog::pa_anime_mappings::anime_lists::parse(LIST).unwrap());
     MetadataProviders {
         tmdb: Some(Arc::new(TmdbClient::new(
             config,
@@ -490,7 +505,7 @@ fn providers(fake: &Arc<FakeTmdb>) -> MetadataProviders {
         ))),
         anilist: None,
         shikimori: None,
-        anime_mappings: None,
+        anime_mappings: Some(Arc::new(list)),
         anime_titles: None,
         extra: Default::default(),
         ai: None,
@@ -654,6 +669,19 @@ fn a_fresh_library_recognizes_the_report_on_its_own() {
         assert_eq!(lib.decision(name), (Some(w.id), true), "{name}");
     }
     assert_eq!(lib.decision(GEMINI), (Some(31718), true), "{GEMINI}");
+    let season: Option<String> = lib
+        .db()
+        .query_row(
+            "SELECT group_concat(DISTINCT e.season_number) FROM files f
+             JOIN matches m ON m.file_id = f.id
+             JOIN match_episodes me ON me.match_id = m.id
+             JOIN episodes e ON e.id = me.episode_id
+             WHERE f.path LIKE '%' || ?1 || '%'",
+            [GEMINI],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(season.as_deref(), Some("2"), "{GEMINI}");
     eprintln!("fresh library: {}/{} auto", lib.auto_rate(), CORPUS.len());
 
     // Only real ambiguity reaches the user: two films «Dune», two films of

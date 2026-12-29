@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+# Один сериал в двух папках на разных языках — это версии серий, а не сезоны
+# (BUG-414): вопросов нет.
+title = "Две папки на двух языках: версии"
+source = "BUG-414"
+files = [
+  "Attack on Titan/Attack on Titan - S01E{01..03}.mkv",
+  "Атака титанов/Атака титанов - S01E{01..03}.mkv",
+]
+
+anime_lists = """
+<anime anidbid="9541" tvdbid="267440" defaulttvdbseason="1" tmdbtv="1429" tmdbseason="1"><name>Shingeki no Kyojin</name></anime>
+"""
+
+[[tmdb.tv]]
+id = 1429
+name = "Атака титанов"
+original = "進撃の巨人"
+year = 2013
+aka = ["Attack on Titan"]
+seasons = { 1 = 25 }
+
+[[expect]]
+work = "tv:1429"
+seasons = { 1 = "1-3" }
+files = 6
+state = "auto"
