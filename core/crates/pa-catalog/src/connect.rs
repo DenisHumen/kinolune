@@ -361,6 +361,25 @@ struct Dropped {
     _images: VecDeque<(i64, VfsPath, Arc<pa_vfs::iso::IsoFs>)>,
 }
 
+/// The film of a path that names a copy the own server made or makes of it
+/// (`/.kinolune-optimized/4000/…`, `/.kinolune-live/4000-d/…/3.m4s`): what a
+/// profile may see is decided by the film.
+fn film_behind(path: &VfsPath) -> VfsPath {
+    let film = |dir: &str, piece: bool| {
+        let rest = path.as_str().strip_prefix('/')?.strip_prefix(dir)?;
+        let (_, film) = rest.strip_prefix('/')?.split_once('/')?;
+        let film = if piece {
+            film.rsplit_once('/')?.0
+        } else {
+            film
+        };
+        VfsPath::parse(&format!("/{film}")).ok()
+    };
+    film(".kinolune-optimized", false)
+        .or_else(|| film(".kinolune-live", true))
+        .unwrap_or_else(|| path.clone())
+}
+
 fn is_at_or_below(path: &VfsPath, dir: &VfsPath) -> bool {
     path.as_str()
         .strip_prefix(dir.as_str())
@@ -577,7 +596,7 @@ impl SourceOpener {
         }
         let allowed = self
             .catalog
-            .may_open(id, path.as_str())
+            .may_open(id, film_behind(path).as_str())
             .map_err(|e| VfsError::new(ErrorKind::Unavailable, e.to_string()))?;
         if !allowed {
             return Err(VfsError::new(ErrorKind::NotFound, "not in this profile"));
