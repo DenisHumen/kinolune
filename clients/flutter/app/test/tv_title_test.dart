@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/detail_actions.dart';
+import 'package:kinolune/screens/detail_sections.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,6 +40,18 @@ void main() {
     final word = find.byKey(const ValueKey('detail-round-word'));
     expect(word, findsNothing, reason: 'the focus is on the main button');
     final row = t.getRect(find.byKey(const ValueKey('detail-actions')));
+
+    // The facts are words, not capsules.
+    final facts = find.byKey(const ValueKey('detail-meta'));
+    expect(
+      find.descendant(of: facts, matching: find.byType(TechBadge)),
+      findsNothing,
+    );
+    final line = t.widget<Text>(
+      find.descendant(of: facts, matching: find.byType(Text)),
+    );
+    expect(line.data, allOf(startsWith('2024 · '), contains('4K')));
+    expect(line.data, endsWith('★\u00a0TMDB\u00a08,5'));
 
     final said = <String>[];
     for (var i = 0; i < 8; i++) {

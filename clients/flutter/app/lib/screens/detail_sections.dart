@@ -238,6 +238,36 @@ class DetailFacts extends StatelessWidget {
     // only quality and ratings are capsules: seven framed chips read as
     // buttons and wrapped onto a second row on the TV.
     final d = KDensity.of(context);
+    // DSN-067: on a TV everything is one line of words, no capsules beside
+    // those one can press.
+    if (d.isTv) {
+      final number = NumberFormat(
+        '0.0',
+        Localizations.localeOf(context).toLanguageTag(),
+      );
+      return KeyedSubtree(
+        key: factsKey,
+        child: Text(
+          [
+            for (final f in facts) f.contains(',') ? f : _whole(context, f),
+            // «DTS-HD» does not break at its hyphen.
+            for (final b in badges)
+              _whole(context, b).replaceAll('-', '\u2011'),
+            for (final r in ratings)
+              '★\u00a0${ratingSourceLabel(r.source)}\u00a0'
+                  '${number.format(r.value)}',
+          ].join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            fontSize: d.type.caption + 2,
+            height: 1.35,
+            fontWeight: FontWeight.w500,
+            color: KColors.onArt,
+          ),
+        ),
+      );
+    }
     return Wrap(
       key: factsKey,
       spacing: 12,
