@@ -41,6 +41,9 @@ enum InAppNoticeKind {
   /// The damaged library file was mended (LIB-030).
   repair,
 
+  /// The own server is reachable away from home by default now (SRV-029).
+  remoteDefault,
+
   /// A Twitch stream on another device: its chat here, or a link sent to
   /// this phone (TWI-038).
   twitchChat,

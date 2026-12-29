@@ -123,8 +123,17 @@ pub struct DeviceLoginRequest {
     /// The challenge from `/api/v1/auth/challenge`.
     pub challenge: String,
     /// `pa_pairing::auth::prove(identity, server_id, nonce, challenge)`:
-    /// Ed25519 signature, hex.
+    /// Ed25519 signature, hex. With `user`: `pa_pairing::auth::AccountSignIn`,
+    /// which also names the certificate of the server and the account.
     pub sig: String,
+    /// API 1.20, with `user`: the signed device list of the family (`pa_pairing::Roster`
+    /// as JSON text), when the server may not know this device yet.
+    #[serde(default)]
+    pub family: Option<String>,
+    /// API 1.20: sign in as this account. Its owner must have allowed it
+    /// (`PUT /api/v1/auth/family-devices`).
+    #[serde(default)]
+    pub user: Option<String>,
 }
 
 /// A refresh token.
@@ -150,6 +159,18 @@ pub struct Me {
     /// The signed-in user; absent for a device session.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<UserInfo>,
+    /// The devices of the family sign in as this user without the password
+    /// (API 1.20); absent for a device session.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub family_devices: Option<bool>,
+}
+
+/// Whether the devices of the family sign in as the caller.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FamilyDevices {
+    /// Without the password.
+    pub allowed: bool,
 }
 
 /// Accounts of the server.
@@ -339,7 +360,9 @@ pub(crate) async fn challenge(State(auth): State<Auth>) -> Result<Json<Challenge
 ///
 /// The device signs the challenge (SYNC-005 `auth` transcript with the
 /// server as verifier) and gets a device session: it can list profiles and
-/// sign members in with a PIN. Revoking the device ends the session.
+/// sign members in with a PIN. With `user` it is signed in as that account,
+/// if the account allows it: it can watch, but manages nothing. Revoking the
+/// device ends the session.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/device",
@@ -351,7 +374,7 @@ pub(crate) async fn challenge(State(auth): State<Auth>) -> Result<Json<Challenge
         (status = 400, description = "Invalid body", body = ApiError),
         (status = 401, description = "Unknown or revoked device, bad signature or challenge", body = ApiError),
         (status = 429, description = "Locked after failed attempts; see Retry-After", body = ApiError),
-        (status = 403, description = "From the network before the first administrator exists", body = ApiError),
+        (status = 403, description = "The account does not let devices in, or from the network before the first administrator exists", body = ApiError),
     )
 )]
 pub(crate) async fn login_device(
@@ -360,9 +383,47 @@ pub(crate) async fn login_device(
     body: Bytes,
 ) -> Result<Json<Tokens>, AuthError> {
     let req: DeviceLoginRequest = parse(&body)?;
-    auth.login_device(req.device_id, req.nonce, req.challenge, req.sig, peer.ip())
-        .await
-        .map(Json)
+    auth.login_device(
+        req.device_id,
+        req.nonce,
+        req.challenge,
+        req.sig,
+        req.family,
+        req.user,
+        peer.ip(),
+    )
+    .await
+    .map(Json)
+}
+
+/// Lets the devices of the device family sign in as the caller without the
+/// password, or stops it.
+///
+/// For the user themselves, signed in with the password. Stopping it, a new
+/// password and the end of the account end the sessions of those devices.
+#[utoipa::path(
+    put,
+    path = "/api/v1/auth/family-devices",
+    tag = "auth",
+    operation_id = "setFamilyDevices",
+    request_body = FamilyDevices,
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "Changed", body = FamilyDevices),
+        (status = 400, description = "Invalid body", body = ApiError),
+        (status = 401, description = "No valid access token", body = ApiError),
+        (status = 403, description = "Not signed in with the password", body = ApiError),
+    )
+)]
+pub(crate) async fn set_family_devices(
+    State(auth): State<Auth>,
+    caller: Who,
+    body: Bytes,
+) -> Result<Json<FamilyDevices>, AuthError> {
+    let caller = signed_in(caller)?;
+    let req: FamilyDevices = parse(&body)?;
+    let allowed = auth.allow_family(caller, req.allowed).await?;
+    Ok(Json(FamilyDevices { allowed }))
 }
 
 /// Exchanges a refresh token for a new pair.
@@ -428,7 +489,12 @@ pub(crate) async fn me(State(auth): State<Auth>, caller: Who) -> Result<Json<Me>
         Some(id) => auth.user(id).await?,
         None => None,
     };
+    let family_devices = match &user {
+        Some(u) => Some(auth.family_allowed(u.id.clone()).await?),
+        None => None,
+    };
     Ok(Json(Me {
+        family_devices,
         session_id: p.session_id,
         scope: p.scope,
         method: p.method,

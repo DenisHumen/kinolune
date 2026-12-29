@@ -188,7 +188,7 @@ impl Media {
         &self.closed
     }
 
-    fn item(&self, i: Item) -> MediaItem {
+    fn item(&self, i: Known) -> MediaItem {
         MediaItem::new(i, &self.server_id)
     }
 
@@ -393,10 +393,27 @@ pub struct MediaSource {
     pub library_id: i64,
     /// Path inside the library (shows: the show folder).
     pub path: String,
+    /// What the file is (`<size>:<OSHash>`), when the scan has hashed it:
+    /// equal on two servers for the same file. Movies and episodes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_id: Option<String>,
+}
+
+/// An item with the [`content_id`](MediaSource::content_id) of its file.
+type Known = (Item, Option<String>);
+
+fn known(catalog: &Catalog, items: Vec<Item>) -> Result<Vec<Known>, pa_catalog::Error> {
+    items
+        .into_iter()
+        .map(|i| {
+            let id = catalog.content_id(&i)?;
+            Ok((i, id))
+        })
+        .collect()
 }
 
 impl MediaItem {
-    fn new(i: Item, server_id: &str) -> Self {
+    fn new((i, content_id): Known, server_id: &str) -> Self {
         let id = i.id.to_string();
         let path = i.rel_path.trim_start_matches('/').to_owned();
         Self {
@@ -405,6 +422,7 @@ impl MediaItem {
                 server_id: server_id.to_owned(),
                 library_id: i.source_id,
                 path: path.clone(),
+                content_id,
             }],
             id,
             kind: i.kind.into(),
@@ -545,6 +563,11 @@ pub struct MediaFile {
     /// Duration, ms, when probed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<i64>,
+    /// OSHash (OpenSubtitles hash: the size and 64 KiB of each end, 16 hex
+    /// digits), once the scan has computed it. A client that has the same
+    /// file from elsewhere knows it by this without reading it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oshash: Option<String>,
     /// What the file is, when recognized.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub work: Option<FileWork>,
@@ -856,12 +879,18 @@ pub(crate) async fn items(
     q.sort.descending = query.desc.unwrap_or(false);
     let offset = usize::try_from(query.offset.unwrap_or(0)).unwrap_or(usize::MAX);
     let limit = page(query.limit);
-    let found = media.run(move |c| c.query(&q, offset, limit)).await?;
+    let (found, page) = media
+        .run(move |c| {
+            let mut found = c.query(&q, offset, limit)?;
+            let page = known(c, std::mem::take(&mut found.items))?;
+            Ok((found, page))
+        })
+        .await?;
     Ok(private(
         Json(MediaItemPage {
             total: found.total as u64,
             offset: found.offset as u64,
-            items: found.items.into_iter().map(|i| media.item(i)).collect(),
+            items: page.into_iter().map(|i| media.item(i)).collect(),
         })
         .into_response(),
     ))
@@ -902,7 +931,8 @@ pub(crate) async fn item(
                 ItemRef::Show(_) => c.episodes(id)?,
                 _ => Vec::new(),
             };
-            Ok(Some((item, details, episodes)))
+            let content = c.content_id(&item)?;
+            Ok(Some(((item, content), details, known(c, episodes)?)))
         })
         .await?;
     let Some((item, d, episodes)) = found else {
@@ -1101,7 +1131,9 @@ pub(crate) async fn search(
     let limit = usize::try_from(query.limit.unwrap_or(30))
         .unwrap_or(MAX_SEARCH)
         .clamp(1, MAX_SEARCH);
-    let items = media.run(move |c| c.search(&text, limit)).await?;
+    let items = media
+        .run(move |c| known(c, c.search(&text, limit)?))
+        .await?;
     Ok(private(
         Json(MediaSearch {
             items: items.into_iter().map(|i| media.item(i)).collect(),
@@ -1175,7 +1207,7 @@ fn files_page(
 ) -> pa_library::rusqlite::Result<MediaFilePage> {
     let mut stmt = conn.prepare_cached(
         "SELECT f.id, f.path, f.size_bytes, f.mtime_ms, f.duration_ms,
-                m.id, w.id, w.kind, w.title, w.year
+                m.id, w.id, w.kind, w.title, w.year, f.oshash
          FROM files f
          LEFT JOIN matches m ON m.file_id = f.id AND m.state <> 'rejected'
          LEFT JOIN works w ON w.id = m.work_id
@@ -1196,6 +1228,7 @@ fn files_page(
                 r.get::<_, Option<String>>(7)?,
                 r.get::<_, Option<String>>(8)?,
                 r.get::<_, Option<i64>>(9)?,
+                r.get::<_, Option<String>>(10)?,
             ))
         })?
         .collect::<Result<_, _>>()?;
@@ -1206,7 +1239,7 @@ fn files_page(
          JOIN episodes e ON e.id = me.episode_id
          WHERE me.match_id = ?1 ORDER BY me.position",
     )?;
-    for (id, path, size, mtime, duration, match_id, work_id, kind, title, year) in
+    for (id, path, size, mtime, duration, match_id, work_id, kind, title, year, oshash) in
         rows.into_iter().take(limit)
     {
         let work = match (work_id, kind, title) {
@@ -1235,6 +1268,7 @@ fn files_page(
             size: u64::try_from(size).unwrap_or(0),
             modified_ms: mtime,
             duration_ms: duration,
+            oshash,
             work,
             episodes: eps,
         });

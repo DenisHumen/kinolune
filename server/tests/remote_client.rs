@@ -25,6 +25,71 @@ fn media(root: &Path, rel: &str, seed: u8) -> Vec<u8> {
     data
 }
 
+/// The app's connections: the server by its client, the share as a folder.
+#[derive(Debug)]
+struct TwoWays {
+    server: Arc<ServerFs>,
+    share: std::path::PathBuf,
+}
+
+impl pa_catalog::Connector for TwoWays {
+    fn connect(&self, source: &pa_catalog::Source) -> Result<Arc<dyn Vfs>, pa_catalog::Error> {
+        Ok(match source.kind.as_str() {
+            "kinolune" => Arc::clone(&self.server) as Arc<dyn Vfs>,
+            _ => Arc::new(pa_vfs::LocalFs::new(&self.share)?),
+        })
+    }
+}
+
+/// An app library with the folder `share` and the server that has it too.
+fn one_folder_two_ways(share: &Path, server: Arc<ServerFs>, film: &str) {
+    let app = tempfile::tempdir().unwrap();
+    let db = app.path().join("library.db");
+    let cat = Arc::new(pa_catalog::Catalog::open(&db).unwrap());
+    cat.set_connector(Arc::new(TwoWays {
+        server,
+        share: share.to_owned(),
+    }));
+    let add = |name: &str| {
+        cat.add_source(None, "smb", name, &format!("smb://{name}/media"), None)
+            .unwrap()
+            .id
+    };
+    let (smb, own) = (add("nas"), add("own"));
+    pa_library::rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute(
+            "UPDATE sources SET kind = 'kinolune', uri = 'https://own:8487' WHERE id = ?1",
+            [own],
+        )
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let movies = cat.movies().unwrap();
+    assert_eq!(movies.len(), 1, "{movies:?}");
+    assert_eq!((movies[0].source_id, movies[0].version_count), (own, 1));
+    let show = cat.shows().unwrap();
+    assert_eq!(show.len(), 1, "{show:?}");
+    let episodes = cat.episodes(show[0].id).unwrap();
+    assert_eq!(
+        episodes
+            .iter()
+            .map(|e| (e.source_id, e.version_count))
+            .collect::<Vec<_>>(),
+        [(own, 1)]
+    );
+    // Asked for by the server's path and by the share's: the same bytes.
+    let opener = pa_catalog::SourceOpener::new(Arc::clone(&cat));
+    for (source, path) in [(own, format!("/Films/{film}")), (smb, format!("/{film}"))] {
+        let file = opener
+            .open_file(source, &VfsPath::parse(&path).unwrap())
+            .unwrap();
+        let mut got = [0; 64];
+        file.read_exact_at(2_000_000, &mut got).unwrap();
+        let bytes = std::fs::read(share.join(film)).unwrap();
+        assert_eq!(got[..], bytes[2_000_000..2_000_064]);
+    }
+}
+
 /// Runs blocking client code off the async workers.
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     tokio::task::spawn_blocking(f).await.unwrap()
@@ -54,6 +119,7 @@ async fn the_app_client_reads_the_server_library() {
     let server_id = server.server_id().to_owned();
     let catalog = server.media().catalog().clone();
     let media_root = root.clone();
+    let share = root.clone();
     blocking(move || {
         catalog
             .add_source(None, "local", "Films", media_root.to_str().unwrap(), None)
@@ -162,7 +228,7 @@ async fn the_app_client_reads_the_server_library() {
         assert_eq!(client.history(None, 10).unwrap().len(), 1);
 
         // The library as a tree.
-        let fs = ServerFs::new(Arc::new(client)).with_read_ahead(1 << 20);
+        let fs = Arc::new(ServerFs::new(Arc::new(client)).with_read_ahead(1 << 20));
         let names: Vec<_> = fs
             .list(&VfsPath::root())
             .unwrap()
@@ -193,6 +259,19 @@ async fn the_app_client_reads_the_server_library() {
                 .kind(),
             ErrorKind::NotFound
         );
+
+        // LIB-034: the server hands over the hash its scan has computed, and
+        // the app that has the same folder as a share shows every film once,
+        // by the server.
+        let film = "Movies/Dune (2021)/Dune.2021.2160p.mkv";
+        assert_eq!(
+            fs.known_oshash(&path),
+            Some((
+                dune_bytes.len() as u64,
+                pa_catalog::fingerprint::oshash_file(&share.join(film)).unwrap()
+            ))
+        );
+        one_folder_two_ways(&share, Arc::clone(&fs), film);
 
         // A new client resumes with the refresh token; each exchange
         // rotates it and hands the new one to the sink.

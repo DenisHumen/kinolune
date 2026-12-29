@@ -376,7 +376,7 @@ fn rows_of_the_version_before_keep_their_time() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("library.db");
     let mut old = pa_library::rusqlite::Connection::open(&path).unwrap();
-    pa_library::configure(&old).unwrap();
+    pa_library::configure(&mut old).unwrap();
     // The last migration before `progress_parts`.
     let before = pa_library::MIGRATIONS
         .iter()

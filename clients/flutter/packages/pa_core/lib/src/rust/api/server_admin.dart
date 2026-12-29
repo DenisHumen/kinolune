@@ -307,7 +307,9 @@ class CoreServerAdminError implements FrbException {
   /// ended), `forbidden` (wrong setup code, not the owner, outside the
   /// roots), `not_found`, `locked` (too many attempts), `conflict` (the
   /// server has an owner already, the folder is in a library), `invalid`
-  /// (the server refused a value: a short password), `other`.
+  /// (the server refused a value: a short password), `answer_lost` (the
+  /// setup went out to the proven server and no answer came: the owner may
+  /// exist), `other`.
   final String code;
 
   /// What the server or the network said (no secrets).

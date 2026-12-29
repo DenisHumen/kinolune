@@ -221,7 +221,7 @@
           "auth"
         ],
         "summary": "Signs a paired device in with its device key.",
-        "description": "The device signs the challenge (SYNC-005 `auth` transcript with the\nserver as verifier) and gets a device session: it can list profiles and\nsign members in with a PIN. Revoking the device ends the session.",
+        "description": "The device signs the challenge (SYNC-005 `auth` transcript with the\nserver as verifier) and gets a device session: it can list profiles and\nsign members in with a PIN. With `user` it is signed in as that account,\nif the account allows it: it can watch, but manages nothing. Revoking the\ndevice ends the session.",
         "operationId": "loginDevice",
         "requestBody": {
           "content": {
@@ -265,7 +265,7 @@
             }
           },
           "403": {
-            "description": "From the network before the first administrator exists",
+            "description": "The account does not let devices in, or from the network before the first administrator exists",
             "content": {
               "application/json": {
                 "schema": {
@@ -285,6 +285,73 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/auth/family-devices": {
+      "put": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Lets the devices of the device family sign in as the caller without the\npassword, or stops it.",
+        "description": "For the user themselves, signed in with the password. Stopping it, a new\npassword and the end of the account end the sessions of those devices.",
+        "operationId": "setFamilyDevices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyDevices"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyDevices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not signed in with the password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/api/v1/auth/login": {
@@ -3982,6 +4049,232 @@
         ]
       }
     },
+    "/api/v1/remote": {
+      "get": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Access from outside the home: the settings and who set them.",
+        "description": "For administrators.",
+        "operationId": "remoteSettings",
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Changes access from outside the home, without a restart.",
+        "description": "What the owner switched off stays off, also after an update of the\nserver. A setting of the config file cannot be changed here. For\nadministrators.",
+        "operationId": "setRemoteSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a relay the server can use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Set in the config file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/remote/plus": {
+      "post": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Says that our relay (Kinolune+) admits this server now.",
+        "description": "The app of a subscriber calls it after the account backend granted the\nrelay to this server's node id. A server that waited connects to our\nrelay from then on, for 30 days after the last call. The address of the\nrelay is the server's own setting, never part of the request. For any\nsigned-in user.",
+        "operationId": "plusRelayGranted",
+        "responses": {
+          "200": {
+            "description": "Noted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlusRelayState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Remote access is off, or uses another relay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Says that the caller has no Kinolune+ any more.",
+        "description": "The server leaves our relay unless another user of it still has\nKinolune+. For any signed-in user.",
+        "operationId": "plusRelayEnded",
+        "responses": {
+          "200": {
+            "description": "Noted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlusRelayState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/search": {
       "get": {
         "tags": [
@@ -6607,6 +6900,13 @@
           "server_id": {
             "type": "string",
             "description": "Id of the server: the verifier in the signed transcript."
+          },
+          "sig": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server's signature over the challenge and the fingerprint of its\nTLS certificate (`pa_pairing::auth::prove_challenge`), hex; API 1.20.\nA device signs in as an account only after checking it. Absent\nwithout TLS."
           }
         }
       },
@@ -6802,13 +7102,27 @@
             "type": "string",
             "description": "Device id in the family."
           },
+          "family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "API 1.20, with `user`: the signed device list of the family (`pa_pairing::Roster`\nas JSON text), when the server may not know this device yet."
+          },
           "nonce": {
             "type": "string",
             "description": "The device's own fresh nonce (64 hex characters)."
           },
           "sig": {
             "type": "string",
-            "description": "`pa_pairing::auth::prove(identity, server_id, nonce, challenge)`:\nEd25519 signature, hex."
+            "description": "`pa_pairing::auth::prove(identity, server_id, nonce, challenge)`:\nEd25519 signature, hex. With `user`: `pa_pairing::auth::AccountSignIn`,\nwhich also names the certificate of the server and the account."
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "API 1.20: sign in as this account. Its owner must have allowed it\n(`PUT /api/v1/auth/family-devices`)."
           }
         },
         "additionalProperties": false
@@ -6833,6 +7147,20 @@
             "description": "Family id."
           }
         }
+      },
+      "FamilyDevices": {
+        "type": "object",
+        "description": "Whether the devices of the family sign in as the caller.",
+        "required": [
+          "allowed"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "description": "Without the password."
+          }
+        },
+        "additionalProperties": false
       },
       "FamilyKeyResponse": {
         "type": "object",
@@ -7967,6 +8295,13 @@
             ],
             "description": "The paired device it is bound to."
           },
+          "family_devices": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The devices of the family sign in as this user without the password\n(API 1.20); absent for a device session."
+          },
           "method": {
             "$ref": "#/components/schemas/Method",
             "description": "How it was opened."
@@ -8094,6 +8429,13 @@
             ],
             "format": "int64",
             "description": "Modification time, Unix ms."
+          },
+          "oshash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "OSHash (OpenSubtitles hash: the size and 64 KiB of each end, 16 hex\ndigits), once the scan has computed it. A client that has the same\nfile from elsewhere knows it by this without reading it."
           },
           "path": {
             "type": "string",
@@ -8612,6 +8954,13 @@
           "path"
         ],
         "properties": {
+          "content_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the file is (`<size>:<OSHash>`), when the scan has hashed it:\nequal on two servers for the same file. Movies and episodes."
+          },
           "library_id": {
             "type": "integer",
             "format": "int64",
@@ -9281,6 +9630,18 @@
           }
         }
       },
+      "PlusRelayState": {
+        "type": "object",
+        "description": "`POST` and `DELETE /api/v1/remote/plus`: what the server does with it.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/RemoteState"
+          }
+        }
+      },
       "PreviewState": {
         "type": "string",
         "description": "State of the previews of a file.",
@@ -9391,6 +9752,26 @@
         },
         "additionalProperties": false
       },
+      "RemoteChange": {
+        "type": "object",
+        "description": "`PUT /api/v1/remote`: absent fields stay as they are.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "relay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`none`, `builtin`, `kinolune-plus`, the URL of the owner's own relay,\nor `auto` to take the choice back."
+          }
+        },
+        "additionalProperties": false
+      },
       "RemoteHealth": {
         "type": "object",
         "description": "`remote` of `/health`: how to reach the server over iroh.",
@@ -9419,7 +9800,7 @@
               "string",
               "null"
             ],
-            "description": "Why the configured relay is not used and the server runs direct\nonly: `kinolune_plus_inactive` for `kinolune-plus` without an active\nKinolune+."
+            "description": "Why the configured relay is not used and the server runs direct\nonly: `kinolune_plus_inactive` for `kinolune-plus` without an active\nKinolune+; `kinolune_plus_waiting` (API 1.20) while no app with\nKinolune+ has asked for our relay: the server does not run the\nendpoint and contacts nobody (`POST /api/v1/remote/plus` starts it)."
           },
           "relay_url": {
             "type": [
@@ -9429,6 +9810,79 @@
             "description": "The relay the server is reachable through; absent without one."
           }
         }
+      },
+      "RemoteSettings": {
+        "type": "object",
+        "description": "`GET /api/v1/remote`: access from outside the home and who set it.",
+        "required": [
+          "enabled",
+          "enabled_from",
+          "relay",
+          "relay_from",
+          "builtin_available",
+          "state",
+          "internet_clients",
+          "plus_users"
+        ],
+        "properties": {
+          "builtin_available": {
+            "type": "boolean",
+            "description": "The server has a built-in relay to choose (`[remote.relay_server]`)."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "enabled_from": {
+            "$ref": "#/components/schemas/SetBy",
+            "description": "Who set `enabled`. `default`: nobody, and it is off."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the endpoint did not start, for the log."
+          },
+          "internet_clients": {
+            "type": "boolean",
+            "description": "Connections from the internet to the server's own address are let in\n(`clients = \"any\"`): without it a port forward or DDNS address does\nnot work."
+          },
+          "plus_users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts whose apps said that they have Kinolune+: because of\nthem the server uses our relay."
+          },
+          "relay": {
+            "type": "string",
+            "description": "`none`, `builtin`, `custom` or `kinolune-plus`."
+          },
+          "relay_from": {
+            "$ref": "#/components/schemas/SetBy",
+            "description": "Who set `relay`."
+          },
+          "relay_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The owner's own relay with `custom`."
+          },
+          "state": {
+            "$ref": "#/components/schemas/RemoteState"
+          }
+        }
+      },
+      "RemoteState": {
+        "type": "string",
+        "description": "What remote access does now.",
+        "enum": [
+          "off",
+          "waiting",
+          "running",
+          "failed"
+        ]
       },
       "RepairNotice": {
         "type": "object",
@@ -9957,6 +10411,15 @@
           }
         ],
         "description": "One frame of the event stream, tagged by `type`."
+      },
+      "SetBy": {
+        "type": "string",
+        "description": "Where a setting of remote access comes from.",
+        "enum": [
+          "config",
+          "owner",
+          "default"
+        ]
       },
       "SetupProofRequest": {
         "type": "object",
@@ -11034,6 +11497,10 @@
     {
       "name": "family",
       "description": "Server family for administrators: status, key, leave (SRV-025)"
+    },
+    {
+      "name": "remote",
+      "description": "Access from outside the home over iroh: settings for administrators, the use of our relay (SRV-029)"
     },
     {
       "name": "twitch",

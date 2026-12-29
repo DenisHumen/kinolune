@@ -65,6 +65,7 @@
 - **`boot.automount` замаскирован** (BUG-310). На диске без отдельного раздела `/boot` (так ставит `bootc install to-disk`, установщик делает раздел) systemd вешает на `/boot` автомонтирование. При выключении оно может снять `/boot` раньше, чем `ostree-finalize-staged` допишет обновление, и тогда загружается прежняя версия.
 - **Режим восстановления** (BUG-381, [ADR](../docs/adr/NNNN-os-recovery-login.md)). root закрыт, поэтому `rescue.service` и `emergency.service` запускают `alpha-rescue-login`: администратор вводит своё имя и пароль и получает командную строку root. Попасть туда самому: в меню загрузки `e`, в конец строки `linux` дописать `systemd.unit=rescue.target`, затем Ctrl+X. Вход в начальном образе загрузки (системный диск не найден) закрыт: остаётся флешка.
 - **Свой модуль SELinux `kinolune-passwd`** (BUG-382), одно правило: `/usr/share/alpha/selinux/kinolune-passwd.cil`. Служба `alpha-admin-priv@` работает с `NoNewPrivileges=yes`, и без правила `chpasswd` не переходил в свой домен `passwd_t`: пароль менялся, но программа оставалась в домене `unconfined_service_t` с полными правами, а в журнале был отказ. `NoNewPrivileges` остаётся: `passwd_t` может меньше, чем домен помощника, и правило никому не добавляет прав.
+- **Свой модуль SELinux `kinolune-rescue`** (BUG-381), три правила, в обоих изданиях: наш вход в режим восстановления после проверки пароля передаёт дело штатному `sulogin`, и тот открывает командную строку администратора. SELinux остаётся включённым, пароль обязателен.
 - Версия образа — `/usr/share/alpha/version` (`ALPHA_OS_VERSION`, build-arg).
 
 ## Брендинг Kinolune OS (DIST-003)
@@ -149,7 +150,7 @@ distro/tests/vm-install.sh                  # ~20 минут: установка
 Workflow `.github/workflows/distro.yml`:
 
 - **PR** (в том числе из форков) — только сборка, токен read-only, без секретов: `podman build` → `bootc-base-imagectl rechunk` (стабильные слои, обновление качает только изменённое) → `bootc container lint` → SBOM (syft, SPDX JSON, артефакт workflow) → `tests/signature-policy.sh`.
-- **push в `main`** с изменениями в `distro/**` или в самом workflow (BUG-031: раньше этого триггера не было, и после первой ручной публикации новые версии не выходили) — то же, плюс push `ghcr.io/denishumen/alpha-os:<ver>` (`<ver>` = `45.YYYYMMDD.<run>`), подпись cosign по digest и SBOM как attestation (если есть секрет `COSIGN_PRIVATE_KEY`), затем `:nightly` переносится на тот же digest. Ручной запуск на `main` (`promote: none`) делает то же. **Тег `os-vX.Y.Z`** — публикует `:X.Y.Z` (без `:nightly`). Из PR ничего не публикуется.
+- **push в `main`** с изменениями в `distro/**` или в самом workflow (BUG-031: раньше этого триггера не было, и после первой ручной публикации новые версии не выходили) — то же, плюс push `ghcr.io/denishumen/alpha-os:<ver>` (`<ver>` = `45.YYYYMMDD.<run>`), подпись cosign по digest и SBOM как attestation (если есть секрет `COSIGN_PRIVATE_KEY`), но `:nightly` ещё не трогает. Рядом идут проверки в QEMU (`vm-install`, `vm-greenboot`, `vm-desktop`). Когда зелёные все, отдельная задача переносит `:nightly` на этот digest (CI-022). Красная, отменённая или пропущенная проверка оставляет `:nightly` на прежней сборке; версия `:<ver>` при этом уже опубликована. Проверки собирают свой образ из того же коммита, а не берут опубликованный. Ручной запуск на `main` (`promote: none`) делает то же. **Тег `os-vX.Y.Z`** — публикует `:X.Y.Z` (без `:nightly`). Из PR ничего не публикуется.
 - **promote** (ручной запуск, окружение `release`): переносит `:beta` или `:stable` на digest уже опубликованной версии. Если `distro/keys/alpha-os.pub` закоммичен, сначала проверяет подпись этим ключом; пока ключа нет — переносит неподписанную версию с предупреждением в журнале.
 
 ### Имя образа: пока `alpha-os`
@@ -196,7 +197,7 @@ bootc хранит в origin развёртывания, как проверят
 
 ### Шаги владельца: публикация и каналы
 
-1. **Новая версия.** Достаточно влить PR с изменениями в `distro/**`: workflow `distro` на `main` публикует `:<ver>` и переносит `:nightly`. Вручную: Actions → distro → Run workflow, ветка `main`, `promote: none`. Номер версии — в сводке запуска («Pushed …:<ver>»).
+1. **Новая версия.** Достаточно влить PR с изменениями в `distro/**`: workflow `distro` на `main` публикует `:<ver>` и, когда прошли проверки в QEMU, переносит `:nightly` (около полутора часов). Если проверка упала случайно: «Re-run failed jobs» в том же запуске, после зелёной `:nightly` переедет сам. Назад, на сборку старше нынешней, он не переносится (`distro/scripts/move-nightly.sh`). Вручную: Actions → distro → Run workflow, ветка `main`, `promote: none`. Номер версии — в сводке запуска («Pushed …:<ver>»).
 2. **Проверка.** `skopeo inspect docker://ghcr.io/denishumen/alpha-os:<ver>` без входа (анонимно) показывает образ; с ключом — `cosign verify --key distro/keys/alpha-os.pub ghcr.io/denishumen/alpha-os:<ver>`.
 3. **Promote.** Actions → distro → Run workflow, ветка `main`, `promote: beta` (или `stable`), `version: <ver>`. Запуск ждёт одобрения в окружении `release`. Обычно: сначала `beta`, через несколько дней та же версия — в `stable`.
 4. **Откат канала.** Тот же promote с предыдущей версией: тег переносится назад, устройства, которые ещё не обновились, остаются на ней.
@@ -206,6 +207,21 @@ bootc хранит в origin развёртывания, как проверят
 - **Админка**: `https://<имя>.local` → «Обновления» → «Проверить» → «Установить сейчас» (через `alpha-updated`; перед перезагрузкой — снапшот `/var`). Автоматически — в окне обслуживания, если включено.
 - **Консоль** (SSH или локально): `sudo bootc upgrade --check` → `sudo bootc upgrade` → `sudo systemctl reboot`. Откат на предыдущую версию: `sudo bootc rollback` и перезагрузка. Текущее состояние: `sudo bootc status`.
 - **Системы с ISO `0.0.0-ci.7` и раньше** отслеживают `ostree-image-signed:docker://ghcr.io/denishumen/alpha-os:stable` и со стоковой политикой не могут даже проверить обновления. Один раз, когда в реестре появится `:stable`: `sudo bootc switch ghcr.io/denishumen/alpha-os:stable` (без флагов — это переключает на обычный транспорт и сразу скачивает текущую `:stable`), затем `sudo systemctl reboot`. Дальше — как выше.
+
+## Исправления безопасности (BUG-390)
+
+Новый ISO для них не нужен: установленная система берёт обновления из реестра.
+
+1. База `fedora-bootc` закреплена по digest в обоих Containerfile. По понедельникам workflow `distro-base` открывает PR, который передвигает её на текущую (`distro/scripts/update-base.sh`), и запускает на его ветке проверки в QEMU.
+2. PR вливают, когда проверки зелёные. После слияния сборка попадает в `:nightly`, когда пройдут проверки на `main`.
+3. В `:beta` и `:stable` сборку переносит владелец (promote). Пока он этого не сделал, у людей исправления нет.
+4. Каждый день `distro/scripts/security-age.py` сверяет `:nightly` со списком исправлений Fedora. Если серьёзному (Critical, Important) больше 14 дней, проверка красная. За возрастом `:stable` она не следит.
+
+PR, который открыл сам GitHub Actions, не запускает обычные проверки PR. Чтобы они пошли, закройте его и откройте снова.
+
+## Исходный код программ (BUG-388)
+
+В каждом образе есть `/usr/share/kinolune-os/sources`: список всех пакетов и текст, где взять исходники. Для ISO их собирает `distro/scripts/collect-sources.py`. Подробно и что должен прочитать юрист — [docs/legal/os-sources.md](../docs/legal/os-sources.md).
 
 ## Ограничения прототипа
 

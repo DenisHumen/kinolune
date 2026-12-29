@@ -273,17 +273,11 @@ fn run_with(
                 return Ok(());
             }
             let now = crate::now_ms();
-            conn.execute_batch("BEGIN")?;
-            let result = pending
+            let tx = conn.unchecked_transaction()?;
+            pending
                 .drain(..)
-                .try_for_each(|(id, p)| save(conn, id, p, now));
-            match result {
-                Ok(()) => conn.execute_batch("COMMIT")?,
-                Err(e) => {
-                    let _ = conn.execute_batch("ROLLBACK");
-                    return Err(e);
-                }
-            }
+                .try_for_each(|(id, p)| save(&tx, id, p, now))?;
+            tx.commit()?;
             Ok(())
         };
         let result = (|| -> Result<(), Error> {

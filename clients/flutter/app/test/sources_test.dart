@@ -6,6 +6,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/errors/friendly_errors.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
@@ -246,6 +247,19 @@ void main() {
       final colons = List.filled(32, 'ab').join(':');
       expect(tlsPin(colons)!.address, 'sha256:${'ab' * 32}');
       expect(tlsPin('abc')!.error, SourceFormError.tlsPin);
+    });
+
+    // SRV-029: a server that was set up anew, at home and away from home.
+    test('another certificate is said as such, never as "switched off"', () {
+      for (final raw in const [
+        'source 2: permission denied: untrusted certificate: sha256:00aa',
+        'source 2: source unavailable: invalid peer certificate: '
+            'ApplicationVerificationFailure (server_off)',
+      ]) {
+        final code = classifySourceMessage(raw);
+        expect(code, SourceErrorCode.certificateChanged, reason: raw);
+        expect(sourceErrorFix(code), ErrorFix.editSource);
+      }
     });
 
     test('SFTP and FTP addresses (NET-006)', () {

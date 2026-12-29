@@ -284,12 +284,17 @@ async fn media_api_serves_the_library() {
     assert_eq!(dune_item["has_poster"], true);
     let dune_id = dune_item["id"].as_str().unwrap();
     assert_eq!(dune_item["uid"], format!("{server_id}:{dune_id}"));
+    // `<size>:<OSHash>` (LIB-034): the same file on another server has it too.
+    let content = dune_item["sources"][0]["content_id"].as_str().unwrap();
+    let (_, hash) = content.split_once(':').unwrap();
+    assert_eq!(hash.len(), 16, "{content}");
     assert_eq!(
         dune_item["sources"],
         json!([{
             "server_id": server_id,
             "library_id": library,
             "path": "Movies/Dune (2021)/Dune.2021.2160p.mkv",
+            "content_id": content,
         }])
     );
     let r = server

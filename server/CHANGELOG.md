@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.4](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.3...server-v0.1.0-alpha.4) (2026-12-26)
+
+
+### Исправления · Bug Fixes
+
+* **srv:** the server is built with the TMDB key and finds posters [BUG-413] ([#1416](https://github.com/DenisHumen/kinolune/issues/1416)) ([fd85326](https://github.com/DenisHumen/kinolune/commit/fd85326aea411b6f7f94a3f63b3012da8101910e))
+
 ## [0.1.0-alpha.3](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.2...server-v0.1.0-alpha.3) (2026-12-25)
 
 
