@@ -15116,6 +15116,11 @@
   "updatesNeverChecked": "Not checked yet",
   "updatesNoNotes": "This release has no changelog.",
   "updatesOpenReleasePage": "Open the release page",
+  "updatesPackageCommandCopy": "Copy the command",
+  "updatesPackageCommandHint": "This copy was installed as a system package. Update it with this command, or download the new file.",
+  "@updatesPackageCommandHint": {
+    "description": "Linux .deb/.rpm: shown above the update command of apt or dnf."
+  },
   "updatesPackageHint": "This copy was installed by a package manager ({kind}). Update it there, or download the new file.",
   "@updatesPackageHint": {
     "description": "Linux packages: how to update.",

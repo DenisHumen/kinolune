@@ -87,6 +87,6 @@ Swift: `#if PA_FLAVOR_FULL`.
 | Android | `flavors.yml` / `android`: store AAB целиком (ядро и `libapp.so` всех ABI), артефакт `store-android` | full APK в `release-app.yml` |
 | Apple | `apple-core.yml`: store `PACoreFFI.xcframework`, слайсы iOS и macOS — `store`, tvOS — `tvos-store` | full `libpa_ffi.a` для macOS там же |
 | Linux, приложение | store-канала нет (Flathub — full) | full-бандл в `release-app.yml` |
-| Windows | сборки ещё нет | — |
+| Windows, приложение | сборки для Microsoft Store ещё нет | full-сборка в `release-app.yml` |
 
-`release-app.yml` собирает `full` для GitHub Releases; имена файлов релиза не изменились. Store-сборки для магазинов (подпись, загрузка) — задачи PKG-*; пока `flavors.yml` собирает store AAB как проверочную сборку без libmpv.
+`release-app.yml` собирает `full` для GitHub Releases; имена файлов релиза не изменились, вариант каждой сборки записан в поле `flavor` подписанного `releases.json` (PKG-014, [update-manifests.md](update-manifests.md)). Выпуск сам запускает `flavors.yml` на том же коммите (задача `store-check`) и без зелёной проверки store-сборок не публикуется; ночной пробный прогон делает то же. Store-сборки для магазинов (подпись, загрузка) — задачи PKG-*; пока `flavors.yml` собирает store AAB как проверочную сборку без libmpv.

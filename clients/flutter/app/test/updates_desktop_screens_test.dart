@@ -11,6 +11,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/branding.dart';
 import 'package:kinolune/features/updates/app_version.dart';
@@ -84,12 +85,13 @@ void main() {
   UpdateController controller(
     _Installer installer, {
     bool betaEntitled = false,
-  }) => UpdateController(
-    current: AppVersion.tryParse('0.1.0-alpha.11')!,
-    target: const UpdateTarget(
+    UpdateTarget target = const UpdateTarget(
       UpdateKind.windowsInstaller,
       appPath: r'C:\Users\u\AppData\Local\Programs\Kinolune',
     ),
+  }) => UpdateController(
+    current: AppVersion.tryParse('0.1.0-alpha.11')!,
+    target: target,
     source: GitHubReleaseSource(api: host.api),
     verify: ({
       required File file,
@@ -153,6 +155,76 @@ void main() {
       await settle(t, 2);
       expect(installer.restarts, 1);
     });
+
+    // PKG-002: a copy from a package shows the command instead of a download.
+    for (final (type, command) in const [
+      ('deb', 'sudo apt update && sudo apt install --only-upgrade kinolune'),
+      ('rpm', 'sudo dnf upgrade --refresh kinolune'),
+      ('pacman', null),
+    ]) {
+      testWidgets('a copy from a $type package: how to update it', (t) async {
+        setSurface(t, const Size(1280, 800));
+        final copied = <String>[];
+        t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied.add((call.arguments as Map)['text'] as String);
+            }
+            return null;
+          },
+        );
+        final installer = _Installer();
+        final c = controller(
+          installer,
+          target: UpdateTarget(UpdateKind.linuxPackage, packageType: type),
+        );
+        // Also with «Обновлять автоматически» nothing is downloaded.
+        await t.runAsync(() => c.setMode(UpdateMode.auto));
+        await t.runAsync(c.check);
+        final s = await demoServices(updates: c);
+        s.locale.value = const Locale('ru');
+        await t.pumpWidget(
+          testApp(s, formFactor: FormFactor.desktop, section: Section.settings),
+        );
+        await settle(t);
+        // The notice copies the command instead of offering a download.
+        final banner = find.byKey(const ValueKey('update-banner-command'));
+        final download = find.byKey(const ValueKey('update-banner-update'));
+        expect(banner, command == null ? findsNothing : findsOneWidget);
+        expect(download, command == null ? findsOneWidget : findsNothing);
+        if (command != null) {
+          await t.tap(banner);
+          await settle(t, 4);
+          expect(copied, [command]);
+        }
+        // Settings show it.
+        await openSettingsGroup(t, 'about');
+        final about = find.text(ru.settingsAboutApp(kAppName));
+        await t.ensureVisible(about);
+        await t.tap(about);
+        await settle(t, 8);
+        final shown = find.byKey(const ValueKey('updates-package-command'));
+        if (command == null) {
+          expect(shown, findsNothing);
+          expect(find.text(ru.updatesPackageHint(type)), findsOneWidget);
+        } else {
+          expect(t.widget<SelectableText>(shown).data, command);
+          expect(find.text(ru.updatesPackageCommandHint), findsOneWidget);
+          final copy = find.byKey(
+            const ValueKey('updates-package-command-copy'),
+          );
+          // To the middle: the notice floats over the lower corner.
+          await Scrollable.ensureVisible(t.element(copy), alignment: .4);
+          await settle(t, 4);
+          await t.tap(copy);
+          await settle(t, 4);
+          expect(copied, [command, command]);
+        }
+        expect(c.phase, UpdatePhase.available);
+        expect(Directory('${cache.path}/updates').existsSync(), isFalse);
+      });
+    }
 
     testWidgets('About: «Обновлять автоматически / только сообщать»', (
       t,
