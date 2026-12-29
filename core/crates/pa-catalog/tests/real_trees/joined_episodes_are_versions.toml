@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MPL-2.0
+# Файл из двух серий рядом с папкой, где те же серии по одной (BUG-414): он
+# вдвое длиннее, но это версия. Длительности ставит тест
+# `a_file_of_two_episodes_is_a_version`. Первый сериал — аниме.
+title = "Сдвоенная серия рядом с одиночными"
+source = "BUG-414"
+files = [
+  "Стеклянная гавань/Стеклянная гавань - S01E{01..10}.mkv",
+  "Стеклянная гавань/Стеклянная гавань - S01E11-E12.mkv",
+  "Glass Harbor/Glass Harbor - S01E{01..12}.mkv",
+  "Дом на углу/Дом на углу - S01E{01..10}.mkv",
+  "Дом на углу/Дом на углу - S01E11-E12.mkv",
+  "Corner House/Corner House - S01E{01..12}.mkv",
+]
+
+[[tmdb.tv]]
+id = 900501
+name = "Стеклянная гавань"
+original = "硝子の港"
+year = 2011
+aka = ["Glass Harbor"]
+seasons = { 1 = 12 }
+
+[[tmdb.tv]]
+id = 900506
+name = "Дом на углу"
+original = "Corner House"
+year = 2016
+aka = ["Corner House"]
+seasons = { 1 = 12 }
+live_action = true
+
+[[expect]]
+work = "tv:900501"
+seasons = { 1 = "1-12" }
+files = 23
+state = "auto"
+
+[[expect]]
+work = "tv:900506"
+seasons = { 1 = "1-12" }
+files = 23
+state = "auto"

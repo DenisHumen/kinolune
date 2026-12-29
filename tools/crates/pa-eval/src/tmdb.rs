@@ -73,7 +73,8 @@ pub struct Tmdb {
 }
 
 /// TMDB numbering of the files of an anime work matched to TV series
-/// `tmdb`: `(path, numbering)` of each renumbered file.
+/// `tmdb`: `(path, numbering)` of each renumbered file, and the paths the app
+/// asks the user about because the series has no place for them (BUG-414).
 fn renumber(
     tmdb: &str,
     paths: &[&str],
@@ -84,9 +85,9 @@ fn renumber(
         Option<u32>,
     ),
     provider: &mut dyn Provider,
-) -> HashMap<String, Vec<Numbering>> {
+) -> (HashMap<String, Vec<Numbering>>, HashSet<String>) {
     let Some(id) = tmdb.strip_prefix("tv:") else {
-        return HashMap::new();
+        return Default::default();
     };
     let request = ProviderRequest::new("tmdb", "details")
         .param("kind", "tv")
@@ -96,21 +97,29 @@ fn renumber(
         .ok()
         .and_then(|v| serde_json::from_value::<Details>(v).ok())
     else {
-        return HashMap::new();
+        return Default::default();
     };
     let Some(series) = pa_catalog::numbering::series_of_details_with(&details, mappings, anime)
     else {
-        return HashMap::new();
+        return Default::default();
     };
     let files: Vec<(i64, String)> = paths
         .iter()
         .enumerate()
         .map(|(i, p)| (i64::try_from(i).unwrap_or(i64::MAX), (*p).to_owned()))
         .collect();
-    pa_catalog::numbering::renumber_with(&series, &files, titles, anidb)
+    let path_of = |id: i64| paths.get(usize::try_from(id).ok()?).copied();
+    let out = pa_catalog::numbering::renumber_files(&series, &files, titles, anidb, anime);
+    let unplaced = out
+        .unplaced
+        .iter()
+        .filter_map(|&id| path_of(id).map(str::to_owned))
+        .collect();
+    let numbered = out
+        .files
         .into_iter()
         .filter_map(|r| {
-            let path = paths.get(usize::try_from(r.file_id).ok()?)?;
+            let path = path_of(r.file_id)?;
             let numbering = r
                 .episodes
                 .iter()
@@ -137,9 +146,10 @@ fn renumber(
                     ..Default::default()
                 })
                 .collect();
-            Some(((*path).to_owned(), numbering))
+            Some((path.to_owned(), numbering))
         })
-        .collect()
+        .collect();
+    (numbered, unplaced)
 }
 
 /// Results of a neutral `tmdb/search` response as TMDB search results.
@@ -539,6 +549,7 @@ impl Recognizer for Tmdb {
 
         // Anime works in TMDB numbering (META-015).
         let mut renumbered: HashMap<String, Vec<Numbering>> = HashMap::new();
+        let mut unplaced: HashSet<String> = HashSet::new();
         for (w, work) in works.iter().enumerate() {
             let Some((ids, _, anidb)) = &matched[w] else {
                 continue;
@@ -546,7 +557,16 @@ impl Recognizer for Tmdb {
             let Some(tmdb) = ids.tmdb.as_deref() else {
                 continue;
             };
-            if work.kind != "anime" {
+            // A show the list knows is anime too (BUG-414).
+            let listed = tmdb
+                .strip_prefix("tv:")
+                .and_then(|id| id.parse().ok())
+                .zip(self.mappings.as_ref())
+                .is_some_and(|(id, m)| {
+                    m.get(pa_anime_mappings::IdRef::TmdbTv(id))
+                        .any(|r| r.anime_list.is_some())
+                });
+            if work.kind != "anime" && !(work.kind == "show" && listed) {
                 continue;
             }
             let paths: Vec<&str> = videos
@@ -564,13 +584,15 @@ impl Recognizer for Tmdb {
                 .chain(&work.alt_titles)
                 .cloned()
                 .collect();
-            renumbered.extend(renumber(
+            let (numbered, asked) = renumber(
                 tmdb,
                 &paths,
                 &titles,
                 (self.mappings.as_ref(), self.anime.as_ref(), *anidb),
                 provider,
-            ));
+            );
+            renumbered.extend(numbered);
+            unplaced.extend(asked);
         }
         let at: HashMap<&str, usize> = videos.iter().enumerate().map(|(i, p)| (*p, i)).collect();
         case.files
@@ -594,7 +616,11 @@ impl Recognizer for Tmdb {
                         kind: Some(works[w].kind.to_owned()),
                         ids: ids.clone(),
                     });
-                    p.confidence = *confidence;
+                    p.confidence = if unplaced.contains(&f.path) {
+                        confidence.min(pa_catalog::metadata::REVIEW)
+                    } else {
+                        *confidence
+                    };
                     if plan.role != PlanRole::Extra {
                         p.episodes = renumbered
                             .get(&f.path)

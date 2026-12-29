@@ -91,7 +91,11 @@ SELECT f.id, f.path, coalesce(mt.duration_ms, f.duration_ms), f.embedded_tags_js
                       OR m.state IN ('user_confirmed', 'user_set'))),
        EXISTS (SELECT 1 FROM matches m
                  JOIN work_metadata wm ON wm.work_id = m.work_id AND wm.outcome = 'not_found'
-                WHERE m.file_id = f.id AND m.state <> 'rejected' AND m.model_version = ?2)
+                WHERE m.file_id = f.id AND m.state <> 'rejected' AND m.model_version = ?2
+                  -- BUG-414: its series was found, the place in it was not:
+                  -- a question, not a clip of the user.
+                  AND NOT (json_valid(ifnull(m.features_json, ''))
+                           AND ifnull(json_extract(m.features_json, '$.apart'), 0) = 1))
 FROM files f
 LEFT JOIN music_tracks mt ON mt.file_id = f.id
 LEFT JOIN music_albums ma ON ma.id = mt.album_id
