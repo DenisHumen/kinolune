@@ -574,7 +574,12 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             onRemove: lib.editable ? () => _remove(lib) : null,
           ),
       // SRV-030: what was deleted and can still come back.
-      ServerTrashSection(session: session, revision: _revision),
+      ServerTrashSection(
+        session: session,
+        revision: _revision,
+        onRestored: () =>
+            unawaited(Services.read(context).scan(sourceId: widget.source.id)),
+      ),
       // SYNC-023: the family syncs through this server.
       ServerSyncSection(
         session: session,

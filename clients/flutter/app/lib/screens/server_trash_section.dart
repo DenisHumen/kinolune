@@ -22,12 +22,16 @@ class ServerTrashSection extends StatefulWidget {
     super.key,
     required this.session,
     this.revision = 0,
+    this.onRestored,
   });
 
   final ServerSession session;
 
   /// Bumped by the screen when the server says something changed.
   final int revision;
+
+  /// A film is back at the server: the library here looks for it.
+  final VoidCallback? onRestored;
 
   @override
   State<ServerTrashSection> createState() => _ServerTrashSectionState();
@@ -84,8 +88,10 @@ class _ServerTrashSectionState extends State<ServerTrashSection> {
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _restore(ServerTrashed t) =>
-      _run(() => widget.session.restoreTrashed(t));
+  Future<void> _restore(ServerTrashed t) => _run(() async {
+    await widget.session.restoreTrashed(t);
+    widget.onRestored?.call();
+  });
 
   Future<void> _purge(ServerTrashed t) async {
     final l = context.l10n;

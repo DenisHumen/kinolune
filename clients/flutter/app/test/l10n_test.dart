@@ -220,6 +220,7 @@ void main() {
         'onboarding',
         'secrets',
         // SRV-016: Twitch on the user's own server.
+        'serverTrash',
         'serverTwitch',
         'browser',
         'profiles',

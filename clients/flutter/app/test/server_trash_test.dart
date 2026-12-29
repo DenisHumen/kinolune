@@ -48,6 +48,7 @@ void main() {
   setUpAll(loadAppFonts);
   final l = lookupAppLocalizations(const Locale('en'));
   late _Session session;
+  var looked = 0;
 
   Finder key(String k) => find.byKey(ValueKey(k));
 
@@ -70,7 +71,11 @@ void main() {
     Navigator.of(t.element(find.byType(AppShell))).push(
       MaterialPageRoute<void>(
         builder: (_) => Material(
-          child: ListView(children: [ServerTrashSection(session: session)]),
+          child: ListView(
+            children: [
+              ServerTrashSection(session: session, onRestored: () => looked++),
+            ],
+          ),
         ),
       ),
     );
@@ -83,6 +88,7 @@ void main() {
   }
 
   setUp(() {
+    looked = 0;
     final soon = DateTime.now().add(const Duration(days: 2, hours: 5));
     session = _Session()
       ..items = [
@@ -120,6 +126,7 @@ void main() {
     await t.tap(key('server-trash-restore-a'));
     await settle(t, 6);
     expect(session.calls, ['restore 1 a,b']);
+    expect(looked, 1, reason: 'the library looks for it');
     expect(find.text('Alpha.mkv'), findsNothing);
     expect(find.text('Beta (2001)'), findsOneWidget);
     await close(t);
@@ -145,6 +152,7 @@ void main() {
     await t.tap(key('server-trash-restore-a'));
     await settle(t, 6);
     expect(find.text(l.serverTrashTaken), findsOneWidget);
+    expect(looked, 0);
     expect(find.text('Alpha.mkv'), findsOneWidget);
     await close(t);
   });
