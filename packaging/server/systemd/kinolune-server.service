@@ -4,6 +4,7 @@
 #
 #   sudo install -m 0755 alpha-media /usr/local/bin/alpha-media
 #   sudo install -m 0644 kinolune-server.service /etc/systemd/system/
+#   sudo install -m 0644 kinolune-server-keeper.service /etc/systemd/system/
 #   sudo install -D -m 0644 kinolune-server.sysusers /etc/sysusers.d/kinolune-server.conf
 #   sudo systemd-sysusers
 #   sudo systemctl daemon-reload && sudo systemctl enable --now kinolune-server
@@ -24,7 +25,7 @@
 Description=Kinolune media server
 Documentation=https://github.com/DenisHumen/kinolune/tree/main/packaging/server
 After=network-online.target
-Wants=network-online.target
+Wants=network-online.target kinolune-server-keeper.service
 
 [Service]
 Type=simple
@@ -33,6 +34,9 @@ Group=kinolune-server
 # Hardware video through /dev/dri (VA-API): the sysusers file puts the user
 # into the `video` and `render` groups (creating them if the system has none).
 ExecStart=/usr/local/bin/alpha-media
+# SRV-030: films are deleted for the owner by a program of its own; this one
+# cannot change them.
+Environment=ALPHA_MEDIA_KEEPER=/run/kinolune-server-keeper/keeper.sock
 Environment=ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server
 # Plain log lines in the journal, without ANSI colours.
 Environment=NO_COLOR=1

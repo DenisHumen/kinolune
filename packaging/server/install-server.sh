@@ -84,6 +84,7 @@ BIN=/usr/local/bin/alpha-media
 # The C library of the program and our LGPL FFmpeg (media analysis, transcoding).
 BUNDLE=/usr/local/lib/kinolune-server
 UNIT=/etc/systemd/system/$SERVICE.service
+KEEPER_UNIT=/etc/systemd/system/$SERVICE-keeper.service
 SYSUSERS=/etc/sysusers.d/$SERVICE.conf
 CONF_DIR=/etc/$SERVICE
 ENV_FILE=$CONF_DIR/env
@@ -1436,7 +1437,8 @@ in_data() {
     img=$1
     run=$2
     shift 2
-    $DOCKER run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$NAME-data:/data" --entrypoint /bin/sh "$img" -c "$run" sh /data "$@"
+    # As the server itself: root without a right could not read its data.
+    $DOCKER run --rm --network none --user "$IMAGE_USER:$IMAGE_USER" --cap-drop ALL --security-opt no-new-privileges -v "$NAME-data:/data" --entrypoint /bin/sh "$img" -c "$run" sh /data "$@"
 }
 
 # The copy of the data lies in the volume itself: .before-update, complete or
@@ -1709,7 +1711,11 @@ $extra"
 
     # The container: no root, no capabilities, nothing writable but its data,
     # a read-only view of the media.
-    set -- --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges \
+    # The three rights are for the first moment (the program becomes the server's
+    # own user) and for its keeper, which deletes films for you and nothing
+    # else; the server itself has none (SRV-030).
+    set -- --restart unless-stopped --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE \
+        --security-opt no-new-privileges \
         --read-only --tmpfs /tmp \
         --log-opt max-size=10m --log-opt max-file=3 \
         -v "$NAME-data:/var/lib/kinolune-server" -v "$NAME-keys:/var/lib/kinolune-keys" \
@@ -1778,9 +1784,9 @@ $extra"
             # A folder may be gone after a restart of the computer (/run/media
             # is in memory, another was deleted). With --mount the container
             # would not start, with -v Docker makes an empty one.
-            in_another "$d" || set -- "$@" -v "$d:$d:ro${later:+,rslave}"
+            in_another "$d" || set -- "$@" -v "$d:$d${later:+:rslave}"
         else
-            set -- "$@" --mount "type=bind,src=$d,dst=$d,readonly${later:+,bind-propagation=rslave}"
+            set -- "$@" --mount "type=bind,src=$d,dst=$d${later:+,bind-propagation=rslave}"
         fi
         roots="$roots${roots:+:}$d"
         [ "$whole" != 1 ] && [ -d "$d" ] || continue
@@ -1871,7 +1877,8 @@ $extra"
 $extra
 $named_before"; else meant=$media; fi
     # shellcheck disable=SC2086 # «sudo docker» is two words
-    say_closed "$meant" alpha-media $DOCKER exec "$NAME"
+    # Asked as the server: root in the container could read everything.
+    say_closed "$meant" alpha-media $DOCKER exec -u "$IMAGE_USER" "$NAME"
     if [ -n "$slave" ] && [ -z "$can_lock" ]; then
         say "A disk that you plug in later is seen after a restart of the server: $DOCKER restart $NAME" \
             "Диск, который вы подключите позже, сервер увидит после перезапуска: $DOCKER restart $NAME" \
@@ -2190,14 +2197,16 @@ unit_files() {
             [ "$(stat -c %u "$f" 2>/dev/null)" = "$(stat -c %u "$0")" ] || { here=; break; }
         done
     fi
-    for f in kinolune-server.service kinolune-server.sysusers; do
+    for f in kinolune-server.service kinolune-server-keeper.service kinolune-server.sysusers; do
         [ -f "$work/pkg/$f" ] && continue
         if [ -n "$here" ] && [ -f "$here/systemd/$f" ]; then
             cp "$here/systemd/$f" "$work/pkg/$f"
         else
             ref=main
             [ -n "$version" ] && [ -z "$from_file$from_image" ] && ref=server-v$version
-            fetch "https://raw.githubusercontent.com/$REPO/$ref/packaging/server/systemd/$f" "$work/pkg/$f"
+            # A release from before the keeper has none (SRV-030).
+            fetch "https://raw.githubusercontent.com/$REPO/$ref/packaging/server/systemd/$f" "$work/pkg/$f" ||
+                [ "$f" = kinolune-server-keeper.service ] || return 1
         fi
     done
 }
@@ -2257,7 +2266,8 @@ service_remove() {
         [ ! -d "$d" ] || setfacl -R -x "u:$SVC_USER" "$d" 2>/dev/null || true
     done < "$NAMED"
     close_disks
-    rm -f "$UNIT" "$BIN" "$BIN.new" "$STAMP" "$SECRETS_DROPIN" "$FOLDERS_DROPIN" "$PASSES" "$ACLS" "$CHOSEN" "$NAMED"
+    systemctl stop "$SERVICE-keeper" >/dev/null 2>&1 || true
+    rm -f "$UNIT" "$KEEPER_UNIT" "$BIN" "$BIN.new" "$STAMP" "$SECRETS_DROPIN" "$FOLDERS_DROPIN" "$PASSES" "$ACLS" "$CHOSEN" "$NAMED"
     rm -rf "$BUNDLE" "$BUNDLE.new" "$OLD" "$OLD.new"
     rmdir "${SECRETS_DROPIN%/*}" 2>/dev/null || true
     systemctl daemon-reload
@@ -2509,7 +2519,7 @@ remember_added() {
                 "$f вже є, і встановлював його не цей скрипт: приберіть його й повторіть команду. Нічого не змінено"
         done
     fi
-    added="$added $BIN $BIN.new $BUNDLE $BUNDLE.new $UNIT $STAMP $SECRETS_DROPIN"
+    added="$added $BIN $BIN.new $BUNDLE $BUNDLE.new $UNIT $KEEPER_UNIT $STAMP $SECRETS_DROPIN"
 }
 
 # What setfacl -R would wake up in the tree $1 (see held_back) is put to rest.
@@ -2761,6 +2771,7 @@ DROPIN
     install -m 0755 "$work/pkg/alpha-media" "$BIN.new"
     mv -f "$BIN.new" "$BIN"
     install -m 0644 "$work/pkg/kinolune-server.service" "$UNIT"
+    [ ! -f "$work/pkg/kinolune-server-keeper.service" ] || install -m 0644 "$work/pkg/kinolune-server-keeper.service" "$KEEPER_UNIT"
     systemctl daemon-reload
     systemctl enable "$SERVICE" >/dev/null 2>&1
     # The restarts of a server that kept falling over are not those of this one.

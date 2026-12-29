@@ -346,8 +346,39 @@ pub fn split(uid: libc::uid_t, dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The keeper itself (`keep-files UID`): the socket comes as its input. It
-/// ends with the server, whose end of the container it is.
+/// The keeper as a service of its own: `user` (a name or a number) may ask at
+/// `socket`.
+///
+/// # Errors
+///
+/// No such account, or the socket could not be made.
+#[cfg(target_os = "linux")]
+pub fn run_at(user: &str, socket: &Path) -> std::io::Result<std::convert::Infallible> {
+    use std::os::unix::fs::PermissionsExt;
+    let uid = match user.parse() {
+        Ok(n) => n,
+        Err(_) => {
+            let name = std::ffi::CString::new(user)?;
+            // SAFETY: `name` is a C string; the entry is read before any
+            // other call could change it.
+            unsafe {
+                let entry = libc::getpwnam(name.as_ptr());
+                if entry.is_null() {
+                    return Err(std::io::Error::other(format!("no account {user:?}")));
+                }
+                (*entry).pw_uid
+            }
+        }
+    };
+    let _ = std::fs::remove_file(socket);
+    let listener = UnixListener::bind(socket)?;
+    // Everybody may knock; `keep` hears only `uid`.
+    std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o666))?;
+    keep(&listener, uid)
+}
+
+/// The keeper of a container (`keep-files UID`): the socket comes as its
+/// input. It ends with the server.
 #[cfg(target_os = "linux")]
 pub fn run(uid: libc::uid_t) -> ! {
     use std::os::fd::FromRawFd;

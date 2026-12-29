@@ -294,9 +294,9 @@ if [[ $only == *docker* ]]; then
     ok "a library below a closed home folder, films found"
 
     echo "--- [$distro] 2. what stays closed"
-    in_server() { root docker exec kinolune-server "$@"; }
+    in_server() { root docker exec -u 10001 kinolune-server "$@"; }
     closed_things in_server
-    [[ $(root docker inspect -f '{{.HostConfig.Privileged}} {{.HostConfig.CapDrop}} {{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.SecurityOpt}}' kinolune-server) == 'false [ALL] 10001:10001 true [no-new-privileges'* ]] || fail "the container has more rights than it needs"
+    [[ $(root docker inspect -f '{{.HostConfig.Privileged}} {{.HostConfig.CapDrop}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.SecurityOpt}}' kinolune-server) == 'false [ALL] true [no-new-privileges'* ]] && [[ $(root docker exec kinolune-server sed -n -e 's/^Uid:\t*//p' -e 's/^CapEff:\t*//p' /proc/1/status | tr -s '\t\n' ' ') == '10001 10001 10001 10001 0000000000000000 ' ]] || fail "the container has more rights than it needs"
     root docker inspect -f '{{.HostConfig.GroupAdd}}' kinolune-server | grep -qw "$(root getent group docker | cut -d : -f 3)" && fail "the server got the group docker"
     [[ $(in_server id -G | tr ' ' '\n' | grep -vx 10001 | tr '\n' ' ') == '' ]] || fail "the server is in groups: $(in_server id)"
     ok "keys, private files, files and sockets of her group, the backup, the home folder of boris"
@@ -304,7 +304,7 @@ if [[ $only == *docker* ]]; then
     echo "--- [$distro] 3. a disk plugged in later"
     root docker logs kinolune-server 2>&1 | grep 'changes files only in its own folders' >/dev/null || fail "the server kept the right to change files"
     disk_later in_server "in_server grep -q ran /tmp/ffmpeg-ran"
-    root docker exec kinolune-server sh -c 'echo x > /mnt/usb/control' 2>/dev/null && echo "    (the mount alone would let it write)" || echo "    (the mount refuses it as well)"
+    root docker exec -u 10001 kinolune-server sh -c 'echo x > /mnt/usb/control' 2>/dev/null && echo "    (the mount alone would let it write)" || echo "    (the mount refuses it as well)"
     ok "read, and changed by nobody"
 
     echo "--- [$distro] 4. restart"
@@ -367,7 +367,7 @@ if [[ $only == *docker* ]]; then
     load "$old_image" old
     use_image=old use_script=old.sh line y > "$work/7.log" || { cat "$work/7.log"; fail "the old installer failed"; }
     wait_health
-    [[ $(root docker exec kinolune-server ls /home/anna 2>&1 || true) == *denied* ]] || fail "the old server reads the closed home folder: nothing to test"
+    [[ $(root docker exec -u 10001 kinolune-server ls /home/anna 2>&1 || true) == *denied* ]] || fail "the old server reads the closed home folder: nothing to test"
     [[ $(root python3 -I /srv/api.py add Data /srv 2>/dev/null) == 201 ]] || fail "the old server takes no library"
     identity() { root docker exec kinolune-server sha256sum /var/lib/kinolune-server/tls/server.crt /var/lib/kinolune-keys/secrets.key; }
     was=$(identity)

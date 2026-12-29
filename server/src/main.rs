@@ -70,7 +70,7 @@ enum Command {
     Qr(String),
     CanLock,
     Closed(PathBuf),
-    KeepFiles(u32),
+    KeepFiles(String, Option<PathBuf>),
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
@@ -88,8 +88,8 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String>
             "rotate-token-key" => rotate = true,
             "can-lock" => return Ok(Command::CanLock),
             "keep-files" => {
-                let uid = args.next().and_then(|n| n.parse().ok());
-                return Ok(Command::KeepFiles(uid.ok_or("keep-files needs a number")?));
+                let user = args.next().ok_or("keep-files needs an account")?;
+                return Ok(Command::KeepFiles(user, args.next().map(PathBuf::from)));
             }
             "closed" => {
                 return Ok(Command::Closed(
@@ -144,12 +144,20 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         #[cfg(target_os = "linux")]
-        Ok(Command::KeepFiles(uid)) => {
+        Ok(Command::KeepFiles(user, socket)) => {
             let _ = logging::init(&pa_server::config::LogConfig::default());
-            pa_server::keeper::run(uid)
+            match (socket, user.parse()) {
+                (None, Ok(uid)) => pa_server::keeper::run(uid),
+                (None, Err(_)) => eprintln!("alpha-media: keep-files needs a number"),
+                (Some(socket), _) => {
+                    let Err(e) = pa_server::keeper::run_at(&user, &socket);
+                    eprintln!("alpha-media: {e}");
+                }
+            }
+            return ExitCode::FAILURE;
         }
         #[cfg(not(target_os = "linux"))]
-        Ok(Command::KeepFiles(_)) => return ExitCode::FAILURE,
+        Ok(Command::KeepFiles(..)) => return ExitCode::FAILURE,
         Ok(Command::CanLock) => {
             return match pa_server::landlock::works() {
                 Ok(()) => ExitCode::SUCCESS,
