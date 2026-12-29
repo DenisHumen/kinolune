@@ -29,12 +29,13 @@ export function lines(items) {
 export function trashSection() {
   const error = errorLine();
   const list = el('ul', { class: 'list' });
-  const section = el('div', { hidden: true, 'data-test': 'trash' }, el('h2', {}, t('trash.title')),
-    el('section', { class: 'panel' }, el('p', { class: 'muted small' }, t('trash.text')), list, error));
+  const title = el('h2', { hidden: true }, t('trash.title'));
+  const section = el('section', { class: 'panel', hidden: true, 'data-test': 'trash' },
+    el('p', { class: 'muted small' }, t('trash.text')), list, error);
   let known = '';
   const load = async () => {
     const items = await api.trash();
-    section.hidden = !items.length && error.hidden;
+    title.hidden = section.hidden = !items.length && error.hidden;
     const key = JSON.stringify(items);
     if (key === known) return;
     known = key;
@@ -52,9 +53,9 @@ export function trashSection() {
         if (window.confirm(t('trash.confirm', { name }))) act(gone, error, each(api.purge));
       });
       return el('li', { class: 'row', 'data-trash': i.path }, el('div', { class: 'grow' }, name,
-        el('p', { class: 'small muted' }, `${i.path} · ${tn('trash.days', days)}`)), back, gone);
+        el('p', { class: 'small muted' }, `${i.path === name ? '' : `${i.path} · `}${tn('trash.days', days)}`)), back, gone);
     }));
   };
   every(15000, section, load);
-  return section;
+  return [title, section];
 }
