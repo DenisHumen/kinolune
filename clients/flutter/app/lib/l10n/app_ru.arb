@@ -3229,7 +3229,12 @@
   "tvJumpThisWeek": "На этой неделе",
   "tvJumpTo": "Перейти к…",
   "tvKeyDelete": "Стереть",
+  "tvKeyErase": "Стереть",
+  "tvKeyHide": "Скрыть",
+  "tvKeyLanguage": "Язык клавиш",
+  "tvKeyShift": "Заглавные буквы",
   "tvKeySpace": "Пробел",
+  "tvKeySymbols": "Знаки",
   "tvLiveCount": "В эфире · {count}",
   "tvLivingStills": "Оживающие кадры",
   "tvLowerPicture": "Вернуть картинку на место",
@@ -4004,11 +4009,5 @@
   "webUploadReceived": "Получено",
   "webUploadSteps": "Откройте этот адрес на компьютере",
   "webUploadStopped": "Страница закрыта: кто-то слишком много раз ошибся адресом. Начните заново — адрес будет новый.",
-  "webUploadTitle": "Загрузить с компьютера",
-  "tvKeySpace": "пробел",
-  "tvKeyErase": "Стереть",
-  "tvKeyShift": "Заглавные буквы",
-  "tvKeyLanguage": "Язык клавиш",
-  "tvKeySymbols": "Знаки",
-  "tvKeyHide": "Скрыть"
+  "webUploadTitle": "Загрузить с компьютера"
 }

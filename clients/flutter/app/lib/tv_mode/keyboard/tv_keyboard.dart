@@ -421,6 +421,8 @@ class TvKeyboard extends ChangeNotifier {
     final node = state.widget.focusNode;
     final action = state.widget.textInputAction ?? TextInputAction.done;
     close();
+    // The next field is asked for, by a click on a key too.
+    _passing = false;
     if (action != TextInputAction.newline) state.performAction(action);
     // A field that is done lets the focus go, and the remote would be
     // nowhere.

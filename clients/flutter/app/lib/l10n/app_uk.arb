@@ -3229,7 +3229,12 @@
   "tvJumpThisWeek": "Цього тижня",
   "tvJumpTo": "Перейти до…",
   "tvKeyDelete": "Стерти",
+  "tvKeyErase": "Стерти",
+  "tvKeyHide": "Сховати",
+  "tvKeyLanguage": "Мова клавіш",
+  "tvKeyShift": "Великі літери",
   "tvKeySpace": "Пробіл",
+  "tvKeySymbols": "Знаки",
   "tvLiveCount": "В ефірі · {count}",
   "tvLivingStills": "Живі кадри",
   "tvLowerPicture": "Повернути зображення на місце",
@@ -4004,11 +4009,5 @@
   "webUploadReceived": "Отримано",
   "webUploadSteps": "Відкрийте цю адресу на комп'ютері",
   "webUploadStopped": "Сторінку закрито: хтось забагато разів помилився адресою. Почніть знову — адреса буде нова.",
-  "webUploadTitle": "Завантажити з комп'ютера",
-  "tvKeySpace": "пробіл",
-  "tvKeyErase": "Стерти",
-  "tvKeyShift": "Великі літери",
-  "tvKeyLanguage": "Мова клавіш",
-  "tvKeySymbols": "Знаки",
-  "tvKeyHide": "Сховати"
+  "webUploadTitle": "Завантажити з комп'ютера"
 }
