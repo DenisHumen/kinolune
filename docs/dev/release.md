@@ -1,6 +1,6 @@
 # Выпуск приложения: precheck → dry_run → тег
 
-Порядок выпуска Kinolune (PKG-025, решение владельца после сбоя alpha.17: скрипт без права на запуск нашёлся только через час сборки на GitHub). Тег ставится только когда прошли обе проверки. Сборка и публикация — `.github/workflows/release-app.yml`, шаги владельца (ключи, секреты) — [packaging/app/README.md](../../packaging/app/README.md).
+Порядок выпуска Kinolune (PKG-025, решение владельца после сбоя alpha.17: скрипт без права на запуск нашёлся только через час сборки на GitHub). Тег ставится только когда прошли обе проверки. Сборка и публикация — `.github/workflows/release-app.yml`, шаги владельца (ключи, секреты) — [packaging/app/README.md](../../packaging/app/README.md). Что проверить перед выпуском и после него — [релизный чек-лист](release-checklist.md).
 
 ## 0. Release PR: версия и changelog (release-please, REPO-010)
 

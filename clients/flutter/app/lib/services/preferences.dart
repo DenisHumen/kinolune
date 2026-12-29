@@ -39,6 +39,10 @@ abstract class Preferences {
   /// 'answered' after «Понятно», «Выключить» or the switch.
   static const installCountNotice = 'install_count_notice';
 
+  /// SUB-028: the last answer to the card about the end of free Kinolune+,
+  /// `<end, Unix ms> <PlusFreeEndStage>`.
+  static const plusFreeEndAnswer = 'plus_free_end_answer';
+
   /// SUB-030: the UTC day counted last; with the day's random id after a
   /// space while the backend did not answer.
   static const installCountDay = 'install_count_day';
