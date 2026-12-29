@@ -314,6 +314,42 @@ void main() {
     await settle(t, 2);
   });
 
+  testWidgets('the shelf of films ends with «All» of the same shape', (
+    t,
+  ) async {
+    final s = await open(t);
+    final films = (await s.library.movies().first).length;
+    final row = _key('home-row-movies');
+    await t.scrollUntilVisible(
+      row,
+      400,
+      scrollable: find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
+    await settle(t, 6);
+    final tile = find.descendant(of: row, matching: _key('row-see-all-tile'));
+    await t.scrollUntilVisible(
+      tile,
+      400,
+      scrollable: find
+          .descendant(of: row, matching: find.byType(Scrollable))
+          .first,
+    );
+    await settle(t, 6);
+    expect(
+      find.descendant(of: tile, matching: find.text('Все · $films')),
+      findsOneWidget,
+    );
+    final size = t.getSize(tile);
+    expect(size.width / size.height, closeTo(2 / 3, .01));
+    await capture(t, 'dsn-065-all-of-shelf');
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('nothing started: who is live, each with a name', (t) async {
     setSurface(t, const Size(960, 540), dpr: 2);
     final twitch = FakeTwitchBackend.demo(now: demoNow)..progress.clear();

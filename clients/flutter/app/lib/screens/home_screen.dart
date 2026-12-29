@@ -141,7 +141,8 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<List<HomeShelf>>? _recentSub, _shelvesSub;
   Library? _lib;
   late HomeFeed _feed;
-  Stream<List<LibraryItem>>? _movies, _shows, _tracks;
+  Stream<LibraryPage>? _movies, _shows;
+  Stream<List<LibraryItem>>? _tracks;
 
   @override
   void didChangeDependencies() {
@@ -226,9 +227,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final family = Services.of(context).serverFamily;
-    return StreamBuilder<List<LibraryItem>>(
+    return StreamBuilder<LibraryPage>(
       stream: _movies,
-      builder: (context, moviesSnap) => StreamBuilder<List<LibraryItem>>(
+      builder: (context, moviesSnap) => StreamBuilder<LibraryPage>(
         stream: _shows,
         builder: (context, showsSnap) => StreamBuilder<List<LibraryItem>>(
           stream: _tracks,
@@ -242,23 +243,34 @@ class _HomeScreenState extends State<HomeScreen> {
               // is far down, and all of its tracks may take a while.
               bool known(AsyncSnapshot<Object?> s) => s.hasData || s.hasError;
               final films =
-                  (moviesSnap.data?.isNotEmpty ?? false) ||
-                  (showsSnap.data?.isNotEmpty ?? false);
+                  (moviesSnap.data?.items.isNotEmpty ?? false) ||
+                  (showsSnap.data?.items.isNotEmpty ?? false);
               final read =
                   known(moviesSnap) &&
                   known(showsSnap) &&
                   (films || known(tracksSnap));
               if (!read || !_continueRead) return const SizedBox.expand();
               StartTrace.instance.mark('home');
+              List<LibraryItem> titles(
+                ItemKind kind,
+                AsyncSnapshot<LibraryPage> page,
+              ) {
+                final own = page.data?.items ?? const <LibraryItem>[];
+                return family?.merge(kind, own) ?? own;
+              }
+
+              // With those of the servers the list is whole; else it is the
+              // first page, and the library says how many there are.
+              int total(List<LibraryItem> all, AsyncSnapshot<LibraryPage> p) =>
+                  math.max(all.length, p.data?.total ?? 0);
+              final movies = titles(ItemKind.movie, moviesSnap);
+              final shows = titles(ItemKind.show, showsSnap);
               return _build(
                 context,
-                family?.merge(ItemKind.movie, moviesSnap.data ?? const []) ??
-                    moviesSnap.data ??
-                    const [],
-                family?.merge(ItemKind.show, showsSnap.data ?? const []) ??
-                    showsSnap.data ??
-                    const [],
+                movies,
+                shows,
                 tracksSnap.data ?? const [],
+                totals: (total(movies, moviesSnap), total(shows, showsSnap)),
               );
             },
           ),
@@ -271,8 +283,9 @@ class _HomeScreenState extends State<HomeScreen> {
     BuildContext context,
     List<LibraryItem> movies,
     List<LibraryItem> shows,
-    List<LibraryItem> tracks,
-  ) {
+    List<LibraryItem> tracks, {
+    required (int, int) totals,
+  }) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final albums = groupAlbums(l, tracks);
@@ -491,6 +504,7 @@ class _HomeScreenState extends State<HomeScreen> {
             key: const ValueKey('home-row-movies'),
             title: l.navMovies,
             items: movies.take(HomeFeed.rowLimit).toList(),
+            total: totals.$1,
             onSeeAll: () => widget.onOpenSection?.call(1),
             onFocus: _featureItem,
           ),
@@ -499,6 +513,7 @@ class _HomeScreenState extends State<HomeScreen> {
             key: const ValueKey('home-row-shows'),
             title: l.navShows,
             items: shows.take(HomeFeed.rowLimit).toList(),
+            total: totals.$2,
             onSeeAll: () => widget.onOpenSection?.call(2),
             onFocus: _featureItem,
           ),
@@ -536,7 +551,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
                 (d.isTv ? 12 : 6),
             onSeeAll: () => widget.onOpenSection?.call(3),
-            seeAllTileWidth: d.landscapeWidth,
+            seeAllTileWidth: d.albumWidth,
+            seeAllAspect: 1,
+            total: albums.length,
             itemBuilder: (context, i) => AlbumCard(
               width: d.albumWidth,
               seed: albums[i].artSeed,
@@ -799,7 +816,9 @@ class _BooksRow extends StatelessWidget {
         itemCount: list.length,
         height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
         onSeeAll: onSeeAll,
-        seeAllTileWidth: d.landscapeWidth,
+        seeAllTileWidth: d.albumWidth,
+        seeAllAspect: 1,
+        total: books.length,
         itemBuilder: (context, i) => BookCard(
           book: list[i],
           width: d.albumWidth,
@@ -1049,9 +1068,13 @@ class _PosterShelf extends StatelessWidget {
     required this.items,
     required this.onFocus,
     this.onSeeAll,
+    this.total,
   });
 
   final String title;
+
+  /// Of all behind «Все»; [items] are the first of them.
+  final int? total;
   final List<LibraryItem> items;
   final VoidCallback? onSeeAll;
   final void Function(LibraryItem item, bool focused) onFocus;
@@ -1070,7 +1093,9 @@ class _PosterShelf extends StatelessWidget {
             (d.isTv ? 12 : 6),
         onSeeAll: onSeeAll,
         // TV: «Все» ends the row (no header link there).
-        seeAllTileWidth: d.landscapeWidth,
+        seeAllTileWidth: d.posterWidth,
+        seeAllAspect: 2 / 3,
+        total: total,
         itemBuilder: (context, i) => PosterCard(
           item: items[i],
           width: d.posterWidth,

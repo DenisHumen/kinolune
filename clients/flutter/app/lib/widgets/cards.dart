@@ -20,6 +20,7 @@ import '../shell/film_route.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
 import '../tv_mode/home/tv_turn.dart';
+import '../tv_mode/parts/tv_parts.dart' show TvMatte;
 import 'artwork.dart';
 import 'poster_art.dart';
 import 'card_preview.dart';
@@ -701,6 +702,8 @@ class MediaRow extends StatelessWidget {
     required this.height,
     this.onSeeAll,
     this.seeAllTileWidth,
+    this.seeAllAspect = 16 / 9,
+    this.total,
     this.note,
   });
 
@@ -719,6 +722,12 @@ class MediaRow extends StatelessWidget {
   /// this width ends the row (QA-015: «Мои видео» has no section in the
   /// menu, so the row is the only way to the whole list).
   final double? seeAllTileWidth;
+
+  /// The shape of that tile: the one of the pictures beside it (DSN-065).
+  final double seeAllAspect;
+
+  /// How many there are behind «Все», said on the tile.
+  final int? total;
 
   @override
   Widget build(BuildContext context) {
@@ -784,7 +793,12 @@ class MediaRow extends StatelessWidget {
               separatorBuilder: (_, _) => SizedBox(width: d.gap),
               itemBuilder: (context, i) => i < itemCount
                   ? itemBuilder(context, i)
-                  : _SeeAllTile(width: tile!, onTap: seeAll!),
+                  : _SeeAllTile(
+                      width: tile!,
+                      aspect: seeAllAspect,
+                      total: total,
+                      onTap: seeAll!,
+                    ),
             ),
           ),
         ),
@@ -840,14 +854,22 @@ class _RowNote extends StatelessWidget {
 
 /// The «Все» tile at the end of a TV row ([MediaRow.seeAllTileWidth]).
 class _SeeAllTile extends StatelessWidget {
-  const _SeeAllTile({required this.width, required this.onTap});
+  const _SeeAllTile({
+    required this.width,
+    required this.aspect,
+    required this.total,
+    required this.onTap,
+  });
 
   final double width;
+  final double aspect;
+  final int? total;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final label = context.l10n.commonSeeAll;
+    final l = context.l10n;
+    final label = total == null ? l.commonSeeAll : l.tvAllCount(total!);
     return Align(
       alignment: Alignment.topLeft,
       child: SizedBox(
@@ -859,33 +881,18 @@ class _SeeAllTile extends StatelessWidget {
           semanticLabel: label,
           light: false,
           builder: (context, focused) => AspectRatio(
-            aspectRatio: 16 / 9,
-            child: ColoredBox(
-              color: focused ? KColors.focusFill : KColors.hover,
+            aspectRatio: aspect,
+            child: TvMatte(
+              focused: focused,
+              radius: KDensity.of(context).cardRadius,
+              padding: const EdgeInsets.all(10),
               child: Center(
                 child: ExcludeSemantics(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ExcludeSemantics(
-                        child: Text(
-                          label,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                color: focused
-                                    ? KColors.focusLabel
-                                    : KColors.textPrimary,
-                              ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        color: focused
-                            ? KColors.focusLabel
-                            : KColors.textPrimary,
-                      ),
-                    ],
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: TvMatte.ink(focused: focused)),
                   ),
                 ),
               ),
