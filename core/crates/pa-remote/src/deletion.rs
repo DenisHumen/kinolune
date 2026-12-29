@@ -111,6 +111,103 @@ impl Client {
     }
 }
 
+/// Something in the trash of a server.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct TrashItem {
+    pub library_id: i64,
+    /// Id inside the trash of that library.
+    pub id: String,
+    /// Where it was, inside the library.
+    pub path: String,
+    pub folder: bool,
+    pub deleted_ms: i64,
+    pub expires_ms: i64,
+}
+
+/// A film in the trash with what went with it: one thing for a person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashedFilm {
+    pub film: TrashItem,
+    /// Its subtitles and pictures.
+    pub with: Vec<TrashItem>,
+}
+
+/// Deleted together: one request takes less.
+const TOGETHER_MS: u64 = 60_000;
+
+/// Puts subtitles and pictures with their film, what was deleted last first.
+fn films(items: Vec<TrashItem>) -> Vec<TrashedFilm> {
+    let extra = |i: &TrashItem| {
+        let name = i.path.rsplit('/').next().unwrap_or_default();
+        !i.folder && pa_vfs::media_delete::is_accessory(name)
+    };
+    let (extras, films): (Vec<_>, Vec<_>) = items.into_iter().partition(extra);
+    let mut out: Vec<TrashedFilm> = films
+        .into_iter()
+        .map(|film| TrashedFilm {
+            film,
+            with: Vec::new(),
+        })
+        .collect();
+    for i in extras {
+        let of = out.iter_mut().find(|f| {
+            let path = &f.film.path;
+            let name = path.rfind('/').map_or(0, |at| at + 1);
+            let stem = path[name..].rfind('.').map_or(path.len(), |at| name + at);
+            !f.film.folder
+                && f.film.library_id == i.library_id
+                && f.film.deleted_ms.abs_diff(i.deleted_ms) < TOGETHER_MS
+                && i.path
+                    .strip_prefix(&path[..stem])
+                    .is_some_and(|rest| rest.starts_with(['.', '-', '_']))
+        });
+        match of {
+            Some(f) => f.with.push(i),
+            None => out.push(TrashedFilm {
+                film: i,
+                with: Vec::new(),
+            }),
+        }
+    }
+    out.sort_by_key(|f| std::cmp::Reverse(f.film.deleted_ms));
+    out
+}
+
+impl Client {
+    /// The trash of the server, for its owner; `None` for a server that does
+    /// not delete yet.
+    pub fn trash(&self) -> Result<Option<Vec<TrashedFilm>>> {
+        match self.get_json("/api/v1/deletions") {
+            Ok(items) => Ok(Some(films(items))),
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Brings `id` of the trash of `library` back to where it was.
+    ///
+    /// # Errors
+    ///
+    /// `Status(409)` when there is such a file again.
+    pub fn restore_trashed(&self, library: i64, id: &str) -> Result<()> {
+        let url = self.trash_url(library, id) + "/restore";
+        self.done(&|h| h.post(&url))
+    }
+
+    /// Deletes `id` of the trash of `library` for good.
+    pub fn purge_trashed(&self, library: i64, id: &str) -> Result<()> {
+        let url = self.trash_url(library, id);
+        self.done(&|h| h.delete(&url))
+    }
+
+    fn trash_url(&self, library: i64, id: &str) -> String {
+        self.url(&format!(
+            "/api/v1/deletions/{library}/{}",
+            crate::client::encode(id)
+        ))
+    }
+}
+
 impl ServerFs {
     /// Ids at the server of the media files at `files`.
     fn ids(&self, files: &[VfsPath]) -> pa_vfs::Result<Vec<i64>> {
@@ -165,5 +262,48 @@ impl MediaDeleter for ServerFs {
         self.client()
             .delete_files(&ids, permanent)
             .map_err(|e| vfs_error(&e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str, path: &str, deleted_ms: i64) -> TrashItem {
+        TrashItem {
+            library_id: 1,
+            id: id.into(),
+            path: path.into(),
+            folder: !path.contains(".m") && !path.contains(".s"),
+            deleted_ms,
+            expires_ms: 0,
+        }
+    }
+
+    #[test]
+    fn a_film_in_the_trash_keeps_its_subtitles() {
+        let got = films(vec![
+            item("a", "Dune.2021.mkv", 1_000),
+            item("b", "Dune.2021.ru.srt", 1_005),
+            item("c", "Dune.2021.srt", 500_000),
+            item("d", "Heat (1995)", 2_000),
+            item("e", "Season.1/Dark", 3_000),
+        ]);
+        let ids: Vec<_> = got
+            .iter()
+            .map(|f| {
+                let with: Vec<_> = f.with.iter().map(|w| w.id.as_str()).collect();
+                (f.film.id.as_str(), with)
+            })
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                ("c", vec![]),
+                ("e", vec![]),
+                ("d", vec![]),
+                ("a", vec!["b"])
+            ]
+        );
     }
 }

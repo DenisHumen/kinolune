@@ -651,6 +651,36 @@ fn client(address: &str, fingerprint: Option<&str>) -> AdminResult<Client> {
     Ok(Client::new(&Config::new(&address, trust)?)?)
 }
 
+/// A film in the trash of the server, with its subtitles and pictures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerTrashed {
+    pub library: i64,
+    /// The film first, then what went with it.
+    pub ids: Vec<String>,
+    /// Where it was, inside the library.
+    pub path: String,
+    pub is_folder: bool,
+    pub deleted_ms: i64,
+    /// When it leaves for good.
+    pub expires_ms: i64,
+}
+
+impl From<pa_remote::TrashedFilm> for CoreServerTrashed {
+    fn from(t: pa_remote::TrashedFilm) -> Self {
+        let f = t.film;
+        Self {
+            library: f.library_id,
+            ids: std::iter::once(f.id)
+                .chain(t.with.into_iter().map(|w| w.id))
+                .collect(),
+            path: f.path,
+            is_folder: f.folder,
+            deleted_ms: f.deleted_ms,
+            expires_ms: f.expires_ms,
+        }
+    }
+}
+
 /// The owner's session on one server, in memory only.
 #[frb(opaque)]
 pub struct CoreServerAdmin {
@@ -921,6 +951,32 @@ impl CoreServerAdmin {
     /// Removes the AniDB account of this server.
     pub fn remove_anidb(&self) -> AdminResult<()> {
         Ok(self.client.remove_anidb()?)
+    }
+
+    /// The trash of the server (SRV-030), what was deleted last first;
+    /// `None` for a server that does not delete yet.
+    pub fn trash(&self) -> AdminResult<Option<Vec<CoreServerTrashed>>> {
+        Ok(self
+            .client
+            .trash()?
+            .map(|l| l.into_iter().map(Into::into).collect()))
+    }
+
+    /// Brings `ids` of the trash of `library` back; `conflict` when there is
+    /// such a file again.
+    pub fn restore_trashed(&self, library: i64, ids: Vec<String>) -> AdminResult<()> {
+        for id in ids {
+            self.client.restore_trashed(library, &id)?;
+        }
+        Ok(())
+    }
+
+    /// Deletes `ids` of the trash of `library` for good.
+    pub fn purge_trashed(&self, library: i64, ids: Vec<String>) -> AdminResult<()> {
+        for id in ids {
+            self.client.purge_trashed(library, &id)?;
+        }
+        Ok(())
     }
 
     /// Twitch on this server (SRV-016); `None` for a server that does not

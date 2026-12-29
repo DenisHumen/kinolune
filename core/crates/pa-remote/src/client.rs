@@ -793,6 +793,16 @@ impl Client {
         })?)
     }
 
+    /// A request whose answer has no body.
+    pub(crate) fn done(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<()> {
+        let response = self.send(build)?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(status_error(response))
+        }
+    }
+
     pub(crate) fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         let url = self.url(path);
         read_json(self.send(&|h| h.get(&url))?)

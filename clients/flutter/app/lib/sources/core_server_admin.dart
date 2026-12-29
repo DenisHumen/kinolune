@@ -278,6 +278,31 @@ class _CoreSession implements ServerSession {
   @override
   Future<void> removeAnidb() => _guard(() => _core.removeAnidb());
 
+  @override
+  Future<List<ServerTrashed>?> trash() => _guard(() async {
+    final all = await _core.trash();
+    return all == null
+        ? null
+        : [
+            for (final t in all)
+              ServerTrashed(
+                library: t.library_,
+                ids: t.ids,
+                path: t.path,
+                isFolder: t.isFolder,
+                expiresAt: DateTime.fromMillisecondsSinceEpoch(t.expiresMs),
+              ),
+          ];
+  });
+
+  @override
+  Future<void> restoreTrashed(ServerTrashed item) =>
+      _guard(() => _core.restoreTrashed(library_: item.library, ids: item.ids));
+
+  @override
+  Future<void> purgeTrashed(ServerTrashed item) =>
+      _guard(() => _core.purgeTrashed(library_: item.library, ids: item.ids));
+
   static ServerTwitchLogin _twitchLogin(CoreServerTwitchLogin l) =>
       ServerTwitchLogin(
         userCode: l.userCode,

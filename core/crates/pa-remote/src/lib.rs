@@ -56,7 +56,7 @@ pub use access::{Access, AccessError, RemoteAccess, Route, Target, Transport};
 pub use client::{
     Client, Config, MAX_IMAGE, Probe, TokenSink, Trust, normalize_address, probe, probe_unchecked,
 };
-pub use deletion::keep_owner;
+pub use deletion::{TrashItem, TrashedFilm, keep_owner};
 pub use family::{Family, FamilyCatalog};
 pub use fs::ServerFs;
 pub use jobs::{Event, EventStream, Job, JobAction};
