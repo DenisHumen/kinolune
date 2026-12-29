@@ -43934,9 +43934,15 @@ impl SseDecode for crate::api::server_admin::CoreServerFolder {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_closed = <bool>::sse_decode(deserializer);
+        let mut var_openCommand = <Option<String>>::sse_decode(deserializer);
+        let mut var_closedDisk = <bool>::sse_decode(deserializer);
         return crate::api::server_admin::CoreServerFolder {
             name: var_name,
             path: var_path,
+            closed: var_closed,
+            open_command: var_openCommand,
+            closed_disk: var_closedDisk,
         };
     }
 }
@@ -43958,6 +43964,21 @@ impl SseDecode for crate::api::server_admin::CoreServerFolderListing {
     }
 }
 
+impl SseDecode for crate::api::server_admin::CoreServerFolderRoots {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_roots =
+            <Vec<crate::api::server_admin::CoreServerFolder>>::sse_decode(deserializer);
+        let mut var_limited = <Option<bool>>::sse_decode(deserializer);
+        let mut var_installCommand = <Option<String>>::sse_decode(deserializer);
+        return crate::api::server_admin::CoreServerFolderRoots {
+            roots: var_roots,
+            limited: var_limited,
+            install_command: var_installCommand,
+        };
+    }
+}
+
 impl SseDecode for crate::api::server_admin::CoreServerLibrary {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -43969,6 +43990,10 @@ impl SseDecode for crate::api::server_admin::CoreServerLibrary {
         let mut var_files = <u64>::sse_decode(deserializer);
         let mut var_lastScanFinishedMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_lastError = <Option<String>>::sse_decode(deserializer);
+        let mut var_closedFolders = <u64>::sse_decode(deserializer);
+        let mut var_closedFolder = <Option<String>>::sse_decode(deserializer);
+        let mut var_openCommand = <Option<String>>::sse_decode(deserializer);
+        let mut var_closedDisk = <bool>::sse_decode(deserializer);
         return crate::api::server_admin::CoreServerLibrary {
             id: var_id,
             name: var_name,
@@ -43978,6 +44003,10 @@ impl SseDecode for crate::api::server_admin::CoreServerLibrary {
             files: var_files,
             last_scan_finished_ms: var_lastScanFinishedMs,
             last_error: var_lastError,
+            closed_folders: var_closedFolders,
+            closed_folder: var_closedFolder,
+            open_command: var_openCommand,
+            closed_disk: var_closedDisk,
         };
     }
 }
@@ -44033,12 +44062,14 @@ impl SseDecode for crate::api::server_admin::CoreServerStatus {
         let mut var_scanRunning = <bool>::sse_decode(deserializer);
         let mut var_filesFound = <u64>::sse_decode(deserializer);
         let mut var_queuedScans = <u64>::sse_decode(deserializer);
+        let mut var_mayChangeFiles = <bool>::sse_decode(deserializer);
         return crate::api::server_admin::CoreServerStatus {
             libraries: var_libraries,
             scanning: var_scanning,
             scan_running: var_scanRunning,
             files_found: var_filesFound,
             queued_scans: var_queuedScans,
+            may_change_files: var_mayChangeFiles,
         };
     }
 }
@@ -59626,6 +59657,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::server_admin::CoreServerFolde
         [
             self.name.into_into_dart().into_dart(),
             self.path.into_into_dart().into_dart(),
+            self.closed.into_into_dart().into_dart(),
+            self.open_command.into_into_dart().into_dart(),
+            self.closed_disk.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -59665,6 +59699,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::server_admin::CoreServerFolde
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::server_admin::CoreServerFolderRoots {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.roots.into_into_dart().into_dart(),
+            self.limited.into_into_dart().into_dart(),
+            self.install_command.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::server_admin::CoreServerFolderRoots
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::server_admin::CoreServerFolderRoots>
+    for crate::api::server_admin::CoreServerFolderRoots
+{
+    fn into_into_dart(self) -> crate::api::server_admin::CoreServerFolderRoots {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::server_admin::CoreServerLibrary {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -59676,6 +59732,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::server_admin::CoreServerLibra
             self.files.into_into_dart().into_dart(),
             self.last_scan_finished_ms.into_into_dart().into_dart(),
             self.last_error.into_into_dart().into_dart(),
+            self.closed_folders.into_into_dart().into_dart(),
+            self.closed_folder.into_into_dart().into_dart(),
+            self.open_command.into_into_dart().into_dart(),
+            self.closed_disk.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -59751,6 +59811,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::server_admin::CoreServerStatu
             self.scan_running.into_into_dart().into_dart(),
             self.files_found.into_into_dart().into_dart(),
             self.queued_scans.into_into_dart().into_dart(),
+            self.may_change_files.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -67103,6 +67164,9 @@ impl SseEncode for crate::api::server_admin::CoreServerFolder {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.path, serializer);
+        <bool>::sse_encode(self.closed, serializer);
+        <Option<String>>::sse_encode(self.open_command, serializer);
+        <bool>::sse_encode(self.closed_disk, serializer);
     }
 }
 
@@ -67113,6 +67177,15 @@ impl SseEncode for crate::api::server_admin::CoreServerFolderListing {
         <Option<String>>::sse_encode(self.parent, serializer);
         <Vec<crate::api::server_admin::CoreServerFolder>>::sse_encode(self.folders, serializer);
         <bool>::sse_encode(self.truncated, serializer);
+    }
+}
+
+impl SseEncode for crate::api::server_admin::CoreServerFolderRoots {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::server_admin::CoreServerFolder>>::sse_encode(self.roots, serializer);
+        <Option<bool>>::sse_encode(self.limited, serializer);
+        <Option<String>>::sse_encode(self.install_command, serializer);
     }
 }
 
@@ -67127,6 +67200,10 @@ impl SseEncode for crate::api::server_admin::CoreServerLibrary {
         <u64>::sse_encode(self.files, serializer);
         <Option<i64>>::sse_encode(self.last_scan_finished_ms, serializer);
         <Option<String>>::sse_encode(self.last_error, serializer);
+        <u64>::sse_encode(self.closed_folders, serializer);
+        <Option<String>>::sse_encode(self.closed_folder, serializer);
+        <Option<String>>::sse_encode(self.open_command, serializer);
+        <bool>::sse_encode(self.closed_disk, serializer);
     }
 }
 
@@ -67163,6 +67240,7 @@ impl SseEncode for crate::api::server_admin::CoreServerStatus {
         <bool>::sse_encode(self.scan_running, serializer);
         <u64>::sse_encode(self.files_found, serializer);
         <u64>::sse_encode(self.queued_scans, serializer);
+        <bool>::sse_encode(self.may_change_files, serializer);
     }
 }
 

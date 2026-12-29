@@ -113,8 +113,13 @@ class _CoreSession implements ServerSession {
   @override
   Future<String> syncInvite() => _guard(() => _core.deviceInvite());
 
-  static ServerFolder _folder(CoreServerFolder f) =>
-      ServerFolder(name: f.name, path: f.path);
+  static ServerFolder _folder(CoreServerFolder f) => ServerFolder(
+    name: f.name,
+    path: f.path,
+    closed: f.closed,
+    openCommand: f.openCommand,
+    closedDisk: f.closedDisk,
+  );
 
   static ServerLibrary _library(CoreServerLibrary l) => ServerLibrary(
     id: l.id,
@@ -125,11 +130,21 @@ class _CoreSession implements ServerSession {
     files: l.files.toInt(),
     lastScanMs: l.lastScanFinishedMs,
     lastError: l.lastError,
+    closedFolders: l.closedFolders.toInt(),
+    closedFolder: l.closedFolder,
+    openCommand: l.openCommand,
+    closedDisk: l.closedDisk,
   );
 
   @override
-  Future<List<ServerFolder>> roots() =>
-      _guard(() async => [for (final f in await _core.roots()) _folder(f)]);
+  Future<ServerFolderRoots> roots() => _guard(() async {
+    final r = await _core.roots();
+    return ServerFolderRoots(
+      [for (final f in r.roots) _folder(f)],
+      limited: r.limited,
+      installCommand: r.installCommand,
+    );
+  });
 
   @override
   Future<ServerFolderListing> folders(String path) => _guard(() async {
@@ -151,6 +166,7 @@ class _CoreSession implements ServerSession {
       scanningLibrary: s.scanning,
       filesFound: s.filesFound.toInt(),
       queuedScans: s.queuedScans.toInt(),
+      mayChangeFiles: s.mayChangeFiles,
     );
   });
 

@@ -258,6 +258,8 @@ void main() {
         'serverManage',
         'serverFamily',
         'serverCompat',
+        // SRV-028: which folders of the server are open to it.
+        'serverFolder',
         // SRV-013: reaching the own server outside the home.
         'serverOs',
         'serverRemote',

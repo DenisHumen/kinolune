@@ -1998,7 +1998,7 @@
           "libraries"
         ],
         "summary": "The folders inside a folder.",
-        "description": "For administrators. The path must be inside a root; `..` and links are\nresolved first, and links leading out of the roots are not listed.",
+        "description": "For administrators. The path must be inside a root; `..` and links are\nresolved first, and links leading out of the roots are not listed,\nneither are hidden folders and folders of the system. A folder the server\nhas no rights to read is listed as `closed`; asking for it answers 403.",
         "operationId": "listFolders",
         "parameters": [
           {
@@ -2077,7 +2077,7 @@
           "libraries"
         ],
         "summary": "Where picking a library folder starts.",
-        "description": "For administrators: the first step of picking a library folder. Without\n`[folders] roots` in the config these are shortcuts (`/media`, `/mnt`,\nthe home folder, …, and `/`) and any readable folder may be picked;\nwith it, the configured roots only.",
+        "description": "For administrators: the first step of picking a library folder. Without\n`[folders] roots` in the config these are shortcuts (the home folder,\n`/media`, `/mnt`, …, and `/`) and any folder may be picked but those of\nthe system, hidden ones and the server's own data; with it, the\nconfigured roots only.",
         "operationId": "folderRoots",
         "responses": {
           "200": {
@@ -7358,16 +7358,40 @@
         "description": "A folder.",
         "required": [
           "name",
-          "path"
+          "path",
+          "closed",
+          "closed_disk"
         ],
         "properties": {
+          "closed": {
+            "type": "boolean",
+            "description": "The server has no rights to read it (SRV-028)."
+          },
+          "closed_disk": {
+            "type": "boolean",
+            "description": "Closed, and its disk has no lists of rights (FAT, a network folder):\nit has to be mounted so that others may read it."
+          },
           "name": {
             "type": "string",
             "description": "Name."
           },
+          "open_command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command for a terminal of the server's computer that lets the\nserver into a closed folder (Linux)."
+          },
           "path": {
             "type": "string",
             "description": "Absolute path on the server."
+          },
+          "real_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in `LibraryInfo`; only among the roots."
           }
         }
       },
@@ -7398,6 +7422,13 @@
             "type": "string",
             "description": "The folder (canonical)."
           },
+          "real_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in `LibraryInfo`."
+          },
           "truncated": {
             "type": "boolean",
             "description": "More than the listing holds."
@@ -7408,7 +7439,9 @@
         "type": "object",
         "description": "The roots that libraries may be created in.",
         "required": [
-          "roots"
+          "roots",
+          "limited",
+          "container"
         ],
         "properties": {
           "account": {
@@ -7417,6 +7450,21 @@
               "null"
             ],
             "description": "System account the server reads folders as, to give it access to a\nfolder it cannot open (Linux)."
+          },
+          "container": {
+            "type": "boolean",
+            "description": "The server runs in a container: it sees only the folders the container\nwas given (SRV-033). Without `roots` there are none."
+          },
+          "install_command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command that installed this server, to be run again with\n`--media` or `--whole-computer` at its end; absent when it was\ninstalled another way."
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "The server sees only folders named when it was installed (`--media`,\n`[folders] roots`); `false`: the whole computer (SRV-028)."
           },
           "roots": {
             "type": "array",
@@ -8008,7 +8056,8 @@
         "required": [
           "libraries",
           "queued_scans",
-          "metadata_enabled"
+          "metadata_enabled",
+          "may_change_files"
         ],
         "properties": {
           "last_metadata": {
@@ -8028,6 +8077,10 @@
               "$ref": "#/components/schemas/LibraryInfo"
             },
             "description": "The libraries."
+          },
+          "may_change_files": {
+            "type": "boolean",
+            "description": "The installer asked the server to give up the right to change files,\nand this system does not let it (an older kernel was started): files on\na disk plugged in later are not protected from it."
           },
           "metadata": {
             "oneOf": [
@@ -8115,9 +8168,28 @@
           "kind",
           "content",
           "managed",
-          "files"
+          "files",
+          "closed_folders",
+          "closed_disk"
         ],
         "properties": {
+          "closed_disk": {
+            "type": "boolean",
+            "description": "Its disk has no lists of rights (FAT, a network folder), so no command\nhelps: it has to be mounted so that others may read it."
+          },
+          "closed_folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first of them, or a folder on the way to the library."
+          },
+          "closed_folders": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Folders in it that the server has no rights to read (SRV-028): what\nis in them is missing. If there are none, such files: they are in the\nlibrary and cannot be played.",
+            "minimum": 0
+          },
           "content": {
             "$ref": "#/components/schemas/ContentKind",
             "description": "What it holds."
@@ -8160,12 +8232,26 @@
             "type": "string",
             "description": "Name."
           },
+          "open_command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command for a terminal of the server's computer that lets the\nserver into `closed_folder` (Linux)."
+          },
           "path": {
             "type": [
               "string",
               "null"
             ],
             "description": "Folder on the server."
+          },
+          "real_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its place on the computer, when the container of the server shows it\nby another name (SRV-033); the beginning may be missing when it is on\na disk of its own."
           }
         }
       },

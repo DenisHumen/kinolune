@@ -293,7 +293,9 @@ impl ScanHandler {
                 break;
             }
             let base = files;
+            let mut closed = self.media.closed().follow(Some(id));
             let result = self.media.catalog().scan(Some(id), &cancel, &mut |u| {
+                closed.note(&u);
                 if ctx.stop_requested() {
                     cancel.cancel();
                 }
@@ -329,6 +331,9 @@ impl ScanHandler {
             });
             if let Err(e) = result {
                 return RunOutcome::Retryable(e.to_string());
+            }
+            if !ctx.stop_requested() {
+                closed.done();
             }
         }
         if ctx.stop_requested() {
@@ -741,6 +746,7 @@ mod tests {
             current_path: None,
             error: None,
             error_code: None,
+            denied_dir: None,
         };
         u.files_found = processed;
         u

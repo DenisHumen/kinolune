@@ -67,6 +67,9 @@ MemoryDenyWriteExecute=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
+# Landlock (ALPHA_MEDIA_READ_ONLY, SRV-028): in older systemd (Ubuntu 24.04) it is not
+# in the set above, and the server could not give up the right to change files.
+SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
 SystemCallErrorNumber=EPERM
 CapabilityBoundingSet=
 AmbientCapabilities=

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`, `content_name`, `content`, `follow`, `from_client`, `invalid`, `is_timeout`, `of`, `plain`, `wait`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Asks the server at `address` who it is and whether it is set up, sending
 /// nothing secret. `expected_fingerprint` (the mDNS TXT `fp`): the
@@ -107,8 +107,8 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// Scans library `id` again (`None`: every library).
   Future<void> rescan({PlatformInt64? id});
 
-  /// The folders libraries may be created in.
-  Future<List<CoreServerFolder>> roots();
+  /// Where picking a folder starts.
+  Future<CoreServerFolderRoots> roots();
 
   /// The server's id, also in the family of devices (SYNC-023).
   Future<String> serverId();
@@ -642,10 +642,31 @@ class CoreServerFolder {
   /// Absolute path on the server.
   final String path;
 
-  const CoreServerFolder({required this.name, required this.path});
+  /// The server has no rights to read it (SRV-028).
+  final bool closed;
+
+  /// The command for a terminal of the server's computer that opens it.
+  final String? openCommand;
+
+  /// No command helps: its disk has to be mounted so that others may read
+  /// it (FAT, a network folder).
+  final bool closedDisk;
+
+  const CoreServerFolder({
+    required this.name,
+    required this.path,
+    required this.closed,
+    this.openCommand,
+    required this.closedDisk,
+  });
 
   @override
-  int get hashCode => name.hashCode ^ path.hashCode;
+  int get hashCode =>
+      name.hashCode ^
+      path.hashCode ^
+      closed.hashCode ^
+      openCommand.hashCode ^
+      closedDisk.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -653,7 +674,10 @@ class CoreServerFolder {
       other is CoreServerFolder &&
           runtimeType == other.runtimeType &&
           name == other.name &&
-          path == other.path;
+          path == other.path &&
+          closed == other.closed &&
+          openCommand == other.openCommand &&
+          closedDisk == other.closedDisk;
 }
 
 /// The folders inside a folder of the server.
@@ -689,6 +713,38 @@ class CoreServerFolderListing {
           truncated == other.truncated;
 }
 
+/// Where picking a folder of the server starts.
+class CoreServerFolderRoots {
+  /// The home folder, disks and usual places, and `/`.
+  final List<CoreServerFolder> roots;
+
+  /// The server sees only the folders named when it was installed; `None`:
+  /// an older server that does not say.
+  final bool? limited;
+
+  /// The command that installed the server, for its options.
+  final String? installCommand;
+
+  const CoreServerFolderRoots({
+    required this.roots,
+    this.limited,
+    this.installCommand,
+  });
+
+  @override
+  int get hashCode =>
+      roots.hashCode ^ limited.hashCode ^ installCommand.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerFolderRoots &&
+          runtimeType == other.runtimeType &&
+          roots == other.roots &&
+          limited == other.limited &&
+          installCommand == other.installCommand;
+}
+
 /// A library on the server.
 class CoreServerLibrary {
   final PlatformInt64 id;
@@ -704,6 +760,19 @@ class CoreServerLibrary {
   final PlatformInt64? lastScanFinishedMs;
   final String? lastError;
 
+  /// Folders in it that the server has no rights to read (SRV-028).
+  final BigInt closedFolders;
+
+  /// The first of them, or a folder on the way to the library.
+  final String? closedFolder;
+
+  /// The command for a terminal of the server's computer that opens it.
+  final String? openCommand;
+
+  /// No command helps: its disk has to be mounted so that others may read
+  /// it (FAT, a network folder).
+  final bool closedDisk;
+
   const CoreServerLibrary({
     required this.id,
     required this.name,
@@ -713,6 +782,10 @@ class CoreServerLibrary {
     required this.files,
     this.lastScanFinishedMs,
     this.lastError,
+    required this.closedFolders,
+    this.closedFolder,
+    this.openCommand,
+    required this.closedDisk,
   });
 
   @override
@@ -724,7 +797,11 @@ class CoreServerLibrary {
       editable.hashCode ^
       files.hashCode ^
       lastScanFinishedMs.hashCode ^
-      lastError.hashCode;
+      lastError.hashCode ^
+      closedFolders.hashCode ^
+      closedFolder.hashCode ^
+      openCommand.hashCode ^
+      closedDisk.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -738,7 +815,11 @@ class CoreServerLibrary {
           editable == other.editable &&
           files == other.files &&
           lastScanFinishedMs == other.lastScanFinishedMs &&
-          lastError == other.lastError;
+          lastError == other.lastError &&
+          closedFolders == other.closedFolders &&
+          closedFolder == other.closedFolder &&
+          openCommand == other.openCommand &&
+          closedDisk == other.closedDisk;
 }
 
 /// What a server says about itself before anybody signs in.
@@ -792,12 +873,16 @@ class CoreServerStatus {
   final BigInt filesFound;
   final BigInt queuedScans;
 
+  /// The server could not give up the right to change files (SRV-028).
+  final bool mayChangeFiles;
+
   const CoreServerStatus({
     required this.libraries,
     this.scanning,
     required this.scanRunning,
     required this.filesFound,
     required this.queuedScans,
+    required this.mayChangeFiles,
   });
 
   @override
@@ -806,7 +891,8 @@ class CoreServerStatus {
       scanning.hashCode ^
       scanRunning.hashCode ^
       filesFound.hashCode ^
-      queuedScans.hashCode;
+      queuedScans.hashCode ^
+      mayChangeFiles.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -817,7 +903,8 @@ class CoreServerStatus {
           scanning == other.scanning &&
           scanRunning == other.scanRunning &&
           filesFound == other.filesFound &&
-          queuedScans == other.queuedScans;
+          queuedScans == other.queuedScans &&
+          mayChangeFiles == other.mayChangeFiles;
 }
 
 /// Twitch on a server (SRV-016).

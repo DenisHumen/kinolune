@@ -1932,6 +1932,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerFolderListing dco_decode_core_server_folder_listing(dynamic raw);
 
   @protected
+  CoreServerFolderRoots dco_decode_core_server_folder_roots(dynamic raw);
+
+  @protected
   CoreServerLibrary dco_decode_core_server_library(dynamic raw);
 
   @protected
@@ -5226,6 +5229,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerFolderListing sse_decode_core_server_folder_listing(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerFolderRoots sse_decode_core_server_folder_roots(
     SseDeserializer deserializer,
   );
 
@@ -9609,6 +9617,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_server_folder_listing(
     CoreServerFolderListing self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_folder_roots(
+    CoreServerFolderRoots self,
     SseSerializer serializer,
   );
 

@@ -2344,7 +2344,7 @@ abstract class RustLibApi extends BaseApi {
     PlatformInt64? id,
   });
 
-  Future<List<CoreServerFolder>> crateApiServerAdminCoreServerAdminRoots({
+  Future<CoreServerFolderRoots> crateApiServerAdminCoreServerAdminRoots({
     required CoreServerAdmin that,
   });
 
@@ -19811,7 +19811,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<CoreServerFolder>> crateApiServerAdminCoreServerAdminRoots({
+  Future<CoreServerFolderRoots> crateApiServerAdminCoreServerAdminRoots({
     required CoreServerAdmin that,
   }) {
     return handler.executeNormal(
@@ -19830,7 +19830,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_core_server_folder,
+          decodeSuccessData: sse_decode_core_server_folder_roots,
           decodeErrorData: sse_decode_core_server_admin_error,
         ),
         constMeta: kCrateApiServerAdminCoreServerAdminRootsConstMeta,
@@ -38038,11 +38038,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreServerFolder dco_decode_core_server_folder(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return CoreServerFolder(
       name: dco_decode_String(arr[0]),
       path: dco_decode_String(arr[1]),
+      closed: dco_decode_bool(arr[2]),
+      openCommand: dco_decode_opt_String(arr[3]),
+      closedDisk: dco_decode_bool(arr[4]),
     );
   }
 
@@ -38061,11 +38064,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoreServerFolderRoots dco_decode_core_server_folder_roots(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CoreServerFolderRoots(
+      roots: dco_decode_list_core_server_folder(arr[0]),
+      limited: dco_decode_opt_box_autoadd_bool(arr[1]),
+      installCommand: dco_decode_opt_String(arr[2]),
+    );
+  }
+
+  @protected
   CoreServerLibrary dco_decode_core_server_library(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return CoreServerLibrary(
       id: dco_decode_i_64(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -38075,6 +38091,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       files: dco_decode_u_64(arr[5]),
       lastScanFinishedMs: dco_decode_opt_box_autoadd_i_64(arr[6]),
       lastError: dco_decode_opt_String(arr[7]),
+      closedFolders: dco_decode_u_64(arr[8]),
+      closedFolder: dco_decode_opt_String(arr[9]),
+      openCommand: dco_decode_opt_String(arr[10]),
+      closedDisk: dco_decode_bool(arr[11]),
     );
   }
 
@@ -38115,14 +38135,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreServerStatus dco_decode_core_server_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return CoreServerStatus(
       libraries: dco_decode_list_core_server_library(arr[0]),
       scanning: dco_decode_opt_box_autoadd_i_64(arr[1]),
       scanRunning: dco_decode_bool(arr[2]),
       filesFound: dco_decode_u_64(arr[3]),
       queuedScans: dco_decode_u_64(arr[4]),
+      mayChangeFiles: dco_decode_bool(arr[5]),
     );
   }
 
@@ -47986,7 +48007,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
     var var_path = sse_decode_String(deserializer);
-    return CoreServerFolder(name: var_name, path: var_path);
+    var var_closed = sse_decode_bool(deserializer);
+    var var_openCommand = sse_decode_opt_String(deserializer);
+    var var_closedDisk = sse_decode_bool(deserializer);
+    return CoreServerFolder(
+      name: var_name,
+      path: var_path,
+      closed: var_closed,
+      openCommand: var_openCommand,
+      closedDisk: var_closedDisk,
+    );
   }
 
   @protected
@@ -48007,6 +48037,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoreServerFolderRoots sse_decode_core_server_folder_roots(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_roots = sse_decode_list_core_server_folder(deserializer);
+    var var_limited = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_installCommand = sse_decode_opt_String(deserializer);
+    return CoreServerFolderRoots(
+      roots: var_roots,
+      limited: var_limited,
+      installCommand: var_installCommand,
+    );
+  }
+
+  @protected
   CoreServerLibrary sse_decode_core_server_library(
     SseDeserializer deserializer,
   ) {
@@ -48019,6 +48064,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_files = sse_decode_u_64(deserializer);
     var var_lastScanFinishedMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_lastError = sse_decode_opt_String(deserializer);
+    var var_closedFolders = sse_decode_u_64(deserializer);
+    var var_closedFolder = sse_decode_opt_String(deserializer);
+    var var_openCommand = sse_decode_opt_String(deserializer);
+    var var_closedDisk = sse_decode_bool(deserializer);
     return CoreServerLibrary(
       id: var_id,
       name: var_name,
@@ -48028,6 +48077,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       files: var_files,
       lastScanFinishedMs: var_lastScanFinishedMs,
       lastError: var_lastError,
+      closedFolders: var_closedFolders,
+      closedFolder: var_closedFolder,
+      openCommand: var_openCommand,
+      closedDisk: var_closedDisk,
     );
   }
 
@@ -48079,12 +48132,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_scanRunning = sse_decode_bool(deserializer);
     var var_filesFound = sse_decode_u_64(deserializer);
     var var_queuedScans = sse_decode_u_64(deserializer);
+    var var_mayChangeFiles = sse_decode_bool(deserializer);
     return CoreServerStatus(
       libraries: var_libraries,
       scanning: var_scanning,
       scanRunning: var_scanRunning,
       filesFound: var_filesFound,
       queuedScans: var_queuedScans,
+      mayChangeFiles: var_mayChangeFiles,
     );
   }
 
@@ -59190,6 +59245,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.path, serializer);
+    sse_encode_bool(self.closed, serializer);
+    sse_encode_opt_String(self.openCommand, serializer);
+    sse_encode_bool(self.closedDisk, serializer);
   }
 
   @protected
@@ -59202,6 +59260,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.parent, serializer);
     sse_encode_list_core_server_folder(self.folders, serializer);
     sse_encode_bool(self.truncated, serializer);
+  }
+
+  @protected
+  void sse_encode_core_server_folder_roots(
+    CoreServerFolderRoots self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_core_server_folder(self.roots, serializer);
+    sse_encode_opt_box_autoadd_bool(self.limited, serializer);
+    sse_encode_opt_String(self.installCommand, serializer);
   }
 
   @protected
@@ -59218,6 +59287,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_64(self.files, serializer);
     sse_encode_opt_box_autoadd_i_64(self.lastScanFinishedMs, serializer);
     sse_encode_opt_String(self.lastError, serializer);
+    sse_encode_u_64(self.closedFolders, serializer);
+    sse_encode_opt_String(self.closedFolder, serializer);
+    sse_encode_opt_String(self.openCommand, serializer);
+    sse_encode_bool(self.closedDisk, serializer);
   }
 
   @protected
@@ -59260,6 +59333,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.scanRunning, serializer);
     sse_encode_u_64(self.filesFound, serializer);
     sse_encode_u_64(self.queuedScans, serializer);
+    sse_encode_bool(self.mayChangeFiles, serializer);
   }
 
   @protected
@@ -67624,8 +67698,8 @@ class CoreServerAdminImpl extends RustOpaque implements CoreServerAdmin {
   Future<void> rescan({PlatformInt64? id}) => RustLib.instance.api
       .crateApiServerAdminCoreServerAdminRescan(that: this, id: id);
 
-  /// The folders libraries may be created in.
-  Future<List<CoreServerFolder>> roots() =>
+  /// Where picking a folder starts.
+  Future<CoreServerFolderRoots> roots() =>
       RustLib.instance.api.crateApiServerAdminCoreServerAdminRoots(that: this);
 
   /// The server's id, also in the family of devices (SYNC-023).

@@ -65,6 +65,7 @@ async fn the_page_sets_the_server_up_and_the_app_signs_in() {
         },
         folders: FoldersConfig {
             roots: vec![tmp.path().join("media"), tmp.path().join("empty")],
+            ..Default::default()
         },
         metadata: MetadataConfig {
             enabled: false,

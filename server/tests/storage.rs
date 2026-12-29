@@ -247,6 +247,7 @@ async fn the_admin_api_shows_and_manages_storage() {
         },
         folders: FoldersConfig {
             roots: vec![root.clone()],
+            ..Default::default()
         },
         storage: StorageConfig {
             cleanup_hours: 0,

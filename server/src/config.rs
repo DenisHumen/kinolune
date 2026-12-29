@@ -129,6 +129,16 @@ pub const ENV_NAME: &str = "ALPHA_MEDIA_NAME";
 /// See [`ENV_LISTEN`]: folder roots for [`FoldersConfig::roots`], separated
 /// like `PATH` (`:` on Unix, `;` on Windows).
 pub const ENV_ROOTS: &str = "ALPHA_MEDIA_ROOTS";
+/// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::whole`].
+pub const ENV_WHOLE_COMPUTER: &str = "ALPHA_MEDIA_WHOLE_COMPUTER";
+/// See [`ENV_LISTEN`]: [`FoldersConfig::home`].
+pub const ENV_HOME: &str = "ALPHA_MEDIA_HOME";
+/// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::container`].
+pub const ENV_CONTAINER: &str = "ALPHA_MEDIA_CONTAINER";
+/// `OLD=NEW` for [`FoldersConfig::moved`].
+pub const ENV_MOVED: &str = "ALPHA_MEDIA_MOVED";
+/// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::read_only`].
+pub const ENV_READ_ONLY: &str = "ALPHA_MEDIA_READ_ONLY";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`MetadataConfig::enabled`].
 pub const ENV_METADATA: &str = "ALPHA_MEDIA_METADATA";
 /// See [`ENV_LISTEN`]: [`MetadataConfig::tmdb_api_key`].
@@ -584,6 +594,31 @@ pub struct FoldersConfig {
     /// [`DEFAULT_ROOTS`](crate::libraries::DEFAULT_ROOTS) and the home
     /// folder. The folders of `[[libraries]]` are always allowed too.
     pub roots: Vec<PathBuf>,
+    /// `roots` are the folders of the whole computer, mounted into a
+    /// container one by one (SRV-028): the picker shows them as `/`. They
+    /// were not named by the owner, so folders of the system and hidden
+    /// ones are refused as they are without `roots`; only a root that is
+    /// such a folder itself (`/var/films`) was. `/` among the roots: the
+    /// real disk, and the others beside it.
+    pub whole: bool,
+    /// Home folder of whoever installed the server: the picker begins there
+    /// (the server's own home is its data).
+    pub home: Option<PathBuf>,
+    /// The server and the programs it starts change files only in its own
+    /// data, the folder of its key, `[[storage.targets]]`, `[twitch]
+    /// recordings_dir` and the temporary folders ([`crate::landlock`]).
+    /// Set by the installer.
+    pub read_only: bool,
+    /// A folder whose place changed for the server, not for the person: the
+    /// container had it as `/media`, now it has its real path (SRV-033).
+    /// Libraries follow it ([`crate::libraries::Libraries::start`]).
+    #[serde(skip)]
+    pub moved: Option<(PathBuf, PathBuf)>,
+    /// The server runs in our image: without `roots` it offers the folders
+    /// the container was given ([`crate::places::mounted`]) instead of the
+    /// disk of the container. Set by the image.
+    #[serde(skip)]
+    pub container: bool,
 }
 
 /// Recognition and provider metadata (`[metadata]`, SRV-005).
@@ -899,6 +934,29 @@ impl Config {
                 .filter(|p| !p.as_os_str().is_empty())
                 .collect();
         }
+        if let Some(value) = var(ENV_WHOLE_COMPUTER) {
+            self.folders.whole = parse_switch(ENV_WHOLE_COMPUTER, &value)?;
+        }
+        if let Some(value) = var(ENV_HOME).filter(|v| !v.is_empty()) {
+            self.folders.home = Some(PathBuf::from(value));
+        }
+        if let Some(value) = var(ENV_CONTAINER) {
+            self.folders.container = parse_switch(ENV_CONTAINER, &value)?;
+        }
+        if let Some(value) = var(ENV_MOVED).filter(|v| !v.trim().is_empty()) {
+            let pair = value
+                .split_once('=')
+                .map(|(old, new)| (PathBuf::from(old.trim()), PathBuf::from(new.trim())))
+                .filter(|(old, new)| old.has_root() && new.has_root());
+            self.folders.moved = Some(pair.ok_or_else(|| {
+                Error::Config(format!(
+                    "{ENV_MOVED}: two full paths as OLD=NEW, not {value}"
+                ))
+            })?);
+        }
+        if let Some(value) = var(ENV_READ_ONLY) {
+            self.folders.read_only = parse_switch(ENV_READ_ONLY, &value)?;
+        }
         if let Some(value) = var(ENV_METADATA) {
             self.metadata.enabled = parse_switch(ENV_METADATA, &value)?;
         }
@@ -971,6 +1029,25 @@ impl Config {
                 APP_DIR_NAME,
             )?),
         }
+    }
+
+    /// The folders a [`read_only`](FoldersConfig::read_only) server still
+    /// writes to: its own and those its configuration names.
+    pub fn writes_to(&self) -> Result<Vec<PathBuf>, Error> {
+        let dirs = self.dirs()?;
+        let mut out = vec![dirs.data, dirs.config, dirs.cache];
+        out.extend(["/dev", "/tmp", "/var/tmp"].map(PathBuf::from));
+        out.push(std::env::temp_dir());
+        out.extend(
+            self.secrets
+                .key_file
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_owned),
+        );
+        out.extend(self.storage.targets.iter().map(|t| t.path.clone()));
+        out.extend(self.twitch.recordings_dir.clone());
+        Ok(out)
     }
 }
 

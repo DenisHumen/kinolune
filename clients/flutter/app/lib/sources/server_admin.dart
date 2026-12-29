@@ -102,12 +102,44 @@ class ServerProbe {
 }
 
 class ServerFolder {
-  const ServerFolder({required this.name, required this.path});
+  const ServerFolder({
+    required this.name,
+    required this.path,
+    this.closed = false,
+    this.openCommand,
+    this.closedDisk = false,
+  });
 
   final String name;
 
   /// Absolute path on the server.
   final String path;
+
+  /// The server has no rights to read it (SRV-028).
+  final bool closed;
+
+  /// The command for a terminal of the server's computer that opens it.
+  final String? openCommand;
+
+  /// No command helps: its disk has to be mounted so that others may read
+  /// it (FAT, a network folder).
+  final bool closedDisk;
+}
+
+/// Where picking a folder of the server starts.
+class ServerFolderRoots {
+  const ServerFolderRoots(this.roots, {this.limited, this.installCommand});
+
+  /// The home folder, disks and usual places, and `/`.
+  final List<ServerFolder> roots;
+
+  /// The server sees only the folders named when it was installed; null: an
+  /// older server that does not say.
+  final bool? limited;
+
+  /// The command that installed the server, to be run again with `--media` or
+  /// `--whole-computer` at its end; null: it was installed another way.
+  final String? installCommand;
 }
 
 class ServerFolderListing {
@@ -136,6 +168,10 @@ class ServerLibrary {
     this.files = 0,
     this.lastScanMs,
     this.lastError,
+    this.closedFolders = 0,
+    this.closedFolder,
+    this.openCommand,
+    this.closedDisk = false,
   });
 
   final int id;
@@ -150,6 +186,20 @@ class ServerLibrary {
   final int files;
   final int? lastScanMs;
   final String? lastError;
+
+  /// Folders in it that the server has no rights to read (SRV-028): what is
+  /// in them is missing.
+  final int closedFolders;
+
+  /// The first of them, or a folder on the way to the library.
+  final String? closedFolder;
+
+  /// The command for a terminal of the server's computer that opens it.
+  final String? openCommand;
+
+  /// No command helps: its disk has to be mounted so that others may read
+  /// it (FAT, a network folder).
+  final bool closedDisk;
 }
 
 class ServerStatus {
@@ -159,6 +209,7 @@ class ServerStatus {
     this.scanningLibrary,
     this.filesFound = 0,
     this.queuedScans = 0,
+    this.mayChangeFiles = false,
   });
 
   final List<ServerLibrary> libraries;
@@ -166,6 +217,9 @@ class ServerStatus {
   final int? scanningLibrary;
   final int filesFound;
   final int queuedScans;
+
+  /// The server could not give up the right to change files (SRV-028).
+  final bool mayChangeFiles;
 }
 
 enum ServerEventKind {
@@ -436,7 +490,7 @@ abstract class ServerSession {
   /// server (SYNC-023).
   Future<String> syncInvite();
 
-  Future<List<ServerFolder>> roots();
+  Future<ServerFolderRoots> roots();
   Future<ServerFolderListing> folders(String path);
   Future<ServerStatus> status();
   Future<ServerLibrary> addLibrary({

@@ -350,7 +350,8 @@ jobs:
     needs: meta
     if: needs.meta.outputs.image != 'false'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    # Without a cache the build alone takes 30 minutes, the tests of the image 20.
+    timeout-minutes: 75
     permissions:
       contents: read
       packages: write
@@ -391,10 +392,11 @@ jobs:
         run: packaging/server/test/binary-smoke.sh image kinolune-server:ci
       - name: The scanner reads durations and tracks with the image's FFmpeg
         run: |
-          docker run -d --name probe-check -e ALPHA_MEDIA_MDNS=off -e ALPHA_MEDIA_METADATA=off kinolune-server:ci >/dev/null
+          # A container offers only the folders it was given (SRV-033).
+          docker run -d --name probe-check -v /media -e ALPHA_MEDIA_MDNS=off -e ALPHA_MEDIA_METADATA=off kinolune-server:ci >/dev/null
           for _ in $(seq 30); do docker exec probe-check test -s /var/lib/kinolune-server/setup-code.txt && break; sleep 1; done
           python3 -I packaging/server/test/probe-check.py probe-check || { docker logs probe-check | tail -n 40; exit 1; }
-          docker rm -f probe-check >/dev/null
+          docker rm -fv probe-check >/dev/null
       - name: Transcode tests with our FFmpeg (SRV-008, SRV-012)
         if: matrix.arch == 'amd64'
         run: |
@@ -418,6 +420,9 @@ jobs:
       - name: One-command install with Docker on a clean Ubuntu (SRV-026)
         if: matrix.arch == 'amd64'
         run: packaging/server/test/docker-install-smoke.sh kinolune-server:ci
+      - name: The whole computer and a closed home folder on Fedora (SRV-028)
+        if: matrix.arch == 'amd64'
+        run: packaging/server/test/whole-computer-smoke.sh fedora kinolune-server:ci
       - name: Push by digest
         if: env.PUSH == 'true'
         env:

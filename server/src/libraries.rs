@@ -27,13 +27,16 @@
 //!   read the scan state, and browse the folders under the allowed
 //!   **roots** (`[folders] roots`). A requested path is canonicalized
 //!   (`..` and symbolic links resolved) and must stay inside a root; links
-//!   that lead out of the roots are not listed. Libraries of the config
-//!   file are read-only through the API.
+//!   that lead out of the roots are not listed. Folders of the system,
+//!   hidden ones and the server's own data are left out too and refused as
+//!   a library; a folder the server has no rights to read is listed as
+//!   `closed` with the command that opens it ([`crate::places`], SRV-028).
+//!   Libraries of the config file are read-only through the API.
 //! - **Progress** goes to [`Libraries::status`] and as [`LibraryEvent`]s
 //!   to [`Libraries::subscribe`]: the seam for the jobs and WebSocket
 //!   events of SRV-011 (`scan.progress`, `library.updated`, …).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -62,6 +65,7 @@ use crate::auth::{Auth, AuthError, Principal};
 use crate::config::{LibraryConfig, MetadataConfig};
 use crate::http::PeerAddr;
 use crate::media::Media;
+use crate::places;
 
 /// Name of the server's own personal library, see [`set_content`].
 const PERSONAL_LIBRARY: &str = "Server";
@@ -99,7 +103,8 @@ const RECORDINGS_LIBRARY: &str = "Twitch";
 /// Folders offered first in the folder picker when `[folders] roots` is
 /// empty, if they exist (the Docker image mounts media under `/media`), plus
 /// the home folder. They are shortcuts: without `[folders] roots` the
-/// administrator may pick any folder the server can read (BUG-080).
+/// administrator may pick any folder the server can read (BUG-080) but
+/// those of the system and hidden ones (SRV-028).
 pub const DEFAULT_ROOTS: &[&str] = &[
     "/media",
     "/run/media",
@@ -108,6 +113,17 @@ pub const DEFAULT_ROOTS: &[&str] = &[
     "/data",
     "/home",
     "/Volumes",
+];
+/// Folders of a home folder where films and music usually are, offered
+/// first when there is something in them.
+const USUAL_AT_HOME: &[&str] = &[
+    "Videos",
+    "Movies",
+    "Music",
+    "Видео",
+    "Музыка",
+    "Відео",
+    "Музика",
 ];
 /// Most folders in one listing.
 pub const MAX_DIRS: usize = 2000;
@@ -243,8 +259,28 @@ struct Inner {
     library: Library,
     activity: Activity,
     roots: Vec<PathBuf>,
-    /// What `GET /api/v1/folders/roots` offers first (canonical).
+    /// What `GET /api/v1/folders/roots` offers first, where it exists.
     shortcuts: Vec<PathBuf>,
+    /// The folders were named by the owner (`[folders] roots`, `--media`):
+    /// inside them only hidden folders are refused.
+    named: bool,
+    /// `/` is shown as the list of `roots` ([`FoldersConfig::whole`]).
+    ///
+    /// [`FoldersConfig::whole`]: crate::config::FoldersConfig::whole
+    whole: bool,
+    /// With the whole computer: folders of `[folders] roots` that would be
+    /// refused by their place (`/var/films`, `/mnt/.films`), so somebody
+    /// named them (canonical).
+    beside: Vec<PathBuf>,
+    /// The server's own folders (canonical): no library may be in them.
+    own: Vec<PathBuf>,
+    /// The folders given to the container the server runs in.
+    mounts: Vec<places::Mount>,
+    container: bool,
+    closed: places::Closed,
+    chosen: crate::media::Roots,
+    /// [`FoldersConfig::moved`](crate::config::FoldersConfig::moved).
+    moved: Option<(PathBuf, PathBuf)>,
     config_paths: Vec<PathBuf>,
     metadata: MetadataConfig,
     /// AniDB by ed2k with the owner's account (SRV-024).
@@ -317,19 +353,79 @@ impl Libraries {
         anidb: crate::anidb::AnidbControl,
     ) -> Self {
         let config_paths = config.libraries.iter().map(|l| l.path.clone());
-        let (roots, shortcuts) = if config.folders.roots.is_empty() {
-            let mut shortcuts = default_roots();
-            shortcuts.extend(config_paths);
-            shortcuts.extend(filesystem_roots());
-            (
-                canonical_roots(&filesystem_roots()),
-                canonical_shortcuts(&shortcuts),
-            )
+        let own: Vec<PathBuf> = [
+            cache_dir.parent().map(Path::to_owned),
+            Some(cache_dir.to_owned()),
+            config
+                .secrets
+                .key_file
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_owned),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(|p| std::fs::canonicalize(p).ok())
+        .filter(|p| p.parent().is_some())
+        .collect();
+        // SRV-033: a container shows the folders it was given, not its own.
+        let mounts = config
+            .folders
+            .container
+            .then(|| places::mounted(&own))
+            .flatten();
+        let mut folders = config.folders.clone();
+        let given = folders.roots.is_empty() && mounts.is_some();
+        if given {
+            folders.roots = mounts.iter().flatten().map(|m| m.at.clone()).collect();
+            folders.whole = false;
+        }
+        let folders = &folders;
+        let named = given || !folders.whole && !folders.roots.is_empty();
+        // With `/` itself in reach there is nothing to put together.
+        let whole = folders.whole
+            && !folders.roots.is_empty()
+            && !folders.roots.iter().any(|r| r.parent().is_none());
+        let beside: Vec<PathBuf> = folders
+            .roots
+            .iter()
+            .filter(|_| folders.whole)
+            .filter_map(|r| std::fs::canonicalize(r).ok())
+            .filter(|r| places::is_system(r) || places::is_hidden(Path::new("/"), r))
+            .collect();
+        let mut roots = folders.roots.clone();
+        roots.extend(config_paths.clone());
+        let roots = if folders.roots.is_empty() && !given {
+            canonical_roots(&filesystem_roots())
         } else {
-            let mut roots = config.folders.roots.clone();
-            roots.extend(config_paths);
-            let roots = canonical_roots(&roots);
-            (roots.clone(), roots)
+            canonical_roots(&roots)
+        };
+        let shortcuts = if named {
+            roots.clone()
+        } else {
+            let mut first = Vec::new();
+            if let Some(home) = &folders.home {
+                first.push(home.clone());
+                first.extend(USUAL_AT_HOME.iter().map(|n| home.join(n)));
+            }
+            let mut usual = default_roots();
+            // The list of homes says nothing the own home does not.
+            usual.retain(|p| folders.home.is_none() || p != Path::new("/home"));
+            if whole {
+                // Folders of the container itself are not the computer's.
+                usual.retain(|p| roots.iter().any(|r| p.starts_with(r)));
+                usual.extend(
+                    roots
+                        .iter()
+                        .filter(|r| r.to_string_lossy().starts_with("/volume"))
+                        .cloned(),
+                );
+            }
+            first.extend(usual);
+            first.extend(beside.iter().cloned());
+            first.extend(config_paths);
+            first.extend(filesystem_roots());
+            first
         };
         let (events, _) = broadcast::channel(EVENTS);
         Self {
@@ -339,6 +435,15 @@ impl Libraries {
                 activity,
                 roots,
                 shortcuts,
+                named,
+                whole,
+                beside,
+                own,
+                container: mounts.is_some(),
+                mounts: mounts.unwrap_or_default(),
+                closed: media.closed().clone(),
+                chosen: media.chosen(),
+                moved: folders.moved.clone(),
                 config_paths: config.libraries.iter().map(|l| l.path.clone()).collect(),
                 metadata: config.metadata.clone(),
                 anidb,
@@ -428,9 +533,155 @@ impl Libraries {
         &self.inner.roots
     }
 
-    /// The first step of the folder picker (canonical, BUG-080).
-    pub fn shortcuts(&self) -> &[PathBuf] {
-        &self.inner.shortcuts
+    /// The first step of the folder picker (canonical, BUG-080): those of
+    /// the shortcuts that exist now. Blocking.
+    pub fn shortcuts(&self) -> Vec<PathBuf> {
+        canonical_shortcuts(&self.inner.shortcuts)
+    }
+
+    /// Whether canonical `dir` is shown to the administrator and may become
+    /// a library (SRV-028): not a folder of the system, not hidden, not the
+    /// server's own.
+    fn is_offered(&self, dir: &Path) -> bool {
+        let named = if self.inner.named {
+            &self.inner.roots
+        } else {
+            &self.inner.beside
+        };
+        // Below a folder that somebody named only hidden ones are refused.
+        let root = named.iter().find(|r| dir.starts_with(r));
+        !self.inner.own.iter().any(|o| dir.starts_with(o))
+            && !places::is_hidden(root.map_or(Path::new("/"), |r| r), dir)
+            && (root.is_some() || !places::is_system(dir))
+    }
+
+    /// `path` as the folder of a library: inside the roots, offered,
+    /// readable.
+    fn library_folder(&self, path: &str) -> Result<PathBuf, AuthError> {
+        if self.inner.whole && Path::new(path) == Path::new("/") {
+            return Err(WHOLE_DISK);
+        }
+        let dir = self.confine(Path::new(path))?;
+        if !dir.is_dir() {
+            return Err(AuthError::Invalid(format!(
+                "not a folder: {}",
+                dir.display()
+            )));
+        }
+        if !self.inner.named && dir.parent().is_none() && !cfg!(windows) {
+            return Err(WHOLE_DISK);
+        }
+        if !self.is_offered(&dir) {
+            return Err(AuthError::Forbidden(
+                "folders of the system, hidden folders and the server's own data \
+                 cannot be a library",
+            ));
+        }
+        if places::is_closed(&dir) {
+            return Err(AuthError::Forbidden(CLOSED));
+        }
+        Ok(dir)
+    }
+
+    /// The folders in `path` for the folder picker. Blocking.
+    fn listing(&self, path: &Path) -> Result<FolderListing, AuthError> {
+        let inner = &self.inner;
+        if inner.whole && path == Path::new("/") {
+            // The container sees the folders of the computer one by one, and
+            // its own `/` is not the computer's.
+            return Ok(FolderListing {
+                path: "/".to_owned(),
+                real_path: None,
+                parent: None,
+                folders: inner
+                    .roots
+                    .iter()
+                    .map(|r| {
+                        let name = r.to_string_lossy();
+                        FolderEntry::new(name.trim_start_matches('/').to_owned(), r)
+                    })
+                    .collect(),
+                truncated: false,
+            });
+        }
+        let dir = self.confine(path)?;
+        if !dir.is_dir() {
+            return Err(AuthError::NotFound("no such folder"));
+        }
+        let top = dir.parent().is_none();
+        if !top && !self.is_offered(&dir) {
+            return Err(AuthError::Forbidden(
+                "folders of the system, hidden folders and the server's own data are not shown",
+            ));
+        }
+        let (mut folders, truncated) =
+            list_dirs(&inner.roots, &dir).map_err(|_| AuthError::Forbidden(CLOSED))?;
+        folders.retain(|f| {
+            let real = Path::new(&f.path);
+            self.is_offered(real) && !(top && places::is_dull(real))
+        });
+        // From /run/media up to /: /run is not shown.
+        let parent = dir
+            .ancestors()
+            .skip(1)
+            .filter(|p| inner.roots.iter().any(|r| p.starts_with(r)))
+            .find(|p| p.parent().is_none() || self.is_offered(p))
+            .map(|p| p.to_string_lossy().into_owned())
+            .or_else(|| inner.whole.then(|| "/".to_owned()));
+        Ok(FolderListing {
+            path: dir.to_string_lossy().into_owned(),
+            real_path: self.real_name(&dir),
+            parent,
+            folders,
+            truncated,
+        })
+    }
+
+    /// The folder of library `id` at `root` that keeps films away for lack
+    /// of rights, if there is one, and how many there are. A folder opened
+    /// since the last scan has the library scanned again. Blocking.
+    fn closed_in(&self, id: i64, root: &Path) -> Option<(u64, PathBuf)> {
+        let seen = self.inner.closed.get(id);
+        if let Some(dir) = places::closed_on_the_way(root) {
+            return Some((seen.map_or(1, |(n, _)| n.max(1)), dir));
+        }
+        let (n, rel) = seen?;
+        let dir = root.join(rel);
+        if let Some(dir) = places::closed_on_the_way(&dir) {
+            return Some((n, dir));
+        }
+        self.inner.closed.forget(id);
+        self.request_scan(Some(id));
+        None
+    }
+
+    /// The same for the files in it (`chmod 600`): they are found and cannot
+    /// be played. Looked at once after a scan, `files` are those of the
+    /// library then. Blocking.
+    fn closed_files(
+        &self,
+        id: i64,
+        root: &Path,
+        files: Option<&[String]>,
+    ) -> Option<(u64, PathBuf)> {
+        if let Some(files) = files {
+            let mut closed = files
+                .iter()
+                .map(|f| root.join(f.trim_start_matches('/')))
+                .filter(|f| places::is_closed_file(f));
+            let first = closed.next();
+            let n = closed.count() as u64 + u64::from(first.is_some());
+            self.inner
+                .closed
+                .set_files(id, (n, first.unwrap_or_default()));
+        }
+        let (n, first) = self.inner.closed.files(id)?;
+        if n == 0 || places::is_closed_file(&first) {
+            return (n > 0).then_some((n, first));
+        }
+        self.inner.closed.forget(id);
+        self.request_scan(Some(id));
+        None
     }
 
     /// Events of scans, metadata runs and library changes.
@@ -455,6 +706,9 @@ impl Libraries {
                 Err(e) => tracing::warn!(error = %e, "config libraries"),
             }
         }
+        if let Some((old, new)) = &self.inner.moved {
+            self.follow_moved(old, new);
+        }
         self.start_worker();
         // LIB-030: a repair on open queues the full scan itself.
         self.absorb_repair();
@@ -469,6 +723,71 @@ impl Libraries {
         } else {
             self.restart_watcher();
         }
+    }
+
+    /// Libraries under `old` go to the same place under `new`, if their files
+    /// are there and no longer here: the person's folder did not move, the
+    /// container shows it by another name (SRV-033). The files keep their
+    /// rows, so nothing is recognized again and no place in a film is lost.
+    /// Anything unclear stays as it is.
+    fn follow_moved(&self, old: &Path, new: &Path) {
+        let sources = match self.inner.catalog.sources() {
+            Ok(s) => s,
+            Err(e) => return tracing::warn!(error = %e, "moved libraries"),
+        };
+        for s in sources {
+            let Some(root) = s.local_root.as_deref().filter(|_| s.kind == "local") else {
+                continue;
+            };
+            let Ok(rest) = root.strip_prefix(old) else {
+                continue;
+            };
+            let Ok(there) = std::fs::canonicalize(new.join(rest)) else {
+                continue;
+            };
+            if there == root || !self.is_offered(&there) || !self.reaches(&there) {
+                continue;
+            }
+            // Those marked missing count too: a start without `new` may have
+            // found the old place empty.
+            let files: Vec<String> = self.inner.library.blocking(|c| {
+                c.prepare("SELECT path FROM files WHERE source_id = ?1 ORDER BY id LIMIT 50")
+                    .and_then(|mut q| q.query_map([s.id], |r| r.get(0))?.collect())
+                    .unwrap_or_default()
+            });
+            let found = |dir: &Path| {
+                files
+                    .iter()
+                    .filter(|f| dir.join(f.trim_start_matches('/')).exists())
+                    .count()
+            };
+            if files.is_empty() || found(root) > 0 || found(&there) * 2 < files.len() {
+                continue;
+            }
+            let to = there.to_string_lossy();
+            match self
+                .inner
+                .catalog
+                .add_source(Some(s.id), "local", &s.name, &to, None)
+            {
+                Ok(_) => {
+                    tracing::info!(library = s.id, from = %root.display(), %to, "library follows its folder");
+                    self.emit(LibraryEvent::LibrariesChanged);
+                }
+                Err(e) => tracing::warn!(library = s.id, error = %e, "library not moved"),
+            }
+        }
+    }
+
+    /// The place of `dir` on the computer, if the container calls it by
+    /// another name.
+    fn real_name(&self, dir: &Path) -> Option<String> {
+        places::real_name(&self.inner.mounts, dir).map(|p| p.to_string_lossy().into_owned())
+    }
+
+    /// Whether `dir` is in one of the roots.
+    fn reaches(&self, dir: &Path) -> bool {
+        self.inner.roots.iter().any(|r| dir.starts_with(r))
     }
 
     /// SRV-016: the folder the server records Twitch broadcasts into becomes
@@ -639,7 +958,9 @@ impl Libraries {
             }
             let started = Instant::now();
             let mut error = None;
+            let mut closed = self.inner.closed.follow(id);
             let result = self.inner.catalog.scan(id, &self.inner.cancel, &mut |u| {
+                closed.note(&u);
                 if let Some(e) = &u.error {
                     tracing::warn!(source = ?u.source_id, error = %e, "scan");
                     error = Some(e.clone());
@@ -669,6 +990,9 @@ impl Libraries {
                 error = Some(e.to_string());
             } else {
                 tracing::info!(library = ?id, elapsed_ms = started.elapsed().as_millis(), "library scanned");
+                if !self.inner.cancel.is_cancelled() {
+                    closed.done();
+                }
             }
             lock(&self.inner.state).scan = None;
             self.emit(LibraryEvent::ScanDone {
@@ -707,6 +1031,9 @@ impl Libraries {
                 }
                 let changes =
                     e.report.added + e.report.changed + e.report.removed + e.report.restored;
+                if e.may_have_changed() {
+                    this.inner.closed.forget_files(Some(e.source_id));
+                }
                 if e.may_have_changed() || e.error.is_some() {
                     this.emit(LibraryEvent::ScanDone {
                         library_id: Some(e.source_id),
@@ -958,7 +1285,15 @@ impl Libraries {
         root.is_some_and(|r| self.inner.config_paths.iter().any(|p| p == r))
     }
 
-    fn info(&self, s: &pa_catalog::Source, content: ContentType, scan: &ScanRow) -> LibraryInfo {
+    fn info(
+        &self,
+        s: &pa_catalog::Source,
+        content: ContentType,
+        scan: &ScanRow,
+        closed: Option<&(u64, PathBuf)>,
+        moved: bool,
+    ) -> LibraryInfo {
+        let how = closed.map(|(_, p)| places::opening(p)).unwrap_or_default();
         LibraryInfo {
             id: s.id,
             name: s.name.clone(),
@@ -966,6 +1301,7 @@ impl Libraries {
                 .local_root
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned()),
+            real_path: s.local_root.as_deref().and_then(|p| self.real_name(p)),
             kind: s.kind.clone(),
             content: ContentKind::from(content),
             managed: if self.is_config(s.local_root.as_deref()) {
@@ -975,36 +1311,63 @@ impl Libraries {
             },
             files: scan.files,
             last_scan_finished_ms: scan.finished,
-            last_error: scan.error.clone(),
+            last_error: if moved {
+                Some(MOVED.to_owned())
+            } else {
+                scan.error.clone()
+            },
+            closed_folders: closed.map_or(0, |(n, _)| *n),
+            closed_folder: closed.map(|(_, dir)| dir.to_string_lossy().into_owned()),
+            open_command: how.command,
+            closed_disk: how.disk,
         }
     }
 
     async fn infos(&self) -> Result<Vec<LibraryInfo>, AuthError> {
-        let catalog = Arc::clone(&self.inner.catalog);
-        let sources = tokio::task::spawn_blocking(move || {
-            let sources = catalog.sources()?;
+        let rows = self.scan_rows().await?;
+        let mut files: HashMap<i64, Vec<String>> = HashMap::new();
+        for id in rows.iter().map(|r| r.id) {
+            if self.inner.closed.files(id).is_none() {
+                files.insert(id, self.file_paths(id).await?);
+            }
+        }
+        let this = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let catalog = &this.inner.catalog;
             let mut out = Vec::new();
-            for s in sources {
+            for s in catalog.sources()? {
                 let content = catalog.source_content(s.id).unwrap_or_default();
-                out.push((s, content));
+                let moved = this.inner.chosen.moved(&s);
+                let root = s.local_root.as_deref().filter(|_| !moved);
+                let closed = root.and_then(|root| {
+                    this.closed_in(s.id, root).or_else(|| {
+                        this.closed_files(s.id, root, files.get(&s.id).map(Vec::as_slice))
+                    })
+                });
+                let row = rows.iter().find(|r| r.id == s.id).cloned();
+                let row = row.unwrap_or_default();
+                out.push(this.info(&s, content, &row, closed.as_ref(), moved));
             }
             Ok::<_, pa_catalog::Error>(out)
         })
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?
-        .map_err(|e| AuthError::Internal(e.to_string()))?;
-        let rows = self.scan_rows().await?;
-        Ok(sources
-            .iter()
-            .map(|(s, c)| {
-                let row = rows
-                    .iter()
-                    .find(|r| r.id == s.id)
-                    .cloned()
-                    .unwrap_or_default();
-                self.info(s, *c, &row)
+        .map_err(|e| AuthError::Internal(e.to_string()))
+    }
+
+    /// The files of library `id`, from its folder.
+    async fn file_paths(&self, id: i64) -> Result<Vec<String>, AuthError> {
+        Ok(self
+            .inner
+            .library
+            .with(move |c| {
+                let mut stmt = c.prepare(
+                    "SELECT path FROM files WHERE source_id = ?1 AND missing_since_ms IS NULL",
+                )?;
+                let rows = stmt.query_map([id], |r| r.get(0))?;
+                rows.collect()
             })
-            .collect())
+            .await?)
     }
 
     async fn scan_rows(&self) -> Result<Vec<ScanRow>, AuthError> {
@@ -1035,13 +1398,7 @@ impl Libraries {
     /// another library).
     async fn create(&self, new: NewLibrary) -> Result<LibraryInfo, AuthError> {
         let name = clean_name(&new.name)?;
-        let path = self.confine(Path::new(&new.path))?;
-        if !path.is_dir() {
-            return Err(AuthError::Invalid(format!(
-                "not a folder: {}",
-                path.display()
-            )));
-        }
+        let path = self.library_folder(&new.path)?;
         self.check_overlap(&path, None).await?;
         let catalog = Arc::clone(&self.inner.catalog);
         let content = new.content.unwrap_or(ContentKind::Video);
@@ -1106,13 +1463,7 @@ impl Libraries {
         };
         let path = match &change.path {
             Some(p) => {
-                let path = self.confine(Path::new(p))?;
-                if !path.is_dir() {
-                    return Err(AuthError::Invalid(format!(
-                        "not a folder: {}",
-                        path.display()
-                    )));
-                }
+                let path = self.library_folder(p)?;
                 self.check_overlap(&path, Some(id)).await?;
                 Some(path)
             }
@@ -1181,6 +1532,15 @@ struct ScanRow {
     files: u64,
 }
 
+/// A folder without the rights to read it.
+const CLOSED: &str = "the folder cannot be read";
+/// The folder of a library is not where it was, see [`places::is_moved`].
+pub(crate) const MOVED: &str = "the folder of this library is a link to another place now: \
+                     remove the library and choose its folder again";
+/// The root of the disk is no library.
+const WHOLE_DISK: AuthError =
+    AuthError::Forbidden("the whole computer cannot be a library: choose a folder in it");
+
 fn clean_name(name: &str) -> Result<String, AuthError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control) {
@@ -1224,35 +1584,6 @@ fn is_empty_dir(dir: &Path) -> bool {
     std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none())
 }
 
-/// The system account the server runs as, for `setfacl`: its name, or its
-/// number in a container, where the host does not know the name.
-fn account() -> Option<String> {
-    #[cfg(target_os = "linux")]
-    {
-        // SAFETY: no arguments, always succeeds.
-        let uid = unsafe { libc::geteuid() };
-        if uid == 0 {
-            return None;
-        }
-        let container = ["/.dockerenv", "/run/.containerenv"]
-            .iter()
-            .any(|p| Path::new(p).exists());
-        let name = std::fs::read_to_string("/etc/passwd")
-            .ok()
-            .filter(|_| !container)
-            .and_then(|users| {
-                users.lines().find_map(|line| {
-                    let mut f = line.split(':');
-                    let name = f.next()?;
-                    (f.nth(1)? == uid.to_string()).then(|| name.to_owned())
-                })
-            });
-        Some(name.unwrap_or_else(|| uid.to_string()))
-    }
-    #[cfg(not(target_os = "linux"))]
-    None
-}
-
 /// Canonical and existing, without duplicates, in the given order: the
 /// shortcuts of the folder picker may lie inside one another.
 fn canonical_shortcuts(paths: &[PathBuf]) -> Vec<PathBuf> {
@@ -1293,7 +1624,14 @@ pub fn confine(roots: &[PathBuf], path: &Path) -> Result<PathBuf, AuthError> {
             path.display()
         )));
     }
-    let real = std::fs::canonicalize(path).map_err(|_| AuthError::NotFound("no such folder"))?;
+    let real = std::fs::canonicalize(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            // A folder on the way is closed.
+            AuthError::Forbidden(CLOSED)
+        } else {
+            AuthError::NotFound("no such folder")
+        }
+    })?;
     if roots.iter().any(|r| real.starts_with(r)) {
         Ok(real)
     } else {
@@ -1327,10 +1665,7 @@ pub fn list_dirs(roots: &[PathBuf], dir: &Path) -> std::io::Result<(Vec<FolderEn
             truncated = true;
             break;
         }
-        out.push(FolderEntry {
-            name,
-            path: real.to_string_lossy().into_owned(),
-        });
+        out.push(FolderEntry::new(name, &real));
     }
     out.sort_by(|a, b| {
         a.name
@@ -1394,6 +1729,11 @@ pub struct LibraryInfo {
     pub name: String,
     /// Folder on the server.
     pub path: Option<String>,
+    /// Its place on the computer, when the container of the server shows it
+    /// by another name (SRV-033); the beginning may be missing when it is on
+    /// a disk of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub real_path: Option<String>,
     /// Source kind (`local`).
     pub kind: String,
     /// What it holds.
@@ -1406,6 +1746,18 @@ pub struct LibraryInfo {
     pub last_scan_finished_ms: Option<i64>,
     /// The error of its last scan.
     pub last_error: Option<String>,
+    /// Folders in it that the server has no rights to read (SRV-028): what
+    /// is in them is missing. If there are none, such files: they are in the
+    /// library and cannot be played.
+    pub closed_folders: u64,
+    /// The first of them, or a folder on the way to the library.
+    pub closed_folder: Option<String>,
+    /// The command for a terminal of the server's computer that lets the
+    /// server into `closed_folder` (Linux).
+    pub open_command: Option<String>,
+    /// Its disk has no lists of rights (FAT, a network folder), so no command
+    /// helps: it has to be mounted so that others may read it.
+    pub closed_disk: bool,
 }
 
 /// The libraries with the state of scans and metadata runs.
@@ -1423,6 +1775,10 @@ pub struct LibrariesStatus {
     pub last_metadata: Option<MetadataSummary>,
     /// Metadata from providers is on (`[metadata] enabled`).
     pub metadata_enabled: bool,
+    /// The installer asked the server to give up the right to change files,
+    /// and this system does not let it (an older kernel was started): files on
+    /// a disk plugged in later are not protected from it.
+    pub may_change_files: bool,
     /// LIB-030: the library database was repaired since the server started.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repair: Option<RepairNotice>,
@@ -1474,6 +1830,36 @@ pub struct FolderEntry {
     pub name: String,
     /// Absolute path on the server.
     pub path: String,
+    /// As in `LibraryInfo`; only among the roots.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub real_path: Option<String>,
+    /// The server has no rights to read it (SRV-028).
+    pub closed: bool,
+    /// The command for a terminal of the server's computer that lets the
+    /// server into a closed folder (Linux).
+    pub open_command: Option<String>,
+    /// Closed, and its disk has no lists of rights (FAT, a network folder):
+    /// it has to be mounted so that others may read it.
+    pub closed_disk: bool,
+}
+
+impl FolderEntry {
+    fn new(name: String, path: &Path) -> Self {
+        let closed = places::is_closed(path);
+        let how = if closed {
+            places::opening(path)
+        } else {
+            places::Opening::default()
+        };
+        Self {
+            name,
+            path: path.to_string_lossy().into_owned(),
+            real_path: None,
+            closed,
+            open_command: how.command,
+            closed_disk: how.disk,
+        }
+    }
 }
 
 /// The roots that libraries may be created in.
@@ -1485,6 +1871,17 @@ pub struct FolderRoots {
     /// folder it cannot open (Linux).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    /// The server sees only folders named when it was installed (`--media`,
+    /// `[folders] roots`); `false`: the whole computer (SRV-028).
+    pub limited: bool,
+    /// The server runs in a container: it sees only the folders the container
+    /// was given (SRV-033). Without `roots` there are none.
+    pub container: bool,
+    /// The command that installed this server, to be run again with
+    /// `--media` or `--whole-computer` at its end; absent when it was
+    /// installed another way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub install_command: Option<String>,
 }
 
 /// The folders inside a folder.
@@ -1492,6 +1889,9 @@ pub struct FolderRoots {
 pub struct FolderListing {
     /// The folder (canonical).
     pub path: String,
+    /// As in `LibraryInfo`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub real_path: Option<String>,
     /// Its parent, if it is still inside a root.
     pub parent: Option<String>,
     /// Folders in it, sorted by name.
@@ -1557,6 +1957,7 @@ pub(crate) async fn status(
         metadata,
         last_metadata,
         metadata_enabled: libraries.inner.metadata.enabled,
+        may_change_files: crate::landlock::is_refused(),
         repair: libraries.last_repair(),
     }))
 }
@@ -1710,9 +2111,10 @@ pub(crate) async fn scan_all(
 /// Where picking a library folder starts.
 ///
 /// For administrators: the first step of picking a library folder. Without
-/// `[folders] roots` in the config these are shortcuts (`/media`, `/mnt`,
-/// the home folder, …, and `/`) and any readable folder may be picked;
-/// with it, the configured roots only.
+/// `[folders] roots` in the config these are shortcuts (the home folder,
+/// `/media`, `/mnt`, …, and `/`) and any folder may be picked but those of
+/// the system, hidden ones and the server's own data; with it, the
+/// configured roots only.
 #[utoipa::path(
     get,
     path = "/api/v1/folders/roots",
@@ -1739,6 +2141,7 @@ pub(crate) async fn roots(
         let mut shown: Vec<&PathBuf> = all
             .iter()
             .filter(|r| r.parent().is_none() || !is_empty_dir(r))
+            .filter(|r| r.parent().is_none() || libraries.is_offered(r))
             .collect();
         if shown.is_empty() {
             shown = all.iter().collect();
@@ -1746,15 +2149,22 @@ pub(crate) async fn roots(
         Json(FolderRoots {
             roots: shown
                 .into_iter()
-                .map(|r| FolderEntry {
-                    name: r
+                .map(|r| {
+                    let name = r
                         .file_name()
-                        .map_or_else(|| r.to_string_lossy(), |n| n.to_string_lossy())
-                        .into_owned(),
-                    path: r.to_string_lossy().into_owned(),
+                        .map_or_else(|| r.to_string_lossy(), |n| n.to_string_lossy());
+                    FolderEntry {
+                        real_path: libraries.real_name(r),
+                        ..FolderEntry::new(name.into_owned(), r)
+                    }
                 })
                 .collect(),
-            account: account(),
+            container: libraries.inner.container,
+            account: places::account(),
+            limited: libraries.inner.named,
+            install_command: std::env::var(places::ENV_INSTALL_COMMAND)
+                .ok()
+                .filter(|c| !c.is_empty()),
         })
     })
     .await
@@ -1764,7 +2174,9 @@ pub(crate) async fn roots(
 /// The folders inside a folder.
 ///
 /// For administrators. The path must be inside a root; `..` and links are
-/// resolved first, and links leading out of the roots are not listed.
+/// resolved first, and links leading out of the roots are not listed,
+/// neither are hidden folders and folders of the system. A folder the server
+/// has no rights to read is listed as `closed`; asking for it answers 403.
 #[utoipa::path(
     get,
     path = "/api/v1/folders",
@@ -1788,27 +2200,9 @@ pub(crate) async fn folders(
     Query(q): Query<FolderQuery>,
 ) -> Result<Json<FolderListing>, AuthError> {
     admin(&auth, who, peer)?;
-    let roots = libraries.roots().to_vec();
-    let listing = tokio::task::spawn_blocking(move || {
-        let dir = confine(&roots, Path::new(&q.path))?;
-        if !dir.is_dir() {
-            return Err(AuthError::NotFound("no such folder"));
-        }
-        let (folders, truncated) = list_dirs(&roots, &dir)
-            .map_err(|_| AuthError::Forbidden("the folder cannot be read"))?;
-        let parent = dir
-            .parent()
-            .filter(|p| roots.iter().any(|r| p.starts_with(r)))
-            .map(|p| p.to_string_lossy().into_owned());
-        Ok(FolderListing {
-            path: dir.to_string_lossy().into_owned(),
-            parent,
-            folders,
-            truncated,
-        })
-    })
-    .await
-    .map_err(|e| AuthError::Internal(e.to_string()))??;
+    let listing = tokio::task::spawn_blocking(move || libraries.listing(Path::new(&q.path)))
+        .await
+        .map_err(|e| AuthError::Internal(e.to_string()))??;
     Ok(Json(listing))
 }
 
