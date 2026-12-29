@@ -643,8 +643,9 @@ class FakeDeviceSync implements DeviceSync {
       throw const SyncException(SyncErrorCode.expired);
     }
     if (!allowed.contains(requestId)) allowed.add(requestId);
-    if (device._ownFamily case final f? when f.away && !device._ownSaid) {
-      // Away from home the new device has to say yes, too.
+    if (device._ownFamily case final f?
+        when (f.away || device.ownSources) && !device._ownSaid) {
+      // Away from home, or with sources, the new device has to say yes, too.
       device._ownLetIn = () => joinAllow(requestId);
       return;
     }
@@ -738,6 +739,9 @@ class FakeDeviceSync implements DeviceSync {
   CloudNews cloudNews = CloudNews.none;
   final List<bool> cloudAsked = [];
 
+  /// It has sources: their passwords go to the family, so it asks here, too.
+  bool ownSources = false;
+
   bool _ownLooks = false, _ownSaid = false, _ownRefused = false;
   String? _ownChosen, _ownTold;
   OwnFamily? _ownFamily;
@@ -809,7 +813,7 @@ class FakeDeviceSync implements DeviceSync {
         families: [f!],
         pictures: pictured ? _pictures(id, f.familyId) : null,
         shortCode: pictured ? null : _askCode,
-        confirm: f.away && !_ownSaid,
+        confirm: (f.away || ownSources) && !_ownSaid,
       ),
     };
     if (now.$1 == OwnSearchState.joined) _ownForget();

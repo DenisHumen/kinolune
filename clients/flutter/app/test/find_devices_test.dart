@@ -322,6 +322,22 @@ void main() {
     expect(_key('find-devices-not-mine'), findsNothing);
   });
 
+  testWidgets('at home a device with sources has to say yes, too', (t) async {
+    final (:pc, :laptop) = _home();
+    laptop.ownSources = true;
+    final services = await _services(laptop);
+    setSurface(t, const Size(1280, 800));
+    await _open(t, services, await _signedIn(_Backend(plus: true)));
+    expect(_key('find-devices-confirm'), findsOneWidget);
+    await pc.joinAllow(pc.requests.single.id);
+    await settle(t);
+    expect(laptop.paired, isFalse);
+    await t.tap(_key('find-devices-yes'));
+    await settle(t);
+    expect(_key('find-devices-done'), findsOneWidget);
+    expect(laptop.paired, isTrue);
+  });
+
   testWidgets('two groups of one person: one is chosen', (t) async {
     final (:pc, :laptop) = _home();
     final tv = FakeDeviceSync(id: 'tv', name: 'Old TV', lan: pc.lan)
