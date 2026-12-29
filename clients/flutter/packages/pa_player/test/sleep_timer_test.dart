@@ -54,6 +54,28 @@ class _Clock {
 }
 
 void main() {
+  test('without a player the music in the background is paused', () {
+    fakeAsync((async) {
+      final c = _timer(async);
+      final music = _Host(), film = _Host();
+      c
+        ..background = music
+        ..attach(film)
+        ..set(SleepTimerOption.minutes15);
+      async.elapse(const Duration(minutes: 1));
+      c.detach(film);
+      async.elapse(const Duration(minutes: 13, seconds: 45));
+      expect(music.factor, closeTo(.5, .05));
+      expect(music.calls, isNot(contains('pause')));
+      async.elapse(const Duration(seconds: 16));
+      expect(music.calls, contains('pause'));
+      expect(music.factor, 1);
+      expect(film.calls, isEmpty);
+      expect(c.active, isFalse);
+      c.dispose();
+    });
+  });
+
   group('SleepTimerController', () {
     test('15 min: fades over the last 30 s, then pauses', () {
       fakeAsync((async) {

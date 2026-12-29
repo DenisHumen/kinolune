@@ -14,6 +14,8 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_player/pa_player.dart'
+    show SleepTimerController, SleepTimerOption;
 
 import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
@@ -46,7 +48,7 @@ bool toggleTvQuickMenu(TvRootState? root) {
 }
 
 /// What a tile lets choose from, right in the panel.
-enum _Choice { sound, size }
+enum _Choice { sound, timer, size }
 
 class TvQuickMenu extends StatefulWidget {
   const TvQuickMenu({super.key, required this.close});
@@ -201,6 +203,18 @@ class TvQuickMenuState extends State<TvQuickMenu> {
             onTap: () => _show(_Choice.sound),
           ),
         ),
+      ({required autofocus}) => ListenableBuilder(
+        listenable: services.sleepTimer,
+        builder: (_, _) => _Tile(
+          key: const ValueKey('tv-quick-timer'),
+          icon: Icons.bedtime_outlined,
+          title: l.audiobookSleepTimer,
+          value: _timer(l, services.sleepTimer),
+          row: rows,
+          autofocus: _from == _Choice.timer || autofocus,
+          onTap: () => _show(_Choice.timer),
+        ),
+      ),
       ({required autofocus}) => _Tile(
         key: const ValueKey('tv-quick-size'),
         icon: Icons.format_size_rounded,
@@ -309,6 +323,23 @@ class TvQuickMenuState extends State<TvQuickMenu> {
           back();
         },
       ),
+      _Choice.timer => _Options<SleepTimerOption>(
+        title: l.audiobookSleepTimer,
+        // «To the end of the episode» is asked for in the player.
+        options: [
+          for (final o in SleepTimerOption.values)
+            if (o != SleepTimerOption.endOfItem) o,
+        ],
+        value: services.sleepTimer.option,
+        label: (o) => switch (o.duration) {
+          null => l.audiobookSleepOff,
+          final d => l.audiobookSleepMinutes(d.inMinutes),
+        },
+        onPick: (o) {
+          services.sleepTimer.set(o);
+          back();
+        },
+      ),
       _Choice.size => _Options<double>(
         title: l.tvModeSize,
         options: TvModeScale.sizes,
@@ -320,6 +351,13 @@ class TvQuickMenuState extends State<TvQuickMenu> {
         },
       ),
     };
+  }
+
+  /// What is left of it, in whole minutes; the last one is «1».
+  static String _timer(AppLocalizations l, SleepTimerController timer) {
+    final left = timer.remaining;
+    if (!timer.active || left == null) return l.audiobookSleepOff;
+    return l.audiobookSleepMinutes((left.inSeconds / 60).ceil());
   }
 
   static String _sound(AppLocalizations l, AudioOutputMode mode) =>

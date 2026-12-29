@@ -7,6 +7,8 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/features/music/music_queue_store.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -16,6 +18,7 @@ import 'package:kinolune/tv_mode/quick_menu/quick_menu.dart';
 import 'package:kinolune/tv_mode/pad_actions.dart';
 import 'package:kinolune/tv_mode/tv_root.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show SleepTimerOption;
 
 import 'support/test_app.dart' hide pressKey;
 
@@ -159,6 +162,44 @@ void main() {
     expect(_on(_key('tv-quick-size')), isTrue);
   });
 
+  testWidgets('the timer stops the music and says what is left', (t) async {
+    final s = await open(t);
+    final tracks = await libraryMusic(s.library).musicTracks().first;
+    await s.music.play([musicRequest(tracks.first)]);
+    await settle(t);
+    await t.tap(_key('nav-tv-clock'));
+    await settle(t, 6);
+    final value = find.descendant(
+      of: _key('tv-quick-timer'),
+      matching: find.text('Выключен'),
+    );
+    expect(value, findsOneWidget);
+    await t.tap(_key('tv-quick-timer'));
+    await settle(t, 6);
+    // The end of an episode is asked for in the player.
+    expect(find.text('15 мин'), findsOneWidget);
+    expect(find.text('90 мин'), findsOneWidget);
+    await t.tap(find.text('15 мин'));
+    await settle(t, 6);
+    expect(_on(_key('tv-quick-timer')), isTrue);
+    expect(s.sleepTimer.option, SleepTimerOption.minutes15);
+    expect(
+      find.descendant(
+        of: _key('tv-quick-timer'),
+        matching: find.text('15 мин'),
+      ),
+      findsOneWidget,
+    );
+    expect(s.music.playing, isTrue);
+    s.sleepTimer.background!.sleepPause();
+    await settle(t);
+    expect(s.music.playing, isFalse);
+    s.sleepTimer.cancel();
+    await s.music.stop();
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('Settings open under it', (t) async {
     await open(t);
     toggleTvQuickMenu(_root(t));
@@ -253,6 +294,7 @@ void main() {
         void look() {
           for (final k in [
             'tv-quick-sound',
+            'tv-quick-timer',
             'tv-quick-size',
             'tv-quick-settings',
             'tv-quick-window',
