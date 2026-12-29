@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Windows-ПК: что в работе
 
-Обновлено: 2026-12-29, 10:20 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md): собираются сами после каждого слияния.
+Обновлено: 2026-12-29, 10:25 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md): собираются сами после каждого слияния.
 
 ## Сегодня, 29 декабря
 
-Пачка перед следующим выпуском: 11 из 18 частей в `main`.
+Пачка перед следующим выпуском: 13 из 18 частей в `main`.
 
-`▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░ 61% (11/18)`
+`▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░ 72% (13/18)`
 
 **Влито:**
 
@@ -23,15 +23,15 @@
 | Предупреждение, что бесплатный Kinolune+ кончается | SUB-028 | [#1449](https://github.com/DenisHumen/kinolune/pull/1449) |
 | Диски UHD: Dolby Vision 7, стыки без пропавших кадров | PLAY-017 | [#1452](https://github.com/DenisHumen/kinolune/pull/1452) |
 | Вибрация со звуком фильма на Android | PLAY-023 | [#1453](https://github.com/DenisHumen/kinolune/pull/1453) |
+| Язык трейлера на странице фильма | DSN-019 | [#1450](https://github.com/DenisHumen/kinolune/pull/1450) |
+| Луна Kinolune вместо отсутствующей картинки | DSN-060 | [#1451](https://github.com/DenisHumen/kinolune/pull/1451) |
 
 **Открыто, ждёт проверок:**
 
 | Что изменится | Задача | PR | Состояние |
 |---|---|---|---|
-| Сервер видит папки компьютера под их именами | SRV-028, SRV-033 | [#1443](https://github.com/DenisHumen/kinolune/pull/1443) | Проверки идут; один тест синхронизации не уложился во время, разбираем |
-| Язык трейлера на странице фильма | DSN-019 | [#1450](https://github.com/DenisHumen/kinolune/pull/1450) | Последняя проверка |
-| Луна Kinolune вместо отсутствующей картинки | DSN-060 | [#1451](https://github.com/DenisHumen/kinolune/pull/1451) | Последние проверки |
-| Надёжнее выпуски, пакеты для Arch, проверка переводов | PKG-002, 004, 009, 014, COMM-006 | [#1454](https://github.com/DenisHumen/kinolune/pull/1454) | Исправляем сборку для Linux |
+| Сервер видит папки компьютера под их именами | SRV-028, SRV-033 | [#1443](https://github.com/DenisHumen/kinolune/pull/1443) | Проверки идут заново; сбой был случайным, тест повторён 24 раза |
+| Надёжнее выпуски, пакеты для Arch, проверка переводов | PKG-002, 004, 009, 014, COMM-006 | [#1454](https://github.com/DenisHumen/kinolune/pull/1454) | Исправлено, проверки заново |
 | Каркас режима ТВ | DSN-061 | [#1455](https://github.com/DenisHumen/kinolune/pull/1455) | Исправлено, проверки заново |
 | Фильмы с сервера сразу обычные; ошибки называют причину | BUG-415, 416, 417 | [#1456](https://github.com/DenisHumen/kinolune/pull/1456) | Исправлено, проверки заново |
 | Драйвер видеокарт Intel в образе сервера | SRV-009 | после #1443 | Образ собран и проверен без видеокарты |
