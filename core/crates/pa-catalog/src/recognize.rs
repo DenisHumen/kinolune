@@ -460,12 +460,16 @@ pub(crate) fn ensure_episode(
                 |r| r.get(0),
             )
             .optional()?,
+        // `S01E05` is that episode also when a provider gave the row its
+        // running count (BUG-414).
         None => conn
             .query_row(
                 "SELECT id FROM episodes
                  WHERE work_id = ?1 AND season_number IS ?2 AND episode_number IS ?3
-                   AND absolute_number IS ?4 AND episode_type = ?5
-                 ORDER BY id LIMIT 1",
+                   AND (absolute_number IS ?4
+                        OR (?4 IS NULL AND ?2 IS NOT NULL AND ?3 IS NOT NULL))
+                   AND episode_type = ?5
+                 ORDER BY absolute_number IS ?4 DESC, id LIMIT 1",
                 params![work_id, no.season, no.episode, no.absolute, no.kind],
                 |r| r.get(0),
             )
@@ -1145,13 +1149,22 @@ pub(crate) fn run(
     let mut sections = crate::sections::Sections::load(conn, source_id)?;
     let mut matched = 0;
     for (n, batch) in files.chunks(BATCH).enumerate() {
+        // BUG-412: planned before the transaction, which holds the library
+        // only for the writes; others get their turn between two batches.
+        let plans: Vec<_> = batch
+            .iter()
+            .map(|(_, path)| {
+                let plan = planner.plan(path);
+                sections.refine(&mut planner, path, plan)
+            })
+            .collect();
         let tx = conn.transaction()?;
-        for (file_id, path) in batch {
-            let plan = planner.plan(path);
-            let plan = sections.refine(&mut planner, path, plan);
+        for ((file_id, path), plan) in batch.iter().zip(plans) {
             // A folder rule the user taught decides first (META-017).
             let rule = rules.decide(path, plan.as_ref());
-            if recognize_file(&tx, &mut index, *file_id, path, plan, rule)? {
+            let found = recognize_file(&tx, &mut index, *file_id, path, plan, rule)?;
+            // LIB-034: the user has said what this very file is already.
+            if crate::ways::follow_decision(&tx, *file_id)? || found {
                 matched += 1;
             }
         }

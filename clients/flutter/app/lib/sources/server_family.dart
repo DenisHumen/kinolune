@@ -84,6 +84,7 @@ class FamilySource {
     required this.libraryId,
     required this.path,
     this.sourceId,
+    this.contentId,
   });
 
   final String serverId;
@@ -96,6 +97,9 @@ class FamilySource {
   /// Path inside the server's library.
   final String path;
 
+  /// Equal for the same file on two servers (LIB-034); null: not known.
+  final String? contentId;
+
   @override
   bool operator ==(Object other) =>
       other is FamilySource &&
@@ -103,11 +107,12 @@ class FamilySource {
       other.sourceId == sourceId &&
       other.serverName == serverName &&
       other.libraryId == libraryId &&
-      other.path == path;
+      other.path == path &&
+      other.contentId == contentId;
 
   @override
   int get hashCode =>
-      Object.hash(serverId, sourceId, serverName, libraryId, path);
+      Object.hash(serverId, sourceId, serverName, libraryId, path, contentId);
 }
 
 /// A title of the united catalog.
@@ -143,6 +148,24 @@ class FamilyTitle {
 
   /// Every server that has it now.
   final List<FamilySource> sources;
+
+  /// The [sources] with different files: the same file on two servers is
+  /// one, and nothing asks which of them to play (LIB-034).
+  List<FamilySource> get choices {
+    final seen = <String>{};
+    return [
+      for (final s in sources)
+        if (s.contentId == null || seen.add(s.contentId!)) s,
+    ];
+  }
+
+  /// The servers to play the file of [source] from, [source] first.
+  List<FamilySource> waysTo(FamilySource source) => [
+    source,
+    for (final s in sources)
+      if (s != source && s.contentId != null && s.contentId == source.contentId)
+        s,
+  ];
 
   /// Id of its card ([isFamilyItem]).
   String get itemId => '$familyItemPrefix$key';

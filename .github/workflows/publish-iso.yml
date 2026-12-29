@@ -78,6 +78,9 @@ jobs:
           gh run download "$READINESS_RUN" -R "$GITHUB_REPOSITORY" -p 'os-readiness-*' -D proof
           (cd iso/*/ && sha256sum -c ./*.sha256)
 
+      - name: Source packages of everything inside (BUG-388)
+        run: python3 distro/scripts/collect-sources.py --list "$(ls iso/*/*-packages.tsv)" --out sources
+
       - name: Names, checksum, torrent, index
         env:
           VERSION: ${{ inputs.version }}
@@ -87,7 +90,7 @@ jobs:
           while read -r f; do args+=(--results "$f"); done < <(find proof -name results.json)
           [[ "$FIRST" != true ]] || args+=(--first)
           python3 distro/scripts/publish-iso.py prepare --iso "$(ls iso/*/*.iso)" --edition server \
-            --version "$VERSION" --out out "${args[@]}"
+            --version "$VERSION" --packages "$(ls iso/*/*-packages.tsv)" --sources sources --out out "${args[@]}"
 
       - name: Sign
         env:

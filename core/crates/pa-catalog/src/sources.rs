@@ -279,6 +279,7 @@ impl Catalog {
                 |r| r.get(0),
             )
             .optional()?;
+        pa_library::same_files::keep_choices(&tx, id)?;
         tx.execute("DELETE FROM sources WHERE id = ?1", [id])?;
         if let Some(uri) = local {
             pa_library::nested_sources::owe_outer_scans(&tx, &uri)?;

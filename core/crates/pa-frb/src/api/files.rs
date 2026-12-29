@@ -879,6 +879,15 @@ impl CoreLibrary {
             .collect())
     }
 
+    /// The sources that must be writable for «Удалить» on `item_id`: a
+    /// server that only shows a file another source deletes is not one of
+    /// them (LIB-034). Asks no source.
+    pub fn library_delete_sources(&self, item_id: String) -> Result<Vec<i64>> {
+        self.catalog()
+            .delete_sources(crate::api::library::item_ref(&item_id)?)
+            .map_err(catalog_error)
+    }
+
     /// Deletes what [`library_delete_plan`](Self::library_delete_plan)
     /// shows: to the trash of each source (30 days), or for good with
     /// `permanent`; the library forgets the items. Fails with `read_only`

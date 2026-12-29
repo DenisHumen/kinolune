@@ -35,6 +35,9 @@ type Paths struct {
 	MDConf string
 	// Work: a place for temporary mounts (/run/alpha-storage).
 	Work string
+	// Checks: marks of pools whose copies have to be compared
+	// (/var/lib/kinolune-pools).
+	Checks string
 	// ByUUID: udev's links to filesystems (/dev/disk/by-uuid); "" when there
 	// is no udev to wait for (tests).
 	ByUUID string
@@ -47,6 +50,7 @@ var DefaultPaths = Paths{
 	Media:  "/var/srv/media",
 	MDConf: "/etc/mdadm.conf",
 	Work:   "/run/alpha-storage",
+	Checks: "/var/lib/kinolune-pools",
 	ByUUID: "/dev/disk/by-uuid",
 }
 
@@ -365,6 +369,8 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	if _, err := run("systemctl", "enable", "--now", c.unitName(poolDir), c.unitName(mediaDir)); err != nil {
 		return Plan{}, err
 	}
+	// A pool that is not mounted is no reason to undo it: the timer comes back.
+	_, _ = run("systemd-run", "--wait", "--collect", "--quiet", "/usr/libexec/alpha/alpha-notify", "mounts")
 	if monitor {
 		// It reads /etc/mdadm.conf at start: the new array, the program.
 		if _, err := run("systemctl", "enable", "mdmonitor.service"); err != nil {

@@ -191,6 +191,95 @@ fn oshash_at(vfs: &dyn Vfs, path: &str) -> Result<String, Error> {
 /// network source the time goes into round trips that overlap well.
 const WORKERS: usize = 4;
 
+/// Files hashed at once on a source that hands over the hashes it knows (the
+/// user's own server, LIB-034): the few it does not know yet are read one
+/// after another, so a weak server hardly notices.
+const GENTLE_WORKERS: usize = 1;
+
+/// The files of `source_id` without a fingerprint: id, path and size. Files
+/// that may be one the library has elsewhere come first (LIB-034): the same
+/// size and the same name. That alone never makes them one, the hash does.
+fn unhashed(conn: &Connection, source_id: i64) -> Result<Vec<(i64, String, i64)>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT f.id, f.path, f.size_bytes FROM files f
+         WHERE f.source_id = ?1 AND f.fingerprint IS NULL AND f.missing_since_ms IS NULL
+         ORDER BY f.id",
+    )?;
+    let mut files: Vec<(i64, String, i64)> = stmt
+        .query_map([source_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    if files.is_empty() {
+        return Ok(files);
+    }
+    let name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
+    let elsewhere: std::collections::HashSet<(i64, String)> = conn
+        .prepare(
+            "SELECT size_bytes, path FROM files WHERE source_id <> ?1 AND missing_since_ms IS NULL",
+        )?
+        .query_map([source_id], |r| {
+            Ok((r.get(0)?, name(&r.get::<_, String>(1)?)))
+        })?
+        .collect::<Result<_, _>>()?;
+    files.sort_by_key(|(_, path, size)| !elsewhere.contains(&(*size, name(path))));
+    Ok(files)
+}
+
+/// Writes hashes of files (`files.id`, OSHash).
+fn write_hashes(conn: &mut Connection, done: &mut Vec<(i64, String)>) -> Result<(), Error> {
+    let tx = conn.transaction()?;
+    {
+        let mut update = tx.prepare_cached(
+            "UPDATE files SET fingerprint = ?2, oshash = ?2, hashed_at_ms = ?3
+             WHERE id = ?1",
+        )?;
+        let now = crate::now_ms();
+        for (id, h) in done.drain(..) {
+            update.execute(params![id, h, now])?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Takes the hashes the source itself knows (LIB-034,
+/// [`Vfs::known_oshash`]): the user's own server has them in its database,
+/// and nothing is read for them there or here. Returns how many.
+pub(crate) fn take_known(
+    conn: &mut Connection,
+    source_id: i64,
+    vfs: &dyn Vfs,
+) -> Result<usize, Error> {
+    if !vfs.knows_hashes() {
+        return Ok(0);
+    }
+    let mut known: Vec<(i64, String)> = Vec::new();
+    for (id, path, size) in unhashed(conn, source_id)? {
+        let Ok(path) = VfsPath::parse(&path) else {
+            continue;
+        };
+        // Of the very content the library has seen: a file that changed
+        // since is hashed after the next listing.
+        match vfs.known_oshash(&path) {
+            Some((of, hash)) if i64::try_from(of) == Ok(size) && is_oshash(&hash) => {
+                known.push((id, hash));
+            }
+            _ => {}
+        }
+    }
+    let taken = known.len();
+    if taken > 0 {
+        write_hashes(conn, &mut known)?;
+        tracing::debug!(target: "pa_catalog::scan", source_id, taken, "hashes from the source");
+    }
+    Ok(taken)
+}
+
+fn is_oshash(s: &str) -> bool {
+    s.len() == 16
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 /// Fingerprints the media files of `source_id` that have none yet (new or
 /// changed since the last scan), [`WORKERS`] at a time. Unreadable files are
 /// skipped and counted. Returns `(hashed, failed)`.
@@ -200,14 +289,12 @@ pub(crate) fn fill_missing(
     vfs: &dyn Vfs,
     on_progress: &mut dyn FnMut(usize, usize),
 ) -> Result<(usize, usize), Error> {
-    let files: Vec<(i64, String)> = {
-        let mut stmt = conn.prepare(
-            "SELECT id, path FROM files
-             WHERE source_id = ?1 AND fingerprint IS NULL AND missing_since_ms IS NULL
-             ORDER BY id",
-        )?;
-        stmt.query_map([source_id], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<Result<_, _>>()?
+    take_known(conn, source_id, vfs)?;
+    let files = unhashed(conn, source_id)?;
+    let workers = if vfs.knows_hashes() {
+        GENTLE_WORKERS
+    } else {
+        WORKERS
     };
     let total = files.len();
     if total == 0 {
@@ -216,12 +303,12 @@ pub(crate) fn fill_missing(
     let next = std::sync::atomic::AtomicUsize::new(0);
     let (tx, rx) = std::sync::mpsc::channel::<(i64, Option<String>)>();
     std::thread::scope(|scope| -> Result<(usize, usize), Error> {
-        for _ in 0..WORKERS.min(total) {
+        for _ in 0..workers.min(total) {
             let (tx, next, files) = (tx.clone(), &next, &files);
             scope.spawn(move || {
                 loop {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some((id, path)) = files.get(i) else {
+                    let Some((id, path, _)) = files.get(i) else {
                         break;
                     };
                     // A bug on one file costs that file, not the scan.
@@ -237,21 +324,6 @@ pub(crate) fn fill_missing(
         drop(tx);
         let (mut hashed, mut failed) = (0, 0);
         let mut done: Vec<(i64, String)> = Vec::with_capacity(100);
-        let write = |conn: &mut Connection, done: &mut Vec<(i64, String)>| {
-            let tx = conn.transaction()?;
-            {
-                let mut update = tx.prepare_cached(
-                    "UPDATE files SET fingerprint = ?2, oshash = ?2, hashed_at_ms = ?3
-                     WHERE id = ?1",
-                )?;
-                let now = crate::now_ms();
-                for (id, h) in done.drain(..) {
-                    update.execute(params![id, h, now])?;
-                }
-            }
-            tx.commit()?;
-            Ok::<(), Error>(())
-        };
         for (id, hash) in &rx {
             match hash {
                 Some(h) => {
@@ -261,13 +333,13 @@ pub(crate) fn fill_missing(
                 None => failed += 1,
             }
             if done.len() >= 100 {
-                write(conn, &mut done)?;
+                write_hashes(conn, &mut done)?;
             }
             if (hashed + failed) % 25 == 0 || hashed + failed == total {
                 on_progress(hashed + failed, total);
             }
         }
-        write(conn, &mut done)?;
+        write_hashes(conn, &mut done)?;
         Ok((hashed, failed))
     })
 }

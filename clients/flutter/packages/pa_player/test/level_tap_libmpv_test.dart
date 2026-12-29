@@ -173,6 +173,9 @@ void main() {
         return got.any((w) => w.time > 12.3);
       }, 'windows after the seek');
       final heard = (await tap.heard())!;
+      // Read again: while `heard` was asked for, the sound went on, on a
+      // busy computer past the windows read before it.
+      got.addAll(tap.read());
       expect(heard, inInclusiveRange(11.8, 13.5));
       expect(got.last.time, greaterThan(heard), reason: 'measured ahead');
       // Off and on again while it plays.
@@ -202,7 +205,16 @@ void main() {
       } finally {
         await engine.dispose();
       }
-      return File(out).readAsBytesSync();
+      // mpv closes the file a moment after the engine is gone, and only then
+      // writes its length into the header.
+      final wav = File(out);
+      Uint8List bytes() => wav.readAsBytesSync();
+      await _until(() {
+        final b = bytes();
+        return b.length > 8 &&
+            ByteData.sublistView(b).getUint32(4, Endian.little) == b.length - 8;
+      }, 'the end of $out');
+      return bytes();
     }
 
     final plain = await render('plain', measured: false);

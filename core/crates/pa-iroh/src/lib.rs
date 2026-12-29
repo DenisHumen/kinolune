@@ -255,7 +255,7 @@ const BACKLOG: usize = 64;
 /// out their streams.
 pub struct Listener {
     endpoint: Endpoint,
-    streams: mpsc::Receiver<Stream>,
+    streams: mpsc::Receiver<(Stream, [u8; 32])>,
     task: JoinHandle<()>,
     gate: Arc<Gate>,
 }
@@ -305,6 +305,12 @@ impl Listener {
 
     /// The next stream of any app; `None` once the endpoint is closed.
     pub async fn accept(&mut self) -> Option<Stream> {
+        self.accept_from().await.map(|(stream, _)| stream)
+    }
+
+    /// [`accept`](Self::accept) with the public key of the node that opened
+    /// the stream (proved by its QUIC handshake).
+    pub async fn accept_from(&mut self) -> Option<(Stream, [u8; 32])> {
         self.streams.recv().await
     }
 
@@ -315,7 +321,7 @@ impl Listener {
     }
 }
 
-async fn accept_loop(endpoint: Endpoint, tx: mpsc::Sender<Stream>) {
+async fn accept_loop(endpoint: Endpoint, tx: mpsc::Sender<(Stream, [u8; 32])>) {
     while let Some(incoming) = endpoint.accept().await {
         let tx = tx.clone();
         tokio::spawn(async move {
@@ -333,8 +339,10 @@ async fn accept_loop(endpoint: Endpoint, tx: mpsc::Sender<Stream>) {
                 }
             };
             tracing::debug!(peer = %connection.remote_id().fmt_short(), "remote: app connected");
+            let node = *connection.remote_id().as_bytes();
             while let Ok((send, recv)) = connection.accept_bi().await {
-                if tx.send(tokio::io::join(recv, send)).await.is_err() {
+                let stream = tokio::io::join(recv, send);
+                if tx.send((stream, node)).await.is_err() {
                     return;
                 }
             }
