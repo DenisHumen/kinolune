@@ -243,6 +243,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(devices))
         .routes(routes!(revoke))
         .routes(routes!(crate::activity::system_activity))
+        .routes(routes!(crate::machine::machine))
         .routes(routes!(
             crate::install_count::status,
             crate::install_count::set

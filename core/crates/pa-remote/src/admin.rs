@@ -155,6 +155,41 @@ pub struct LibrariesStatus {
     pub may_change_files: bool,
 }
 
+/// Memory of the server's computer, bytes (UI-086).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct MachineMemory {
+    pub total: u64,
+    pub available: u64,
+}
+
+/// A disk with libraries on it, bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MachineDisk {
+    pub path: String,
+    pub total: u64,
+    pub available: u64,
+    #[serde(default)]
+    pub libraries: Vec<i64>,
+}
+
+/// The computer under the server, for its owner.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Machine {
+    pub version: String,
+    /// `kinolune_os`, `container` or `service`.
+    pub kind: String,
+    #[serde(default)]
+    pub system: Option<String>,
+    #[serde(default)]
+    pub memory: Option<MachineMemory>,
+    #[serde(default)]
+    pub processors: u32,
+    #[serde(default)]
+    pub uptime_secs: Option<u64>,
+    #[serde(default)]
+    pub disks: Vec<MachineDisk>,
+}
+
 /// A library to create.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NewLibrary {
@@ -671,6 +706,16 @@ impl Client {
                 .header(CONTENT_TYPE, "application/json")
                 .body(body.clone())
         })?)
+    }
+
+    /// The computer under the server (UI-086, API 1.23); `None` for an older
+    /// server.
+    pub fn machine(&self) -> Result<Option<Machine>> {
+        match self.get_json("/api/v1/system/machine") {
+            Ok(m) => Ok(Some(m)),
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// The AniDB account of this server (SRV-024, API 1.9); `None` for a

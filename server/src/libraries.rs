@@ -1090,6 +1090,22 @@ impl Libraries {
             .ok();
     }
 
+    /// The folder of every library, by its id (UI-086).
+    pub(crate) fn folders(&self) -> Vec<(i64, PathBuf)> {
+        self.inner
+            .catalog
+            .sources()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|s| Some((s.id, s.local_root?)))
+            .collect()
+    }
+
+    /// Whether the server runs in a container.
+    pub(crate) fn in_container(&self) -> bool {
+        self.inner.container
+    }
+
     fn providers(&self) -> Result<MetadataProviders, String> {
         let m = &self.inner.metadata;
         let dir = &self.inner.cache_dir;

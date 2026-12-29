@@ -42,6 +42,7 @@ pub mod jobs;
 pub mod landlock;
 pub mod libraries;
 pub mod logging;
+mod machine;
 pub mod media;
 pub mod net;
 pub mod notice;

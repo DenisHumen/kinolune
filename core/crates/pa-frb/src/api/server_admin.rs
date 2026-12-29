@@ -651,6 +651,52 @@ fn client(address: &str, fingerprint: Option<&str>) -> AdminResult<Client> {
     Ok(Client::new(&Config::new(&address, trust)?)?)
 }
 
+/// A disk with libraries on it, bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerDisk {
+    pub path: String,
+    pub total: u64,
+    pub available: u64,
+    pub libraries: Vec<i64>,
+}
+
+/// The computer under the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerMachine {
+    pub version: String,
+    /// `kinolune_os`, `container` or `service`.
+    pub kind: String,
+    /// Name of the system; `None` in a container.
+    pub system: Option<String>,
+    pub memory_total: Option<u64>,
+    pub memory_available: Option<u64>,
+    pub uptime_secs: Option<u64>,
+    pub disks: Vec<CoreServerDisk>,
+}
+
+impl From<pa_remote::admin::Machine> for CoreServerMachine {
+    fn from(m: pa_remote::admin::Machine) -> Self {
+        Self {
+            version: m.version,
+            kind: m.kind,
+            system: m.system,
+            memory_total: m.memory.map(|x| x.total),
+            memory_available: m.memory.map(|x| x.available),
+            uptime_secs: m.uptime_secs,
+            disks: m
+                .disks
+                .into_iter()
+                .map(|d| CoreServerDisk {
+                    path: d.path,
+                    total: d.total,
+                    available: d.available,
+                    libraries: d.libraries,
+                })
+                .collect(),
+        }
+    }
+}
+
 /// The owner's session on one server, in memory only.
 #[frb(opaque)]
 pub struct CoreServerAdmin {
@@ -915,6 +961,11 @@ impl CoreServerAdmin {
     /// Removes the AniDB account of this server.
     pub fn remove_anidb(&self) -> AdminResult<()> {
         Ok(self.client.remove_anidb()?)
+    }
+
+    /// The computer under the server (UI-086); `None` for an older server.
+    pub fn machine(&self) -> AdminResult<Option<CoreServerMachine>> {
+        Ok(self.client.machine()?.map(Into::into))
     }
 
     /// Twitch on this server (SRV-016); `None` for a server that does not
