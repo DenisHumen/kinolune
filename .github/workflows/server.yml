@@ -390,6 +390,8 @@ jobs:
             --load -t "kinolune-server:ci" .
       - name: Smoke test (/health)
         run: packaging/server/test/binary-smoke.sh image kinolune-server:ci
+      - name: The video drivers load into the image's FFmpeg (SRV-009)
+        run: packaging/server/test/video-drivers-check.sh kinolune-server:ci
       - name: The scanner reads durations and tracks with the image's FFmpeg
         run: |
           # A container offers only the folders it was given (SRV-033).
