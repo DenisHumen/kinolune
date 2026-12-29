@@ -148,7 +148,35 @@ jobs:
     name: Store flavor
     needs: meta
     if: needs.meta.outputs.platforms == 'all'
-    uses: ./.github/workflows/flavors.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      actions: write # Starts flavors.yml and reads how it ended; nothing else.
+    steps:
+      - name: Check the store builds of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # A check of this very commit that has passed is good enough.
+          runs() { gh api "repos/$GH_REPO/actions/workflows/flavors.yml/runs?head_sha=$GITHUB_SHA&per_page=30" -q ".workflow_runs[] | select($1) | .id"; }
+          if [ -n "$(runs '.conclusion == "success" and .event != "pull_request"')" ]; then
+            echo "The store builds of $GITHUB_SHA have passed already"
+            exit 0
+          fi
+          before="$(runs '.event == "workflow_dispatch"')"
+          gh workflow run flavors.yml --ref "$REF"
+          id=
+          for _ in $(seq 30); do
+            sleep 10
+            id="$(runs '.event == "workflow_dispatch"' | grep -vxF "${before:-none}" | head -n1 || true)"
+            [ -z "$id" ] || break
+          done
+          [ -n "$id" ] || { echo "::error::flavors.yml did not start for $GITHUB_SHA"; exit 1; }
+          echo "https://github.com/$GH_REPO/actions/runs/$id" >> "$GITHUB_STEP_SUMMARY"
+          gh run watch "$id" --exit-status --interval 60 >/dev/null
 
   linux:
     name: Linux ${{ matrix.arch }}
