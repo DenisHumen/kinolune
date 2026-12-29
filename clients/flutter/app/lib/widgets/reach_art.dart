@@ -9,11 +9,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/l10n.dart';
+import '../files/library_upload.dart' show openDownloadsScreen;
 import '../library/out_of_reach.dart';
+import '../offline/offline_downloads.dart' show OfflineState;
 import '../services/app_services.dart';
 import '../sources/availability.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../theme/kinolune_theme.dart';
+import 'focusable.dart' show KButton;
 import 'watched_dim.dart';
 import 'work_page.dart' show WorkNotice;
 
@@ -82,7 +85,7 @@ class ReachArt extends StatelessWidget {
         if (away)
           Positioned(
             left: 8,
-            bottom: 8,
+            top: 8,
             child: DecoratedBox(
               key: const ValueKey('out-of-reach-mark'),
               decoration: BoxDecoration(
@@ -161,4 +164,76 @@ class ReachNotice extends StatelessWidget {
             ),
     ),
   );
+}
+
+/// Over the films while a server or a disk with some of them is off: which
+/// one, that they come back by themselves, and the way to what is on this
+/// device. Goes away by itself. Not on a TV, where pages have no notices: the
+/// cards and the pages of the films say it.
+class ServerOffNotice extends StatelessWidget {
+  const ServerOffNotice({super.key, this.margin = EdgeInsets.zero});
+
+  final EdgeInsets margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final reach = outOfReachOf(context);
+    if (reach == null || KDensity.of(context).isTv) {
+      return const SizedBox.shrink();
+    }
+    final l = context.l10n;
+    return ListenableBuilder(
+      listenable: reach,
+      builder: (context, _) {
+        final services = Services.read(context);
+        final off = [
+          for (final m in services.managedSources)
+            if (reach.down.contains(m.id)) m.name,
+        ];
+        final shown = reach.value.isNotEmpty && off.isNotEmpty;
+        final here =
+            services.offline?.downloads.any(
+              (d) => d.state == OfflineState.done,
+            ) ??
+            false;
+        final button = !here
+            ? null
+            : KButton(
+                key: const ValueKey('server-off-downloads'),
+                label: l.outOfReachOpenDownloads,
+                onPressed: () => openDownloadsScreen(context),
+              );
+        // A phone has no room for it beside the words.
+        final compact = KDensity.of(context).isCompact(context);
+        return AnimatedSize(
+          duration: PaMotion.of(context).duration(KMotion.focus),
+          alignment: Alignment.topCenter,
+          child: !shown
+              ? const SizedBox(width: double.infinity)
+              : Semantics(
+                  liveRegion: true,
+                  child: WorkNotice(
+                    key: const ValueKey('server-off-notice'),
+                    icon: Icons.power_settings_new_rounded,
+                    margin: margin,
+                    text: off.length == 1
+                        ? l.outOfReachTitle(off.single)
+                        : l.outOfReachSeveral(off.join(', ')),
+                    detail: here ? l.outOfReachPlaysHere : l.outOfReachWait,
+                    trailing: compact ? null : button,
+                    child: !compact || button == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: button,
+                            ),
+                          ),
+                  ),
+                ),
+        );
+      },
+    );
+  }
 }

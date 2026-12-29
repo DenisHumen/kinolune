@@ -27,6 +27,7 @@ class OutOfReach extends ChangeNotifier
     required this.changes,
     this.downloaded,
     this.isDownloaded,
+    this.downloads,
     this.after = outOfReachAfter,
   });
 
@@ -41,6 +42,11 @@ class OutOfReach extends ChangeNotifier
   /// Fires when a download ends or is deleted.
   final Listenable? downloaded;
   final bool Function(String id)? isDownloaded;
+
+  /// Ids of what is downloaded: what [unreachable] says is asked again when
+  /// they change (a show with an episode here is not out of reach).
+  final Set<String> Function()? downloads;
+  Set<String> _here = const {};
   final Duration after;
 
   Set<String> _off = const {};
@@ -69,7 +75,8 @@ class OutOfReach extends ChangeNotifier
     if (_running || _disposed) return;
     _running = true;
     availability.addListener(_look);
-    downloaded?.addListener(_publish);
+    _here = downloads?.call() ?? const {};
+    downloaded?.addListener(_onDownloads);
     _sub = changes().listen((_) => unawaited(_ask()), onError: (Object _) {});
     // The card that listens is being built now.
     scheduleMicrotask(_look);
@@ -85,7 +92,7 @@ class OutOfReach extends ChangeNotifier
     if (!_running) return;
     _running = false;
     availability.removeListener(_look);
-    downloaded?.removeListener(_publish);
+    downloaded?.removeListener(_onDownloads);
     unawaited(_sub?.cancel());
     _sub = null;
     for (final t in _waiting.values) {
@@ -143,6 +150,14 @@ class OutOfReach extends ChangeNotifier
     if (_disposed || round != _round) return;
     _off = off;
     _publish();
+  }
+
+  void _onDownloads() {
+    _publish();
+    final here = downloads?.call() ?? const <String>{};
+    if (setEquals(here, _here)) return;
+    _here = here;
+    if (_down.isNotEmpty) unawaited(_ask());
   }
 
   void _publish() {
