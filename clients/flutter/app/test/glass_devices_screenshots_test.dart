@@ -43,6 +43,7 @@ import 'package:kinolune/platform/system_transparency.dart'
 import 'package:kinolune/remote/remote_controller.dart';
 import 'package:kinolune/remote/remote_protocol.dart';
 import 'package:kinolune/remote/remote_ui.dart';
+import 'package:kinolune/screens/away_offer.dart';
 import 'package:kinolune/screens/devices_screen.dart';
 import 'package:kinolune/screens/new_device_screen.dart';
 import 'package:kinolune/screens/own_videos.dart';
@@ -54,6 +55,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/away_access.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/remote_access.dart';
 import 'package:kinolune/sources/server_admin.dart';
@@ -63,6 +65,7 @@ import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/sync/handoff_ui.dart';
 import 'package:kinolune/twitch/twitch_archive.dart' show TwitchRecordRule;
 import 'package:kinolune/widgets/artwork_image.dart' show kAssetArtScheme;
+import 'package:kinolune/widgets/form_window.dart' show showKForm;
 import 'package:kinolune/widgets/long_press_menu.dart';
 import 'package:kinolune/widgets/popup_route_watch.dart';
 import 'package:material_ui/material_ui.dart';
@@ -341,7 +344,7 @@ class _ScanLink extends srv.FakeSetupLink {
   }
 }
 
-class _Way implements RemoteAccessLink {
+class _Way extends RemoteAccessLink {
   _Way(this.at);
 
   final RemoteAccessState at;
@@ -883,9 +886,7 @@ void main() {
     await _frame(t, 'server-owner-$d');
     await t.enterText(_key('server-owner-name'), 'Alex');
     await t.enterText(_key('server-owner-password'), 'a long home password');
-    await t.enterText(_key('server-owner-repeat'), 'a long home password');
     await settle(t, 3);
-    await _tap(t, 'server-owner-next');
     await t.enterText(_key('server-owner-code'), 'WRONG');
     await _tap(t, 'server-owner-submit');
     await _frame(t, 'server-code-wrong-$d');
@@ -895,7 +896,7 @@ void main() {
     await _tap(t, 'server-folder-pick-/media/Movies');
     await _tap(t, 'server-folder-pick-/media/Music');
     await _frame(t, 'server-folders-$d');
-    await _tap(t, 'server-folders-next');
+    await _tap(t, 'server-folders-save');
     final scan = setup.session! as _Scanning;
     await settle(t, 4);
     scan.first();
@@ -916,7 +917,7 @@ void main() {
     await _toFolders(t);
     await _tap(t, 'server-folder-pick-/media/Movies');
     await _tap(t, 'server-folder-pick-/media/Music');
-    await _tap(t, 'server-folders-next');
+    await _tap(t, 'server-folders-save');
     final scan = (s.serverSetup! as _ScanLink).session! as _Scanning;
     await settle(t, 4);
     scan
@@ -938,9 +939,9 @@ void main() {
       await settle(t, 12);
       await _frame(t, 'server-owner-keyboard-$d');
       await t.enterText(_key('server-owner-name'), 'Alex');
-      await t.enterText(_key('server-owner-password'), 'a long home password');
-      await t.enterText(_key('server-owner-repeat'), 'another');
-      await _tap(t, 'server-owner-next');
+      await t.enterText(_key('server-owner-code'), 'K7QM-2XPA-9RTD-4HWE');
+      await t.enterText(_key('server-owner-password'), 'short');
+      await _tap(t, 'server-owner-submit');
       await _frame(t, 'server-owner-wrong-$d');
     },
     targets: const [
@@ -973,6 +974,23 @@ void main() {
     text: 2,
     locale: 'uk',
   );
+  // SRV-029: away from home, every state of the window.
+  scene('away from home', (_) => _serverServices(), (t, s, d) async {
+    for (final o in AwayOffer.values) {
+      if (o == AwayOffer.buy || o == AwayOffer.none) continue;
+      unawaited(
+        showKForm<bool>(
+          context: _ctx(t),
+          maxWidth: 480,
+          builder: (_) => AwayOfferWindow(offer: o),
+        ),
+      );
+      await settle(t, 8);
+      await _frame(t, 'away-${o.name}-$d');
+      Navigator.of(t.element(find.byType(AwayOfferWindow))).pop();
+      await settle(t, 6);
+    }
+  });
   scene('server away', (_) => _serverServices(setup: _Away()), (t, s, d) async {
     unawaited(openServerSetup(_ctx(t), _server));
     await settle(t, 12);
@@ -986,14 +1004,15 @@ void main() {
       way: _Way(
         const RemoteAccessState(
           enabled: true,
-          relay: RemoteRelay.builtin,
-          route: RemoteRoute.direct,
+          automatic: true,
+          relay: RemoteRelay.plus,
+          route: RemoteRoute.lan,
         ),
       ),
     ),
     (t, s, d) async {
       s.serverSessions.keep(_Session('Alex'));
-      await _push(t, ServerManageScreen(source: _own(s).first));
+      await _push(t, ServerManageScreen(source: _own(s).first, more: true));
       await _frame(t, 'server-page-$d');
       for (var i = 2; i < 5; i++) {
         await _scroll(t, d == 'tv' ? 400 : 640);
@@ -1552,9 +1571,7 @@ Future<void> _toFolders(WidgetTester t) async {
   await settle(t, 12);
   await t.enterText(_key('server-owner-name'), 'Alex');
   await t.enterText(_key('server-owner-password'), 'a long home password');
-  await t.enterText(_key('server-owner-repeat'), 'a long home password');
   await settle(t, 3);
-  await _tap(t, 'server-owner-next');
   await t.enterText(_key('server-owner-code'), 'K7QM-2XPA-9RTD-4HWE');
   await _tap(t, 'server-owner-submit');
   await _tap(t, 'server-folder-/media');

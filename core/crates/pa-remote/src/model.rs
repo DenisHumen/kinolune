@@ -136,6 +136,10 @@ pub struct ItemSource {
     pub library_id: i64,
     /// Path inside the library.
     pub path: String,
+    /// `<size>:<OSHash>` of the file, when the server knows it (API 1.20):
+    /// equal on two servers for the same file.
+    #[serde(default)]
+    pub content_id: Option<String>,
 }
 
 /// A movie, show, episode or track.
@@ -386,6 +390,9 @@ pub struct File {
     pub modified_ms: Option<i64>,
     #[serde(default)]
     pub duration_ms: Option<i64>,
+    /// OSHash, when the server knows it (API 1.20).
+    #[serde(default)]
+    pub oshash: Option<String>,
     #[serde(default)]
     pub work: Option<FileWork>,
     #[serde(default)]

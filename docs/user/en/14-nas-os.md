@@ -29,13 +29,9 @@ The server converts 4K video with Intel graphics (built into the processor). AMD
 
 ## Download the ISO
 
-Until there is a release, the image comes from the automatic build:
+The image is on the [Kinolune OS page](https://kinolune.com/en/download/os/): press "Download Kinolune OS". The `.iso` file is smaller than 2 GB.
 
-1. Open [Actions → distro-iso](https://github.com/DenisHumen/kinolune/actions/workflows/distro-iso.yml) and sign in to GitHub.
-2. Pick the latest green run on `main`.
-3. At the bottom of the page, under "Artifacts", download `kinolune-os-iso-<number>` and unpack it: inside is an `.iso` file smaller than 2 GB.
-
-Builds from `main` are alpha builds and are not signed with the project key.
+"Checksum, signature and source code" on the same page has the SHA-256 sum and the signature to check the file, a torrent and the source code of the programs inside.
 
 ## Write it to a USB stick
 

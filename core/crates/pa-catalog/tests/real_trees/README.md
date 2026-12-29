@@ -93,11 +93,12 @@ seasons = { 1 = "6-26" }
 | `[[tmdb.tv]]` | `id`, `name`, `original`, `year`, `aka`, `seasons`, `season_years` (год начала сезона), `groups` (группы эпизодов: `[["1x1-1x25", "1x26-1x50"]]`) |
 | `[[tmdb.movie]]` | `id`, `title`, `original`, `year`, `imdb`, `aka` |
 | `[[shikimori]]` | `id` (MAL id), `kind`, `russian`, `parent` |
-| `[[offline]]` | запись anime-offline-database: `anidb`, `mal`, `type`, `episodes` |
+| `[[offline]]` | запись anime-offline-database: `anidb`, `mal`, `type`, `episodes`; если важны название и год — `title`, `synonyms`, `year` |
 | `[[expect]]` `work` | `tv:<id>`, `movie:<id>`, `local:<название>` (произведение без TMDB) или `unmatched` (файлы без сопоставления) |
 | `[[expect]]` `seasons` | сезон → серии (`"1-24"`, `"1-3, 5"`) |
 | `[[expect]]` `files` | число файлов произведения; для сериала по умолчанию — по файлу на серию (без версий) |
 | `[[expect]]` `state` | все сопоставления в этом состоянии (`auto`, `auto_review`) |
+| `[[expect]]` `review` | сколько файлов произведения ждут проверки (`auto_review`) |
 
 Любое произведение, которого нет в `[[expect]]`, — тоже расхождение.
 

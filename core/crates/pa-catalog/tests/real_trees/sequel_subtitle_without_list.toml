@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MPL-2.0
+# То же без списка Anime-Lists (ещё не скачан): сезон находится по году и
+# числу серий записи anime-offline-database (BUG-414).
+title = "Сиквел с подзаголовком без списка Anime-Lists: год и число серий"
+source = "реальная медиатека 2026-12-26, BUG-414"
+files = [
+  "Darker than Black/Darker than Black - S01E{01..25}.mp4",
+  "Darker than Black Ryuusei no Gemini/Darker than Black Ryuusei no Gemini S01E{01..12}.mp4",
+]
+
+
+[[tmdb.tv]]
+id = 31718
+name = "Темнее черного"
+original = "-黒の契約者-"
+year = 2007
+aka = ["Darker than Black", "Darker than Black: Ryuusei No Gemini"]
+seasons = { 1 = 25, 2 = 12 }
+season_years = { 1 = 2007, 2 = 2009 }
+
+[[expect]]
+work = "tv:31718"
+seasons = { 1 = "1-25", 2 = "1-12" }
+state = "auto"
+
+[[offline]]
+anidb = 4906
+mal = 2025
+type = "TV"
+episodes = 25
+year = 2007
+title = "Darker than Black: Kuro no Keiyakusha"
+synonyms = ["Darker than Black", "Темнее черного"]
+
+[[offline]]
+anidb = 6644
+mal = 6573
+type = "TV"
+episodes = 12
+year = 2009
+title = "Darker than Black: Ryuusei no Gemini"

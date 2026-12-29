@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MPL-2.0
+# На TMDB один сезон из 24 серий, на диске две папки по 12 (BUG-414). Записи
+# AniDB стоят в этом сезоне со сдвигом 0 и 12; сериал не помечен как аниме.
+title = "Один сезон TMDB, две папки, сериал не помечен как аниме"
+source = "реальная медиатека 2026-12-26, BUG-414"
+files = [
+  "No Guns Life/season 1/No Guns Life S01E{01..12}.mp4",
+  "No Guns Life/season 2/No Guns Life S02E{01..12}.mp4",
+]
+
+anime_lists = """
+<anime anidbid="14759" tvdbid="367067" defaulttvdbseason="1" tmdbtv="91270" tmdbseason="1"><name>No Guns Life</name></anime>
+<anime anidbid="15143" tvdbid="367067" defaulttvdbseason="1" episodeoffset="12" tmdbtv="91270" tmdbseason="1" tmdboffset="12"><name>No Guns Life (2020)</name></anime>
+"""
+
+[[tmdb.tv]]
+id = 91270
+name = "Жизнь без оружия"
+original = "ノー・ガンズ・ライフ"
+year = 2019
+aka = ["No Guns Life"]
+seasons = { 1 = 24 }
+season_years = { 1 = 2019 }
+
+[[expect]]
+work = "tv:91270"
+seasons = { 1 = "1-24" }
+state = "auto"

@@ -2,7 +2,8 @@
 //
 // A card of the united catalog of the user's servers (SRV-025): one work,
 // one or more servers that have it. Opening it asks which server to play
-// from when there are several; with one, it plays at once. A show lists
+// from when there are several; with one, or with the same file on all of
+// them (LIB-034), it plays at once. A show lists
 // its servers (its episodes come with the scan of the source).
 
 import 'package:material_ui/material_ui.dart';
@@ -24,8 +25,9 @@ Future<void> openFamilyTitle(BuildContext context, LibraryItem item) async {
   final family = Services.read(context).serverFamily;
   final title = family?.titleOf(item.id);
   if (family == null || title == null) return;
-  if (title.kind == ItemKind.movie && title.sources.length == 1) {
-    return playFamilySource(context, title, title.sources.single);
+  final choices = title.choices;
+  if (title.kind == ItemKind.movie && choices.length == 1) {
+    return playFamilySource(context, title, choices.single);
   }
   final picked = await showKForm<FamilySource>(
     context: context,
@@ -36,7 +38,8 @@ Future<void> openFamilyTitle(BuildContext context, LibraryItem item) async {
   await playFamilySource(context, title, picked);
 }
 
-/// Plays [source] of [title] through the core's stream proxy.
+/// Plays [source] of [title] through the core's stream proxy, or the same
+/// file from the next server when that one has just gone.
 Future<void> playFamilySource(
   BuildContext context,
   FamilyTitle title,
@@ -47,10 +50,13 @@ Future<void> playFamilySource(
   final messenger = ScaffoldMessenger.maybeOf(context);
   final l = context.l10n;
   String? uri;
-  try {
-    uri = await family?.link.streamUri(source);
-  } catch (_) {
-    uri = null;
+  for (final way in title.waysTo(source)) {
+    try {
+      uri = await family?.link.streamUri(way);
+    } catch (_) {
+      uri = null;
+    }
+    if (uri != null) break;
   }
   if (!context.mounted) return;
   if (uri == null) {
@@ -76,6 +82,7 @@ class FamilySourcesDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final playable = title.kind == ItemKind.movie;
+    final sources = playable ? title.choices : title.sources;
     final name = title.year == null
         ? title.title
         : '${title.title} (${title.year})';
@@ -83,11 +90,11 @@ class FamilySourcesDialog extends StatelessWidget {
       key: const ValueKey('family-sources'),
       title: name,
       lead: playable
-          ? l.familySourcesPick(title.sources.length)
+          ? l.familySourcesPick(sources.length)
           : l.familySourcesShow(title.sources.length),
       padded: false,
       children: [
-        for (final (i, s) in title.sources.indexed)
+        for (final (i, s) in sources.indexed)
           ThingRow(
             key: ValueKey('family-source-${s.serverId}'),
             autofocus: i == 0,

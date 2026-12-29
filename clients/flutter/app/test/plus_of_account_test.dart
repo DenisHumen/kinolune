@@ -115,6 +115,12 @@ class _RelayLink implements CoreRemoteAccessLink {
   Future<RemoteAccessState> check(String sourceId) => state(sourceId);
 
   @override
+  Future<int> endPlusRelay() async => 0;
+
+  @override
+  Future<ServerRemote?> server(String sourceId) async => null;
+
+  @override
   Object? noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
