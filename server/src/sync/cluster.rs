@@ -91,6 +91,13 @@ impl Cluster {
         self.barrier.ack(peer, vv, now_ms);
     }
 
+    /// The owner renamed this server (UI-086).
+    pub(super) fn rename(&mut self, me: &str, name: &str, now_ms: u64) {
+        if self.family.is_some() {
+            self.stand(me, name, now_ms);
+        }
+    }
+
     /// Takes a frame of a member.
     pub(super) fn take(&mut self, frame: &ClusterFrame, me: &str, name: &str, now_ms: u64) {
         if self.family.is_none() {

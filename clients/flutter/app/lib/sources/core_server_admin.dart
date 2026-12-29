@@ -303,6 +303,32 @@ class _CoreSession implements ServerSession {
   Future<void> purgeTrashed(ServerTrashed item) =>
       _guard(() => _core.purgeTrashed(library_: item.library, ids: item.ids));
 
+  @override
+  Future<ServerMachine?> machine() => _guard(() async {
+    final m = await _core.machine();
+    if (m == null) return null;
+    return ServerMachine(
+      name: m.name,
+      version: m.version,
+      kind: ServerMachineKind.parse(m.kind),
+      system: m.system,
+      memoryTotal: m.memoryTotal?.toInt(),
+      memoryAvailable: m.memoryAvailable?.toInt(),
+      disks: [
+        for (final d in m.disks)
+          ServerDisk(
+            path: d.path,
+            total: d.total.toInt(),
+            available: d.available.toInt(),
+          ),
+      ],
+    );
+  });
+
+  @override
+  Future<String> renameServer(String name) =>
+      _guard(() => _core.renameServer(name: name));
+
   static ServerTwitchLogin _twitchLogin(CoreServerTwitchLogin l) =>
       ServerTwitchLogin(
         userCode: l.userCode,

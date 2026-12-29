@@ -256,6 +256,7 @@ void main() {
         'justWatch',
         // SRV-021: setting up the own server from the app.
         'serverSetup',
+        'serverMachine',
         'serverManage',
         'serverFamily',
         'serverCompat',

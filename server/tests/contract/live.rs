@@ -292,6 +292,17 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             )],
         ),
         (
+            "PUT /api/v1/system/name",
+            vec![
+                json("PUT", "/api/v1/system/name", r#"{"name":"Den"}"#, 200),
+                json("PUT", "/api/v1/system/name", r#"{"name":"a\nb"}"#, 400),
+            ],
+        ),
+        (
+            "GET /api/v1/system/machine",
+            vec![call("GET", "/api/v1/system/machine", 200)],
+        ),
+        (
             "GET /api/v1/libraries/status",
             vec![call("GET", "/api/v1/libraries/status", 200)],
         ),

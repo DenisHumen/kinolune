@@ -121,7 +121,7 @@ struct Inner {
     /// locked together with the journal.
     cluster: Mutex<Cluster>,
     /// Display name of this server, for the others.
-    name: std::sync::OnceLock<String>,
+    name: std::sync::Mutex<String>,
     /// How often the journal is compacted; zero: never.
     compact_every: Duration,
     /// How often members of the family tell what they hold.
@@ -193,7 +193,7 @@ impl Hub {
                 family: std::sync::RwLock::new(None),
                 family_epoch: watch::channel(0).0,
                 cluster: Mutex::new(cluster),
-                name: std::sync::OnceLock::new(),
+                name: std::sync::Mutex::default(),
                 compact_every: Duration::from_secs(config.compact_secs),
                 exchange_every: Duration::from_secs(config.exchange_secs.max(1)),
                 clock: Mutex::new(clock),
@@ -224,7 +224,7 @@ impl Hub {
     fn set_family(&self, member: Option<Arc<Member>>) {
         let id = member.as_ref().map(|m| m.key().id());
         self.cluster()
-            .enter(id.as_deref(), self.hub_id(), self.name(), cluster_ms());
+            .enter(id.as_deref(), self.hub_id(), &self.name(), cluster_ms());
         self.save_cluster();
         *self
             .inner
@@ -277,13 +277,28 @@ impl Hub {
 
     // --- the servers of the family as a cluster (SYNC-019) --------------------
 
-    /// The name the other servers show for this one. Set before the family.
+    /// The name the other servers show for this one: set before the family,
+    /// and when the owner changes it (UI-086). Blocking (saves).
     pub fn set_name(&self, name: &str) {
-        let _ = self.inner.name.set(name.to_owned());
+        name.clone_into(
+            &mut self
+                .inner
+                .name
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        if self.family().is_some() {
+            self.cluster().rename(self.hub_id(), name, cluster_ms());
+            self.save_cluster();
+        }
     }
 
-    fn name(&self) -> &str {
-        self.inner.name.get().map_or("", String::as_str)
+    fn name(&self) -> String {
+        self.inner
+            .name
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     fn cluster(&self) -> std::sync::MutexGuard<'_, Cluster> {
@@ -343,7 +358,7 @@ impl Hub {
     /// Takes a `family.cluster` frame of a member.
     pub(crate) fn take_cluster(&self, frame: &ClusterFrame) {
         self.cluster()
-            .take(frame, self.hub_id(), self.name(), cluster_ms());
+            .take(frame, self.hub_id(), &self.name(), cluster_ms());
     }
 
     /// The other servers of the family.

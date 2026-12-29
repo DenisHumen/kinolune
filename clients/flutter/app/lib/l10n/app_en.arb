@@ -8196,6 +8196,59 @@
   "@serverFolderNoAccess": {
     "description": "In place of the number of files of a server folder that is empty because the server has no rights to read it."
   },
+  "serverMachineFree": "{free} free of {total}",
+  "@serverMachineFree": {
+    "description": "UI-086: the computer under the server.",
+    "placeholders": {
+      "free": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "serverMachineMemory": "Memory",
+  "@serverMachineMemory": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineName": "Name",
+  "@serverMachineName": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineNameDetail": "What all your devices call this server",
+  "@serverMachineNameDetail": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineRename": "Server name",
+  "@serverMachineRename": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineRenameFailed": "The name was not saved. Check the connection to the server. A name has up to 40 characters",
+  "@serverMachineRenameFailed": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineService": "Linux",
+  "@serverMachineService": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineTight": "almost full",
+  "@serverMachineTight": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineTitle": "About the server",
+  "@serverMachineTitle": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineVersion": "version {version}",
+  "@serverMachineVersion": {
+    "description": "UI-086: the computer under the server.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "serverManageAddFolder": "Add a folder",
   "@serverManageAddFolder": {
     "description": "Adds a folder to the server."
