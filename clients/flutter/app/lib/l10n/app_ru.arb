@@ -680,6 +680,7 @@
   "familyNoticeChannel": "Ваши устройства",
   "familyNoticeTitle": "Найдено ваше устройство «{device}»",
   "familyOffline": "Выключен или недоступен",
+  "familyOpening": "Открываем страницу…",
   "familyOtherFamily": "В другой семье",
   "familyOwnerBody": "Чтобы изменить семью, войдите как владелец этого сервера.",
   "familyOwnerName": "Имя владельца",

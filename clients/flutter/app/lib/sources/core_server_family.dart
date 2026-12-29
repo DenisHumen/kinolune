@@ -63,6 +63,7 @@ FamilyCatalogSnapshot _snapshot(CoreFamilyCatalog c) => FamilyCatalogSnapshot(
           ],
         ),
   ],
+  morePosters: c.morePosters,
   servers: [
     for (final s in c.servers)
       FamilyServer(
@@ -85,12 +86,16 @@ class CoreServerFamilyLink implements ServerFamilyLink {
   final String? posterDir;
 
   @override
-  Future<FamilyCatalogSnapshot> catalog(ItemKind kind) => _guard(
+  Future<FamilyCatalogSnapshot> catalog(
+    ItemKind kind, {
+    Duration posterWait = const Duration(seconds: 2),
+  }) => _guard(
     () async => _snapshot(
       await serverFamilyCatalog(
         sources: _core,
         kind: kind == ItemKind.show ? 'shows' : 'movies',
         posterDir: posterDir,
+        posterWaitMs: posterWait.inMilliseconds,
       ),
     ),
   );
@@ -103,9 +108,31 @@ class CoreServerFamilyLink implements ServerFamilyLink {
         text: text,
         limit: limit,
         posterDir: posterDir,
+        // A search answers now; its pictures are mostly here already.
+        posterWaitMs: 1000,
       ),
     ),
   );
+
+  @override
+  Future<String?> itemOf(FamilyTitle title, FamilySource source) =>
+      _guard(() async {
+        final id = source.sourceId;
+        if (id == null) return null;
+        return serverFamilyTitle(
+          library_: _library.core,
+          sources: _core,
+          sourceId: int.parse(id),
+          libraryId: source.libraryId,
+          path: source.path,
+          series: title.kind == ItemKind.show,
+          tmdbId: title.tmdbId,
+        );
+      });
+
+  @override
+  Future<void> recheck(String sourceId) =>
+      _library.core.checkSource(sourceId: int.parse(sourceId));
 
   @override
   Future<String?> streamUri(FamilySource source) => _guard(() async {

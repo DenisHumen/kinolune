@@ -19,6 +19,7 @@ import '../files/file_size.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../sources/source_manager.dart' show SourceType;
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_overlays.dart';
@@ -74,13 +75,38 @@ Future<MediaDeleteOffer> mediaDeleteOffer(
   }
 }
 
-/// What a page shows for «Удалить» before [mediaDeleteOffer] answered
-/// (BUG-129): offered, since the source is asked over the network and a
-/// delete of a read-only one fails with the reason anyway.
-MediaDeleteOffer mediaDeleteGuess(Library library) =>
-    mediaDeleteOf(library) == null
-    ? MediaDeleteOffer.none
-    : MediaDeleteOffer.offered;
+/// Kinds of sources that are never written (`READ_ONLY_KINDS` of
+/// `pa-catalog/src/delete.rs`).
+const _readOnlyTypes = {
+  SourceType.kinolune,
+  SourceType.nfs,
+  SourceType.jellyfin,
+  SourceType.emby,
+  SourceType.plex,
+  SourceType.subsonic,
+  SourceType.dlna,
+  SourceType.playlist,
+  SourceType.mega,
+  SourceType.gdrive,
+  SourceType.onedrive,
+  SourceType.dropbox,
+};
+
+/// What a page shows for «Удалить» of [item] before [mediaDeleteOffer]
+/// answered (BUG-129): offered, since the source is asked over the network
+/// and a delete of a read-only one fails with the reason anyway. A source of
+/// a kind that is never written needs no answer (BUG-415): read-only at once.
+MediaDeleteOffer mediaDeleteGuess(AppServices services, LibraryItem item) {
+  if (mediaDeleteOf(services.library) == null) return MediaDeleteOffer.none;
+  final never = services.managedSources.any(
+    (s) =>
+        _readOnlyTypes.contains(s.type) &&
+        item.filePath.startsWith(
+          s.address.endsWith('/') ? s.address : '${s.address}/',
+        ),
+  );
+  return never ? MediaDeleteOffer.readOnly : MediaDeleteOffer.offered;
+}
 
 /// Whether «Удалить» is offered for [item]: the library deletes media and
 /// the source of [item] can be written.

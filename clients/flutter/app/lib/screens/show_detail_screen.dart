@@ -286,7 +286,7 @@ class _ShowDetailState extends State<_ShowDetail> {
   Future<void> _loadDeleteOffer() async {
     final services = Services.read(context);
     if (services.profileControl.restricted) return;
-    _deleteOffer = mediaDeleteGuess(services.library);
+    _deleteOffer = mediaDeleteGuess(services, _show);
     final offer = await mediaDeleteOffer(services.library, [_show]);
     if (mounted) setState(() => _deleteOffer = offer);
   }

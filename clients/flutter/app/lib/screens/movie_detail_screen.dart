@@ -145,7 +145,7 @@ class _MovieDetailState extends State<_MovieDetail> {
   Future<void> _loadDeleteOffer() async {
     final services = Services.read(context);
     if (services.profileControl.restricted) return;
-    _deleteOffer = mediaDeleteGuess(services.library);
+    _deleteOffer = mediaDeleteGuess(services, _item);
     final offer = await mediaDeleteOffer(services.library, [_item]);
     if (mounted) setState(() => _deleteOffer = offer);
   }

@@ -130,10 +130,32 @@ class FakeServerFamilyLink implements ServerFamilyLink {
   }
 
   @override
-  Future<FamilyCatalogSnapshot> catalog(ItemKind kind) async {
+  Future<FamilyCatalogSnapshot> catalog(
+    ItemKind kind, {
+    Duration posterWait = const Duration(seconds: 2),
+  }) async {
     calls.add('catalog ${kind.name}');
     return _unite((t) => t.kind == kind);
   }
+
+  /// Ids in the app's own library by the path on the server (BUG-415); a
+  /// title that is not here is not scanned yet.
+  final items = <String, String>{};
+
+  /// The scan takes its time: [itemOf] waits for it.
+  Future<void>? scanning;
+
+  @override
+  Future<String?> itemOf(FamilyTitle title, FamilySource source) async {
+    calls.add('item ${source.serverId} ${source.path}');
+    await scanning;
+    final s = servers.firstWhere((x) => x.serverId == source.serverId);
+    if (!s.online) throw const FamilyException('network', 'offline');
+    return items[source.path];
+  }
+
+  @override
+  Future<void> recheck(String sourceId) async => calls.add('check $sourceId');
 
   @override
   Future<FamilyCatalogSnapshot> search(String text, {int limit = 40}) async {
