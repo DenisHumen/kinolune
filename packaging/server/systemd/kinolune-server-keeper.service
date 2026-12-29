@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MPL-2.0
+# Deletes films for the owner of the Kinolune server (SRV-030). The server asks
+# over a socket that only its own account may use; the keeper touches media
+# files and what goes with them, nothing else (server/src/keeper.rs). Started
+# by kinolune-server.service, there is nothing to set up.
+
+[Unit]
+Description=Kinolune server: deletes films for the owner
+PartOf=kinolune-server.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/alpha-media keep-files kinolune-server /run/kinolune-server-keeper/keeper.sock
+RuntimeDirectory=kinolune-server-keeper
+Environment=NO_COLOR=1
+Restart=on-failure
+RestartSec=5
+
+# The films belong to people: the one right it has is to pass permissions.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=full
+# Not its business: the data of the server, its keys and settings.
+InaccessiblePaths=-/var/lib/kinolune-server -/etc/kinolune-server
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

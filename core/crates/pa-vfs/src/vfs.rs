@@ -127,6 +127,12 @@ pub trait Vfs: Send + Sync + fmt::Debug {
         None
     }
 
+    /// A source that is read-only for us and deletes its media itself when
+    /// its owner asks (SRV-030): the user's own server.
+    fn as_media_deleter(&self) -> Option<&dyn MediaDeleter> {
+        None
+    }
+
     /// Asks the source for `variant` of the file at `path` (SRV-012).
     /// With `start` the source starts making it (again, after a failure)
     /// unless it is there or being made; without, it only tells how far it
@@ -167,6 +173,27 @@ pub trait Vfs: Send + Sync + fmt::Debug {
     }
 }
 
+/// Deletes media at the source itself (SRV-030, [`Vfs::as_media_deleter`]).
+pub trait MediaDeleter: Send + Sync {
+    /// Forgets what is remembered of the source, so that the next call sees
+    /// it as it is now.
+    fn look_again(&self);
+
+    /// What deleting the media files `files` takes, with their satellites
+    /// and the folders they leave empty; `None` when the source keeps its
+    /// files. Changes nothing.
+    ///
+    /// Errors: [`PermissionDenied`](crate::ErrorKind::PermissionDenied) when
+    /// the person signed in is not the owner of the source,
+    /// [`Unsupported`](crate::ErrorKind::Unsupported) when the source is too
+    /// old to delete.
+    fn plan(&self, files: &[VfsPath]) -> Result<Option<crate::media_delete::DeletionPlan>>;
+
+    /// Deletes what [`plan`](Self::plan) tells: to the trash of the source,
+    /// or for good with `permanent`.
+    fn delete(&self, files: &[VfsPath], permanent: bool) -> Result<()>;
+}
+
 impl<T: Vfs + ?Sized> Vfs for Box<T> {
     fn list(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
         (**self).list(dir)
@@ -179,6 +206,9 @@ impl<T: Vfs + ?Sized> Vfs for Box<T> {
     }
     fn as_write(&self) -> Option<&dyn VfsWrite> {
         (**self).as_write()
+    }
+    fn as_media_deleter(&self) -> Option<&dyn MediaDeleter> {
+        (**self).as_media_deleter()
     }
     fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
         (**self).prepare(path, variant, start)
@@ -206,6 +236,9 @@ impl<T: Vfs + ?Sized> Vfs for std::sync::Arc<T> {
     }
     fn as_write(&self) -> Option<&dyn VfsWrite> {
         (**self).as_write()
+    }
+    fn as_media_deleter(&self) -> Option<&dyn MediaDeleter> {
+        (**self).as_media_deleter()
     }
     fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
         (**self).prepare(path, variant, start)

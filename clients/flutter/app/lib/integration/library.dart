@@ -77,6 +77,9 @@ export 'package:pa_library/pa_library.dart'
         MediaDeleteError,
         MediaDeleteException,
         mediaDeleteOf,
+        // UI-085 what only a silent server has
+        LibraryReach,
+        libraryReachOf,
         // UI-035 files of writable sources
         RustSourceFiles,
         SourceFiles,

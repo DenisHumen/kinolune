@@ -39,8 +39,9 @@ abstract interface class LiveQuality {
   Future<ServerWay> way();
 
   /// The playlist at [kbps] with the audio track at [audio] (position among
-  /// the audio tracks of the file; the default one without).
-  Future<String?> playlist(int kbps, {int? audio});
+  /// the audio tracks of the file; the default one without) and the text of
+  /// the subtitles at [subtitle] (position among those inside the file).
+  Future<String?> playlist(int kbps, {int? audio, int? subtitle});
 }
 
 /// A library that reaches the user's own server from outside the home

@@ -355,6 +355,7 @@ mod tests {
                 hdr: true,
                 dovi_profile: Some(8),
             }),
+            subtitles: Vec::new(),
             audio: vec![
                 AudioInfo {
                     index: 0,

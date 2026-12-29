@@ -356,11 +356,14 @@ case_service_uninstall_keeps_dropins() {
 }
 case_service_link_of_the_server() { # the new version, or who broke into it, lays a link
     SF >/dev/null; answers; api owner Films /srv/films
+    # An image from before the keeper has none (SRV-030).
+    keeper=$(root systemctl is-active kinolune-server-keeper || true)
     root mkdir -m 0700 /srv/target
     out=$(pkg=ruin wait=5 SF) && fail "a dead program was called a success"
     has "back and works" "$out"
     [[ -z $(root ls -A /srv/target) ]] || fail "root moved files through the link"
     answers; libraries Films
+    [[ $keeper != active || $(root systemctl is-active kinolune-server-keeper) == active ]] || fail "the keeper of the old version is not back"
 }
 case_service_firewall() {
     root sh -c 'ufw --force enable && ufw allow from 192.168.0.0/16 to any port 5353 proto udp comment "my avahi"' >/dev/null

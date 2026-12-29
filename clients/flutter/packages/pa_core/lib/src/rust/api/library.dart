@@ -545,11 +545,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// The path (same source) of the playlist of film `rel_path` made at
   /// `kbps` while it plays, with the audio stream `audio` (position among
-  /// the audio streams; the default one without). Asks nothing.
+  /// the audio streams; the default one without) and the text of the
+  /// subtitle stream `subtitle`. Asks nothing.
   Future<String?> kinoluneLivePath({
     required String relPath,
     required int kbps,
     int? audio,
+    int? subtitle,
   });
 
   /// The device changed networks (Wi-Fi, mobile data, none): servers
@@ -591,6 +593,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// server that only shows a file another source deletes is not one of
   /// them (LIB-034). Asks no source.
   Future<Int64List> libraryDeleteSources({required String itemId});
+
+  /// The films, shows and episodes that only the sources `down` have
+  /// (UI-085): they cannot be played while those do not answer.
+  Future<List<String>> libraryUnreachable({required Int64List down});
 
   /// The uploads to show cards for: those on their way and those that
   /// ended in the last day.

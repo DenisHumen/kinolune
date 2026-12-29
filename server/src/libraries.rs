@@ -279,6 +279,8 @@ struct Inner {
     container: bool,
     closed: places::Closed,
     chosen: crate::media::Roots,
+    /// [`Libraries::keeps_files`].
+    keep_files: bool,
     /// [`FoldersConfig::moved`](crate::config::FoldersConfig::moved).
     moved: Option<(PathBuf, PathBuf)>,
     config_paths: Vec<PathBuf>,
@@ -443,6 +445,7 @@ impl Libraries {
                 mounts: mounts.unwrap_or_default(),
                 closed: media.closed().clone(),
                 chosen: media.chosen(),
+                keep_files: folders.keep_files,
                 moved: folders.moved.clone(),
                 config_paths: config.libraries.iter().map(|l| l.path.clone()).collect(),
                 metadata: config.metadata.clone(),
@@ -687,6 +690,17 @@ impl Libraries {
     /// Events of scans, metadata runs and library changes.
     pub fn subscribe(&self) -> broadcast::Receiver<LibraryEvent> {
         self.inner.events.subscribe()
+    }
+
+    /// Nothing is deleted from the libraries (SRV-030):
+    /// [`FoldersConfig::keep_files`](crate::config::FoldersConfig::keep_files).
+    pub fn keeps_files(&self) -> bool {
+        self.inner.keep_files
+    }
+
+    /// [`emit`](Self::emit) for what changes the libraries from outside.
+    pub(crate) fn tell(&self, event: LibraryEvent) {
+        self.emit(event);
     }
 
     fn emit(&self, event: LibraryEvent) {
@@ -1051,6 +1065,38 @@ impl Libraries {
         }
     }
 
+    /// Takes the fixes of recognition devices made in this server's
+    /// libraries (SRV-032): every device then gets the right film with the
+    /// list of files. Blocking.
+    pub(crate) fn take_fixes(&self, fixes: &[pa_sync::Op]) {
+        if fixes.is_empty() {
+            return;
+        }
+        let catalog = self.catalog();
+        let sources = match catalog.sources() {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!(error = %e, "fixes of devices not taken");
+                return;
+            }
+        };
+        let listed: Vec<(i64, &str)> = sources.iter().map(|s| (s.id, s.name.as_str())).collect();
+        let shown = pa_vfs::shown::library_folders(&listed);
+        let mut changed = 0;
+        for op in fixes {
+            match catalog.apply_served_rule(op, &shown) {
+                Ok(true) => changed += 1,
+                Ok(false) => {}
+                Err(e) => tracing::warn!(error = %e, "fix of a device not taken"),
+            }
+        }
+        if changed > 0 {
+            tracing::info!(changed, "libraries: fixes of devices taken");
+            self.emit(LibraryEvent::LibrariesChanged);
+            self.kick_metadata();
+        }
+    }
+
     /// Asks the metadata worker for a run.
     pub fn kick_metadata(&self) {
         if let Some(tx) = lock(&self.inner.kick).as_ref() {
@@ -1120,6 +1166,22 @@ impl Libraries {
                 })
             })
             .collect()
+    }
+
+    /// The folder of every library, by its id (UI-086).
+    pub(crate) fn folders(&self) -> Vec<(i64, PathBuf)> {
+        self.inner
+            .catalog
+            .sources()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|s| Some((s.id, s.local_root?)))
+            .collect()
+    }
+
+    /// Whether the server runs in a container.
+    pub(crate) fn in_container(&self) -> bool {
+        self.inner.container
     }
 
     fn providers(&self) -> Result<MetadataProviders, String> {

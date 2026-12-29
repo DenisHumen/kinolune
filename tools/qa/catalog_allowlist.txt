@@ -142,6 +142,8 @@ osd-ends-at  # time the film ends, under the title (DSN-047)
 osd-panel  # container of the OSD panel (side, bottom sheet or TV top panel); its controls cited as PLAY-83 – PLAY-90
 osd-transport  # layout row of the OSD transport buttons on a narrow screen
 osd-volume  # row of the volume: the button and the line are cited
+out-of-reach-mark  # sign on a card whose server is off, cited in the row of UI-085
+out-of-reach-notice  # text on the page of such a title, not interactive
 own-video-frame-*  # preview frame image of an own clip
 own-video-frame-box-*  # frame container of an own clip
 own-videos-grid  # grid container of «Мои видео»
@@ -184,6 +186,10 @@ server-folder-empty  # «Здесь нет папок» text (SRV-021)
 server-folder-path  # path text of the open folder (SRV-021)
 server-kind-dialog  # container of the folder-type dialog; its options are cited as SRC-173
 server-library-*  # dynamic prefix; row of a server library; its buttons are cited as SRC-180, SRC-181
+server-machine  # UI-086: section «О сервере», nothing to press
+server-machine-disk-*  # UI-086: a disk of the server, a line of facts
+server-machine-memory  # UI-086: memory of the server, a line of facts
+server-machine-system  # UI-086: system, version and address, a line of facts
 server-manage  # page of Settings → Server (SRV-021)
 server-manage-detail  # the line under server-manage-status (DSN-054, SRC-179)
 server-manage-empty  # no folders on the server text (SRV-021)

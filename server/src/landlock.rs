@@ -12,7 +12,8 @@
 //!
 //! The installer turns it on (`ALPHA_MEDIA_READ_ONLY`), after it asked the
 //! program with [`works`]. A kernel older than 6.2 has a Landlock that does
-//! not stop a file from being cut to nothing, so it counts as none.
+//! not stop a file from being cut to nothing: it is used for the rest, and
+//! still counts as none.
 
 use std::path::Path;
 
@@ -52,6 +53,10 @@ mod sys {
     /// `LANDLOCK_ACCESS_FS_*`: write, remove, make (every kind), link or
     /// move between folders, truncate.
     const CHANGE: u64 = (1 << 1) | (0x7ff << 4);
+    /// Of these, what came with version 2 (moving between folders, never
+    /// possible before) and with version 3.
+    const REFER: u64 = 1 << 13;
+    const TRUNCATE: u64 = 1 << 14;
 
     #[repr(C)]
     struct RulesetAttr {
@@ -85,9 +90,14 @@ mod sys {
         })
     }
 
-    pub fn restrict(dirs: &[&Path]) -> Result<()> {
+    pub fn restrict(dirs: &[&Path], version: libc::c_long) -> Result<()> {
+        let change = match version {
+            1 => CHANGE & !(REFER | TRUNCATE),
+            2 => CHANGE & !TRUNCATE,
+            _ => CHANGE,
+        };
         let attr = RulesetAttr {
-            handled_access_fs: CHANGE,
+            handled_access_fs: change,
         };
         // SAFETY: `attr` lives through the call; the result is a new
         // descriptor of ours.
@@ -118,7 +128,7 @@ mod sys {
             // SAFETY: a descriptor opened just now.
             let folder = unsafe { OwnedFd::from_raw_fd(fd) };
             let rule = PathBeneathAttr {
-                allowed_access: CHANGE,
+                allowed_access: change,
                 parent_fd: folder.as_raw_fd(),
             };
             // SAFETY: `rule` and both descriptors live through the call.
@@ -153,14 +163,21 @@ mod sys {
 
 /// From now on this thread, and every thread and program it starts, changes
 /// files in `dirs` only. Call it before other threads start: they would keep
-/// their rights. `Err` says why it is not possible here; then nothing
-/// changed.
+/// their rights. `Err` says what is missing here: everything, or only the
+/// guard against cutting a file (the rest is taken away all the same).
 pub fn only_write_to(dirs: &[&Path]) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         match sys::version() {
-            Ok(v) if v >= ENOUGH => sys::restrict(dirs).map_err(|e| format!("Landlock: {e}")),
-            Ok(v) => Err(format!("Landlock {v} of this kernel is too old")),
+            Ok(v) => {
+                sys::restrict(dirs, v).map_err(|e| format!("Landlock: {e}"))?;
+                if v >= ENOUGH {
+                    return Ok(());
+                }
+                Err(format!(
+                    "Landlock {v} of this kernel does not stop a file from being cut to nothing"
+                ))
+            }
             Err(e) => Err(format!("no Landlock here: {e}")),
         }
     }

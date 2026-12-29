@@ -334,6 +334,11 @@ impl Catalog {
                     continue;
                 }
             };
+            // Not the list of a minute ago: a film brought back from the
+            // trash of the server is there now (SRV-030).
+            if let Some(server) = vfs.as_media_deleter() {
+                server.look_again();
+            }
             let vfs: &dyn Vfs = vfs.as_ref();
             // A bug on one source (a panic) is that source's error: the
             // scan goes on and the next scans are not blocked by it.
@@ -653,6 +658,12 @@ impl Catalog {
         drop(conn);
         let vfs = self.connector().connect(&source)?;
         Ok(pa_vfs::files::writability(vfs.as_ref())?)
+    }
+
+    /// Whether the source deletes its media itself when its owner asks
+    /// (SRV-030, [`pa_vfs::MediaDeleter`]). Asks no network.
+    pub fn source_deletes(&self, source_id: i64) -> Result<bool, Error> {
+        Ok(self.connect(source_id)?.as_media_deleter().is_some())
     }
 
     /// Rescan of `(folder, recursive)` pairs; a damaged database is

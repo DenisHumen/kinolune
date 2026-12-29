@@ -54,6 +54,7 @@ import '../os_update/os_update_controller.dart';
 import '../profiles/profile_avatar.dart' show AvatarRef, isStandardAvatar;
 import '../profiles/profile_controller.dart';
 import '../sources/home_memory.dart';
+import '../library/out_of_reach.dart';
 import '../sources/availability.dart';
 import '../sources/cloud_link.dart';
 import '../sources/discovery.dart';
@@ -1065,6 +1066,19 @@ class AppServices extends ChangeNotifier {
 
   /// Ids of the fully watched movies and shows (UI-068), for the cards of
   /// every grid and row; the queries start with the first card.
+  /// UI-085: titles whose only server or disk is off now.
+  late final OutOfReach outOfReach = OutOfReach(
+    availability: availability,
+    unreachable: (down) async =>
+        await libraryReachOf(library)?.unreachable(down) ?? const {},
+    changes: () => switch (library) {
+      final RustLibrary lib => lib.dataChanges,
+      final lib => lib.continueWatching().skip(1),
+    },
+    downloaded: offline,
+    isDownloaded: (id) => offline?.stateOf(id)?.state == OfflineState.done,
+  );
+
   late final WatchedTitles watchedTitles = WatchedTitles(queries.watchedIds);
 
   /// Watched state of the episode cards outside the Show page (search,
@@ -3481,6 +3495,7 @@ class AppServices extends ChangeNotifier {
     watchedLast.dispose();
     continueHidden.dispose();
     watchedTitles.dispose();
+    outOfReach.dispose();
     watchedEpisodes.dispose();
     advancedSettingsGroups.dispose();
     designPalette.dispose();

@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use pa_catalog::Catalog;
 use pa_remote::model::{ImageKind, ItemQuery, ListKind, ProgressUpdate};
 use pa_remote::{Client, Config as ClientConfig, Error, ServerFs, Trust};
 use pa_scanner::CancelToken;
@@ -475,6 +476,141 @@ fn reqwest_like(
     }
 }
 
+/// SRV-030: «Удалить» in the app on films of the server. Nobody but the
+/// owner; a device without the password goes through the owner's session.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_app_deletes_films_at_the_server() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    media(&root, "Dune (2021)/Dune.2021.mkv", 1);
+    std::fs::write(root.join("Dune (2021)/Dune.2021.ru.srt"), "1").unwrap();
+    media(&root, "Heat (1995)/Heat.1995.mkv", 2);
+    media(&root, "Ronin (1998)/Ronin.1998.mkv", 3);
+    std::fs::write(root.join("diary.txt"), "mine").unwrap();
+    let data = tmp.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let config = Config {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        metadata: pa_server::config::MetadataConfig {
+            enabled: false,
+            ..Default::default()
+        },
+        ..Config::default()
+    };
+    let server = Server::bind(&config, &data).await.unwrap();
+    let pin = server.fingerprint().unwrap();
+    let catalog = server.media().catalog().clone();
+    let films = root.clone();
+    blocking(move || {
+        catalog
+            .add_source(None, "local", "Films", films.to_str().unwrap(), None)
+            .unwrap();
+        catalog
+            .scan(None, &CancelToken::new(), &mut |_| {})
+            .unwrap();
+    })
+    .await;
+    let addr = server.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+    setup_accounts(addr, pin).await;
+
+    let apps = tmp.path().join("apps");
+    blocking(move || {
+        let address = format!("https://{addr}");
+        let config = ClientConfig::new(&address, Trust::Pinned(pin)).unwrap();
+        let sign_in = |name: &str, password: &str| {
+            let c = Client::new(&config).unwrap();
+            c.login(name, password).unwrap();
+            Arc::new(c)
+        };
+        // An app of its own, with the server added as a person adds it.
+        let app = |name: &str, password: &str, dir: &str| {
+            let db = apps.join(dir).join("library.db");
+            std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+            let app = Catalog::open(&db).unwrap();
+            let secrets = Arc::new(pa_secrets::MemoryStore::new());
+            let manager = Arc::new(pa_sources::SourceManager::open(&db, secrets).unwrap());
+            app.set_connector(Arc::new(pa_catalog::SourcesConnector::new(Arc::clone(
+                &manager,
+            ))));
+            let password = pa_secrets::SecretString::new(password);
+            let account =
+                pa_sources::kinolune_sign_in(&address, Some(&pin.to_string()), name, &password)
+                    .unwrap();
+            manager.create_kinolune(account, Some("Home")).unwrap();
+            app.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+            app
+        };
+        let film = |app: &Catalog, title: &str| {
+            let all = app.movies().unwrap();
+            all.into_iter().find(|m| m.title == title).map(|m| m.id)
+        };
+
+        // A member: refused, and nothing is touched.
+        let kira = app("Kira", "kira's own password", "kira");
+        let dune = film(&kira, "Dune").unwrap();
+        assert!(kira.delete_sources(dune).unwrap().is_empty());
+        for e in [
+            kira.plan_delete(&[dune]).map(|_| ()).unwrap_err(),
+            kira.delete_items(&[dune], true).map(|_| ()).unwrap_err(),
+        ] {
+            assert!(matches!(e, pa_catalog::Error::Denied(_)), "{e}");
+        }
+        assert!(root.join("Dune (2021)/Dune.2021.mkv").exists());
+
+        // The owner typed the password on this device: to the trash.
+        let owner = sign_in("Admin", "correct horse battery");
+        pa_remote::keep_owner(&owner);
+        let plan = kira.plan_delete(&[dune]).unwrap();
+        assert_eq!(plan[0].plan.entries[0].path.as_str(), "/Films/Dune (2021)");
+        assert!(plan[0].plan.size() > 0);
+        assert!(root.join("Dune (2021)/Dune.2021.mkv").exists());
+        let done = kira.delete_items(&[dune], false).unwrap();
+        assert_eq!(done.removed, 1);
+        assert!(!root.join("Dune (2021)").exists());
+        assert!(root.join(".kinolune-trash").exists());
+        assert_eq!(film(&kira, "Dune"), None);
+        assert!(film(&kira, "Heat").is_some());
+
+        // Its trash: one line for the film, and back it comes.
+        let trash = owner.trash().unwrap().unwrap();
+        assert_eq!(trash.len(), 1, "{trash:?}");
+        let item = &trash[0].film;
+        assert_eq!((item.path.as_str(), item.folder), ("Dune (2021)", true));
+        owner.restore_trashed(item.library_id, &item.id).unwrap();
+        assert!(root.join("Dune (2021)/Dune.2021.ru.srt").exists());
+        assert!(owner.trash().unwrap().unwrap().is_empty());
+        assert!(matches!(
+            owner.purge_trashed(item.library_id, &item.id),
+            Err(Error::NotFound(_))
+        ));
+        kira.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+        let dune = film(&kira, "Dune").expect("back in the app");
+        kira.delete_items(&[dune], false).unwrap();
+
+        // The session is over: refused again.
+        drop(owner);
+        let heat = film(&kira, "Heat").unwrap();
+        assert!(kira.delete_items(&[heat], true).is_err());
+
+        // The source itself is signed in as the owner: at once and for good.
+        let own = app("Admin", "correct horse battery", "own");
+        let heat = film(&own, "Heat").unwrap();
+        own.delete_items(&[heat], true).unwrap();
+        assert!(!root.join("Heat (1995)").exists());
+        let trash = std::fs::read_dir(root.join(".kinolune-trash")).unwrap();
+        assert_eq!(trash.count(), 1, "only Dune");
+        assert!(root.join("Ronin (1998)/Ronin.1998.mkv").exists());
+        assert_eq!(std::fs::read(root.join("diary.txt")).unwrap(), b"mine");
+    })
+    .await;
+    let _ = stop.send(());
+    task.await.unwrap().unwrap();
+}
+
 /// Answers like TMDB for one film and counts what it is asked.
 #[derive(Default)]
 struct OneFilm {
@@ -667,4 +803,224 @@ async fn a_new_device_gets_the_ready_library() {
     .await;
     let _ = stop.send(());
     task.await.unwrap().unwrap();
+}
+
+/// Passes connections on to `to` and counts the bytes of its answers.
+fn counted(to: std::net::SocketAddr) -> (std::net::SocketAddr, Arc<std::sync::atomic::AtomicU64>) {
+    use std::io::{Read as _, Write as _};
+    use std::net::{Shutdown, TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let sum = Arc::new(AtomicU64::new(0));
+    let count = Arc::clone(&sum);
+    std::thread::spawn(move || {
+        for app in listener.incoming().flatten() {
+            let Ok(server) = TcpStream::connect(to) else {
+                continue;
+            };
+            let pass = |mut from: TcpStream, mut to: TcpStream, count: Option<Arc<AtomicU64>>| {
+                std::thread::spawn(move || {
+                    let mut buf = vec![0; 64 * 1024];
+                    while let Ok(n) = from.read(&mut buf) {
+                        if n == 0 || to.write_all(&buf[..n]).is_err() {
+                            break;
+                        }
+                        if let Some(c) = &count {
+                            c.fetch_add(n as u64, Ordering::SeqCst);
+                        }
+                    }
+                    let _ = to.shutdown(Shutdown::Write);
+                })
+            };
+            pass(app.try_clone().unwrap(), server.try_clone().unwrap(), None);
+            pass(server, app, Some(Arc::clone(&count)));
+        }
+    });
+    (addr, sum)
+}
+
+/// SRV-032: the list of a big library is sent whole once; after that only
+/// the pages with a change, and what the app has is what a new device gets,
+/// whatever came, went or came back in between.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_what_changed_is_sent_again() {
+    use std::sync::atomic::Ordering;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::create_dir_all(&root).unwrap();
+    let mut config = Config {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        ..Config::default()
+    };
+    config.metadata.enabled = false;
+    config.tls.enabled = false;
+    let server = Server::bind(&config, &data).await.unwrap();
+    let catalog = server.media().catalog().clone();
+    let films = root.clone();
+    let library = blocking(move || {
+        catalog
+            .add_source(None, "local", "Films", films.to_str().unwrap(), None)
+            .unwrap()
+            .id
+    })
+    .await;
+    let addr = server.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+
+    blocking(move || {
+        let post = |path: &str, body: &str| {
+            let http = plain_post(addr, path, body);
+            assert!(http.contains(" 200 ") || http.contains(" 201 "), "{http}");
+        };
+        post(
+            "/api/v1/auth/setup",
+            r#"{"name":"Admin","password":"correct horse battery"}"#,
+        );
+        let db = pa_library::rusqlite::Connection::open(data.join("library.sqlite3")).unwrap();
+        db.busy_timeout(std::time::Duration::from_secs(5)).unwrap();
+        // The server scans what it starts with. None of these films is on the
+        // disk: a scan in the middle of the test would take them away.
+        let begun = std::time::Instant::now();
+        while db
+            .query_row(
+                "SELECT last_scan_finished_at_ms FROM sources WHERE id = ?1",
+                [library],
+                |r| r.get::<_, Option<i64>>(0),
+            )
+            .unwrap()
+            .is_none()
+        {
+            assert!(begun.elapsed().as_secs() < 60, "the first scan never ended");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let add = |n: i64| {
+            db.execute(
+                "INSERT INTO files (source_id, path, size_bytes, mtime_ms, added_at_ms)
+                 VALUES (?1, ?2, ?3, 1, 1)",
+                pa_library::rusqlite::params![library, format!("/Film {n} (2001)/Film {n}.mkv"), n],
+            )
+            .unwrap();
+        };
+        db.execute_batch("BEGIN").unwrap();
+        (1..=2_300).for_each(add);
+        db.execute_batch("COMMIT").unwrap();
+
+        let (near, sum) = counted(addr);
+        let config = ClientConfig::new(&format!("http://{near}"), Trust::System).unwrap();
+        let app = Client::new(&config).unwrap();
+        app.login("Admin", "correct horse battery").unwrap();
+        // Page by page, nothing kept: what a new device gets.
+        let whole_list = || {
+            let (mut all, mut after) = (Vec::new(), Some(0));
+            while let Some(from) = after {
+                let page = app.files(library, from, 500).unwrap();
+                all.extend(page.files);
+                after = page.next;
+            }
+            all
+        };
+        let look = |client: &Client| {
+            let before = sum.load(Ordering::SeqCst);
+            let files = client.all_files(library).unwrap();
+            // The proxy counts before it passes on what the client has read.
+            (files, sum.load(Ordering::SeqCst) - before)
+        };
+        let (files, whole) = look(&app);
+        assert_eq!(files.len(), 2_300);
+        let (same, nothing) = look(&app);
+        assert_eq!(same, files);
+        assert!(nothing < 3_000, "nothing changed, yet {nothing} bytes came");
+        assert!(whole > nothing * 5, "{whole} and {nothing}");
+
+        // One film in the middle goes: its page alone, not those after it.
+        db.execute(
+            "UPDATE files SET missing_since_ms = 1 WHERE size_bytes = 700",
+            [],
+        )
+        .unwrap();
+        let (files, one) = look(&app);
+        assert_eq!(files.len(), 2_299);
+        assert!(one < whole / 3, "{one} of {whole}");
+        println!("whole {whole}, nothing changed {nothing}, one page {one}");
+
+        // Anything, in any order.
+        let mut dice = 0x2026_1229_u64;
+        let mut roll = |n: u64| {
+            dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (dice >> 33) % n
+        };
+        let mut last = 2_300;
+        for round in 0..40 {
+            for _ in 0..=roll(6) {
+                let at = i64::try_from(1 + roll(2_300)).unwrap();
+                match roll(5) {
+                    0 => {
+                        last += 1;
+                        add(last);
+                    }
+                    // A whole page and more, away and back.
+                    1 => drop(
+                        db.execute(
+                            "UPDATE files SET missing_since_ms = ?3 WHERE size_bytes BETWEEN ?1 AND ?2",
+                            pa_library::rusqlite::params![at, at + 700, (roll(2) == 0).then_some(1)],
+                        )
+                        .unwrap(),
+                    ),
+                    2 => drop(
+                        db.execute("DELETE FROM files WHERE size_bytes = ?1", [at])
+                            .unwrap(),
+                    ),
+                    3 => drop(
+                        db.execute(
+                            "UPDATE files SET missing_since_ms = NULL WHERE size_bytes = ?1",
+                            [at],
+                        )
+                        .unwrap(),
+                    ),
+                    _ => drop(
+                        db.execute(
+                            "UPDATE files SET mtime_ms = mtime_ms + 1 WHERE size_bytes = ?1",
+                            [at],
+                        )
+                        .unwrap(),
+                    ),
+                }
+            }
+            let (mine, _) = look(&app);
+            let new = whole_list();
+            assert!(mine == new, "round {round}: {} and {}", mine.len(), new.len());
+        }
+        // Everything goes.
+        db.execute("DELETE FROM files", []).unwrap();
+        assert!(look(&app).0.is_empty());
+        add(1);
+        assert_eq!(look(&app).0.len(), 1);
+    })
+    .await;
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+}
+
+/// One plain request; the whole answer.
+fn plain_post(addr: std::net::SocketAddr, path: &str, body: &str) -> String {
+    use std::io::{Read as _, Write as _};
+    let mut tcp = std::net::TcpStream::connect(addr).unwrap();
+    write!(
+        tcp,
+        "POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut answer = String::new();
+    tcp.read_to_string(&mut answer).unwrap();
+    answer
 }

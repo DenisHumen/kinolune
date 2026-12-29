@@ -223,7 +223,14 @@ impl Hub {
         if frame.payload.enc != ENC_PLAIN {
             return;
         }
-        let Some(title) = frame.open().ok().and_then(|op| title_of(&op.body)) else {
+        let Ok(op) = frame.open() else {
+            return;
+        };
+        if matches!(op.body, OpBody::FolderRule { .. }) {
+            // SRV-032: the libraries take it, not under this lock.
+            self.inner.fixes.send_modify(|n| *n += 1);
+        }
+        let Some(title) = title_of(&op.body) else {
             return;
         };
         let conn = self.library_conn();
@@ -247,6 +254,7 @@ impl Hub {
             .filter_map(|(r, _)| title_of(&j.nodes().winning_op(r)?.body))
             .collect();
         let done = self.write_titles(j, &titles, keep_newer);
+        self.inner.fixes.send_modify(|n| *n += 1);
         if !done {
             self.behind().all = true;
         }

@@ -4434,6 +4434,14 @@
   "@libraryDeleteNothing": {
     "description": "LIB-029: an empty delete plan."
   },
+  "libraryDeleteOutdated": "This server is too old to delete files. Update it and try again.",
+  "@libraryDeleteOutdated": {
+    "description": "SRV-030: the user's own server has no deletion yet."
+  },
+  "libraryDeleteOwnerOnly": "Only the owner of the server can delete from it.",
+  "@libraryDeleteOwnerOnly": {
+    "description": "SRV-030: signed in at the server, but not as its owner."
+  },
   "libraryDeletePermanent": "Delete permanently",
   "@libraryDeletePermanent": {
     "description": "LIB-029: the delete without trash."
@@ -6589,6 +6597,27 @@
       }
     }
   },
+  "outOfReachMark": "server is off",
+  "@outOfReachMark": {
+    "description": "UI-085: said after the title of a grey card."
+  },
+  "outOfReachNoNetwork": "This device has no network. Everything opens again as soon as it is back.",
+  "@outOfReachNoNetwork": {
+    "description": "UI-085: the page of a film without a network."
+  },
+  "outOfReachServer": "“{name}” does not answer right now. Turn it on and everything opens again.",
+  "@outOfReachServer": {
+    "description": "UI-085: the only server with this film is off.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "outOfReachSome": "The server or disk with this file does not answer right now. Turn it on and everything opens again.",
+  "@outOfReachSome": {
+    "description": "UI-085: as outOfReachServer, several are off."
+  },
   "personalAddFolder": "Add a folder",
   "personalAllVideos": "All videos",
   "personalCannotPlay": "This video cannot be played here.",
@@ -8188,6 +8217,59 @@
   "@serverFolderNoAccess": {
     "description": "In place of the number of files of a server folder that is empty because the server has no rights to read it."
   },
+  "serverMachineFree": "{free} free of {total}",
+  "@serverMachineFree": {
+    "description": "UI-086: the computer under the server.",
+    "placeholders": {
+      "free": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "serverMachineMemory": "Memory",
+  "@serverMachineMemory": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineName": "Name",
+  "@serverMachineName": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineNameDetail": "What all your devices call this server",
+  "@serverMachineNameDetail": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineRename": "Server name",
+  "@serverMachineRename": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineRenameFailed": "The name was not saved. Check the connection to the server. A name has up to 40 characters",
+  "@serverMachineRenameFailed": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineService": "Linux",
+  "@serverMachineService": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineTight": "almost full",
+  "@serverMachineTight": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineTitle": "About the server",
+  "@serverMachineTitle": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineVersion": "version {version}",
+  "@serverMachineVersion": {
+    "description": "UI-086: the computer under the server.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "serverManageAddFolder": "Add a folder",
   "@serverManageAddFolder": {
     "description": "Adds a folder to the server."
@@ -9012,6 +9094,19 @@
   "serverSyncOffline": "No connection to the server now. Changes wait on this device.",
   "serverSyncOn": "Your devices sync through this server",
   "serverSyncTitle": "Sync between devices",
+  "serverTrashDaysLeft": "{n, plural, one{{n} day left} other{{n} days left}}",
+  "@serverTrashDaysLeft": {
+    "description": "SRV-030: how long a deleted film can be brought back.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "serverTrashTaken": "There is already such a file in its old place. Move it away and try again.",
+  "@serverTrashTaken": {
+    "description": "SRV-030: a film cannot come back from the trash."
+  },
   "serverTwitchAdd": "Record",
   "@serverTwitchAdd": {
     "description": "Button next to the channel field."

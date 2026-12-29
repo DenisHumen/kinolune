@@ -23,6 +23,9 @@
 //!   job and scan progress, library changes, what devices play, new
 //!   servers on the LAN (SRV-011).
 //!
+//! - [`ServerFs`] also deletes media at the server for its owner
+//!   (SRV-030, [`pa_vfs::MediaDeleter`], [`keep_owner`]).
+//!
 //! - [`admin`] — setting the server up from the app (SRV-021): the owner
 //!   ([`Client::setup`]), folders inside the server's roots, libraries and
 //!   rescans.
@@ -42,17 +45,20 @@ pub mod access;
 pub mod admin;
 pub mod away;
 mod client;
+mod deletion;
 pub mod family;
 pub mod fs;
 pub mod jobs;
 pub mod live;
 pub mod model;
+mod pages;
 pub mod union;
 
 pub use access::{Access, AccessError, RemoteAccess, Route, Target, Transport};
 pub use client::{
     Client, Config, MAX_IMAGE, Probe, TokenSink, Trust, normalize_address, probe, probe_unchecked,
 };
+pub use deletion::{TrashItem, TrashedFilm, keep_owner};
 pub use family::{Family, FamilyCatalog};
 pub use fs::ServerFs;
 pub use jobs::{Event, EventStream, Job, JobAction};

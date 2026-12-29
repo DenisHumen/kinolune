@@ -35,8 +35,9 @@ abstract interface class QualitySource {
   Future<QualityLink> link();
 
   /// What to open for [kbps] with the audio track at [audio] among the audio
-  /// tracks of the file; null: this quality cannot be had now.
-  Future<String?> uriAt(int kbps, {int? audio});
+  /// tracks of the file and the subtitles at [subtitle] among those inside
+  /// it; null: this quality cannot be had now, or not with these subtitles.
+  Future<String?> uriAt(int kbps, {int? audio, int? subtitle});
 }
 
 /// The qualities, best first, kbit/s; null is the file as it is.
