@@ -316,6 +316,47 @@ fn mpeg_ps_with_distant_keyframes_misses_none() {
     }
 }
 
+/// BUG-418: a frame of MPEG-PS without a time of its own is found too, and
+/// it is the frame shown then.
+#[test]
+fn mpeg_ps_has_an_exact_frame_for_every_time() {
+    let Some((ffmpeg, root)) = setup() else {
+        return;
+    };
+    for rel in ["video/h264-long-gop.vob", "video/h264-long-gop-low.vob"] {
+        if !root.join(rel).is_file() {
+            skip(&format!("there is no {rel}"));
+            continue;
+        }
+        let mut grabber = ffmpeg
+            .frame_grabber(open(&root, rel), GrabOptions::default())
+            .expect(rel);
+        let mut before: Option<(u64, Vec<u8>)> = None;
+        // To the very end: the last frames are still in the decoder when the
+        // file is over.
+        for at in (0..29_960).step_by(730).chain([29_900, 29_950, 30_500]) {
+            let Ok(Grab::Frame(frame)) = grabber.grab_exact(at) else {
+                panic!("{rel} at {at}: no exact frame");
+            };
+            // After a keyframe without a time they count from the one it is
+            // decoded at, a few frames earlier.
+            let late = frame.position_ms.saturating_sub(at.min(29_960));
+            assert!(
+                frame.position_ms + 1 >= at.min(29_960) && late <= 160,
+                "{rel} at {at}: exact frame {}",
+                frame.position_ms
+            );
+            // The test picture moves in every frame.
+            if let Some((ms, rgb)) = before.replace((frame.position_ms, frame.rgb.clone())) {
+                assert!(
+                    ms == frame.position_ms || rgb != frame.rgb,
+                    "{rel} at {at}: the picture of {ms} again"
+                );
+            }
+        }
+    }
+}
+
 /// BUG-408: the picture starts 1.5 s after the sound. Before it the first
 /// keyframe is shown, not the second.
 #[test]

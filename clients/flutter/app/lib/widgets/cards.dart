@@ -946,6 +946,7 @@ class PageTitle extends StatelessWidget {
       child: trailing == null
           ? WholeWords(
               text,
+              heading: true,
               style: Theme.of(context).textTheme.headlineLarge?.copyWith(
                 shadows: onPicture
                     ? [
@@ -962,7 +963,11 @@ class PageTitle extends StatelessWidget {
               alignment: MainAxisAlignment.spaceBetween,
               overflowSpacing: 8,
               children: [
-                Text(text, style: Theme.of(context).textTheme.headlineLarge),
+                Text(
+                  text,
+                  textScaler: headingScaler(context),
+                  style: Theme.of(context).textTheme.headlineLarge,
+                ),
                 trailing!,
               ],
             ),
