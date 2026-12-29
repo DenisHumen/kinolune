@@ -350,7 +350,8 @@ jobs:
     needs: meta
     if: needs.meta.outputs.image != 'false'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    # Without a cache the build alone takes 30 minutes, the tests of the image 20.
+    timeout-minutes: 75
     permissions:
       contents: read
       packages: write
