@@ -87,6 +87,11 @@ abstract class LibraryQueries {
   /// Alphabet index of [query] in title order.
   Future<List<AlphabetEntry>> alphabetIndex(LibraryQuery query);
 
+  /// What the titles of [kind] are sorted by in [field], by item id, where the
+  /// item itself does not say it: when it was watched last (milliseconds), its
+  /// stars. Titles without the value are left out.
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field);
+
   /// Filter values for chips; null without filters.
   Future<LibraryFacets?> facets(ItemKind kind);
 
@@ -193,6 +198,10 @@ class RustLibraryQueries implements LibraryQueries {
   @override
   Future<List<AlphabetEntry>> alphabetIndex(LibraryQuery query) =>
       library.alphabetIndex(query);
+
+  @override
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field) =>
+      library.sortValues(kind, field);
 
   @override
   Future<LibraryFacets?> facets(ItemKind kind) => library.facets(kind);
@@ -361,6 +370,11 @@ class MemoryLibraryQueries implements LibraryQueries {
   }) =>
       _state(query.kind)
           .map((s) => _page(_apply(query, s.$1, s.$2), offset, limit));
+
+  // It sorts by neither.
+  @override
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field) async =>
+      const {};
 
   @override
   Future<List<AlphabetEntry>> alphabetIndex(LibraryQuery query) async {

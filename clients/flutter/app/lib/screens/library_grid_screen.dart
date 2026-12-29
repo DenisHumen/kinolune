@@ -473,13 +473,16 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           for (final e in await _queries.alphabetIndex(p.query))
             TvMark(e.letter, e.offset),
         ],
-        SortField.year || SortField.added || SortField.duration => tvMarks(
+        final field => tvMarks(
           l,
-          _sort.field,
+          field,
           (await _queries.query(p.query, limit: 1 << 30)).items,
           _services.clock(),
+          values:
+              field == SortField.lastWatched || field == SortField.userRating
+              ? await _queries.sortValues(widget.kind, field)
+              : const {},
         ),
-        _ => const [],
       };
     } catch (_) {
       // No marks; the arrows still walk the wall.

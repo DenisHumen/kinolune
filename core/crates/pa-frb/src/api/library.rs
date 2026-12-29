@@ -35,7 +35,7 @@ use crate::api::library_labels::{CoreCategory, CoreRatedItem, CoreTag};
 use crate::api::library_lists::{CoreCollection, CorePlaylist, CoreVersion};
 use crate::api::library_query::{
     CoreAlphabetEntry, CoreFacets, CoreFolderEntry, CoreItemPage, CoreLibraryQuery,
-    CoreLibrarySort, CoreSmartShelf, CoreViewPrefs,
+    CoreLibrarySort, CoreSmartShelf, CoreSortField, CoreSortValue, CoreViewPrefs,
 };
 use crate::api::music::{CoreMusicArtistInfo, CoreMusicMetadataUpdate, CoreMusicTrack};
 use crate::api::profiles::{
@@ -1763,6 +1763,24 @@ impl CoreLibrary {
             .alphabet_index(&query.into())?
             .into_iter()
             .map(Into::into)
+            .collect())
+    }
+
+    /// What movies or shows are sorted by in `field`; items without the value
+    /// are left out.
+    pub fn sort_values(
+        &self,
+        kind: CoreItemKind,
+        field: CoreSortField,
+    ) -> Result<Vec<CoreSortValue>> {
+        Ok(self
+            .catalog
+            .sort_values(kind.into(), field.into())?
+            .into_iter()
+            .map(|(id, value)| CoreSortValue {
+                item_id: id.to_string(),
+                value,
+            })
             .collect())
     }
 

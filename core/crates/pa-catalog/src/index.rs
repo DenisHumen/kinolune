@@ -105,6 +105,20 @@ struct WorkRow {
     favorite: bool,
 }
 
+impl WorkRow {
+    /// What a sort compares; titles have their key instead.
+    fn sort_value(&self, field: SortField) -> Option<i64> {
+        match field {
+            SortField::Title => None,
+            SortField::Year => self.year,
+            SortField::Added => self.added,
+            SortField::Duration => self.file_duration.or(self.runtime),
+            SortField::LastWatched => self.last_watched,
+            SortField::UserRating => self.stars.map(i64::from),
+        }
+    }
+}
+
 /// Strings shared by many rows (formats, languages, genres) as small ids.
 #[derive(Debug, Default)]
 struct Interner {
@@ -474,14 +488,7 @@ impl Index {
                 .then(a.id.cmp(&b.id))
         };
         let descending = query.sort.descending;
-        let value = |w: &WorkRow| match query.sort.field {
-            SortField::Title => None,
-            SortField::Year => w.year,
-            SortField::Added => w.added,
-            SortField::Duration => w.file_duration.or(w.runtime),
-            SortField::LastWatched => w.last_watched,
-            SortField::UserRating => w.stars.map(i64::from),
-        };
+        let value = |w: &WorkRow| w.sort_value(query.sort.field);
         if query.sort.field == SortField::Title {
             hits.sort_unstable_by(|a, b| {
                 let o = by_title(a, b);
@@ -505,6 +512,15 @@ impl Index {
             hits.sort_by_key(|w| w.watch == WatchState::Watched);
         }
         hits.into_iter().map(|w| (w.id, w.key.as_str())).collect()
+    }
+
+    /// The works of `kind` that have a value of `field`, with it.
+    pub(crate) fn sort_values(&self, kind: ItemKind, field: SortField) -> Vec<(i64, i64)> {
+        self.works
+            .iter()
+            .filter(|w| w.kind == kind)
+            .filter_map(|w| Some((w.id, w.sort_value(field)?)))
+            .collect()
     }
 
     /// Filter values present among the works of `kind`.

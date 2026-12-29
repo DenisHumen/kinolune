@@ -1235,6 +1235,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required String relPath,
   });
 
+  /// What movies or shows are sorted by in `field`; items without the value
+  /// are left out.
+  Future<List<CoreSortValue>> sortValues({
+    required CoreItemKind kind,
+    required CoreSortField field,
+  });
+
   /// What a source holds: `video`, `music` or `personal`.
   Future<String> sourceContent({required PlatformInt64 sourceId});
 
