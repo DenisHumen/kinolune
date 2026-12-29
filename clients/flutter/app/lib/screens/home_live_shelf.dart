@@ -606,6 +606,7 @@ class _LiveShelfState extends State<_LiveShelf>
     final d = KDensity.of(context);
     final l = context.l10n;
     final width = d.landscapeWidth;
+    final live = slots.where((s) => !s.leaving).length;
     final shell = context.findAncestorStateOfType<AppShellState>();
     return Padding(
       key: const ValueKey('home-live-shelf'),
@@ -614,7 +615,10 @@ class _LiveShelfState extends State<_LiveShelf>
         bottom: d.rowGap,
       ),
       child: MediaRow(
-        title: l.twitchLiveNow,
+        // On a TV the shelf says how many are on the air (DSN-065).
+        title: d.isTv && live > 0
+            ? '${l.twitchLiveNow} · $live'
+            : l.twitchLiveNow,
         itemCount: slots.length,
         height: twitchRowHeight(
           d,
@@ -623,6 +627,7 @@ class _LiveShelfState extends State<_LiveShelf>
         ),
         onSeeAll: shell == null ? null : () => _seeAll(context),
         seeAllTileWidth: width,
+        total: live,
         itemBuilder: (context, i) {
           final slot = slots[i];
           final s = slot.stream;

@@ -243,6 +243,7 @@ class OwnVideosRow extends StatelessWidget {
             ),
             // QA-015: TV has no header link, and «Мои видео» no section.
             seeAllTileWidth: d.landscapeWidth,
+            total: videos.length,
             itemBuilder: (context, i) {
               final v = videos[i];
               return LandscapeCard(

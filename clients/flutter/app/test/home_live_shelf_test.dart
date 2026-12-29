@@ -458,6 +458,14 @@ void main() {
       }
 
       expect(focusedIn('pixelheron'), isTrue);
+      // DSN-065: how many are on the air, in the name of the shelf.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('home-live-shelf')),
+          matching: find.textContaining(RegExp(r'^Live now · \d+$')),
+        ),
+        findsOneWidget,
+      );
       await pressKey(t, LogicalKeyboardKey.arrowRight);
       expect(focusedIn('novamarsh'), isTrue);
       await pressKey(t, LogicalKeyboardKey.select);

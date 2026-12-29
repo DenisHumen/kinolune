@@ -431,6 +431,10 @@ void main() {
     );
     final tile = find.descendant(of: row, matching: _key('row-see-all-tile'));
     expect(tile, findsOneWidget);
+    expect(
+      find.descendant(of: tile, matching: find.textContaining('Все · ')),
+      findsOneWidget,
+    );
     await capture(t, 'qa-015-tv-own-videos-see-all');
     final gesture = find.descendant(
       of: tile,
