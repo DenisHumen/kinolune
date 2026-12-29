@@ -28,7 +28,7 @@ Logs are written while "Keep logs and crash reports" is on. "Delete logs and cra
 
 **No sound, or the wrong subtitles.** Choose the track in the Audio or Subtitles tab — the choice is remembered for the show. Automatic choice is in Settings → Playback → Languages and sound.
 
-**Linux: "Video playback needs the mpv library".** This only happens with self-built copies: the AppImage and tar.gz already include libmpv. Install libmpv with your package manager as the bar suggests.
+**Linux: "Video playback needs the mpv library".** This only happens with self-built copies: the AppImage and the packages already include libmpv. Install libmpv with your package manager as the bar suggests.
 
 **Linux: a warning that passwords are kept in an encrypted file.** The system has no Secret Service (GNOME Keyring or KWallet). Kinolune works and keeps passwords in an encrypted file. To use the system storage, install and run GNOME Keyring or KWallet.
 

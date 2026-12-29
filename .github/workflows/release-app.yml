@@ -497,11 +497,17 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DRY_RUN: ${{ needs.meta.outputs.dry_run }}
         run: |
           mode=$(packaging/app/android/sign.sh dist/*.apk)
           echo "signing=$mode" >> "$GITHUB_OUTPUT"
           if [ "$mode" = debug ]; then
+            if [ "$DRY_RUN" = false ]; then echo "::error::No release keystore in secrets: nobody could update to these APKs"; exit 1; fi
             echo "::warning::No release keystore in secrets: APKs are debug-signed"
+          else
+            # PKG-009: the certificate of every published version, or Android
+            # refuses to install this one over it.
+            packaging/app/android/check-update-cert.sh dist/*.apk
           fi
       - name: Licence gate for native libraries
         id: licences
