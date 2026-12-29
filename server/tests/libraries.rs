@@ -462,7 +462,7 @@ async fn secret_places_are_not_shown_and_not_taken() {
     for secret in [
         PathBuf::from("/etc"),
         PathBuf::from("/var/lib"),
-        PathBuf::from("/proc/self/cwd/../../etc"),
+        PathBuf::from("/proc/self/root/etc"),
         home.join(".ssh"),
         home.join(".ssh/keys"),
         home.join("Holiday"),
@@ -720,6 +720,8 @@ async fn a_library_that_became_a_link_is_not_followed() {
     let config = config(Vec::new(), vec![library]);
     let (server, mut s) = start(&config, &tmp.path().join("data")).await;
     let admin = admin(&server).await;
+    // The one of the config file first: its end is not that of the next one.
+    s.scans_done(Duration::from_secs(30)).await;
     let r = add(&server, &admin, "Films", &films).await;
     assert_eq!(r.status, 201, "{}", r.text());
     s.scans_done(Duration::from_secs(30)).await;
@@ -1201,9 +1203,10 @@ async fn a_library_follows_a_folder_that_got_its_real_name() {
     let mut config = config(vec![top.clone()], Vec::new());
     let (server, mut s) = start(&config, &data).await;
     let admin = admin(&server).await;
-    add(&server, &admin, "Films", &old.join("films")).await;
-    add(&server, &admin, "Other", &other).await;
-    s.scans_done(Duration::from_secs(300)).await;
+    for (name, path) in [("Films", old.join("films")), ("Other", other.clone())] {
+        add(&server, &admin, name, &path).await;
+        s.scans_done(Duration::from_secs(300)).await;
+    }
     let before = server.get("/api/v1/libraries", &admin).await.json();
     server.stop().await;
 
