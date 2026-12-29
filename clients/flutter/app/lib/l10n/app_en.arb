@@ -15560,5 +15560,29 @@
   "webUploadTitle": "Upload from a computer",
   "@webUploadTitle": {
     "description": "Title of the web upload screen."
+  },
+  "tvKeySpace": "space",
+  "@tvKeySpace": {
+    "description": "The space bar of the keyboard on the screen of the TV mode; small letters, stands on the key."
+  },
+  "tvKeyErase": "Erase",
+  "@tvKeyErase": {
+    "description": "Key of the keyboard on the screen: takes the last letter away. Read by a screen reader."
+  },
+  "tvKeyShift": "Capital letters",
+  "@tvKeyShift": {
+    "description": "Key of the keyboard on the screen: capital letters. Read by a screen reader."
+  },
+  "tvKeyLanguage": "Language of the keys",
+  "@tvKeyLanguage": {
+    "description": "Key of the keyboard on the screen: the next alphabet. Read by a screen reader."
+  },
+  "tvKeySymbols": "Signs",
+  "@tvKeySymbols": {
+    "description": "Key of the keyboard on the screen: brackets and other signs instead of letters. Read by a screen reader."
+  },
+  "tvKeyHide": "Hide",
+  "@tvKeyHide": {
+    "description": "Key of the keyboard on the screen: hides a password that is shown; stands on the key."
   }
 }

@@ -9,6 +9,7 @@ import '../platform/app_menu.dart' show AppMenuModel;
 import '../shell/app_shell.dart' show AppShellState, Section;
 import '../widgets/tv_focus.dart' show closeFocusedMenu;
 import 'gamepad_input.dart';
+import 'keyboard/tv_keyboard.dart';
 import 'quick_menu/quick_menu.dart';
 import 'tv_input_signal.dart';
 import 'tv_mode.dart';
@@ -34,6 +35,9 @@ class ShellPadActions implements PadActions {
   /// These buttons press no key: the TV mode is told of them here.
   void _signal() => TvInputSignal.instance.report();
 
+  /// The keyboard on the screen has its own use for them (DSN-070).
+  bool _type(TvPadKey key) => TvKeyboard.current.value?.pad(key) ?? false;
+
   /// The shell, unless a page or a dialog is over it: what changes there
   /// would not be seen.
   AppShellState? get _shell {
@@ -49,12 +53,14 @@ class ShellPadActions implements PadActions {
   @override
   void section(int by) {
     _signal();
+    if (_type(by < 0 ? TvPadKey.shift : TvPadKey.language)) return;
     _shell?.stepSection(by);
   }
 
   @override
   void settings() {
     _signal();
+    if (_type(TvPadKey.done)) return;
     // DSN-064: the menu button is the quick menu; Settings are in it.
     if (_tvMode().on && toggleTvQuickMenu(tv?.call())) return;
     _shell?.select(Section.settings);
@@ -63,6 +69,7 @@ class ShellPadActions implements PadActions {
   @override
   void search() {
     _signal();
+    if (_type(TvPadKey.space)) return;
     _shell?.openSearch();
   }
 

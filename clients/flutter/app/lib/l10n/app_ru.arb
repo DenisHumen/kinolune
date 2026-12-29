@@ -4004,5 +4004,11 @@
   "webUploadReceived": "Получено",
   "webUploadSteps": "Откройте этот адрес на компьютере",
   "webUploadStopped": "Страница закрыта: кто-то слишком много раз ошибся адресом. Начните заново — адрес будет новый.",
-  "webUploadTitle": "Загрузить с компьютера"
+  "webUploadTitle": "Загрузить с компьютера",
+  "tvKeySpace": "пробел",
+  "tvKeyErase": "Стереть",
+  "tvKeyShift": "Заглавные буквы",
+  "tvKeyLanguage": "Язык клавиш",
+  "tvKeySymbols": "Знаки",
+  "tvKeyHide": "Скрыть"
 }

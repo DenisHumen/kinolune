@@ -4004,5 +4004,11 @@
   "webUploadReceived": "Отримано",
   "webUploadSteps": "Відкрийте цю адресу на комп'ютері",
   "webUploadStopped": "Сторінку закрито: хтось забагато разів помилився адресою. Почніть знову — адреса буде нова.",
-  "webUploadTitle": "Завантажити з комп'ютера"
+  "webUploadTitle": "Завантажити з комп'ютера",
+  "tvKeySpace": "пробіл",
+  "tvKeyErase": "Стерти",
+  "tvKeyShift": "Великі літери",
+  "tvKeyLanguage": "Мова клавіш",
+  "tvKeySymbols": "Знаки",
+  "tvKeyHide": "Сховати"
 }
