@@ -94,6 +94,15 @@ class _LiveBackdropState extends State<LiveBackdrop>
 /// The «Трейлер» button of a page; hidden while there is none.
 Widget? trailerButton(BuildContext context, TrailerController? trailer) {
   if (trailer?.trailer == null) return null;
+  // DSN-067: one of the circles of a TV, the main action stands alone.
+  if (KDensity.of(context).isTv) {
+    return DetailRoundButton(
+      key: trailerButtonKey,
+      icon: Icons.movie_outlined,
+      label: context.l10n.detailTrailer,
+      onPressed: () => unawaited(trailer!.openFullScreen(context)),
+    );
+  }
   return KButton(
     key: trailerButtonKey,
     icon: Icons.movie_outlined,

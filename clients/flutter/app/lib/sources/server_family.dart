@@ -669,7 +669,8 @@ class FamilyLibraryQueries implements LibraryQueries {
     if (f.genres.isNotEmpty ||
         f.categories.isNotEmpty ||
         f.tags.isNotEmpty ||
-        f.ratings.isNotEmpty) {
+        f.ratings.isNotEmpty ||
+        f.favorites) {
       return const [];
     }
     return applyQuery(

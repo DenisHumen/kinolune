@@ -6,6 +6,7 @@
 // runs; nothing that plays stops.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 
@@ -41,6 +42,36 @@ class TvMode extends ChangeNotifier {
   double get interfaceSize => _interfaceSize;
   double _interfaceSize = 1;
 
+  /// DSN-067: the step to which the picture of a title was raised, by its id.
+  final ValueNotifier<Map<String, int>> raised = ValueNotifier(const {});
+
+  /// The highest step there is.
+  static const highest = 3;
+
+  Future<void> raise(String id, int step) {
+    final all = {...raised.value, id: step.clamp(0, highest)}
+      ..removeWhere((_, s) => s == 0);
+    raised.value = Map.unmodifiable(all);
+    return preferences.write(
+      Preferences.tvRaisedPictures,
+      all.isEmpty ? null : jsonEncode(all),
+    );
+  }
+
+  Future<void> _loadRaised() async {
+    final saved = await preferences.read(Preferences.tvRaisedPictures);
+    if (saved == null) return;
+    try {
+      raised.value = {
+        for (final MapEntry(:key, :value)
+            in (jsonDecode(saved) as Map<String, dynamic>).entries)
+          if (value is int && value > 0) key: value.clamp(1, highest),
+      };
+    } catch (e) {
+      debugPrint('Raised pictures not read: $e');
+    }
+  }
+
   bool _on = false;
   bool get on => _on;
 
@@ -53,6 +84,7 @@ class TvMode extends ChangeNotifier {
     for (final size in TvModeScale.sizes) {
       if (_percent(size) == percent) _interfaceSize = size;
     }
+    await _loadRaised();
     if (!supported) return;
     onStart.value = await preferences.read(Preferences.tvModeOnStart) == 'true';
     if (onStart.value || arguments.contains(kTvModeArgument)) set(true);
@@ -100,6 +132,7 @@ class TvMode extends ChangeNotifier {
   @override
   void dispose() {
     onStart.dispose();
+    raised.dispose();
     super.dispose();
   }
 }

@@ -346,6 +346,7 @@ class FakeLibrary
     supportsFilters: true,
     defaultSort: recentlyAddedFirst,
     genresOf: demoGenres,
+    isFavorite: (i) => _favorites.value.any((f) => f.$1 == i.id),
     badgeSource: badges,
   );
 

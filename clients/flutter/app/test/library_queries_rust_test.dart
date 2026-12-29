@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/library/library_queries.dart';
+import 'package:kinolune/screens/home_feed.dart';
 import 'package:kinolune/screens/library_item_menu.dart';
 
 import 'support/native_library.dart';
@@ -71,6 +72,24 @@ void main() {
     await q.setViewPrefs(const ViewPrefs('movies', sort: sort));
     expect((await q.viewPrefs('movies')).sort, sort);
     expect((await q.viewPrefs('shows')).sort, const LibrarySort());
+  });
+
+  // DSN-065: «Все · 25» on the shelf of Home, though it reads twenty of them.
+  test('Home reads one page and knows how many there are', () async {
+    const words = 'abcdefghijklmnopqrstuv';
+    for (final (i, w) in words.split('').indexed) {
+      // Names of their own: films called the same are one film.
+      final name = '${w.toUpperCase()}${w * 5}ora';
+      _media(
+        Directory('${tmp.path}/media'),
+        'Movies/$name (${1980 + i})/$name.${1980 + i}.mkv',
+        9 + i,
+      );
+    }
+    await lib.scan().toList();
+    final page = await homeTitles(lib, ItemKind.movie, null).first;
+    expect(page.items, hasLength(HomeFeed.rowLimit));
+    expect(page.total, 25);
   });
 
   test('badges follow "Mark as watched"', () async {

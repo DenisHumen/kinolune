@@ -27,6 +27,8 @@ import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../trailers/trailer_platform.dart' show TrailerSurface;
+import '../tv_mode/parts/tv_parts.dart' show tvPx;
+import '../tv_mode/title/tv_raise.dart';
 import '../widgets/artwork.dart';
 import '../widgets/poster_art.dart';
 import '../widgets/artwork_image.dart';
@@ -238,6 +240,36 @@ class DetailFacts extends StatelessWidget {
     // only quality and ratings are capsules: seven framed chips read as
     // buttons and wrapped onto a second row on the TV.
     final d = KDensity.of(context);
+    // DSN-067: on a TV everything is one line of words, no capsules beside
+    // those one can press.
+    if (d.isTv) {
+      final number = NumberFormat(
+        '0.0',
+        Localizations.localeOf(context).toLanguageTag(),
+      );
+      return KeyedSubtree(
+        key: factsKey,
+        child: Text(
+          [
+            for (final f in facts) f.contains(',') ? f : _whole(context, f),
+            // «DTS-HD» does not break at its hyphen.
+            for (final b in badges)
+              _whole(context, b).replaceAll('-', '\u2011'),
+            for (final r in ratings)
+              '★\u00a0${ratingSourceLabel(r.source)}\u00a0'
+                  '${number.format(r.value)}',
+          ].join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            fontSize: d.type.caption + 2,
+            height: 1.35,
+            fontWeight: FontWeight.w500,
+            color: KColors.onArt,
+          ),
+        ),
+      );
+    }
     return Wrap(
       key: factsKey,
       spacing: 12,
@@ -401,8 +433,7 @@ class _DetailHeroState extends State<DetailHero> {
   void _onFocus(bool has, bool tv) {
     final trailer = _trailer;
     if (tv) {
-      if (trailer == null) return;
-      trailer.setFocusAway(!has);
+      trailer?.setFocusAway(!has);
     } else if (!KFocusLook.shownIn(context)) {
       return;
     }
@@ -456,11 +487,12 @@ class _DetailHeroState extends State<DetailHero> {
                     : (d.isPhone ? .7 : (d.isTv ? .9 : .84))))
             .floorToDouble();
     _heroHeight = heroHeight;
-    final wordsHeight = widget.strip
-        ? (screen.height *
-                  (d.isCompact(context)
-                      ? .5
-                      : (d.isTv || d.isPhone ? .56 : .6)))
+    final wordsHeight = widget.strip && d.isTv
+        // The seasons and the tops of the episodes are in sight below; one
+        // «Down» brings them up (DSN-067).
+        ? screen.height - tvPx(250)
+        : widget.strip
+        ? (screen.height * (d.isCompact(context) ? .5 : (d.isPhone ? .56 : .6)))
               .floorToDouble()
         : heroHeight;
     // BUG-095: below the notch and the status bar (the back button sits in
@@ -701,10 +733,13 @@ class DetailBackdrop extends StatelessWidget {
     final a = this.art ?? DetailArt.of(context, item);
     final art = ArtCrossFade(
       artKey: a.backdropUrl ?? a.posterUrl,
-      child: HeroArt(
-        backdropUrl: a.backdropUrl,
-        posterUrl: a.posterUrl,
-        seed: item.id,
+      child: TvRaised(
+        id: item.id,
+        child: HeroArt(
+          backdropUrl: a.backdropUrl,
+          posterUrl: a.posterUrl,
+          seed: item.id,
+        ),
       ),
     );
     final v = video;

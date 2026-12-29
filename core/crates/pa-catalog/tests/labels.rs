@@ -442,6 +442,36 @@ fn queries_filter_and_sort_by_category_tag_and_rating() {
         ["Dune", "Arrival"]
     );
 
+    // The favorites, alone and with another filter.
+    let favorites = || LibraryFilter {
+        favorites: true,
+        ..filter()
+    };
+    assert!(movies(favorites(), title).is_empty());
+    for name in ["Dune", "The Ring"] {
+        assert!(lib.cat.set_favorite(lib.movie(name), true).unwrap());
+    }
+    assert_eq!(movies(favorites(), title), ["Dune", "The Ring"]);
+    assert_eq!(
+        movies(
+            LibraryFilter {
+                tags: vec!["epic".into()],
+                ..favorites()
+            },
+            title
+        ),
+        ["Dune"]
+    );
+    lib.cat.set_favorite(lib.movie("Dune"), false).unwrap();
+    assert_eq!(movies(favorites(), title), ["The Ring"]);
+    let q = LibraryQuery {
+        kind: ItemKind::Movie,
+        filter: favorites(),
+        sort: title,
+        watched_last: false,
+    };
+    assert_eq!(LibraryQuery::from_json(&q.to_json()).unwrap(), q);
+
     // A smart shelf keeps label filters.
     let q = LibraryQuery {
         kind: ItemKind::Movie,

@@ -2,7 +2,7 @@
 //
 // BUG-205: the row of episodes on a TV (1920×1080) with the focus elsewhere,
 // on an episode and after a long focus, in every language of the app. Only
-// the still lifts, the ring stands off it, the captions do not change.
+// the still lifts, the rim stands off it, the captions do not move.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -110,7 +110,21 @@ void main() {
 
       await t.pump(const Duration(seconds: 4));
       await settle(t, 6);
-      expect(find.byKey(const ValueKey('card-preview')), findsOneWidget);
+      // DSN-067: the story is on the card itself, no window opens beside it.
+      expect(find.byKey(const ValueKey('card-preview')), findsNothing);
+      expect(
+        t
+            .widgetList<AnimatedOpacity>(
+              find.byKey(const ValueKey('tv-first-about')),
+            )
+            .where((o) => o.opacity == 1),
+        hasLength(1),
+      );
+      // «Up next» does not shine through the words.
+      expect(
+        find.byWidgetPredicate((w) => '${w.runtimeType}' == '_NextChip'),
+        findsNothing,
+      );
       await golden('preview');
 
       await t.pumpWidget(const SizedBox());

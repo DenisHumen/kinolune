@@ -193,6 +193,10 @@ abstract class Preferences {
   /// absent = 100.
   static const tvModeSize = 'tv_mode_size';
 
+  /// DSN-067: how high the large pictures of titles were raised on a TV,
+  /// JSON `{id: step}`; absent = none.
+  static const tvRaisedPictures = 'tv_raised_pictures';
+
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
 
