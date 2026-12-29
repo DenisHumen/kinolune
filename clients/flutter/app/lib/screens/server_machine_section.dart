@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../files/files_dialogs.dart' show askFileName;
 import '../l10n/l10n.dart';
 import '../sources/server_admin.dart';
 import '../theme/kinolune_theme.dart';
@@ -25,12 +26,16 @@ class ServerMachineSection extends StatefulWidget {
     super.key,
     required this.session,
     this.revision = 0,
+    this.onRenamed,
   });
 
   final ServerSession session;
 
   /// Bumped by the screen when the server says something changed.
   final int revision;
+
+  /// The owner renamed the server: the old name and the new one.
+  final Future<void> Function(String before, String now)? onRenamed;
 
   @override
   State<ServerMachineSection> createState() => _ServerMachineSectionState();
@@ -63,6 +68,28 @@ class _ServerMachineSectionState extends State<ServerMachineSection> {
     }
   }
 
+  Future<void> _rename(ServerMachine m) async {
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final name = await askFileName(
+      context,
+      title: l.serverMachineRename,
+      label: l.serverMachineName,
+      initial: m.name,
+    );
+    if (name == null || name == m.name) return;
+    try {
+      final now = await widget.session.renameServer(name);
+      await widget.onRenamed?.call(m.name, now);
+      if (mounted) await _load();
+    } catch (e) {
+      debugPrint('Server not renamed: $e');
+      messenger
+        ?..removeCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l.serverMachineRenameFailed)));
+    }
+  }
+
   String _kind(AppLocalizations l, ServerMachine m) => switch (m.kind) {
     ServerMachineKind.kinoluneOs => m.system ?? 'Kinolune OS', // l10n-ignore
     ServerMachineKind.container => 'Docker', // l10n-ignore
@@ -82,6 +109,15 @@ class _ServerMachineSectionState extends State<ServerMachineSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         RowsHeading(l.serverMachineTitle),
+        if (m.name.isNotEmpty)
+          ThingRow(
+            key: const ValueKey('server-machine-name'),
+            picture: const ThingPicture(icon: Icons.badge_outlined),
+            title: m.name,
+            detail: l.serverMachineNameDetail,
+            trailing: const RowChevron(),
+            onTap: () => unawaited(_rename(m)),
+          ),
         ThingRow(
           key: const ValueKey('server-machine-system'),
           picture: const ThingPicture(icon: Icons.dns_outlined),

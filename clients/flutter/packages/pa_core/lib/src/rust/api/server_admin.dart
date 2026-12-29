@@ -107,6 +107,10 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// Removes library `id` from the server (the files stay on its disk).
   Future<void> removeLibrary({required PlatformInt64 id});
 
+  /// Renames the server (UI-086); an empty name goes back to the one given
+  /// when it was installed. The name now.
+  Future<String> renameServer({required String name});
+
   /// Scans library `id` again (`None`: every library).
   Future<void> rescan({PlatformInt64? id});
 
@@ -856,6 +860,8 @@ class CoreServerLibrary {
 
 /// The computer under the server.
 class CoreServerMachine {
+  /// Name of the server.
+  final String name;
   final String version;
 
   /// `kinolune_os`, `container` or `service`.
@@ -869,6 +875,7 @@ class CoreServerMachine {
   final List<CoreServerDisk> disks;
 
   const CoreServerMachine({
+    required this.name,
     required this.version,
     required this.kind,
     this.system,
@@ -880,6 +887,7 @@ class CoreServerMachine {
 
   @override
   int get hashCode =>
+      name.hashCode ^
       version.hashCode ^
       kind.hashCode ^
       system.hashCode ^
@@ -893,6 +901,7 @@ class CoreServerMachine {
       identical(this, other) ||
       other is CoreServerMachine &&
           runtimeType == other.runtimeType &&
+          name == other.name &&
           version == other.version &&
           kind == other.kind &&
           system == other.system &&

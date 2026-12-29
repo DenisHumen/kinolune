@@ -28,6 +28,11 @@ class _Session implements ServerSession {
   @override
   Future<ServerMachine?> machine() async => answer;
 
+  String? renamed;
+
+  @override
+  Future<String> renameServer(String name) async => renamed = name;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -42,6 +47,8 @@ void main() {
     WidgetTester t,
     ServerMachine? machine, {
     FormFactor device = FormFactor.phone,
+    _Session? session,
+    Future<void> Function(String, String)? onRenamed,
   }) async {
     final s = AppServices(
       library: FakeLibrary.items(const []),
@@ -59,7 +66,12 @@ void main() {
       MaterialPageRoute<void>(
         builder: (_) => Material(
           child: ListView(
-            children: [ServerMachineSection(session: _Session(machine))],
+            children: [
+              ServerMachineSection(
+                session: session ?? _Session(machine),
+                onRenamed: onRenamed,
+              ),
+            ],
           ),
         ),
       ),
@@ -103,6 +115,31 @@ void main() {
       await close(t);
     });
   }
+
+  testWidgets('a new name goes to the server, then to the source', (t) async {
+    final session = _Session(
+      const ServerMachine(
+        name: 'nas',
+        version: '1',
+        kind: ServerMachineKind.service,
+      ),
+    );
+    (String, String)? told;
+    await open(
+      t,
+      null,
+      session: session,
+      onRenamed: (a, b) async => told = (a, b),
+    );
+    await t.tap(find.byKey(const ValueKey('server-machine-name')));
+    await settle(t, 8);
+    await t.enterText(find.byType(EditableText).last, 'Living room');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t, 8);
+    expect(session.renamed, 'Living room');
+    expect(told, ('nas', 'Living room'));
+    await close(t);
+  });
 
   testWidgets('what is not known is not there', (t) async {
     await open(

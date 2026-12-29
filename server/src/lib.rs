@@ -44,6 +44,7 @@ pub mod libraries;
 pub mod logging;
 mod machine;
 pub mod media;
+mod name;
 pub mod net;
 pub mod notice;
 pub mod os_update;
@@ -348,6 +349,7 @@ pub struct Server {
     /// Compatibility with the current apps (PKG-001).
     compat: compat::CompatWatch,
     install_count: install_count::InstallCount,
+    name: name::ServerName,
     os_updater: os_update::OsUpdater,
     /// Access from outside the home over iroh (SRV-013), switched from the
     /// owner's app too (SRV-029).
@@ -383,6 +385,12 @@ impl Server {
             .ok()
             .filter(|a| !a.ip().is_unspecified())
             .map(|a| a.to_string());
+        let name = {
+            let (given, dir) = (config.discovery.name.clone(), data_dir.to_owned());
+            tokio::task::spawn_blocking(move || name::ServerName::open(given.as_deref(), &dir))
+                .await
+                .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+        };
         let activity = activity::Activity::default();
         let events = events::Events::default();
         let (library, media, hub, auth, jobs, tls, family, anidb, previews, storage, twitch) = {
@@ -391,7 +399,7 @@ impl Server {
             let auth_config = config.auth.clone();
             let tls_config = config.tls.clone();
             let family_config = config.family.clone();
-            let server_name = announce::display_name(config.discovery.name.as_deref());
+            let server_name = name.get();
             let anidb_config = config.anidb.clone();
             let trickplay_config = config.trickplay.clone();
             let transcode_config = config.transcode.clone();
@@ -561,8 +569,9 @@ impl Server {
             context: "local address".to_owned(),
             source,
         })?;
-        let web = web::Web::new(config, hub.hub_id(), tls.is_some(), bound);
+        let web = web::Web::new(config, name.clone(), hub.hub_id(), tls.is_some(), bound);
         Ok(Self {
+            name,
             web,
             remote,
             compat: compat::CompatWatch::new(&config.updates),
@@ -695,6 +704,11 @@ impl Server {
         &self.compat
     }
 
+    /// The name of this server, in one place (UI-086).
+    pub(crate) fn name(&self) -> &name::ServerName {
+        &self.name
+    }
+
     /// The anonymous count of installs (SUB-030).
     pub fn install_count(&self) -> &install_count::InstallCount {
         &self.install_count
@@ -741,7 +755,7 @@ impl Server {
             tracing::info!(%addr, "not announcing on mDNS: listening on loopback only");
             return None;
         }
-        let name = announce::display_name(self.discovery.name.as_deref());
+        let name = self.name.get();
         let id = self.server_id().to_owned();
         let fingerprint = self.fingerprint();
         let mdns = self.mdns.clone();
@@ -804,6 +818,28 @@ impl Server {
                     }
                 })
             });
+        // UI-086: the owner renamed the server.
+        let rename_watch = {
+            let mut names = self.name.changes();
+            let announcer = announcer.clone();
+            let hub = self.hub.clone();
+            tokio::spawn(async move {
+                while names.changed().await.is_ok() {
+                    let name = names.borrow_and_update().clone();
+                    let (announcer, hub) = (announcer.clone(), hub.clone());
+                    let done = tokio::task::spawn_blocking(move || {
+                        hub.set_name(&name);
+                        announcer.map_or(Ok(()), |a| a.set_name(&name))
+                    })
+                    .await;
+                    match done {
+                        Ok(Ok(())) => {}
+                        Ok(Err(e)) => tracing::warn!(error = %e, "mDNS: new name not announced"),
+                        Err(e) => tracing::warn!(error = %e, "renaming panicked"),
+                    }
+                }
+            })
+        };
         // SRV-023: tell the administrators about other new servers on the
         // LAN; a fresh server may tell the push relay (Kinolune+, off).
         let new_servers = if announcer.is_some() && self.discovery.watch_new_servers {
@@ -1006,6 +1042,8 @@ impl Server {
             watch.abort();
             let _ = watch.await;
         }
+        rename_watch.abort();
+        let _ = rename_watch.await;
         if let Some(new_servers) = new_servers {
             let _ = tokio::task::spawn_blocking(move || new_servers.stop()).await;
         }

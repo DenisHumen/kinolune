@@ -283,6 +283,7 @@ class _CoreSession implements ServerSession {
     final m = await _core.machine();
     if (m == null) return null;
     return ServerMachine(
+      name: m.name,
       version: m.version,
       kind: ServerMachineKind.parse(m.kind),
       system: m.system,
@@ -298,6 +299,10 @@ class _CoreSession implements ServerSession {
       ],
     );
   });
+
+  @override
+  Future<String> renameServer(String name) =>
+      _guard(() => _core.renameServer(name: name));
 
   static ServerTwitchLogin _twitchLogin(CoreServerTwitchLogin l) =>
       ServerTwitchLogin(

@@ -175,6 +175,9 @@ pub struct MachineDisk {
 /// The computer under the server, for its owner.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Machine {
+    /// Name of the server.
+    #[serde(default)]
+    pub name: String,
     pub version: String,
     /// `kinolune_os`, `container` or `service`.
     pub kind: String,
@@ -716,6 +719,23 @@ impl Client {
             Err(Error::NotFound(_)) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    /// Renames the server (UI-086); an empty name goes back to the one given
+    /// when it was installed. The name now.
+    pub fn rename_server(&self, name: &str) -> Result<String> {
+        #[derive(Deserialize)]
+        struct Named {
+            name: String,
+        }
+        let url = self.url("/api/v1/system/name");
+        let body = serde_json::json!({ "name": name }).to_string();
+        let named: Named = read_json(self.send(&|h| {
+            h.put(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)?;
+        Ok(named.name)
     }
 
     /// The AniDB account of this server (SRV-024, API 1.9); `None` for a

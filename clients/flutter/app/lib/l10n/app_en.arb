@@ -8138,6 +8138,22 @@
   "@serverMachineMemory": {
     "description": "UI-086: the computer under the server."
   },
+  "serverMachineName": "Name",
+  "@serverMachineName": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineNameDetail": "What all your devices call this server",
+  "@serverMachineNameDetail": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineRename": "Server name",
+  "@serverMachineRename": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineRenameFailed": "The name was not saved. Check the connection to the server. A name has up to 40 characters",
+  "@serverMachineRenameFailed": {
+    "description": "UI-086: renaming the server."
+  },
   "serverMachineService": "Linux",
   "@serverMachineService": {
     "description": "UI-086: the computer under the server."

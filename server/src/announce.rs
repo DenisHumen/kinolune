@@ -94,6 +94,29 @@ impl Announcer {
         Ok(())
     }
 
+    /// Announces the new name, TXT `name` (UI-086). The instance keeps the
+    /// old one until the next start: apps show the TXT. Blocking.
+    pub fn set_name(&self, name: &str) -> Result<(), DiscoveryError> {
+        let mut txt = self
+            .txt
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if txt.name.as_deref() == Some(name) {
+            return Ok(());
+        }
+        let next = ServerTxt {
+            name: Some(name.to_owned()),
+            ..txt.clone()
+        };
+        self.registration.update(&Announcement::server(
+            self.instance.clone(),
+            self.port,
+            &next,
+        ))?;
+        *txt = next;
+        Ok(())
+    }
+
     /// Announces the server family this server is in, TXT `fam`
     /// (SRV-025: the owner changes it from an app). Blocking.
     pub fn set_family(&self, family: Option<&str>) -> Result<(), DiscoveryError> {

@@ -122,7 +122,7 @@ pub struct Web {
 }
 
 struct Inner {
-    name: String,
+    name: crate::name::ServerName,
     server_id: String,
     https: bool,
     /// The bound address.
@@ -146,13 +146,14 @@ impl Web {
     /// Facts of a bound server.
     pub(crate) fn new(
         config: &crate::Config,
+        name: crate::name::ServerName,
         server_id: &str,
         https: bool,
         listen: SocketAddr,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
-                name: crate::announce::display_name(config.discovery.name.as_deref()),
+                name,
                 server_id: server_id.to_owned(),
                 https,
                 listen,
@@ -390,7 +391,7 @@ pub(crate) async fn info(
 ) -> Json<WebInfo> {
     let setup_required = !auth.has_admin();
     Json(WebInfo {
-        name: web.inner.name.clone(),
+        name: web.inner.name.get(),
         server_id: web.inner.server_id.clone(),
         version: crate::VERSION.to_owned(),
         setup_required,

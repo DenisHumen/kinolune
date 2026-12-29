@@ -5456,6 +5456,74 @@
         ]
       }
     },
+    "/api/v1/system/name": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Changes the name of the server.",
+        "description": "Apps, the web page and the other servers of the family see it at once.\nAnswers with the name now. For administrators.",
+        "operationId": "setServerName",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerNameBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerNameBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/network": {
       "get": {
         "tags": [
@@ -8348,6 +8416,7 @@
         "type": "object",
         "description": "The computer under the server.",
         "required": [
+          "name",
           "version",
           "kind",
           "processors",
@@ -8375,6 +8444,10 @@
                 "type": "null"
               }
             ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the server."
           },
           "processors": {
             "type": "integer",
@@ -10612,6 +10685,19 @@
           }
         ],
         "description": "One frame of the event stream, tagged by `type`."
+      },
+      "ServerNameBody": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/system/name`, and what the file keeps.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Up to 40 characters on one line; empty: the name given when the\nserver was installed."
+          }
+        }
       },
       "SetBy": {
         "type": "string",

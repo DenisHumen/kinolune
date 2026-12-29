@@ -507,6 +507,7 @@ class ServerDisk {
 /// The computer under the server; what it does not know is null.
 class ServerMachine {
   const ServerMachine({
+    this.name = '',
     required this.version,
     required this.kind,
     this.system,
@@ -515,6 +516,7 @@ class ServerMachine {
     this.disks = const [],
   });
 
+  final String name;
   final String version;
   final ServerMachineKind kind;
   final String? system;
@@ -555,6 +557,10 @@ abstract class ServerSession {
 
   /// The computer under the server (UI-086); null for an older server.
   Future<ServerMachine?> machine();
+
+  /// Renames the server for everyone; an empty name goes back to the one
+  /// given when it was installed. The name now.
+  Future<String> renameServer(String name);
 
   /// Updates of the server's system (DIST-035); null for a server that
   /// does not run on Kinolune OS.

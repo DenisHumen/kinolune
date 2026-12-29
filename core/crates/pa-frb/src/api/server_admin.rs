@@ -663,6 +663,8 @@ pub struct CoreServerDisk {
 /// The computer under the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreServerMachine {
+    /// Name of the server.
+    pub name: String,
     pub version: String,
     /// `kinolune_os`, `container` or `service`.
     pub kind: String,
@@ -677,6 +679,7 @@ pub struct CoreServerMachine {
 impl From<pa_remote::admin::Machine> for CoreServerMachine {
     fn from(m: pa_remote::admin::Machine) -> Self {
         Self {
+            name: m.name,
             version: m.version,
             kind: m.kind,
             system: m.system,
@@ -966,6 +969,12 @@ impl CoreServerAdmin {
     /// The computer under the server (UI-086); `None` for an older server.
     pub fn machine(&self) -> AdminResult<Option<CoreServerMachine>> {
         Ok(self.client.machine()?.map(Into::into))
+    }
+
+    /// Renames the server (UI-086); an empty name goes back to the one given
+    /// when it was installed. The name now.
+    pub fn rename_server(&self, name: String) -> AdminResult<String> {
+        Ok(self.client.rename_server(&name)?)
     }
 
     /// Twitch on this server (SRV-016); `None` for a server that does not

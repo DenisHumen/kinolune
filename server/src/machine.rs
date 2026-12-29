@@ -58,6 +58,8 @@ pub struct MachineDisk {
 /// The computer under the server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Machine {
+    /// Name of the server.
+    pub name: String,
     /// Version of the server.
     pub version: String,
     /// How it was installed.
@@ -191,7 +193,7 @@ fn disks(folders: &[(i64, PathBuf)], points: &[PathBuf]) -> Vec<MachineDisk> {
     out
 }
 
-fn look(folders: &[(i64, PathBuf)], container: bool, kinolune_os: bool) -> Machine {
+fn look(name: String, folders: &[(i64, PathBuf)], container: bool, kinolune_os: bool) -> Machine {
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
     let kind = if kinolune_os {
         MachineKind::KinoluneOs
@@ -201,6 +203,7 @@ fn look(folders: &[(i64, PathBuf)], container: bool, kinolune_os: bool) -> Machi
         MachineKind::Service
     };
     Machine {
+        name,
         version: crate::VERSION.to_owned(),
         kind,
         system: (!container)
@@ -237,11 +240,13 @@ pub(crate) async fn machine(
     State(auth): State<Auth>,
     State(libraries): State<Libraries>,
     State(os): State<crate::os_update::OsUpdater>,
+    State(name): State<crate::name::ServerName>,
     who: Option<Extension<Principal>>,
 ) -> Result<Json<Machine>, AuthError> {
     auth.require_admin(who.map(|Extension(p)| p).as_ref(), peer.ip())?;
     let machine = tokio::task::spawn_blocking(move || {
         look(
+            name.get(),
             &libraries.folders(),
             libraries.in_container(),
             os.is_there(),
