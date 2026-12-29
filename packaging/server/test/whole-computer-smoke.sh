@@ -361,7 +361,12 @@ if [[ $only == *docker* ]]; then
     ok "back to one folder, forth and away without a trace"
 
     echo "--- [$distro] 7. a server from before"
-    if [[ -n ${OLD_INSTALLER:-} ]]; then cp "$OLD_INSTALLER" "$work/old.sh"; else git -C "$here" show f0d8b7c55:packaging/server/install-server.sh > "$work/old.sh"; fi
+    if [[ -n ${OLD_INSTALLER:-} ]]; then cp "$OLD_INSTALLER" "$work/old.sh"; else
+        old_commit=f0d8b7c553f824139acf01e0377fff22983e9270
+        # A checkout of CI has the newest commit only.
+        git -C "$here" cat-file -e "$old_commit^{commit}" 2>/dev/null || git -C "$here" fetch -q --depth 1 https://github.com/DenisHumen/kinolune.git "$old_commit"
+        git -C "$here" show "$old_commit:packaging/server/install-server.sh" > "$work/old.sh"
+    fi
     docker cp -q "$work/old.sh" "$ctr:/srv/old.sh"
     docker image inspect "$old_image" >/dev/null 2>&1 || docker pull -q "$old_image" >/dev/null
     load "$old_image" old

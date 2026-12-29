@@ -196,7 +196,7 @@ void main() {
       TestWidgetsFlutterBinding.ensureInitialized();
       expect(
         await files.resolve(card(other.path)),
-        '${tmp.path}/tv_art/placeholder.png',
+        '${tmp.path}/tv_art/placeholder-v3.png',
       );
     });
 

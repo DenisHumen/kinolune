@@ -223,10 +223,10 @@ void main() {
       // The next one shows its edge, in words for a screen reader (DSN-054).
       expect(t.widget<NoticeStackEdge>(find.byType(NoticeStackEdge)).more, 1);
       expect(FocusManager.instance.primaryFocus, same(before));
-      // Top right on TV.
+      // Top right on TV, whose canvas is half of this screen (DSN-061).
       final box = t.getRect(_card);
       expect(box.right, greaterThan(1920 - 120));
-      expect(box.top, lessThan(120));
+      expect(box.top, lessThan(120 * 2));
 
       await t.pump(InAppNotice.defaultDuration);
       await settle(t, 4);

@@ -15,6 +15,7 @@ import 'package:pa_design/pa_design.dart';
 import 'package:pa_player/pa_player.dart' as player show PaTokens;
 
 import '../platform/form_factor.dart';
+import '../tv_mode/tv_light_controller.dart' show TvLightPage;
 import 'backdrop.dart';
 
 /// UI-021: the alpha of [KColors.textTertiary] (47 %) instead of the design
@@ -851,7 +852,11 @@ class KPageTransitionsBuilder extends PageTransitionsBuilder {
         route.isFirst &&
         nav != null &&
         Navigator.maybeOf(nav.context, rootNavigator: true) != nav;
-    return nestedRoot ? child : KBackdrop(child: child);
+    // DSN-061: on a TV the light of the room belongs to one of them.
+    return TvLightPage(
+      route: route,
+      child: nestedRoot ? child : KBackdrop(child: child),
+    );
   }
 
   @override

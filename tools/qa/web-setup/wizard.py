@@ -87,6 +87,7 @@ def main() -> None:
     p.add_argument("--url", required=True)
     p.add_argument("--code", required=True)
     p.add_argument("--media", required=True, help="folder with Films, Series and Music on the server")
+    p.add_argument("--computer", help="end of its path on the computer, when the container names it otherwise (SRV-033)")
     p.add_argument("--out", required=True)
     p.add_argument("--lang", default="ru")
     p.add_argument("--engine", default="chromium")
@@ -156,9 +157,19 @@ def main() -> None:
         expect(page.locator(".folder").first).to_be_visible()
         shot("folders")
 
+        def at_folder(path: str) -> None:
+            if not a.computer:
+                return expect(sel("where")).to_have_text(path)
+            # The end of the path is enough: a disk mounted deeper than `/`
+            # tells the container no more than that.
+            before, after = texts["folders.real"].split("{path}")
+            end = a.computer + path[len(a.media):] if path.startswith(a.media) else ""
+            name = re.escape(f"{path} · {before}") + "/.*" + re.escape(end + after) + "$"
+            expect(sel("where")).to_have_text(re.compile(name if end else re.escape(path)))
+
         def into(path: str) -> None:
             page.locator(f'.folder[data-path="{path}"]').click()
-            expect(sel("where")).to_have_text(path)
+            at_folder(path)
 
         tops = [f.get_attribute("data-path") for f in page.locator(".folder").all()]
         at = max((t for t in tops if a.media == t or a.media.startswith(t.rstrip("/") + "/")), key=len)
@@ -181,7 +192,7 @@ def main() -> None:
         expect(sel("closed")).to_have_text(texts["folders.unreadable"])
         expect(sel("again")).to_be_focused()
         sel("up").press("Enter")
-        expect(sel("where")).to_have_text(a.media)
+        at_folder(a.media)
         expect(lock).to_be_focused()
         expect(sel("closed")).to_be_empty()
         for name in ("Films", "Music"):
@@ -189,7 +200,7 @@ def main() -> None:
             sel("choose").click()
             expect(page.locator(f'[data-chosen="{a.media}/{name}"]')).to_be_visible()
             sel("up").click()
-            expect(sel("where")).to_have_text(a.media)
+            at_folder(a.media)
         assert page.locator(f'[data-chosen="{a.media}/Music"] select').input_value() == "music"
         shot("folders-chosen")
         sel("finish-folders").click()

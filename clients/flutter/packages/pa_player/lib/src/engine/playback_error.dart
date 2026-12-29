@@ -8,6 +8,10 @@ enum PlaybackErrorCode {
   /// or the server is unreachable.
   openFailed('open_failed'),
 
+  /// The server of the file does not answer: nothing is known about the
+  /// file itself (BUG-417).
+  sourceAway('source_away'),
+
   /// The file opens but its format is not recognised (damaged or not a
   /// media file).
   unsupportedFormat('unsupported_format'),

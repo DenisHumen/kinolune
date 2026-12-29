@@ -71,6 +71,8 @@ import '../profiles/profile_avatar.dart';
 import '../profiles/profile_locks.dart';
 import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/entry/tv_mode_row.dart';
+import '../tv_mode/shell/tv_layout.dart';
 import '../twitch/twitch_mini_player.dart';
 import '../widgets/focusable.dart';
 import '../widgets/hidden_semantics.dart';
@@ -160,7 +162,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   final _videoOpening = {
     for (final s in Section.values) s: VideoOpeningWatch(),
   };
-  final _menuFocus = {
+  final menuFocus = {
     for (final s in Section.values) s: FocusNode(debugLabel: 'menu-${s.name}'),
   };
 
@@ -276,7 +278,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     final to = (all.indexOf(_section) + by).clamp(0, all.length - 1);
     if (all[to] == _section) return;
     select(all[to]);
-    if (KDensity.of(context).isTv) _menuFocus[all[to]]!.requestFocus();
+    if (KDensity.of(context).isTv) menuFocus[all[to]]!.requestFocus();
   }
 
   void select(Section s) {
@@ -575,7 +577,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     // must own the initial focus instead.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && KDensity.of(context).isTv) {
-        _menuFocus[_section]!.requestFocus();
+        menuFocus[_section]!.requestFocus();
       }
     });
   }
@@ -626,8 +628,8 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     HardwareKeyboard.instance.removeHandler(_searchKey);
     searchFocusRequests.dispose();
     _bleedHost.dispose();
-    _tvMini.dispose();
-    for (final f in _menuFocus.values) {
+    tvMini.dispose();
+    for (final f in menuFocus.values) {
       f.dispose();
     }
     super.dispose();
@@ -693,16 +695,16 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   bool get _nestedCanPop => _navKeys[_section]!.currentState?.canPop() ?? false;
 
   /// BUG-287: the music (a book, a cast) over the page of the TV layout.
-  final _tvMini = FocusNode(
+  final tvMini = FocusNode(
     debugLabel: 'tv-mini', // l10n-ignore
     canRequestFocus: false,
     skipTraversal: true,
   );
 
-  /// Where focus was before [_tvMini].
+  /// Where focus was before [tvMini].
   FocusNode? _beforeMini;
 
-  KeyEventResult _tvPageKey(FocusNode node, KeyEvent event) {
+  KeyEventResult tvPageKey(FocusNode node, KeyEvent event) {
     final up = _tvUp(node, event);
     return up == KeyEventResult.ignored ? _tvDown(event) : up;
   }
@@ -732,7 +734,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
           n.rect.bottom > node.rect.bottom &&
           n.rect.center.dy > node.rect.center.dy,
     );
-    final mini = _tvMini.traversalDescendants.firstOrNull;
+    final mini = tvMini.traversalDescendants.firstOrNull;
     if (mini == null || (below ?? true)) return KeyEventResult.ignored;
     _beforeMini = node;
     mini.requestFocus();
@@ -741,7 +743,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
 
   /// Past the last button of the menu is what plays, too: the way there
   /// without going through a long page.
-  KeyEventResult _tvMenuKey(FocusNode menu, KeyEvent event) {
+  KeyEventResult tvMenuKey(FocusNode menu, KeyEvent event) {
     final node = FocusManager.instance.primaryFocus;
     final ctx = node?.context;
     if (event is! KeyDownEvent || node == null || ctx == null || !ctx.mounted) {
@@ -758,7 +760,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
           !n.rect.isEmpty &&
           (rtl ? n.rect.center.dx < x : n.rect.center.dx > x),
     );
-    final mini = _tvMini.traversalDescendants.firstOrNull;
+    final mini = tvMini.traversalDescendants.firstOrNull;
     if (more || mini == null) return KeyEventResult.ignored;
     _beforeMini = node;
     mini.requestFocus();
@@ -766,7 +768,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   }
 
   /// Up from what plays returns to where it was entered from.
-  KeyEventResult _tvMiniKey(FocusNode _, KeyEvent event) {
+  KeyEventResult tvMiniKey(FocusNode _, KeyEvent event) {
     final before = _beforeMini;
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.arrowUp ||
@@ -838,7 +840,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
         );
       }
     }
-    _menuFocus[_section]!.requestFocus();
+    menuFocus[_section]!.requestFocus();
     return KeyEventResult.handled;
   }
 
@@ -854,7 +856,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     // TV-002: in a row away from its start, Back first goes to the start
     // (not in the top menu, whose sections are a row too).
     if (d.isTv &&
-        !_menuFocus.values.any((n) => n.hasPrimaryFocus) &&
+        !menuFocus.values.any((n) => n.hasPrimaryFocus) &&
         TvFocus.backToRowStart()) {
       return;
     }
@@ -864,14 +866,14 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       UnsavedChangesScope.holds(nav) ? nav.maybePop().ignore() : nav.pop();
       return;
     }
-    if (d.isTv && !(_menuFocus[_section]!.hasFocus)) {
-      _menuFocus[_section]!.requestFocus();
+    if (d.isTv && !(menuFocus[_section]!.hasFocus)) {
+      menuFocus[_section]!.requestFocus();
       return;
     }
     if (_section != Section.home) {
       setState(() => _section = Section.home);
       _openBars();
-      if (d.isTv) _menuFocus[Section.home]!.requestFocus();
+      if (d.isTv) menuFocus[Section.home]!.requestFocus();
     }
   }
 
@@ -926,7 +928,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     final canExit =
         _section == Section.home &&
         !_nestedCanPop &&
-        !(d.isTv && !_menuFocus[Section.home]!.hasFocus);
+        !(d.isTv && !menuFocus[Section.home]!.hasFocus);
     // DSN-053: a wide window keeps its sections in the bar at the top, or in
     // the sidebar (DSN-035) when the user asked for it.
     final Widget body = ValueListenableBuilder<bool>(
@@ -939,7 +941,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
           _setChrome(top: bar ? _BarLayout._top + GlassNavBar.heightOf(d) : 0);
         }
         return switch (layout) {
-          NavLayout.topMenu => _TvLayout(shell: this, content: content),
+          NavLayout.topMenu => TvLayout(shell: this, content: content),
           NavLayout.sidebar when sidebar => _SidebarLayout(
             shell: this,
             content: content,
@@ -1059,8 +1061,9 @@ class _RebuildObserver extends NavigatorObserver {
 /// open (MUS-018): the one that played last. MUS-005: a capsule above the
 /// tabs on a phone, a bar along the bottom on the desktop, a plate on TV.
 /// The video player covers it (a fullscreen route on the root navigator).
-class _MiniPlayer extends StatelessWidget {
-  const _MiniPlayer({
+class ShellMiniPlayer extends StatelessWidget {
+  const ShellMiniPlayer({
+    super.key,
     this.maxWidth = 560,
     this.style = MiniPlayerStyle.capsule,
     this.above = 0,
@@ -1620,7 +1623,7 @@ class _SidebarLayout extends StatelessWidget {
                         child: Center(
                           child: PlayerBarHeight(
                             height: shell.miniHeight,
-                            child: const _MiniPlayer(
+                            child: const ShellMiniPlayer(
                               maxWidth: 1040,
                               style: MiniPlayerStyle.bar,
                             ),
@@ -1709,71 +1712,9 @@ class _SidebarPanel extends StatelessWidget {
           ),
           _DownloadsEntry(shell: shell, compact: iconOnly),
           _ScanProgress(compact: iconOnly),
-          _TvModeEntry(compact: iconOnly),
+          TvModeRow(compact: iconOnly),
           const SizedBox(height: 6),
         ],
-      ),
-    );
-  }
-}
-
-/// TV-005: «Режим ТВ» at the bottom of a computer's sidebar.
-class _TvModeEntry extends StatelessWidget {
-  const _TvModeEntry({required this.compact});
-
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final tv = Services.of(context).tvMode;
-    if (!tv.supported || FormFactorScope.of(context) != FormFactor.desktop) {
-      return const SizedBox.shrink();
-    }
-    final label = context.l10n.tvModeTitle;
-    final icon = Icon(Icons.tv_rounded, size: 17, color: KColors.textSecondary);
-    final item = KFocusable(
-      key: const ValueKey('nav-tv-mode'),
-      onActivate: tv.toggle,
-      focusScale: 1,
-      light: false,
-      radius: 8,
-      semanticLabel: label,
-      builder: (context, hovered) => ExcludeSemantics(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: hovered ? KColors.overlay(.06) : null,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: compact
-              ? icon
-              : Row(
-                  children: [
-                    icon,
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(color: KColors.textSecondary),
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      // BUG-213: a node of its own; without it a screen reader took the button
-      // to be as big as the window.
-      child: Semantics(
-        container: true,
-        child: compact
-            ? Tooltip(message: label, excludeFromSemantics: true, child: item)
-            : item,
       ),
     );
   }
@@ -1997,7 +1938,7 @@ class _BarLayout extends StatelessWidget {
     final tool = tools.indexOf(shell.section);
     GlassNavItem item(Section s, {Widget? sign, String? label}) => GlassNavItem(
       key: ValueKey('nav-${s.name}'),
-      icon: _barIcon(s),
+      icon: barIcon(s),
       label: label ?? s.label(l),
       sign: sign,
       onTap: () {
@@ -2048,7 +1989,7 @@ class _BarLayout extends StatelessWidget {
             ),
           ),
           const _StatusBarScrim(),
-          _BarShade(over: shell.barsOver, height: top + _top + bar + 44),
+          BarShade(over: shell.barsOver, height: top + _top + bar + 44),
           if (logo)
             Positioned(
               left: d.pageInsets.left,
@@ -2173,7 +2114,7 @@ class _BarLayout extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const _MiniPlayer(
+                  const ShellMiniPlayer(
                     maxWidth: 1040,
                     style: MiniPlayerStyle.bar,
                     above: 12,
@@ -2218,8 +2159,8 @@ class _ProfileSign extends StatelessWidget {
 /// The page darkens a little under the floating bar once it is scrolled, as
 /// one even band without an edge: the drops keep their contrast and no
 /// caption runs through between them.
-class _BarShade extends StatelessWidget {
-  const _BarShade({required this.over, required this.height});
+class BarShade extends StatelessWidget {
+  const BarShade({super.key, required this.over, required this.height});
 
   final ValueListenable<bool> over;
   final double height;
@@ -2323,7 +2264,7 @@ class _ScanPlate extends StatelessWidget {
 
 /// BUG-174: a narrow bar shows the sections without words, so films and
 /// shows need signs of their own.
-IconData _barIcon(Section s) => switch (s) {
+IconData barIcon(Section s) => switch (s) {
   Section.shows => CupertinoIcons.tv,
   Section.movies => CupertinoIcons.film,
   _ => _phoneIcons(s).$1,
@@ -2443,7 +2384,7 @@ class _PhoneLayout extends StatelessWidget {
                 ),
                 child: PlayerBarHeight(
                   height: shell.miniHeight,
-                  child: const _MiniPlayer(),
+                  child: const ShellMiniPlayer(),
                 ),
               ),
             ),
@@ -2480,146 +2421,3 @@ class _PhoneLayout extends StatelessWidget {
   Section.search => (CupertinoIcons.search, CupertinoIcons.search),
   Section.settings => (CupertinoIcons.gear, CupertinoIcons.gear_solid),
 };
-
-// ---------------------------------------------------------------- TV
-
-class _TvLayout extends StatelessWidget {
-  const _TvLayout({required this.shell, required this.content});
-
-  final AppShellState shell;
-  final Widget content;
-
-  static const _top = 16.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = KDensity.of(context);
-    final l = context.l10n;
-    final media = MediaQuery.of(context);
-    final bar = GlassNavBar.heightOf(d);
-    final tabs = [
-      for (final s in shell.menuSections)
-        if (s != Section.search && s != Section.settings) s,
-    ];
-    final tools = [Section.search, Section.settings];
-    final at = tabs.indexOf(shell.section);
-    final tool = tools.indexOf(shell.section);
-    GlassNavItem item(Section s) => GlassNavItem(
-      icon: _barIcon(s),
-      label: s.label(l),
-      focusNode: shell._menuFocus[s],
-      autofocus: s == shell.section,
-      onTap: () => shell.select(s),
-      onFocus: (f) {
-        if (f && shell.section != s) shell.select(s);
-      },
-    );
-    return Scaffold(
-      key: const ValueKey('nav-top-menu'),
-      floatingActionButtonLocation: MiniPlayerSpace.location,
-      floatingActionButton: MiniPlayerSpace(height: shell.miniHeight, gap: 24),
-      // DSN-053: the picture fills the screen and the menu floats over it.
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: MediaQuery(
-              data: media.copyWith(
-                padding: media.padding.copyWith(top: _top + bar),
-              ),
-              child: Focus(
-                canRequestFocus: false,
-                skipTraversal: true,
-                onKeyEvent: shell._tvPageKey,
-                child: ClearOfMiniPlayer(
-                  height: shell.miniHeight,
-                  gap: 24,
-                  child: content,
-                ),
-              ),
-            ),
-          ),
-          _BarShade(over: shell.barsOver, height: _top + bar + 40),
-          Positioned(
-            left: d.pageInsets.left,
-            right: d.pageInsets.right,
-            top: _top,
-            child: Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onKeyEvent: shell._tvMenuKey,
-              child: FocusTraversalGroup(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GlassNavBar(
-                        back: shell.barsBack,
-                        lead: 130,
-                        logo: const KinoluneLogo(size: 22, onPicture: true),
-                        tabs: [for (final s in tabs) item(s)],
-                        tools: [for (final s in tools) item(s)],
-                        selectedTab: at < 0 ? null : at,
-                        selectedTool: tool < 0 ? null : tool,
-                      ),
-                    ),
-                    // DIST-032 / DIST-036: Kinolune OS update, Wi-Fi and
-                    // network (Linux).
-                    const SystemStatusButtons(
-                      network: NetworkStatusButton(size: 20),
-                    ),
-                    if (Services.of(context).tvMode.on) ...[
-                      const SizedBox(width: 6),
-                      const _LeaveTvMode(),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            right: 40,
-            bottom: 24,
-            child: Focus(
-              focusNode: shell._tvMini,
-              onKeyEvent: shell._tvMiniKey,
-              child: PlayerBarHeight(
-                height: shell.miniHeight,
-                child: const _MiniPlayer(
-                  maxWidth: 420,
-                  style: MiniPlayerStyle.tv,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// TV-005: back to the window, at the end of the menu.
-class _LeaveTvMode extends StatelessWidget {
-  const _LeaveTvMode();
-
-  @override
-  Widget build(BuildContext context) => KFocusable(
-    key: const ValueKey('nav-tv-mode-leave'),
-    onActivate: Services.of(context).tvMode.toggle,
-    radius: 999,
-    light: false,
-    focusScale: 1.1,
-    semanticLabel: context.l10n.tvModeLeave,
-    builder: (context, focused) => AnimatedContainer(
-      duration: KMotion.focus,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: focused ? KColors.focusFill : Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Icon(
-        Icons.close_fullscreen_rounded,
-        size: 20,
-        color: focused ? KColors.focusLabel : KColors.textSecondary,
-      ),
-    ),
-  );
-}

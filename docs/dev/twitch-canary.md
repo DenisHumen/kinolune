@@ -74,6 +74,8 @@ persisted queries и usher. Twitch меняет их без предупрежд
   пускает к Twitch, а токен на запись туда не попадает никогда (ADR-0197). Отчёт хранится как
   артефакт `twitch-canary-report` 30 дней.
 
+Что делать, когда канарейка упала, по шагам — [runbooks/twitch-broken.md](runbooks/twitch-broken.md).
+
 ## Учебная проверка
 
 Испорченный хэш должен открыть issue (критерий TWI-020):

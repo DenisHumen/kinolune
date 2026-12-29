@@ -4,6 +4,8 @@
 // what the picture of the person on Home opens, and a quiet row on the last
 // page of the first run. Signed in, both say who.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
@@ -11,6 +13,7 @@ import '../l10n/l10n.dart';
 import '../profiles/profile_avatar.dart';
 import '../services/app_services.dart';
 import '../sync/cloud_sync_controller.dart';
+import '../sync/find_devices.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
@@ -24,15 +27,36 @@ import 'account_screen.dart';
 /// Whether this build has accounts at all.
 bool get accountOffered => kinolunePlusLaunched || kinolunePlusActive;
 
-void openAccount(BuildContext context) {
+/// [onWatch]: see [AccountScreen.onWatch].
+void openAccount(BuildContext context, {VoidCallback? onWatch}) {
   final services = Services.read(context);
   final account = sharedAccountController(services.secureStore);
   Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => AccountScreen(
         controller: account,
+        onWatch: onWatch,
         cloudSync: sharedCloudSyncController(services.sync, account),
       ),
+    ),
+  );
+}
+
+/// SUB-043: whoever has Kinolune on another device: signs in, or goes
+/// straight on to those devices when signed in already (a reinstalled iPhone
+/// app still has its account).
+void openOwnDevices(BuildContext context, {VoidCallback? onWatch}) {
+  final services = Services.read(context);
+  final account = sharedAccountController(services.secureStore);
+  if (!canFindDevices(services, account)) {
+    return openAccount(context, onWatch: onWatch);
+  }
+  unawaited(
+    openFindDevices(
+      context,
+      account: account,
+      cloudSync: sharedCloudSyncController(services.sync, account),
+      onWatch: onWatch,
     ),
   );
 }

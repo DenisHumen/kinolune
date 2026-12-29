@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# SHA-256 of the certificate that signs the published Kinolune APKs (public).
+# Changing it means that nobody can update over an older version: PKG-009.
+08b9ac77cebf71caba6e75dd52e8a120e47df53e8ddd30e5229828878019ffa9

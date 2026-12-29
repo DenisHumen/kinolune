@@ -242,6 +242,7 @@ fn a_forged_op_that_lifts_parental_restrictions_is_refused() {
 fn a_forged_source_delete_is_refused() {
     attack(OpBody::SourceDelete {
         source: "nas-1".into(),
+        mark: None,
     });
 }
 

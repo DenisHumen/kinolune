@@ -14,9 +14,21 @@ import '../widgets/page_bar.dart';
 import 'detail_sections.dart' show GlassBackButton;
 
 class TitledPage extends StatefulWidget {
-  const TitledPage({super.key, required this.title, required this.body});
+  const TitledPage({
+    super.key,
+    required this.title,
+    required this.body,
+    this.lead,
+    this.actions = const [],
+  });
 
   final String title;
+
+  /// Before the title: whom the page is about.
+  final Widget? lead;
+
+  /// Quiet round buttons at the end of the title.
+  final List<Widget> actions;
   final Widget body;
 
   @override
@@ -34,7 +46,15 @@ class _TitledPageState extends State<TitledPage> with WantsBarBack {
   PreferredSizeWidget _bar(BuildContext context) {
     final d = KDensity.of(context);
     // A remote has its own way back; the button of a TV stays as it is.
-    if (d.isTv) return kLargeTitleBar(context, widget.title);
+    if (d.isTv) {
+      return kLargeTitleBar(
+        context,
+        widget.title,
+        lead: widget.lead,
+        centerTitle: widget.actions.isEmpty ? null : false,
+        actions: _actions(d),
+      );
+    }
     final inBar = BarBack.maybeOf(context) != null;
     final back =
         !inBar && (ModalRoute.of(context)?.impliesAppBarDismissal ?? false);
@@ -52,14 +72,27 @@ class _TitledPageState extends State<TitledPage> with WantsBarBack {
             )
           : null,
       // Under the bar the title begins the page like every other one.
-      centerTitle: inBar ? false : null,
+      centerTitle: inBar || widget.actions.isNotEmpty || widget.lead != null
+          ? false
+          : null,
       titleSpacing: back ? 14 : d.pageInsets.left,
-      title: Text(
-        widget.title,
-        style: Theme.of(context).textTheme.headlineLarge,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      title: titleWithLead(
+        widget.lead,
+        Text(
+          widget.title,
+          style: Theme.of(context).textTheme.headlineLarge,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
+      actions: _actions(d),
     );
   }
+
+  List<Widget>? _actions(KDensity d) => widget.actions.isEmpty
+      ? null
+      : [
+          for (final a in widget.actions) ...[a, const SizedBox(width: 8)],
+          SizedBox(width: d.pageInsets.right - 8),
+        ];
 }

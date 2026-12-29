@@ -20,7 +20,9 @@
 //!   `(hlc, op_id)` against `profiles.sync_stamp` and the tombstones. A PIN
 //!   hash that cannot be opened (no key, another epoch) is not applied: the
 //!   profile keeps its local PIN. A profile without a PIN on the sender
-//!   loses it here too.
+//!   loses it here too. A profile whose PIN hash never came here (a shared
+//!   folder does not carry it) goes on saying that it has a PIN, so the
+//!   others keep theirs; the hash is taken from any op that brings it.
 //!
 //! Per device, never synced: the folder white list (`profile_folders`,
 //! source ids are local), the order, the PIN attempt counter, the active
@@ -126,6 +128,19 @@ impl Row {
     fn waits_for_family(&self) -> bool {
         self.seen.is_some() && self.stamp.is_none()
     }
+
+    /// The profile has a PIN whose hash never came here.
+    fn pin_unknown(&self) -> bool {
+        self.config.has_pin && self.pin_hash.is_none()
+    }
+}
+
+/// Whether `seen` ([`seen_of`]) is of a profile with a PIN but no hash.
+fn seen_without_hash(seen: &str) -> bool {
+    let mut parts = seen.split('\u{1f}');
+    let config = parts.next().unwrap_or_default();
+    parts.next() == Some("")
+        && serde_json::from_str::<SyncedProfile>(config).is_ok_and(|c| c.has_pin)
 }
 
 const ROW_COLUMNS: &str = "id, sync_id, name, avatar, is_kid, max_age, rating_country, \
@@ -133,6 +148,7 @@ const ROW_COLUMNS: &str = "id, sync_id, name, avatar, is_kid, max_age, rating_co
 
 fn read_row(r: &pa_library::rusqlite::Row<'_>) -> pa_library::rusqlite::Result<Row> {
     let pin_hash: Option<String> = r.get(10)?;
+    let seen: Option<String> = r.get(12)?;
     Ok(Row {
         id: r.get(0)?,
         sync_id: r.get(1)?,
@@ -145,11 +161,11 @@ fn read_row(r: &pa_library::rusqlite::Row<'_>) -> pa_library::rusqlite::Result<R
             hide_unrated: r.get(7)?,
             hide_artwork: r.get(8)?,
             restrict_folders: r.get(9)?,
-            has_pin: pin_hash.is_some(),
+            has_pin: pin_hash.is_some() || seen.as_deref().is_some_and(seen_without_hash),
         },
         pin_hash,
         stamp: parse_stamp(r.get(11)?),
-        seen: r.get(12)?,
+        seen,
     })
 }
 
@@ -330,6 +346,27 @@ pub fn reset(conn: &Connection) -> Result<(), Error> {
     Ok(())
 }
 
+/// [`reset`] for a copy of the whole state, in a transaction that is rolled
+/// back: [`reconcile`] tells every profile again, and still knows which PINs
+/// never came here.
+pub fn tell_again(conn: &Connection) -> Result<(), Error> {
+    let unknown: Vec<Row> = {
+        let mut stmt = conn.prepare(&format!("SELECT {ROW_COLUMNS} FROM profiles"))?;
+        let rows = stmt.query_map([], read_row)?;
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+    reset(conn)?;
+    for row in unknown.iter().filter(|r| r.pin_unknown()) {
+        // Never what `seen_of` gives, so it is sent.
+        let seen = format!("{}again", seen_of(&row.config, None, None));
+        conn.execute(
+            "UPDATE profiles SET sync_seen = ?2 WHERE id = ?1",
+            params![row.id, seen],
+        )?;
+    }
+    Ok(())
+}
+
 /// Writes a `profile.upsert` or `profile.delete` of another device into the
 /// library of `conn` (call it inside a transaction). Other ops give
 /// [`Applied::Unchanged`].
@@ -369,11 +406,28 @@ fn upsert(
         serde_json::from_str(config).map_err(|_| Error::Invalid("profile config"))?;
     config.settings().check()?;
     let existing = row_by_sync_id(conn, sync_id)?;
-    if existing
+    let opened: Option<String> = match (pin, seal) {
+        (Some(sealed), Some(key)) => seal::open(key, &pin_context(sync_id), sealed)
+            .ok()
+            .and_then(|b| String::from_utf8(b.to_vec()).ok())
+            .filter(|h| h.starts_with("argon2id$")),
+        _ => None,
+    };
+    if let Some(r) = existing
         .as_ref()
-        .is_some_and(|r| !newer(stamp, r.stamp.as_ref()))
+        .filter(|r| !newer(stamp, r.stamp.as_ref()))
     {
-        return Ok(Applied::Unchanged);
+        // Older, but it may bring the hash that is missing here.
+        let Some(hash) = opened.filter(|_| r.pin_unknown()) else {
+            return Ok(Applied::Unchanged);
+        };
+        let seen = seen_of(&r.config, Some(&hash), seal);
+        conn.execute(
+            "UPDATE profiles SET pin_hash = ?2, sync_seen = ?3, updated_at_ms = ?4 WHERE id = ?1",
+            params![r.id, hash, seen, now_ms],
+        )?;
+        profiles::refresh(conn)?;
+        return Ok(Applied::Changed);
     }
     let blank = SyncedProfile::default();
     if config == blank
@@ -385,13 +439,6 @@ fn upsert(
     }
     // The PIN: the sender's hash if it opens here; none if the sender has
     // none; otherwise the local one stays.
-    let opened: Option<String> = match (pin, seal) {
-        (Some(sealed), Some(key)) => seal::open(key, &pin_context(sync_id), sealed)
-            .ok()
-            .and_then(|b| String::from_utf8(b.to_vec()).ok())
-            .filter(|h| h.starts_with("argon2id$")),
-        _ => None,
-    };
     let local_pin = existing.as_ref().and_then(|r| r.pin_hash.clone());
     let pin_hash = if !config.has_pin {
         None

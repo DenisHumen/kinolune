@@ -116,6 +116,8 @@ class PaPlayerStrings {
     required this.errorOpenFailed,
     required this.errorOpenFailedHint,
     required this.errorHiddenNameHint,
+    required this.errorSourceAway,
+    required this.errorSourceAwayHint,
     required this.errorUnsupported,
     required this.errorUnsupportedHint,
     required this.errorNothingToPlay,
@@ -379,6 +381,8 @@ class PaPlayerStrings {
   /// [errorOpenFailedHint] of a file whose real name a Samba server hides
   /// ([serverHidesName], BUG-316).
   final String errorHiddenNameHint;
+  final String errorSourceAway;
+  final String errorSourceAwayHint;
   final String errorUnsupported;
   final String errorUnsupportedHint;
   final String errorNothingToPlay;
@@ -389,6 +393,7 @@ class PaPlayerStrings {
   /// Human title of a playback failure.
   String playbackErrorTitle(PlaybackErrorCode code) => switch (code) {
     PlaybackErrorCode.openFailed => errorOpenFailed,
+    PlaybackErrorCode.sourceAway => errorSourceAway,
     PlaybackErrorCode.unsupportedFormat => errorUnsupported,
     PlaybackErrorCode.nothingToPlay => errorNothingToPlay,
     PlaybackErrorCode.interrupted => errorInterrupted,
@@ -397,6 +402,7 @@ class PaPlayerStrings {
   /// What the person can do about a playback failure.
   String playbackErrorHint(PlaybackErrorCode code) => switch (code) {
     PlaybackErrorCode.openFailed => errorOpenFailedHint,
+    PlaybackErrorCode.sourceAway => errorSourceAwayHint,
     PlaybackErrorCode.unsupportedFormat => errorUnsupportedHint,
     PlaybackErrorCode.nothingToPlay => errorNothingToPlayHint,
     PlaybackErrorCode.interrupted => errorInterruptedHint,
@@ -603,6 +609,10 @@ class PaPlayerStrings {
         'The server hides the real name of this file: it has a character '
         'Windows does not allow (? * < > | : "). Rename the file on the '
         'server.',
+    errorSourceAway: "The server can't be reached right now",
+    errorSourceAwayHint:
+        'Check that the server or the computer with the files is on and '
+        'connected to the network, then try again.',
     errorUnsupported: "This file can't be played",
     errorUnsupportedHint:
         "The file is damaged or isn't a video. Try another copy.",
@@ -732,6 +742,10 @@ class PaPlayerStrings {
     errorHiddenNameHint:
         'Сервер скрыл настоящее имя файла: в нём есть знак, запрещённый в '
         'Windows (? * < > | : "). Переименуйте файл на сервере.',
+    errorSourceAway: 'Сервер сейчас недоступен',
+    errorSourceAwayHint:
+        'Проверьте, что сервер или компьютер с файлами включён и подключён '
+        'к сети, и повторите.',
     errorUnsupported: 'Этот файл не воспроизводится',
     errorUnsupportedHint:
         'Файл повреждён или это не видео. Попробуйте другую копию.',
@@ -939,6 +953,10 @@ class PaPlayerStrings {
     errorHiddenNameHint:
         'Сервер приховав справжнє імʼя файлу: у ньому є знак, заборонений у '
         'Windows (? * < > | : "). Перейменуйте файл на сервері.',
+    errorSourceAway: 'Сервер зараз недоступний',
+    errorSourceAwayHint:
+        'Перевірте, чи сервер або компʼютер із файлами увімкнений і '
+        'підключений до мережі, та спробуйте ще раз.',
     errorUnsupported: 'Цей файл не відтворюється',
     errorUnsupportedHint:
         'Файл пошкоджений або це не відео. Спробуйте іншу копію.',

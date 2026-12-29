@@ -170,6 +170,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// nothing without a watcher.
   Future<void> checkNow({required int minAgeSecs});
 
+  /// Scans one source right away, quietly as [`check_now`](Self::check_now):
+  /// its server has something new (BUG-415).
+  Future<void> checkSource({required PlatformInt64 sourceId});
+
   /// LIB-030: writes the database's log into the file before the app
   /// quits (desktop) or goes to the background (phones, which may end it
   /// there). `true` if the whole log was written.
@@ -1303,6 +1307,16 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// shows its slowly moving backdrop). Blocks on TMDB when it is asked;
   /// a TMDB failure is "no trailer", not an error.
   Future<CoreTrailer?> trailer({
+    required String itemId,
+    required CoreTrailerRequest request,
+  });
+
+  /// DSN-019: the languages (ISO 639-1) the internet trailer of movie or
+  /// show `item_id` can be chosen in ([`CoreTrailerRequest::language`]),
+  /// the one that plays without a choice first. Empty when the title has
+  /// a trailer of its own, internet trailers are off or TMDB does not
+  /// answer. Blocks on TMDB unless its answer is cached.
+  Future<List<String>> trailerLanguages({
     required String itemId,
     required CoreTrailerRequest request,
   });

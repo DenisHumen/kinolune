@@ -49,6 +49,7 @@
 //! [`SecretStore`]: pa_secrets::SecretStore
 
 pub mod auth;
+pub mod channel;
 mod codec;
 mod error;
 pub mod family;

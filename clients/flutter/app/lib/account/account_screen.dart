@@ -38,6 +38,7 @@ import 'sign_in_page.dart';
 import 'sign_in_ways.dart';
 import '../sync/cloud_sync_controller.dart';
 import '../sync/device_sync.dart';
+import '../sync/find_devices.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/k_window.dart';
 import '../widgets/kinolune_plus.dart' show kinolunePlusLaunched;
@@ -71,7 +72,11 @@ class AccountScreen extends StatefulWidget {
     this.saveExport = _saveWithPicker,
     this.pickPhoto = pickPhotoFile,
     this.subscribe,
+    this.onWatch,
   });
+
+  /// SUB-043: «Смотреть» once the other devices let this one in.
+  final VoidCallback? onWatch;
 
   final AccountController controller;
 
@@ -111,6 +116,8 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   void initState() {
     super.initState();
+    _phase = _c.phase;
+    _c.addListener(_phaseChanged);
     unawaited(_c.loadSignInWays());
     // A refresh that is running brings the photo itself.
     if (!_c.busy) _c.avatar.lookNow();
@@ -153,6 +160,34 @@ class _AccountScreenState extends State<AccountScreen> {
     _say(_c.notSaved ? l.secretsNotSaved : l.accountSignedInDone);
   }
 
+  /// SUB-043: a sign-in, here or finished after a restart of the app, goes
+  /// straight on to the person's other devices.
+  void _phaseChanged() {
+    final before = _phase;
+    _phase = _c.phase;
+    if (_phase != AccountPhase.signedIn || before == _phase || !mounted) return;
+    final services = Services.maybeOf(context);
+    if (services != null && canFindDevices(services, _c)) _findDevices();
+  }
+
+  void _findDevices() => unawaited(
+    openFindDevices(
+      context,
+      account: _c,
+      cloudSync: widget.cloudSync,
+      onWatch: widget.onWatch,
+    ),
+  );
+
+  /// BUG-416: the account first. A session that is over ends there, and this
+  /// page asks to sign in again and says why.
+  Future<void> _repeatCloud(CloudSyncController cloud) async {
+    await _c.refresh();
+    if (mounted && _c.phase == AccountPhase.signedIn) await cloud.repeat();
+  }
+
+  late AccountPhase _phase = _c.phase;
+
   Widget _moon(double size) => MoonFlight(
     key: _moonKey,
     leg: _c.phase,
@@ -174,6 +209,7 @@ class _AccountScreenState extends State<AccountScreen> {
 
   @override
   void dispose() {
+    _c.removeListener(_phaseChanged);
     _giftField.dispose();
     super.dispose();
   }
@@ -572,6 +608,19 @@ class _AccountScreenState extends State<AccountScreen> {
             onTap: _c.busy ? null : () => unawaited(_c.refresh()),
           ),
         ]),
+        // SUB-043: no other device yet, and the search was left.
+        if (Services.maybeOf(context) case final services?
+            when ban == null && canFindDevices(services, _c))
+          _Rows([
+            SettingsTile(
+              key: const ValueKey('account-find-devices'),
+              icon: Icons.devices_rounded,
+              title: l.findDevicesAction,
+              subtitle: l.findDevicesActionHint,
+              subtitleLines: 2,
+              onTap: _findDevices,
+            ),
+          ]),
         _Rows([
           // SUB-040: no switch that only answers "Kinolune+ needed" while
           // Kinolune+ cannot be bought.
@@ -581,13 +630,27 @@ class _AccountScreenState extends State<AccountScreen> {
                   cloud.state.enabled)
             ListenableBuilder(
               listenable: cloud,
-              builder: (context, _) => SettingsSwitchTile(
-                key: const ValueKey('account-cloud-sync'),
-                icon: Icons.cloud_sync_outlined,
-                title: l.accountCloudSync,
-                subtitle: _cloudText(l, cloud),
-                value: cloud.state.enabled,
-                onChanged: (on) => unawaited(cloud.setEnabled(on)),
+              builder: (context, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SettingsSwitchTile(
+                    key: const ValueKey('account-cloud-sync'),
+                    icon: Icons.cloud_sync_outlined,
+                    title: l.accountCloudSync,
+                    subtitle: _cloudText(l, cloud),
+                    value: cloud.state.enabled,
+                    onChanged: (on) => unawaited(cloud.setEnabled(on)),
+                  ),
+                  if (cloud.canRepeat)
+                    SettingsTile(
+                      key: const ValueKey('account-cloud-sync-retry'),
+                      icon: Icons.refresh_rounded,
+                      title: l.commonScreenErrorRetry,
+                      onTap: _c.busy || cloud.busy
+                          ? null
+                          : () => unawaited(_repeatCloud(cloud)),
+                    ),
+                ],
               ),
             ),
           SettingsTile(
@@ -799,6 +862,14 @@ String featureName(AppLocalizations l, String feature) => switch (feature) {
 /// The status line of cloud sync (SUB-012).
 String _cloudText(AppLocalizations l, CloudSyncController c) {
   if (c.busy) return l.accountCloudSyncBusy;
+  switch (c.notSwitched) {
+    case null:
+      break;
+    case SyncErrorCode.unavailable:
+      return l.secretsNotSaved;
+    default:
+      return c.asked ? l.serverSyncErrorOther : l.detailActionFailed;
+  }
   if (c.blocked == 'plus_required') return l.accountCloudSyncNeedsPlus;
   final s = c.state;
   if (!s.enabled) return l.accountCloudSyncHint;

@@ -437,6 +437,15 @@ fn check_now_picks_up_a_new_file_on_a_network_source() {
     // Checked a moment ago: a check asking for an hour's age does nothing.
     watcher.check_now(Duration::from_secs(3600));
     assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
+
+    // BUG-415: its server has something new: that source, whatever its age.
+    connector.fs.put("/Movies/Alien (1979)/Alien.1979.mkv", 11);
+    watcher.check_source(id + 1);
+    assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
+    watcher.check_source(id);
+    let e = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!((e.source_id, e.reason), (id, WatchReason::Check));
+    assert_eq!(titles(&cat), ["Alien", "Dune", "Heat", "The Matrix"]);
     drop(watcher);
 }
 

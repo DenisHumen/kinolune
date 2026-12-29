@@ -109,6 +109,9 @@ class _MovieDetailState extends State<_MovieDetail> {
     ..addListener(_onTrailer);
   bool _trailerKnown = false;
 
+  /// «•••», where the choice of the trailer's language opens.
+  final _more = GlobalKey();
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -145,7 +148,7 @@ class _MovieDetailState extends State<_MovieDetail> {
   Future<void> _loadDeleteOffer() async {
     final services = Services.read(context);
     if (services.profileControl.restricted) return;
-    _deleteOffer = mediaDeleteGuess(services.library);
+    _deleteOffer = mediaDeleteGuess(services, _item);
     final offer = await mediaDeleteOffer(services.library, [_item]);
     if (mounted) setState(() => _deleteOffer = offer);
   }
@@ -315,6 +318,11 @@ class _MovieDetailState extends State<_MovieDetail> {
             label: l.detailFromBeginning,
             onPick: () => playVideo(context, item, fromStart: true),
           ),
+        ?trailerLanguageEntry(
+          context,
+          _trailer,
+          anchor: () => detailBoxOf(_more.currentContext),
+        ),
         // NET-019: the copy's state in words (a TV has no tooltips).
         ?offlineMenuEntry(context, item, versions: _versions),
         if (d.isPhone && CastController.instance.hasDevices)
@@ -400,7 +408,10 @@ class _MovieDetailState extends State<_MovieDetail> {
       if (Services.of(context).offline != null && offlineCapable(item))
         OfflineRoundButton(item: item, versions: _versions),
       ?cast,
-      DetailMoreButton(title: item.title, sections: menu),
+      KeyedSubtree(
+        key: _more,
+        child: DetailMoreButton(title: item.title, sections: menu),
+      ),
     ];
     final secondary = [?trailerButton(context, _trailer)];
 

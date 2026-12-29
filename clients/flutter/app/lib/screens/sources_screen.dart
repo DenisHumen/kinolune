@@ -557,10 +557,11 @@ class _SourceCard extends StatelessWidget {
           // anything else has its one «Исправить».
           fixLabel: pickFolder(rawError)
               ? l.sourcesSmbSetupChooseFolder
-              : classifySourceMessage(rawError) ==
-                    SourceErrorCode.certificateChanged
-              ? l.sourcesConnectAgain
-              : null,
+              : switch (classifySourceMessage(rawError)) {
+                  SourceErrorCode.certificateChanged => l.sourcesConnectAgain,
+                  SourceErrorCode.signedOut => l.sourcesJellyfinSignIn,
+                  _ => null,
+                },
           onFix: pickFolder(rawError)
               ? () => _fixFolder(context)
               : () => runErrorFix(

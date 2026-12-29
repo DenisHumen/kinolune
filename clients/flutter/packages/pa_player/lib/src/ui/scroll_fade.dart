@@ -95,7 +95,10 @@ class _ScrollFadeState extends State<ScrollFade> {
   bool _look(ScrollMetrics m, int depth) {
     if (depth != 0 || m.axis != Axis.vertical) return false;
     double part(double hidden) => (hidden / widget.extent).clamp(0.0, 1.0);
-    final above = part(m.extentBefore), below = part(m.extentAfter);
+    // A list that grows upwards (a conversation) begins at the bottom.
+    final up = m.axisDirection == AxisDirection.up;
+    final above = part(up ? m.extentAfter : m.extentBefore);
+    final below = part(up ? m.extentBefore : m.extentAfter);
     if (above != _above || below != _below) {
       setState(() {
         _above = above;

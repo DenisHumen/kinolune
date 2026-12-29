@@ -9,12 +9,14 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/kinolune_theme.dart';
 
 /// An [AppBar] whose [title] is the large page title of v2. [centerTitle]:
-/// as [AppBar.centerTitle], the platform decides without it.
+/// as [AppBar.centerTitle], the platform decides without it. [lead]: before
+/// the title.
 PreferredSizeWidget kLargeTitleBar(
   BuildContext context,
   String title, {
   List<Widget>? actions,
   bool? centerTitle,
+  Widget? lead,
 }) {
   final d = KDensity.of(context);
   final style = Theme.of(context).textTheme.headlineLarge;
@@ -33,12 +35,29 @@ PreferredSizeWidget kLargeTitleBar(
           )
         : null,
     titleSpacing: d.isTv ? (back ? 16 : d.pageInsets.left) : null,
-    title: Text(
-      title,
-      style: style,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+    title: titleWithLead(
+      lead,
+      Text(title, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
     ),
     actions: actions,
   );
 }
+
+/// [title] after [lead], if there is one. The name of a person is one word:
+/// one that does not fit gets smaller, it is not cut (DSN-054).
+Widget titleWithLead(Widget? lead, Widget title) => lead == null
+    ? title
+    : Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          lead,
+          const SizedBox(width: 14),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: title,
+            ),
+          ),
+        ],
+      );

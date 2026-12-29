@@ -213,7 +213,8 @@ impl Catalog {
             "UPDATE sources SET sync_mode = 2,
                     sync_id = ifnull(sync_id, lower(hex(randomblob(16))))
              WHERE kind IN ('smb', 'webdav', 'subsonic') AND sync_mode <> 2
-               AND ifnull(content_type, '') <> 'personal'",
+               AND ifnull(content_type, '') <> 'personal'
+               AND id NOT IN (SELECT source_id FROM source_left_here)",
             [],
         )?;
         self.sync_sources()?;
@@ -297,6 +298,14 @@ impl Catalog {
         tx.commit()?;
         if applied == pa_sources::sync::Applied::Deleted {
             pa_library::search::sync(&conn)?;
+        }
+        // SUB-043: one share under two ids became one, or a source the
+        // family removed stays here only: the others have to hear of it.
+        let answer =
+            pa_sources::sync_leave::has_pending(&conn).map_err(|e| Error::Sync(e.to_string()))?;
+        drop((ctx, sync, conn));
+        if answer {
+            self.sync_sources()?;
         }
         Ok(applied != pa_sources::sync::Applied::Unchanged)
     }
@@ -419,6 +428,9 @@ impl Catalog {
         }
         if matches!(op.body, OpBody::UploadEvent { .. }) {
             return self.apply_remote_upload(op);
+        }
+        if crate::refused::is_refused_op(&op.body) {
+            return self.apply_remote_refused(op);
         }
         if crate::ui_settings::is_ui_setting_op(&op.body) {
             return self.apply_remote_ui_setting(op);

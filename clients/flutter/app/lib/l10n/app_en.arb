@@ -352,8 +352,8 @@
   "accountPageCopied": "Code copied",
   "accountPageCopy": "Copy the code",
   "accountPageCopyFirst": "We copy the code and open the page. Then paste it and sign in.",
-  "accountPageFor": "The account is free. Only the cloud features of Kinolune+ need it, everything else works without it.",
-  "accountPageForSoon": "The account is free. Only the Kinolune+ cloud needs it, and its subscription comes later. Everything else works without it.",
+  "accountPageFor": "The account is free: with it your devices find each other. Kinolune+ needs it, too; everything else works without it.",
+  "accountPageForSoon": "The account is free: with it your devices find each other. Everything else works without it. The Kinolune+ subscription comes later.",
   "accountPageOffer": "Sign in to an account",
   "accountPageOpenHere": "Open the browser here",
   "accountPageOpened": "The page is open in the browser. Enter the code and sign in.",
@@ -1599,6 +1599,14 @@
       }
     }
   },
+  "cloudNewsBody": "We cannot read it.",
+  "@cloudNewsBody": {
+    "description": "SUB-043: under cloudNewsTitle."
+  },
+  "cloudNewsTitle": "Kinolune+ cloud sync is on",
+  "@cloudNewsTitle": {
+    "description": "SUB-043: said once after cloud sync went on by itself; a switch stands beside it."
+  },
   "commonBack": "Back",
   "commonCancel": "Cancel",
   "commonCardMenuClose": "Close menu",
@@ -1826,6 +1834,10 @@
   "detailTechVideo": "Video",
   "detailTechWays": "Available from",
   "detailTrailer": "Trailer",
+  "detailTrailerLanguage": "Trailer language",
+  "@detailTrailerLanguage": {
+    "description": "Movie or show page, «•••» menu: opens the list of languages the trailer from the internet exists in; also the title of that list."
+  },
   "detailTrailerTitle": "{title}: trailer",
   "@detailTrailerTitle": {
     "description": "Title of the full-screen trailer of a movie or show.",
@@ -2484,10 +2496,6 @@
   "@familyIntro": {
     "description": "Intro of the merge-servers wizard."
   },
-  "familyJoinAllow": "Allow",
-  "@familyJoinAllow": {
-    "description": "SYNC-015: button."
-  },
   "familyJoinCode": "Code: {code}",
   "@familyJoinCode": {
     "description": "SYNC-015: the short code, XXXX-XXXX.",
@@ -2496,10 +2504,6 @@
         "type": "String"
       }
     }
-  },
-  "familyJoinDecline": "Decline",
-  "@familyJoinDecline": {
-    "description": "SYNC-015: button."
   },
   "familyJoinDoneBody": "Profiles and watch progress show up in a few seconds.",
   "@familyJoinDoneBody": {
@@ -2522,6 +2526,27 @@
   "@familyJoinFailed": {
     "description": "SYNC-015: error."
   },
+  "familyJoinKeptOut": "“{device}” was not let in",
+  "@familyJoinKeptOut": {
+    "description": "SUB-043: title after familyJoinNo.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinKeptOutBody": "If you are not signing in anywhere right now, somebody knows your account. Change its password.",
+  "@familyJoinKeptOutBody": {
+    "description": "SUB-043: under familyJoinKeptOut. The account is Google or Apple."
+  },
+  "familyJoinKid": "A new device asks to be let in",
+  "@familyJoinKid": {
+    "description": "SUB-043: shown instead of the question in a child profile."
+  },
+  "familyJoinKidBody": "Open the profile of a grown-up to answer.",
+  "@familyJoinKidBody": {
+    "description": "SUB-043: under familyJoinKid."
+  },
   "familyJoinKindDesktop": "computer",
   "@familyJoinKindDesktop": {
     "description": "SYNC-015: device kind."
@@ -2541,6 +2566,19 @@
   "familyJoinKindTv": "TV",
   "@familyJoinKindTv": {
     "description": "SYNC-015: device kind."
+  },
+  "familyJoinNew": "New device: {device}. Is it you?",
+  "@familyJoinNew": {
+    "description": "SUB-043: the question on the devices the person already uses.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinNo": "No, it is not me",
+  "@familyJoinNo": {
+    "description": "SUB-043: button, keeps the new device out for good."
   },
   "familyJoinOfferAction": "Join",
   "@familyJoinOfferAction": {
@@ -2571,28 +2609,31 @@
   "@familyJoinOfferTitle": {
     "description": "SYNC-015: a new device sees the user's devices on the LAN."
   },
-  "familyJoinRequestBody": "A new device on your network asks for your profiles and watch progress. Allow it only if it is yours and shows the same code:",
-  "@familyJoinRequestBody": {
-    "description": "SYNC-015: dialog on a trusted device."
+  "familyJoinOk": "OK",
+  "@familyJoinOk": {
+    "description": "SUB-043: closes a message about devices."
   },
-  "familyJoinRequestDuplicate": "Several devices with this name are asking. Compare the code carefully.",
+  "familyJoinRequestDuplicate": "Several devices with this name are asking. Compare especially carefully.",
   "@familyJoinRequestDuplicate": {
     "description": "SYNC-015: warning."
-  },
-  "familyJoinRequestTitle": "«{device}» wants to join",
-  "@familyJoinRequestTitle": {
-    "description": "SYNC-015: dialog on a trusted device.",
-    "placeholders": {
-      "device": {
-        "type": "String"
-      }
-    }
   },
   "familyJoinRetry": "Ask again",
   "@familyJoinRetry": {
     "description": "SYNC-015: button."
   },
-  "familyJoinWaitingBody": "A request shows up on {devices}. Tap «Allow» there if the code matches:",
+  "familyJoinSignOutFailed": "Could not sign out the others. Try again later.",
+  "@familyJoinSignOutFailed": {
+    "description": "SUB-043: message when familyJoinSignOutOthers failed."
+  },
+  "familyJoinSignOutOthers": "Sign out my other devices",
+  "@familyJoinSignOutOthers": {
+    "description": "SUB-043: button: ends the account sign-in everywhere but here."
+  },
+  "familyJoinSignedOutOthers": "Signed out on the other devices",
+  "@familyJoinSignedOutOthers": {
+    "description": "SUB-043: message after familyJoinSignOutOthers."
+  },
+  "familyJoinWaitingBody": "“{devices}” will show a request. Say yes there if it shows the same:",
   "@familyJoinWaitingBody": {
     "description": "SYNC-015: where to confirm.",
     "placeholders": {
@@ -2604,6 +2645,32 @@
   "familyJoinWaitingTitle": "Confirm on one of your devices",
   "@familyJoinWaitingTitle": {
     "description": "SYNC-015: the request is sent."
+  },
+  "familyJoinYes": "Yes, it is me",
+  "@familyJoinYes": {
+    "description": "SUB-043: button, lets the new device in."
+  },
+  "familyJoinedNews": "“{device}” is one of your devices now",
+  "@familyJoinedNews": {
+    "description": "SUB-043: told once on every device after another one let a new device in.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinedNewsBy": "It was let in on “{device}”.",
+  "@familyJoinedNewsBy": {
+    "description": "SUB-043: under familyJoinedNews; {device} is the one where the button was pressed.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinedNotMe": "It is not me",
+  "@familyJoinedNotMe": {
+    "description": "SUB-043: button: removes that device again (a question follows)."
   },
   "familyJoinedTitle": "One library on all of these",
   "@familyJoinedTitle": {
@@ -2617,6 +2684,27 @@
         "type": "int"
       }
     }
+  },
+  "familyLeftKeep": "Keep",
+  "@familyLeftKeep": {
+    "description": "SUB-043: button on familyLeftSource."
+  },
+  "familyLeftRemove": "Remove here, too",
+  "@familyLeftRemove": {
+    "description": "SUB-043: button on familyLeftSource."
+  },
+  "familyLeftSource": "“{source}” was removed on your other devices",
+  "@familyLeftSource": {
+    "description": "SUB-043: card on Home.",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "familyLeftSourceBody": "Your films stay where they are.",
+  "@familyLeftSourceBody": {
+    "description": "SUB-043: under familyLeftSource: removing a source deletes no files."
   },
   "familyMembers": "Family",
   "@familyMembers": {
@@ -2650,6 +2738,10 @@
   "@familyNotInFamily": {
     "description": "State of a server outside a family."
   },
+  "familyNoticeAsk": "Open Kinolune and answer whether it is you.",
+  "@familyNoticeAsk": {
+    "description": "SUB-043: text of a system notification whose title is familyJoinNew."
+  },
   "familyNoticeBody": "Join it so progress and the library are shared.",
   "@familyNoticeBody": {
     "description": "BUG-072: system notification body; a tap opens Home with the join offer."
@@ -2674,6 +2766,10 @@
   "familyOffline": "Switched off or out of reach",
   "@familyOffline": {
     "description": "A server that does not answer."
+  },
+  "familyOpening": "Opening the page…",
+  "@familyOpening": {
+    "description": "A title that is only on the user's server so far is being taken into the library (BUG-415)."
   },
   "familyOtherFamily": "In another family",
   "@familyOtherFamily": {
@@ -2703,6 +2799,14 @@
   "familyPickHint": "Pick two servers or more",
   "@familyPickHint": {
     "description": "Hint above the server checkboxes."
+  },
+  "familyRefusedForgive": "Let it ask again",
+  "@familyRefusedForgive": {
+    "description": "SUB-043: what pressing a row under familyRefusedTitle does."
+  },
+  "familyRefusedTitle": "Not let in",
+  "@familyRefusedTitle": {
+    "description": "SUB-043: heading in Devices over devices that got “No, it is not me”."
   },
   "familyRemove": "Remove",
   "@familyRemove": {
@@ -3130,6 +3234,145 @@
         "type": "int"
       }
     }
+  },
+  "findDevicesAction": "Find my devices",
+  "@findDevicesAction": {
+    "description": "SUB-043: button that opens the search for own devices again."
+  },
+  "findDevicesActionHint": "Sources, profiles and history will come from them.",
+  "@findDevicesActionHint": {
+    "description": "SUB-043: second line of findDevicesAction in Devices."
+  },
+  "findDevicesAgain": "Ask again",
+  "@findDevicesAgain": {
+    "description": "SUB-043: button after a refusal or an error."
+  },
+  "findDevicesAlone": "Do you have your own server?",
+  "@findDevicesAlone": {
+    "description": "SUB-043: title after findDevicesNoOthers."
+  },
+  "findDevicesAloneNo": "Without a server they cannot be brought back. They are encrypted with a key that was only on your devices; we do not have it.",
+  "@findDevicesAloneNo": {
+    "description": "SUB-043: under findDevicesAloneServer."
+  },
+  "findDevicesAloneServer": "Sign in to it: the library, profiles and history will come back.",
+  "@findDevicesAloneServer": {
+    "description": "SUB-043: under findDevicesAlone."
+  },
+  "findDevicesArrived": "Already here: {names}",
+  "@findDevicesArrived": {
+    "description": "SUB-043: replaces findDevicesDoneHint once sources came; {names} is their names with commas.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "findDevicesChoose": "Which devices are yours?",
+  "@findDevicesChoose": {
+    "description": "SUB-043: two groups of the same person answered; a button for each group follows."
+  },
+  "findDevicesConfirmOn": "Confirm on “{device}”",
+  "@findDevicesConfirmOn": {
+    "description": "SUB-043: the new device waits for a tap on the other one.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "findDevicesDone": "Done: this device is with your others now",
+  "@findDevicesDone": {
+    "description": "SUB-043: title after joining."
+  },
+  "findDevicesDoneHint": "Sources, profiles and history will appear in a few seconds.",
+  "@findDevicesDoneHint": {
+    "description": "SUB-043: under findDevicesDone."
+  },
+  "findDevicesFresh": "Start afresh",
+  "@findDevicesFresh": {
+    "description": "SUB-043: button under findDevicesAlone: goes on without the old library."
+  },
+  "findDevicesIsYours": "Is “{device}” your device?",
+  "@findDevicesIsYours": {
+    "description": "SUB-043: away from home the new device asks, too.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "findDevicesLooking": "Looking for your devices…",
+  "@findDevicesLooking": {
+    "description": "SUB-043: title of the page a new device shows right after signing in."
+  },
+  "findDevicesLookingHint": "Sources, profiles and history will come from them.",
+  "@findDevicesLookingHint": {
+    "description": "SUB-043: under findDevicesLooking."
+  },
+  "findDevicesNetworkApple": "Asked about the local network? Allow it: devices cannot be found without it. It can be changed in the system settings, under Kinolune.",
+  "@findDevicesNetworkApple": {
+    "description": "SUB-043: iPhone, iPad and Mac only, under findDevicesNobodyHome."
+  },
+  "findDevicesNo": "No",
+  "@findDevicesNo": {
+    "description": "SUB-043: button, answer to findDevicesSameQuestion."
+  },
+  "findDevicesNoOthers": "I have no other devices",
+  "@findDevicesNoOthers": {
+    "description": "SUB-043: button under findDevicesNobody."
+  },
+  "findDevicesNobody": "Open Kinolune on another device of yours",
+  "@findDevicesNobody": {
+    "description": "SUB-043: nobody has answered for 15 seconds; it keeps looking."
+  },
+  "findDevicesNobodyHome": "Both have to be in the same home network.",
+  "@findDevicesNobodyHome": {
+    "description": "SUB-043: under findDevicesNobody without Kinolune+."
+  },
+  "findDevicesNobodyPlus": "It can be anywhere.",
+  "@findDevicesNobodyPlus": {
+    "description": "SUB-043: under findDevicesNobody with Kinolune+."
+  },
+  "findDevicesNotMine": "These are not mine",
+  "@findDevicesNotMine": {
+    "description": "SUB-043: quiet button after joining at home: leaves the group again."
+  },
+  "findDevicesRefused": "The answer on the other device was “No”",
+  "@findDevicesRefused": {
+    "description": "SUB-043: title on the new device."
+  },
+  "findDevicesRefusedHint": "Was it by mistake? Open Kinolune there: Devices, Not let in.",
+  "@findDevicesRefusedHint": {
+    "description": "SUB-043: under findDevicesRefused. The names are devicesTitle and familyRefusedTitle."
+  },
+  "findDevicesSameCode": "The code must be the same on both screens.",
+  "@findDevicesSameCode": {
+    "description": "SUB-043: like findDevicesSamePictures, when the other device has an older app."
+  },
+  "findDevicesSamePictures": "The pictures must be the same on both screens.",
+  "@findDevicesSamePictures": {
+    "description": "SUB-043: over the four pictures, on both devices."
+  },
+  "findDevicesSameQuestion": "Are the pictures the same on both screens?",
+  "@findDevicesSameQuestion": {
+    "description": "SUB-043: under findDevicesIsYours, over the four pictures."
+  },
+  "findDevicesServer": "Sign in to the server",
+  "@findDevicesServer": {
+    "description": "SUB-043: button under findDevicesAlone."
+  },
+  "findDevicesSkip": "Skip",
+  "@findDevicesSkip": {
+    "description": "SUB-043: leaves the search for own devices."
+  },
+  "findDevicesWatch": "Watch",
+  "@findDevicesWatch": {
+    "description": "SUB-043: the main button after joining; leads to the library."
+  },
+  "findDevicesYesSame": "Yes, the same",
+  "@findDevicesYesSame": {
+    "description": "SUB-043: button, answer to findDevicesSameQuestion."
   },
   "fixMatchFieldTitle": "Title",
   "fixMatchFieldTmdbId": "TMDB ID (optional)",
@@ -3912,6 +4155,24 @@
   "installCountNoticeWhere": "You can turn it off at any time: Settings → Profile → Privacy → «Count this install».",
   "@installCountNoticeWhere": {
     "description": "SUB-030: where the switch is"
+  },
+  "joinPictureName": "{picture, select, moon{moon} anchor{anchor} key{key} sun{sun} star{star} cloud{cloud} umbrella{umbrella} lightning{lightning} flower{flower} tree{tree} paw{paw} sailboat{sailboat} plane{plane} car{car} bicycle{bicycle} train{train} rocket{rocket} cake{cake} cup{cup} pizza{pizza} icecream{ice cream} burger{burger} fish{fish} egg{egg} house{house} castle{castle} watch{watch} camera{camera} piano{piano} note{musical note} headphones{headphones} book{book} brush{brush} scissors{scissors} wrench{wrench} hammer{hammer} bulb{light bulb} flame{flame} drop{drop} snowflake{snowflake} mountains{mountains} padlock{padlock} envelope{envelope} chair{armchair} bed{bed} bath{bathtub} backpack{backpack} diamond{diamond} heart{heart} trophy{trophy} ball{ball} die{die} puzzle{puzzle piece} robot{robot} rabbit{rabbit} beetle{beetle} flag{flag} hanger{hanger} scales{scales} piggybank{piggy bank} globe{globe} hourglass{hourglass} bell{bell} tractor{tractor} other{?}}",
+  "@joinPictureName": {
+    "description": "SUB-043: what one of the 64 small pictures shows, read out by a screen reader. Every name must be different.",
+    "placeholders": {
+      "picture": {
+        "type": "String"
+      }
+    }
+  },
+  "joinPicturesRead": "Pictures: {names}",
+  "@joinPicturesRead": {
+    "description": "SUB-043: the four pictures both devices show, for a screen reader; {names} is joinPictureName four times, with commas.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
   },
   "justWatchContinue": "Continue",
   "@justWatchContinue": {
@@ -6078,6 +6339,10 @@
   "onboardingFindSearching": "Looking on your network…",
   "onboardingFindTitle": "Where are your movies?",
   "onboardingFinish": "Done",
+  "onboardingHaveDevices": "I already use Kinolune",
+  "@onboardingHaveDevices": {
+    "description": "SUB-043: quiet button on the first page of the first run: signs in, then the other devices hand everything over."
+  },
   "onboardingHeadline": "Movies, shows and music\non every screen",
   "onboardingLanguageTitle": "Language",
   "onboardingModeApp": "Just this app",
@@ -6385,6 +6650,19 @@
       }
     }
   },
+  "plusFreeEndBody": "It will not turn into a paid one by itself and nothing will be charged. Subscribe to keep cloud sync and access away from home.",
+  "plusFreeEndLater": "Not now",
+  "plusFreeEndOver": "Your free subscription has ended",
+  "plusFreeEndOverBody": "Nothing was charged. Everything on your devices and at home works as before; cloud sync and access away from home need a subscription.",
+  "plusFreeEndSoon": "Your free subscription runs until {date}",
+  "@plusFreeEndSoon": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "plusFreeEndToday": "Last day of your free subscription",
   "plusPaywallActive": "Active until {date}",
   "@plusPaywallActive": {
     "placeholders": {
@@ -10496,6 +10774,7 @@
   "@sourcesErrorShareNotFound": {
     "description": "SMB: the share name is wrong (not a moved folder)."
   },
+  "sourcesErrorSignedOut": "Sign in to the server once more. Nothing is lost: your films and your places in them are where they were.",
   "sourcesErrorSourceMissing": "This source no longer exists. It may have been removed meanwhile.",
   "sourcesErrorTimedOut": "The server did not answer in time. The network may be slow or the server busy.",
   "sourcesErrorUnreachable": "The server cannot be reached. Check that it is turned on and on the same network.",
@@ -11695,6 +11974,138 @@
   "@traktWhatSyncs": {
     "description": "Trakt (SYNC-011)."
   },
+  "tvAddFromPhone": "Add from phone",
+  "@tvAddFromPhone": {
+    "description": "TV mode, Home without a library: adds a source with the phone."
+  },
+  "tvAllCount": "All · {count}",
+  "@tvAllCount": {
+    "description": "TV mode: last card of a row, opens all of its titles.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tvAllStarted": "All in progress · {count}",
+  "@tvAllStarted": {
+    "description": "TV mode, Home: last card of the first row, opens everything that was started.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tvAmbientAfter": "Idle screen",
+  "@tvAmbientAfter": {
+    "description": "TV mode, settings: after how long the idle screen comes."
+  },
+  "tvAskOnWake": "Ask who is watching on wake",
+  "@tvAskOnWake": {
+    "description": "TV mode, settings: asks who is watching when the TV wakes up."
+  },
+  "tvBackToWindow": "Back to window",
+  "@tvBackToWindow": {
+    "description": "TV mode of a computer, quick menu: leaves the TV mode, the app goes on in its window."
+  },
+  "tvCaptionsAfterSkip": "Subtitles after skipping back",
+  "@tvCaptionsAfterSkip": {
+    "description": "TV mode, settings: subtitles for the part that is played again after a skip back."
+  },
+  "tvEmptyTitle": "Show us where your films are",
+  "@tvEmptyTitle": {
+    "description": "TV mode, Home without a library: the title of the page."
+  },
+  "tvEndsAt": "Ends at {time}",
+  "@tvEndsAt": {
+    "description": "TV mode, player: when the film ends; time is a clock time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "tvExitApp": "Quit Kinolune",
+  "@tvExitApp": {
+    "description": "TV mode, quick menu: closes the app."
+  },
+  "tvFilterButton": "Sort and filter",
+  "@tvFilterButton": {
+    "description": "TV mode, library: button that opens sorting and filters."
+  },
+  "tvFromPhone": "From phone",
+  "@tvFromPhone": {
+    "description": "TV mode, keyboard: types with the phone."
+  },
+  "tvGlassAuto": "Automatic",
+  "@tvGlassAuto": {
+    "description": "TV mode, settings: the app chooses how the glass is drawn."
+  },
+  "tvGlassFull": "Full",
+  "@tvGlassFull": {
+    "description": "TV mode, settings: the glass with blur and light."
+  },
+  "tvGlassLevel": "Glass",
+  "@tvGlassLevel": {
+    "description": "TV mode, settings: how the glass is drawn."
+  },
+  "tvGlassQuiet": "Quiet",
+  "@tvGlassQuiet": {
+    "description": "TV mode, settings: the glass without blur, for a weak device."
+  },
+  "tvHoldBackHint": "To leave, open the menu by the clock or hold Back",
+  "@tvHoldBackHint": {
+    "description": "TV mode, shown once after entering it: how to leave."
+  },
+  "tvHoldOkHint": "Hold OK for more",
+  "@tvHoldOkHint": {
+    "description": "TV mode, a hint under a focused card: holding OK opens its menu."
+  },
+  "tvHomeDense": "More rows",
+  "@tvHomeDense": {
+    "description": "TV mode, settings: Home with more rows and a smaller picture."
+  },
+  "tvHomeLarge": "Large picture",
+  "@tvHomeLarge": {
+    "description": "TV mode, settings: Home with a large picture."
+  },
+  "tvJumpNeverWatched": "Not watched",
+  "@tvJumpNeverWatched": {
+    "description": "TV mode, library sorted by last watched: mark of the titles nobody watched."
+  },
+  "tvJumpThisWeek": "This week",
+  "@tvJumpThisWeek": {
+    "description": "TV mode, library sorted by date: mark of the titles of this week while moving fast."
+  },
+  "tvJumpTo": "Jump to…",
+  "@tvJumpTo": {
+    "description": "TV mode, sorting sheet of the library: opens the list of places to jump to."
+  },
+  "tvKeyDelete": "Delete",
+  "@tvKeyDelete": {
+    "description": "TV mode, keyboard: the key that deletes one letter."
+  },
+  "tvKeySpace": "Space",
+  "@tvKeySpace": {
+    "description": "TV mode, keyboard: the space key."
+  },
+  "tvLiveCount": "Live now · {count}",
+  "@tvLiveCount": {
+    "description": "TV mode, Home: title of the row of live channels.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tvLivingStills": "Moving previews",
+  "@tvLivingStills": {
+    "description": "TV mode, settings: the picture under the focus comes to life."
+  },
+  "tvMicDenied": "Microphone access is needed",
+  "@tvMicDenied": {
+    "description": "TV mode, voice input: the microphone is not allowed."
+  },
   "tvModeLeave": "Leave TV mode",
   "@tvModeLeave": {
     "description": "TV-005: the TV mode of a computer"
@@ -11727,6 +12138,84 @@
   "tvModeTitle": "TV mode",
   "@tvModeTitle": {
     "description": "TV-005: the TV mode of a computer"
+  },
+  "tvNoFullscreen": "Could not go full screen",
+  "@tvNoFullscreen": {
+    "description": "TV mode of a computer: message when the window did not fill the screen."
+  },
+  "tvNotHeard": "Didn’t catch that. Say it again",
+  "@tvNotHeard": {
+    "description": "TV mode, voice input: nothing was understood."
+  },
+  "tvNotices": "Notifications",
+  "@tvNotices": {
+    "description": "TV mode, quick menu: opens the list of notifications."
+  },
+  "tvOpenSettings": "Open settings",
+  "@tvOpenSettings": {
+    "description": "TV mode, voice input: opens the settings of the system to allow the microphone."
+  },
+  "tvPadLost": "Gamepad disconnected. The remote and keyboard still work",
+  "@tvPadLost": {
+    "description": "TV mode: message when the gamepad is gone."
+  },
+  "tvPadLow": "Gamepad battery is low",
+  "@tvPadLow": {
+    "description": "TV mode: message when the gamepad runs out of battery."
+  },
+  "tvPersonalTab": "Personal in the top bar",
+  "@tvPersonalTab": {
+    "description": "TV mode, settings: shows personal media as a tab of the top bar."
+  },
+  "tvPhoneLost": "Phone disconnected",
+  "@tvPhoneLost": {
+    "description": "TV mode, keyboard: the phone that typed is gone."
+  },
+  "tvPickDisplay": "Which screen?",
+  "@tvPickDisplay": {
+    "description": "TV mode of a computer with several screens: asks where to show it."
+  },
+  "tvPlayFromHere": "Play from here",
+  "@tvPlayFromHere": {
+    "description": "TV mode, player: plays from the chosen frame or chapter."
+  },
+  "tvQuickMenu": "Quick menu",
+  "@tvQuickMenu": {
+    "description": "TV mode: name of the menu with network, sound, timer and the way out."
+  },
+  "tvRaisePicture": "Move picture up",
+  "@tvRaisePicture": {
+    "description": "TV mode, menu of a film page: moves the large picture up so that a face is not behind the cards."
+  },
+  "tvResumeLeft": "Resume · {time} left",
+  "@tvResumeLeft": {
+    "description": "TV mode, main button of a started film; time is what is left, for example 42 min.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "tvSourceSilent": "“{name}” is not responding",
+  "@tvSourceSilent": {
+    "description": "TV mode, an error page; name is the source, for example a NAS.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tvSpeak": "Speak",
+  "@tvSpeak": {
+    "description": "TV mode, keyboard: starts voice input."
+  },
+  "tvVolume": "Volume",
+  "@tvVolume": {
+    "description": "TV mode, quick menu: the volume of this device."
+  },
+  "tvWaitingNetwork": "Waiting for the network",
+  "@tvWaitingNetwork": {
+    "description": "TV mode, player: the film waits for the network."
   },
   "twitchAccountRefresh": "Update name and avatar",
   "@twitchAccountRefresh": {
@@ -14681,6 +15170,11 @@
   "updatesNeverChecked": "Not checked yet",
   "updatesNoNotes": "This release has no changelog.",
   "updatesOpenReleasePage": "Open the release page",
+  "updatesPackageCommandCopy": "Copy the command",
+  "updatesPackageCommandHint": "This copy was installed as a system package. Update it with this command, or download the new file.",
+  "@updatesPackageCommandHint": {
+    "description": "Linux .deb/.rpm: shown above the update command of apt or dnf."
+  },
   "updatesPackageHint": "This copy was installed by a package manager ({kind}). Update it there, or download the new file.",
   "@updatesPackageHint": {
     "description": "Linux packages: how to update.",

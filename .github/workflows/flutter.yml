@@ -318,6 +318,10 @@ jobs:
           echo '{"server_notice_agent":"false"}' > "$d/preferences.json"
           timeout 20 build/linux/x64/release/bundle/kinolune --notice-agent --data-dir "$d"
       - name: Package (tar.gz + AppImage)
+        env:
+          # The self-hosted image has no patchelf yet. Nobody gets this build;
+          # release-app.yml checks the RUNPATH of those that are published.
+          PA_RUNPATH: keep
         run: packaging/app/linux/package.sh "$APP_DIR/build/linux/x64/release/bundle" 0.0.0-ci dist
 
   android:

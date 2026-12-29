@@ -448,6 +448,14 @@ impl Catalog {
                     u.fail("io", format!("{}: folder analysis: {e}", src.name));
                     on_update(u);
                 }
+                // BUG-415: what the user's own server has recognized is in
+                // the library before the first file is opened over the
+                // network.
+                if vfs.knows_hashes() {
+                    crate::recognize::run_known(&mut conn, src.id)?;
+                    pa_library::search::sync(&conn)?;
+                    on_update(ScanUpdate::new(ScanPhase::Analyzing, Some(src.id), *found));
+                }
                 let mut report_step = |step: ScanStep, done: usize, total: usize| {
                     let mut u = ScanUpdate::new(ScanPhase::Analyzing, Some(src.id), *found);
                     u.step = step;
@@ -676,7 +684,7 @@ impl Catalog {
     /// BUG-221: a rescan cancelled half-way may have stored files whose music
     /// tags, groups and titles nobody would read any more, as nothing changes
     /// in those folders. The source is owed a full scan.
-    fn owe_scan(&self, source_id: i64) {
+    pub(crate) fn owe_scan(&self, source_id: i64) {
         if let Ok(conn) = pa_library::open(&self.path) {
             let _ = conn.execute(
                 "UPDATE sources SET last_scan_finished_at_ms = NULL,
@@ -747,6 +755,11 @@ impl Catalog {
             }
         }
         if out.has_changes() {
+            // BUG-415: as in a scan, before any file is opened.
+            if vfs.knows_hashes() {
+                crate::recognize::run_known(&mut conn, source_id)?;
+                pa_library::search::sync(&conn)?;
+            }
             // A failure here is retried by the next scan.
             crate::fingerprint::fill_missing(&mut conn, source_id, vfs, &mut |_, _| {})?;
             crate::ways::share_facts(&conn, source_id)?;
@@ -806,7 +819,7 @@ fn inside(folder: &VfsPath, nested: &[(VfsPath, i64)]) -> Option<(i64, VfsPath)>
 
 /// Folder structure of one subtree. A failure leaves the groups as they
 /// were until the next full scan.
-fn analyze_subtree(
+pub(crate) fn analyze_subtree(
     conn: &mut pa_library::rusqlite::Connection,
     source_id: i64,
     vfs: &dyn Vfs,

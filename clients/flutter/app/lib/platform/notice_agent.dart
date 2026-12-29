@@ -219,10 +219,17 @@ class ServerNotices {
   Future<bool> enabled() async =>
       await preferences.read(Preferences.serverNoticeAgent) != 'false';
 
-  /// The switch: stored first (the agent reads it), then applied.
+  /// The switch: stored first (the agent reads it), then applied. When that
+  /// fails, it stays as it was (BUG-416).
   Future<void> setEnabled(bool on) async {
+    final was = await preferences.read(Preferences.serverNoticeAgent);
     await preferences.write(Preferences.serverNoticeAgent, on ? null : 'false');
-    await background.apply(on: on);
+    try {
+      await background.apply(on: on);
+    } on Object {
+      await preferences.write(Preferences.serverNoticeAgent, was);
+      rethrow;
+    }
   }
 
   /// At app start: makes the background follow the switch (the autostart

@@ -29,7 +29,7 @@ import '../widgets/dialog_option.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/format.dart';
 import 'away_offer.dart';
-import 'family_sources_sheet.dart' show openFamilyTitle;
+import 'family_sources_sheet.dart' show playFamilyTitle;
 import 'library_lists_ui.dart';
 import 'music/player_covers.dart' show PlayingRoom;
 import 'music/playlist_io.dart' show saveQueueAsPlaylist;
@@ -37,6 +37,7 @@ import 'outside_library.dart';
 import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
+import 'routes.dart' show openItem;
 import 'video_opening.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
@@ -117,8 +118,29 @@ Future<void> playVideo(
   void Function(Unplayable reason)? onUnplayable,
   List<LibraryItem>? then,
 }) async {
-  // SRV-025: a title only the user's servers have picks its server.
-  if (isFamilyItem(original)) return openFamilyTitle(context, original);
+  // SRV-025: a title only the user's servers have comes into the library
+  // first (BUG-415).
+  if (isFamilyItem(original)) {
+    return playFamilyTitle(
+      context,
+      original,
+      (context, own) => own.kind == ItemKind.show
+          ? Future.sync(() => openItem(context, own))
+          : playVideo(
+              context,
+              own,
+              wanted: wanted,
+              startPositionMs: startPositionMs,
+              fromStart: fromStart,
+              positionAtMs: positionAtMs,
+              transcode: transcode,
+              askVersion: askVersion,
+              clear: clear,
+              onUnplayable: onUnplayable,
+              then: then,
+            ),
+    );
+  }
   // UI-076: the same film pressed again while it is being opened is one
   // press; another film takes its place.
   final opening = VideoOpening.of((

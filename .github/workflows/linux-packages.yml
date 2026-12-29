@@ -5,7 +5,8 @@
 # (packaging/linux/test/repo-test.sh): install the README way, start the app
 # under Xvfb, publish a newer version, `apt upgrade` / `dnf upgrade` pick it,
 # a tampered or unsigned InRelease / repomd.xml is refused. Signed with a
-# throwaway key made in the run; no secrets.
+# throwaway key made in the run; no secrets. The `aur` job runs `makepkg -si`
+# of both Arch packages (packaging/aur) in a clean Arch Linux container.
 #
 # The bundle comes from the newest app-v* release (its AppImage); the release
 # workflow runs the same test on the bundle it has just built.
@@ -49,5 +50,47 @@ jobs:
           "./kinolune-$v-x86_64.AppImage" --appimage-extract >/dev/null
           mv squashfs-root/usr/lib/kinolune "$RUNNER_TEMP/bundle"
           echo "Bundle of $tag" >> "$GITHUB_STEP_SUMMARY"
+      - name: The AppImage of the newest release starts on Arch Linux (PKG-002)
+        run: packaging/linux/test/arch-appimage.sh "$(find "$RUNNER_TEMP/rel" -name 'kinolune-*-x86_64.AppImage')"
       - name: Repository test in containers
+        if: ${{ !cancelled() }}
         run: packaging/linux/test/repo-test.sh "$RUNNER_TEMP/bundle"
+
+  aur:
+    # PKG-004: kinolune-bin repacks the newest release, kinolune-git builds
+    # this commit from source with the pinned Flutter and Rust.
+    name: AUR ${{ matrix.package }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [kinolune-bin, kinolune-git]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # `git describe` of the -git package needs the release tags.
+          fetch-depth: ${{ matrix.package == 'kinolune-git' && '0' || '1' }}
+      - name: PKGBUILD of the newest release
+        if: matrix.package == 'kinolune-bin'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 30 \
+                  --json tagName,publishedAt -q 'sort_by(.publishedAt) | reverse | .[].tagName' | grep -m1 '^app-v')
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/sums" -p SHA256SUMS
+          python3 tools/release/aur.py --version "${tag#app-v}" --sums "$RUNNER_TEMP/sums/SHA256SUMS" \
+            --out "$RUNNER_TEMP/aur/PKGBUILD"
+      - name: Room for the build
+        if: matrix.package == 'kinolune-git'
+        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
+      - name: makepkg -si on Arch Linux
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          if [ "$PACKAGE" = kinolune-git ]; then
+            PA_AUR_GIT_DIR="$GITHUB_WORKSPACE" packaging/aur/test.sh packaging/aur/kinolune-git
+          else
+            packaging/aur/test.sh "$RUNNER_TEMP/aur"
+          fi

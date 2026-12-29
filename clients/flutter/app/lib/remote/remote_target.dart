@@ -22,6 +22,7 @@ import 'package:pa_player/pa_player.dart'
 import '../platform/key_press.dart';
 import '../sync/device_sync.dart';
 import '../sync/handoff.dart';
+import '../tv_mode/tv_input_signal.dart';
 import 'remote_protocol.dart';
 
 /// The state is sent again this often (`pa_sync::remote::RESEND_MS`).
@@ -525,6 +526,8 @@ class RemoteTarget {
   /// Does [c] here.
   Future<void> run(RemoteCommand c) async {
     final engine = _engine;
+    // DSN-061: a button of the phone is input like any other.
+    TvInputSignal.instance.report();
     switch (c.button) {
       case RemoteButton.play:
         await engine?.play();

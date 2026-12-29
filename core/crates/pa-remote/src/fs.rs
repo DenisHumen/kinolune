@@ -377,14 +377,39 @@ impl ServerFs {
     ///
     /// The server could not be listed.
     pub fn path_of(&self, library_id: i64, path: &str) -> pa_vfs::Result<Option<VfsPath>> {
+        self.node_path(library_id, path, |n| matches!(n, Node::Media { .. }))
+    }
+
+    /// [`path_of`](Self::path_of) for a title of the server: the file of a
+    /// movie or the folder of a show (BUG-415).
+    ///
+    /// # Errors
+    ///
+    /// The server could not be listed.
+    pub fn title_path(&self, library_id: i64, path: &str) -> pa_vfs::Result<Option<VfsPath>> {
+        self.node_path(library_id, path, |n| {
+            matches!(n, Node::Media { .. } | Node::Dir(_))
+        })
+    }
+
+    fn node_path(
+        &self,
+        library_id: i64,
+        path: &str,
+        wanted: impl Fn(&Node) -> bool,
+    ) -> pa_vfs::Result<Option<VfsPath>> {
         let tree = self.tree()?;
         let Some(root) = tree.roots.get(&library_id) else {
             return Ok(None);
         };
-        let Ok(full) = VfsPath::parse(&format!("/{root}/{}", path.trim_start_matches('/'))) else {
+        let Ok(full) = VfsPath::parse(&format!("/{root}/{}", path.trim_matches('/'))) else {
             return Ok(None);
         };
-        Ok(matches!(tree.nodes.get(full.as_str()), Some(Node::Media { .. })).then_some(full))
+        Ok(tree
+            .nodes
+            .get(full.as_str())
+            .is_some_and(wanted)
+            .then_some(full))
     }
 
     fn tree(&self) -> pa_vfs::Result<Arc<Tree>> {

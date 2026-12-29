@@ -56,7 +56,7 @@ id = 900505
 name = "Бумажный фонарь"
 original = "紙の灯"
 year = 2015
-aka = ["Paper Lantern", "Paper Lantern TV-1"]
+aka = ["Paper Lantern"]
 seasons = { 1 = 12 }
 
 [[tmdb.tv]]

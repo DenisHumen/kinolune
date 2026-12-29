@@ -54,6 +54,8 @@ pa-metadata = { path = "../pa-metadata", features = ["anidb-emulator", "plus-emu
 pa-discovery = { path = "../pa-discovery" }
 pa-imagecache = { path = "../pa-imagecache", default-features = false }
 pa-pairing = { path = "../pa-pairing" }
+# SUB-043: who may join away from home.
+pa-runtime = { path = "../pa-runtime" }
 pa-sync = { path = "../pa-sync", features = ["lan"] }
 tempfile.workspace = true
 # The real library trees corpus (tests/real_trees/*.toml, META-040).

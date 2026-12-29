@@ -116,6 +116,27 @@ class ReleaseManifestTest(unittest.TestCase):
                 make_release(self.dir, {**ASSETS, name: b"x\n"})
                 self.assertEqual(self.run_main()[0], 1)
 
+    def test_builds_are_marked_and_documents_are_not(self):
+        v = "0.1.0-alpha.24"
+        builds = [f"kinolune-{v}-{n}" for n in (
+            "x86_64.AppImage", "android-arm64-v8a.apk", "linux-amd64.deb", "linux-x86_64.rpm",
+            "macos-arm64.dmg", "windows-x64-setup.exe")]
+        documents = [f"kinolune-{v}-sbom.spdx.json", f"kinolune-{v}-third-party.tar"]
+        make_release(self.dir, {n: n.encode() for n in builds + documents})
+        for flavor in ("full", "store"):
+            doc = rm.build(v, "DenisHumen/kinolune", self.dir, "t", flavor=flavor)
+            got = {a["name"]: a.get("flavor") for a in doc["assets"]}
+            self.assertEqual(got, {**dict.fromkeys(builds, flavor), **dict.fromkeys(documents)})
+
+    def test_file_of_an_unknown_kind_fails(self):
+        make_release(self.dir, {**ASSETS, "kinolune-0.1.0-alpha.24-linux.snap": b"x\n"})
+        self.assertEqual(self.run_main()[0], 1)
+
+    def test_unknown_flavor_fails(self):
+        make_release(self.dir)
+        with self.assertRaises(rm.ManifestError):
+            rm.build("0.1.0-alpha.24", "DenisHumen/kinolune", self.dir, "t", flavor="both")
+
     def test_compat_block(self):
         c = rm.compat_from_source(make_source(Path(self.tmp.name) / "c", client=3, server=3, minor=0, sync=1))
         self.assertEqual(c["server_api"], {"major": 3, "minor": 0, "min_major": 2, "max_major": 4})

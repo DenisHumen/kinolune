@@ -98,7 +98,7 @@ pub struct FolderSyncRun {
 pub(crate) struct Row {
     pub(crate) source_id: i64,
     cursors: String,
-    snapshot_size: i64,
+    pub(crate) snapshot_size: i64,
     /// Picked by the core (SYNC-015), not by the user.
     pub(crate) auto: bool,
     /// Other devices the last round that reached the folder saw.
@@ -107,7 +107,7 @@ pub(crate) struct Row {
     pub(crate) failing_since_ms: Option<i64>,
 }
 
-fn catalog_error_code(e: &Error) -> &'static str {
+pub(crate) fn catalog_error_code(e: &Error) -> &'static str {
     match e {
         Error::NotFound(_) => "unavailable",
         Error::Denied(_) => "denied",
@@ -276,20 +276,21 @@ impl Catalog {
         if !pa_sync::hlc::is_valid_device_id(device_id) {
             return Err(Error::Invalid("device id".into()));
         }
+        let first;
         {
             let conn = self.lock();
             if crate::sources::get(&conn, source_id)?.is_none() {
                 return Err(Error::NotFound(format!("source {source_id}")));
             }
-            let same: bool = conn
+            let same: Option<bool> = conn
                 .query_row(
                     "SELECT source_id = ?1 FROM sync_folder WHERE id = 1",
                     [source_id],
                     |r| r.get(0),
                 )
-                .optional()?
-                .unwrap_or(false);
-            if same {
+                .optional()?;
+            first = same.is_none();
+            if same == Some(true) {
                 conn.execute("UPDATE sync_folder SET auto = ?1", [auto])?;
             } else {
                 conn.execute(
@@ -307,6 +308,11 @@ impl Catalog {
         // Ops recorded from here on reach `sync_folder_outbox` by the
         // trigger; the ones still queued for the LAN are copied.
         self.enable_sync(device_id)?;
+        if first {
+            // SUB-043: the folder before it left with its source, or there
+            // was none: the new one tells everything, removals too.
+            self.queue_state_for_folder(device_id)?;
+        }
         self.lock().execute(
             "INSERT OR IGNORE INTO sync_folder_outbox (op_id, payload)
              SELECT op_id, payload FROM sync_outbox ORDER BY seq",

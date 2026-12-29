@@ -13,7 +13,35 @@ Kinolune on your phone, computer and TV can be paired. Paired devices exchange, 
 
 Files are not copied: each device reads them from the source.
 
-### Pair two devices
+### A new device: just sign in
+
+If Kinolune is set up on one device and you are signed in there, there is nothing to set up on the new one.
+
+1. On the new device press "I already use Kinolune" on the first screen, or open Settings → Kinolune account, and sign in with the same account.
+2. Open Kinolune on the device that is set up already. It asks **"New device: … Is it you?"**.
+3. Compare the four pictures: they must be the same on both screens. Press **"Yes, it is me"**.
+
+Sources with their passwords, profiles and history come to the new device by themselves. SMB, WebDAV and Subsonic sources are handed over; add the others there yourself. Each device reads shared folders itself, so a large library does not appear at once.
+
+At home this is free: both devices must be on the same home network. With Kinolune+ they can be anywhere; the new device then asks you, too, whether the pictures are the same.
+
+- **"No, it is not me"**: the device is not let in and cannot ask again. Was it by mistake? Settings → Devices → Not let in: press the device, and it can ask again.
+- If the question appears and you are not signing in anywhere, somebody knows your account: press "No, it is not me", change your Google or Apple password and press "Sign out my other devices".
+- All your other devices tell you once about each new one. "It is not me" there removes it.
+- The question is not shown in a kid profile: open the profile of a grown-up.
+- **No other device left?** If you have your own Kinolune server, sign in to it: the library, profiles and history come back. Without a server they cannot be brought back, because the key was only on your devices.
+
+### Sync through the cloud (Kinolune+)
+
+With two devices and Kinolune+, cloud sync goes on by itself, and the app says so on Home. We cannot read this data. The switch is there and in Settings → Kinolune account; once turned off, it stays off.
+
+### When a source was removed on another device
+
+A source you remove disappears from your other devices, too. If a device joined later, Kinolune asks on Home: "Remove here, too" or "Keep". Your films are not deleted.
+
+### Pair two devices with a code
+
+Without an account, or when the devices do not see each other:
 
 Both devices must be on the same network.
 
