@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/kinolune_theme.dart';
+import 'keyboard/tv_keyboard.dart';
 import 'tv_input_signal.dart';
 import 'tv_light_controller.dart';
 
@@ -22,9 +23,6 @@ import 'tv_light_controller.dart';
 enum TvSlot {
   /// Short messages. They never take the focus.
   notice(modal: false),
-
-  /// The keyboard on the screen.
-  keyboard,
 
   /// What a page lets choose from (DSN-066).
   sheet,
@@ -61,6 +59,7 @@ class TvRoot extends StatefulWidget {
     super.key,
     required this.enabled,
     this.locked = false,
+    this.keys = false,
     required this.child,
   });
 
@@ -70,6 +69,10 @@ class TvRoot extends StatefulWidget {
   /// App Lock covers the pages. It is one of them, so nothing may stand over
   /// it: what is open closes, and nothing opens until the PIN.
   final bool locked;
+
+  /// Text is typed with our keyboard: a computer (DSN-070). A TV box has the
+  /// system's.
+  final bool keys;
   final Widget child;
 
   /// The frame around [context]; null outside the TV mode.
@@ -87,6 +90,10 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
   TvLightController? get light => _light;
   TvLightController? _light;
   AnimationController? _clock;
+
+  /// The keyboard on the screen, over the pages and under what opens over
+  /// them.
+  TvKeyboard? _keyboard;
 
   final _shown = <TvSlot, _Shown>{};
 
@@ -113,6 +120,7 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
       _before = null;
       _tellBack();
     }
+    if (widget.keys != oldWidget.keys && widget.enabled) _setKeyboard();
     if (widget.enabled == oldWidget.enabled) return;
     widget.enabled ? _enter() : _leave();
   }
@@ -121,10 +129,24 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
     TvInputSignal.instance.attach();
     _light = TvLightController()
       ..clock = _clock = AnimationController(vsync: this);
+    _setKeyboard();
+  }
+
+  void _setKeyboard({bool leaving = false}) {
+    final wanted = widget.keys && !leaving;
+    if (wanted == (_keyboard != null)) return;
+    final old = _keyboard;
+    _keyboard = wanted ? TvKeyboard() : null;
+    TvKeyboard.current.value = _keyboard;
+    // Its panel is still in the tree until this frame is built.
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
   }
 
   void _leave() {
     TvInputSignal.instance.detach();
+    _setKeyboard(leaving: true);
     for (final slot in [..._shown.keys]) {
       _close(slot);
     }
@@ -251,6 +273,12 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
   @override
   void dispose() {
     if (widget.enabled) TvInputSignal.instance.detach();
+    if (_keyboard case final k?) {
+      if (identical(TvKeyboard.current.value, k)) {
+        TvKeyboard.current.value = null;
+      }
+      k.dispose();
+    }
     for (final s in _shown.values) {
       s.scope?.dispose();
     }
@@ -283,12 +311,22 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
               child: widget.child,
             ),
           ),
-          for (final slot in TvSlot.values)
+          for (final slot in TvSlot.values) ...[
+            if (slot == TvSlot.sheet)
+              if (_keyboard case final keyboard?)
+                Material(
+                  key: const ValueKey('tv-keyboard-place'),
+                  type: MaterialType.transparency,
+                  child: ExcludeFocus(
+                    child: TvKeyboardPanel(keyboard: keyboard),
+                  ),
+                ),
             if (_shown[slot] case final shown?)
               KeyedSubtree(
                 key: ValueKey('tv-slot-${slot.name}'),
                 child: _place(slot, shown),
               ),
+          ],
         ],
       ),
     );

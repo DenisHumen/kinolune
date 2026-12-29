@@ -12297,9 +12297,29 @@
   "@tvKeyDelete": {
     "description": "TV mode, keyboard: the key that deletes one letter."
   },
+  "tvKeyErase": "Erase",
+  "@tvKeyErase": {
+    "description": "Key of the keyboard on the screen: takes the last letter away. Read by a screen reader."
+  },
+  "tvKeyHide": "Hide",
+  "@tvKeyHide": {
+    "description": "Key of the keyboard on the screen: hides a password that is shown; stands on the key."
+  },
+  "tvKeyLanguage": "Language of the keys",
+  "@tvKeyLanguage": {
+    "description": "Key of the keyboard on the screen: the next alphabet. Read by a screen reader."
+  },
+  "tvKeyShift": "Capital letters",
+  "@tvKeyShift": {
+    "description": "Key of the keyboard on the screen: capital letters. Read by a screen reader."
+  },
   "tvKeySpace": "Space",
   "@tvKeySpace": {
     "description": "TV mode, keyboard: the space key."
+  },
+  "tvKeySymbols": "Signs",
+  "@tvKeySymbols": {
+    "description": "Key of the keyboard on the screen: brackets and other signs instead of letters. Read by a screen reader."
   },
   "tvLiveCount": "Live now · {count}",
   "@tvLiveCount": {

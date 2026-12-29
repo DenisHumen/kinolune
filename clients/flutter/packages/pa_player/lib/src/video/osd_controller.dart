@@ -103,12 +103,16 @@ class OsdController extends ChangeNotifier {
 
   void toggle() => _visible ? hide() : show();
 
+  /// The film stands still for something of its own over it (the thread of a
+  /// TV): that is no pause of the person's.
+  bool quiet = false;
+
   /// Feed the engine's playing flag.
   set playing(bool v) {
     if (v == _playing) return;
     _playing = v;
     if (!v) {
-      show();
+      if (!quiet) show();
     } else {
       _restartTimer();
     }
