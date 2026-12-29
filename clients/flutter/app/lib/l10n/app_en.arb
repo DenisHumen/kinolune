@@ -9020,6 +9020,19 @@
   "serverSyncOffline": "No connection to the server now. Changes wait on this device.",
   "serverSyncOn": "Your devices sync through this server",
   "serverSyncTitle": "Sync between devices",
+  "serverTrashDaysLeft": "{n, plural, one{{n} day left} other{{n} days left}}",
+  "@serverTrashDaysLeft": {
+    "description": "SRV-030: how long a deleted film can be brought back.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "serverTrashTaken": "There is already such a file in its old place. Move it away and try again.",
+  "@serverTrashTaken": {
+    "description": "SRV-030: a film cannot come back from the trash."
+  },
   "serverTwitchAdd": "Record",
   "@serverTwitchAdd": {
     "description": "Button next to the channel field."

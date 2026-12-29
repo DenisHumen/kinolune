@@ -2266,6 +2266,8 @@
   "serverSyncOffline": "Сейчас нет связи с сервером. Изменения ждут на этом устройстве.",
   "serverSyncOn": "Устройства синхронизируются через этот сервер",
   "serverSyncTitle": "Синхронизация устройств",
+  "serverTrashDaysLeft": "{n, plural, one{ещё {n} день} few{ещё {n} дня} many{ещё {n} дней} other{ещё {n} дня}}",
+  "serverTrashTaken": "На прежнем месте уже есть такой файл. Уберите его и повторите.",
   "serverTwitchAdd": "Записывать",
   "serverTwitchAddEmpty": "Введите имя канала, например из адреса twitch.tv/имя.",
   "serverTwitchAddLabel": "Имя канала или ссылка",

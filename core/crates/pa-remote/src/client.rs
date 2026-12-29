@@ -815,6 +815,15 @@ impl Client {
             Ok(a) => Ok(a.answers),
             Err(Error::NotFound(_) | Error::Status(405, _)) => Ok(Vec::new()),
             Err(e) => Err(e),
+    }
+
+    /// A request whose answer has no body.
+    pub(crate) fn done(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<()> {
+        let response = self.send(build)?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(status_error(response))
         }
     }
 

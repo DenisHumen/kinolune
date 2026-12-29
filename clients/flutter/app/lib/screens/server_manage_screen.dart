@@ -28,6 +28,7 @@ import 'server_owner_session.dart';
 import 'server_remote_section.dart';
 import 'server_setup_screen.dart';
 import 'server_sync_section.dart';
+import 'server_trash_section.dart';
 import 'server_twitch_section.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/closed_folder_help.dart';
@@ -572,6 +573,13 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             onRescan: () => _act((s) => s.rescan(lib.id)),
             onRemove: lib.editable ? () => _remove(lib) : null,
           ),
+      // SRV-030: what was deleted and can still come back.
+      ServerTrashSection(
+        session: session,
+        revision: _revision,
+        onRestored: () =>
+            unawaited(Services.read(context).scan(sourceId: widget.source.id)),
+      ),
       // SYNC-023: the family syncs through this server.
       ServerSyncSection(
         session: session,

@@ -575,6 +575,22 @@ async fn the_app_deletes_films_at_the_server() {
         assert_eq!(film(&kira, "Dune"), None);
         assert!(film(&kira, "Heat").is_some());
 
+        // Its trash: one line for the film, and back it comes.
+        let trash = owner.trash().unwrap().unwrap();
+        assert_eq!(trash.len(), 1, "{trash:?}");
+        let item = &trash[0].film;
+        assert_eq!((item.path.as_str(), item.folder), ("Dune (2021)", true));
+        owner.restore_trashed(item.library_id, &item.id).unwrap();
+        assert!(root.join("Dune (2021)/Dune.2021.ru.srt").exists());
+        assert!(owner.trash().unwrap().unwrap().is_empty());
+        assert!(matches!(
+            owner.purge_trashed(item.library_id, &item.id),
+            Err(Error::NotFound(_))
+        ));
+        kira.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+        let dune = film(&kira, "Dune").expect("back in the app");
+        kira.delete_items(&[dune], false).unwrap();
+
         // The session is over: refused again.
         drop(owner);
         let heat = film(&kira, "Heat").unwrap();

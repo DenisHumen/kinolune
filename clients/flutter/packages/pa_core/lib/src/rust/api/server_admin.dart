@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`, `content_name`, `content`, `follow`, `from_client`, `invalid`, `is_timeout`, `of`, `plain`, `wait`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Asks the server at `address` who it is and whether it is set up, sending
 /// nothing secret. `expected_fingerprint` (the mDNS TXT `fp`): the
@@ -98,6 +98,12 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// `host:port` of this server, as other members link to it.
   String peerAddress();
 
+  /// Deletes `ids` of the trash of `library` for good.
+  Future<void> purgeTrashed({
+    required PlatformInt64 library_,
+    required List<String> ids,
+  });
+
   /// Removes the AniDB account of this server.
   Future<void> removeAnidb();
 
@@ -106,6 +112,13 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
 
   /// Scans library `id` again (`None`: every library).
   Future<void> rescan({PlatformInt64? id});
+
+  /// Brings `ids` of the trash of `library` back; `conflict` when there is
+  /// such a file again.
+  Future<void> restoreTrashed({
+    required PlatformInt64 library_,
+    required List<String> ids,
+  });
 
   /// Where picking a folder starts.
   Future<CoreServerFolderRoots> roots();
@@ -176,6 +189,10 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
 
   /// The libraries with the state of scans.
   Future<CoreServerStatus> status();
+
+  /// The trash of the server (SRV-030), what was deleted last first;
+  /// `None` for a server that does not delete yet.
+  Future<List<CoreServerTrashed>?> trash();
 
   /// Starts the server's Twitch sign-in; the server waits for the code.
   Future<CoreServerTwitchLogin> twitchLogin();
@@ -905,6 +922,52 @@ class CoreServerStatus {
           filesFound == other.filesFound &&
           queuedScans == other.queuedScans &&
           mayChangeFiles == other.mayChangeFiles;
+}
+
+/// A film in the trash of the server, with its subtitles and pictures.
+class CoreServerTrashed {
+  final PlatformInt64 library_;
+
+  /// The film first, then what went with it.
+  final List<String> ids;
+
+  /// Where it was, inside the library.
+  final String path;
+  final bool isFolder;
+  final PlatformInt64 deletedMs;
+
+  /// When it leaves for good.
+  final PlatformInt64 expiresMs;
+
+  const CoreServerTrashed({
+    required this.library_,
+    required this.ids,
+    required this.path,
+    required this.isFolder,
+    required this.deletedMs,
+    required this.expiresMs,
+  });
+
+  @override
+  int get hashCode =>
+      library_.hashCode ^
+      ids.hashCode ^
+      path.hashCode ^
+      isFolder.hashCode ^
+      deletedMs.hashCode ^
+      expiresMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerTrashed &&
+          runtimeType == other.runtimeType &&
+          library_ == other.library_ &&
+          ids == other.ids &&
+          path == other.path &&
+          isFolder == other.isFolder &&
+          deletedMs == other.deletedMs &&
+          expiresMs == other.expiresMs;
 }
 
 /// Twitch on a server (SRV-016).
