@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// DSN-064: the top bar of a TV. A section opens when the focus has stood on
+// it, or at once with «OK» or «Down»; the search and the settings only with
+// «OK»; down the page the bar leaves and comes back with the focus; no word
+// is cut at any size of the interface.
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/shell/tv_top_bar.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/test_app.dart' hide pressKey;
+
+AppShellState _shell(WidgetTester t) => t.state(find.byType(AppShell));
+Finder _tab(Section s) => find.byKey(ValueKey('tv-tab-${s.name}'));
+FocusNode get _focus => FocusManager.instance.primaryFocus!;
+
+double _shown(WidgetTester t) => t
+    .widget<AnimatedOpacity>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('tv-top-bar')),
+            matching: find.byType(AnimatedOpacity),
+          )
+          .first,
+    )
+    .opacity;
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  Future<AppServices> open(
+    WidgetTester t, {
+    double size = 1,
+    Locale locale = const Locale('ru'),
+  }) async {
+    setSurface(t, const Size(1920, 1080), dpr: 1);
+    final s = await demoServices();
+    await s.setLocale(locale);
+    await s.tvMode.setInterfaceSize(size);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    _shell(t).menuFocus[Section.home]!.requestFocus();
+    await t.pump();
+    return s;
+  }
+
+  testWidgets('a section opens where the focus stays, not on the way', (
+    t,
+  ) async {
+    await open(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump(const Duration(milliseconds: 200));
+    expect(_shell(t).menuFocus[Section.movies]!.hasFocus, isTrue);
+    expect(_shell(t).section, Section.home, reason: 'on the way');
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(_shell(t).section, Section.home);
+    await t.pump(const Duration(milliseconds: 150));
+    expect(_shell(t).section, Section.shows);
+    await settle(t);
+    expect(_shell(t).menuFocus[Section.shows]!.hasFocus, isTrue);
+  });
+
+  for (final key in [LogicalKeyboardKey.select, LogicalKeyboardKey.arrowDown]) {
+    testWidgets('${key.keyLabel} opens it at once and goes into it', (t) async {
+      await open(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pump(const Duration(milliseconds: 50));
+      await t.sendKeyEvent(key);
+      await t.pump();
+      expect(_shell(t).section, Section.movies);
+      await settle(t);
+      expect(_shell(t).menuFocus.values.any((n) => n.hasFocus), isFalse);
+      final nav = _shell(t).navigatorOf(Section.movies)!;
+      expect(nav.context.findRenderObject(), isNotNull);
+      expect(
+        _focus.context!.findAncestorStateOfType<NavigatorState>(),
+        nav,
+        reason: 'the focus is on the page',
+      );
+    });
+  }
+
+  testWidgets('the search is one step left and opens only with «OK»', (
+    t,
+  ) async {
+    await open(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await t.pump(const Duration(seconds: 2));
+    expect(_shell(t).menuFocus[Section.search]!.hasFocus, isTrue);
+    expect(_shell(t).section, Section.home);
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(t);
+    expect(_shell(t).section, Section.search);
+  });
+
+  testWidgets('leaving the bar before the time opens nothing', (t) async {
+    await open(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump(const Duration(milliseconds: 100));
+    _shell(t).menuFocus[Section.home]!.requestFocus();
+    await t.pump(const Duration(seconds: 1));
+    expect(_shell(t).section, Section.home);
+  });
+
+  testWidgets('down the page it leaves, with the focus it is back', (t) async {
+    await open(t);
+    expect(_shown(t), 1);
+    for (var i = 0; i < 6; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t, 6);
+    }
+    expect(_shell(t).barsOver.value, isTrue, reason: 'the page went on');
+    expect(_shown(t), 0);
+    _shell(t).menuFocus[Section.home]!.requestFocus();
+    await settle(t, 6);
+    expect(_shown(t), 1);
+  });
+
+  for (final locale in const ['ru', 'uk', 'en']) {
+    for (final size in const [1.0, 1.15, 1.3]) {
+      testWidgets('$locale at ${(size * 100).round()} %: whole words', (
+        t,
+      ) async {
+        await open(t, size: size, locale: Locale(locale));
+        await capture(t, 'dsn-064-bar-$locale-${(size * 100).round()}');
+        expect(t.takeException(), isNull);
+        final glass = t.getRect(find.byKey(const ValueKey('nav-top-glass')));
+        final clock = t.getRect(find.byKey(const ValueKey('nav-tv-clock')));
+        final gear = t.getRect(_tab(Section.settings));
+        expect(glass.right, lessThan(gear.left));
+        expect(gear.right, lessThanOrEqualTo(clock.left + 1));
+        final screen = Offset.zero & const Size(1920, 1080);
+        expect(screen.contains(clock.bottomRight), isTrue);
+        for (final s in _shell(t).menuSections) {
+          _shell(t).menuFocus[s]!.requestFocus();
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 300));
+          final r = t.getRect(_tab(s));
+          if (s == Section.settings) continue;
+          expect(
+            r.left >= glass.left - .5 && r.right <= glass.right + .5,
+            isTrue,
+            reason: '${s.name} $r in $glass',
+          );
+        }
+        await t.pump(TvTopBar.dwell);
+        await settle(t);
+      });
+    }
+  }
+}

@@ -769,6 +769,15 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     return KeyEventResult.handled;
   }
 
+  /// The focus goes from the top menu of a TV into the page of the section
+  /// that is open, once it is built (DSN-064).
+  void enterTvPage() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !KDensity.of(context).isTv) return;
+      menuFocus[_section]!.focusInDirection(TraversalDirection.down);
+    });
+  }
+
   /// Up from what plays returns to where it was entered from.
   KeyEventResult tvMiniKey(FocusNode _, KeyEvent event) {
     final before = _beforeMini;
