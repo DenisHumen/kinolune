@@ -11,6 +11,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart' show GamepadAxis, GamepadButton;
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -343,6 +344,8 @@ void main() {
     addTearDown(words.dispose);
     Widget app({required bool locked}) => MaterialApp(
       theme: buildKinoluneTheme(FormFactor.tv),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: kLocalizationsDelegates,
       builder: (_, page) =>
           TvRoot(enabled: true, keys: true, locked: locked, child: page!),
       home: Scaffold(
