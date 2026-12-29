@@ -33,7 +33,7 @@ import '../widgets/watched_dim.dart' show WatchedEpisodeBuilder;
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
-import '../widgets/glass_pill.dart' show GlassPillSurface, MatteSurface;
+import '../widgets/glass_pill.dart';
 import '../widgets/named_field.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/waiting.dart';
@@ -62,6 +62,23 @@ String searchSectionTitle(AppLocalizations l, SearchSection s) => switch (s) {
   SearchSection.channels => l.searchGroupChannels,
 };
 
+/// What a TV shows alone of all that is found (DSN-070).
+enum SearchKind {
+  movies({SearchSection.movies}),
+  shows({SearchSection.shows, SearchSection.episodes}),
+  music({SearchSection.artists, SearchSection.albums, SearchSection.tracks});
+
+  const SearchKind(this.sections);
+
+  final Set<SearchSection> sections;
+
+  String title(AppLocalizations l) => switch (this) {
+    movies => l.navMovies,
+    shows => l.navShows,
+    music => l.navMusic,
+  };
+}
+
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key, this.initialQuery = ''});
 
@@ -83,6 +100,9 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _voice = false;
 
   bool _shown = false;
+
+  /// Null: everything.
+  SearchKind? _kind;
 
   /// The title and the field, and the room they take over the banner.
   final _head = GlobalKey();
@@ -576,12 +596,43 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     final d = KDensity.of(context);
     final best = _best(search);
+    final kinds = [
+      if (d.isTv)
+        for (final k in SearchKind.values)
+          if (search.groups.any((g) => k.sections.contains(g.section))) k,
+    ];
+    // Other words may find nothing of the chosen kind.
+    final kind = kinds.length > 1 && kinds.contains(_kind) ? _kind : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final g in search.groups)
+        if (kinds.length > 1)
+          Padding(
+            padding: d.pageSides.copyWith(bottom: 16),
+            child: FocusTraversalGroup(
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final k in [null, ...kinds])
+                    FilterPill(
+                      key: ValueKey('search-kind-${k?.name ?? 'all'}'),
+                      label: k?.title(l) ?? l.libraryFilterAll,
+                      selected: k == kind,
+                      onTap: () => setState(() => _kind = k),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        for (final g in search.groups.where(
+          (g) => kind == null || kind.sections.contains(g.section),
+        ))
           // One film found is the banner itself, not a row of one under it.
-          if (best == null || g.items.length > 1 || g.items.first != best)
+          if (kind != null ||
+              best == null ||
+              g.items.length > 1 ||
+              g.items.first != best)
             Arriving(
               key: ValueKey('search-${g.section.name}'),
               child: Padding(
