@@ -263,6 +263,63 @@ pub(crate) fn user(who: Option<Extension<Principal>>) -> Result<Principal, AuthE
     Ok(p)
 }
 
+/// A page of a listing with its mark (SRV-032). The same page as `headers`
+/// name goes as `304` without a body; else packed, if the client takes it.
+fn marked<T: Serialize>(headers: &HeaderMap, page: &T) -> Result<Response, AuthError> {
+    use std::io::Write as _;
+
+    use sha2::{Digest as _, Sha256};
+
+    let internal = |e: String| AuthError::Internal(format!("listing: {e}"));
+    let mut body = serde_json::to_vec(page).map_err(|e| internal(e.to_string()))?;
+    let mark = Sha256::digest(&body)
+        .iter()
+        .take(16)
+        .fold(String::new(), |s, b| format!("{s}{b:02x}"));
+    // Weak: the packed and the plain page are one.
+    let etag = format!("W/\"{mark}\"");
+    let named = |name, value: &str| {
+        headers
+            .get_all(name)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(','))
+            .any(|v| v.split(';').next().is_some_and(|v| v.trim() == value))
+    };
+    let mut response = if named(header::IF_NONE_MATCH, &etag) {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        let packed = named(header::ACCEPT_ENCODING, "gzip") && body.len() > 1024;
+        if packed {
+            let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            gz.write_all(&body).map_err(|e| internal(e.to_string()))?;
+            body = gz.finish().map_err(|e| internal(e.to_string()))?;
+        }
+        let mut response = body.into_response();
+        let h = response.headers_mut();
+        h.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        if packed {
+            h.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        }
+        response
+    };
+    let h = response.headers_mut();
+    h.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    if let Ok(etag) = HeaderValue::from_str(&etag) {
+        h.insert(header::ETAG, etag);
+    }
+    Ok(private(response))
+}
+
+/// Where the next page starts: after the last entry of a full page, else at
+/// `until`, if there is something behind it.
+fn next_page(last: Option<i64>, more: bool, until: i64, behind: bool) -> Option<i64> {
+    if more { last } else { behind.then_some(until) }
+}
+
 pub(crate) fn private(mut response: Response) -> Response {
     response
         .headers_mut()
@@ -755,6 +812,10 @@ pub(crate) struct FilesQuery {
     /// Page size, default 100, at most 500.
     #[serde(default)]
     limit: Option<u64>,
+    /// Files with an id up to this one: the `next` this page had before, so
+    /// that a file taken away changes no page after it (API 1.24).
+    #[serde(default)]
+    until: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -1156,6 +1217,7 @@ pub(crate) async fn search(
     security(("bearer" = [])),
     responses(
         (status = 200, description = "A page of files", body = MediaFilePage),
+        (status = 304, description = "The page named in If-None-Match did not change"),
         (status = 400, description = "Invalid query", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "A device session without a profile", body = ApiError),
@@ -1168,6 +1230,7 @@ pub(crate) async fn library_files(
     who: Option<Extension<Principal>>,
     UrlPath(id): UrlPath<i64>,
     Query(query): Query<FilesQuery>,
+    headers: HeaderMap,
 ) -> Result<Response, AuthError> {
     user(who)?;
     if !media
@@ -1178,10 +1241,11 @@ pub(crate) async fn library_files(
     }
     let after = query.after.unwrap_or(0);
     let limit = page(query.limit);
+    let until = query.until.unwrap_or(i64::MAX);
     let page = library
-        .with(move |conn| files_page(conn, id, after, limit))
+        .with(move |conn| files_page(conn, id, after, until, limit))
         .await?;
-    Ok(private(Json(page).into_response()))
+    marked(&headers, &page)
 }
 
 fn provider_ids(conn: &Connection, work: i64) -> pa_library::rusqlite::Result<Vec<ProviderId>> {
@@ -1203,6 +1267,7 @@ fn files_page(
     conn: &Connection,
     source: i64,
     after: i64,
+    until: i64,
     limit: usize,
 ) -> pa_library::rusqlite::Result<MediaFilePage> {
     let mut stmt = conn.prepare_cached(
@@ -1212,11 +1277,12 @@ fn files_page(
          LEFT JOIN matches m ON m.file_id = f.id AND m.state <> 'rejected'
          LEFT JOIN works w ON w.id = m.work_id
          WHERE f.source_id = ?1 AND f.missing_since_ms IS NULL AND f.id > ?2
+           AND f.id <= ?4
          ORDER BY f.id LIMIT ?3",
     )?;
     let fetch = i64::try_from(limit + 1).unwrap_or(i64::MAX);
     let rows: Vec<_> = stmt
-        .query_map(params![source, after, fetch], |r| {
+        .query_map(params![source, after, fetch, until], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -1273,11 +1339,14 @@ fn files_page(
             episodes: eps,
         });
     }
-    let next = if more {
-        files.last().map(|f| f.id)
-    } else {
-        None
-    };
+    let behind = until < i64::MAX
+        && conn
+            .prepare_cached(
+                "SELECT 1 FROM files
+                 WHERE source_id = ?1 AND missing_since_ms IS NULL AND id > ?2 LIMIT 1",
+            )?
+            .exists(params![source, until])?;
+    let next = next_page(files.last().map(|f| f.id), more, until, behind);
     Ok(MediaFilePage { files, next })
 }
 
@@ -1357,6 +1426,7 @@ pub(crate) async fn file(
     security(("bearer" = [])),
     responses(
         (status = 200, description = "A page of sidecars", body = MediaSidecarPage),
+        (status = 304, description = "The page named in If-None-Match did not change"),
         (status = 400, description = "Invalid query", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "A device session without a profile", body = ApiError),
@@ -1369,6 +1439,7 @@ pub(crate) async fn library_sidecars(
     who: Option<Extension<Principal>>,
     UrlPath(id): UrlPath<i64>,
     Query(query): Query<FilesQuery>,
+    headers: HeaderMap,
 ) -> Result<Response, AuthError> {
     user(who)?;
     if !media
@@ -1379,28 +1450,30 @@ pub(crate) async fn library_sidecars(
     }
     let after = query.after.unwrap_or(0);
     let limit = page(query.limit);
+    let until = query.until.unwrap_or(i64::MAX);
     let page = library
-        .with(move |conn| sidecars_page(conn, id, after, limit))
+        .with(move |conn| sidecars_page(conn, id, after, until, limit))
         .await?;
-    Ok(private(Json(page).into_response()))
+    marked(&headers, &page)
 }
 
 fn sidecars_page(
     conn: &Connection,
     source: i64,
     after: i64,
+    until: i64,
     limit: usize,
 ) -> pa_library::rusqlite::Result<MediaSidecarPage> {
     let mut stmt = conn.prepare_cached(
         "SELECT a.id, a.path, a.role, a.size_bytes FROM group_assets a
          JOIN file_groups g ON g.id = a.group_id
          WHERE g.source_id = ?1 AND a.file_id IS NULL AND a.role IN ('subtitle', 'nfo', 'art')
-           AND a.id > ?2
+           AND a.id > ?2 AND a.id <= ?4
          ORDER BY a.id LIMIT ?3",
     )?;
     let fetch = i64::try_from(limit + 1).unwrap_or(i64::MAX);
     let mut sidecars: Vec<MediaSidecar> = stmt
-        .query_map(params![source, after, fetch], |r| {
+        .query_map(params![source, after, fetch, until], |r| {
             Ok(MediaSidecar {
                 id: r.get(0)?,
                 path: r.get::<_, String>(1)?.trim_start_matches('/').to_owned(),
@@ -1411,11 +1484,15 @@ fn sidecars_page(
         .collect::<Result<_, _>>()?;
     let more = sidecars.len() > limit;
     sidecars.truncate(limit);
-    let next = if more {
-        sidecars.last().map(|s| s.id)
-    } else {
-        None
-    };
+    let behind = until < i64::MAX
+        && conn
+            .prepare_cached(
+                "SELECT 1 FROM group_assets a JOIN file_groups g ON g.id = a.group_id
+                 WHERE g.source_id = ?1 AND a.file_id IS NULL
+                   AND a.role IN ('subtitle', 'nfo', 'art') AND a.id > ?2 LIMIT 1",
+            )?
+            .exists(params![source, until])?;
+    let next = next_page(sidecars.last().map(|s| s.id), more, until, behind);
     Ok(MediaSidecarPage { sidecars, next })
 }
 
