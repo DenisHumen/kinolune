@@ -163,6 +163,9 @@ elif what == "until":  # until <name> <files>: nobody presses anything
         if n == [int(args[1])]: sys.exit(print("yes"))
         time.sleep(1)
     print("no", n)
+elif what == "delete":  # delete <title> <true: for good>
+    i = [m["id"] for m in call("GET", "/api/v1/items?kind=movie&limit=500", key=key)[1]["items"] if m["title"] == args[0]]
+    print(call("POST", "/api/v1/deletions", {"items": i, "permanent": args[1] == "true"}, key)[0] if i else "no such film")
 elif what == "ffmpeg":  # the server runs its FFmpeg
     print(call("POST", "/api/v1/transcode/hwaccel/test", {}, key)[0])
 API
@@ -279,6 +282,21 @@ closed_later() {
     [[ $r == "Films|"[23]"|-|-" ]] || fail "the films are not back after the command: $r"
 }
 
+# SRV-030: anna deletes her own films from the app, with nothing set up.
+the_owner_deletes() {
+    root sh -c 'cd /home/anna/Videos && for f in "Alien (1979)/Alien.1979" "Solaris (1972)/Solaris.1972"; do
+        mkdir -p "${f%/*}"; head -c 90000 /dev/urandom > "$f.mkv"; echo 1 > "$f.ru.srt"; done; chown -R anna:anna Alien* Solaris*; chmod 700 Alien*'
+    root setfacl -R -m "u:$1:rX" "/home/anna/Videos/Alien (1979)"
+    api scan
+    [[ $(api delete Alien true) == 200 ]] || fail "a film was not deleted for good: $(api delete Alien true)"
+    [[ $(api delete Solaris false) == 200 ]] || fail "a film did not go to the trash"
+    root test ! -e "/home/anna/Videos/Alien (1979)" || fail "the film is still there"
+    root test ! -e "/home/anna/Videos/Solaris (1972)" || fail "the film is still in its place"
+    root sh -c 'ls /home/anna/Videos/.kinolune-trash/*/Solaris*/Solaris.1972.mkv' >/dev/null || fail "the film is not in the trash"
+    root rm -r /home/anna/Videos/.kinolune-trash
+    api scan
+}
+
 if [[ $only == *docker* ]]; then
     load "$prefix-probe" good
     load "$prefix-hang" hang
@@ -321,6 +339,7 @@ if [[ $only == *docker* ]]; then
 
     echo "--- [$distro] 5. closed later"
     closed_later 10001
+    the_owner_deletes 10001
     root chmod 700 /home/anna
     line y > "$work/5.log" || { cat "$work/5.log"; fail "the install command does not run again"; }
     grep -q 'not allowed to read' "$work/5.log" && { cat "$work/5.log"; fail "the installer does not open what it opened before"; }
@@ -498,6 +517,8 @@ if [[ $only == *service* ]]; then
     disk_later as_service "as_service grep -q ran /tmp/ffmpeg-ran"
     # By number: this computer is a container itself, and the server sees that.
     closed_later "$(root id -u kinolune-server)"
+    the_owner_deletes "$(root id -u kinolune-server)"
+    root systemctl -q is-active kinolune-server-keeper || fail "the keeper does not run"
     # As an earlier installer left it.
     root usermod -aG anna kinolune-server
     line y --service --from-file /srv/server.tar.gz > "$work/8b.log" || { cat "$work/8b.log"; fail "the update failed"; }
