@@ -929,14 +929,14 @@ mod tests {
     }
 
     #[test]
-    fn up_target_is_probed_every_30_s() {
+    fn up_target_is_probed_every_15_s() {
         let mut t = Tracker::new(Policy::default());
         t.set_targets(vec![target("a")], 0);
         let tr = t.record("a", &ok(), 0, false).unwrap();
         assert_eq!((tr.from, tr.to), (Status::Unknown, Status::Available));
-        assert!(t.due(29 * S).is_empty());
-        assert_eq!(t.due(30 * S).len(), 1);
-        assert_eq!(t.next_wakeup(), Some(30 * S));
+        assert!(t.due(14 * S).is_empty());
+        assert_eq!(t.due(15 * S).len(), 1);
+        assert_eq!(t.next_wakeup(), Some(15 * S));
     }
 
     #[test]
