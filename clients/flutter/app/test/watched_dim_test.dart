@@ -95,7 +95,11 @@ Future<AppServices> _services({Preferences? preferences}) async {
 double _dim(WidgetTester t, Finder card) {
   // Not the layer of a title out of reach, which is around it (UI-085).
   final f = find.descendant(
-    of: find.descendant(of: card, matching: find.byType(WatchedDim)),
+    of: find.descendant(
+      of: card,
+      matching: find.byType(WatchedDim),
+      matchRoot: true,
+    ),
     matching: find.byType(WatchedDimLayer),
   );
   final amount = t.widget<WatchedDimLayer>(f.first).amount;
