@@ -83,6 +83,8 @@ fi
 # Flutter leaves the folder of the build machine in the RUNPATH of the plugins
 # (/home/runner/...). On somebody's computer whoever owns such a folder could
 # make the app load a library of theirs: every library looks next to itself.
+# PA_RUNPATH=keep: a build that nobody gets, on a runner without patchelf.
+if [ "${PA_RUNPATH:-}" != keep ]; then
 command -v patchelf >/dev/null || die "patchelf is required (apt install patchelf)"
 [ "$bundle" = "$work/bundle" ] || { cp -a "$bundle" "$work/bundle" && bundle="$work/bundle"; }
 for lib in "$bundle"/lib/*.so*; do
@@ -92,6 +94,7 @@ for lib in "$bundle"/lib/*.so*; do
         *) patchelf --set-rpath '$ORIGIN' "$lib" ;;
     esac
 done
+fi
 
 fetch() { # url sha256 dest
     local url="$1" sum="$2" dest="$3"
