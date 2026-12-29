@@ -16,7 +16,7 @@
 //! ([`crate::refused`]), and who came, told once on every device
 //! ([`SyncService::new_devices`]).
 
-use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -76,7 +76,8 @@ pub enum OwnSearch {
     /// Asked `family`: «Подтвердите на …». `pictures` as soon as both
     /// screens can show them, else `short_code` (an older build there).
     /// `confirm`: the user has to say here, too, that they are the same
-    /// ([`SyncService::find_own_confirm`]); only away from home.
+    /// ([`SyncService::find_own_confirm`]); away from home, and at home
+    /// when this device has sources.
     Asking {
         family: OwnFamily,
         pictures: Option<[u8; PICTURES]>,
@@ -205,6 +206,21 @@ impl State {
         self.account
             .as_ref()
             .is_some_and(|a| a.key.knows(member, |k| s.txt.get(k)))
+    }
+
+    /// Whether so many devices were not let in lately that no further one is
+    /// shown ([`join_proto::MAX_REFUSALS`]).
+    pub(super) fn asked_too_often(&self, now: u64) -> bool {
+        // The time is of the device that said no: its clock may be ahead.
+        let lately = |at: &&u64| at.abs_diff(now) < join_proto::REFUSALS_WINDOW_MS;
+        let kept = self.refused.values().filter(lately).count();
+        // A library that keeps no refusals.
+        let only_here = self
+            .declined
+            .iter()
+            .filter(|(id, until)| **until > now && !self.refused.contains_key(*id))
+            .count();
+        kept + only_here >= join_proto::MAX_REFUSALS
     }
 
     pub(super) fn expire_nos(&mut self, now: u64) -> Vec<No> {
@@ -450,8 +466,15 @@ impl Inner {
                         .unwrap_or(OwnSearch::Looking { since_ms }));
                 }
                 self.join_ask(&family.family_id)?;
-                if let Some(f) = lock(&self.state).finding.as_mut() {
-                    f.asked = Some(family.clone());
+                {
+                    let mut state = lock(&self.state);
+                    let hold = state.has_sources;
+                    if let Some(a) = state.asking.as_mut() {
+                        a.hold = hold;
+                    }
+                    if let Some(f) = state.finding.as_mut() {
+                        f.asked = Some(family.clone());
+                    }
                 }
                 Ok(self.asking(family))
             }
@@ -470,7 +493,7 @@ impl Inner {
             short_code: ask
                 .and_then(|a| a.ask.short_code())
                 .filter(|_| pictures.is_none()),
-            confirm: false,
+            confirm: ask.is_some_and(|a| a.hold),
             expires_ms: ask.map_or(0, |a| a.expires_ms),
         }
     }
@@ -508,11 +531,11 @@ impl Inner {
     /// Reads from the library who was not let in, and closes open questions
     /// about them.
     pub(super) fn load_refused(&self) {
-        let refused: HashSet<String> = self
+        let refused: HashMap<String, u64> = self
             .library
             .refused_devices()
             .into_iter()
-            .map(|d| d.key)
+            .map(|d| (d.key, d.at_ms))
             .collect();
         let gone = {
             let mut state = lock(&self.state);
@@ -523,7 +546,7 @@ impl Inner {
             let ids: Vec<String> = state
                 .asks
                 .keys()
-                .filter(|id| state.refused.contains(*id))
+                .filter(|id| state.refused.contains_key(*id))
                 .cloned()
                 .collect();
             let gone: Vec<_> = ids.iter().filter_map(|id| state.asks.remove(id)).collect();
@@ -691,8 +714,13 @@ impl SyncService {
     }
 
     /// «Да, одинаковые»: the pictures on both screens are the same. Only
-    /// then a new device away from home joins.
+    /// then a new device away from home, or one with sources, joins.
     pub fn find_own_confirm(&self) {
+        if let Some(a) = lock(&self.inner.state).asking.as_mut()
+            && a.ask.is_revealed()
+        {
+            a.hold = false;
+        }
         self.inner.away_confirm();
     }
 

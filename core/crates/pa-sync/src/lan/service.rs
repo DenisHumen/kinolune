@@ -713,6 +713,9 @@ struct Asking {
     refused: HashSet<SocketAddr>,
     /// The user of the other device said no (SUB-043).
     no: bool,
+    /// The user has to say here, too, that the pictures are the same: this
+    /// device has sources, and their passwords would go out (SUB-043).
+    hold: bool,
 }
 
 /// What an invitation is for.
@@ -768,7 +771,7 @@ struct State {
     /// Announced answers «no».
     nos: Vec<own::No>,
     /// Signing keys (hex) of devices the family did not let in.
-    refused: HashSet<String>,
+    refused: HashMap<String, u64>,
     /// Requests that came through the account, by their id there.
     away_in: BTreeMap<String, join_away::AwayMember>,
 }
@@ -1910,6 +1913,9 @@ fn expire_asks(state: &mut State, now: u64) -> Vec<SeenAsk> {
 /// with the fewest shown first, then the oldest. Shown requests stay.
 fn promote_asks(state: &mut State, now: u64) -> Vec<SeenAsk> {
     let dropped = expire_asks(state, now);
+    if state.asked_too_often(now) {
+        return dropped;
+    }
     loop {
         let shown: Vec<&str> = state
             .asks
@@ -3417,6 +3423,7 @@ impl Inner {
             _announcement: announcement,
             refused: HashSet::new(),
             no: false,
+            hold: false,
         });
         Ok(shown)
     }
@@ -3499,6 +3506,13 @@ impl Inner {
                 }
             }
             if !ask.is_revealed() {
+                if tokio::time::Instant::now() >= deadline {
+                    return Ok(None);
+                }
+                tokio::time::sleep(Duration::from_millis(250).min(timeout)).await;
+                continue;
+            }
+            if lock(&self.state).asking.as_ref().is_some_and(|a| a.hold) {
                 if tokio::time::Instant::now() >= deadline {
                     return Ok(None);
                 }
@@ -3636,7 +3650,7 @@ impl Inner {
         let id = join_request_id(&ask.key);
         state.declined.retain(|_, until| *until > now);
         let secret = self.join_secret(state);
-        if state.refused.contains(&id) || state.declined.contains_key(&id) {
+        if state.refused.contains_key(&id) || state.declined.contains_key(&id) {
             // Told so again, within the limits, not shown (SUB-043).
             let no = JoinAck::new(&secret, &ask).refusal();
             if !state.nos.iter().any(|n| n.ack == no) && state.tries.take(&id, now) {

@@ -451,7 +451,9 @@ impl Inner {
                 .family
                 .as_ref()
                 .is_some_and(|f| f.roster().is_active(&ask.key));
-            if state.refused.contains(&key) || state.declined.get(&key).is_some_and(|t| *t > now) {
+            if state.refused.contains_key(&key)
+                || state.declined.get(&key).is_some_and(|t| *t > now)
+            {
                 let no = state.away_in.remove(id).and_then(|m| m.member.no());
                 (None, no, false)
             } else if member {

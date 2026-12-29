@@ -405,9 +405,14 @@ pub fn apply_remote(
             &stamp,
         ),
         OpBody::SourceDelete { source, mark } => {
+            // Before the source goes: afterwards its own address is there.
+            let known = match mark {
+                Some(_) => None,
+                None => crate::sync_leave::known_mark(conn, source)?,
+            };
             let applied = delete(conn, secrets, source, &stamp)?;
             // Without a mark only the id went, or an older sender told it.
-            crate::sync_leave::keep_mark(conn, source, mark.as_deref())?;
+            crate::sync_leave::keep_mark(conn, source, mark.as_deref().or(known.as_deref()))?;
             let Some(mark) = mark else {
                 return Ok(applied);
             };

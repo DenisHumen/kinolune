@@ -115,6 +115,14 @@ pub const TRIES_WINDOW_MS: u64 = 10 * 60 * 1000;
 pub const ASK_TTL_MS: u64 = 2 * 60 * 1000;
 /// A declined device is not shown again for this long.
 pub const DECLINE_COOLDOWN_MS: u64 = 10 * 60 * 1000;
+/// After this many different devices were not let in within
+/// [`REFUSALS_WINDOW_MS`], no further question is shown: a stranger could
+/// ask with a new key each time until a tired hand taps «Да» (SUB-043). A
+/// code or a QR code still lets a device in, and so does taking a refusal
+/// back.
+pub const MAX_REFUSALS: usize = 3;
+/// See [`MAX_REFUSALS`].
+pub const REFUSALS_WINDOW_MS: u64 = 60 * 60 * 1000;
 /// Most requests a member shows at once. A shown request stays until it
 /// runs out, goes, or the user answers it; the others wait in a queue.
 pub const MAX_PENDING: usize = 4;

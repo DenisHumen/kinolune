@@ -93,6 +93,19 @@ pub(crate) fn mark_of(conn: &Connection, sync_id: &str) -> Result<Option<String>
     Ok(Some(mark))
 }
 
+/// The mark of a source that is gone from this device already: another
+/// device removed it, too, and its build tells no mark. `None` while the
+/// source is here: then only its id goes ([`same_share`]).
+pub(crate) fn known_mark(conn: &Connection, sync_id: &str) -> Result<Option<String>> {
+    let here = conn
+        .prepare_cached("SELECT 1 FROM sources WHERE sync_id = ?1")?
+        .exists([sync_id])?;
+    if here {
+        return Ok(None);
+    }
+    mark_of(conn, sync_id)
+}
+
 /// The deletions made since `since_ms`, for a device that comes later.
 pub fn removals(conn: &Connection, since_ms: u64) -> Result<Vec<Removal>> {
     let mut stmt = conn.prepare(

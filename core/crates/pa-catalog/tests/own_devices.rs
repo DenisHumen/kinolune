@@ -218,18 +218,23 @@ fn home() -> Option<MdnsConfig> {
 
 /// Waits until `new` and every one of `old` show the same four pictures.
 fn same_pictures(new: &Device, old: &[&Device]) {
+    pictures_match(new, old, false);
+}
+
+fn pictures_match(new: &Device, old: &[&Device], asks_here: bool) {
     let mut last = String::new();
     wait("the same pictures on every screen", 25, || {
         let shown = new.step();
         last = format!("{shown:?}");
         let OwnSearch::Asking {
             pictures: Some(p),
-            confirm: false,
+            confirm,
             ..
         } = shown
         else {
             return false;
         };
+        assert_eq!(confirm, asks_here);
         old.iter().all(|d| {
             d.question()
                 .is_some_and(|q| q.pictures == Some(p) && q.name == new.config.name)
@@ -416,6 +421,68 @@ fn a_refusal_is_remembered_by_the_family() {
     });
     thief.service.find_own_again().unwrap();
     same_pictures(&thief, &[&pc, &tv]);
+}
+
+/// A device with sources gives their passwords to the family it joins: at
+/// home, too, nothing goes before the user said here that the pictures are
+/// the same.
+#[test]
+fn a_device_with_sources_joins_only_after_a_yes_on_it() {
+    let net = home();
+    let pc = device("PC", DeviceClass::Desktop, net.clone(), false);
+    pc.sign_in(ACCOUNT);
+    pc.add_nas();
+    let laptop = device("Laptop", DeviceClass::Desktop, net, false);
+    laptop.sign_in(ACCOUNT);
+    laptop.add_nas();
+    laptop.look();
+    pictures_match(&laptop, &[&pc], true);
+    pc.service
+        .join_allow(&pc.question().unwrap().request_id)
+        .unwrap();
+    for _ in 0..20 {
+        assert!(matches!(
+            laptop.step(),
+            OwnSearch::Asking { confirm: true, .. }
+        ));
+    }
+    assert!(!laptop.service.is_paired());
+    laptop.service.find_own_confirm();
+    assert_eq!(joined(&laptop), "PC");
+}
+
+/// A stranger who signed in asks with a new key after every «Нет, не я»:
+/// after the third the family is left alone, until one is taken back.
+#[test]
+fn after_three_refusals_nobody_is_asked_again() {
+    let pc = device("PC", DeviceClass::Desktop, None, false);
+    pc.sign_in(ACCOUNT);
+    let family = pc.service.offered_family_id();
+    let ask = |n: usize| {
+        let new = device(&format!("Phone {n}"), DeviceClass::Mobile, None, false);
+        new.service.join_ask(&family).unwrap();
+        pc.service
+            .note_join_request(&new.config.name, &new.service.join_ask_txt().unwrap());
+        assert!(
+            pc.service
+                .join_acks_txt()
+                .iter()
+                .any(|txt| new.service.note_join_ack(txt))
+        );
+        pc.service
+            .note_join_request(&new.config.name, &new.service.join_ask_txt().unwrap());
+        new
+    };
+    for n in 0..3 {
+        let _new = ask(n);
+        let q = pc.question().expect("asked");
+        pc.service.join_decline(&q.request_id);
+    }
+    let _fourth = ask(3);
+    assert!(pc.question().is_none(), "asked a fourth time");
+    let first = pc.service.refused_devices()[0].key.clone();
+    pc.service.forgive_device(&first).unwrap();
+    assert_eq!(pc.question().expect("asked again").name, "Phone 3");
 }
 
 /// The mailbox of the account: hands what one device posts to the others,
