@@ -1258,6 +1258,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreAway dco_decode_core_away(dynamic raw);
+
+  @protected
   CoreBookChapter dco_decode_core_book_chapter(dynamic raw);
 
   @protected
@@ -4415,6 +4418,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreAvailabilityTransition sse_decode_core_availability_transition(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CoreAway sse_decode_core_away(SseDeserializer deserializer);
 
   @protected
   CoreBookChapter sse_decode_core_book_chapter(SseDeserializer deserializer);
@@ -8464,6 +8470,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CoreAvailabilityTransition self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_core_away(CoreAway self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_book_chapter(

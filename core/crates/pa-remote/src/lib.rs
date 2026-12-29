@@ -45,6 +45,7 @@ mod client;
 pub mod family;
 pub mod fs;
 pub mod jobs;
+pub mod live;
 pub mod model;
 pub mod union;
 

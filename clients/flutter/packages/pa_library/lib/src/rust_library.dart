@@ -2837,6 +2837,27 @@ class RustLibrary
   }
 
   @override
+  Future<LiveQuality?> liveQuality(LibraryItem item) async {
+    final base = _streamBase;
+    final file = base == null ? null : parseStreamUrl(base, item.playbackUri);
+    if (file == null) return null;
+    final (sourceId, relPath) = file;
+    final size = await _core.kinoluneFileSize(
+      sourceId: sourceId,
+      relPath: relPath,
+    );
+    if (size == null) return null;
+    final ms = item.durationMs ?? 0;
+    return _RustLiveQuality(
+      _core,
+      base!,
+      sourceId,
+      relPath,
+      ms <= 0 ? null : (size.toInt() * 8) ~/ ms,
+    );
+  }
+
+  @override
   Future<void> networkChanged() => _core.kinoluneNetworkChanged();
 
   @override
@@ -3782,4 +3803,38 @@ class _CoreItemView extends LibraryItem {
     versionCount: versionCount,
     unplayable: unplayable,
   );
+}
+
+class _RustLiveQuality implements LiveQuality {
+  const _RustLiveQuality(
+    this._core,
+    this._base,
+    this._sourceId,
+    this._relPath,
+    this.fileKbps,
+  );
+
+  final CoreLibrary _core;
+  final String _base;
+  final int _sourceId;
+  final String _relPath;
+
+  @override
+  final int? fileKbps;
+
+  @override
+  Future<ServerWay> way() async {
+    final w = await _core.kinoluneAway(sourceId: _sourceId);
+    return ServerWay(away: w.away, kbps: w.linkKbps);
+  }
+
+  @override
+  Future<String?> playlist(int kbps, {int? audio}) async {
+    final path = await _core.kinoluneLivePath(
+      relPath: _relPath,
+      kbps: kbps,
+      audio: audio,
+    );
+    return path == null ? null : RustLibrary.streamUrl(_base, _sourceId, path);
+  }
 }
