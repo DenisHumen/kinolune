@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // DSN-047: the player bar on every kind of screen: nothing overflows, play
-// stands in the middle. With KINOLUNE_SCREENSHOTS_DIR the frames are saved.
+// stands in the middle, on a TV at the start of its panel. With KINOLUNE_SCREENSHOTS_DIR the frames are saved.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -62,7 +62,17 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
       expect(t.takeException(), isNull);
       final play = t.getRect(find.byKey(const ValueKey('osd-play')));
-      expect(play.center.dx, closeTo(size.width / 2, 1));
+      if (tv) {
+        // DSN-068: the ring opens the low panel, inside the safe area.
+        final panel = t.getRect(find.byKey(const ValueKey('tv-panel')));
+        expect(play.left, greaterThan(panel.left));
+        expect(play.right, lessThan(size.width / 4));
+        expect(panel.left, greaterThanOrEqualTo(size.width * .05));
+        expect(panel.right, lessThanOrEqualTo(size.width * .95));
+        expect(panel.bottom, lessThanOrEqualTo(size.height * .97));
+      } else {
+        expect(play.center.dx, closeTo(size.width / 2, 1));
+      }
       await capture(t, 'player_bar_$name');
       await t.tap(find.byKey(const ValueKey('osd-settings')));
       await t.pumpAndSettle();
