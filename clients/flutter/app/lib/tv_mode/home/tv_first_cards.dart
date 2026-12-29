@@ -11,13 +11,16 @@ import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
 import '../../screens/home_continue_vod.dart';
 import '../../screens/home_feed.dart';
+import '../../screens/home_live_shelf.dart';
 import '../../screens/library_item_menu.dart';
 import '../../screens/playback.dart';
 import '../../screens/routes.dart';
+import '../../screens/twitch/twitch_browse.dart' show openTwitchChannel;
 import '../../screens/twitch/twitch_play.dart' show playTwitch;
 import '../../twitch/twitch_service.dart' show TwitchPlayTarget;
 import '../../widgets/format.dart';
 import '../../widgets/local_pictures.dart' show posterOf;
+import '../../widgets/rolling_count.dart' show formatCount;
 import 'tv_first_row.dart';
 
 /// Next episodes in the row, the freshest ones; what was started is never
@@ -162,3 +165,33 @@ TvFirstCard _added(BuildContext context, LibraryItem i) {
     onMenu: (p) => showLibraryItemMenu(context, i, position: p),
   );
 }
+
+/// Who is live, when nothing was started: «OK» opens the stream.
+List<TvFirstCard> tvLiveCards(BuildContext context, HomeLiveController live) =>
+    [
+      for (final s in live.streams)
+        TvFirstCard(
+          id: 'live-${s.login}',
+          title: s.displayName,
+          facts: (_) => _line([
+            s.gameName,
+            context.l10n.twitchViewersCount(
+              s.viewers,
+              formatCount(
+                Localizations.localeOf(context).toLanguageTag(),
+                s.viewers,
+              ),
+            ),
+          ]),
+          seed: 'live-${s.login}',
+          wideUrl: s.preview(1280, 720),
+          art: LiveFrame(
+            key: ValueKey('tv-live-frame-${s.login}'),
+            url: s.preview(640, 360),
+            seed: 'live-${s.login}',
+          ),
+          onPlay: () => playTwitch(context, TwitchPlayTarget.live(s.login)),
+          onDetails: () => openTwitchChannel(context, live.channelOf(s.login)),
+          onMenu: (_) => openTwitchChannel(context, live.channelOf(s.login)),
+        ),
+    ];

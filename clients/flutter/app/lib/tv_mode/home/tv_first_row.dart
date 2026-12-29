@@ -71,9 +71,12 @@ class TvFirstCard {
 /// and leaves the picture its window.
 @immutable
 class TvFirstPlan {
-  const TvFirstPlan(this.size);
+  const TvFirstPlan(this.size, {this.allWide = false});
 
   final Size size;
+
+  /// Streams: every card is wide, its name under it.
+  final bool allWide;
 
   /// The name of the next shelf and the edge of its cards.
   static final next = tvPx(96);
@@ -92,8 +95,12 @@ class TvFirstPlan {
   double get detailsTop => rowTop - tvPx(94);
 
   /// The left edge of card [i] in the row, without the margin of the page.
-  double left(int i) => i == 0 ? 0 : wide + gap + (i - 1) * (poster + gap);
-  double width(int i) => i == 0 ? wide : poster;
+  double left(int i) => allWide
+      ? i * (wide + gap)
+      : i == 0
+      ? 0
+      : wide + gap + (i - 1) * (poster + gap);
+  double width(int i) => allWide || i == 0 ? wide : poster;
 
   /// How far the row has to be scrolled for card [i]: it stands while the
   /// card and one neighbour are whole, then it goes under the focus.
@@ -111,7 +118,7 @@ class TvFirstRow extends StatefulWidget {
     super.key,
     required this.cards,
     required this.label,
-    this.firstFocus,
+    this.allWide = false,
   });
 
   final List<TvFirstCard> cards;
@@ -119,8 +126,9 @@ class TvFirstRow extends StatefulWidget {
   /// What the row is, for a screen reader: nothing is written over it.
   final String label;
 
-  /// Of the first card.
-  final FocusNode? firstFocus;
+  /// Streams: a frame says nothing of whose it is, so every card is wide and
+  /// has its name under it.
+  final bool allWide;
 
   @override
   State<TvFirstRow> createState() => _TvFirstRowState();
@@ -129,7 +137,13 @@ class TvFirstRow extends StatefulWidget {
 class _TvFirstRowState extends State<TvFirstRow> {
   final _scroll = ScrollController();
   final _swap = Debouncer(const Duration(milliseconds: 200));
-  final _ownFirst = FocusNode(debugLabel: 'tv-home-first');
+
+  /// Of the cards by their ids: a film that was watched moves to the front of
+  /// the row, and the focus with it.
+  final _nodes = <String, FocusNode>{};
+
+  /// The focus was in the row when a page came over it.
+  bool _owed = false;
 
   /// The card the words are about, by its id: the row may change under it.
   late String _at = widget.cards.first.id;
@@ -141,7 +155,8 @@ class _TvFirstRowState extends State<TvFirstRow> {
   /// The card the remote stood on last.
   FocusNode? _last;
 
-  FocusNode get _first => widget.firstFocus ?? _ownFirst;
+  FocusNode _nodeOf(String id) =>
+      _nodes[id] ??= FocusNode(debugLabel: 'tv-first-$id');
 
   int _index(String id) {
     final i = widget.cards.indexWhere((c) => c.id == id);
@@ -153,20 +168,73 @@ class _TvFirstRowState extends State<TvFirstRow> {
     super.initState();
     // From the menu the remote comes to the first card, not to the one under
     // the word it left.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) TvFocus.beginRowAt(_first);
+    _afterFrame(() => TvFocus.beginRowAt(_nodeOf(widget.cards.first.id)));
+  }
+
+  void _afterFrame(void Function() run) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) run();
+      });
+
+  @override
+  void didUpdateWidget(TvFirstRow old) {
+    super.didUpdateWidget(old);
+    final here = {for (final c in widget.cards) c.id};
+    final place = old.cards.indexWhere((c) => c.id == _at);
+    if (!here.contains(_at)) {
+      // Finished, hidden or off the air: its neighbour on the right.
+      final next = math.min(math.max(place, 0), widget.cards.length - 1);
+      final owed = _inRow || _under;
+      _at = _picture = widget.cards[next].id;
+      if (owed) _afterFrame(_giveFocus);
+    } else if (place != _index(_at)) {
+      // Moved, with the focus or without it.
+      _afterFrame(() => _reveal(_index(_at)));
+    }
+    _afterFrame(() {
+      _nodes.removeWhere((id, node) {
+        if (widget.cards.any((c) => c.id == id)) return false;
+        node.dispose();
+        return true;
+      });
     });
+  }
+
+  /// The page is under another one and has the focus in this row.
+  bool get _under =>
+      !(ModalRoute.isCurrentOf(context) ?? true) &&
+      identical(FocusScope.of(context).focusedChild, _last);
+
+  void _giveFocus() {
+    if (!(ModalRoute.isCurrentOf(context) ?? true)) {
+      _owed = true;
+      return;
+    }
+    _owed = false;
+    _nodeOf(_at).requestFocus();
+    _reveal(_index(_at));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Back from the player.
+    if ((ModalRoute.isCurrentOf(context) ?? true) && _owed) {
+      _afterFrame(_giveFocus);
+    }
   }
 
   @override
   void dispose() {
     _scroll.dispose();
     _swap.dispose();
-    _ownFirst.dispose();
+    for (final n in _nodes.values) {
+      n.dispose();
+    }
     super.dispose();
   }
 
-  void _focused(TvFirstCard card, bool on, TvFirstPlan plan, double margin) {
+  void _focused(TvFirstCard card, bool on) {
     if (!on) {
       setState(() => _inRow = false);
       return;
@@ -180,13 +248,25 @@ class _TvFirstRowState extends State<TvFirstRow> {
       if (mounted) setState(() => _picture = _at);
     });
     _toTop();
+    _reveal(_index(card.id));
+  }
+
+  TvFirstPlan get _plan =>
+      TvFirstPlan(MediaQuery.sizeOf(context), allWide: widget.allWide);
+
+  /// The row goes only as far as card [i] needs.
+  void _reveal(int i) {
     if (!_scroll.hasClients) return;
-    final to = plan
-        .scroll(_index(card.id), widget.cards.length, _scroll.offset, margin)
+    final to = _plan
+        .scroll(
+          i,
+          widget.cards.length,
+          _scroll.offset,
+          KDensity.of(context).pageInsets.left,
+        )
         .clamp(0.0, _scroll.position.maxScrollExtent);
     if ((to - _scroll.offset).abs() < .5) return;
-    final motion = PaMotion.of(context);
-    if (motion.reduceMotion) {
+    if (PaMotion.of(context).reduceMotion) {
       _scroll.jumpTo(to);
     } else {
       _scroll
@@ -236,7 +316,7 @@ class _TvFirstRowState extends State<TvFirstRow> {
   Widget build(BuildContext context) {
     final cards = widget.cards;
     final size = MediaQuery.sizeOf(context);
-    final plan = TvFirstPlan(size);
+    final plan = _plan;
     final margin = KDensity.of(context).pageInsets.left;
     final at = _index(_at);
     final card = cards[at];
@@ -282,9 +362,10 @@ class _TvFirstRowState extends State<TvFirstRow> {
                           height: plan.rowHeight,
                           child: _Card(
                             card: c,
-                            wide: i == 0,
-                            node: i == 0 ? _first : null,
-                            onFocus: (f) => _focused(c, f, plan, margin),
+                            wide: widget.allWide || i == 0,
+                            node: _nodeOf(c.id),
+                            name: widget.allWide,
+                            onFocus: (f) => _focused(c, f),
                           ),
                         ),
                       ],
@@ -335,6 +416,7 @@ class _TvFirstRowState extends State<TvFirstRow> {
               child: _Leaves(
                 child: _Caption(
                   card: card,
+                  named: !widget.allWide,
                   more: card.ring && card.onDetails != null && !_onDetails,
                 ),
               ),
@@ -396,12 +478,16 @@ class _Card extends StatelessWidget {
     required this.card,
     required this.wide,
     required this.onFocus,
-    this.node,
+    required this.node,
+    this.name = false,
   });
+
+  /// Its name stands under it.
+  final bool name;
 
   final TvFirstCard card;
   final bool wide;
-  final FocusNode? node;
+  final FocusNode node;
   final ValueChanged<bool> onFocus;
 
   static final _radius = tvPx(16);
@@ -409,10 +495,31 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final saved = card.progress;
-    if (saved == null) return _build(context, null);
-    return LiveProgress(
-      itemId: saved.itemId,
-      builder: (context, live) => _build(context, live ?? saved),
+    final picture = saved == null
+        ? _build(context, null)
+        : LiveProgress(
+            itemId: saved.itemId,
+            builder: (context, live) => _build(context, live ?? saved),
+          );
+    if (!name) return picture;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(child: picture),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: -tvPx(26 + 46),
+          child: ExcludeSemantics(
+            child: Text(
+              card.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _Name.style(38, 46),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -535,7 +642,10 @@ class _Leaves extends StatelessWidget {
 
 /// The name, large, and one line under it.
 class _Caption extends StatelessWidget {
-  const _Caption({required this.card, required this.more});
+  const _Caption({required this.card, required this.more, required this.named});
+
+  /// The name is here; else it stands under every card.
+  final bool named;
 
   final TvFirstCard card;
 
@@ -565,7 +675,7 @@ class _Caption extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            _Name(card.title),
+            if (named) _Name(card.title) else SizedBox(height: tvPx(46)),
             SizedBox(height: tvPx(4)),
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -620,7 +730,7 @@ class _Name extends StatelessWidget {
 
   final String name;
 
-  static TextStyle _style(double size, double line) => TextStyle(
+  static TextStyle style(double size, double line) => TextStyle(
     fontSize: tvPx(size),
     height: line / size,
     fontWeight: FontWeight.w700,
@@ -633,7 +743,7 @@ class _Name extends StatelessWidget {
     builder: (context, box) {
       final family = DefaultTextStyle.of(context).style;
       final large = TextPainter(
-        text: TextSpan(text: name, style: family.merge(_style(57, 66))),
+        text: TextSpan(text: name, style: family.merge(style(57, 66))),
         maxLines: 1,
         textScaler: MediaQuery.textScalerOf(context),
         textDirection: Directionality.of(context),
@@ -645,7 +755,7 @@ class _Name extends StatelessWidget {
         key: const ValueKey('tv-first-name'),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: fits ? _style(57, 66) : _style(38, 66),
+        style: fits ? style(57, 66) : style(38, 66),
       );
     },
   );

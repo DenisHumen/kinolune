@@ -7,6 +7,8 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_feed.dart';
@@ -138,6 +140,80 @@ void main() {
     await settle(t, 6);
     expect(_card(), isNotNull);
     expect(t.getRect(_key('tv-home-first')).top, closeTo(0, 1));
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('a watched film moves to the front with the focus, a finished '
+      'one leaves it to its neighbour', (t) async {
+    final s = await open(t);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    List<TvFirstCard> cards() =>
+        t.widget<TvFirstRow>(_key('tv-home-first')).cards;
+    final started = [
+      for (final c in cards())
+        if (c.progress != null) c,
+    ];
+    final film = started[2], at = cards().indexOf(film);
+    for (var i = 0; i < at; i++) {
+      await _press(t, LogicalKeyboardKey.arrowRight);
+    }
+    expect(_card(), 'tv-first-${film.id}');
+    final p = film.progress!;
+    Future<void> watched(int position) async {
+      await s.library.saveProgress(
+        Progress(
+          itemId: p.itemId,
+          positionMs: position,
+          durationMs: p.durationMs,
+          updatedAt: DateTime(2031),
+        ),
+      );
+      await settle(t, 10);
+    }
+
+    await watched(p.positionMs + 1000);
+    expect(cards().first.id, film.id);
+    expect(_card(), 'tv-first-${film.id}');
+    expect(_text(t, 'tv-first-name'), film.title);
+    expect(t.getRect(_key('tv-first-${film.id}')).left, closeTo(80, 1));
+
+    await watched(p.durationMs);
+    expect(cards().any((c) => c.id == film.id), isFalse);
+    expect(_card(), 'tv-first-${cards().first.id}');
+    expect(_text(t, 'tv-first-name'), cards().first.title);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('nothing started: who is live, each with a name', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final twitch = FakeTwitchBackend.demo(now: demoNow)..progress.clear();
+    final s = await demoServices(
+      twitch: twitch,
+      library: FakeLibrary.items([
+        const LibraryItem(
+          id: 'm',
+          kind: ItemKind.movie,
+          title: 'Dune',
+          filePath: '/m.mkv',
+        ),
+      ]),
+    );
+    await s.setShowTwitch(true);
+    await seedDemoTwitchFavorites(s.twitch);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t, 20);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 6);
+    await capture(t, 'dsn-065-home-live');
+    final row = t.widget<TvFirstRow>(_key('tv-home-first'));
+    expect(row.allWide, isTrue);
+    expect(_card(), 'tv-first-live-pixelheron');
+    expect(find.text(row.cards[1].title), findsOneWidget);
+    expect(_text(t, 'tv-first-facts'), contains(' · '));
+    // Not twice.
+    expect(_key('home-live-shelf'), findsNothing);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

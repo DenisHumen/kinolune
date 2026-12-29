@@ -347,6 +347,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final books = Services.of(context).audiobooks;
     // DSN-065: on a TV one low row under the picture of the film.
     final first = d.isTv && initial != null;
+    final services = Services.of(context);
+    final live = first && services.twitchShown.value
+        ? HomeLiveController.of(services)
+        : null;
     final list = ListView(
       key: const ValueKey('home-list'),
       padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
@@ -354,10 +358,10 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         if (first)
           ListenableBuilder(
-            listenable: Listenable.merge([_continue, _next, _recent]),
+            listenable: Listenable.merge([_continue, _next, _recent, ?live]),
             builder: (context, _) => _HomePart(
               read: _next.value != null && _recent.value != null,
-              child: _tvFirst(context, initial),
+              child: _tvFirst(context, initial, live),
             ),
           )
         else if (initial != null)
@@ -375,7 +379,13 @@ class _HomeScreenState extends State<HomeScreen> {
         else
           SizedBox(height: d.safeTop(context)),
         // TWI-046: «Сейчас в эфире», the first row while Streams is on.
-        const HomeLiveShelf(key: ValueKey('home-live')),
+        ListenableBuilder(
+          listenable: Listenable.merge([_continue, _next, ?live]),
+          builder: (context, _) => HomeLiveShelf(
+            key: const ValueKey('home-live'),
+            shownAbove: live != null && _tvEntries().isEmpty,
+          ),
+        ),
         // SYNC-003: a title another paired device plays right now.
         const HandoffBanner(),
         // META-034: unsure recognitions, one tap from home.
@@ -420,14 +430,18 @@ class _HomeScreenState extends State<HomeScreen> {
         // One «Недавно добавленные» row of movies and shows.
         ListenableBuilder(
           key: const ValueKey('home-shelves-recent'),
-          listenable: _rowsRead,
+          listenable: Listenable.merge([_rowsRead, ?live]),
           builder: (context, _) {
             final shelves = _recent.value;
             final recent = homeRecentlyAdded(shelves ?? const []);
             return _HomePart(
               read: shelves != null,
               // Not twice: it may be the first row of a TV.
-              child: recent.isEmpty || (first && _tvEntries().isEmpty)
+              child:
+                  recent.isEmpty ||
+                      (first &&
+                          _tvEntries().isEmpty &&
+                          (live?.streams.isEmpty ?? true))
                   ? const SizedBox.shrink()
                   : _PosterShelf(
                       key: const ValueKey('home-shelf-recent'),
@@ -560,9 +574,24 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Object> _tvEntries() =>
       tvFirstEntries(_continue.value, _next.value ?? const []);
 
-  Widget _tvFirst(BuildContext context, LibraryItem initial) {
+  Widget _tvFirst(
+    BuildContext context,
+    LibraryItem initial,
+    HomeLiveController? live,
+  ) {
     final l = context.l10n;
     final entries = _tvEntries();
+    final streams = entries.isEmpty && live != null
+        ? tvLiveCards(context, live)
+        : const <TvFirstCard>[];
+    if (streams.isNotEmpty) {
+      return TvFirstRow(
+        key: const ValueKey('tv-home-first'),
+        cards: streams,
+        label: l.twitchLiveNow,
+        allWide: true,
+      );
+    }
     final recent = homeRecentlyAdded(_recent.value ?? const []);
     return TvFirstRow(
       key: const ValueKey('tv-home-first'),
@@ -572,7 +601,6 @@ class _HomeScreenState extends State<HomeScreen> {
         recent.isEmpty ? [initial] : recent,
       ),
       label: entries.isEmpty ? l.homeRecentlyAdded : l.homeContinueWatching,
-      firstFocus: _mainAction,
     );
   }
 
