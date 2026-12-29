@@ -10474,11 +10474,11 @@
   "sourcesEmpty": "No sources yet. Add a folder on this device or a network share.",
   "sourcesErrorAlreadyAdded": "This folder is already in the library.",
   "sourcesErrorAuth": "Wrong user name or password, or this user has no access to the share.",
+  "sourcesErrorCertificateChanged": "The server has a new certificate: it looks like it was set up again. If this is your server, connect to it once more. Nothing was sent to it.",
   "sourcesErrorDetails": "Details",
   "@sourcesErrorDetails": {
     "description": "Expands the technical error message."
   },
-  "sourcesErrorCertificateChanged": "The server has a new certificate: it looks like it was set up again. If this is your server, connect to it once more. Nothing was sent to it.",
   "sourcesErrorHoldsAdded": "A folder inside this one is already in the library as a separate source. Remove that source first, then add this folder.",
   "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was reinstalled, clear the server key in the source settings; otherwise someone may be intercepting the connection.",
   "sourcesErrorInvalid": "The source settings were not accepted. Check the address and the options.",
