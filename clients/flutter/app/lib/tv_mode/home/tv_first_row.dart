@@ -9,7 +9,6 @@
 // «OK» on a card with the ring plays at once. «Up» from it is the capsule
 // «Details» over the card; it is there only while the focus is on it.
 
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +23,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/hero_art.dart';
 import '../../widgets/tv_focus.dart' show TvFocus;
+import '../parts/tv_about.dart';
 import '../parts/tv_aside.dart';
 import '../parts/tv_parts.dart';
 import '../title/tv_raise.dart';
@@ -593,7 +593,7 @@ class TvFilmCard extends StatelessWidget {
                       ),
                   if (wide)
                     if (card.about case final words? when words.isNotEmpty)
-                      _About(words: words, shown: focused, ring: card.ring),
+                      TvAbout(words: words, shown: focused, ring: card.ring),
                   if (card.ring && focused)
                     Positioned(
                       left: tvPx(20),
@@ -609,104 +609,6 @@ class TvFilmCard extends StatelessWidget {
               ),
             ),
           ),
-  );
-}
-
-/// The beginning of the story on the lower part of the card, 1.2 s after the
-/// focus came to stay. The top stays a picture; only the ground under the
-/// letters gets dark. Not before the person has pressed anything: what they
-/// see first is the picture.
-class _About extends StatefulWidget {
-  const _About({required this.words, required this.shown, required this.ring});
-
-  final String words;
-  final bool shown;
-
-  /// The ring stands in the corner: the words go right of it.
-  final bool ring;
-
-  static const after = Duration(milliseconds: 1200);
-
-  @override
-  State<_About> createState() => _AboutState();
-}
-
-class _AboutState extends State<_About> {
-  Timer? _dwell;
-  bool _up = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _follow();
-  }
-
-  @override
-  void didUpdateWidget(_About old) {
-    super.didUpdateWidget(old);
-    if (old.shown != widget.shown) _follow();
-  }
-
-  void _follow() {
-    _dwell?.cancel();
-    if (!widget.shown) {
-      _up = false;
-      return;
-    }
-    _dwell = Timer(_About.after, () {
-      if (mounted) setState(() => _up = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _dwell?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: AnimatedOpacity(
-      key: const ValueKey('tv-first-about'),
-      opacity: _up ? 1 : 0,
-      duration: PaMotion.of(context)
-          .duration(Duration(milliseconds: _up ? 150 : 120)),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              TvColours.room.withValues(alpha: 0),
-              TvColours.room.withValues(alpha: .78),
-              TvColours.room.withValues(alpha: .78),
-            ],
-            stops: [.35, .59, 1],
-          ),
-        ),
-        child: Align(
-          alignment: Alignment.bottomLeft,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              tvPx(widget.ring ? 104 : 20),
-              tvPx(20),
-              tvPx(20),
-              tvPx(20),
-            ),
-            child: Text(
-              widget.words,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: tvPx(25),
-                height: 32 / 25,
-                color: TvColours.text,
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
   );
 }
 

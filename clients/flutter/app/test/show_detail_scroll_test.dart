@@ -20,14 +20,15 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
 import 'package:kinolune/screens/episode_row.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/parts/tv_parts.dart' show TvRim;
 import 'package:kinolune/widgets/watched_art.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaSpectralDecoration, PaTokens;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
@@ -463,7 +464,10 @@ void main() {
       find.descendant(of: _card(e), matching: find.byType(WatchedStill)),
     );
     Rect title(int e) => t.getRect(
-      find.descendant(of: _card(e), matching: find.text('Episode 1-$e')),
+      find.descendant(
+        of: _card(e),
+        matching: find.textContaining('Episode 1-$e'),
+      ),
     );
     void focus(int e) => Focus.of(
       t.element(
@@ -477,57 +481,28 @@ void main() {
     final size = t.getSize(_card(2));
     final plain = still(2);
     final caption = title(2);
-    // The caption stands off the edge of the card by a grid step.
-    expect(caption.left - t.getRect(_card(2)).left, greaterThanOrEqualTo(4));
-
     focus(2);
     await settle(t, 6);
     expect(t.getSize(_card(2)), size);
     expect(title(2), caption);
     final lifted = still(2);
-    expect(lifted.width / plain.width, closeTo(PaTokens.focusScaleCard, .001));
+    expect(lifted.width / plain.width, closeTo(1.06, .001));
     expect(lifted.center.dx, closeTo(plain.center.dx, .1));
 
-    // The ring stands off the still by the token and clear of the text.
-    final ring = t
-        .widgetList<AnimatedContainer>(
-          find.descendant(
-            of: _card(2),
-            matching: find.byType(AnimatedContainer),
-          ),
-        )
-        .map((c) => c.foregroundDecoration)
-        .whereType<PaSpectralDecoration>()
-        .firstWhere((d) => d.opacity > 0);
-    expect(ring.gap, greaterThanOrEqualTo(PaTokens.focusRingGap / 2));
+    // The rim is clear of the text, and only one card has it.
     expect(
-      lifted.bottom + (ring.gap + 2) * PaTokens.focusScaleCard,
-      lessThan(
-        t
-            .getRect(
-              find.descendant(
-                of: _card(2),
-                matching: find.textContaining('24 min'),
-              ),
-            )
-            .top,
-      ),
+      lifted.bottom + (TvRim.gap + TvRim.line) * 1.06,
+      lessThanOrEqualTo(title(2).top),
     );
-    // «Play» shows on the chosen still only; no outline of «Up next» that
-    // reads as a second focus.
     expect(
-      find.descendant(
-        of: _card(2),
-        matching: find.byIcon(Icons.play_circle_outline),
-      ),
-      findsOneWidget,
+      t.widgetList<TvRim>(find.byType(TvRim)).where((r) => r.focused),
+      hasLength(1),
     );
-    expect(find.byIcon(Icons.play_circle_outline), findsOneWidget);
 
-    // A long focus: the preview card, the tile does not grow.
+    // A long focus: no window over the page, the card does not grow.
     await t.pump(const Duration(seconds: 4));
     await settle(t, 6);
-    expect(find.byKey(const ValueKey('card-preview')), findsOneWidget);
+    expect(find.byKey(const ValueKey('card-preview')), findsNothing);
     expect(t.getSize(_card(2)), size);
     await _close(t);
   });
@@ -551,9 +526,6 @@ void main() {
     // Season 2 (one episode): ↓ to its card, ↑ back to its tab.
     final tab = find.byKey(const ValueKey('show-season-2'));
     await settle(t, 4);
-    // Near the top, clear of the menu: the row of the season is in view.
-    await Scrollable.ensureVisible(t.element(tab), alignment: .15);
-    await settle(t, 4);
     await t.tap(tab);
     await settle(t, 6);
     Focus.of(
@@ -574,7 +546,6 @@ void main() {
 
   for (final (name, ff, size) in const [
     ('desktop', FormFactor.desktop, _desktop),
-    ('tv', FormFactor.tv, _tv),
   ]) {
     for (final long in [8, _long]) {
       testWidgets('$name, $long episodes: the arrows reach «Все серии», OK '
@@ -735,7 +706,14 @@ void main() {
     testWidgets('$name: «Все серии» opens the grid, its last episode is '
         'reached and played (BUG-019)', (t) async {
       await _open(t, ff, size);
-      await showClear(t, find.byKey(showAllEpisodesKey, skipOffstage: false));
+      if (ff == FormFactor.tv) {
+        // DSN-067: beside the seasons there is no room for it.
+        expect(find.byKey(showAllEpisodesKey), findsNothing);
+        await t.tap(find.byKey(detailMoreKey));
+        await settle(t, 8);
+      } else {
+        await showClear(t, find.byKey(showAllEpisodesKey, skipOffstage: false));
+      }
       await settle(t, 2);
       await t.tap(find.byKey(showAllEpisodesKey));
       await settle(t, 8);

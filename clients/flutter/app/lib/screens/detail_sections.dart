@@ -27,6 +27,7 @@ import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../trailers/trailer_platform.dart' show TrailerSurface;
+import '../tv_mode/parts/tv_parts.dart' show tvPx;
 import '../tv_mode/title/tv_raise.dart';
 import '../widgets/artwork.dart';
 import '../widgets/poster_art.dart';
@@ -432,8 +433,7 @@ class _DetailHeroState extends State<DetailHero> {
   void _onFocus(bool has, bool tv) {
     final trailer = _trailer;
     if (tv) {
-      if (trailer == null) return;
-      trailer.setFocusAway(!has);
+      trailer?.setFocusAway(!has);
     } else if (!KFocusLook.shownIn(context)) {
       return;
     }
@@ -487,11 +487,12 @@ class _DetailHeroState extends State<DetailHero> {
                     : (d.isPhone ? .7 : (d.isTv ? .9 : .84))))
             .floorToDouble();
     _heroHeight = heroHeight;
-    final wordsHeight = widget.strip
-        ? (screen.height *
-                  (d.isCompact(context)
-                      ? .5
-                      : (d.isTv || d.isPhone ? .56 : .6)))
+    final wordsHeight = widget.strip && d.isTv
+        // The seasons and the tops of the episodes are in sight below; one
+        // «Down» brings them up (DSN-067).
+        ? screen.height - tvPx(250)
+        : widget.strip
+        ? (screen.height * (d.isCompact(context) ? .5 : (d.isPhone ? .56 : .6)))
               .floorToDouble()
         : heroHeight;
     // BUG-095: below the notch and the status bar (the back button sits in

@@ -37,6 +37,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart' show KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
@@ -57,7 +58,10 @@ import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
+import '../tv_mode/home/tv_turn.dart';
+import '../tv_mode/parts/tv_parts.dart' show tvPx;
 import '../tv_mode/title/tv_raise.dart';
+import '../tv_mode/title/tv_series.dart';
 import '../widgets/card_preview.dart';
 import '../widgets/cards.dart';
 import '../widgets/expandable_text.dart';
@@ -68,6 +72,7 @@ import '../widgets/hero_scrim.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/reach_art.dart';
+import '../widgets/tv_focus.dart' show TvFocus;
 import '../widgets/watched_art.dart';
 import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
@@ -150,7 +155,18 @@ class _ShowDetailState extends State<_ShowDetail> {
   bool _trailerKnown = false;
 
   /// The selected season tab: ↑ from the episode row comes back to it.
-  final _seasonNode = FocusNode(debugLabel: 'season-tab');
+  FocusNode get _seasonNode => _seasonNodeOf(_tab);
+
+  /// A node a season: the remote opens a season by standing on its tab, and
+  /// the focus must not leave the tab for it.
+  final _seasonNodes = <int, FocusNode>{};
+  FocusNode _seasonNodeOf(int season) => _seasonNodes.putIfAbsent(
+    season,
+    () => FocusNode(debugLabel: 'season-tab-$season'),
+  );
+
+  /// The season on the screen.
+  int _tab = 1;
 
   /// «Все серии», between the season tabs and the row (BUG-206).
   final _allNode = FocusNode(debugLabel: 'all-episodes');
@@ -166,6 +182,66 @@ class _ShowDetailState extends State<_ShowDetail> {
       return false;
     }
     return tab.rect.bottom <= all.rect.top + 1;
+  }
+
+  /// TV: the page and the places it has (tv_series.dart).
+  final _scroll = ScrollController();
+  final _rowBox = GlobalKey();
+
+  /// Where the episodes stand whole at the foot of the screen.
+  double _turnAt = 0;
+
+  /// TV: the episode the remote stands on, or stood on last.
+  final _seen = ValueNotifier<String?>(null);
+
+  /// TV: a season opens when the focus has stood on its tab.
+  final _dwell = Debouncer(const Duration(milliseconds: 400));
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() => _turnAt = _episodesAt() ?? _turnAt);
+  }
+
+  double? _episodesAt() {
+    final box = _rowBox.currentContext?.findRenderObject();
+    if (box == null || !box.attached) return null;
+    return math.max(
+      0,
+      RenderAbstractViewport.of(box).getOffsetToReveal(box, 1).offset +
+          tvEpisodesFoot,
+    );
+  }
+
+  TvSeriesLight get _light {
+    final page = _scroll.hasClients ? _scroll.position : null;
+    return page == null || !page.hasPixels || !page.hasContentDimensions
+        ? const TvSeriesLight(at: 0, turn: 0, end: 0)
+        : TvSeriesLight(
+            at: page.pixels,
+            turn: math.min(_turnAt, page.maxScrollExtent),
+            end: page.maxScrollExtent,
+          );
+  }
+
+  /// TV: [child] is a part of what comes up as a whole.
+  Widget _inEpisodes(bool tv, Widget child) =>
+      tv ? TvTurn(place: _episodesAt, child: child) : child;
+
+  /// TV: a shelf below the episodes stands at the top of the screen.
+  Widget _shelf(bool tv, Widget child) => tv ? TvTurn(child: child) : child;
+
+  void _pickSeason(List<int> seasons, int s) {
+    if (!mounted) return;
+    setState(() {
+      _seasonStep = s == _tab
+          ? 0
+          : seasons.indexOf(s) > seasons.indexOf(_tab)
+          ? 1
+          : -1;
+      _season = s;
+      _seasonFromRoute = false;
+    });
   }
 
   /// «•••», where the menu of the order opens again.
@@ -244,7 +320,12 @@ class _ShowDetailState extends State<_ShowDetail> {
   @override
   void dispose() {
     _trailer.dispose();
-    _seasonNode.dispose();
+    for (final n in _seasonNodes.values) {
+      n.dispose();
+    }
+    _scroll.dispose();
+    _seen.dispose();
+    _dwell.dispose();
     _allNode.dispose();
     super.dispose();
   }
@@ -490,7 +571,13 @@ class _ShowDetailState extends State<_ShowDetail> {
     }
     if (!seasons.contains(season) && seasons.isNotEmpty) season = seasons.first;
     final inSeason = eps.inSeason(season);
-    final tab = season;
+    final tab = _tab = season;
+    if (d.isTv && seasons.length > 1) {
+      // From the buttons the remote comes to the season on the screen.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) TvFocus.beginRowAt(_seasonNode);
+      });
+    }
     // UI-066: the selected season's poster and backdrop (one season: the
     // show's own, there is nothing to switch between).
     final heroArt = _heroArt(
@@ -586,6 +673,15 @@ class _ShowDetailState extends State<_ShowDetail> {
           ),
         ]),
         DetailMenuSection(title: l.detailMenuSectionEpisodes, [
+          // Beside the seasons there is no room for it on a TV.
+          if (d.isTv && inSeason.isNotEmpty)
+            DetailMenuEntry(
+              key: showAllEpisodesKey,
+              icon: Icons.grid_view_rounded,
+              label: l.showEpisodesAll,
+              note: seasonLine,
+              onPick: () => _openAll(eps, tab),
+            ),
           if (eps.available.length > 1)
             DetailMenuEntry(
               key: showOrderKey,
@@ -741,6 +837,18 @@ class _ShowDetailState extends State<_ShowDetail> {
             formatAgo(l, tp.updatedAt, now: Services.read(context).clock()),
           );
 
+    // On a TV a show that was started tells of the episode it goes on with.
+    final nextId = _nextId(eps);
+    final story = t?.episode.item.overview ?? '';
+    final about =
+        d.isTv &&
+            t != null &&
+            nextId != null &&
+            story.isNotEmpty &&
+            !(hideSpoilers && t.episode.unseen)
+        ? '${tvEpisodeName(t.episode.item)}. $story'
+        : show.overview;
+
     final info = ConstrainedBox(
       constraints: BoxConstraints(
         maxWidth: d.isCompact(context) ? double.infinity : detailColumnWidth(d),
@@ -823,13 +931,15 @@ class _ShowDetailState extends State<_ShowDetail> {
           MatchBadge(confidence: show.matchConfidence),
           // META-034: fix an unsure recognition right here.
           ReviewStrip(itemId: show.id),
-          if (show.overview != null) ...[
+          if (about != null) ...[
             SizedBox(height: d.isTv || d.isCompact(context) ? 14 : 18),
             SizedBox(
               width: d.isCompact(context) ? double.infinity : null,
               child: ExpandableText(
-                show.overview!,
-                maxLines: d.isTv || d.isCompact(context)
+                about,
+                maxLines: d.isTv && about != show.overview
+                    ? 2
+                    : d.isTv || d.isCompact(context)
                     ? 3
                     : (d.isPhone ? 6 : 4),
                 style: theme.textTheme.bodyLarge?.copyWith(color: textOnHero),
@@ -847,211 +957,294 @@ class _ShowDetailState extends State<_ShowDetail> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: DetailPageBody(
-        child: CustomScrollView(
-          // BUG-019: a screen of episodes ahead is built before it scrolls
-          // in, so a wheel flick or the D-pad never meets an empty row.
-          scrollCacheExtent: const ScrollCacheExtent.viewport(1),
-          // The episodes lie on the lower part of the picture.
-          paintOrder: SliverPaintOrder.lastIsTop,
-          slivers: [
-            SliverToBoxAdapter(
-              child: DetailHero(
-                item: show,
-                trailer: _trailer,
-                art: heroArt,
-                strip: inSeason.isNotEmpty,
-                child: info,
-              ),
-            ),
-            // UI-072, DSN-053: one season has nothing to switch: no tab, the
-            // line names it. UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч
-            // 30 мин»; UI-055: «Все серии» opens the season as a grid.
-            // DSN-054: one line, the seasons at its start, the rest at its
-            // end; on a phone and with many seasons two.
-            if (inSeason.isNotEmpty || seasons.length > 1)
+        child: _stage(
+          tv: d.isTv,
+          episodes: inSeason,
+          start: nextId,
+          hideSpoilers: hideSpoilers,
+          child: CustomScrollView(
+            controller: d.isTv ? _scroll : null,
+            // BUG-019: a screen of episodes ahead is built before it scrolls
+            // in, so a wheel flick or the D-pad never meets an empty row.
+            scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+            // The episodes lie on the lower part of the picture.
+            paintOrder: SliverPaintOrder.lastIsTop,
+            slivers: [
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: d.pageInsets.left,
-                    right: d.pageInsets.right,
-                    top: d.isTv ? 10 : 16,
+                child: _hero(
+                  d.isTv,
+                  DetailHero(
+                    item: show,
+                    trailer: _trailer,
+                    art: heroArt,
+                    strip: inSeason.isNotEmpty,
+                    child: info,
                   ),
-                  child: () {
-                    final tabs = seasons.length < 2
-                        ? null
-                        : _ArrowKeys(
-                            onRight: () => _focus(_allNode),
-                            // DSN-030: the seasons as tabs on one glass
-                            // capsule.
-                            child: SeasonTabs(
-                              scroll: compact,
-                              children: [
-                                for (final s in seasons)
-                                  LiquidTab(
-                                    key: ValueKey('show-season-$s'),
-                                    focusNode: s == season ? _seasonNode : null,
-                                    label: _seasonLabel(l, eps.order, s),
-                                    selected: s == season,
-                                    onTap: () => setState(() {
-                                      _seasonStep = s == tab
-                                          ? 0
-                                          : seasons.indexOf(s) >
-                                                seasons.indexOf(tab)
-                                          ? 1
-                                          : -1;
-                                      _season = s;
-                                      _seasonFromRoute = false;
-                                    }),
-                                    onMenu: canMark
-                                        ? (p) => showSeasonMarkMenu(
-                                            context,
-                                            eps.inSeason(s),
-                                            position: p,
-                                          )
-                                        : null,
-                                  ),
-                              ],
-                            ),
-                          );
-                    final line = Text(
-                      seasons.length == 1 &&
-                              !compact &&
-                              // «Все серии · 24 серии» says it twice.
-                              eps.order != EpisodeOrder.absolute
-                          ? '${_seasonLabel(l, eps.order, seasons.first)}'
-                                ' · $seasonLine'
-                          : seasonLine,
-                      key: const ValueKey('show-runtime-season'),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontSize: d.type.caption + 1,
-                        // Over the foot of the picture.
-                        color: textOnHero,
-                      ),
-                    );
-                    final all = _ArrowKeys(
-                      onLeft: () => _focus(_seasonNode),
-                      onUp: () => _seasonsAbove && _focus(_seasonNode),
-                      child: compact
-                          ? TextButton(
-                              key: showAllEpisodesKey,
-                              focusNode: _allNode,
-                              onPressed: () => _openAll(eps, tab),
-                              child: Text(l.showEpisodesAll),
-                            )
-                          : KButton(
-                              key: showAllEpisodesKey,
-                              focusNode: _allNode,
-                              icon: Icons.grid_view_rounded,
-                              label: l.showEpisodesAll,
-                              onPressed: () => _openAll(eps, tab),
-                            ),
-                    );
-                    if (inSeason.isEmpty) return tabs!;
-                    if (tabs == null || compact) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (tabs != null) ...[
-                            tabs,
-                            const SizedBox(height: 8),
-                          ],
-                          Row(
-                            children: [
-                              Expanded(child: line),
-                              const SizedBox(width: 12),
-                              all,
-                            ],
-                          ),
-                        ],
-                      );
-                    }
-                    return Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 24,
-                      runSpacing: 10,
-                      children: [
-                        tabs,
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(child: line),
-                            const SizedBox(width: 16),
-                            all,
-                          ],
-                        ),
-                      ],
-                    );
-                  }(),
                 ),
               ),
-            // UI-055: one lazy row of the season's episodes (BUG-019: a
-            // thousand of them as fast as ten).
-            if (inSeason.isNotEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(top: d.isTv ? 4 : 6),
-                  child: _FromSide(
-                    // A new row per order and season: it opens on «Далее»
-                    // and comes in from the side the season lies on.
-                    key: ValueKey('episodes-${eps.order.name}-$season'),
-                    step: _seasonStep,
-                    child: _SeasonRow(
-                      episodes: inSeason,
-                      order: eps.order,
-                      hideSpoilers: hideSpoilers,
-                      nextId: _nextId(eps),
-                      all: eps.episodes,
-                      canMark: canMark,
-                      onUp: _upFromRow,
-                      upcoming: upcoming,
+              // UI-072, DSN-053: one season has nothing to switch: no tab, the
+              // line names it. UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч
+              // 30 мин»; UI-055: «Все серии» opens the season as a grid.
+              // DSN-054: one line, the seasons at its start, the rest at its
+              // end; on a phone and with many seasons two.
+              if ((inSeason.isNotEmpty && !d.isTv) || seasons.length > 1)
+                SliverToBoxAdapter(
+                  child: _inEpisodes(
+                    d.isTv,
+                    Padding(
+                      padding: EdgeInsets.only(
+                        left: d.pageInsets.left,
+                        right: d.pageInsets.right,
+                        top: d.isTv ? 10 : 16,
+                      ),
+                      child: () {
+                        final tabs = seasons.length < 2
+                            ? null
+                            : _ArrowKeys(
+                                onRight: () => _focus(_allNode),
+                                // DSN-030: the seasons as tabs on one glass
+                                // capsule.
+                                child: SeasonTabs(
+                                  scroll: compact || d.isTv,
+                                  children: [
+                                    for (final s in seasons)
+                                      LiquidTab(
+                                        key: ValueKey('show-season-$s'),
+                                        focusNode: _seasonNodeOf(s),
+                                        label: _seasonLabel(l, eps.order, s),
+                                        selected: s == season,
+                                        onTap: () {
+                                          // A mouse on a TV: the focus
+                                          // left in the row that goes
+                                          // away would open its season
+                                          // again.
+                                          if (d.isTv) {
+                                            _seasonNodeOf(s).requestFocus();
+                                          }
+                                          _pickSeason(seasons, s);
+                                        },
+                                        onFocusChange: !d.isTv
+                                            ? null
+                                            : (on) {
+                                                if (on) {
+                                                  _dwell(
+                                                    () =>
+                                                        _pickSeason(seasons, s),
+                                                  );
+                                                } else {
+                                                  _dwell.cancel();
+                                                }
+                                              },
+                                        onMenu: canMark
+                                            ? (p) => showSeasonMarkMenu(
+                                                context,
+                                                eps.inSeason(s),
+                                                position: p,
+                                              )
+                                            : null,
+                                      ),
+                                  ],
+                                ),
+                              );
+                        final line = Text(
+                          seasons.length == 1 &&
+                                  !compact &&
+                                  // «Все серии · 24 серии» says it twice.
+                                  eps.order != EpisodeOrder.absolute
+                              ? '${_seasonLabel(l, eps.order, seasons.first)}'
+                                    ' · $seasonLine'
+                              : seasonLine,
+                          key: const ValueKey('show-runtime-season'),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontSize: d.type.caption + 1,
+                            // Over the foot of the picture.
+                            color: textOnHero,
+                          ),
+                        );
+                        final all = _ArrowKeys(
+                          onLeft: () => _focus(_seasonNode),
+                          onUp: () => _seasonsAbove && _focus(_seasonNode),
+                          child: compact
+                              ? TextButton(
+                                  key: showAllEpisodesKey,
+                                  focusNode: _allNode,
+                                  onPressed: () => _openAll(eps, tab),
+                                  child: Text(l.showEpisodesAll),
+                                )
+                              : KButton(
+                                  key: showAllEpisodesKey,
+                                  focusNode: _allNode,
+                                  icon: Icons.grid_view_rounded,
+                                  label: l.showEpisodesAll,
+                                  onPressed: () => _openAll(eps, tab),
+                                ),
+                        );
+                        if (inSeason.isEmpty || d.isTv) return tabs!;
+                        if (tabs == null || compact) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (tabs != null) ...[
+                                tabs,
+                                const SizedBox(height: 8),
+                              ],
+                              Row(
+                                children: [
+                                  Expanded(child: line),
+                                  const SizedBox(width: 12),
+                                  all,
+                                ],
+                              ),
+                            ],
+                          );
+                        }
+                        return Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 24,
+                          runSpacing: 10,
+                          children: [
+                            tabs,
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(child: line),
+                                const SizedBox(width: 16),
+                                all,
+                              ],
+                            ),
+                          ],
+                        );
+                      }(),
                     ),
                   ),
                 ),
-              ),
-            // SUB-023: only where this title has achievements.
-            SliverToBoxAdapter(
-              child: ItemAchievements(
-                itemId: _show.id,
-                section: (title, strip) =>
-                    DetailSection(title: title, child: strip),
-              ),
-            ),
-            if (cast.isNotEmpty)
-              SliverToBoxAdapter(
-                child: DetailSection(
-                  title: l.detailCastCrew,
-                  child: CreditsRow(credits: cast),
+              // UI-055: one lazy row of the season's episodes (BUG-019: a
+              // thousand of them as fast as ten).
+              if (inSeason.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: _inEpisodes(
+                    d.isTv,
+                    Padding(
+                      key: _rowBox,
+                      padding: EdgeInsets.only(top: d.isTv ? 10 : 6),
+                      child: _FromSide(
+                        // A new row per order and season: it opens on «Далее»
+                        // and comes in from the side the season lies on.
+                        key: ValueKey('episodes-${eps.order.name}-$season'),
+                        step: _seasonStep,
+                        child: _SeasonRow(
+                          episodes: inSeason,
+                          order: eps.order,
+                          hideSpoilers: hideSpoilers,
+                          nextId: nextId,
+                          all: eps.episodes,
+                          canMark: canMark,
+                          onUp: _upFromRow,
+                          upcoming: upcoming,
+                          onFocus: (id) => _seen.value = id,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            // BUG-335: openings, bonus videos, files without a number.
-            if (details.extras.isNotEmpty)
+              // SUB-023: only where this title has achievements.
               SliverToBoxAdapter(
-                child: DetailSection(
-                  title: l.detailExtras,
-                  child: ExtrasRow(item: show, extras: details.extras),
-                ),
-              ),
-            if (techItem != null && (_targetTech != null || _probes))
-              SliverToBoxAdapter(
-                child: DetailSection(
-                  title: l.detailTechInfo,
-                  child: TechInfoSection(
-                    folded: true,
-                    item: techItem,
-                    tech: _targetTech,
-                    notProbedHint: _probes && _targetTech == null,
+                child: _shelf(
+                  d.isTv,
+                  ItemAchievements(
+                    itemId: _show.id,
+                    section: (title, strip) =>
+                        DetailSection(title: title, child: strip),
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: SizedBox(height: d.bottomOf(context) + 24),
-            ),
-          ],
+              if (cast.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: _shelf(
+                    d.isTv,
+                    DetailSection(
+                      title: l.detailCastCrew,
+                      child: CreditsRow(credits: cast),
+                    ),
+                  ),
+                ),
+              // BUG-335: openings, bonus videos, files without a number.
+              if (details.extras.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: _shelf(
+                    d.isTv,
+                    DetailSection(
+                      title: l.detailExtras,
+                      child: ExtrasRow(item: show, extras: details.extras),
+                    ),
+                  ),
+                ),
+              if (techItem != null && (_targetTech != null || _probes))
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailTechInfo,
+                    child: TechInfoSection(
+                      folded: true,
+                      item: techItem,
+                      tech: _targetTech,
+                      notProbedHint: _probes && _targetTech == null,
+                    ),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: SizedBox(height: d.bottomOf(context) + 24),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  /// TV: the picture of the show leaves before the episodes stand in their
+  /// place, and the still of one comes behind them.
+  Widget _hero(bool tv, Widget hero) => !tv
+      ? hero
+      : AnimatedBuilder(
+          animation: _scroll,
+          builder: (context, child) =>
+              Opacity(opacity: _light.show, child: child),
+          child: hero,
+        );
+
+  Widget _stage({
+    required bool tv,
+    required List<ShowEpisode> episodes,
+    required String? start,
+    required bool hideSpoilers,
+    required Widget child,
+  }) => !tv
+      ? child
+      : Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedBuilder(
+              animation: _scroll,
+              builder: (context, child) => Opacity(
+                key: const ValueKey('tv-series-stage'),
+                opacity: _light.still,
+                child: child,
+              ),
+              child: episodes.isEmpty
+                  ? const SizedBox.expand()
+                  : TvEpisodeStages(
+                      show: _show,
+                      episodes: episodes,
+                      start: start,
+                      at: _seen,
+                      hidden: (e) => hideSpoilers && e.unseen,
+                      foot: tvPx(486),
+                    ),
+            ),
+            child,
+          ],
+        );
 
   /// ↑ from the episodes or their range chips (BUG-206): «Все серии» over
   /// the right half of the row, the season tabs over the left one.
@@ -1239,7 +1432,11 @@ class _SeasonRow extends StatelessWidget {
     this.canMark = false,
     this.onUp,
     this.upcoming,
+    this.onFocus,
   });
+
+  /// TV: the remote came to an episode.
+  final ValueChanged<String>? onFocus;
 
   final List<ShowEpisode> episodes;
   final EpisodeOrder order;
@@ -1258,7 +1455,7 @@ class _SeasonRow extends StatelessWidget {
     final l = context.l10n;
     final width = d.isPhone
         ? math.min(300.0, MediaQuery.sizeOf(context).width * .72)
-        : (d.isTv ? 260.0 : 300.0);
+        : (d.isTv ? tvEpisodeWidth : 300.0);
     // Still + three text lines (code, title, two of overview).
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final next = nextId == null
@@ -1272,16 +1469,17 @@ class _SeasonRow extends StatelessWidget {
       count: episodes.length + (up == null ? 0 : 1),
       cardWidth: width,
       // UI-072: no empty band under episodes without an overview.
-      cardHeight:
-          width * 9 / 16 +
-          (!d.isCompact(context) ||
-                      episodes.any(
-                        (e) => e.item.overview?.isNotEmpty ?? false,
-                      ) ||
-                      up != null
-                  ? 112
-                  : 68) *
-              textScale,
+      cardHeight: d.isTv
+          ? tvEpisodeHeight(textScale)
+          : width * 9 / 16 +
+                (!d.isCompact(context) ||
+                            episodes.any(
+                              (e) => e.item.overview?.isNotEmpty ?? false,
+                            ) ||
+                            up != null
+                        ? 112
+                        : 68) *
+                    textScale,
       startIndex: next < 0 ? null : next,
       onUp: onUp,
       rangeLabel: (first, last) => (
@@ -1310,6 +1508,7 @@ class _SeasonRow extends StatelessWidget {
           hideSpoilers: hideSpoilers,
           next: e.item.id == nextId,
           width: width,
+          onTvFocus: d.isTv ? () => onFocus?.call(e.item.id) : null,
           onTap: () => playVideo(
             context,
             e.item,
@@ -1491,7 +1690,11 @@ class _EpisodeCard extends StatelessWidget {
     this.horizontal = false,
     this.next = false,
     this.onMenu,
+    this.onTvFocus,
   });
+
+  /// In the row of a TV (tv_series.dart); the remote came to it.
+  final VoidCallback? onTvFocus;
 
   final ShowEpisode episode;
   final EpisodeOrder order;
@@ -1582,7 +1785,7 @@ class _EpisodeCard extends StatelessWidget {
             ),
             // BUG-205, DSN-053: only on the chosen card; a finger needs no
             // sign to tap a picture.
-            if (!hidden && focused && !d.isPhone)
+            if (!hidden && focused && !d.isPhone && onTvFocus == null)
               Center(
                 child: Icon(
                   Icons.play_circle_outline,
@@ -1601,6 +1804,21 @@ class _EpisodeCard extends StatelessWidget {
         ),
       ),
     );
+
+    if (onTvFocus case final came?) {
+      return TvEpisodeCard(
+        focusNode: focusNode,
+        episode: episode,
+        still: still(false),
+        hidden: hidden,
+        semanticLabel: '$code ${e.title}',
+        onFocus: (f) {
+          if (f) came();
+        },
+        onTap: onTap,
+        onMenu: onMenu,
+      );
+    }
 
     final overview = e.overview;
     final times = [

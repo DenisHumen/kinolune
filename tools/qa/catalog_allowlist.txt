@@ -264,6 +264,7 @@ title-frame-box-*  # container of the file's frame in place of a poster (META-04
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)
+tv-episode-still-*  # картинка за страницей сериала, меняется сама
 tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
 tv-light  # DSN-061: the layer of light under the pages of the TV mode, nothing to press
 tv-quick-first  # DSN-064: the first page of the quick menu, a place

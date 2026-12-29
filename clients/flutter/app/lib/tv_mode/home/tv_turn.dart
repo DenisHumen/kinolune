@@ -25,9 +25,12 @@ class TvTurns extends InheritedWidget {
 
 /// A shelf of such a page.
 class TvTurn extends StatelessWidget {
-  const TvTurn({super.key, required this.child});
+  const TvTurn({super.key, this.place, required this.child});
 
   final Widget child;
+
+  /// Where the page goes instead: an offset of its scroll, null to stay.
+  final double? Function()? place;
 
   /// The upper edge of the name of the shelf.
   static final top = tvPx(60);
@@ -38,24 +41,40 @@ class TvTurn extends StatelessWidget {
       canRequestFocus: false,
       skipTraversal: true,
       onFocusChange: (inside) {
-        if (inside) _turn(context);
+        if (inside) _turn(context, place);
       },
       child: child,
     ),
   );
 
-  static void _turn(BuildContext context) {
+  static bool _holdsFocus(BuildContext context) {
+    var inside = false;
+    FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+      inside = identical(e, context);
+      return !inside;
+    });
+    return inside;
+  }
+
+  static void _turn(BuildContext context, double? Function()? place) {
     // The move of the focus brings the card into view by itself: after it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!context.mounted) return;
+      // Through here on the way to another shelf: that one places the page.
+      if (!context.mounted || !_holdsFocus(context)) return;
       final page = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
       final box = context.findRenderObject();
       if (page == null || box == null || !box.attached) return;
-      final to =
-          (RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset -
-                  top)
-              .clamp(page.minScrollExtent, page.maxScrollExtent);
-      if ((to - page.pixels).abs() < .5) return;
+      final want = place == null
+          ? RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset -
+                top
+          : place();
+      if (want == null) return;
+      final to = want.clamp(page.minScrollExtent, page.maxScrollExtent);
+      if ((to - page.pixels).abs() < .5) {
+        // It may have set off for the shelf the focus only touched.
+        if (page.isScrollingNotifier.value) page.jumpTo(to);
+        return;
+      }
       if (PaMotion.of(context).reduceMotion) {
         page.jumpTo(to);
       } else {
