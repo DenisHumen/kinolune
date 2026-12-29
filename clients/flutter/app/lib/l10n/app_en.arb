@@ -4359,14 +4359,6 @@
   "@libUploadWillResume": {
     "description": "LIB-027: the network dropped, an automatic retry is planned."
   },
-  "libraryJumpTo": "Go to…",
-  "@libraryJumpTo": {
-    "description": "TV: a line of the sheet of choices; opens the list of letters, years or months to go to"
-  },
-  "libraryThisWeek": "This week",
-  "@libraryThisWeek": {
-    "description": "TV: mark of the titles added in the last seven days"
-  },
   "libraryAlphabetIndex": "Alphabet index",
   "libraryBadgeNew": "New",
   "@libraryBadgeNew": {
@@ -4516,6 +4508,10 @@
   "libraryFilterYears": "Year",
   "@libraryFilterYears": {
     "description": "Heading of the decade filters."
+  },
+  "libraryJumpTo": "Go to…",
+  "@libraryJumpTo": {
+    "description": "TV: a line of the sheet of choices; opens the list of letters, years or months to go to"
   },
   "libraryMenuCopyLink": "Copy link",
   "@libraryMenuCopyLink": {
@@ -4747,6 +4743,10 @@
   "librarySortRating": "My rating",
   "librarySortTitle": "Title",
   "librarySortYear": "Year",
+  "libraryThisWeek": "This week",
+  "@libraryThisWeek": {
+    "description": "TV: mark of the titles added in the last seven days"
+  },
   "libraryUnplayableDiscImage": "Disc images play from the library: add the folder with this image as a source, and the film opens with all its tracks.",
   "libraryUnplayableOk": "OK",
   "libraryUnplayableOther": "Kinolune can't play this file yet.",
