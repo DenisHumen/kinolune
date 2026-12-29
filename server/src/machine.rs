@@ -245,6 +245,7 @@ fn look(
         (status = 403, description = "Not an administrator", body = ApiError),
     )
 )]
+#[allow(clippy::too_many_arguments)] // Each is a part of the state.
 pub(crate) async fn machine(
     ConnectInfo(PeerAddr(peer)): ConnectInfo<PeerAddr>,
     State(auth): State<Auth>,
