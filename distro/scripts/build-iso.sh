@@ -16,7 +16,8 @@
 # so the host needs only docker or rootful podman (no image-builder, no sudo on the host).
 # Its storage, caches and /var/tmp are host directories: overlayfs (podman, buildah) cannot
 # use the helper's own overlay root as an upper layer.
-# Output: kinolune-os-<VERSION>-x86_64.iso, .sha256 and iso-info.txt (sizes, squashfs).
+# Output: kinolune-os-<VERSION>-x86_64.iso, .sha256, iso-info.txt (sizes, squashfs) and
+# -packages.tsv, every package inside with its source package (BUG-388).
 #
 # Env: VERSION          version written into the images (default 0.0.0-dev.<timestamp>);
 #      PAYLOAD_TARGET   registry ref the installed system follows
@@ -131,6 +132,16 @@ helper nice -n 10 podman build --isolation=chroot \
     --build-arg "BASE_IMAGE=${BASE_IMAGE}" \
     --build-arg "ALPHA_OS_VERSION=${VERSION}" \
     -f /src/distro/installer/Containerfile -t "${INSTALLER_TAG}" /src/distro
+
+# BUG-388: what is inside, for collect-sources.py: the installed system and the live one.
+helper bash -euc '
+    for image in "$1" "$2"; do
+        c="$(podman create "${image}" true)"
+        podman cp "${c}:/usr/share/kinolune-os/sources/packages.tsv" - | tar -xO
+        podman rm "${c}" >/dev/null
+    done | { IFS= read -r head; printf "%s\n" "${head}"; grep -vxF "${head}" | LC_ALL=C sort -u; } > "/out/$3-packages.tsv"
+    test "$(wc -l < "/out/$3-packages.tsv")" -gt 100
+    ' _ "${PAYLOAD_TARGET}" "${INSTALLER_TAG}" "${ISO_NAME}"
 
 log "image-builder generic-iso (payload ${PAYLOAD_TARGET})"
 helper rm -rf /out/build

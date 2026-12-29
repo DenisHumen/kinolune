@@ -112,6 +112,13 @@ void followOffline(AppServices services) {
 /// when a late one is there. [account]: this build has our backend.
 void followOwnServer(AppServices services, {bool? account}) {
   unawaited(services.serverNotices?.start());
+  if (services.remoteAccess case final link?) {
+    services.homeMemory.watch(
+      services.availability,
+      link,
+      () => services.managedSources,
+    );
+  }
   if (!(account ?? AppConfig.accountBackendUrl.isNotEmpty)) return;
   // SUB-011: our relay lets in this device and the own servers on it; once
   // for a link.
@@ -121,6 +128,7 @@ void followOwnServer(AppServices services, {bool? account}) {
       link,
       sharedAccountController(services.secureStore),
       availability: services.availability,
+      preferences: services.preferences,
     );
   }
 }
@@ -318,6 +326,9 @@ Future<core.CoreRemoteConfig?> _openRemoteConfig(String dataDir) async {
 /// is on sale. Turning it off hides purchases only; entitlements stay.
 void _applyPlusConfig(core.CoreRemoteConfig config) {
   final on = config.isEnabled(feature: kPlusEnabledFlag);
-  plusAvailability.remoteEnabled = on;
+  plusAvailability
+    ..remoteEnabled = on
+    // SRV-029: what the app may promise away from home.
+    ..relayOn = config.isEnabled(feature: kPlusRelayFlag);
   debugPrint('Plus ${on ? 'on sale' : 'not on sale'} (remote config)');
 }

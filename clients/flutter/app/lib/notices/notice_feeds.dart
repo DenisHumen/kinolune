@@ -43,6 +43,7 @@ import 'availability_notices.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart' show maxNoticeMedia, noticeMediaPage;
 import 'notifier.dart';
+import 'remote_default_notice.dart';
 import 'title_notices.dart';
 
 /// How often the Twitch download and recording queues are read.
@@ -100,6 +101,7 @@ class NoticeFeeds {
   Timer? _poll;
   int? _profileId;
   AvailabilityNotices? _availability;
+  RemoteDefaults? _remote;
 
   /// Follows the events once [services] has all of its services (UI-076):
   /// that is before sync starts, so none of its events is missed.
@@ -126,6 +128,8 @@ class NoticeFeeds {
       availability: services.availability,
       post: _post,
     )..start();
+    // SRV-029: access away from home follows the default, and is said once.
+    _remote = RemoteDefaults(services, post: _post)..start();
     if (services.twitchDownloads != null || services.twitchArchive != null) {
       unawaited(_pollTwitch());
       _poll = Timer.periodic(twitchQueuePoll, (_) => unawaited(_pollTwitch()));
@@ -168,6 +172,7 @@ class NoticeFeeds {
     services.removeListener(_waitLoaded);
     _poll?.cancel();
     _availability?.dispose();
+    _remote?.dispose();
     _lifecycle?.dispose();
     for (final s in _subs) {
       unawaited(s.cancel());

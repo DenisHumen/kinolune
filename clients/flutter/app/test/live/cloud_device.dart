@@ -440,6 +440,7 @@ void main() {
           await sources.kinoluneSetRemote(
             id: added.id,
             settings: const CoreKinoluneRemoteSettings(
+              automatic: false,
               enabled: true,
               relay: 'plus',
             ),

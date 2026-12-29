@@ -8,6 +8,7 @@
 //! sources through the loopback stream proxy (ADR-0038), like the video.
 
 use pa_library::rusqlite::{Connection, params};
+use pa_vfs::VfsPath;
 
 use crate::items::{local_path, relative};
 use crate::{Catalog, Error};
@@ -15,6 +16,9 @@ use crate::{Catalog, Error};
 /// A subtitle file that belongs to a video.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sidecar {
+    /// The source it is read from: not always the one of the video, whose
+    /// same file in another source may have more subtitles (LIB-034).
+    pub source_id: i64,
     /// Path relative to the source root, like [`Item::rel_path`](crate::Item::rel_path).
     pub rel_path: String,
     /// Absolute path for local sources, `None` for network ones (the app
@@ -28,6 +32,14 @@ pub struct Sidecar {
     pub hearing_impaired: bool,
     /// Marked as the default track in its name.
     pub default: bool,
+}
+
+impl Sidecar {
+    /// The file name, without case.
+    fn name(&self) -> String {
+        let name = self.rel_path.rsplit('/').next().unwrap_or(&self.rel_path);
+        name.to_lowercase()
+    }
 }
 
 /// Subtitles named after the file come first, then the subtitles of its
@@ -64,6 +76,7 @@ pub(crate) fn sidecars(
         let uri: String = r.get(5)?;
         let rel = relative(&stored);
         Ok(Sidecar {
+            source_id,
             local_path: local_path(&uri, &rel),
             rel_path: rel,
             lang: r.get(1)?,
@@ -80,7 +93,27 @@ impl Catalog {
     /// source `source_id`, as [`Item::rel_path`](crate::Item::rel_path) and
     /// [`Version::rel_path`](crate::Version::rel_path)). Empty for an
     /// unknown file or one without subtitles.
+    ///
+    /// Those next to the same file in another source that is on follow
+    /// (LIB-034), without the ones of a name and language already there.
     pub fn sidecar_subtitles(&self, source_id: i64, rel_path: &str) -> Result<Vec<Sidecar>, Error> {
-        sidecars(&self.lock(), source_id, rel_path)
+        let mut out = sidecars(&self.lock(), source_id, rel_path)?;
+        let path = VfsPath::parse(&format!("/{}", rel_path.trim_start_matches('/')))?;
+        for (source, path) in self.other_ways(source_id, &path)? {
+            let conn = self.lock();
+            let on: bool =
+                conn.query_row("SELECT enabled FROM sources WHERE id = ?1", [source], |r| {
+                    r.get(0)
+                })?;
+            if !on {
+                continue;
+            }
+            for s in sidecars(&conn, source, path.as_str())? {
+                if !out.iter().any(|o| o.name() == s.name() && o.lang == s.lang) {
+                    out.push(s);
+                }
+            }
+        }
+        Ok(out)
     }
 }

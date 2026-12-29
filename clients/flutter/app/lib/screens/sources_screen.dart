@@ -555,7 +555,12 @@ class _SourceCard extends StatelessWidget {
           ),
           // UI-028: a wrong share or folder is fixed by picking it. UI-044:
           // anything else has its one «Исправить».
-          fixLabel: pickFolder(rawError) ? l.sourcesSmbSetupChooseFolder : null,
+          fixLabel: pickFolder(rawError)
+              ? l.sourcesSmbSetupChooseFolder
+              : classifySourceMessage(rawError) ==
+                    SourceErrorCode.certificateChanged
+              ? l.sourcesConnectAgain
+              : null,
           onFix: pickFolder(rawError)
               ? () => _fixFolder(context)
               : () => runErrorFix(

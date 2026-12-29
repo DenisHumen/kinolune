@@ -143,7 +143,9 @@ fn item_of_file(
                 |r| r.get(0),
             )
             .optional()?
-            .map(ItemRef::Track),
+            // The one the lists show, of several ways to a song (LIB-034).
+            .map(|t| crate::ways::listed_track(conn, t).map(ItemRef::Track))
+            .transpose()?,
         None => None,
     })
 }

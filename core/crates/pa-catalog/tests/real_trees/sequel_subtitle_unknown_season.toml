@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MPL-2.0
+# Сиквел, которого на TMDB нет: у сериала один сезон, а название папки находит
+# тот же сериал по другому названию (BUG-414). Поставить файлы некуда: они
+# ждут человека отдельно и не ложатся «версиями» на первый сезон.
+title = "Сиквел с подзаголовком, которого нет на TMDB"
+source = "BUG-414"
+files = [
+  "Darker than Black/Darker than Black - S01E{01..25}.mp4",
+  "Darker than Black Ryuusei no Gemini/Darker than Black Ryuusei no Gemini S01E{01..12}.mp4",
+]
+
+[[tmdb.tv]]
+id = 31718
+name = "Темнее черного"
+original = "-黒の契約者-"
+year = 2007
+aka = ["Darker than Black", "Darker than Black: Ryuusei No Gemini"]
+seasons = { 1 = 25 }
+season_years = { 1 = 2007 }
+
+[[offline]]
+anidb = 4906
+mal = 2025
+type = "TV"
+episodes = 25
+year = 2007
+title = "Darker than Black: Kuro no Keiyakusha"
+synonyms = ["Darker than Black", "Темнее черного"]
+
+[[offline]]
+anidb = 6644
+mal = 6573
+type = "TV"
+episodes = 12
+year = 2009
+title = "Darker than Black: Ryuusei no Gemini"
+
+[[expect]]
+work = "tv:31718"
+seasons = { 1 = "1-25" }
+state = "auto"
+
+[[expect]]
+work = "local:Darker than Black Ryuusei no Gemini"
+seasons = { 1 = "1-12" }
