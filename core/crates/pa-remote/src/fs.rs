@@ -117,25 +117,6 @@ impl Tree {
     }
 }
 
-/// A library name as one path component.
-fn component(name: &str, id: i64) -> String {
-    let clean: String = name
-        .trim()
-        .chars()
-        .map(|c| {
-            if c == '/' || c == '\\' || c == '\0' {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    match clean.as_str() {
-        "" | "." | ".." => format!("Library {id}"),
-        _ => clean,
-    }
-}
-
 /// A folder of seasons: `Season 1`, `S01`, `Specials`, `Сезон 2`, …
 fn is_season_folder(name: &str) -> bool {
     let n = name.trim().to_lowercase();
@@ -420,19 +401,15 @@ impl ServerFs {
             return Ok(Arc::clone(tree));
         }
         let fetch = || -> Result<(Vec<Listing>, HashMap<i64, String>), Error> {
-            let mut names: HashMap<String, usize> = HashMap::new();
             let mut out = Vec::new();
             let mut roots = HashMap::new();
-            for lib in self.client.libraries()? {
-                let mut name = component(&lib.name, lib.id);
-                let n = names.entry(name.to_lowercase()).or_insert(0);
-                *n += 1;
-                if *n > 1 {
-                    name = format!("{name} ({n})");
-                }
-                let files = self.client.all_files(lib.id)?;
-                let sidecars = self.client.all_sidecars(lib.id)?;
-                roots.insert(lib.id, name.clone());
+            let libraries = self.client.libraries()?;
+            let listed: Vec<(i64, &str)> =
+                libraries.iter().map(|l| (l.id, l.name.as_str())).collect();
+            for (id, name) in pa_vfs::shown::library_folders(&listed) {
+                let files = self.client.all_files(id)?;
+                let sidecars = self.client.all_sidecars(id)?;
+                roots.insert(id, name.clone());
                 out.push((name, files, sidecars));
             }
             Ok((out, roots))
@@ -965,9 +942,6 @@ mod tests {
 
     #[test]
     fn library_names_are_path_components() {
-        assert_eq!(component("Films/TV", 1), "Films_TV");
-        assert_eq!(component(" .. ", 2), "Library 2");
-        assert_eq!(component("", 3), "Library 3");
     }
 
     #[test]

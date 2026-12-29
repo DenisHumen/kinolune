@@ -50,6 +50,7 @@ pub mod iso;
 mod local;
 pub mod media_delete;
 mod path;
+pub mod shown;
 mod source;
 mod vfs;
 mod write;

@@ -1051,6 +1051,38 @@ impl Libraries {
         }
     }
 
+    /// Takes the fixes of recognition devices made in this server's
+    /// libraries (SRV-032): every device then gets the right film with the
+    /// list of files. Blocking.
+    pub(crate) fn take_fixes(&self, fixes: &[pa_sync::Op]) {
+        if fixes.is_empty() {
+            return;
+        }
+        let catalog = self.catalog();
+        let sources = match catalog.sources() {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!(error = %e, "fixes of devices not taken");
+                return;
+            }
+        };
+        let listed: Vec<(i64, &str)> = sources.iter().map(|s| (s.id, s.name.as_str())).collect();
+        let shown = pa_vfs::shown::library_folders(&listed);
+        let mut changed = 0;
+        for op in fixes {
+            match catalog.apply_served_rule(op, &shown) {
+                Ok(true) => changed += 1,
+                Ok(false) => {}
+                Err(e) => tracing::warn!(error = %e, "fix of a device not taken"),
+            }
+        }
+        if changed > 0 {
+            tracing::info!(changed, "libraries: fixes of devices taken");
+            self.emit(LibraryEvent::LibrariesChanged);
+            self.kick_metadata();
+        }
+    }
+
     /// Asks the metadata worker for a run.
     pub fn kick_metadata(&self) {
         if let Some(tx) = lock(&self.inner.kick).as_ref() {
