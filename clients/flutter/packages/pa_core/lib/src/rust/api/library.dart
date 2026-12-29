@@ -545,11 +545,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// The path (same source) of the playlist of film `rel_path` made at
   /// `kbps` while it plays, with the audio stream `audio` (position among
-  /// the audio streams; the default one without). Asks nothing.
+  /// the audio streams; the default one without) and the text of the
+  /// subtitle stream `subtitle`. Asks nothing.
   Future<String?> kinoluneLivePath({
     required String relPath,
     required int kbps,
     int? audio,
+    int? subtitle,
   });
 
   /// The device changed networks (Wi-Fi, mobile data, none): servers
