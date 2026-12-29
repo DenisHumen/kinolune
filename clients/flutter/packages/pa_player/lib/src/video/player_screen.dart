@@ -55,6 +55,7 @@ import 'screen_brightness.dart';
 import 'sleep_timer.dart';
 import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
+import 'tv/tv_next.dart';
 import 'tv/tv_panel.dart';
 import 'tv/tv_thread.dart';
 import 'tv/tv_waiting.dart';
@@ -2562,7 +2563,21 @@ class PlayerScreenState extends State<PlayerScreen>
         if (!repeat) upNext.hide();
         return KeyEventResult.handled;
       }
-      if (_upNextFocus.hasFocus) {
+      if (_tvPanel && _upNextFocus.hasFocus) {
+        // DSN-068: the capsule is one button; «Up» and «Down» are for the
+        // panel, the other arrows lead the film as without it.
+        if (k == LogicalKeyboardKey.arrowUp ||
+            k == LogicalKeyboardKey.arrowDown) {
+          osd.show();
+          _playFocus.requestFocus();
+          return KeyEventResult.handled;
+        }
+        if (repeat &&
+            k != LogicalKeyboardKey.arrowLeft &&
+            k != LogicalKeyboardKey.arrowRight) {
+          return KeyEventResult.handled;
+        }
+      } else if (_upNextFocus.hasFocus) {
         final done = _promptKey(
           _upNextFocus,
           e,
@@ -3052,6 +3067,7 @@ class PlayerScreenState extends State<PlayerScreen>
                                     listenable: Listenable.merge([
                                       upNext,
                                       barHeight,
+                                      osd,
                                     ]),
                                     builder: (context, _) => upNext.visible
                                         ? _UpNextCard(state: this)
@@ -3463,6 +3479,41 @@ class _UpNextCard extends StatelessWidget {
     // A phone on its side and a TV have width, not height.
     final wide = size.height < 640 && size.width >= 600;
     final picture = item.picture;
+    // The ring runs full while the seconds run out.
+    final progress = counts && controller.countdown > Duration.zero
+        ? 1 -
+              controller.remaining.inMilliseconds /
+                  controller.countdown.inMilliseconds
+        : null;
+    if (state._tvPanel) {
+      // One layer at a time (DSN-068): the panel covers its place.
+      if (state.osd.panel != OsdPanel.none) return const SizedBox.shrink();
+      final heading = item.franchise ? l.upNextFranchise : l.nextEpisode;
+      final title = item.franchiseTitle ?? item.request.title;
+      return _PromptPlace(
+        state: state,
+        child: SizedBox(
+          key: const ValueKey('up-next'),
+          width: 280,
+          child: Focus(
+            focusNode: state._upNextFocus,
+            child: TvNextCapsule(
+              key: const ValueKey('up-next-play'),
+              heading: heading,
+              title: title,
+              said: [
+                heading,
+                title,
+                if (counts) l.upNextIn(seconds),
+              ].join('. '),
+              picture: picture == null ? null : Builder(builder: picture),
+              progress: progress,
+              onPressed: controller.playNow,
+            ),
+          ),
+        ),
+      );
+    }
     return _PromptPlace(
       state: state,
       // A TV has no pointer on its way to it.
@@ -3495,12 +3546,7 @@ class _UpNextCard extends StatelessWidget {
               label: credits == null || item.franchise
                   ? l.playNow
                   : l.nextEpisode,
-              // The ring runs full while the seconds run out.
-              progress: counts && controller.countdown > Duration.zero
-                  ? 1 -
-                        controller.remaining.inMilliseconds /
-                            controller.countdown.inMilliseconds
-                  : null,
+              progress: progress,
               onPressed: controller.playNow,
             ),
             others: [

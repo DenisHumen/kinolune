@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/src/video/player_prompts.dart';
+import 'package:pa_player/src/video/tv/tv_next.dart';
 import 'package:pa_player/testing.dart';
 
 const _intro = SkipSegment(
@@ -82,7 +83,10 @@ int _opened(FakePlayerEngine e) =>
 /// The key of the prompt's button that has the focus.
 String? _lit() {
   final at = FocusManager.instance.primaryFocus?.context;
-  final key = at?.findAncestorWidgetOfExactType<PromptButton>()?.key;
+  // The next episode of a TV is one capsule (DSN-068).
+  final key =
+      at?.findAncestorWidgetOfExactType<PromptButton>()?.key ??
+      at?.findAncestorWidgetOfExactType<TvNextCapsule>()?.key;
   return key is ValueKey<String> ? key.value : null;
 }
 
@@ -268,21 +272,18 @@ void main() {
       await _close(t);
     });
 
-    testWidgets('Cancel cancels', (t) async {
+    testWidgets('it is one capsule, the arrows lead the film', (t) async {
       final (engine, state) = await card(t);
-      await _press(t, LogicalKeyboardKey.arrowRight);
-      expect(_lit(), 'up-next-cancel');
-      // The end of the row stays the end.
-      await _press(t, LogicalKeyboardKey.arrowRight);
-      expect(_lit(), 'up-next-cancel');
-      await _press(t, LogicalKeyboardKey.arrowLeft);
+      expect(_key('up-next-cancel'), findsNothing);
+      state.osd.hide();
+      await _wait(t);
       expect(_lit(), 'up-next-play');
+      final size = t.getSize(_key('up-next-play'));
+      expect(size.width, 280);
+      final at = engine.state.value.position;
       await _press(t, LogicalKeyboardKey.arrowRight);
-      await _press(t, LogicalKeyboardKey.select);
-      expect(state.upNext.visible, isFalse);
+      expect(engine.state.value.position, greaterThan(at));
       expect(_opened(engine), 1);
-      // The player has the remote again.
-      expect(FocusManager.instance.primaryFocus?.debugLabel, contains('scrub'));
       await _close(t);
     });
 
@@ -329,8 +330,10 @@ void main() {
       engine.advance(const Duration(milliseconds: 100));
       await _wait(t, 3);
       expect(_lit(), 'up-next-play');
+      // On the panel, first after the ring.
+      await _press(t, LogicalKeyboardKey.arrowUp);
       await _press(t, LogicalKeyboardKey.arrowRight);
-      expect(_lit(), 'up-next-skip-credits');
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'osd-tv-skip');
       await _press(t, LogicalKeyboardKey.select);
       expect(state.upNext.visible, isFalse);
       expect(state.request.uri, '/m/1.mkv');
