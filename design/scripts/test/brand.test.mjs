@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { APP_ID, buildAll, ico, png } from '../brand-build.mjs';
 
 const pngSize = (b) => [b.readUInt32BE(16), b.readUInt32BE(20)];
@@ -62,5 +63,26 @@ test('committed exports are up to date (same as brand:check)', async () => {
   for (const [p, data] of out) {
     const cur = await readFile(p);
     assert.ok(cur.equals(Buffer.from(data)), `stale ${p}; run \`just design brand\``);
+  }
+});
+
+test('placeholders carry the flat v3 mark, never the v1 one (DSN-060)', async () => {
+  const dir = fileURLToPath(new URL('../../', import.meta.url));
+  const mark = await readFile(path.join(dir, 'brand/v3/mark.svg'), 'utf8');
+  const paths = [...mark.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(paths.length, 2);
+  for (const name of ['poster', 'backdrop', 'album', 'artist']) {
+    const svg = await readFile(path.join(dir, `placeholders/${name}.svg`), 'utf8');
+    assert.ok(!svg.includes('M531.74 192.15'), `${name}: v1 mark`);
+    if (name !== 'artist') for (const d of paths) assert.ok(svg.includes(d), `${name}: v3 mark`);
+  }
+});
+
+test('the app has the same placeholders as design/ (DSN-060)', async () => {
+  const dir = fileURLToPath(new URL('../../', import.meta.url));
+  for (const name of ['poster', 'backdrop', 'album', 'artist']) {
+    const master = await readFile(path.join(dir, `placeholders/export/${name}.png`));
+    const copy = await readFile(path.join(dir, `../clients/flutter/app/assets/placeholders/${name}.png`));
+    assert.ok(copy.equals(master), `copy placeholders/export/${name}.png to the app`);
   }
 });

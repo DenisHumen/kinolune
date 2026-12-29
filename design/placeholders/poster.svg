@@ -8,8 +8,9 @@
     </linearGradient>
   </defs>
   <rect width="400" height="600" fill="url(#bg)"/>
-  <g transform="translate(140 240) scale(0.117)" fill="#ffffff" fill-opacity="0.14">
-    <path d="M531.74 192.15A320 320 0 1 0 817.76 634.17A264 264 0 1 1 531.74 192.15Z"/>
-    <path stroke="#ffffff" stroke-opacity="0.14" stroke-width="52" stroke-linejoin="round" d="M598 322V538L782 430Z"/>
+  <!-- The flat mark: both paths of ../brand/v3/mark.svg (DSN-060). -->
+  <g transform="translate(152 252) scale(0.09375)" fill="#ffffff" fill-opacity="0.14">
+    <path fill-rule="evenodd" d="M502.25 55.46A457.14 457.14 0 1 0 944.16 696.08A10.06 10.06 0 0 0 929.53 683.56A370.74 370.74 0 0 1 508.76 73.58A10.06 10.06 0 0 0 502.25 55.46ZM769.43 769.06A366.63 366.63 0 0 1 371.97 192.87A391.31 391.31 0 0 0 769.43 769.06Z"/>
+    <path d="M875.53 406.9A68.57 68.57 0 0 1 875.53 525.67L669.66 644.53A68.57 68.57 0 0 1 566.81 585.14L566.81 347.43A68.57 68.57 0 0 1 669.66 288.04Z"/>
   </g>
 </svg>
