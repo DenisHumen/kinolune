@@ -74,7 +74,7 @@ impl Connected<IncomingStream<'_, crate::tls::PlainListener>> for PeerAddr {
     }
 }
 
-/// A tunnelled peer (SRV-013) comes from the internet: [`RELAYED`].
+/// A tunnelled peer (SRV-013) comes from the internet: [`tunnelled`].
 impl Connected<IncomingStream<'_, crate::remote::Tunnelled>> for PeerAddr {
     fn connect_info(_stream: IncomingStream<'_, crate::remote::Tunnelled>) -> Self {
         Self(RELAYED)
@@ -101,7 +101,7 @@ pub(crate) struct AppState {
     compat: crate::compat::CompatWatch,
     install_count: crate::install_count::InstallCount,
     os_updater: crate::os_update::OsUpdater,
-    remote: crate::remote::RemoteInfo,
+    remote: crate::remote::RemoteControl,
     web: crate::web::Web,
 }
 
@@ -111,7 +111,7 @@ impl FromRef<AppState> for crate::web::Web {
     }
 }
 
-impl FromRef<AppState> for crate::remote::RemoteInfo {
+impl FromRef<AppState> for crate::remote::RemoteControl {
     fn from_ref(state: &AppState) -> Self {
         state.remote.clone()
     }
@@ -255,6 +255,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_api::login_pin))
         .routes(routes!(auth_api::challenge))
         .routes(routes!(auth_api::login_device))
+        .routes(routes!(auth_api::set_family_devices))
         .routes(routes!(auth_api::refresh))
         .routes(routes!(auth_api::logout))
         .routes(routes!(auth_api::me))
@@ -300,6 +301,14 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
             crate::family_admin::leave
         ))
         .routes(routes!(crate::family_admin::key))
+        .routes(routes!(
+            crate::remote::get_remote,
+            crate::remote::set_remote
+        ))
+        .routes(routes!(
+            crate::remote::plus_granted,
+            crate::remote::plus_ended
+        ))
         .routes(routes!(crate::family_admin::remove_member))
         .routes(routes!(
             crate::anidb::status,
@@ -360,7 +369,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             compat: server.compat().clone(),
             install_count: server.install_count().clone(),
             os_updater: server.os_updater().clone(),
-            remote: server.remote_info().clone(),
+            remote: server.remote_control().clone(),
             web: web.clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
@@ -468,6 +477,24 @@ async fn authenticate(State(auth): State<Auth>, mut request: Request, next: Next
 /// machine itself ([`demote_relayed`]): neither loopback nor a LAN address.
 pub(crate) const RELAYED: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0);
+
+/// The peer of a request through the tunnel of remote access: an address of
+/// its own for every node, so that failed sign-ins of one device do not
+/// lock the others out. In the discard-only range `100::/64` (RFC 6666):
+/// never a real peer, neither loopback nor a LAN address.
+pub(crate) fn tunnelled(node: &[u8; 32]) -> SocketAddr {
+    let mut ip = [0u8; 16];
+    ip[0] = 1;
+    ip[8..].copy_from_slice(&node[..8]);
+    SocketAddr::new(std::net::IpAddr::V6(ip.into()), 0)
+}
+
+/// Whether `peer` is [`tunnelled`] or [`RELAYED`]: no address of a device in
+/// the network of this server.
+pub(crate) fn from_elsewhere(peer: SocketAddr) -> bool {
+    peer == RELAYED
+        || matches!(peer.ip(), std::net::IpAddr::V6(ip) if ip.segments()[..4] == [0x100, 0, 0, 0])
+}
 
 /// The trust of the machine itself (administration before the first
 /// administrator, `[auth] trust_loopback`, setup without the code) belongs
@@ -842,7 +869,7 @@ async fn health(
     State(library): State<Library>,
     State(auth): State<Auth>,
     State(compat): State<crate::compat::CompatWatch>,
-    State(remote): State<crate::remote::RemoteInfo>,
+    State(remote): State<crate::remote::RemoteControl>,
 ) -> Response {
     health_response(&library, &auth, &compat, &remote).await
 }
@@ -864,7 +891,7 @@ async fn healthz(
     State(library): State<Library>,
     State(auth): State<Auth>,
     State(compat): State<crate::compat::CompatWatch>,
-    State(remote): State<crate::remote::RemoteInfo>,
+    State(remote): State<crate::remote::RemoteControl>,
 ) -> Response {
     health_response(&library, &auth, &compat, &remote).await
 }
@@ -873,7 +900,7 @@ async fn health_response(
     library: &Library,
     auth: &Auth,
     compat: &crate::compat::CompatWatch,
-    remote: &crate::remote::RemoteInfo,
+    remote: &crate::remote::RemoteControl,
 ) -> Response {
     let (status, db) = match library.schema_version().await {
         Ok(schema) => (

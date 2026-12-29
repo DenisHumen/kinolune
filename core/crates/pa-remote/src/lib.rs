@@ -40,6 +40,7 @@
 
 pub mod access;
 pub mod admin;
+pub mod away;
 mod client;
 pub mod family;
 pub mod fs;

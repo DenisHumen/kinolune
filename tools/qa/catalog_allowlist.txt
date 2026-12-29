@@ -13,6 +13,7 @@
 about-more  # DSN-054: section container on About
 about-page  # DSN-054: scrolling content of About
 account-lamp  # light of the person on the account page (DSN-054)
+account-photo-busy  # ring round the photo while it is sent (SUB-042)
 achievement-*  # SUB-023: row of the achievements page, read only
 achievements-count  # SUB-023: «Открыто N из M» text
 achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
@@ -24,6 +25,9 @@ audiobooks-screen  # audiobooks page scroll view
 availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-156
 availability-row-*  # UI-053: status line container; its button is availability-fix-*
 availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
+away-body  # SRV-029: text of the window away from home, cited as SET-899
+away-offer-*  # SRV-029: the window away from home, cited as SET-899 and SET-900
+away-privacy  # SRV-029: small print of the window, cited as SET-899
 banner-art-*  # BUG-203: picture of the banner per title (crossfade key), cited as LIB-66
 bar-close-disc  # DSN-054: dark disc under the close button of the TV mini player (decoration), cited as MUS-106
 book-chapter-list  # chapter sheet list view container
@@ -182,12 +186,18 @@ server-manage-detail  # the line under server-manage-status (DSN-054, SRC-179)
 server-manage-empty  # no folders on the server text (SRV-021)
 server-manage-error  # error text of Settings → Server (SRV-021)
 server-manage-status  # «Всё актуально» / «Идёт сканирование» text (SRV-021, SRC-179)
+server-remote-config  # SRV-029: note that the config file decides, cited as SET-780
+server-remote-direct-lan  # SRV-029: note under the own address of the server
+server-remote-plus-users # a line of text (SET-898)
+server-remote-privacy  # SRV-029: small print about our relay
+server-remote-still-on # a line of text (SET-898)
 server-scan-*  # dynamic prefix; scan row of a chosen folder (SRV-021, SRC-174)
 server-scan-files-*  # dynamic prefix; «Найдено N файлов» text (SRV-021, SRC-174)
 server-setup  # page of the own-server setup (SRV-021); its steps are cited as SRC-170…SRC-176
 server-setup-error  # error text of the server setup (SRV-021, SRC-172)
-server-setup-name  # server name text on the owner step (SRV-021)
-server-setup-step  # «Шаг N из 3» text of the server setup (SRV-021)
+server-setup-intro  # SRV-029: one sentence over the fields of the setup
+server-setup-others  # SRV-029: what the other devices get, cited as SRC-174
+server-setup-yours  # SRV-029: «Сервер ваш · имя» in place of the fields, cited as SRC-172
 settings-content  # DSN-029: the scrolling content of a settings group (right pane or group page)
 settings-group-title  # DSN-029: heading of the open group in the right pane
 settings-groups  # DSN-029: the glass list of settings groups (rows are settings-group-*, SET-784)

@@ -6,6 +6,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/errors/friendly_errors.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
@@ -246,6 +247,38 @@ void main() {
       final colons = List.filled(32, 'ab').join(':');
       expect(tlsPin(colons)!.address, 'sha256:${'ab' * 32}');
       expect(tlsPin('abc')!.error, SourceFormError.tlsPin);
+    });
+
+    // BUG-425: after a power cut, say, and not «wrong password».
+    test('an ended sign-in asks to sign in again', () {
+      for (final raw in const [
+        'source 3: authentication failed: sign-in needed: '
+            'refresh token reused; session revoked',
+        'authentication failed: not signed in to the Kinolune server; '
+            'sign in again',
+        'authentication failed: sign-in needed: unknown refresh token',
+      ]) {
+        expect(classifySourceMessage(raw), SourceErrorCode.signedOut);
+      }
+      expect(
+        classifySourceMessage(
+          'authentication failed: sign-in needed: wrong name or password',
+        ),
+        SourceErrorCode.authFailed,
+      );
+    });
+
+    // SRV-029: a server that was set up anew, at home and away from home.
+    test('another certificate is said as such, never as "switched off"', () {
+      for (final raw in const [
+        'source 2: permission denied: untrusted certificate: sha256:00aa',
+        'source 2: source unavailable: invalid peer certificate: '
+            'ApplicationVerificationFailure (server_off)',
+      ]) {
+        final code = classifySourceMessage(raw);
+        expect(code, SourceErrorCode.certificateChanged, reason: raw);
+        expect(sourceErrorFix(code), ErrorFix.editSource);
+      }
     });
 
     test('SFTP and FTP addresses (NET-006)', () {

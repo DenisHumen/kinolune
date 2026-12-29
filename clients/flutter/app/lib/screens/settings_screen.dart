@@ -2465,6 +2465,7 @@ class _NetworkSection extends StatelessWidget {
             icon: Icons.key_outlined,
             title: l.settingsSshRsaKeys,
             subtitle: l.settingsSshRsaKeysSubtitle,
+            subtitleLines: wholeSubtitle,
             value: on,
             onChanged: services.setSshRsaKeys,
           ),
@@ -2539,6 +2540,7 @@ class _TwitchSection extends StatelessWidget {
                       TargetPlatform.iOS => l.settingsTwitchLiveIos,
                       _ => l.settingsTwitchLiveDesktop,
                     },
+              subtitleLines: wholeSubtitle,
               value: live.enabled,
               onChanged: live.setEnabled,
             );

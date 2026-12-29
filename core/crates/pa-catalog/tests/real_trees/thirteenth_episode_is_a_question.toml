@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MPL-2.0
+# Тринадцатый файл при сезоне из 12 серий — чаще OVA, чем первая серия
+# второго сезона: общее число не сходится, поэтому это вопрос (BUG-414).
+# Названия выдуманы.
+title = "Лишняя серия, число не сходится ни с одним сезоном"
+source = "BUG-414"
+anime = true
+files = [
+  "Glass Harbor/Glass Harbor - S01E{01..13}.mkv",
+]
+
+[[tmdb.tv]]
+id = 900410
+name = "Стеклянная гавань"
+original = "硝子の港"
+year = 2015
+aka = ["Glass Harbor"]
+seasons = { 1 = 12, 2 = 12 }
+
+[[expect]]
+work = "tv:900410"
+seasons = { 1 = "1-13" }
+review = 1

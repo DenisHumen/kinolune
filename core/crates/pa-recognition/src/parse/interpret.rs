@@ -797,11 +797,13 @@ fn join_title(parts: &[Piece<'_>]) -> String {
 fn title_qualifiers(a: &Analysis, marker: &dyn Fn(usize) -> bool) -> Vec<Option<(String, bool)>> {
     let toks = &a.toks;
     let mut keep: Vec<Option<(String, bool)>> = vec![None; toks.len()];
-    // `S2` is a release marker, `2nd Season` / `Season 2` are names.
+    // `S2` and `TV-2` are release markers, `2nd Season` / `Season 2` are names.
     let short_season = |t: &Classified| {
-        let l = t.tok.text.to_ascii_lowercase();
-        l.strip_prefix('s')
-            .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+        let l = t.tok.text.to_lowercase();
+        l.starts_with("tv")
+            || l.starts_with("тв")
+            || l.strip_prefix('s')
+                .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
     };
     let paren = |k: usize| {
         toks[k]

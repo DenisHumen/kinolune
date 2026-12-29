@@ -6,7 +6,8 @@
 //!   play the whole movie (or episode) — 4K and 1080p copies, a Director's
 //!   Cut — are versions of one item; the library shows one card
 //!   ([`Item::version_count`]). Parts of a split file and the files of one
-//!   disc are one version. A movie has a default version
+//!   disc are one version, and the same file in two places is one version
+//!   with two [ways](Version::ways) (LIB-034, [`crate::ways`]). A movie has a default version
 //!   ([`Catalog::set_default_version`]): the item plays it, else its first
 //!   file. Progress is kept per item, so it is shared by the versions.
 //! - **Favorites** ([`Catalog::set_favorite`]): movies and shows by work,
@@ -26,6 +27,7 @@ pub use pa_library::lists::CollectionKind;
 
 use crate::items::{self, Item, ItemRef};
 use crate::progress::{item_of_key, key_of, profile};
+use crate::ways::Way;
 use crate::{Catalog, Error, now_ms};
 
 /// One version of a movie or episode: a file (or a disc, or a split file)
@@ -53,9 +55,19 @@ pub struct Version {
     pub source: Option<String>,
     /// The version the item plays.
     pub is_default: bool,
+    /// Where this very file is, the best way first: the first one is what
+    /// the fields above name, and the player takes the next by itself when
+    /// it does not answer (LIB-034).
+    pub ways: Vec<Way>,
 }
 
 impl Version {
+    /// Whether `file_id` is this version, by any of its ways.
+    #[must_use]
+    pub fn has_file(&self, file_id: i64) -> bool {
+        self.ways.iter().any(|w| w.file_id == file_id)
+    }
+
     /// Why the player cannot play this version (LIB-017: a disc image).
     #[must_use]
     pub fn unplayable(&self) -> Option<crate::Unplayable> {
@@ -163,8 +175,12 @@ SELECT f.id, f.source_id, s.uri, f.path, f.size_bytes, ",
        json_extract(pr.hypotheses_json, '$[0].parsed.edition'),
        json_extract(pr.hypotheses_json, '$[0].parsed.source'),
        ",
-    crate::items::version_key!(),
-    "
+    crate::ways::version_key!(),
+    ", ",
+    crate::ways::way_key!(),
+    ", ",
+    crate::ways::way_rank!(),
+    ", s.kind, s.name, {order}
 FROM matches m
 JOIN files f ON f.id = m.file_id AND f.missing_since_ms IS NULL
 JOIN sources s ON s.id = f.source_id
@@ -185,16 +201,41 @@ fn text(r: &Row<'_>, i: usize) -> pa_library::rusqlite::Result<Option<String>> {
         .filter(|s| !s.is_empty()))
 }
 
-fn version_row(r: &Row<'_>) -> pa_library::rusqlite::Result<(Option<String>, Version)> {
+/// A file of a version as [`VERSIONS_SQL`] reads it.
+struct VersionRow {
+    key: String,
+    way: String,
+    rank: i64,
+    /// [`crate::ways::play_order!`].
+    order: i64,
+    version: Version,
+}
+
+/// `None` for the later parts of a split file.
+fn version_row(r: &Row<'_>) -> pa_library::rusqlite::Result<Option<VersionRow>> {
+    let (Some(key), Some(way)) = (r.get(14)?, r.get(15)?) else {
+        return Ok(None);
+    };
     let uri: String = r.get(2)?;
     let rel = items::relative(&r.get::<_, String>(3)?);
-    Ok((
-        r.get(14)?,
-        Version {
-            file_id: r.get(0)?,
-            source_id: r.get(1)?,
-            local_path: items::local_path(&uri, &rel),
-            rel_path: rel,
+    let at = Way {
+        file_id: r.get(0)?,
+        source_id: r.get(1)?,
+        source_kind: r.get(17)?,
+        source_name: r.get(18)?,
+        local_path: items::local_path(&uri, &rel),
+        rel_path: rel,
+    };
+    Ok(Some(VersionRow {
+        key,
+        way,
+        rank: r.get(16)?,
+        order: r.get(19)?,
+        version: Version {
+            file_id: at.file_id,
+            source_id: at.source_id,
+            local_path: at.local_path.clone(),
+            rel_path: at.rel_path.clone(),
             size_bytes: r.get(4)?,
             duration_ms: r.get(5)?,
             resolution: resolution(r.get(6)?, r.get(7)?, text(r, 8)?),
@@ -202,22 +243,20 @@ fn version_row(r: &Row<'_>) -> pa_library::rusqlite::Result<(Option<String>, Ver
             edition: text(r, 12)?,
             source: text(r, 13)?,
             is_default: false,
+            ways: vec![at],
         },
-    ))
+    }))
 }
 
-/// Versions of a movie (`Movie`) or an episode, best resolution first.
+/// Versions of a movie (`Movie`) or an episode, best resolution first; the
+/// same file in several places is one of them (LIB-034).
 pub(crate) fn versions(conn: &Connection, item: ItemRef) -> Result<Vec<Version>, Error> {
-    let (filter, id, default) = match item {
-        ItemRef::Movie(w) => (
-            "AND m.work_id = ?1",
-            w,
-            lists::default_version(conn, profile(conn)?, w)?,
-        ),
+    let (filter, order, id) = match item {
+        ItemRef::Movie(w) => ("AND m.work_id = ?1", items::movie_play_order!(), w),
         ItemRef::Episode(e) => (
             "AND m.id IN (SELECT me.match_id FROM match_episodes me WHERE me.episode_id = ?1)",
+            items::episode_play_order!(),
             e,
-            None,
         ),
         other => {
             return Err(Error::Invalid(format!(
@@ -225,27 +264,42 @@ pub(crate) fn versions(conn: &Connection, item: ItemRef) -> Result<Vec<Version>,
             )));
         }
     };
-    let mut stmt = conn.prepare_cached(&format!("{VERSIONS_SQL} {filter} ORDER BY f.id"))?;
-    let rows = stmt.query_map([id], version_row)?;
+    let sql = VERSIONS_SQL.replacen("{order}", order, 1);
+    let mut stmt = conn.prepare_cached(&format!("{sql} {filter} ORDER BY f.id"))?;
+    let mut rows = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    let mut out: Vec<Version> = Vec::new();
-    for row in rows {
-        let (key, v) = row?;
+    for row in stmt.query_map([id], version_row)? {
         // Later parts of a split file and further files of a disc.
-        if let Some(key) = key
-            && seen.insert(key)
+        if let Some(row) = row?
+            && seen.insert(row.way.clone())
         {
-            out.push(v);
+            rows.push(row);
         }
     }
-    // The item plays the default version, else its first file.
-    let chosen = default
-        .filter(|d| out.iter().any(|v| v.file_id == *d))
-        .or_else(|| out.first().map(|v| v.file_id));
-    for v in &mut out {
-        v.is_default = Some(v.file_id) == chosen;
+    // The item plays the lowest row, as the lists choose it in SQL.
+    let chosen = rows.iter().min_by_key(|r| r.order).map(|r| r.key.clone());
+    // The best way of a version first; it stands for the version.
+    rows.sort_by_key(|r| (r.rank, r.version.file_id));
+    let mut out: Vec<(String, Version)> = Vec::new();
+    for row in rows {
+        let Some((_, v)) = out.iter_mut().find(|(k, _)| *k == row.key) else {
+            let mut v = row.version;
+            v.is_default = Some(&row.key) == chosen.as_ref();
+            out.push((row.key, v));
+            continue;
+        };
+        // The same bytes: what is known of one is known of all.
+        let other = row.version;
+        v.duration_ms = v.duration_ms.or(other.duration_ms);
+        v.resolution = v.resolution.take().or(other.resolution);
+        v.hdr = v.hdr.take().or(other.hdr);
+        v.edition = v.edition.take().or(other.edition);
+        v.source = v.source.take().or(other.source);
+        v.ways.extend(other.ways);
     }
-    out.sort_by(|a, b| b.rank().cmp(&a.rank()).then(a.file_id.cmp(&b.file_id)));
+    let mut out: Vec<Version> = out.into_iter().map(|(_, v)| v).collect();
+    let oldest = |v: &Version| v.ways.iter().map(|w| w.file_id).min();
+    out.sort_by(|a, b| b.rank().cmp(&a.rank()).then(oldest(a).cmp(&oldest(b))));
     Ok(out)
 }
 
@@ -414,7 +468,7 @@ impl Catalog {
         versions(&conn, item)
     }
 
-    /// Makes `file_id` (a [`Version::file_id`] of the movie) its default
+    /// Makes `file_id` (a file of a [`Version`] of the movie) its default
     /// version, or goes back to the first file (`None`).
     pub fn set_default_version(&self, item: ItemRef, file_id: Option<i64>) -> Result<(), Error> {
         let ItemRef::Movie(work) = item else {
@@ -424,7 +478,7 @@ impl Catalog {
         };
         let conn = self.lock();
         if let Some(f) = file_id
-            && !versions(&conn, item)?.iter().any(|v| v.file_id == f)
+            && !versions(&conn, item)?.iter().any(|v| v.has_file(f))
         {
             return Err(Error::NotFound(format!("version {f} of {item}")));
         }
@@ -708,6 +762,7 @@ mod tests {
             edition: edition.map(Into::into),
             source: source.map(Into::into),
             is_default: false,
+            ways: Vec::new(),
         }
     }
 

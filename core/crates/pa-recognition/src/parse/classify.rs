@@ -427,6 +427,18 @@ fn parse_season_glued(lower: &str) -> Option<u32> {
     None
 }
 
+/// `tv-2`, `тв-2`, `тв2`, and `tv2`, which may be a channel (`false`): the
+/// run of an anime on Japanese TV, as Russian releases number the seasons.
+fn tv_run(lower: &str) -> Option<(u32, bool)> {
+    let (rest, cyrillic) = match lower.strip_prefix("тв") {
+        Some(rest) => (rest, true),
+        None => (lower.strip_prefix("tv")?, false),
+    };
+    let digit = rest.strip_prefix('-').unwrap_or(rest);
+    let n = ascii_digits_value(digit).filter(|n| digit.len() == 1 && *n > 0)?;
+    Some((n, cyrillic || digit.len() < rest.len()))
+}
+
 /// Chinese numerals 一…九十九 → number.
 fn cjk_number(s: &str) -> Option<(u32, usize)> {
     let digit = |c: char| {
@@ -1198,6 +1210,20 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
             && (i + 1..=j).all(|k| !tokens[k].dash_before && !tokens[k].slash_before)
     };
 
+    let names_season = lowers.iter().any(|l| {
+        parse_season_glued(l).is_some()
+            || matches!(
+                parse_sxxexx(l),
+                Some(
+                    Tag::Season(_)
+                        | Tag::SeasonEp {
+                            season: Some(_),
+                            ..
+                        }
+                )
+            )
+    });
+
     let mut out: Vec<Classified> = Vec::with_capacity(n);
     let mut weak = vec![false; n];
     let mut i = 0;
@@ -1362,6 +1388,24 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
             } else {
                 ExtraKind::Ending
             }));
+        }
+        // `Наруто ТВ-2`, `[TV-2]`: the second run is the second season. After
+        // a title only, and not beside a season of its own: `TV-2 S01E03` is
+        // for the user to say.
+        if tag.is_none() && i > 0 && !names_season {
+            let lower = lowers[i].as_str();
+            if let Some((n, sure)) = tv_run(lower)
+                && (sure || t.bracket.is_some())
+            {
+                tag = Some(Tag::Season(n));
+            } else if matches!(lower, "tv" | "тв")
+                && same_run(i, i + 1)
+                && let Some((n, _)) = tv_run(&format!("тв-{}", lowers[i + 1]))
+                && (lower == "тв" || tokens[i + 1].glued_hyphen || bracket_len(t) == Some(2))
+            {
+                tag = Some(Tag::Season(n));
+                covers = i..i + 2;
+            }
         }
         let tag = match tag {
             Some(tag) => tag,

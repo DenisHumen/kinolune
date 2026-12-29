@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MPL-2.0
+# Вторая часть вышла в том же году, списка Anime-Lists нет, а запись первой
+# части базе неизвестна (BUG-414). Запись второй части похожа на начало
+# сериала только годом: её название — не имя сериала, файлы поверх первых
+# серий ждут человека. Названия выдуманы.
+title = "Сиквел того же года, о первой части база не знает"
+source = "BUG-414"
+files = [
+  "Copper Moon/Copper Moon - S01E{01..12}.mkv",
+  "Copper Moon Last Train/Copper Moon Last Train - S01E{01..12}.mkv",
+]
+
+[[tmdb.tv]]
+id = 900503
+name = "Медная луна"
+original = "銅の月"
+year = 2013
+aka = ["Copper Moon", "Copper Moon: Last Train"]
+seasons = { 1 = 24 }
+season_years = { 1 = 2013 }
+
+[[expect]]
+work = "tv:900503"
+seasons = { 1 = "1-12" }
+files = 24
+review = 12
+
+[[offline]]
+anidb = 900106
+mal = 990106
+type = "TV"
+episodes = 12
+year = 2013
+title = "Copper Moon: Last Train"
