@@ -124,6 +124,23 @@ void main() {
     await settle(t, 2);
   });
 
+  testWidgets('far down the page and back: the same card', (t) async {
+    await open(t);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    final card = _card();
+    for (var i = 0; i < 4; i++) {
+      await _press(t, LogicalKeyboardKey.arrowDown);
+    }
+    for (var i = 0; i < 4; i++) {
+      await _press(t, LogicalKeyboardKey.arrowUp);
+    }
+    expect(_card(), card);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('the story comes up on the wide card when the focus stays', (
     t,
   ) async {
