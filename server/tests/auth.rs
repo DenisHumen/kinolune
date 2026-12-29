@@ -29,6 +29,13 @@ struct Running {
 
 impl Running {
     async fn start(data: &Path) -> Self {
+        let server = Self::again(data).await;
+        assert!(server.call("GET", "/health", None, None).await.json()["setup_required"] == true);
+        server
+    }
+
+    /// The same without the question whether it is new.
+    async fn again(data: &Path) -> Self {
         let config = Config {
             listen: "127.0.0.1:0".parse().unwrap(),
             tls: pa_server::config::TlsConfig {
@@ -38,7 +45,6 @@ impl Running {
             ..Config::default()
         };
         let server = Server::bind(&config, data).await.unwrap();
-        assert!(!server.auth().has_admin());
         let addr = server.local_addr().unwrap();
         let pairing = server.hub().pairing().clone();
         let (stop, stopped) = oneshot::channel::<()>();
@@ -304,7 +310,7 @@ async fn a_lost_answer_does_not_sign_the_device_out() {
     assert_eq!(lost.status, 200, "{}", lost.body);
     let lost = lost.json();
     server.stop().await;
-    let server = Running::start(tmp.path()).await;
+    let server = Running::again(tmp.path()).await;
     let again = renew(&server, &first).await;
     assert_eq!(again.status, 200, "{}", again.body);
     let again = again.json();
