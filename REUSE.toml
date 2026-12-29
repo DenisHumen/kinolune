@@ -158,6 +158,13 @@ path = ["design/icons/svg/*.svg", "design/icons/generated/apple/**/*.svg"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
 
+# The licences of the video drivers in the server image (SRV-009), shown in the image.
+[[annotations]]
+path = "packaging/server/licenses/video-drivers.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2007-2025 Intel Corporation"]
+SPDX-License-Identifier = "MIT AND BSD-3-Clause"
+
 # Licence texts of the libraries shipped with the server's FFmpeg.
 [[annotations]]
 path = "tools/ffmpeg/server-notices.txt"

@@ -8,6 +8,7 @@
 !core/
 !server/
 !tools/
+!packaging/server/licenses/
 **/target/
 tools/recognition-eval/external/
 tools/ffmpeg/.cache/
