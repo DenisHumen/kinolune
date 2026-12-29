@@ -594,7 +594,48 @@ pub struct CoreRelayPlay {
     pub path: Option<String>,
 }
 
+/// The way to the own server while a film plays (SRV-031).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CoreAway {
+    /// Not in the home network: by a direct address or a tunnel.
+    pub away: bool,
+    /// How fast the server has been sending lately; `None`: little was read.
+    pub link_kbps: Option<u32>,
+}
+
 impl CoreLibrary {
+    /// How the server of source `source_id` is reached now and how fast it
+    /// sends. Asks nothing over the network; for other sources, not away.
+    pub fn kinolune_away(&self, source_id: i64) -> CoreAway {
+        let away =
+            r::current_route(source_id).is_some_and(|i| i.transport != pa_remote::Transport::Lan);
+        if !away {
+            return CoreAway::default();
+        }
+        CoreAway {
+            away,
+            link_kbps: self
+                .opener()
+                .vfs(source_id)
+                .ok()
+                .and_then(|v| v.link_kbps()),
+        }
+    }
+
+    /// The path (same source) of the playlist of film `rel_path` made at
+    /// `kbps` while it plays, with the audio stream `audio` (position among
+    /// the audio streams; the default one without). Asks nothing.
+    pub fn kinolune_live_path(
+        &self,
+        rel_path: String,
+        kbps: u32,
+        audio: Option<u32>,
+    ) -> Option<String> {
+        let film = VfsPath::parse(&format!("/{}", rel_path.trim_start_matches('/'))).ok()?;
+        let path = pa_remote::live::live_path(&film, kbps, audio).ok()?;
+        Some(path.as_str().trim_start_matches('/').to_owned())
+    }
+
     /// For file `rel_path` of source `source_id`: whether the own server
     /// is reached through a relay now and, if so, the path of its copy at
     /// the relay cap (SRV-013). Nothing for other sources. Never fails:

@@ -896,6 +896,83 @@ async fn the_app_asks_for_playback() {
     server.stop().await;
 }
 
+/// SRV-031: away from home the app plays a film at a lower bit rate through
+/// the same file tree; another bit rate takes the place of the first, and a
+/// server that lost the film starts it again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_app_plays_a_lower_quality_through_its_tree() {
+    use pa_vfs::{ErrorKind, Vfs, VfsPath};
+    let Some(ff) = Ffmpeg::find() else {
+        eprintln!("SKIPPED: no FFmpeg with an H.264 encoder (set KINOLUNE_TEST_FFMPEG)");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    ff.film(&root.join("Movies/Test Film (2020).mkv"));
+    let server = start(&tmp.path().join("data"), &root, with_ffmpeg(&ff)).await;
+    let _ = admin(&server).await;
+    let address = format!("http://{}", server.addr);
+    let fs = tokio::task::spawn_blocking(move || {
+        let config = pa_remote::Config::new(&address, pa_remote::Trust::System).unwrap();
+        let client = pa_remote::Client::new(&config).unwrap();
+        client.login("Admin", ADMIN_PASSWORD).unwrap();
+        pa_remote::ServerFs::new(std::sync::Arc::new(client))
+    })
+    .await
+    .unwrap();
+    let fs = std::sync::Arc::new(fs);
+    let film = VfsPath::parse("/Films/Movies/Test Film (2020).mkv").unwrap();
+    let read = {
+        let fs = std::sync::Arc::clone(&fs);
+        move |path: VfsPath| {
+            let fs = std::sync::Arc::clone(&fs);
+            tokio::task::spawn_blocking(move || {
+                let f = fs.open(&path)?;
+                let mut bytes = vec![0; usize::try_from(f.size()).unwrap()];
+                f.read_exact_at(0, &mut bytes)?;
+                Ok::<_, pa_vfs::VfsError>(bytes)
+            })
+        }
+    };
+    let listed = {
+        let (fs, film) = (std::sync::Arc::clone(&fs), film.clone());
+        tokio::task::spawn_blocking(move || fs.stat(&film).is_ok())
+    };
+    assert!(listed.await.unwrap(), "the film is not at {film}");
+
+    let playlist = |kbps| pa_remote::live::live_path(&film, kbps, None).unwrap();
+    let piece = |kbps, name| playlist(kbps).parent().unwrap().join(name).unwrap();
+    let text = read(playlist(60)).await.unwrap().unwrap();
+    let text = String::from_utf8(text).unwrap();
+    assert!(text.starts_with("#EXTM3U"), "{text}");
+    assert!(
+        text.contains("init.mp4") && text.contains("2.m4s"),
+        "{text}"
+    );
+    let init = read(piece(60, "init.mp4")).await.unwrap().unwrap();
+    assert_eq!(&init[4..8], b"ftyp");
+    let third = read(piece(60, "2.m4s")).await.unwrap().unwrap();
+    assert!(top_boxes(&third).contains(&"moof".to_owned()));
+    assert_eq!(server.transcoder.session_count(), 1);
+
+    // Another quality: the first one ends, the server makes one at a time.
+    read(playlist(40)).await.unwrap().unwrap();
+    assert_eq!(server.transcoder.session_count(), 1);
+    read(piece(40, "1.m4s")).await.unwrap().unwrap();
+
+    // Enough for the file as it is: nothing is made.
+    let e = read(playlist(900_000)).await.unwrap().unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::NotFound, "{e}");
+    let stop = {
+        let (fs, film) = (std::sync::Arc::clone(&fs), film.clone());
+        tokio::task::spawn_blocking(move || fs.stop_live(&film))
+    };
+    stop.await.unwrap();
+    assert_eq!(server.transcoder.session_count(), 0);
+    server.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn remuxes_for_avplayer_and_transcodes_only_the_audio() {
     let Some(ff) = Ffmpeg::find() else {
