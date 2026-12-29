@@ -35,19 +35,20 @@ use pa_catalog::pa_sync::handoff::{self, ResumePoint};
 use pa_catalog::pa_sync::input::{InputAction, InputField};
 use pa_catalog::pa_sync::lan::server::ServerAddress;
 use pa_catalog::pa_sync::lan::service::{
-    DeviceStatus, InputRequest, JoinRequestInfo, RemoteInput, ServiceConfig, ServiceError,
-    ServiceEvent, SyncLibrary, SyncService,
+    DeviceStatus, InputRequest, JoinRequestInfo, OwnFamily, OwnSearch, RemoteInput, ServiceConfig,
+    ServiceError, ServiceEvent, SyncLibrary, SyncService,
 };
 use pa_catalog::pa_sync::matching::ItemKeys;
 use pa_catalog::pa_sync::music::MusicAction;
 use pa_catalog::pa_sync::proto::{PlayState, PlaybackUpdate};
+use pa_catalog::pa_sync::refused::RefusedDevice;
 use pa_catalog::pa_sync::remote::RemoteAction;
 use pa_catalog::pa_sync::seal::SealKey;
 use pa_catalog::pa_sync::twitch_auth::Left;
 use pa_catalog::pa_sync::twitch_watch::TwitchWatchAction;
 use pa_catalog::pa_sync::upload::UploadState;
 use pa_catalog::pa_sync::{Op, OpId};
-use pa_catalog::{ItemRef, LOCAL_DEVICE_ID};
+use pa_catalog::{CloudNews, ItemRef, LOCAL_DEVICE_ID};
 use pa_discovery::DeviceClass;
 use pa_model::MediaKey;
 use pa_sources::device_key::allowed_backend;
@@ -168,6 +169,8 @@ pub struct CoreNearbyFamily {
     /// How many of this device's network sources a lone device of it has
     /// too (BUG-072).
     pub shared_sources: u32,
+    /// One of its devices is signed in to the same account (SUB-043).
+    pub own: bool,
 }
 
 /// This new device's open request to join (SYNC-015).
@@ -195,6 +198,145 @@ pub struct CoreJoinRequest {
     pub expires_ms: i64,
     /// Another request has the same name: compare the codes carefully.
     pub duplicate_name: bool,
+    /// The four pictures the new device shows, each 0..64 (SUB-043); `None`:
+    /// it is an older build, both show `short_code`.
+    pub pictures: Option<Vec<u8>>,
+    /// It asks through the account, away from home (SUB-043): its device id
+    /// at the backend, to sign it out after «Нет, не я».
+    pub account_device: Option<String>,
+}
+
+/// A family of the same person (SUB-043).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreOwnFamily {
+    pub family_id: String,
+    /// Names of its devices that are open now.
+    pub devices: Vec<String>,
+    /// Found through the account (Kinolune+), not in this network.
+    pub away: bool,
+}
+
+/// Where a new device is in its search ([`CoreSync::find_own_step`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreOwnState {
+    /// Nobody answered yet: `since_ms`.
+    Looking,
+    /// Two families of this person, `families`: `find_own_choose`.
+    Choose,
+    /// «Подтвердите на …»: `families[0]`, `pictures` (or `short_code` of an
+    /// older build), `confirm`, `expires_ms`.
+    Asking,
+    /// The other device said no, `families[0]`: `find_own_again`.
+    Refused,
+    /// Let in by `joined`; sync runs, the search is over.
+    Joined,
+}
+
+/// What a new device shows while it looks for the others (SUB-043).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreOwnSearch {
+    pub state: CoreOwnState,
+    pub since_ms: Option<i64>,
+    pub families: Vec<CoreOwnFamily>,
+    /// Four numbers 0..64, the same on both screens.
+    pub pictures: Option<Vec<u8>>,
+    pub short_code: Option<String>,
+    /// The user has to say here, too, that the pictures are the same:
+    /// `find_own_confirm`. Only away from home.
+    pub confirm: bool,
+    pub expires_ms: Option<i64>,
+    pub joined: Option<CoreSyncDevice>,
+}
+
+impl From<OwnFamily> for CoreOwnFamily {
+    fn from(f: OwnFamily) -> Self {
+        Self {
+            family_id: f.family_id,
+            devices: f.devices,
+            away: f.away,
+        }
+    }
+}
+
+impl From<OwnSearch> for CoreOwnSearch {
+    fn from(s: OwnSearch) -> Self {
+        let of = |state, families: Vec<OwnFamily>| Self {
+            state,
+            since_ms: None,
+            families: families.into_iter().map(Into::into).collect(),
+            pictures: None,
+            short_code: None,
+            confirm: false,
+            expires_ms: None,
+            joined: None,
+        };
+        match s {
+            OwnSearch::Looking { since_ms } => Self {
+                since_ms: Some(ms(since_ms)),
+                ..of(CoreOwnState::Looking, Vec::new())
+            },
+            OwnSearch::Choose(families) => of(CoreOwnState::Choose, families),
+            OwnSearch::Asking {
+                family,
+                pictures,
+                short_code,
+                confirm,
+                expires_ms,
+            } => Self {
+                pictures: pictures.map(|p| p.to_vec()),
+                short_code,
+                confirm,
+                expires_ms: Some(ms(expires_ms)),
+                ..of(CoreOwnState::Asking, vec![family])
+            },
+            OwnSearch::Refused(family) => of(CoreOwnState::Refused, vec![family]),
+            OwnSearch::Joined(device) => Self {
+                joined: Some(device.into()),
+                ..of(CoreOwnState::Joined, Vec::new())
+            },
+        }
+    }
+}
+
+/// A device that joined the family and the user was not told of on this one
+/// (SUB-043).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreNewDevice {
+    pub device_id: String,
+    pub name: String,
+    /// `phone`, `tablet`, `tv`, `desktop`, `server`, `other`.
+    pub kind: String,
+    pub added_ms: i64,
+    /// The name of the device that let it in, if it is still known.
+    pub let_in_by: Option<String>,
+}
+
+/// A device the user did not let in (SUB-043).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreRefusedDevice {
+    /// Pass it to `forgive_device`.
+    pub key: String,
+    pub name: String,
+    pub kind: String,
+    pub at_ms: i64,
+}
+
+/// A source of this device the family has removed (SUB-043).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreLeftSource {
+    pub source_id: i64,
+    pub name: String,
+}
+
+/// What the app tells about cloud sync now (SUB-043).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreCloudNews {
+    None,
+    /// It went on by itself just now: one line with the switch.
+    TurnedOn,
+    /// The same line, but nothing is sent before `set_cloud_sync(true)` or
+    /// the next start.
+    Ask,
 }
 
 impl From<JoinRequestInfo> for CoreJoinRequest {
@@ -207,6 +349,8 @@ impl From<JoinRequestInfo> for CoreJoinRequest {
             short_code: r.short_code,
             expires_ms: i64::try_from(r.expires_ms).unwrap_or(i64::MAX),
             duplicate_name: r.duplicate_name,
+            pictures: r.pictures.map(|p| p.to_vec()),
+            account_device: r.away.map(|a| a.device),
         }
     }
 }
@@ -417,6 +561,12 @@ pub enum CoreSyncEventKind {
     /// The remote for devices away from home (SUB-039): `payload` = the
     /// ready JSON body of `POST /v1/sync/remote`.
     RemoteAway,
+    /// Joining away from home (SUB-043): `payload` = the ready JSON body of
+    /// `POST /v1/sync/join`.
+    JoinAway,
+    /// A device joined that this one did not let in itself (SUB-043): read
+    /// `new_devices`.
+    NewDevices,
 }
 
 /// What a `remote` frame says (UI-050).
@@ -808,6 +958,11 @@ impl From<ServiceEvent> for CoreSyncEvent {
                 payload: Some(body),
                 ..Self::of(K::RemoteAway)
             },
+            ServiceEvent::JoinAway(body) => Self {
+                payload: Some(body),
+                ..Self::of(K::JoinAway)
+            },
+            ServiceEvent::NewDevices => Self::of(K::NewDevices),
             ServiceEvent::JoinRequestsChanged => Self::of(K::JoinRequests),
             ServiceEvent::Uploads => Self::of(K::Uploads),
             ServiceEvent::UploadCancel { ids, device_id } => Self {
@@ -878,6 +1033,18 @@ impl SyncLibrary for CatalogSync {
 
     fn chat_receive(&self, body: &str) -> std::result::Result<Vec<String>, String> {
         self.0.chat_receive(body).map_err(|e| e.to_string())
+    }
+
+    fn refuse_device(
+        &self,
+        key: &str,
+        device: Option<&RefusedDevice>,
+    ) -> std::result::Result<(), String> {
+        self.0.refuse_device(key, device).map_err(|e| e.to_string())
+    }
+
+    fn refused_devices(&self) -> Vec<RefusedDevice> {
+        self.0.refused_devices().unwrap_or_default()
     }
 }
 
@@ -1310,6 +1477,7 @@ impl CoreSync {
                 family_id: f.family_id,
                 devices: f.devices,
                 shared_sources: u32::try_from(f.shared_sources).unwrap_or(u32::MAX),
+                own: f.own,
             })
             .collect()
     }
@@ -1361,6 +1529,13 @@ impl CoreSync {
         self.service.join_ask_code()
     }
 
+    /// The same for the four pictures (SUB-043); `None` while nobody
+    /// answered and with an older build there: `join_ask_code` then.
+    #[frb(sync)]
+    pub fn join_ask_pictures(&self) -> Option<Vec<u8>> {
+        self.service.join_ask_pictures().map(|p| p.to_vec())
+    }
+
     /// A trusted device (SYNC-015): new devices asking to join now.
     pub fn join_requests(&self) -> Vec<CoreJoinRequest> {
         self.service
@@ -1377,6 +1552,132 @@ impl CoreSync {
         Ok(self.service.join_allow(&request_id)?)
     }
 
+    /// SUB-043: the id of the account the user is signed in to, `None` after
+    /// signing out. Call it at start and when it changes. It stays on the
+    /// device: only a salted mark goes into the announcements at home.
+    pub fn set_account(&self, account_id: Option<String>) -> SyncResult<()> {
+        Ok(self.service.set_account(account_id.as_deref())?)
+    }
+
+    /// SUB-043, a new device after signing in: looks for the others of the
+    /// account and asks them to let it in. `no_account` before
+    /// [`Self::set_account`], `already_paired` when it has others.
+    pub fn find_own(&self) -> SyncResult<()> {
+        self.service.find_own()?;
+        // The fresh default profile takes the family's, not the other way.
+        self.catalog
+            .adopt_family_profiles()
+            .map_err(catalog_error)?;
+        Ok(())
+    }
+
+    /// Goes on for up to `timeout_ms`, sooner when there is something else
+    /// to show. Call it in a loop while the screen shows. `expired`: not
+    /// looking (any more).
+    pub fn find_own_step(&self, timeout_ms: u32) -> SyncResult<CoreOwnSearch> {
+        let timeout = Duration::from_millis(u64::from(timeout_ms));
+        Ok(self.service.find_own_step(timeout, None)?.into())
+    }
+
+    /// Two families answered: ask `family_id`.
+    pub fn find_own_choose(&self, family_id: String) {
+        self.service.find_own_choose(&family_id);
+    }
+
+    /// Away from home: «Да, одинаковые».
+    pub fn find_own_confirm(&self) {
+        self.service.find_own_confirm();
+    }
+
+    /// Anew: «Спросить снова», or «Нет» to the pictures.
+    pub fn find_own_again(&self) -> SyncResult<()> {
+        Ok(self.service.find_own_again()?)
+    }
+
+    /// The user left the screen.
+    pub fn find_own_stop(&self) {
+        self.service.find_own_stop();
+    }
+
+    /// `event: join` of the event stream (SUB-043), its JSON; also on a
+    /// device without a family. `false`: not taken.
+    pub fn join_away_frame(&self, frame: String) -> bool {
+        self.service.join_away_frame(&frame)
+    }
+
+    /// Devices that joined and the user was not told of on this one.
+    pub fn new_devices(&self) -> Vec<CoreNewDevice> {
+        let new = self.service.new_devices().into_iter();
+        new.map(|d| CoreNewDevice {
+            device_id: d.device_id,
+            name: d.name,
+            kind: d.kind,
+            added_ms: ms(d.added_ms),
+            let_in_by: d.let_in_by,
+        })
+        .collect()
+    }
+
+    /// «Понятно» about `device_id`. («Это не я» is [`Self::unpair`].)
+    pub fn new_device_seen(&self, device_id: String) {
+        self.service.new_device_seen(&device_id);
+    }
+
+    /// «Настройки → Устройства → Отклонённые».
+    pub fn refused_devices(&self) -> Vec<CoreRefusedDevice> {
+        let refused = self.service.refused_devices().into_iter();
+        refused
+            .map(|d| CoreRefusedDevice {
+                key: d.key,
+                name: d.name,
+                kind: d.kind,
+                at_ms: ms(d.at_ms),
+            })
+            .collect()
+    }
+
+    /// Lets the refused device with `key` ask again.
+    pub fn forgive_device(&self, key: String) -> SyncResult<()> {
+        Ok(self.service.forgive_device(&key)?)
+    }
+
+    /// Sources of this device the family removed before it joined: «Убрать
+    /// и здесь» is the ordinary removal, «Оставить» [`Self::keep_source_here`].
+    pub fn sources_left_here(&self) -> SyncResult<Vec<CoreLeftSource>> {
+        let left = self.catalog.sources_left_here().map_err(catalog_error)?;
+        Ok(left
+            .into_iter()
+            .map(|(source_id, name)| CoreLeftSource { source_id, name })
+            .collect())
+    }
+
+    /// Source `source_id` stays on this device only.
+    pub fn keep_source_here(&self, source_id: i64) -> SyncResult<()> {
+        self.catalog
+            .keep_source_here(source_id)
+            .map_err(catalog_error)
+    }
+
+    /// Cloud sync goes on by itself when `signed_in`, with Kinolune+ and
+    /// another device in the family, unless the user ever switched it off.
+    /// Call it at start, after a join and when the subscription changes, and
+    /// tell the user what it returns.
+    pub fn cloud_by_itself(&self, signed_in: bool) -> SyncResult<CoreCloudNews> {
+        use pa_runtime::{Entitlements as _, Feature};
+        let may = signed_in
+            && self.service.is_paired()
+            && super::entitlements::AppEntitlements.allows(Feature::CloudSync);
+        let news = self
+            .catalog
+            .cloud_by_itself(may, self.service.device_id())
+            .map_err(catalog_error)?;
+        Ok(match news {
+            CloudNews::None => CoreCloudNews::None,
+            CloudNews::TurnedOn => CoreCloudNews::TurnedOn,
+            CloudNews::Ask => CoreCloudNews::Ask,
+        })
+    }
+
     /// «Передать источники и пароли»: the network sources of this device go
     /// to the family with their passwords, sealed. Returns how many were
     /// switched on.
@@ -1385,8 +1686,9 @@ impl CoreSync {
         Ok(i64::try_from(n).unwrap_or(i64::MAX))
     }
 
-    /// A trusted device (SYNC-015): «Отклонить» — not shown again for ten
-    /// minutes.
+    /// A trusted device (SYNC-015): «Нет, не я» — the device is told so and
+    /// not shown again on any device of the family until
+    /// [`Self::forgive_device`] (SUB-043).
     pub fn join_decline(&self, request_id: String) {
         self.service.join_decline(&request_id);
     }

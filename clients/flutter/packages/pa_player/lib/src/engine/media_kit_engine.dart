@@ -38,6 +38,7 @@ import 'playback_error.dart';
 import 'playback_stats.dart';
 import 'player_engine.dart';
 import 'seek_guard.dart';
+import 'source_check.dart';
 
 /// Initialises libmpv bindings. Call once in `main()` before `runApp`.
 ///
@@ -613,8 +614,31 @@ class MediaKitEngine
     );
     if (error == null) return;
     debugPrint('pa_player: playback failed: $error');
+    if (worthAsking(error, _opened)) {
+      unawaited(_askWhy(error));
+      return;
+    }
+    _fail(error);
+  }
+
+  void _fail(PlaybackError error) {
+    final s = _state.value;
     _errorAt = s.position;
     _set(s.copyWith(error: error));
+  }
+
+  int _opens = 0;
+  int? _asking;
+
+  /// BUG-417: before a file is called damaged, its server is asked. mpv has
+  /// more than one message about the same failure: one question is enough.
+  Future<void> _askWhy(PlaybackError error) async {
+    final open = _opens;
+    if (_asking == open) return;
+    _asking = open;
+    final answer = await askSource(_opened!);
+    if (_disposed || open != _opens || _state.value.error != null) return;
+    _fail(explained(error, answer));
   }
 
   /// The part of mpv that logs under [prefix] is the audio output.
@@ -1002,6 +1026,7 @@ class MediaKitEngine
     _copies = SubtitleCopies();
     _findsSubtitles = autoLoadSubtitles && _isVideo;
     _opened = index < uris.length ? uris[index] : null;
+    _opens++;
     _reportActivity();
     // Until the new file reports its own, nothing of the old one counts:
     // listeners wait for a duration to know the file is loaded.

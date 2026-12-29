@@ -19,12 +19,15 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use pa_remote::model::{ImageKind, ItemKind, ListKind};
 use pa_remote::union::UnitedItem;
 use pa_remote::{Client, Family, FamilyCatalog};
 use pa_sources::SourceKind;
 
+use super::library::CoreLibrary;
 use super::server_admin::{CoreServerAdmin, CoreServerAdminError};
 
 type AdminResult<T> = Result<T, CoreServerAdminError>;
@@ -92,6 +95,8 @@ pub struct CoreFamilyServer {
 pub struct CoreFamilyCatalog {
     pub items: Vec<CoreFamilyItem>,
     pub servers: Vec<CoreFamilyServer>,
+    /// Some posters are still to be read: call again (BUG-415).
+    pub more_posters: bool,
 }
 
 struct Member {
@@ -143,12 +148,17 @@ fn poster_file(dir: &Path, server_id: &str, id: &str) -> PathBuf {
     dir.join(format!("{}-{}.jpg", clean(server_id), clean(id)))
 }
 
-/// Reads the posters the cache lacks; a poster that fails is left out.
+/// Reads the posters the cache lacks, for `wait` at most: titles do not wait
+/// for the pictures of a big library (BUG-415). Also tells whether some were
+/// left for the next call. A poster that fails is left out.
 fn posters(
     items: &[UnitedItem],
     clients: &HashMap<String, Arc<Client>>,
     dir: &Path,
-) -> Vec<Option<String>> {
+    wait: Duration,
+) -> (Vec<Option<String>>, bool) {
+    let until = Instant::now() + wait;
+    let left = AtomicBool::new(false);
     let _ = std::fs::create_dir_all(dir);
     let jobs: Vec<_> = items
         .iter()
@@ -169,6 +179,7 @@ fn posters(
     let chunk = jobs.len().div_ceil(POSTER_THREADS).max(1);
     std::thread::scope(|scope| {
         for (slots, jobs) in out.chunks_mut(chunk).zip(jobs.chunks(chunk)) {
+            let left = &left;
             scope.spawn(move || {
                 for (slot, job) in slots.iter_mut().zip(jobs) {
                     let Some((server, id)) = job else { continue };
@@ -177,6 +188,10 @@ fn posters(
                         let Some(client) = clients.get(server) else {
                             continue;
                         };
+                        if Instant::now() >= until {
+                            left.store(true, Ordering::Relaxed);
+                            continue;
+                        }
                         match client.image(id, ImageKind::Poster, Some(POSTER_WIDTH)) {
                             Ok(bytes) => {
                                 let tmp = path.with_extension("part");
@@ -194,13 +209,14 @@ fn posters(
             });
         }
     });
-    out
+    (out, left.into_inner())
 }
 
 fn assemble(
     members: &[Member],
     catalog: FamilyCatalog,
     poster_dir: Option<&Path>,
+    poster_wait: Duration,
 ) -> CoreFamilyCatalog {
     let by_address: HashMap<&str, &Member> =
         members.iter().map(|m| (m.address.as_str(), m)).collect();
@@ -218,9 +234,9 @@ fn assemble(
             Some((id.clone(), Arc::clone(m.fs.as_ref()?.client())))
         })
         .collect();
-    let posters = match poster_dir {
-        Some(dir) => posters(&catalog.items, &clients, dir),
-        None => vec![None; catalog.items.len()],
+    let (posters, more_posters) = match poster_dir {
+        Some(dir) => posters(&catalog.items, &clients, dir, poster_wait),
+        None => (vec![None; catalog.items.len()], false),
     };
     let items = catalog
         .items
@@ -278,7 +294,11 @@ fn assemble(
             }
         })
         .collect();
-    CoreFamilyCatalog { items, servers }
+    CoreFamilyCatalog {
+        items,
+        servers,
+        more_posters,
+    }
 }
 
 fn family(members: &[Member]) -> Family {
@@ -299,11 +319,13 @@ fn list_kind(kind: &str) -> ListKind {
 }
 
 /// `movies` or `shows` of all the user's servers that answer, united.
-/// Posters go to `poster_dir` (`None`: no posters).
+/// Posters go to `poster_dir` (`None`: no posters); new ones are read for
+/// `poster_wait_ms` at most.
 pub fn server_family_catalog(
     sources: &CoreSources,
     kind: String,
     poster_dir: Option<String>,
+    poster_wait_ms: u32,
 ) -> Result<CoreFamilyCatalog, CoreServerAdminError> {
     let members = members(sources)?;
     let catalog = family(&members).catalog(list_kind(&kind));
@@ -311,6 +333,7 @@ pub fn server_family_catalog(
         &members,
         catalog,
         poster_dir.as_deref().map(Path::new),
+        Duration::from_millis(poster_wait_ms.into()),
     ))
 }
 
@@ -320,6 +343,7 @@ pub fn server_family_search(
     text: String,
     limit: u32,
     poster_dir: Option<String>,
+    poster_wait_ms: u32,
 ) -> Result<CoreFamilyCatalog, CoreServerAdminError> {
     let members = members(sources)?;
     let found = family(&members).search(text.trim(), limit.clamp(1, 200));
@@ -327,6 +351,7 @@ pub fn server_family_search(
         &members,
         found,
         poster_dir.as_deref().map(Path::new),
+        Duration::from_millis(poster_wait_ms.into()),
     ))
 }
 
@@ -353,6 +378,54 @@ pub fn server_family_file(
             message: e.message().to_owned(),
         })?;
     Ok(found.map(|p| p.as_str().trim_start_matches('/').to_owned()))
+}
+
+/// How long a tap on a title of a server waits for its page (BUG-415).
+const TITLE_WAIT: Duration = Duration::from_secs(15);
+
+/// The item id of a title of the united catalog in the app's own library;
+/// brings it there when the scan has not reached it yet (BUG-415). `path` is
+/// the file of a movie or the folder of a show. `None` when the server has
+/// it no more, or a scan needs longer.
+pub fn server_family_title(
+    library: &CoreLibrary,
+    sources: &CoreSources,
+    source_id: i64,
+    library_id: i64,
+    path: String,
+    series: bool,
+    tmdb_id: Option<i64>,
+) -> Result<Option<String>, CoreServerAdminError> {
+    let error = |code: &str, message: String| CoreServerAdminError {
+        code: code.into(),
+        message,
+    };
+    // A show whose files lie in the library's own folder has no folder that
+    // is only its own.
+    if path.trim_matches('/').is_empty() && tmdb_id.is_none() {
+        return Ok(None);
+    }
+    let fs = sources
+        .inner
+        .kinolune(source_id)
+        .map_err(|e| error("unauthorized", e.to_string()))?;
+    let Some(path) = fs
+        .title_path(library_id, &path)
+        .map_err(|e| error("network", e.message().to_owned()))?
+    else {
+        return Ok(None);
+    };
+    let title = pa_catalog::ServerTitle {
+        source_id,
+        path: path.as_str().to_owned(),
+        series,
+        tmdb_id,
+    };
+    Ok(library
+        .catalog()
+        .bring_server_title(&title, TITLE_WAIT)
+        .map_err(|e| error("library", e.to_string()))?
+        .map(|i| i.to_string()))
 }
 
 /// The session of source `source_id` for "Merge servers": the account the
@@ -415,7 +488,7 @@ mod tests {
             address: "https://nas:8487".into(),
             fs: None,
         }];
-        let out = assemble(&members, FamilyCatalog::default(), None);
+        let out = assemble(&members, FamilyCatalog::default(), None, Duration::ZERO);
         assert!(out.items.is_empty());
         assert_eq!(out.servers[0].state, "sign_in");
         assert_eq!(out.servers[0].server_id, None);

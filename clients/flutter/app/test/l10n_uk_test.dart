@@ -20,8 +20,12 @@ Set<String> _keys(Map<String, dynamic> arb) =>
     arb.keys.where((k) => !k.startsWith('@')).toSet();
 
 /// Placeholder names used in an ICU message (`{name}` and `{name, plural…`).
+/// A one-word answer of a select (`moon{moon}`) is a text, not a name.
 Set<String> _placeholders(String message) => {
-  for (final m in RegExp(r'\{(\w+)[,}]').allMatches(message)) m.group(1)!,
+  for (final m in RegExp(
+    message.contains(', select,') ? r'(?<!\w)\{(\w+)[,}]' : r'\{(\w+)[,}]',
+  ).allMatches(message))
+    m.group(1)!,
 };
 
 void main() {

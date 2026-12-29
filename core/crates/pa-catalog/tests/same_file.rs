@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use pa_catalog::fingerprint::oshash_file;
-use pa_catalog::{Catalog, Connector, Error, Item, ItemRef, Source, SourceOpener};
+use pa_catalog::{Catalog, Connector, Error, Item, ItemRef, ServerTitle, Source, SourceOpener};
 use pa_library::rusqlite::{Connection, params};
 use pa_scanner::CancelToken;
 use pa_vfs::{
@@ -1218,4 +1218,134 @@ fn twenty_thousand_files() {
             .iter()
             .all(|m| m.version_count == 1 && m.source_id == srv)
     );
+}
+
+/// The server says what its files are, as `pa-remote` shows it: NFO files.
+fn known(root: &Path) {
+    for (rel, tag, title, id) in [
+        (
+            "Movies/Dune (2021)/Dune.2021.1080p.nfo",
+            "movie",
+            "Dune",
+            438_631,
+        ),
+        ("Shows/Dark/tvshow.nfo", "tvshow", "Dark", 70_523),
+    ] {
+        let nfo = format!(
+            "<{tag}><title>{title}</title><uniqueid type=\"tmdb\" default=\"true\">{id}</uniqueid></{tag}>"
+        );
+        std::fs::write(root.join(rel), nfo).unwrap();
+    }
+}
+
+fn dune(source_id: i64) -> ServerTitle {
+    ServerTitle {
+        source_id,
+        path: DUNE.into(),
+        series: false,
+        tmdb_id: Some(438_631),
+    }
+}
+
+fn dark(source_id: i64) -> ServerTitle {
+    ServerTitle {
+        source_id,
+        path: "Shows/Dark".into(),
+        series: true,
+        tmdb_id: None,
+    }
+}
+
+/// BUG-415: the titles a server knows are in the library before a single
+/// video is opened over the network; the others wait as ever.
+#[test]
+fn titles_a_server_knows_come_before_its_files_are_read() {
+    let home = Home::new();
+    let root = home.media();
+    known(&root);
+    home.add("kinolune", &root);
+    let mut before = None;
+    home.cat
+        .scan(None, &CancelToken::new(), &mut |u| {
+            // The first news of the library. With the usual order it would
+            // bring «Heat» as well, which is recognized after the reading.
+            assert!(u.error.is_none(), "{u:?}");
+            let movies = home.cat.movies().unwrap();
+            if before.is_none() && !movies.is_empty() {
+                let titles: Vec<_> = movies.into_iter().map(|m| m.title).collect();
+                before = Some((titles, home.episodes().len()));
+            }
+        })
+        .unwrap();
+    assert_eq!(before, Some((vec!["Dune".to_owned()], 2)));
+    home.movie("Heat");
+}
+
+/// A title the scan has not reached: its folder alone is read, and the rest
+/// of the library waits for the scan it is owed.
+#[test]
+fn one_title_of_a_server_comes_at_once() {
+    let home = Home::new();
+    let root = home.media();
+    known(&root);
+    let (id, _) = home.add("kinolune", &root);
+    let wait = Duration::from_millis(100);
+
+    let item = home.cat.bring_server_title(&dune(id), wait).unwrap();
+    assert_eq!(item.unwrap().to_string(), home.movie("Dune").id.to_string());
+    assert!(home.cat.shows().unwrap().is_empty(), "only that folder");
+    let show = home.cat.bring_server_title(&dark(id), wait).unwrap();
+    assert!(matches!(show, Some(ItemRef::Show(_))), "{show:?}");
+    assert_eq!(home.episodes().len(), 2, "with its episodes");
+    // One the server has not recognized itself.
+    let heat = ServerTitle {
+        path: HEAT.into(),
+        tmdb_id: None,
+        ..dune(id)
+    };
+    let item = home.cat.bring_server_title(&heat, wait).unwrap();
+    assert_eq!(item.unwrap().to_string(), home.movie("Heat").id.to_string());
+    assert_eq!(
+        home.cat.sources_to_finish().unwrap(),
+        [id],
+        "a scan is owed"
+    );
+
+    // Gone from the server meanwhile: nothing, and no error.
+    let gone = ServerTitle {
+        path: "Movies/Gone (1999)/Gone.mkv".into(),
+        tmdb_id: Some(1),
+        ..dune(id)
+    };
+    assert_eq!(home.cat.bring_server_title(&gone, wait).unwrap(), None);
+}
+
+/// While a scan reads the files, a title it has brought opens at once, and
+/// one it has not does not hang the app.
+#[test]
+fn a_running_scan_does_not_hold_the_titles() {
+    let home = Home::new();
+    let root = home.media();
+    known(&root);
+    let (id, _) = home.add("kinolune", &root);
+    let mut asked = false;
+    home.cat
+        .scan(None, &CancelToken::new(), &mut |u| {
+            assert!(u.error.is_none(), "{u:?}");
+            if !asked && !home.cat.movies().unwrap().is_empty() {
+                asked = true;
+                let wait = Duration::from_millis(300);
+                let start = Instant::now();
+                let item = home.cat.bring_server_title(&dune(id), wait).unwrap();
+                assert!(item.is_some() && start.elapsed() < wait);
+                let heat = ServerTitle {
+                    path: HEAT.into(),
+                    tmdb_id: None,
+                    ..dune(id)
+                };
+                assert_eq!(home.cat.bring_server_title(&heat, wait).unwrap(), None);
+            }
+        })
+        .unwrap();
+    assert!(asked);
 }

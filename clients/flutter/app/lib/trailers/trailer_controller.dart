@@ -70,6 +70,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
   final TrailerPlatform _platform;
 
   Trailer? _trailer;
+  List<String> _languages = const [];
   bool _loaded = false;
   bool _disposed = false;
   TrailerSettings _settings = const TrailerSettings();
@@ -108,6 +109,56 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// The banner is silent, as it always starts.
   bool get muted => _muted;
+
+  /// DSN-019: the languages the trailer can be chosen in, the usual one
+  /// first; empty when there is nothing to choose from.
+  List<String> get languages => _languages.length > 1 ? _languages : const [];
+
+  /// Plays the trailer in [language], one of [languages], now and whenever
+  /// this title is opened; the usual one is no choice and is not kept.
+  Future<void> chooseLanguage(String language) async {
+    final services = _services;
+    if (services == null || language == _trailer?.language) return;
+    await TrailerSettings.writeLanguage(
+      services.preferences,
+      item,
+      language == _languages.firstOrNull ? null : language,
+    );
+    final found = await findTrailer(
+      services,
+      item,
+      language: _language,
+      internet: _settings.internet,
+    );
+    // Nothing found (offline): what plays now stays.
+    if (_disposed ||
+        found == null ||
+        found.videoKey == _trailer?.videoKey ||
+        !trailerPlayableHere(found, _platform)) {
+      return;
+    }
+    _muted = true;
+    _ended = false;
+    _replace(found);
+  }
+
+  Future<void> _readLanguages() async {
+    final services = _services!;
+    if (!(_trailer?.source.online ?? false)) return;
+    if (services.library case final LibraryTrailers lib) {
+      try {
+        final found = await lib.trailerLanguages(
+          item.id,
+          uiLanguage: _language,
+        );
+        if (_disposed) return;
+        _languages = found;
+        notifyListeners();
+      } catch (e) {
+        debugPrint('Trailer languages of ${item.id} not read: $e');
+      }
+    }
+  }
 
   /// Turns the sound of the banner on or off (the user's own press).
   void setMuted(bool muted) {
@@ -154,6 +205,8 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
       _update();
     });
     _update();
+    // Only the page of a title offers them, not the banner over a list.
+    if (loop) await _readLanguages();
   }
 
   /// Autoplay is allowed by the settings, Battery Saver and the network.
@@ -397,6 +450,10 @@ Future<Trailer?> findTrailer(
         uiLanguage: language,
         internet: online,
         serverUrl: server,
+        language: await TrailerSettings.readLanguage(
+          services.preferences,
+          item,
+        ),
       );
     } catch (e) {
       debugPrint('Trailer of ${item.id} not found: $e');

@@ -121,6 +121,7 @@ mod audiobooks;
 pub mod book_metadata;
 mod book_names;
 pub mod chat_history;
+mod cloud_choice;
 pub mod cloud_rounds;
 mod cloud_state;
 mod cloud_sync;
@@ -172,6 +173,7 @@ mod profiles;
 mod progress;
 pub mod query;
 pub mod recognize;
+mod refused;
 pub mod review;
 pub mod review_lookup;
 mod runtime;
@@ -181,8 +183,10 @@ mod sections;
 mod sequels;
 mod server_playlists;
 mod server_state;
+mod server_title;
 mod shikimori_fallback;
 mod shot;
+mod source_leave;
 mod sources;
 pub mod subtitle_search;
 mod subtitles;
@@ -198,7 +202,7 @@ pub mod watch;
 mod ways;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -209,6 +213,7 @@ pub use anime_db::{AnimeDb, AnimeDbInfo, AnimeDbOrigin, AnimeTitles, LoadedAnime
 pub use anime_order::AnimeLists;
 pub use audiobooks::{Audiobook, BookChapter, BookProgress};
 pub use book_metadata::{BookMetadataOptions, BookMetadataReport, BookProviders};
+pub use cloud_choice::CloudNews;
 pub use cloud_sync::{CloudSyncRun, CloudSyncStatus};
 pub use connect::{
     ClosedFiles, Connector, LocalConnector, PendingConnector, SourceOpener, SourcesConnector,
@@ -276,6 +281,7 @@ pub use runtime::{RuntimeTotal, SeasonRuntime, ShowRuntime};
 pub use scan::{RescanReport, ScanPhase, ScanStep, ScanUpdate};
 pub use season_art::SeasonArt;
 pub use server_state::{ServerImport, ServerItemState};
+pub use server_title::ServerTitle;
 pub use sources::{Source, SourceScan};
 pub use subtitle_search::{
     SavedSubtitle, SubtitleOffer, SubtitleProviders, SubtitleSearchError, SubtitleSearchOutcome,
@@ -337,6 +343,9 @@ pub struct Catalog {
     taste: Mutex<for_you::TasteState>,
     /// [`Catalog::set_utc_offset`].
     utc_offset_min: AtomicI32,
+    /// The user was asked about cloud sync in this run
+    /// ([`Catalog::cloud_by_itself`]).
+    cloud_asked: AtomicBool,
 }
 
 /// State of [`Catalog::check_integrity`].
@@ -396,6 +405,7 @@ impl Catalog {
             achievement_defs: RwLock::default(),
             taste: Mutex::default(),
             utc_offset_min: AtomicI32::new(0),
+            cloud_asked: AtomicBool::new(false),
             // `open_repairing` has just checked it.
             integrity: Mutex::new(Integrity {
                 checked: opened_at,

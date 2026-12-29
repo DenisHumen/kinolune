@@ -2,9 +2,9 @@
 //
 // SYNC-015: a new device joins the family in the LAN without a code. The
 // new TV sees «Pixel» nearby, asks with one tap and shows a short code;
-// the phone shows «“Living room TV” wants to join» with the same code,
-// «Отклонить» holds the remote's focus, and one «Разрешить» lets the TV
-// in. Declining or a withdrawn request shares nothing. The core part
+// the phone asks «Новое устройство: Living room TV. Это вы?» with the same
+// code, «Нет, не я» holds the remote's focus, and one «Да, это я» lets the
+// TV in. Declining or a withdrawn request shares nothing. The core part
 // (keys pinned, profiles and progress over sync) is tested in
 // core/crates/pa-sync/tests/service.rs and
 // core/crates/pa-catalog/tests/family_join.rs.
@@ -103,10 +103,7 @@ void main() {
     final ask = await tv.joinAsk(phone.offeredFamilyId);
     await settle(t);
     expect(_dialog, findsOneWidget);
-    expect(
-      find.text(en.familyJoinRequestTitle('Living room TV')),
-      findsOneWidget,
-    );
+    expect(find.text(en.familyJoinNew('Living room TV')), findsOneWidget);
     expect(find.text(ask.shortCode!), findsOneWidget);
     expect(find.text(en.familyJoinRequestDuplicate), findsNothing);
     await capture(t, 'sync-015-request');
@@ -235,7 +232,7 @@ void main() {
     expect(_dialog, findsNothing);
   });
 
-  testWidgets('on a TV the remote sits on «Отклонить»', (t) async {
+  testWidgets('on a TV the remote sits on «Нет, не я»', (t) async {
     final (:tv, :phone) = _lan();
     final services = await _services(tv);
     setSurface(t, const Size(960, 540));

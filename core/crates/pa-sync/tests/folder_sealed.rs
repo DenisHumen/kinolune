@@ -146,3 +146,40 @@ fn a_long_op_is_sealed_and_an_impossible_one_does_not_stop_the_rest() {
     let got: Vec<_> = got.into_iter().map(|op| op.body).collect();
     assert_eq!(got, [bodies[0].clone(), bodies[2].clone()]);
 }
+
+/// SUB-032: the PIN of a profile goes to the cloud, sealed a second time
+/// inside its line, and never into a shared folder; the password of a source
+/// goes to neither.
+#[test]
+fn a_profile_pin_goes_only_where_the_line_is_sealed() {
+    use pa_sync::OpBody;
+    use pa_sync::folder::{for_folder, for_sealed};
+    use pa_sync::seal::seal;
+    let key = SealKey::new("fam1", 1, &[9; 32]);
+    let secret = |context: &str| Some(seal(&key, context, b"argon2id$made-up").unwrap());
+    let mut replica = Replica::new("phone").unwrap();
+    let mut op = |body| {
+        let now = i64::try_from(NOW).unwrap();
+        replica.record(&outbox_db(), body, now).unwrap()
+    };
+    let profile = op(OpBody::ProfileUpsert {
+        profile: "kid".into(),
+        config: r#"{"name":"Kid"}"#.into(),
+        pin: secret("profile-pin:kid"),
+    });
+    assert_eq!(for_sealed(&profile).as_ref(), Some(&profile));
+    let plain = for_folder(&profile).unwrap();
+    assert!(matches!(
+        plain.body,
+        OpBody::ProfileUpsert { pin: None, .. }
+    ));
+    let source = op(OpBody::SourceUpsert {
+        source: "nas".into(),
+        config: "{}".into(),
+        secret: secret("source:nas"),
+    });
+    for kept in [for_sealed(&source), for_folder(&source)] {
+        let body = kept.unwrap().body;
+        assert!(matches!(body, OpBody::SourceUpsert { secret: None, .. }));
+    }
+}

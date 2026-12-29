@@ -121,6 +121,46 @@ void main() {
     }
   }, skip: skip);
 
+  // BUG-417: the answer begins, then the server goes away.
+  for (final away in [true, false]) {
+    test('a server file, the server is ${away ? 'away' : 'there'}', () async {
+      final junk = List.generate(64 * 1024, (i) => (i * 7919) & 0xff);
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var asked = 0;
+      server.listen((r) async {
+        if (away && asked++ > 0) {
+          r.response.statusCode = HttpStatus.badGateway;
+          return r.response.close();
+        }
+        final socket = await r.response.detachSocket(writeHeaders: false);
+        final size = away ? 1 << 30 : junk.length;
+        socket.write(
+          'HTTP/1.1 200 OK\r\nContent-Type: video/x-matroska\r\n'
+          'Content-Length: $size\r\nConnection: close\r\n\r\n',
+        );
+        socket.add(junk);
+        await socket.flush();
+        await socket.close();
+      });
+      final e = _engine();
+      try {
+        await e.open([
+          'http://127.0.0.1:${server.port}/film.mkv',
+        ], autoLoadSubtitles: false);
+        await _until(() => e.state.value.error != null, 'error');
+        expect(
+          e.state.value.error!.code,
+          away
+              ? PlaybackErrorCode.sourceAway
+              : PlaybackErrorCode.unsupportedFormat,
+        );
+      } finally {
+        await e.dispose();
+        await server.close(force: true);
+      }
+    }, skip: skip);
+  }
+
   test('not a media file: error', () async {
     final e = _engine();
     try {

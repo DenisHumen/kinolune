@@ -127,6 +127,23 @@ class _NewServerNoticeSwitchState extends State<NewServerNoticeSwitch> {
     });
   }
 
+  Future<void> _turn(bool on) async {
+    setState(() => _on = on);
+    try {
+      await widget.notices.setEnabled(on);
+    } on Object catch (e) {
+      debugPrint('New server notices not switched: $e');
+      final was = await widget.notices.enabled();
+      if (!mounted) return;
+      setState(() => _on = was);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.detailActionFailed)),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -136,10 +153,7 @@ class _NewServerNoticeSwitchState extends State<NewServerNoticeSwitch> {
       title: l.serverManageNoticeSwitch,
       subtitle: l.serverManageNoticeSwitchSubtitle,
       value: _on,
-      onChanged: (on) {
-        setState(() => _on = on);
-        unawaited(widget.notices.setEnabled(on));
-      },
+      onChanged: (on) => unawaited(_turn(on)),
     );
   }
 }

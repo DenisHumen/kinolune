@@ -92,6 +92,7 @@ home-shelves-recent  # DSN-030: container of the «Недавно добавле
 home-top-fade  # DSN-030: phone fade mask under the floating top buttons on Home (decoration)
 in-app-notice-glass  # glass panel of an in-app notice (DSN-030); its buttons are cited
 inline-title  # status text: the page title in the phone's top bar (DSN-046)
+join-picture-*  # one of the four pictures two devices compare (SUB-043), cited as SYNC-79
 k-dialog-blur  # blur behind a v2 dialog (DSN-030, k_overlays.dart)
 k-sheet-glass  # glass panel of a v2 sheet (DSN-030, k_overlays.dart)
 k-sheet-tv  # a sheet opened as a centred window on TV (DSN-030, k_overlays.dart)
@@ -254,6 +255,8 @@ tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)
 tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
+tv-light  # DSN-061: the layer of light under the pages of the TV mode, nothing to press
+tv-slot-*  # DSN-061: dynamic prefix; a place over the pages of the TV mode, what stands in it has keys of its own
 twitch-archive-calendar-dialog  # day picker dialog container, opened by twitch-archive-calendar (TWI-189)
 twitch-archive-library-empty  # empty-state text of the archive library (TWI-186)
 twitch-archive-no-matches  # «Ничего не нашлось» status text of the archive search (TWI-187)

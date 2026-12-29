@@ -13,13 +13,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
+import '../../../integration/player.dart' show ScrollFade;
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../twitch/twitch_history.dart';
+import '../../../screens/titled_page.dart';
+import '../../../screens/twitch/stream_parts.dart' show RowShapes;
 import '../../../widgets/cards.dart' show EmptyState;
 import '../../../widgets/empty_art.dart';
 import '../../../widgets/focusable.dart';
 import '../../../widgets/named_field.dart';
+import '../../../widgets/thing_row.dart' show rowDetailStyle;
 import '../chat/chat_view.dart' show chatTime;
 
 /// Lines of text wider than this are hard to read.
@@ -135,17 +139,14 @@ class HistoryDayHeader extends StatelessWidget {
               TextSpan(text: ' · $date'),
             ],
           ),
-          style: TextStyle(
-            fontSize: d.type.caption,
-            color: KColors.textSecondary,
-          ),
+          style: rowDetailStyle(context),
         ),
       ),
     );
   }
 }
 
-/// A flat row of a list: the light plaque under the remote's focus, a soft
+/// A flat row of a list, the same as in Files and Sources: the light plaque under the remote's focus, a soft
 /// highlight under the pointer and the keyboard, as in Settings.
 class HistoryRow extends StatelessWidget {
   const HistoryRow({
@@ -175,6 +176,8 @@ class HistoryRow extends StatelessWidget {
       focusScale: 1,
       light: false,
       shadow: false,
+      // On a TV the white plaque is the focus, a line round it is too much.
+      frame: !d.isTv,
       radius: d.controlRadius,
       builder: (context, focused) {
         final plaque = focused && d.isTv;
@@ -199,6 +202,49 @@ class HistoryRow extends StatelessWidget {
       },
     );
   }
+}
+
+/// A page of the history (DSN-054): a name with its quiet actions, the
+/// search, and the words straight on the page. The list melts under the
+/// search instead of being cut there.
+class HistoryPage extends StatelessWidget {
+  const HistoryPage({
+    super.key,
+    required this.title,
+    this.lead,
+    this.actions = const [],
+    this.search,
+    required this.body,
+  });
+
+  final String title;
+  final Widget? lead;
+  final List<Widget> actions;
+  final Widget? search;
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) => TitledPage(
+    title: title,
+    lead: lead,
+    actions: actions,
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?search,
+        Expanded(child: body),
+      ],
+    ),
+  );
+}
+
+/// The list of a [HistoryPage].
+class HistoryList extends StatelessWidget {
+  const HistoryList({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ScrollFade(extent: 24, child: child);
 }
 
 /// Keeps every row of a list on its element when others come above it: the
@@ -245,10 +291,8 @@ class HistoryLineView extends StatelessWidget {
     final l = context.l10n;
     final d = KDensity.of(context);
     final size = d.type.body;
-    final small = TextStyle(
-      fontSize: d.type.caption,
-      color: ink ?? KColors.textSecondary,
-    );
+    final small = rowDetailStyle(context)
+        ?.copyWith(color: ink ?? KColors.textSecondary);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -538,7 +582,7 @@ class _HistorySearchFieldState extends State<HistorySearchField> {
               textInputAction: TextInputAction.search,
               onChanged: _changed,
               onSubmitted: _now,
-              decoration: InputDecoration(
+              decoration: searchDecoration(
                 hintText: widget.hint,
                 prefixIcon: Icon(Icons.search, color: KColors.textSecondary),
                 suffixIcon: ListenableBuilder(
@@ -572,10 +616,18 @@ class HistoryWait extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     if (!failed) {
-      return Center(
+      return Semantics(
         key: const ValueKey('twitch-history-loading'),
-        child: CircularProgressIndicator(
-          semanticsLabel: l.twitchHistoryLoading,
+        label: l.twitchHistoryLoading,
+        // Never a scroll of its own: what does not fit is not drawn.
+        child: const ExcludeSemantics(
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              maxHeight: double.infinity,
+              child: RowShapes(),
+            ),
+          ),
         ),
       );
     }
@@ -588,6 +640,8 @@ class HistoryWait extends StatelessWidget {
         key: const ValueKey('twitch-history-retry'),
         label: l.errorFixRetry,
         icon: Icons.refresh_rounded,
+        primary: true,
+        lens: true,
         autofocus: true,
         onPressed: onRetry,
       ),

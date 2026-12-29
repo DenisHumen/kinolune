@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'details.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ask`, `client`, `from_stored`, `online`, `pick`
+// These functions are ignored because they are not marked as `pub`: `ask`, `client`, `due_of`, `from_stored`, `languages_of`, `online`, `pick`, `videos`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 /// The trailer a page plays.
@@ -73,6 +73,10 @@ class CoreTrailerRequest {
   /// in; then the title's original language, then English.
   final String uiLanguage;
 
+  /// DSN-019: the language the user chose for this title's trailer
+  /// ([`CoreLibrary::trailer_languages`]); it goes before all others.
+  final String? language;
+
   /// Internet trailers (TMDB, YouTube, Vimeo) are allowed.
   final bool internet;
 
@@ -88,6 +92,7 @@ class CoreTrailerRequest {
 
   const CoreTrailerRequest({
     required this.uiLanguage,
+    this.language,
     required this.internet,
     this.serverUrl,
     this.tmdbApiKey,
@@ -97,6 +102,7 @@ class CoreTrailerRequest {
   @override
   int get hashCode =>
       uiLanguage.hashCode ^
+      language.hashCode ^
       internet.hashCode ^
       serverUrl.hashCode ^
       tmdbApiKey.hashCode ^
@@ -108,6 +114,7 @@ class CoreTrailerRequest {
       other is CoreTrailerRequest &&
           runtimeType == other.runtimeType &&
           uiLanguage == other.uiLanguage &&
+          language == other.language &&
           internet == other.internet &&
           serverUrl == other.serverUrl &&
           tmdbApiKey == other.tmdbApiKey &&

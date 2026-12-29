@@ -39,4 +39,8 @@ iOS-часть — `ios/pa_haptics` (Swift Package Manager и CocoaPods); на �
 - `HapticScheduler` — отдаёт события не раньше чем за 100 мс до звука; пауза, перемотка и скорость отзывают отправленное.
 - `FilmHapticsGate`, `HoldDetector` — когда молчать: наушники, AirPlay, Cast, внешний экран, фон, PiP, энергосбережение, заряд ниже 20 %, телефон не в руках.
 - `FilmHaptics` — настройки (`enabled`, `strength`, `loudOnly`); `FilmHapticsSession` — один плеер.
-- `FilmHapticsBackend` — канал `app.kinolune/haptics_film`; есть на iPhone, на Android системной части пока нет. В тестах — `FakeFilmHapticsBackend`.
+- `FilmHapticsBackend` — канал `app.kinolune/haptics_film`; есть на iPhone и на Android. В тестах — `FakeFilmHapticsBackend`.
+
+**Android** (`FilmHaptics*.kt`). Кривой, которую можно продолжать на ходу, у Android нет: новый эффект заменяет прежний. Поэтому `FilmHapticsWave` рисует волну `createWaveform` от этого мгновения до конца известного и отдаёт её примерно раз в 60 мс, а при ударе — сразу. Мотор без управления амплитудой играет только удары. Система масштабирует вибрацию своей настройкой «вибрация мультимедиа» (Android 13+). По умолчанию на Android выключено: на телефоне ещё никто не проверял ([список](../../../../docs/checks/android/PLAY-023.md)).
+
+Тесты Kotlin: `android/src/test`. В CI их нет, как и у других пакетов Flutter: запускать из собранного приложения, `gradle :pa_haptics:testDebugUnitTest` в `clients/flutter/app/android`.

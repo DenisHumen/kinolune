@@ -149,6 +149,33 @@ void main() {
       expect(sync.cloudRounds, hasLength(1));
     });
 
+    test('a switch that fails says so and can be repeated (BUG-416)', () async {
+      sync.cloudSwitchError = SyncErrorCode.unavailable;
+      await c.setEnabled(true);
+      expect(c.state.enabled, isFalse);
+      expect(c.notSwitched, SyncErrorCode.unavailable);
+      expect(c.canRepeat, isTrue);
+      expect(sync.cloudRounds, isEmpty);
+      sync.cloudSwitchError = null;
+      await c.repeat();
+      expect(c.state.enabled, isTrue);
+      expect(c.notSwitched, isNull);
+      expect(c.canRepeat, isFalse);
+      expect(sync.cloudRounds, hasLength(1));
+
+      // A round that failed can be repeated; one that waits for the other
+      // devices of the person or for Kinolune+ cannot.
+      sync.cloudError = FolderSyncError.unavailable;
+      await c.runNow();
+      expect(c.canRepeat, isTrue);
+      sync.cloudError = FolderSyncError.unpaired;
+      await c.repeat();
+      expect(c.canRepeat, isFalse);
+      allowed = false;
+      await c.runNow();
+      expect(c.canRepeat, isFalse);
+    });
+
     test('a change here goes out once it settles', () async {
       await c.setEnabled(true);
       sync.cloudRounds.clear();

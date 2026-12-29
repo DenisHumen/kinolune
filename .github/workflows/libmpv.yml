@@ -193,7 +193,7 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64
           tools/mpv/check-license.sh --run "tools/mpv/out/${TARGET}"
           ldd "tools/mpv/out/${TARGET}/lib/libmpv.so"
-      - name: Dolby Vision L1 metadata reaches libmpv (profiles 5 and 8.1)
+      - name: Dolby Vision L1 metadata reaches libmpv (profiles 5, 7 and 8.1)
         if: startsWith(matrix.target, 'linux-')
         run: |
           # PLAY-014: per-scene L1 brightness of the DV samples reaches mpv's

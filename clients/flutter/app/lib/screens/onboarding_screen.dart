@@ -647,7 +647,22 @@ class _WelcomeStep extends StatelessWidget {
     );
     // SYNC-015: the user's devices in the LAN let this one in with one tap;
     // nothing while none is in sight.
-    final family = FamilyJoinOffer(gapAfter: 12, art: fit.wide);
+    final family = FamilyJoinOffer(
+      gapAfter: 12,
+      art: fit.wide,
+      onWatch: onSetupDone,
+    );
+    // SUB-043: whoever has Kinolune elsewhere signs in, and everything comes
+    // from there: nothing is set up a second time.
+    final have = !setUp || !accountOffered
+        ? null
+        : FilterPill(
+            key: const ValueKey('onboarding-have-devices'),
+            icon: Icons.devices_rounded,
+            label: l.onboardingHaveDevices,
+            selected: false,
+            onTap: () => openOwnDevices(context, onWatch: onSetupDone),
+          );
     if (!fit.wide) {
       final side = math
           .min(height * (fit.large ? .22 : .41), fit.size.width * .74)
@@ -687,6 +702,7 @@ class _WelcomeStep extends StatelessWidget {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
+                          ?have,
                           // The QR code only when asked for: on a phone it is
                           // the rare way in (UI-046).
                           if (setUp)
@@ -750,6 +766,15 @@ class _WelcomeStep extends StatelessWidget {
                         runSpacing: 12,
                         children: [
                           start(expand: false),
+                          if (have != null)
+                            KButton(
+                              tall: true,
+                              key: const ValueKey('onboarding-have-devices'),
+                              icon: Icons.devices_rounded,
+                              label: l.onboardingHaveDevices,
+                              onPressed: () =>
+                                  openOwnDevices(context, onWatch: onSetupDone),
+                            ),
                           if (demo != null)
                             KButton(
                               tall: true,

@@ -21,6 +21,16 @@ use super::state::{Shared, Side};
 use super::tls::{self, TlsSide, channel_nonce, io_err};
 use crate::proto::{self, Auth, ErrorFrame, Message, ProtoRange, code, negotiate};
 
+/// Most that is kept of a peer nobody vouched for yet, in bytes.
+const MAX_EARLY: usize = 4 << 20;
+
+/// Whose `auth` is checked, over which nonces.
+pub(crate) struct Proof<'a> {
+    pub(crate) peer: &'a str,
+    pub(crate) peer_nonce: &'a str,
+    pub(crate) own_nonce: &'a str,
+}
+
 /// Path of the WebSocket endpoint.
 const PATH: &str = "/sync";
 
@@ -57,7 +67,22 @@ pub(crate) async fn dial_server(
     hub_id: String,
     addresses: Vec<ServerAddress>,
 ) -> bool {
-    for address in &addresses {
+    // SUB-043: a server that was set up anew has another certificate. When
+    // the confirmed one is not there, whoever answers may prove with its
+    // paired key that it is a server of this family.
+    let again = addresses.iter().filter(|a| {
+        matches!(a.trust, ServerTrust::Pinned(_))
+            && !addresses
+                .iter()
+                .any(|b| b.trust == ServerTrust::Vouched && (&b.host, b.port) == (&a.host, a.port))
+    });
+    let again: Vec<ServerAddress> = again
+        .map(|a| ServerAddress {
+            trust: ServerTrust::Vouched,
+            ..a.clone()
+        })
+        .collect();
+    for address in addresses.iter().chain(&again) {
         let opened = within(
             shared.config.handshake_timeout,
             server::connect(address, server::SYNC_PATH, ws_config()),
@@ -79,7 +104,8 @@ pub(crate) async fn dial_server(
         if let Err(e) = result {
             tracing::debug!(hub = %hub_id, host = %address.host, error = %e, "sync: server link closed");
         }
-        if shared.lock().take_served(&hub_id) {
+        let mut state = shared.lock();
+        if state.take_served(&hub_id) || state.take_moved(&hub_id) {
             return true;
         }
     }
@@ -255,6 +281,17 @@ where
         fail(code::PROTO_UNSUPPORTED);
         return Err(reject("no common protocol version"));
     }
+    // SUB-043: another server at the address of a known one may be the same
+    // server set up anew; the roster has to say so below.
+    let (side, replaced) = match side {
+        Side::Server { hub_id } if hub_id != hello.device_id => {
+            let side = Side::Server {
+                hub_id: hello.device_id.clone(),
+            };
+            (side, Some(hub_id))
+        }
+        side => (side, None),
+    };
     let wrong_hub = side.hub_id().is_some_and(|id| id != hello.device_id);
     let Some(peer_nonce) = hello
         .nonce
@@ -270,13 +307,47 @@ where
         pa_pairing::auth::prove(identity, &hello.device_id, &own_nonce, &peer_nonce)
     };
     send(&Message::Auth(Auth { sig }));
-    let authorized = match first().await? {
-        (_, Message::Auth(a)) => shared
-            .lock()
-            .verify(&hello.device_id, &peer_nonce, &own_nonce, &a.sig)
-            .is_ok(),
+    let proof = Proof {
+        peer: &hello.device_id,
+        peer_nonce: &peer_nonce,
+        own_nonce: &own_nonce,
+    };
+    // What a peer said before the roster that names it.
+    let mut early: Vec<(String, Message)> = Vec::new();
+    let mut authorized = match first().await? {
+        (_, Message::Auth(a)) => {
+            let known = shared.lock().verify(&proof, &a.sig);
+            match known {
+                Ok(()) => true,
+                // SUB-043: let in by another member while this device was
+                // away. The peer sends the signed roster next: wait for it,
+                // no longer than for the handshake.
+                Err(pa_pairing::Error::Unknown(_)) => {
+                    let mut held = 0;
+                    loop {
+                        match first().await? {
+                            (_, Message::Family(f)) => {
+                                break shared.lock().verify_by_roster(&proof, &a.sig, &f.body);
+                            }
+                            (_, Message::Error(_)) => break false,
+                            (raw, msg) => {
+                                held += raw.len();
+                                if held > MAX_EARLY {
+                                    break false;
+                                }
+                                early.push((raw, msg));
+                            }
+                        }
+                    }
+                }
+                Err(_) => false,
+            }
+        }
         _ => false,
     };
+    if let Some(old) = &replaced {
+        authorized = authorized && shared.lock().replace_server(old, &hello.device_id);
+    }
     if !authorized {
         fail(code::UNAUTHORIZED);
         return Err(reject("peer is not a family member"));
@@ -285,6 +356,9 @@ where
     drop(first);
     let id = shared.lock().register(side, &hello, tx.clone());
     let _registered = Registered { shared, id };
+    for (raw, msg) in early {
+        shared.lock().on_message(id, &raw, msg);
+    }
     let dead_after = shared.config.dead_after * patience;
     // SYNC-017: anti-entropy now and then (the first tick fires at once,
     // but the handshake already exchanged vectors).

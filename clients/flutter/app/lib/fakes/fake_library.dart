@@ -160,6 +160,7 @@ class FakeLibrary
     required String uiLanguage,
     required bool internet,
     String? serverUrl,
+    String? language,
   }) async {
     trailerRequests.add((itemId, internet));
     final extras = (await details(itemId)).extras;
@@ -173,13 +174,26 @@ class FakeLibrary
       return Trailer(source: TrailerSource.server, url: serverUrl);
     }
     if (!internet) return null;
-    return [
-      ?onlineTrailers[itemId],
-      ...?nextTrailers[itemId],
-    ].where((t) => !refusedTrailers.contains(t.videoKey)).firstOrNull;
+    final online = _onlineOf(itemId);
+    return (language == null
+            ? null
+            : online.where((t) => t.language == language).firstOrNull) ??
+        online.firstOrNull;
   }
 
-  /// What comes after [onlineTrailers] when that one is refused; for tests.
+  List<Trailer> _onlineOf(String itemId) => [
+    ?onlineTrailers[itemId],
+    ...?nextTrailers[itemId],
+  ].where((t) => !refusedTrailers.contains(t.videoKey)).toList();
+
+  @override
+  Future<List<String>> trailerLanguages(
+    String itemId, {
+    required String uiLanguage,
+  }) async => {for (final t in _onlineOf(itemId)) ?t.language}.toList();
+
+  /// What comes after [onlineTrailers] when that one is refused or another
+  /// language is chosen; for tests.
   final Map<String, List<Trailer>> nextTrailers = {};
 
   /// Video ids of every [refuseTrailer] call.

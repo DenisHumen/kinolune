@@ -12,6 +12,7 @@
 | `android/sign.sh` | Переподпись APK ключом из секретов (apksigner, v1+v2+v3) или оставляет debug-подпись |
 | `android/check-native-licences.sh` | Лицензионный гейт APK: только наш набор libmpv из `tools/mpv`, FFmpeg — отдельными `libav*/libsw*` с «LGPL version 2.1 or later» без `--enable-gpl/nonfree/version3`, libmpv — `-Dgpl=false` без вшитого FFmpeg; иначе релиз падает |
 | `lgpl-sources.sh` | Исходники libmpv/FFmpeg для релиза: архив `tools/mpv/build.sh sources`, сверенный с `BUILDINFO.txt` вложенных сборок (см. ниже) |
+| `linux/relink-test.sh` | Проходит `THIRD-PARTY-README.md` вышедшего релиза: пересобирает FFmpeg из приложенных исходников без сети, подставляет в AppImage и играет файл (PKG-016) |
 | `libsmb2-sources.sh` | То же для libsmb2 (LIB-019): архив `tools/libsmb2/build.sh sources`, сверенный с `BUILDINFO.txt` |
 | `macos/sign-release.sh`, `apple/keychain.sh` | Developer ID, нотаризация и DMG без предупреждений, когда владелец добавит ключи Apple (PKG-008, [apple-release.md](../../docs/dev/apple-release.md)); временная связка ключей |
 | `.github/workflows/testflight.yml`, `apple/testflight.sh` | iOS и tvOS в TestFlight, только вручную (PKG-012) |

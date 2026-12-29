@@ -802,6 +802,42 @@ class AccountController extends ChangeNotifier {
     _end(work);
   }
 
+  /// Signs out the device [id] of this account (SUB-043: it asked to be let
+  /// in and the person said it is not theirs).
+  Future<bool> signOutDevice(String id) async {
+    final backend = _backend;
+    final token = _token;
+    if (backend is! AccountDevicesSource || token == null) return false;
+    try {
+      await (backend as AccountDevicesSource).removeDevice(token, id);
+      return true;
+    } on AccountException catch (e) {
+      debugPrint('Device not signed out: ${e.code}');
+      return false;
+    }
+  }
+
+  /// Signs out every device of this account but this one (SUB-043). False:
+  /// not all of them.
+  Future<bool> signOutOthers() async {
+    final backend = _backend;
+    final token = _token, me = _deviceId;
+    // Without its own id this device would sign itself out.
+    if (backend is! AccountDevicesSource || token == null || me == null) {
+      return false;
+    }
+    final source = backend as AccountDevicesSource;
+    try {
+      for (final id in await source.devices(token)) {
+        if (id != me) await source.removeDevice(token, id);
+      }
+      return true;
+    } on AccountException catch (e) {
+      debugPrint('Other devices not signed out: ${e.code}');
+      return false;
+    }
+  }
+
   /// Deletes the cloud account. Fails (and keeps the session) when the
   /// backend cannot be reached: deletion must really happen there. With an
   /// ended session it fails too ([error] `unauthorized`), signed out here.
