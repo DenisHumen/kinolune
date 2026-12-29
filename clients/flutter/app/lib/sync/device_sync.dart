@@ -118,9 +118,13 @@ class NearbyFamily {
     required this.familyId,
     required this.devices,
     this.sharedSources = 0,
+    this.own = false,
   });
 
   final String familyId;
+
+  /// One of its devices is signed in to the same account (SUB-043).
+  final bool own;
 
   /// Names of its visible devices.
   final List<String> devices;
@@ -156,7 +160,17 @@ class FamilyJoinRequest {
     required this.shortCode,
     required this.expiresAt,
     this.duplicateName = false,
+    this.pictures,
+    this.accountDevice,
   });
+
+  /// The four pictures both screens show, each 0..63 (SUB-043); null: an
+  /// older build there, both show [shortCode].
+  final List<int>? pictures;
+
+  /// It asks through the account, away from home: its device id at the
+  /// backend, to sign it out after «Нет, не я».
+  final String? accountDevice;
 
   final String id;
   final String deviceId;
@@ -169,6 +183,106 @@ class FamilyJoinRequest {
 
   /// Another request has the same name: compare the codes.
   final bool duplicateName;
+}
+
+/// Devices of the same person that answered a new one (SUB-043).
+@immutable
+class OwnFamily {
+  const OwnFamily({
+    required this.familyId,
+    required this.devices,
+    this.away = false,
+  });
+
+  final String familyId;
+
+  /// Names of its devices that are open now.
+  final List<String> devices;
+
+  /// Found through the account (Kinolune+), not in this network.
+  final bool away;
+}
+
+/// Where a new device is in its search for the others (SUB-043).
+enum OwnSearchState { looking, choose, asking, refused, joined }
+
+/// What a new device shows while it looks for the others (SUB-043).
+@immutable
+class OwnSearch {
+  const OwnSearch(
+    this.state, {
+    this.families = const [],
+    this.pictures,
+    this.shortCode,
+    this.confirm = false,
+    this.joined,
+  });
+
+  final OwnSearchState state;
+
+  /// [OwnSearchState.choose]: all of them; asking, refused: the one.
+  final List<OwnFamily> families;
+
+  /// The four pictures both screens show, each 0..63.
+  final List<int>? pictures;
+
+  /// Instead of [pictures] when the other device is an older build.
+  final String? shortCode;
+
+  /// The person has to say here, too, that the pictures are the same.
+  final bool confirm;
+
+  /// [OwnSearchState.joined]: the device that let this one in.
+  final SyncDevice? joined;
+}
+
+/// A device that joined and the person was not told of here (SUB-043).
+@immutable
+class NewFamilyDevice {
+  const NewFamilyDevice({
+    required this.deviceId,
+    required this.name,
+    required this.kind,
+    this.letInBy,
+  });
+
+  final String deviceId;
+  final String name;
+  final SyncDeviceKind kind;
+
+  /// The name of the device that let it in, if it is still known.
+  final String? letInBy;
+}
+
+/// A device that got «Нет, не я» (SUB-043).
+@immutable
+class RefusedFamilyDevice {
+  const RefusedFamilyDevice({
+    required this.key,
+    required this.name,
+    required this.kind,
+    required this.at,
+  });
+
+  final String key;
+  final String name;
+  final SyncDeviceKind kind;
+  final DateTime at;
+}
+
+/// A source here that the family removed before this device came (SUB-043).
+typedef LeftSource = ({String sourceId, String name});
+
+/// Whether cloud sync went on by itself (SUB-043).
+enum CloudNews {
+  none,
+
+  /// It did, just now: said once, with the switch.
+  turnedOn,
+
+  /// The same, but nothing is sent before the person has read it, or before
+  /// the next start.
+  ask,
 }
 
 /// Why a pairing call failed.
@@ -185,6 +299,9 @@ enum SyncErrorCode {
 
   /// The own server has no TLS (SYNC-023).
   insecure,
+
+  /// Not signed in to an account (SUB-043).
+  noAccount,
   unavailable,
   other,
 }
@@ -204,6 +321,7 @@ class SyncException implements Exception {
     'refused' || 'unknown_device' => SyncErrorCode.refused,
     'server_in_use' => SyncErrorCode.serverInUse,
     'insecure' => SyncErrorCode.insecure,
+    'no_account' => SyncErrorCode.noAccount,
     'secrets' => SyncErrorCode.unavailable,
     _ => SyncErrorCode.other,
   };
@@ -270,6 +388,14 @@ enum SyncEventKind {
   /// The remote for devices away from home (SUB-039, [SyncEvent.payload]:
   /// the ready body of `POST v1/sync/remote`).
   remoteAway,
+
+  /// Joining away from home (SUB-043, [SyncEvent.payload]: the ready body
+  /// of `POST v1/sync/join`).
+  joinAway,
+
+  /// A device joined the family that this one did not let in itself
+  /// (SUB-043).
+  newDevices,
 
   /// [DeviceSync.reconnect] was called: the app is awake, maybe not in
   /// front (a phone the watch woke).
@@ -795,6 +921,10 @@ abstract class DeviceSync {
   /// device answered it, a second or so after [joinAsk]; null before.
   String? joinAskCode();
 
+  /// The same for the four pictures (SUB-043); null with an older build
+  /// there, both show the code then.
+  List<int>? joinAskPictures();
+
   /// A trusted device (SYNC-015): new devices asking to join now.
   Future<List<FamilyJoinRequest>> joinRequests();
 
@@ -809,6 +939,61 @@ abstract class DeviceSync {
   /// A trusted device (SYNC-015): «Отклонить»; not shown again for ten
   /// minutes.
   Future<void> joinDecline(String requestId);
+
+  // The devices of one person find each other (SUB-043, ADR-0263).
+
+  /// This device's id, also before it has a family; empty without sync.
+  String get deviceId;
+
+  /// The account the person is signed in to, null after signing out. It
+  /// stays on the device: at home only a salted mark is announced.
+  Future<void> setAccount(String? accountId);
+
+  /// A new device: looks for the others of the account and asks them. Fails
+  /// with [SyncErrorCode.noAccount] or [SyncErrorCode.alreadyPaired].
+  Future<void> findOwn();
+
+  /// Goes on for up to [timeout], sooner when there is something else to
+  /// show. Called in a loop while the screen shows. Fails with
+  /// [SyncErrorCode.expired] once nobody looks any more and with
+  /// [SyncErrorCode.alreadyPaired] when it joined another way.
+  Future<OwnSearch> findOwnStep(Duration timeout);
+
+  /// Several families answered: asks this one.
+  Future<void> findOwnChoose(String familyId);
+
+  /// Away from home: «Да, одинаковые».
+  Future<void> findOwnConfirm();
+
+  /// Anew: «Спросить снова», or «Нет» to the pictures.
+  Future<void> findOwnAgain();
+
+  /// The person left the screen.
+  Future<void> findOwnStop();
+
+  /// A frame for this device from the account's stream (`event: join`).
+  Future<void> joinAwayFrame(String json);
+
+  /// Devices that joined and the person was not told of here.
+  Future<List<NewFamilyDevice>> newDevices();
+
+  /// The person has read about [deviceId].
+  Future<void> newDeviceSeen(String deviceId);
+
+  Future<List<RefusedFamilyDevice>> refusedDevices();
+
+  /// Lets a refused device ask again.
+  Future<void> forgiveDevice(String key);
+
+  /// Sources here that the family removed before this device joined.
+  Future<List<LeftSource>> sourcesLeftHere();
+
+  /// The source stays on this device only.
+  Future<void> keepSourceHere(String sourceId);
+
+  /// Turns cloud sync on for a subscriber with another device, unless the
+  /// person ever switched it off.
+  Future<CloudNews> cloudByItself({required bool signedIn});
 
   /// Events from now on (broadcast).
   Stream<SyncEvent> get events;
@@ -1072,6 +1257,41 @@ class NoDeviceSync implements DeviceSync {
   void remoteHere(List<String> devices) {}
   @override
   void remoteFrame(String json) {}
+  @override
+  List<int>? joinAskPictures() => null;
+  @override
+  String get deviceId => '';
+  @override
+  Future<void> setAccount(String? accountId) async {}
+  @override
+  Future<void> findOwn() async => throw _off;
+  @override
+  Future<OwnSearch> findOwnStep(Duration timeout) async => throw _off;
+  @override
+  Future<void> findOwnChoose(String familyId) async {}
+  @override
+  Future<void> findOwnConfirm() async {}
+  @override
+  Future<void> findOwnAgain() async {}
+  @override
+  Future<void> findOwnStop() async {}
+  @override
+  Future<void> joinAwayFrame(String json) async {}
+  @override
+  Future<List<NewFamilyDevice>> newDevices() async => const [];
+  @override
+  Future<void> newDeviceSeen(String deviceId) async {}
+  @override
+  Future<List<RefusedFamilyDevice>> refusedDevices() async => const [];
+  @override
+  Future<void> forgiveDevice(String key) async {}
+  @override
+  Future<List<LeftSource>> sourcesLeftHere() async => const [];
+  @override
+  Future<void> keepSourceHere(String sourceId) async {}
+  @override
+  Future<CloudNews> cloudByItself({required bool signedIn}) async =>
+      CloudNews.none;
 }
 
 /// [DeviceSync] on the Rust core.
@@ -1131,6 +1351,8 @@ class CoreDeviceSync implements DeviceSync {
       CoreSyncEventKind.twitchWatch => SyncEventKind.twitchWatch,
       CoreSyncEventKind.remote => SyncEventKind.remote,
       CoreSyncEventKind.remoteAway => SyncEventKind.remoteAway,
+      CoreSyncEventKind.joinAway => SyncEventKind.joinAway,
+      CoreSyncEventKind.newDevices => SyncEventKind.newDevices,
     },
     deviceId: e.deviceId,
     name: e.name,
@@ -1457,6 +1679,7 @@ class CoreDeviceSync implements DeviceSync {
           familyId: f.familyId,
           devices: f.devices,
           sharedSources: f.sharedSources,
+          own: f.own,
         ),
     ],
   );
@@ -1488,6 +1711,9 @@ class CoreDeviceSync implements DeviceSync {
   String? joinAskCode() => _core.joinAskCode();
 
   @override
+  List<int>? joinAskPictures() => _core.joinAskPictures();
+
+  @override
   Future<List<FamilyJoinRequest>> joinRequests() => _call(
     () async => [
       for (final r in await _core.joinRequests())
@@ -1499,6 +1725,8 @@ class CoreDeviceSync implements DeviceSync {
           shortCode: r.shortCode,
           expiresAt: DateTime.fromMillisecondsSinceEpoch(r.expiresMs.toInt()),
           duplicateName: r.duplicateName,
+          pictures: r.pictures,
+          accountDevice: r.accountDevice,
         ),
     ],
   );
@@ -1513,6 +1741,113 @@ class CoreDeviceSync implements DeviceSync {
   @override
   Future<void> joinDecline(String requestId) =>
       _call(() => _core.joinDecline(requestId: requestId));
+
+  @override
+  String get deviceId => _core.deviceId();
+
+  @override
+  Future<void> setAccount(String? accountId) =>
+      _call(() => _core.setAccount(accountId: accountId));
+
+  @override
+  Future<void> findOwn() => _call(_core.findOwn);
+
+  @override
+  Future<OwnSearch> findOwnStep(Duration timeout) => _call(() async {
+    final s = await _core.findOwnStep(timeoutMs: timeout.inMilliseconds);
+    return OwnSearch(
+      switch (s.state) {
+        CoreOwnState.looking => OwnSearchState.looking,
+        CoreOwnState.choose => OwnSearchState.choose,
+        CoreOwnState.asking => OwnSearchState.asking,
+        CoreOwnState.refused => OwnSearchState.refused,
+        CoreOwnState.joined => OwnSearchState.joined,
+      },
+      families: [
+        for (final f in s.families)
+          OwnFamily(familyId: f.familyId, devices: f.devices, away: f.away),
+      ],
+      pictures: s.pictures,
+      shortCode: s.shortCode,
+      confirm: s.confirm,
+      joined: switch (s.joined) {
+        final d? => _device(d),
+        null => null,
+      },
+    );
+  });
+
+  @override
+  Future<void> findOwnChoose(String familyId) =>
+      _call(() => _core.findOwnChoose(familyId: familyId));
+
+  @override
+  Future<void> findOwnConfirm() => _call(_core.findOwnConfirm);
+
+  @override
+  Future<void> findOwnAgain() => _call(_core.findOwnAgain);
+
+  @override
+  Future<void> findOwnStop() => _call(_core.findOwnStop);
+
+  @override
+  Future<void> joinAwayFrame(String json) =>
+      _call(() => _core.joinAwayFrame(frame: json));
+
+  @override
+  Future<List<NewFamilyDevice>> newDevices() => _call(
+    () async => [
+      for (final d in await _core.newDevices())
+        NewFamilyDevice(
+          deviceId: d.deviceId,
+          name: d.name,
+          kind: _kind(d.kind),
+          letInBy: d.letInBy,
+        ),
+    ],
+  );
+
+  @override
+  Future<void> newDeviceSeen(String deviceId) =>
+      _call(() => _core.newDeviceSeen(deviceId: deviceId));
+
+  @override
+  Future<List<RefusedFamilyDevice>> refusedDevices() => _call(
+    () async => [
+      for (final d in await _core.refusedDevices())
+        RefusedFamilyDevice(
+          key: d.key,
+          name: d.name,
+          kind: _kind(d.kind),
+          at: DateTime.fromMillisecondsSinceEpoch(d.atMs.toInt()),
+        ),
+    ],
+  );
+
+  @override
+  Future<void> forgiveDevice(String key) =>
+      _call(() => _core.forgiveDevice(key: key));
+
+  @override
+  Future<List<LeftSource>> sourcesLeftHere() => _call(
+    () async => [
+      for (final s in await _core.sourcesLeftHere())
+        (sourceId: s.sourceId.toString(), name: s.name),
+    ],
+  );
+
+  @override
+  Future<void> keepSourceHere(String sourceId) =>
+      _call(() => _core.keepSourceHere(sourceId: int.parse(sourceId)));
+
+  @override
+  Future<CloudNews> cloudByItself({required bool signedIn}) => _call(
+    () async => switch (await _core.cloudByItself(signedIn: signedIn)) {
+      CoreCloudNews.none => CloudNews.none,
+      CoreCloudNews.turnedOn => CloudNews.turnedOn,
+      CoreCloudNews.ask => CloudNews.ask,
+    },
+  );
 
   @override
   Future<void> setupSend(String request, Map<String, String> settings) => _call(

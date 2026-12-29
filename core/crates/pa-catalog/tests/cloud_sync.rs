@@ -409,3 +409,97 @@ fn a_rollback_after_a_key_change_keeps_what_came_after_the_copy() {
     assert_eq!(d.round(&cloud, &new).changed, 0);
     assert_eq!(position(&d), Some(5_000_000));
 }
+
+/// SUB-043: cloud sync goes on by itself for a subscriber with two devices,
+/// and never against the user.
+#[test]
+fn the_cloud_goes_on_by_itself_and_stays_off_when_switched_off() {
+    use pa_catalog::CloudNews;
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let catalog = Catalog::open(&db).unwrap();
+    // No subscription, no second device: nothing.
+    assert_eq!(
+        catalog.cloud_by_itself(false, "phone").unwrap(),
+        CloudNews::None
+    );
+    assert!(!catalog.cloud_sync_status().unwrap().enabled);
+    // A new install: on, told once.
+    assert_eq!(
+        catalog.cloud_by_itself(true, "phone").unwrap(),
+        CloudNews::TurnedOn
+    );
+    assert!(catalog.cloud_sync_status().unwrap().enabled);
+    assert_eq!(
+        catalog.cloud_by_itself(true, "phone").unwrap(),
+        CloudNews::None
+    );
+    // Switched off: off for good, after a restart, too.
+    catalog.set_cloud_sync(false, "phone").unwrap();
+    drop(catalog);
+    let catalog = Catalog::open(&db).unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            catalog.cloud_by_itself(true, "phone").unwrap(),
+            CloudNews::None
+        );
+    }
+    assert!(!catalog.cloud_sync_status().unwrap().enabled);
+
+    // An install from before the choice was kept: the line first, nothing
+    // is sent in this run, and the next start counts as an answer.
+    let conn = pa_library::rusqlite::Connection::open(&db).unwrap();
+    conn.execute("UPDATE sync_cloud_choice SET choice = 'ask'", [])
+        .unwrap();
+    drop(conn);
+    for _ in 0..2 {
+        assert_eq!(
+            catalog.cloud_by_itself(true, "phone").unwrap(),
+            CloudNews::Ask
+        );
+    }
+    assert!(!catalog.cloud_sync_status().unwrap().enabled);
+    drop(catalog);
+    let catalog = Catalog::open(&db).unwrap();
+    assert_eq!(
+        catalog.cloud_by_itself(true, "phone").unwrap(),
+        CloudNews::TurnedOn
+    );
+}
+
+/// SUB-043: what the upgrade makes of the installs there are.
+#[test]
+fn an_upgrade_asks_where_the_cloud_may_have_been_switched_off() {
+    use pa_library::rusqlite::Connection;
+    let choice = |before: &str| {
+        let mut conn = Connection::open_in_memory().unwrap();
+        pa_library::configure(&mut conn).unwrap();
+        let last = pa_library::MIGRATIONS
+            .iter()
+            .position(|m| m.name.contains("SUB-043"))
+            .unwrap();
+        for m in &pa_library::MIGRATIONS[..last] {
+            conn.execute_batch(m.sql).unwrap();
+        }
+        conn.execute_batch(before).unwrap();
+        conn.execute_batch(pa_library::MIGRATIONS[last].sql)
+            .unwrap();
+        let tx = conn.transaction().unwrap();
+        tx.query_row("SELECT choice FROM sync_cloud_choice", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .unwrap()
+    };
+    assert_eq!(choice(""), "auto");
+    assert_eq!(
+        choice("INSERT INTO sync_cloud (id, enabled_at_ms) VALUES (1, 1)"),
+        "on"
+    );
+    assert_eq!(
+        choice(
+            "INSERT INTO sources (kind, name, uri, position, created_at_ms, updated_at_ms)
+             VALUES ('local', 'Films', 'file:///films', 1, 1, 1)"
+        ),
+        "ask"
+    );
+}

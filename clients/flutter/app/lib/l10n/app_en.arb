@@ -352,8 +352,8 @@
   "accountPageCopied": "Code copied",
   "accountPageCopy": "Copy the code",
   "accountPageCopyFirst": "We copy the code and open the page. Then paste it and sign in.",
-  "accountPageFor": "The account is free. Only the cloud features of Kinolune+ need it, everything else works without it.",
-  "accountPageForSoon": "The account is free. Only the Kinolune+ cloud needs it, and its subscription comes later. Everything else works without it.",
+  "accountPageFor": "The account is free: with it your devices find each other. Kinolune+ needs it, too; everything else works without it.",
+  "accountPageForSoon": "The account is free: with it your devices find each other. Everything else works without it. The Kinolune+ subscription comes later.",
   "accountPageOffer": "Sign in to an account",
   "accountPageOpenHere": "Open the browser here",
   "accountPageOpened": "The page is open in the browser. Enter the code and sign in.",
@@ -1599,6 +1599,14 @@
       }
     }
   },
+  "cloudNewsBody": "We cannot read it.",
+  "@cloudNewsBody": {
+    "description": "SUB-043: under cloudNewsTitle."
+  },
+  "cloudNewsTitle": "Kinolune+ cloud sync is on",
+  "@cloudNewsTitle": {
+    "description": "SUB-043: said once after cloud sync went on by itself; a switch stands beside it."
+  },
   "commonBack": "Back",
   "commonCancel": "Cancel",
   "commonCardMenuClose": "Close menu",
@@ -2484,10 +2492,6 @@
   "@familyIntro": {
     "description": "Intro of the merge-servers wizard."
   },
-  "familyJoinAllow": "Allow",
-  "@familyJoinAllow": {
-    "description": "SYNC-015: button."
-  },
   "familyJoinCode": "Code: {code}",
   "@familyJoinCode": {
     "description": "SYNC-015: the short code, XXXX-XXXX.",
@@ -2496,10 +2500,6 @@
         "type": "String"
       }
     }
-  },
-  "familyJoinDecline": "Decline",
-  "@familyJoinDecline": {
-    "description": "SYNC-015: button."
   },
   "familyJoinDoneBody": "Profiles and watch progress show up in a few seconds.",
   "@familyJoinDoneBody": {
@@ -2522,6 +2522,27 @@
   "@familyJoinFailed": {
     "description": "SYNC-015: error."
   },
+  "familyJoinKeptOut": "“{device}” was not let in",
+  "@familyJoinKeptOut": {
+    "description": "SUB-043: title after familyJoinNo.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinKeptOutBody": "If you are not signing in anywhere right now, somebody knows your account. Change its password.",
+  "@familyJoinKeptOutBody": {
+    "description": "SUB-043: under familyJoinKeptOut. The account is Google or Apple."
+  },
+  "familyJoinKid": "A new device asks to be let in",
+  "@familyJoinKid": {
+    "description": "SUB-043: shown instead of the question in a child profile."
+  },
+  "familyJoinKidBody": "Open the profile of a grown-up to answer.",
+  "@familyJoinKidBody": {
+    "description": "SUB-043: under familyJoinKid."
+  },
   "familyJoinKindDesktop": "computer",
   "@familyJoinKindDesktop": {
     "description": "SYNC-015: device kind."
@@ -2541,6 +2562,19 @@
   "familyJoinKindTv": "TV",
   "@familyJoinKindTv": {
     "description": "SYNC-015: device kind."
+  },
+  "familyJoinNew": "New device: {device}. Is it you?",
+  "@familyJoinNew": {
+    "description": "SUB-043: the question on the devices the person already uses.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinNo": "No, it is not me",
+  "@familyJoinNo": {
+    "description": "SUB-043: button, keeps the new device out for good."
   },
   "familyJoinOfferAction": "Join",
   "@familyJoinOfferAction": {
@@ -2571,28 +2605,31 @@
   "@familyJoinOfferTitle": {
     "description": "SYNC-015: a new device sees the user's devices on the LAN."
   },
-  "familyJoinRequestBody": "A new device on your network asks for your profiles and watch progress. Allow it only if it is yours and shows the same code:",
-  "@familyJoinRequestBody": {
-    "description": "SYNC-015: dialog on a trusted device."
+  "familyJoinOk": "OK",
+  "@familyJoinOk": {
+    "description": "SUB-043: closes a message about devices."
   },
-  "familyJoinRequestDuplicate": "Several devices with this name are asking. Compare the code carefully.",
+  "familyJoinRequestDuplicate": "Several devices with this name are asking. Compare especially carefully.",
   "@familyJoinRequestDuplicate": {
     "description": "SYNC-015: warning."
-  },
-  "familyJoinRequestTitle": "«{device}» wants to join",
-  "@familyJoinRequestTitle": {
-    "description": "SYNC-015: dialog on a trusted device.",
-    "placeholders": {
-      "device": {
-        "type": "String"
-      }
-    }
   },
   "familyJoinRetry": "Ask again",
   "@familyJoinRetry": {
     "description": "SYNC-015: button."
   },
-  "familyJoinWaitingBody": "A request shows up on {devices}. Tap «Allow» there if the code matches:",
+  "familyJoinSignOutFailed": "Could not sign out the others. Try again later.",
+  "@familyJoinSignOutFailed": {
+    "description": "SUB-043: message when familyJoinSignOutOthers failed."
+  },
+  "familyJoinSignOutOthers": "Sign out my other devices",
+  "@familyJoinSignOutOthers": {
+    "description": "SUB-043: button: ends the account sign-in everywhere but here."
+  },
+  "familyJoinSignedOutOthers": "Signed out on the other devices",
+  "@familyJoinSignedOutOthers": {
+    "description": "SUB-043: message after familyJoinSignOutOthers."
+  },
+  "familyJoinWaitingBody": "“{devices}” will show a request. Say yes there if it shows the same:",
   "@familyJoinWaitingBody": {
     "description": "SYNC-015: where to confirm.",
     "placeholders": {
@@ -2604,6 +2641,32 @@
   "familyJoinWaitingTitle": "Confirm on one of your devices",
   "@familyJoinWaitingTitle": {
     "description": "SYNC-015: the request is sent."
+  },
+  "familyJoinYes": "Yes, it is me",
+  "@familyJoinYes": {
+    "description": "SUB-043: button, lets the new device in."
+  },
+  "familyJoinedNews": "“{device}” is one of your devices now",
+  "@familyJoinedNews": {
+    "description": "SUB-043: told once on every device after another one let a new device in.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinedNewsBy": "It was let in on “{device}”.",
+  "@familyJoinedNewsBy": {
+    "description": "SUB-043: under familyJoinedNews; {device} is the one where the button was pressed.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinedNotMe": "It is not me",
+  "@familyJoinedNotMe": {
+    "description": "SUB-043: button: removes that device again (a question follows)."
   },
   "familyJoinedTitle": "One library on all of these",
   "@familyJoinedTitle": {
@@ -2617,6 +2680,27 @@
         "type": "int"
       }
     }
+  },
+  "familyLeftKeep": "Keep",
+  "@familyLeftKeep": {
+    "description": "SUB-043: button on familyLeftSource."
+  },
+  "familyLeftRemove": "Remove here, too",
+  "@familyLeftRemove": {
+    "description": "SUB-043: button on familyLeftSource."
+  },
+  "familyLeftSource": "“{source}” was removed on your other devices",
+  "@familyLeftSource": {
+    "description": "SUB-043: card on Home.",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "familyLeftSourceBody": "Your films stay where they are.",
+  "@familyLeftSourceBody": {
+    "description": "SUB-043: under familyLeftSource: removing a source deletes no files."
   },
   "familyMembers": "Family",
   "@familyMembers": {
@@ -2649,6 +2733,10 @@
   "familyNotInFamily": "Not in a family",
   "@familyNotInFamily": {
     "description": "State of a server outside a family."
+  },
+  "familyNoticeAsk": "Open Kinolune and answer whether it is you.",
+  "@familyNoticeAsk": {
+    "description": "SUB-043: text of a system notification whose title is familyJoinNew."
   },
   "familyNoticeBody": "Join it so progress and the library are shared.",
   "@familyNoticeBody": {
@@ -2703,6 +2791,14 @@
   "familyPickHint": "Pick two servers or more",
   "@familyPickHint": {
     "description": "Hint above the server checkboxes."
+  },
+  "familyRefusedForgive": "Let it ask again",
+  "@familyRefusedForgive": {
+    "description": "SUB-043: what pressing a row under familyRefusedTitle does."
+  },
+  "familyRefusedTitle": "Not let in",
+  "@familyRefusedTitle": {
+    "description": "SUB-043: heading in Devices over devices that got “No, it is not me”."
   },
   "familyRemove": "Remove",
   "@familyRemove": {
@@ -3130,6 +3226,145 @@
         "type": "int"
       }
     }
+  },
+  "findDevicesAction": "Find my devices",
+  "@findDevicesAction": {
+    "description": "SUB-043: button that opens the search for own devices again."
+  },
+  "findDevicesActionHint": "Sources, profiles and history will come from them.",
+  "@findDevicesActionHint": {
+    "description": "SUB-043: second line of findDevicesAction in Devices."
+  },
+  "findDevicesAgain": "Ask again",
+  "@findDevicesAgain": {
+    "description": "SUB-043: button after a refusal or an error."
+  },
+  "findDevicesAlone": "Do you have your own server?",
+  "@findDevicesAlone": {
+    "description": "SUB-043: title after findDevicesNoOthers."
+  },
+  "findDevicesAloneNo": "Without a server they cannot be brought back. They are encrypted with a key that was only on your devices; we do not have it.",
+  "@findDevicesAloneNo": {
+    "description": "SUB-043: under findDevicesAloneServer."
+  },
+  "findDevicesAloneServer": "Sign in to it: the library, profiles and history will come back.",
+  "@findDevicesAloneServer": {
+    "description": "SUB-043: under findDevicesAlone."
+  },
+  "findDevicesArrived": "Already here: {names}",
+  "@findDevicesArrived": {
+    "description": "SUB-043: replaces findDevicesDoneHint once sources came; {names} is their names with commas.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "findDevicesChoose": "Which devices are yours?",
+  "@findDevicesChoose": {
+    "description": "SUB-043: two groups of the same person answered; a button for each group follows."
+  },
+  "findDevicesConfirmOn": "Confirm on “{device}”",
+  "@findDevicesConfirmOn": {
+    "description": "SUB-043: the new device waits for a tap on the other one.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "findDevicesDone": "Done: this device is with your others now",
+  "@findDevicesDone": {
+    "description": "SUB-043: title after joining."
+  },
+  "findDevicesDoneHint": "Sources, profiles and history will appear in a few seconds.",
+  "@findDevicesDoneHint": {
+    "description": "SUB-043: under findDevicesDone."
+  },
+  "findDevicesFresh": "Start afresh",
+  "@findDevicesFresh": {
+    "description": "SUB-043: button under findDevicesAlone: goes on without the old library."
+  },
+  "findDevicesIsYours": "Is “{device}” your device?",
+  "@findDevicesIsYours": {
+    "description": "SUB-043: away from home the new device asks, too.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "findDevicesLooking": "Looking for your devices…",
+  "@findDevicesLooking": {
+    "description": "SUB-043: title of the page a new device shows right after signing in."
+  },
+  "findDevicesLookingHint": "Sources, profiles and history will come from them.",
+  "@findDevicesLookingHint": {
+    "description": "SUB-043: under findDevicesLooking."
+  },
+  "findDevicesNetworkApple": "Asked about the local network? Allow it: devices cannot be found without it. It can be changed in the system settings, under Kinolune.",
+  "@findDevicesNetworkApple": {
+    "description": "SUB-043: iPhone, iPad and Mac only, under findDevicesNobodyHome."
+  },
+  "findDevicesNo": "No",
+  "@findDevicesNo": {
+    "description": "SUB-043: button, answer to findDevicesSameQuestion."
+  },
+  "findDevicesNoOthers": "I have no other devices",
+  "@findDevicesNoOthers": {
+    "description": "SUB-043: button under findDevicesNobody."
+  },
+  "findDevicesNobody": "Open Kinolune on another device of yours",
+  "@findDevicesNobody": {
+    "description": "SUB-043: nobody has answered for 15 seconds; it keeps looking."
+  },
+  "findDevicesNobodyHome": "Both have to be in the same home network.",
+  "@findDevicesNobodyHome": {
+    "description": "SUB-043: under findDevicesNobody without Kinolune+."
+  },
+  "findDevicesNobodyPlus": "It can be anywhere.",
+  "@findDevicesNobodyPlus": {
+    "description": "SUB-043: under findDevicesNobody with Kinolune+."
+  },
+  "findDevicesNotMine": "These are not mine",
+  "@findDevicesNotMine": {
+    "description": "SUB-043: quiet button after joining at home: leaves the group again."
+  },
+  "findDevicesRefused": "The answer on the other device was “No”",
+  "@findDevicesRefused": {
+    "description": "SUB-043: title on the new device."
+  },
+  "findDevicesRefusedHint": "Was it by mistake? Open Kinolune there: Devices, Not let in.",
+  "@findDevicesRefusedHint": {
+    "description": "SUB-043: under findDevicesRefused. The names are devicesTitle and familyRefusedTitle."
+  },
+  "findDevicesSameCode": "The code must be the same on both screens.",
+  "@findDevicesSameCode": {
+    "description": "SUB-043: like findDevicesSamePictures, when the other device has an older app."
+  },
+  "findDevicesSamePictures": "The pictures must be the same on both screens.",
+  "@findDevicesSamePictures": {
+    "description": "SUB-043: over the four pictures, on both devices."
+  },
+  "findDevicesSameQuestion": "Are the pictures the same on both screens?",
+  "@findDevicesSameQuestion": {
+    "description": "SUB-043: under findDevicesIsYours, over the four pictures."
+  },
+  "findDevicesServer": "Sign in to the server",
+  "@findDevicesServer": {
+    "description": "SUB-043: button under findDevicesAlone."
+  },
+  "findDevicesSkip": "Skip",
+  "@findDevicesSkip": {
+    "description": "SUB-043: leaves the search for own devices."
+  },
+  "findDevicesWatch": "Watch",
+  "@findDevicesWatch": {
+    "description": "SUB-043: the main button after joining; leads to the library."
+  },
+  "findDevicesYesSame": "Yes, the same",
+  "@findDevicesYesSame": {
+    "description": "SUB-043: button, answer to findDevicesSameQuestion."
   },
   "fixMatchFieldTitle": "Title",
   "fixMatchFieldTmdbId": "TMDB ID (optional)",
@@ -3912,6 +4147,24 @@
   "installCountNoticeWhere": "You can turn it off at any time: Settings → Profile → Privacy → «Count this install».",
   "@installCountNoticeWhere": {
     "description": "SUB-030: where the switch is"
+  },
+  "joinPictureName": "{picture, select, moon{moon} anchor{anchor} key{key} sun{sun} star{star} cloud{cloud} umbrella{umbrella} lightning{lightning} flower{flower} tree{tree} paw{paw} sailboat{sailboat} plane{plane} car{car} bicycle{bicycle} train{train} rocket{rocket} cake{cake} cup{cup} pizza{pizza} icecream{ice cream} burger{burger} fish{fish} egg{egg} house{house} castle{castle} watch{watch} camera{camera} piano{piano} note{musical note} headphones{headphones} book{book} brush{brush} scissors{scissors} wrench{wrench} hammer{hammer} bulb{light bulb} flame{flame} drop{drop} snowflake{snowflake} mountains{mountains} padlock{padlock} envelope{envelope} chair{armchair} bed{bed} bath{bathtub} backpack{backpack} diamond{diamond} heart{heart} trophy{trophy} ball{ball} die{die} puzzle{puzzle piece} robot{robot} rabbit{rabbit} beetle{beetle} flag{flag} hanger{hanger} scales{scales} piggybank{piggy bank} globe{globe} hourglass{hourglass} bell{bell} tractor{tractor} other{?}}",
+  "@joinPictureName": {
+    "description": "SUB-043: what one of the 64 small pictures shows, read out by a screen reader. Every name must be different.",
+    "placeholders": {
+      "picture": {
+        "type": "String"
+      }
+    }
+  },
+  "joinPicturesRead": "Pictures: {names}",
+  "@joinPicturesRead": {
+    "description": "SUB-043: the four pictures both devices show, for a screen reader; {names} is joinPictureName four times, with commas.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
   },
   "justWatchContinue": "Continue",
   "@justWatchContinue": {
@@ -6078,6 +6331,10 @@
   "onboardingFindSearching": "Looking on your network…",
   "onboardingFindTitle": "Where are your movies?",
   "onboardingFinish": "Done",
+  "onboardingHaveDevices": "I already use Kinolune",
+  "@onboardingHaveDevices": {
+    "description": "SUB-043: quiet button on the first page of the first run: signs in, then the other devices hand everything over."
+  },
   "onboardingHeadline": "Movies, shows and music\non every screen",
   "onboardingLanguageTitle": "Language",
   "onboardingModeApp": "Just this app",

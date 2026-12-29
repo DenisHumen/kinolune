@@ -33,6 +33,7 @@ import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
 import '../start/start_trace.dart';
 import '../sync/live_progress.dart';
+import '../sync/own_devices_cards.dart';
 import '../theme/kinolune_theme.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -325,6 +326,8 @@ class _HomeScreenState extends State<HomeScreen> {
             const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
             // BUG-072: another device of the user's is on the LAN.
             const GrownUpsOnly(child: HomeFamilyBanner(padTop: true)),
+            // SUB-043: a source the other devices removed, cloud sync on.
+            const GrownUpsOnly(child: HomeOwnDevices(padTop: true)),
             // SUB-030: what is counted, said before the first count.
             const GrownUpsOnly(child: InstallCountNoticeBanner(padTop: true)),
             // SUB-028: free Kinolune+ is ending.
@@ -376,6 +379,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const GrownUpsOnly(child: ServerFoundBanner()),
         // BUG-072: another device of the user's is on the LAN.
         const GrownUpsOnly(child: HomeFamilyBanner()),
+        // SUB-043: a source the other devices removed, cloud sync on.
+        const GrownUpsOnly(child: HomeOwnDevices()),
         ValueListenableBuilder<List<ContinueEntry>>(
           key: const ValueKey('home-continue'),
           valueListenable: _continue,

@@ -176,7 +176,14 @@ pub enum OpBody {
     },
     /// Delete a source (a later upsert with a newer HLC restores it).
     #[serde(rename = "source.delete")]
-    SourceDelete { source: String },
+    SourceDelete {
+        source: String,
+        /// [`removal_mark`] of the share it was (SUB-043): a device that
+        /// has the same share under an id of its own learns that the family
+        /// removed it. Absent on older senders, and when only the id goes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mark: Option<String>,
+    },
     /// Create or change a profile (SYNC-009). `config` is the JSON of
     /// [`crate::profiles::SyncedProfile`] (name, avatar, kid, limits); `pin`
     /// is the Argon2id hash of its PIN in the E2E container of
@@ -323,6 +330,27 @@ fn check_label_name(s: &str, max: usize, what: &'static str) -> Result<(), Error
     }
 }
 
+/// What a share is called in a `source.delete` (SUB-043): 8 hex digits of a
+/// hash of its kind, address and account. The address itself does not go out
+/// again when the source is gone.
+pub fn removal_mark(kind: &str, uri: &str, username: Option<&str>) -> String {
+    use sha2::{Digest as _, Sha256};
+    let account = username.unwrap_or_default().trim().to_lowercase();
+    let digest = Sha256::new()
+        .chain_update(b"kinolune-source-removed-v1\0")
+        .chain_update(kind.as_bytes())
+        .chain_update([0])
+        .chain_update(uri.trim_end_matches('/').as_bytes())
+        .chain_update([0])
+        .chain_update(account.as_bytes())
+        .finalize();
+    digest[..4].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn is_removal_mark(mark: &str) -> bool {
+    mark.len() == 8 && mark.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// Largest `config` of a `source.upsert`, in bytes.
 pub const MAX_SOURCE_CONFIG_LEN: usize = 16 * 1024;
 
@@ -400,7 +428,7 @@ impl OpBody {
                 channel_id,
                 ..
             } => ["twitch_follow", profile, channel_id],
-            Self::SourceUpsert { source, .. } | Self::SourceDelete { source } => {
+            Self::SourceUpsert { source, .. } | Self::SourceDelete { source, .. } => {
                 ["source", "", source]
             }
             Self::ProfileUpsert { profile, .. } | Self::ProfileDelete { profile } => {
@@ -573,7 +601,13 @@ impl OpBody {
                     _ => Ok(()),
                 }
             }
-            Self::SourceDelete { source } => check_ref(source, "source id"),
+            Self::SourceDelete { source, mark } => {
+                check_ref(source, "source id")?;
+                match mark {
+                    Some(m) if !is_removal_mark(m) => Err(Error::Invalid("source mark")),
+                    _ => Ok(()),
+                }
+            }
             Self::ProfileUpsert {
                 profile,
                 config,
@@ -701,6 +735,34 @@ mod tests {
         );
     }
 
+    /// SUB-043: `mark` is new. Senders from before it have none, and a build
+    /// from before it passes over a field it does not know, as this one does.
+    #[test]
+    fn a_deletion_with_and_without_a_mark() {
+        let old: OpBody = serde_json::from_str(r#"{"op":"source.delete","source":"s1"}"#).unwrap();
+        assert_eq!(
+            old,
+            OpBody::SourceDelete {
+                source: "s1".into(),
+                mark: None
+            }
+        );
+        assert!(!serde_json::to_string(&old).unwrap().contains("mark"));
+        let newer: OpBody =
+            serde_json::from_str(r#"{"op":"source.delete","source":"s1","later":{"a":1}}"#)
+                .unwrap();
+        assert_eq!(newer, old);
+        let mark = removal_mark("smb", "smb://nas/films/", Some(" Anna "));
+        assert_eq!(mark, removal_mark("smb", "smb://nas/films", Some("anna")));
+        assert_ne!(mark, removal_mark("smb", "smb://nas/films", None));
+        let with = |mark: &str| OpBody::SourceDelete {
+            source: "s1".into(),
+            mark: Some(mark.into()),
+        };
+        assert!(with(&mark).validate().is_ok());
+        assert!(with("smb://nas").validate().is_err(), "never the address");
+    }
+
     #[test]
     fn source_ops_refuse_credentials_in_clear() {
         let ok = OpBody::SourceUpsert {
@@ -712,7 +774,8 @@ mod tests {
         assert_eq!(
             ok.register(),
             OpBody::SourceDelete {
-                source: "s1".into()
+                source: "s1".into(),
+                mark: None,
             }
             .register()
         );

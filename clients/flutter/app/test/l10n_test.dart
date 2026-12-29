@@ -24,8 +24,12 @@ Set<String> _keys(Map<String, dynamic> arb) =>
     arb.keys.where((k) => !k.startsWith('@')).toSet();
 
 /// Placeholder names used in an ICU message (`{name}` and `{name, plural…`).
+/// A one-word answer of a select (`moon{moon}`) is a text, not a name.
 Set<String> _placeholders(String message) => {
-  for (final m in RegExp(r'\{(\w+)[,}]').allMatches(message)) m.group(1)!,
+  for (final m in RegExp(
+    message.contains(', select,') ? r'(?<!\w)\{(\w+)[,}]' : r'\{(\w+)[,}]',
+  ).allMatches(message))
+    m.group(1)!,
 };
 
 // ------------------------------------------------------------ hardcoded text
@@ -276,6 +280,10 @@ void main() {
         'eq',
         // SYNC-015: joining the family over the LAN.
         'family',
+        // SUB-043: the devices of one account find each other.
+        'findDevices',
+        'joinPicture',
+        'cloudNews',
         // UI-053: the availability indicator and «Состояние подключений».
         'availability',
         // DIST-032: Wi-Fi and network from Home.

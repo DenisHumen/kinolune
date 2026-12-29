@@ -9,12 +9,18 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `app_events`, `app_item_id`, `catalog_error`, `cloud_changed`, `found_family`, `io`, `key`, `ms`, `name_of`, `of`, `of`, `parts`, `quick_pull`, `remote`, `setup_sources`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CatalogSync`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `chat_hello`, `chat_news`, `chat_receive`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `leave`, `pending`, `restate`, `restored_at`, `set_seal_key`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `chat_hello`, `chat_news`, `chat_receive`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `leave`, `pending`, `refuse_device`, `refused_devices`, `restate`, `restored_at`, `set_seal_key`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>>
 abstract class CoreSync implements RustOpaqueInterface {
   /// Closes the open invitation.
   Future<void> cancelInvite();
+
+  /// Cloud sync goes on by itself when `signed_in`, with Kinolune+ and
+  /// another device in the family, unless the user ever switched it off.
+  /// Call it at start, after a join and when the subscription changes, and
+  /// tell the user what it returns.
+  Future<CoreCloudNews> cloudByItself({required bool signedIn});
 
   /// Sync through our cloud (SUB-012): on or off and how the last round
   /// went.
@@ -69,6 +75,28 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// with other devices. Call it every few seconds while the offer shows.
   Future<List<CoreNearbyFamily>> familiesNearby();
 
+  /// SUB-043, a new device after signing in: looks for the others of the
+  /// account and asks them to let it in. `no_account` before
+  /// [`Self::set_account`], `already_paired` when it has others.
+  Future<void> findOwn();
+
+  /// Anew: «Спросить снова», or «Нет» to the pictures.
+  Future<void> findOwnAgain();
+
+  /// Two families answered: ask `family_id`.
+  Future<void> findOwnChoose({required String familyId});
+
+  /// Away from home: «Да, одинаковые».
+  Future<void> findOwnConfirm();
+
+  /// Goes on for up to `timeout_ms`, sooner when there is something else
+  /// to show. Call it in a loop while the screen shows. `expired`: not
+  /// looking (any more).
+  Future<CoreOwnSearch> findOwnStep({required int timeoutMs});
+
+  /// The user left the screen.
+  Future<void> findOwnStop();
+
   /// Fingerprint of this device's key.
   String fingerprint();
 
@@ -84,6 +112,9 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// title plays, after a cheap look every 1.5 s in front when another
   /// device wrote, every 30 s otherwise (SYNC-014).
   Future<CoreFolderSync> folderSyncNow();
+
+  /// Lets the refused device with `key` ask again.
+  Future<void> forgiveDevice({required String key});
 
   /// Heartbeat of the playback session (SYNC-003): every second while
   /// playing (SYNC-014) and at once on pause, seek, stop and going to the
@@ -162,18 +193,30 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// trusted device answered it (a second or so after `join_ask`).
   String? joinAskCode();
 
+  /// The same for the four pictures (SUB-043); `None` while nobody
+  /// answered and with an older build there: `join_ask_code` then.
+  Uint8List? joinAskPictures();
+
   /// A new device (SYNC-015): waits up to `timeout_ms` for a trusted
   /// device to allow the request and joins; returns the device that let
   /// it in. `None`: not yet, call again while the request shows. Profiles
   /// and progress come over sync from then on.
   Future<CoreSyncDevice?> joinAskWait({required int timeoutMs});
 
-  /// A trusted device (SYNC-015): «Отклонить» — not shown again for ten
-  /// minutes.
+  /// `event: join` of the event stream (SUB-043), its JSON; also on a
+  /// device without a family. `false`: not taken.
+  Future<bool> joinAwayFrame({required String frame});
+
+  /// A trusted device (SYNC-015): «Нет, не я» — the device is told so and
+  /// not shown again on any device of the family until
+  /// [`Self::forgive_device`] (SUB-043).
   Future<void> joinDecline({required String requestId});
 
   /// A trusted device (SYNC-015): new devices asking to join now.
   Future<List<CoreJoinRequest>> joinRequests();
+
+  /// Source `source_id` stays on this device only.
+  Future<void> keepSourceHere({required PlatformInt64 sourceId});
 
   /// Changes when the library file is made anew (EXT-005): whoever keeps
   /// item ids outside the app drops them then.
@@ -189,6 +232,12 @@ abstract class CoreSync implements RustOpaqueInterface {
     String? queue,
     String? session,
   });
+
+  /// «Понятно» about `device_id`. («Это не я» is [`Self::unpair`].)
+  Future<void> newDeviceSeen({required String deviceId});
+
+  /// Devices that joined and the user was not told of on this one.
+  Future<List<CoreNewDevice>> newDevices();
 
   /// Opens the sync service over `library`. Nothing runs yet: call
   /// [`start`](Self::start) (syncs if paired), [`invite`](Self::invite)
@@ -220,6 +269,9 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// Titles other devices of the family play right now, newest first
   /// (the "Continue on this device" banner).
   Future<List<CoreRemotePlayback>> playingElsewhere();
+
+  /// «Настройки → Устройства → Отклонённые».
+  Future<List<CoreRefusedDevice>> refusedDevices();
 
   /// A frame of the event stream (`event: remote`, its JSON). It is
   /// checked as one from home and comes as [`CoreSyncEventKind::Remote`];
@@ -254,6 +306,11 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// SUB-013: `content` (the app's notice as JSON) sealed with the family
   /// key for a push; `None` without a family (no push then).
   String? sealPush({required String content});
+
+  /// SUB-043: the id of the account the user is signed in to, `None` after
+  /// signing out. Call it at start and when it changes. It stays on the
+  /// device: only a salted mark goes into the announcements at home.
+  Future<void> setAccount({String? accountId});
 
   /// The app is in front (`foreground`) or not, and its network is
   /// metered (mobile data) or not: folder sync slows down in the
@@ -314,6 +371,10 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// to the family with their passwords, sealed. Returns how many were
   /// switched on.
   Future<PlatformInt64> shareSources();
+
+  /// Sources of this device the family removed before it joined: «Убрать
+  /// и здесь» is the ordinary removal, «Оставить» [`Self::keep_source_here`].
+  Future<List<CoreLeftSource>> sourcesLeftHere();
 
   /// Starts sync if paired; returns whether it runs.
   Future<bool> start();
@@ -413,6 +474,18 @@ class CoreCloudFile {
           path == other.path &&
           size == other.size &&
           updatedMs == other.updatedMs;
+}
+
+/// What the app tells about cloud sync now (SUB-043).
+enum CoreCloudNews {
+  none,
+
+  /// It went on by itself just now: one line with the switch.
+  turnedOn,
+
+  /// The same line, but nothing is sent before `set_cloud_sync(true)` or
+  /// the next start.
+  ask,
 }
 
 /// Sync through our cloud (SUB-012, Kinolune+): journals sealed with the
@@ -638,6 +711,14 @@ class CoreJoinRequest {
   /// Another request has the same name: compare the codes carefully.
   final bool duplicateName;
 
+  /// The four pictures the new device shows, each 0..64 (SUB-043); `None`:
+  /// it is an older build, both show `short_code`.
+  final Uint8List? pictures;
+
+  /// It asks through the account, away from home (SUB-043): its device id
+  /// at the backend, to sign it out after «Нет, не я».
+  final String? accountDevice;
+
   const CoreJoinRequest({
     required this.requestId,
     required this.deviceId,
@@ -646,6 +727,8 @@ class CoreJoinRequest {
     required this.shortCode,
     required this.expiresMs,
     required this.duplicateName,
+    this.pictures,
+    this.accountDevice,
   });
 
   @override
@@ -656,7 +739,9 @@ class CoreJoinRequest {
       kind.hashCode ^
       shortCode.hashCode ^
       expiresMs.hashCode ^
-      duplicateName.hashCode;
+      duplicateName.hashCode ^
+      pictures.hashCode ^
+      accountDevice.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -669,7 +754,28 @@ class CoreJoinRequest {
           kind == other.kind &&
           shortCode == other.shortCode &&
           expiresMs == other.expiresMs &&
-          duplicateName == other.duplicateName;
+          duplicateName == other.duplicateName &&
+          pictures == other.pictures &&
+          accountDevice == other.accountDevice;
+}
+
+/// A source of this device the family has removed (SUB-043).
+class CoreLeftSource {
+  final PlatformInt64 sourceId;
+  final String name;
+
+  const CoreLeftSource({required this.sourceId, required this.name});
+
+  @override
+  int get hashCode => sourceId.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreLeftSource &&
+          runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
+          name == other.name;
 }
 
 /// A family whose devices this new device sees on the LAN (SYNC-015):
@@ -684,15 +790,22 @@ class CoreNearbyFamily {
   /// too (BUG-072).
   final int sharedSources;
 
+  /// One of its devices is signed in to the same account (SUB-043).
+  final bool own;
+
   const CoreNearbyFamily({
     required this.familyId,
     required this.devices,
     required this.sharedSources,
+    required this.own,
   });
 
   @override
   int get hashCode =>
-      familyId.hashCode ^ devices.hashCode ^ sharedSources.hashCode;
+      familyId.hashCode ^
+      devices.hashCode ^
+      sharedSources.hashCode ^
+      own.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -701,11 +814,184 @@ class CoreNearbyFamily {
           runtimeType == other.runtimeType &&
           familyId == other.familyId &&
           devices == other.devices &&
-          sharedSources == other.sharedSources;
+          sharedSources == other.sharedSources &&
+          own == other.own;
+}
+
+/// A device that joined the family and the user was not told of on this one
+/// (SUB-043).
+class CoreNewDevice {
+  final String deviceId;
+  final String name;
+
+  /// `phone`, `tablet`, `tv`, `desktop`, `server`, `other`.
+  final String kind;
+  final PlatformInt64 addedMs;
+
+  /// The name of the device that let it in, if it is still known.
+  final String? letInBy;
+
+  const CoreNewDevice({
+    required this.deviceId,
+    required this.name,
+    required this.kind,
+    required this.addedMs,
+    this.letInBy,
+  });
+
+  @override
+  int get hashCode =>
+      deviceId.hashCode ^
+      name.hashCode ^
+      kind.hashCode ^
+      addedMs.hashCode ^
+      letInBy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreNewDevice &&
+          runtimeType == other.runtimeType &&
+          deviceId == other.deviceId &&
+          name == other.name &&
+          kind == other.kind &&
+          addedMs == other.addedMs &&
+          letInBy == other.letInBy;
+}
+
+/// A family of the same person (SUB-043).
+class CoreOwnFamily {
+  final String familyId;
+
+  /// Names of its devices that are open now.
+  final List<String> devices;
+
+  /// Found through the account (Kinolune+), not in this network.
+  final bool away;
+
+  const CoreOwnFamily({
+    required this.familyId,
+    required this.devices,
+    required this.away,
+  });
+
+  @override
+  int get hashCode => familyId.hashCode ^ devices.hashCode ^ away.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreOwnFamily &&
+          runtimeType == other.runtimeType &&
+          familyId == other.familyId &&
+          devices == other.devices &&
+          away == other.away;
+}
+
+/// What a new device shows while it looks for the others (SUB-043).
+class CoreOwnSearch {
+  final CoreOwnState state;
+  final PlatformInt64? sinceMs;
+  final List<CoreOwnFamily> families;
+
+  /// Four numbers 0..64, the same on both screens.
+  final Uint8List? pictures;
+  final String? shortCode;
+
+  /// The user has to say here, too, that the pictures are the same:
+  /// `find_own_confirm`. Only away from home.
+  final bool confirm;
+  final PlatformInt64? expiresMs;
+  final CoreSyncDevice? joined;
+
+  const CoreOwnSearch({
+    required this.state,
+    this.sinceMs,
+    required this.families,
+    this.pictures,
+    this.shortCode,
+    required this.confirm,
+    this.expiresMs,
+    this.joined,
+  });
+
+  @override
+  int get hashCode =>
+      state.hashCode ^
+      sinceMs.hashCode ^
+      families.hashCode ^
+      pictures.hashCode ^
+      shortCode.hashCode ^
+      confirm.hashCode ^
+      expiresMs.hashCode ^
+      joined.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreOwnSearch &&
+          runtimeType == other.runtimeType &&
+          state == other.state &&
+          sinceMs == other.sinceMs &&
+          families == other.families &&
+          pictures == other.pictures &&
+          shortCode == other.shortCode &&
+          confirm == other.confirm &&
+          expiresMs == other.expiresMs &&
+          joined == other.joined;
+}
+
+/// Where a new device is in its search ([`CoreSync::find_own_step`]).
+enum CoreOwnState {
+  /// Nobody answered yet: `since_ms`.
+  looking,
+
+  /// Two families of this person, `families`: `find_own_choose`.
+  choose,
+
+  /// «Подтвердите на …»: `families[0]`, `pictures` (or `short_code` of an
+  /// older build), `confirm`, `expires_ms`.
+  asking,
+
+  /// The other device said no, `families[0]`: `find_own_again`.
+  refused,
+
+  /// Let in by `joined`; sync runs, the search is over.
+  joined,
 }
 
 /// Player state in a heartbeat.
 enum CorePlayState { playing, paused, stopped }
+
+/// A device the user did not let in (SUB-043).
+class CoreRefusedDevice {
+  /// Pass it to `forgive_device`.
+  final String key;
+  final String name;
+  final String kind;
+  final PlatformInt64 atMs;
+
+  const CoreRefusedDevice({
+    required this.key,
+    required this.name,
+    required this.kind,
+    required this.atMs,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^ name.hashCode ^ kind.hashCode ^ atMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreRefusedDevice &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          name == other.name &&
+          kind == other.kind &&
+          atMs == other.atMs;
+}
 
 /// What a `remote` frame says (UI-050).
 enum CoreRemoteAction {
@@ -1205,6 +1491,14 @@ enum CoreSyncEventKind {
   /// The remote for devices away from home (SUB-039): `payload` = the
   /// ready JSON body of `POST /v1/sync/remote`.
   remoteAway,
+
+  /// Joining away from home (SUB-043): `payload` = the ready JSON body of
+  /// `POST /v1/sync/join`.
+  joinAway,
+
+  /// A device joined that this one did not let in itself (SUB-043): read
+  /// `new_devices`.
+  newDevices,
 }
 
 /// An open invitation.

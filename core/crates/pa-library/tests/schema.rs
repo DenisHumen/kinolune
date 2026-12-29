@@ -27,6 +27,7 @@ const TABLES: &[&str] = &[
     "episode_mappings",
     "episodes",
     "external_ids",
+    "family_refused",
     "favorites",
     "file_content_kinds",
     "file_ed2k_progress",
@@ -84,6 +85,8 @@ const TABLES: &[&str] = &[
     "skip_analysis",
     "skip_segments",
     "smart_shelves",
+    "source_left_here",
+    "source_removed",
     "source_sync_tombstones",
     "sources",
     "storage_items",
@@ -91,6 +94,7 @@ const TABLES: &[&str] = &[
     "storage_targets",
     "sync_clock",
     "sync_cloud",
+    "sync_cloud_choice",
     "sync_cloud_outbox",
     "sync_folder",
     "sync_folder_choice",
@@ -696,6 +700,16 @@ fn build_graph(conn: &Connection) -> Graph {
         "INSERT INTO source_sync_tombstones (sync_id, stamp, pending) VALUES ('gone', NULL, 1)",
         [],
     )
+    .unwrap();
+    // SUB-043: its address until then, a source the family removed before
+    // this device joined, a device that was not let in, and the cloud.
+    conn.execute_batch(&format!(
+        "INSERT INTO source_removed (sync_id, kind, uri) VALUES ('gone', 'smb', 'smb://nas/x');
+         INSERT INTO source_left_here (source_id) VALUES (10);
+         INSERT INTO family_refused (key, value, stamp) VALUES ('{}', NULL, '{{}}');
+         INSERT OR IGNORE INTO sync_cloud_choice (id, choice) VALUES (1, 'off');",
+        "ab".repeat(32)
+    ))
     .unwrap();
     // A profile deleted here, its delete not sent yet (SYNC-009).
     conn.execute(

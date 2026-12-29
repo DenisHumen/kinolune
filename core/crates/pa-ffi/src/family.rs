@@ -28,6 +28,7 @@ use pa_sync::lan::service::{
     PlatformBonjour, ServiceConfig, ServiceError, ServiceEvent, SyncLibrary, SyncService,
 };
 use pa_sync::proto::PlayState;
+use pa_sync::refused::RefusedDevice;
 use pa_sync::remote::RemoteAction;
 use pa_sync::seal::SealKey;
 use pa_sync::{Op, OpId};
@@ -516,6 +517,18 @@ impl SyncLibrary for Library {
 
     fn restored_at(&self) -> u64 {
         u64::try_from(self.0.restored_at()).unwrap_or(0)
+    }
+
+    fn refuse_device(
+        &self,
+        key: &str,
+        device: Option<&RefusedDevice>,
+    ) -> std::result::Result<(), String> {
+        self.0.refuse_device(key, device).map_err(|e| e.to_string())
+    }
+
+    fn refused_devices(&self) -> Vec<RefusedDevice> {
+        self.0.refused_devices().unwrap_or_default()
     }
 }
 

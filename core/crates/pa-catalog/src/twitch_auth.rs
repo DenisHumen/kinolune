@@ -59,7 +59,10 @@ mod tests {
         assert!(catalog.with_twitch_auth(|_, _, _| ()).is_none());
         catalog.enable_sync("phone").unwrap();
         assert!(catalog.record_twitch_auth(op).unwrap());
-        let other = OpBody::SourceDelete { source: "s".into() };
+        let other = OpBody::SourceDelete {
+            source: "s".into(),
+            mark: None,
+        };
         assert!(catalog.record_twitch_auth(other).is_err());
         let flags = catalog
             .with_twitch_auth(|state, key, me| {
