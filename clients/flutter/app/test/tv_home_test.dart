@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// DSN-065: the first screen of Home on a TV. The picture of the film in
+// focus, one low row under it, its name and one line of facts; the capsule
+// «Details» one «Up» away. With KINOLUNE_SCREENSHOTS_DIR set the frames go
+// there.
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/home_feed.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/home/tv_first_cards.dart';
+import 'package:kinolune/tv_mode/home/tv_first_row.dart';
+import 'package:kinolune/widgets/focusable.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/test_app.dart' hide pressKey;
+
+FocusNode get _focus => FocusManager.instance.primaryFocus!;
+Finder _key(String k) => find.byKey(ValueKey(k));
+String _text(WidgetTester t, String k) => t.widget<Text>(_key(k)).data!;
+
+/// The card of the row that has the focus; null: none.
+String? _card() {
+  String? id;
+  _focus.context?.visitAncestorElements((e) {
+    final k = e.widget.key;
+    if (k is ValueKey<String> && k.value.startsWith('tv-first-')) {
+      id = k.value;
+      return false;
+    }
+    return true;
+  });
+  return id;
+}
+
+Future<void> _press(WidgetTester t, LogicalKeyboardKey key) async {
+  await t.sendKeyEvent(key);
+  await settle(t, 6);
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  Future<AppServices> open(WidgetTester t, {double size = 1}) async {
+    setSurface(t, const Size(1920, 1080), dpr: 1);
+    final s = await demoServices();
+    await s.setLocale(const Locale('ru'));
+    await s.tvMode.load();
+    await s.tvMode.setInterfaceSize(size);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.desktop));
+    await settle(t);
+    s.tvMode.set(true);
+    await settle(t, 20);
+    return s;
+  }
+
+  for (final size in [1.0, 1.15, 1.3]) {
+    final percent = (size * 100).round();
+    testWidgets('the first screen at $percent %', (t) async {
+      await open(t, size: size);
+      expect(_key('tv-home-first'), findsOneWidget);
+      expect(_key('home-hero'), findsNothing);
+      await _press(t, LogicalKeyboardKey.arrowDown);
+      // The first card, though it is not under the word of the menu.
+      final cards = t.widget<TvFirstRow>(_key('tv-home-first')).cards;
+      expect(_card(), 'tv-first-${cards.first.id}');
+      await settle(t, 6);
+      await capture(t, 'dsn-065-home-$percent');
+      expect(t.takeException(), isNull);
+      final screen = Offset.zero & const Size(1920, 1080);
+      for (final k in ['tv-first-name', 'tv-first-facts', 'tv-first-more']) {
+        final r = t.getRect(_key(k));
+        expect(screen.contains(r.topLeft), isTrue, reason: '$k $r');
+        expect(screen.contains(r.bottomRight), isTrue, reason: '$k $r');
+      }
+      expect(_text(t, 'tv-first-name'), cards.first.title);
+
+      // Along the row and back: the words follow, the card is whole.
+      for (var i = 1; i < cards.length; i++) {
+        await _press(t, LogicalKeyboardKey.arrowRight);
+        expect(_card(), 'tv-first-${cards[i].id}');
+        expect(_text(t, 'tv-first-name'), cards[i].title);
+        final r = t.getRect(_key('tv-first-${cards[i].id}'));
+        expect(r.left, greaterThanOrEqualTo(0));
+        expect(r.right, lessThanOrEqualTo(1920));
+      }
+      await capture(t, 'dsn-065-home-$percent-end');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  }
+
+  testWidgets('«Up» is the capsule, then the menu; «Down» is the same card', (
+    t,
+  ) async {
+    await open(t);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    final card = _card();
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    expect(
+      _focus.context!.findAncestorWidgetOfExactType<KFocusable>()!.key,
+      const ValueKey('tv-first-details'),
+    );
+    await capture(t, 'dsn-065-home-details');
+    final capsule = t.getRect(_key('tv-first-details'));
+    expect(capsule.left, closeTo(t.getRect(_key(card!)).left, 12));
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    expect(_card(), card);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    final AppShellState shell = t.state(find.byType(AppShell));
+    expect(shell.menuFocus[Section.home]!.hasFocus, isTrue);
+    // From the menu past the capsule.
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    expect(_card(), card);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('the shelf under it is one «Down» away', (t) async {
+    await open(t);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 6);
+    expect(_card(), isNull);
+    await capture(t, 'dsn-065-home-next-shelf');
+    // The page has turned: the name of the shelf is at the top.
+    expect(
+      t.getRect(find.text('Недавно добавленные')).top,
+      inInclusiveRange(56, 80),
+    );
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    await settle(t, 6);
+    expect(_card(), isNotNull);
+    expect(t.getRect(_key('tv-home-first')).top, closeTo(0, 1));
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  test('next episodes stand among what was started, by time', () {
+    DateTime at(int h) => DateTime(2026, 12, 29, h);
+    LibraryItem item(String id, ItemKind kind) =>
+        LibraryItem(id: id, kind: kind, title: id, filePath: '/$id');
+    ContinueEntry started(String id, int h, {String? show}) => ContinueEntry(
+      kind: show == null ? ContinueKind.movie : ContinueKind.episode,
+      id: id,
+      title: id,
+      item: item(id, show == null ? ItemKind.movie : ItemKind.episode),
+      show: show == null ? null : item(show, ItemKind.show),
+      progress: Progress(
+        itemId: id,
+        positionMs: 1,
+        durationMs: 2,
+        updatedAt: at(h),
+      ),
+    );
+    UpNextEntry next(String show, int h) => UpNextEntry(
+      episode: item('$show-e', ItemKind.episode),
+      show: item(show, ItemKind.show),
+      after: at(h),
+    );
+    List<String> ids(List<Object> all) => [
+      for (final e in all)
+        e is ContinueEntry ? e.id : 'next ${(e as UpNextEntry).show.id}',
+    ];
+    expect(
+      ids(
+        tvFirstEntries(
+          [started('a', 9), started('b', 5, show: 'S')],
+          [next('T', 7), next('S', 8)],
+        ),
+      ),
+      ['a', 'next T', 'b'],
+      reason: 'one card a show',
+    );
+    final many = tvFirstEntries(
+      [for (var i = 0; i < 14; i++) started('m$i', 1)],
+      [for (var i = 0; i < 9; i++) next('n$i', 10 + i)],
+    );
+    expect(ids(many).take(6), [
+      for (var i = 8; i > 2; i--) 'next n$i',
+    ], reason: 'the freshest six');
+    expect(ids(many).skip(6), [for (var i = 0; i < 14; i++) 'm$i']);
+  });
+
+  test('the row stands while a neighbour is whole, then goes', () {
+    const plan = TvFirstPlan(Size(960, 540));
+    expect(plan.rowHeight, 153);
+    expect(plan.rowTop, 256);
+    expect(plan.left(1), 290);
+    var at = 0.0;
+    final places = <double>[];
+    for (var i = 0; i < 9; i++) {
+      at = plan.scroll(i, 9, at, 40);
+      places.add(plan.left(i) - at + 40);
+    }
+    expect(places.take(5), [40, 330, 452, 574, 696]);
+    expect(places.skip(5).take(3).toSet(), {696});
+    expect(places.last, 818);
+  });
+}

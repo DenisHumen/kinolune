@@ -19,6 +19,7 @@ import '../screens/quick_look.dart';
 import '../shell/film_route.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/home/tv_turn.dart';
 import 'artwork.dart';
 import 'poster_art.dart';
 import 'card_preview.dart';
@@ -720,7 +721,7 @@ class MediaRow extends StatelessWidget {
     final tile = d.isTv ? seeAllTileWidth : null;
     final seeAll = onSeeAll;
     final count = itemCount + (tile != null && seeAll != null ? 1 : 0);
-    return Column(
+    final row = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
@@ -783,6 +784,8 @@ class MediaRow extends StatelessWidget {
         ),
       ],
     );
+    // DSN-065: Home of a TV turns to it.
+    return TvTurns.of(context) ? TvTurn(child: row) : row;
   }
 }
 
