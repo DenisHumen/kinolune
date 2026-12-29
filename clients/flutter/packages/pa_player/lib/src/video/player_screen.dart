@@ -4314,7 +4314,7 @@ class _BottomBar extends StatelessWidget {
     final next = state.nextTitleAction(context);
     final chapter = chapterIndexAt(chapters, s.position);
     TvPanelAction choose(
-      String key,
+      Key key,
       IconData icon,
       String word,
       VoidCallback onPressed, {
@@ -4324,7 +4324,7 @@ class _BottomBar extends StatelessWidget {
       word: word,
       button: sideButton(
         layout,
-        key: ValueKey(key),
+        key: key,
         icon: icon,
         tooltip: word,
         active: active,
@@ -4361,14 +4361,14 @@ class _BottomBar extends StatelessWidget {
         actions: [
           if (state.skipSegmentOf(s) != null)
             choose(
-              'osd-skip-now',
+              const ValueKey('osd-skip-now'),
               Icons.fast_forward_rounded,
               bar.skip,
               state.skipSegment,
               node: state._tvSkip,
             ),
           choose(
-            'osd-subtitles',
+            const ValueKey('osd-subtitles'),
             Icons.subtitles_outlined,
             l.subtitles,
             () => open(OsdPanel.subtitles),
@@ -4376,22 +4376,27 @@ class _BottomBar extends StatelessWidget {
             node: state._tvActions,
           ),
           choose(
-            'osd-audio',
+            const ValueKey('osd-audio'),
             Icons.graphic_eq_rounded,
             l.audio,
             () => open(OsdPanel.audio),
           ),
           if (chapters.length > 1)
             choose(
-              'osd-chapters',
+              const ValueKey('osd-chapters'),
               Icons.video_library_outlined,
               l.chapters,
               () => open(OsdPanel.chapters),
             ),
           if (next != null)
-            choose('osd-next', Icons.skip_next_rounded, next.tooltip, next.run),
+            choose(
+              const ValueKey('osd-next'),
+              Icons.skip_next_rounded,
+              next.tooltip,
+              next.run,
+            ),
           choose(
-            'osd-settings',
+            const ValueKey('osd-settings'),
             Icons.more_horiz_rounded,
             bar.more,
             () => open(OsdPanel.settings),

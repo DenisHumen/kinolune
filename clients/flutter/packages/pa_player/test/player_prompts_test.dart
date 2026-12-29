@@ -110,9 +110,22 @@ void main() {
       state.osd.show();
       await _wait(t);
       final play = t.getRect(_key('osd-play'));
-      final skip = t.getRect(_key('osd-skip-segment'));
-      expect(skip.bottom, lessThanOrEqualTo(play.top + 1), reason: '$play');
-      expect(skip.right, lessThanOrEqualTo(size.width));
+      if (tv) {
+        // DSN-068: one layer at a time, the panel has «Skip» of its own.
+        expect(_key('osd-skip-segment'), findsNothing);
+        expect(_key('osd-skip-now'), findsOneWidget);
+        state.osd.hide();
+        await _wait(t);
+        final skip = t.getRect(_key('osd-skip-segment'));
+        expect(skip.bottom, lessThanOrEqualTo(size.height));
+        expect(skip.right, lessThanOrEqualTo(size.width));
+        state.osd.show();
+        await _wait(t);
+      } else {
+        final skip = t.getRect(_key('osd-skip-segment'));
+        expect(skip.bottom, lessThanOrEqualTo(play.top + 1), reason: '$play');
+        expect(skip.right, lessThanOrEqualTo(size.width));
+      }
 
       state.upNext.show(_next());
       await _wait(t);
