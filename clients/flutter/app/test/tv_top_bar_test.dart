@@ -7,12 +7,15 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/features/music/music_queue_store.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/shell/tv_top_bar.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show NowPlayingBar, NowPlayingScreen;
 
 import 'support/test_app.dart' hide pressKey;
 
@@ -135,6 +138,42 @@ void main() {
       ]);
     });
   }
+
+  testWidgets('what plays is a cover in the bar and opens the player', (
+    t,
+  ) async {
+    final s = await open(t);
+    final cover = find.byKey(const ValueKey('nav-tv-playing'));
+    expect(cover, findsNothing);
+    final tracks = await libraryMusic(s.library).musicTracks().first;
+    await s.music.play([musicRequest(tracks.first)]);
+    await settle(t);
+    expect(cover, findsOneWidget);
+    expect(find.byType(NowPlayingBar), findsNothing, reason: 'over the page');
+    // First in the right capsule, inside of the glass.
+    final gear = t.getRect(find.byKey(const ValueKey('tv-tab-settings')));
+    expect(t.getRect(cover).right, lessThan(gear.left));
+    expect(t.getRect(cover).height, closeTo(gear.height, 1));
+    await capture(t, 'dsn-064-playing');
+
+    _shell(t).menuFocus[Section.settings]!.requestFocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await t.pump();
+    expect(
+      _focus.context!.findAncestorWidgetOfExactType<KFocusable>()!.key,
+      const ValueKey('nav-tv-playing'),
+    );
+    await settle(t, 4);
+    await capture(t, 'dsn-064-playing-focus');
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(t);
+    expect(find.byType(NowPlayingScreen), findsOneWidget);
+    await s.music.stop();
+    await settle(t);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
 
   testWidgets('leaving the bar before the time opens nothing', (t) async {
     await open(t);

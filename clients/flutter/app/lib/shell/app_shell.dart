@@ -1101,7 +1101,10 @@ class ShellMiniPlayer extends StatelessWidget {
         final book =
             books.player.book != null &&
             (services.music.current == null || books.bookIsLatest);
-        final music = services.music.current != null || book;
+        // DSN-064: on a TV the music lives in the top bar.
+        final music =
+            style != MiniPlayerStyle.tv &&
+            (services.music.current != null || book);
         final casting = cast.offered && cast.session != null;
         // UI-050: what plays on the TV, with the phone as its remote.
         final remote = FormFactorScope.of(context) == FormFactor.phone

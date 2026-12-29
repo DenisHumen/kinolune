@@ -32,6 +32,7 @@ import '../../widgets/focusable.dart';
 import '../../widgets/logo.dart';
 import '../parts/tv_parts.dart';
 import 'tv_clock.dart';
+import 'tv_now_playing.dart';
 
 class TvTopBar extends StatefulWidget {
   const TvTopBar({super.key, required this.shell});
@@ -229,6 +230,7 @@ class _TvTopBarState extends State<TvTopBar> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    const TvNowPlaying(),
                     _tab(l, Section.settings),
                     // DIST-032 / DIST-036: Kinolune OS update, Wi-Fi and
                     // network (Linux).

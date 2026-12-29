@@ -3,8 +3,6 @@
 // the mini-controller follows the session, and a file the TV cannot play
 // is explained (ru).
 
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/cast/cast_controller.dart';
 import 'package:kinolune/cast/cast_plan.dart';
@@ -15,41 +13,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
-class _Platform implements CastPlatform {
-  // Synchronous: the controller subscribes in setUp, outside the test's
-  // fake-async zone, where an async event would wait for the real loop.
-  final devicesCtl = StreamController<List<CastDevice>>.broadcast(sync: true);
-  final calls = <String>[];
-  CastStatus? next;
-
-  @override
-  Future<bool> available() async => true;
-  @override
-  Stream<List<CastDevice>> get devices => devicesCtl.stream;
-  @override
-  Stream<void> get sessionEnded => const Stream.empty();
-  @override
-  Future<void> startDiscovery() async => calls.add('startDiscovery');
-  @override
-  Future<void> stopDiscovery() async => calls.add('stopDiscovery');
-  @override
-  Future<CastConnection?> connect(CastDevice device) async =>
-      const CastConnection(model: 'Chromecast');
-  @override
-  Future<bool> load(CastLoad load) async => true;
-  @override
-  Future<bool> airPlay(CastLoad load, Rect anchor) async => true;
-  @override
-  Future<CastStatus?> status() async => next;
-  @override
-  Future<void> play() async => calls.add('play');
-  @override
-  Future<void> pause() async => calls.add('pause');
-  @override
-  Future<void> seek(Duration position) async => calls.add('seek');
-  @override
-  Future<void> stop() async => calls.add('stop');
-}
+import 'support/fake_cast.dart';
 
 const _tv = CastDevice(
   id: 'cc1',
@@ -72,11 +36,11 @@ Widget _app(Widget child) => MaterialApp(
 );
 
 void main() {
-  late _Platform platform;
+  late FakeCastPlatform platform;
   late CastController controller;
 
   setUp(() {
-    platform = _Platform();
+    platform = FakeCastPlatform();
     controller = CastController(
       platform: platform,
       techs: const [CastTech.googleCast, CastTech.airPlay],
