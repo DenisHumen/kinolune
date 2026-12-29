@@ -1056,11 +1056,8 @@ impl Config {
         );
         out.extend(self.storage.targets.iter().map(|t| t.path.clone()));
         out.extend(self.twitch.recordings_dir.clone());
-        // SRV-030: with a keeper the server itself changes nothing there.
-        if !self.folders.keep_files && std::env::var_os("ALPHA_MEDIA_KEEPER").is_none() {
-            out.extend(self.folders.roots.iter().cloned());
-            out.extend(self.libraries.iter().map(|l| l.path.clone()));
-        }
+        // Never the libraries: those are the keeper's (SRV-030). Without one
+        // nothing is deleted, and the server is held all the same.
         Ok(out)
     }
 }
@@ -1078,6 +1075,20 @@ fn parse_switch(name: &str, value: &str) -> Result<bool, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SRV-030: that films can be deleted opens no folder to the server.
+    #[test]
+    fn a_read_only_server_never_writes_to_the_libraries() {
+        let mut c = Config::from_toml("[folders]\nroots = [\"/home\", \"/srv\"]\n").unwrap();
+        c.data_dir = Some("/var/lib/kinolune-server".into());
+        let own = c.writes_to().unwrap();
+        for film in ["/home/anna/film.mkv", "/srv/film.mkv"] {
+            assert!(
+                !own.iter().any(|d| Path::new(film).starts_with(d)),
+                "{own:?}"
+            );
+        }
+    }
 
     #[test]
     fn empty_file_gives_defaults() {

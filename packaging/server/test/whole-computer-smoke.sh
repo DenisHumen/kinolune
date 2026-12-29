@@ -208,7 +208,7 @@ FROM $image
 USER root
 RUN mv /usr/lib/kinolune-server/ffmpeg /usr/lib/kinolune-server/ffmpeg.real
 COPY --chmod=0755 ffmpeg /usr/lib/kinolune-server/ffmpeg
-USER 10001:10001
+USER 0:0
 DOCKERFILE
 docker build -q -t "$prefix-probe" -f "$work/Dockerfile.probe" "$work" >/dev/null
 printf 'FROM %s\nENTRYPOINT ["/bin/sh", "-c", "cd /var/lib/kinolune-server; for f in *.sqlite3 secrets.enc; do echo ruined > $f; done; sleep 600"]\n' "$image" | docker build -q -t "$prefix-hang" - >/dev/null

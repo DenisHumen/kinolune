@@ -24,7 +24,7 @@ in_films() { docker run --rm --network none --user 0:0 -v "$films:/f" --entrypoi
 in_films sh -c 'cd /f && for d in "Dune (2021)" "Heat (1995)"; do mkdir "$d"; head -c 5000 /dev/urandom > "$d/film.mkv"; echo 1 > "$d/film.ru.srt"; done
     mv "Dune (2021)/film.mkv" "Dune (2021)/Dune.2021.mkv"; mv "Heat (1995)/film.mkv" "Heat (1995)/Heat.1995.mkv"
     mv "Dune (2021)/film.ru.srt" "Dune (2021)/Dune.2021.ru.srt"; mv "Heat (1995)/film.ru.srt" "Heat (1995)/Heat.1995.ru.srt"
-    mkdir Papers; echo money > Papers/tax.txt; chown -R 1000:1000 /f; chmod -R go-w /f'
+    mkdir Papers; echo money > Papers/tax.txt; chown -R 1000:1000 /f; chmod -R go-w /f; chmod 755 /f'
 docker run -d --name "$name" --read-only --tmpfs /tmp --security-opt no-new-privileges \
     --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE \
     -v "$films:/films" -e ALPHA_MEDIA_MDNS=off -e ALPHA_MEDIA_METADATA=off -e ALPHA_MEDIA_READ_ONLY=on "$image" >/dev/null

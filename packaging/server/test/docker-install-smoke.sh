@@ -126,7 +126,7 @@ grep -q '█' "$work/2.log" || fail "no QR code"
 code=$(root docker exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt)
 grep -qF "Setup code: $code" "$work/2.log" || fail "no setup code"
 wait_health 8488
-[[ $(root docker inspect -f '{{.HostConfig.Privileged}} {{.HostConfig.CapDrop}} {{.Config.User}}' kinolune-server) == 'false [ALL] 10001:10001' ]] || fail "the container has more rights than it needs"
+[[ $(root docker inspect -f '{{.HostConfig.Privileged}} {{.HostConfig.CapDrop}}' kinolune-server) == 'false [ALL]' ]] && [[ $(root docker exec kinolune-server sed -n -e 's/^Uid:\t*//p' -e 's/^CapEff:\t*//p' /proc/1/status | tr -s '\t\n' ' ') == '10001 10001 10001 10001 0000000000000000 ' ]] || fail "the container has more rights than it needs"
 root docker exec -u 10001 kinolune-server ls /home/anna/Videos/Films >/dev/null || fail "the server cannot read the films at home"
 root docker exec -u 10001 kinolune-server touch /home/anna/Videos/x 2>/dev/null && fail "the server can write to the films"
 echo "OK: plan, port, addresses, QR code, setup code; reads the films, cannot change them"
