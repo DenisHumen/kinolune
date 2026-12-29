@@ -5,6 +5,7 @@ import 'subtitles/subtitle_search.dart';
 import 'tracks/track_policy.dart';
 import 'trickplay.dart';
 import 'video/osd_model.dart';
+import 'engine/quality_governor.dart' show QualitySource;
 
 /// What to play. The first four fields are the release 0.1 contract
 /// (docs/dev/release-0.1-contract.md); the rest are optional extras used by
@@ -35,6 +36,7 @@ class PlayRequest {
     this.angles = const [],
     this.streamLanguages = const {},
     this.fileFacts = const {},
+    this.quality,
     this.outsideName,
   }) : _artworkUri = artworkUri;
 
@@ -142,6 +144,10 @@ class PlayRequest {
   /// unknown.
   final Map<String, Object?> fileFacts;
 
+  /// The film can be had in a lower quality while it plays (SRV-031): the
+  /// player follows the connection away from home. Null: one quality.
+  final QualitySource? quality;
+
   /// The same request playing [uri] from [startPositionMs] (another angle
   /// of a disc title).
   PlayRequest withUri(String uri, {required int startPositionMs}) =>
@@ -195,6 +201,7 @@ class PlayRequest {
     streamLanguages: streamLanguages,
     // Those of another file are not known.
     fileFacts: uri == null || uri == this.uri ? fileFacts : const {},
+    quality: quality,
   );
 
   /// The name of this item in the log: its id, never the title (BUG-400).

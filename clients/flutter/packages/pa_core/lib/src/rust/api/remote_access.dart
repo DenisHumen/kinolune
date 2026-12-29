@@ -8,7 +8,32 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `at`, `install`, `now_ms`, `pause`, `plus_tunnel_for`, `plus_tunnel`, `server_answer`, `waiting_servers`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LazyIroh`, `PlusTunnel`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `open`, `open`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `open`, `open`
+
+/// The way to the own server while a film plays (SRV-031).
+class CoreAway {
+  /// Not in the home network: by a direct address or a tunnel.
+  final bool away;
+
+  /// How fast the server has been sending lately; `None`: little was read.
+  final int? linkKbps;
+
+  const CoreAway({required this.away, this.linkKbps});
+
+  static Future<CoreAway> default_() =>
+      RustLib.instance.api.crateApiRemoteAccessCoreAwayDefault();
+
+  @override
+  int get hashCode => away.hashCode ^ linkKbps.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreAway &&
+          runtimeType == other.runtimeType &&
+          away == other.away &&
+          linkKbps == other.linkKbps;
+}
 
 /// Whether the other devices of the family use the server without the
 /// password.
