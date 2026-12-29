@@ -3,6 +3,8 @@
 // UI-085: which films, shows and episodes cannot be played while some
 // sources do not answer: those all of whose files are there.
 
+import 'dart:typed_data';
+
 import 'library.dart';
 import 'rust_library.dart';
 
@@ -27,7 +29,7 @@ class _RustReach implements LibraryReach {
 
   @override
   Future<Set<String>> unreachable(Set<String> down) async {
-    final ids = [for (final id in down) ?int.tryParse(id)];
+    final ids = Int64List.fromList([for (final id in down) ?int.tryParse(id)]);
     if (ids.isEmpty) return const {};
     return (await _library.core.libraryUnreachable(down: ids)).toSet();
   }
