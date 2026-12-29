@@ -266,6 +266,9 @@ class ShellMenuActions implements AppMenuActions {
   @override
   void quit() => unawaited(quitApp());
 
+  /// The same from the quick menu of the TV mode (DSN-064).
+  static Future<void> leaveApp() => quitApp();
+
   /// Cancelable: the app may still save its state as on closing the window.
   /// Tests replace it (the test binding never exits).
   @visibleForTesting

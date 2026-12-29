@@ -79,7 +79,11 @@ void main() {
     _shell(t).select(Section.home);
     await settle(t);
     await capture(t, 'tv-005-home');
-    await t.tap(find.byKey(const ValueKey('nav-tv-mode-leave')));
+    // DSN-064: the way out is the first line of the quick menu.
+    await t.tap(find.byKey(const ValueKey('nav-tv-clock')));
+    await settle(t, 8);
+    await capture(t, 'dsn-064-quick-menu');
+    await t.tap(find.byKey(const ValueKey('tv-quick-window')));
     await settle(t);
     expect(_tvMenu, findsNothing);
     expect(s.tvMode.on, isFalse);

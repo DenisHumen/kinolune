@@ -73,6 +73,8 @@ import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../tv_mode/entry/tv_mode_row.dart';
 import '../tv_mode/shell/tv_layout.dart';
+import '../tv_mode/quick_menu/quick_menu.dart';
+import '../tv_mode/tv_root.dart';
 import '../twitch/twitch_mini_player.dart';
 import '../widgets/focusable.dart';
 import '../widgets/hidden_semantics.dart';
@@ -874,6 +876,12 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       setState(() => _section = Section.home);
       _openBars();
       if (d.isTv) menuFocus[Section.home]!.requestFocus();
+      return;
+    }
+    // DSN-064: the last step of «Back» on a computer asks how to get out; on
+    // a TV box it leaves to the system.
+    if (Services.read(context).tvMode.on) {
+      toggleTvQuickMenu(TvRoot.maybeOf(context));
     }
   }
 

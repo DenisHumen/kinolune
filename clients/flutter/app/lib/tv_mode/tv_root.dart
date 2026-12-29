@@ -54,10 +54,19 @@ class _Shown {
 }
 
 class TvRoot extends StatefulWidget {
-  const TvRoot({super.key, required this.enabled, required this.child});
+  const TvRoot({
+    super.key,
+    required this.enabled,
+    this.locked = false,
+    required this.child,
+  });
 
   /// The app looks as on a TV now.
   final bool enabled;
+
+  /// App Lock covers the pages. It is one of them, so nothing may stand over
+  /// it: what is open closes, and nothing opens until the PIN.
+  final bool locked;
   final Widget child;
 
   /// The frame around [context]; null outside the TV mode.
@@ -93,6 +102,14 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(TvRoot oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.locked && !oldWidget.locked) {
+      for (final slot in [..._shown.keys]) {
+        _close(slot);
+      }
+      // The lock takes the focus itself.
+      _before = null;
+      _tellBack();
+    }
     if (widget.enabled == oldWidget.enabled) return;
     widget.enabled ? _enter() : _leave();
   }
@@ -125,9 +142,10 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
 
   /// Puts [builder] into [slot]; what was there gives way. The focus goes to
   /// what is `autofocus` in it. [onBack] is asked first when «Back» is
-  /// pressed and answers whether it took it; else the place closes.
-  void show(TvSlot slot, WidgetBuilder builder, {bool Function()? onBack}) {
-    if (!widget.enabled) return;
+  /// pressed and answers whether it took it; else the place closes. False
+  /// where nothing may open.
+  bool show(TvSlot slot, WidgetBuilder builder, {bool Function()? onBack}) {
+    if (!widget.enabled || widget.locked) return false;
     if (_topModal == null && slot.modal) {
       _before = FocusManager.instance.primaryFocus;
     }
@@ -145,6 +163,7 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
       _refocus();
       _tellBack();
     }
+    return true;
   }
 
   void hide(TvSlot slot) {

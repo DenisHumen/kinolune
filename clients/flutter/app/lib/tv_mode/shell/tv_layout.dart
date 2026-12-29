@@ -10,14 +10,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/l10n.dart';
 import '../../network/network_panel.dart';
 import '../../os_update/os_update_ui.dart';
-import '../../services/app_services.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/glass_nav_bar.dart';
 import '../../shell/mini_player_space.dart';
 import '../../integration/player.dart';
 import '../../theme/kinolune_theme.dart';
-import '../../widgets/focusable.dart';
 import '../../widgets/logo.dart';
+import 'tv_clock.dart';
 
 class TvLayout extends StatelessWidget {
   const TvLayout({super.key, required this.shell, required this.content});
@@ -102,10 +101,9 @@ class TvLayout extends StatelessWidget {
                     const SystemStatusButtons(
                       network: NetworkStatusButton(size: 20),
                     ),
-                    if (Services.of(context).tvMode.on) ...[
-                      const SizedBox(width: 6),
-                      const LeaveTvMode(),
-                    ],
+                    const SizedBox(width: 6),
+                    // DSN-064: the quick menu, with the way out of the mode.
+                    const TvClockButton(),
                   ],
                 ),
               ),
@@ -130,32 +128,4 @@ class TvLayout extends StatelessWidget {
       ),
     );
   }
-}
-
-/// TV-005: back to the window, at the end of the menu.
-class LeaveTvMode extends StatelessWidget {
-  const LeaveTvMode({super.key});
-
-  @override
-  Widget build(BuildContext context) => KFocusable(
-    key: const ValueKey('nav-tv-mode-leave'),
-    onActivate: Services.of(context).tvMode.toggle,
-    radius: 999,
-    light: false,
-    focusScale: 1.1,
-    semanticLabel: context.l10n.tvModeLeave,
-    builder: (context, focused) => AnimatedContainer(
-      duration: KMotion.focus,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: focused ? KColors.focusFill : Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Icon(
-        Icons.close_fullscreen_rounded,
-        size: 20,
-        color: focused ? KColors.focusLabel : KColors.textSecondary,
-      ),
-    ),
-  );
 }
