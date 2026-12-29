@@ -7,10 +7,13 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/library/tv_library.dart';
+import 'package:kinolune/tv_mode/library/tv_marks.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
@@ -164,5 +167,103 @@ void main() {
     await _press(t, LogicalKeyboardKey.arrowDown);
     expect(_poster(), isNotNull, reason: poster);
     await end(t);
+  });
+
+  testWidgets('«Go to…» and the rewind keys go from mark to mark', (t) async {
+    await open(t);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    final first = _poster();
+    // The next month; a demo film was added long before the others.
+    Future<void> press(LogicalKeyboardKey key) async {
+      await t.sendKeyEvent(key);
+      await t.pump(const Duration(milliseconds: 200));
+      expect(_key('tv-mark-said'), findsOneWidget);
+      await settle(t, 14);
+      expect(_key('tv-mark-said'), findsNothing);
+    }
+
+    // By the year: every year is a mark.
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    await _press(t, LogicalKeyboardKey.select);
+    await t.tap(_key('tv-choice-sort-year'));
+    await settle(t);
+    await _press(t, LogicalKeyboardKey.escape);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await _press(t, LogicalKeyboardKey.arrowLeft, 5);
+    final cards = t.widgetList<PosterCard>(find.byType(PosterCard));
+    final years = [for (final c in cards) c.item.year!];
+    expect(years, orderedEquals([...years]..sort((a, b) => b - a)));
+    final start = years.first;
+    int year() =>
+        _focus.context!.findAncestorWidgetOfExactType<PosterCard>()!.item.year!;
+    expect(year(), start);
+    await press(LogicalKeyboardKey.mediaFastForward);
+    final next = years.firstWhere((y) => y < start);
+    expect(year(), next);
+    await press(LogicalKeyboardKey.mediaRewind);
+    expect(year(), start);
+
+    // The same marks as a list.
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    await _press(t, LogicalKeyboardKey.select);
+    await t.tap(_key('tv-choice-go-to'));
+    await settle(t, 6);
+    await capture(t, 'dsn-066-go-to');
+    final last = years.last;
+    expect(find.text('$last'), findsWidgets);
+    await t.tap(
+      find.descendant(of: _key('tv-sheet'), matching: find.text('$last')),
+    );
+    await settle(t, 20);
+    expect(_key('tv-sheet'), findsNothing);
+    expect(year(), last);
+    expect(first, isNotNull);
+    await end(t);
+  });
+
+  test('marks of the other orders', () {
+    LibraryItem film(String id, {DateTime? added, int? minutes}) => LibraryItem(
+      id: id,
+      kind: ItemKind.movie,
+      title: id,
+      filePath: '/$id',
+      addedAt: added,
+      durationMs: minutes == null ? null : minutes * 60000,
+    );
+    final l = lookupAppLocalizations(const Locale('ru'));
+    List<(String, int)> of(SortField f, List<LibraryItem> items) => [
+      for (final m in tvMarks(l, f, items, DateTime(2026, 12, 29)))
+        (m.label, m.offset),
+    ];
+    expect(
+      of(SortField.added, [
+        film('a', added: DateTime(2026, 12, 28)),
+        film('b', added: DateTime(2026, 12, 25)),
+        film('c', added: DateTime(2026, 12, 3)),
+        film('d', added: DateTime(2026, 11, 3)),
+        film('e', added: DateTime(2025, 11, 3)),
+        film('f'),
+      ]),
+      [
+        ('На этой неделе', 0),
+        ('Декабрь', 2),
+        ('Ноябрь', 3),
+        ('Ноябрь 2025', 4),
+      ],
+    );
+    expect(
+      of(SortField.duration, [
+        film('a', minutes: 12),
+        film('b', minutes: 70),
+        film('c', minutes: 80),
+        film('d', minutes: 95),
+      ]).map((m) => m.$2),
+      [0, 1, 3],
+    );
+    const marks = [TvMark('a', 0), TvMark('b', 4), TvMark('c', 9)];
+    expect(tvMarkFrom(marks, 5, 1)!.label, 'c');
+    expect(tvMarkFrom(marks, 5, -1)!.label, 'b', reason: 'its own start');
+    expect(tvMarkFrom(marks, 4, -1)!.label, 'a');
+    expect(tvMarkFrom(marks, 9, 1), isNull);
   });
 }

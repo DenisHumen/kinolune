@@ -316,8 +316,8 @@ class GamepadInput {
     );
   }
 
+  /// Rewinds the film; over a wall of posters it is the next mark (DSN-066).
   void _trigger(_Pad pad, Object source, int by) {
-    if (!actions.playing) return;
     _hold(
       source,
       by < 0

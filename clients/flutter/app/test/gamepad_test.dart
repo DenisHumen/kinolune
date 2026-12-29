@@ -380,7 +380,10 @@ void main() {
     down(GamepadButton.y);
     down(GamepadButton.start);
     expect(actions.calls, ['section -1', 'search', 'settings']);
-    expect(keys, isEmpty);
+    // The rewind key is there too: a wall of posters jumps by it (DSN-066).
+    expect(keys, ['+Media Fast Forward']);
+    axis(GamepadAxis.rightTrigger, 0);
+    keys.clear();
     down(GamepadButton.x);
     expect(keys.first, '+Game Button X');
     expect(actions.calls.length, 3);

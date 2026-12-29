@@ -1023,6 +1023,8 @@
   "libUploadWhereHint": "Додані файли потраплять у медіатеку на цьому сервері або в цій папці. Kinolune запам'ятає вибір.",
   "libUploadWhereTitle": "Куди завантажувати файли?",
   "libUploadWillResume": "Немає зв'язку з джерелом — завантаження продовжиться саме",
+  "libraryJumpTo": "Перейти до…",
+  "libraryThisWeek": "Цього тижня",
   "libraryAlphabetIndex": "Абетковий покажчик",
   "libraryBadgeNew": "Нове",
   "libraryContinueHidden": "Приховано з «Продовжити перегляд»",

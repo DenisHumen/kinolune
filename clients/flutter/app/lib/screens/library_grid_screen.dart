@@ -30,6 +30,7 @@ import '../shell/inline_title.dart';
 import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../tv_mode/library/tv_library.dart';
+import '../tv_mode/library/tv_marks.dart';
 import '../tv_mode/parts/tv_parts.dart' show tvPx;
 import '../tv_mode/tv_root.dart';
 import '../widgets/alphabet_scrubber.dart';
@@ -248,6 +249,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       _pagedGeneration = gen;
       _refreshSelected(p);
       unawaited(_loadIndex(p));
+      unawaited(_loadMarks(p));
       if (_queries.supportsFilters) unawaited(_loadFacets());
     }
     setState(() {});
@@ -347,6 +349,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _indexTop.dispose();
     _tvAt.dispose();
     _tvChoice.dispose();
+    _tvSaidGone?.cancel();
+    _tvSaid.dispose();
     super.dispose();
   }
 
@@ -445,9 +449,145 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     ),
   );
 
+  List<TvMark> _tvMarks = const [];
+
+  /// Said large over the wall while it jumps.
+  final _tvSaid = ValueNotifier<String?>(null);
+  Timer? _tvSaidGone;
+
+  /// The posters that are built, by their place.
+  final _tvTiles = <int, BuildContext>{};
+
+  Future<void> _loadMarks(PagedItems p) async {
+    if (!KDensity.of(context).isTv) return;
+    final l = context.l10n;
+    var marks = const <TvMark>[];
+    try {
+      marks = switch (_sort.field) {
+        SortField.title => [
+          for (final e in await _queries.alphabetIndex(p.query))
+            TvMark(e.letter, e.offset),
+        ],
+        SortField.year || SortField.added || SortField.duration => tvMarks(
+          l,
+          _sort.field,
+          (await _queries.query(p.query, limit: 1 << 30)).items,
+          _services.clock(),
+        ),
+        _ => const [],
+      };
+    } catch (_) {
+      // No marks; the arrows still walk the wall.
+    }
+    if (!mounted || !identical(p, _paged)) return;
+    _tvMarks = marks;
+    _tvChoice.value++;
+  }
+
+  Widget _tvBuilt(int index, BuildContext tile, Widget child) {
+    _tvTiles
+      ..removeWhere((_, c) => !c.mounted)
+      ..[index] = tile;
+    return child;
+  }
+
+  int? get _tvIndex {
+    final id = _tvAt.value;
+    if (id == null) return null;
+    for (final i in _tvTiles.keys) {
+      if (_paged?.itemAt(i)?.id == id) return i;
+    }
+    return null;
+  }
+
+  /// The rewind keys of a remote and the triggers of a gamepad: to the next
+  /// mark or the one before.
+  KeyEventResult _tvKey(FocusNode _, KeyEvent event) {
+    final step = switch (event.logicalKey) {
+      LogicalKeyboardKey.mediaFastForward || LogicalKeyboardKey.pageDown => 1,
+      LogicalKeyboardKey.mediaRewind || LogicalKeyboardKey.pageUp => -1,
+      _ => 0,
+    };
+    final at = _tvIndex;
+    if (step == 0 || at == null || _tvMarks.length < 2) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      final mark = tvMarkFrom(_tvMarks, at, step);
+      if (mark != null) _tvGo(mark);
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _tvGo(TvMark mark) {
+    _tvSaid.value = mark.label;
+    _tvSaidGone?.cancel();
+    _tvSaidGone = Timer(const Duration(milliseconds: 900), () {
+      _tvSaid.value = null;
+    });
+    _jumpTo(mark.offset);
+    _tvFocusAt(mark.offset, 60);
+  }
+
+  /// The poster may have to be loaded first: it is waited for, [frames] at
+  /// most.
+  void _tvFocusAt(int index, int frames) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final tile = _tvTiles[index];
+      if (tile != null && tile.mounted && _paged?.itemAt(index) != null) {
+        for (final n in FocusScope.of(tile).traversalDescendants) {
+          var inside = false;
+          n.context?.visitAncestorElements((e) {
+            inside = identical(e, tile);
+            return !inside;
+          });
+          if (inside) return n.requestFocus();
+        }
+      }
+      if (frames > 0) _tvFocusAt(index, frames - 1);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  List<(String, List<TvChoice>)> _tvGoTo(AppLocalizations l) => [
+    (
+      l.libraryJumpTo,
+      [
+        for (final m in _tvMarks)
+          TvChoice(
+            id: 'mark-${m.offset}',
+            label: m.label,
+            chosen: false,
+            onTap: () {
+              TvRoot.maybeOf(context)?.hide(TvSlot.sheet);
+              _tvGo(m);
+            },
+          ),
+      ],
+    ),
+  ];
+
   List<(String, List<TvChoice>)> _tvGroups(AppLocalizations l) {
     final t = _toolbar;
     return [
+      if (_tvMarks.length > 1)
+        (
+          '',
+          [
+            TvChoice(
+              id: 'go-to',
+              label: l.libraryJumpTo,
+              chosen: false,
+              onTap: () => showTvChoices(
+                context,
+                title: l.libraryJumpTo,
+                changes: _tvChoice,
+                groups: () => _tvGoTo(l),
+              ),
+            ),
+          ],
+        ),
       (
         l.librarySortHeading,
         [
@@ -559,7 +699,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     final c = _itemConstraints;
     if (c == null || !_scroll.hasClients) return;
     final d = KDensity.of(context);
-    final offset = _list
+    final offset = _list && !d.isTv
         ? index * _rowExtent(d)
         : _gridDelegate(d)
               .getLayout(c)
@@ -998,6 +1138,19 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       ],
     );
 
+    if (d.isTv) {
+      return Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _tvKey,
+        child: Stack(
+          children: [
+            Positioned.fill(child: scroll),
+            Positioned.fill(child: TvMarkSaid(label: _tvSaid)),
+          ],
+        ),
+      );
+    }
     if (!showIndex) return scroll;
     return Stack(
       children: [
@@ -1064,9 +1217,13 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           return PlacedByPage(
             child: LayoutBuilder(
               builder: (tile, c) => d.isTv
-                  ? ValueListenableBuilder<String?>(
-                      valueListenable: _tvAt,
-                      builder: (_, at, _) => card(tile, c, at == item.id),
+                  ? _tvBuilt(
+                      i,
+                      tile,
+                      ValueListenableBuilder<String?>(
+                        valueListenable: _tvAt,
+                        builder: (_, at, _) => card(tile, c, at == item.id),
+                      ),
                     )
                   : card(tile, c, true),
             ),

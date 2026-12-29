@@ -4,6 +4,9 @@
 // number and a wall of posters. One button on the right says in words how
 // they are chosen and opens a sheet with everything there is to choose.
 
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
@@ -219,37 +222,48 @@ class _Sheet extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: tvPx(32)),
                 child: ListenableBuilder(
                   listenable: changes,
-                  builder: (context, _) => SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(vertical: tvPx(32)),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final (g, (name, lines)) in groups().indexed) ...[
-                          Padding(
-                            padding: EdgeInsets.only(
-                              top: g == 0 ? 0 : tvPx(24),
-                              bottom: tvPx(12),
-                            ),
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                name,
-                                style: _text(25, color: TvColours.textSecond),
+                  builder: (context, _) {
+                    final all = groups();
+                    final main = math.max(
+                      0,
+                      all.indexWhere((x) => x.$1.isNotEmpty),
+                    );
+                    return SingleChildScrollView(
+                      padding: EdgeInsets.symmetric(vertical: tvPx(32)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (g, (name, lines)) in all.indexed) ...[
+                            if (name.isNotEmpty)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: g == 0 ? 0 : tvPx(24),
+                                  bottom: tvPx(12),
+                                ),
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    name,
+                                    style: _text(
+                                      25,
+                                      color: TvColours.textSecond,
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                          for (final (i, c) in lines.indexed)
-                            _Line(
-                              choice: c,
-                              first:
-                                  g == 0 &&
-                                  (c.chosen ||
-                                      i == 0 && !lines.any((x) => x.chosen)),
-                            ),
+                            for (final (i, c) in lines.indexed)
+                              _Line(
+                                choice: c,
+                                first:
+                                    g == main &&
+                                    (c.chosen ||
+                                        i == 0 && !lines.any((x) => x.chosen)),
+                              ),
+                          ],
                         ],
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -310,6 +324,45 @@ class _Line extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    ),
+  );
+}
+
+/// The mark the wall has jumped to, large over its middle for a moment.
+class TvMarkSaid extends StatelessWidget {
+  const TvMarkSaid({super.key, required this.label});
+
+  final ValueListenable<String?> label;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ValueListenableBuilder<String?>(
+      valueListenable: label,
+      builder: (context, words, _) => AnimatedSwitcher(
+        duration: PaMotion.of(context)
+            .duration(const Duration(milliseconds: 160)),
+        child: words == null
+            ? const SizedBox.shrink()
+            : Center(
+                child: TvGlass(
+                  key: const ValueKey('tv-mark-said'),
+                  place: TvGlassPlace.menu,
+                  radius: tvPx(60),
+                  padding: EdgeInsets.symmetric(horizontal: tvPx(56)),
+                  child: SizedBox(
+                    height: tvPx(120),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        words,
+                        maxLines: 1,
+                        style: _text(57, weight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
       ),
     ),
   );

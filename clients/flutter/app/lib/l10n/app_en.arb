@@ -4359,6 +4359,14 @@
   "@libUploadWillResume": {
     "description": "LIB-027: the network dropped, an automatic retry is planned."
   },
+  "libraryJumpTo": "Go to…",
+  "@libraryJumpTo": {
+    "description": "TV: a line of the sheet of choices; opens the list of letters, years or months to go to"
+  },
+  "libraryThisWeek": "This week",
+  "@libraryThisWeek": {
+    "description": "TV: mark of the titles added in the last seven days"
+  },
   "libraryAlphabetIndex": "Alphabet index",
   "libraryBadgeNew": "New",
   "@libraryBadgeNew": {
