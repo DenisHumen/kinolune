@@ -1688,6 +1688,14 @@ void main() {
         await services.preferences.read(Preferences.serverNoticeAgent),
         isNull,
       );
+      // BUG-416: it cannot be switched: it says so and stays as it was.
+      background.broken = true;
+      await _tap(tester, 'settings-server-notice');
+      expect(find.text(l.detailActionFailed), findsOneWidget);
+      expect(
+        await services.preferences.read(Preferences.serverNoticeAgent),
+        isNull,
+      );
       expect(tester.takeException(), isNull);
     });
   });
@@ -1695,10 +1703,14 @@ void main() {
 
 class _RecordingBackground implements NoticeBackground {
   final applied = <bool>[];
+  bool broken = false;
 
   @override
   bool get supported => true;
 
   @override
-  Future<void> apply({required bool on}) async => applied.add(on);
+  Future<void> apply({required bool on}) async {
+    if (broken) throw StateError('no autostart');
+    applied.add(on);
+  }
 }

@@ -190,9 +190,14 @@ class FakeDeviceSync implements DeviceSync {
   @override
   Future<CloudSyncState> cloudSync() async => cloud;
 
+  /// The core refuses the switch with this (BUG-416).
+  SyncErrorCode? cloudSwitchError;
+
   @override
-  Future<CloudSyncState> setCloudSync(bool on) async =>
-      cloud = CloudSyncState(enabled: on);
+  Future<CloudSyncState> setCloudSync(bool on) async {
+    if (cloudSwitchError case final code?) throw SyncException(code);
+    return cloud = CloudSyncState(enabled: on);
+  }
 
   @override
   Future<CloudSyncState> cloudSyncNow({
