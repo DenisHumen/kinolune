@@ -254,7 +254,17 @@ pub fn real_name(mounts: &[Mount], dir: &Path) -> Option<PathBuf> {
         .iter()
         .filter(|m| dir.starts_with(&m.at))
         .max_by_key(|m| m.at.components().count())?;
-    let same = m.on_disk.ends_with(m.at.strip_prefix("/").unwrap_or(&m.at));
+    // `/home/anna` of a disk mounted at `/home` is `/anna` on it. Some systems
+    // keep `/` itself in a folder of the disk: `/@/srv`, `/root/srv` (btrfs),
+    // `/ostree/deploy/…`. Anything else in front is a real other name:
+    // `/srv/media` shown as `/media`.
+    let own_root = m.on_disk.components().nth(1).is_some_and(|first| {
+        let first = first.as_os_str().to_string_lossy();
+        first.starts_with('@') || ["root", "rootfs", "ostree"].contains(&first.as_ref())
+    });
+    let below =
+        |long: &Path, short: &Path| long.ends_with(short.strip_prefix("/").unwrap_or(short));
+    let same = below(&m.at, &m.on_disk) || own_root && below(&m.on_disk, &m.at);
     // The top of a disk has no name of its own.
     (!same && m.on_disk.parent().is_some())
         .then(|| m.on_disk.join(dir.strip_prefix(&m.at).unwrap_or(dir)))
@@ -540,6 +550,8 @@ mod tests {
 1074 1062 0:44 /@home/ben /home/ben ro - btrfs /dev/sda3 rw
 1075 1062 0:25 /media /run/media ro master:9 - tmpfs tmpfs rw
 1076 1062 0:25 /media /disks ro - tmpfs tmpfs rw
+1077 1062 253:2 /srv/films /films ro - xfs /dev/dm-2 rw
+1078 1062 0:44 /@/srv /srv ro - btrfs /dev/sda3 rw
 ";
         let all = mounts(table);
         let at: Vec<_> = all.iter().map(|m| m.at.to_str().unwrap()).collect();
@@ -551,7 +563,9 @@ mod tests {
                 "/home",
                 "/home/ben",
                 "/run/media",
-                "/disks"
+                "/disks",
+                "/films",
+                "/srv"
             ]
         );
         let name = |dir: &str| real_name(&all, Path::new(dir)).map(|p| p.display().to_string());
@@ -566,6 +580,7 @@ mod tests {
         assert_eq!(name("/srv"), None);
         assert_eq!(name("/run/media/anna"), None);
         assert_eq!(name("/disks").as_deref(), Some("/media"));
+        assert_eq!(name("/films/x").as_deref(), Some("/srv/films/x"));
     }
 
     #[cfg(unix)]
