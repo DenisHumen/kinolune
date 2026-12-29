@@ -127,6 +127,7 @@ impl Home {
             },
             folders: pa_server::config::FoldersConfig {
                 roots: vec![data.parent().unwrap().to_owned()],
+                ..Default::default()
             },
             remote,
             ..Config::default()

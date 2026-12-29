@@ -194,7 +194,12 @@ pub fn mounted(own: &[PathBuf]) -> Option<Vec<Mount>> {
     Some(
         mounts(&table)
             .into_iter()
-            .filter(|m| m.at.is_dir() && !own.iter().any(|o| o.starts_with(&m.at) || m.at.starts_with(o)))
+            .filter(|m| {
+                m.at.is_dir()
+                    && !own
+                        .iter()
+                        .any(|o| o.starts_with(&m.at) || m.at.starts_with(o))
+            })
             .collect(),
     )
 }
@@ -212,7 +217,11 @@ fn mounts(table: &str) -> Vec<Mount> {
         let mut bytes = raw.bytes().peekable();
         while let Some(b) = bytes.next() {
             let digits: Vec<u8> = if b == b'\\' {
-                bytes.clone().take(3).filter(|d| (b'0'..=b'7').contains(d)).collect()
+                bytes
+                    .clone()
+                    .take(3)
+                    .filter(|d| (b'0'..=b'7').contains(d))
+                    .collect()
             } else {
                 Vec::new()
             };

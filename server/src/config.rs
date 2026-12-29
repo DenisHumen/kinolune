@@ -939,7 +939,9 @@ impl Config {
                 .map(|(old, new)| (PathBuf::from(old.trim()), PathBuf::from(new.trim())))
                 .filter(|(old, new)| old.has_root() && new.has_root());
             self.folders.moved = Some(pair.ok_or_else(|| {
-                Error::Config(format!("{ENV_MOVED}: two full paths as OLD=NEW, not {value}"))
+                Error::Config(format!(
+                    "{ENV_MOVED}: two full paths as OLD=NEW, not {value}"
+                ))
             })?);
         }
         if let Some(value) = var(ENV_READ_ONLY) {

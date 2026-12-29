@@ -7385,6 +7385,13 @@
           "path": {
             "type": "string",
             "description": "Absolute path on the server."
+          },
+          "real_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in `LibraryInfo`; only among the roots."
           }
         }
       },
@@ -7415,6 +7422,13 @@
             "type": "string",
             "description": "The folder (canonical)."
           },
+          "real_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in `LibraryInfo`."
+          },
           "truncated": {
             "type": "boolean",
             "description": "More than the listing holds."
@@ -7426,7 +7440,8 @@
         "description": "The roots that libraries may be created in.",
         "required": [
           "roots",
-          "limited"
+          "limited",
+          "container"
         ],
         "properties": {
           "account": {
@@ -7435,6 +7450,10 @@
               "null"
             ],
             "description": "System account the server reads folders as, to give it access to a\nfolder it cannot open (Linux)."
+          },
+          "container": {
+            "type": "boolean",
+            "description": "The server runs in a container: it sees only the folders the container\nwas given (SRV-033). Without `roots` there are none."
           },
           "install_command": {
             "type": [
@@ -8226,6 +8245,13 @@
               "null"
             ],
             "description": "Folder on the server."
+          },
+          "real_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its place on the computer, when the container of the server shows it\nby another name (SRV-033); the beginning may be missing when it is on\na disk of its own."
           }
         }
       },
