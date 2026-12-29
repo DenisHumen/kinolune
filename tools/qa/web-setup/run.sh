@@ -24,6 +24,8 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$out"
 "$here/media.sh" "$work/Videos"
+# SRV-028: folders the server (another user) has no rights to read.
+mkdir -m 0700 "$work/Videos/Private" "$work/Videos/Films/Attic"
 
 # SUB-030: a build with a backend address shows the notice about the count of installs. The
 # network is closed and `.invalid` never resolves: no mark can leave the machine.

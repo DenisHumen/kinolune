@@ -137,6 +137,7 @@ COPY --from=ffmpeg-files /usr/lib/kinolune-server /usr/lib/kinolune-server
 # NO_COLOR: plain log lines in `docker logs` (tracing-subscriber honours it).
 ENV ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server \
     ALPHA_MEDIA_LISTEN=0.0.0.0:8487 \
+    ALPHA_MEDIA_CONTAINER=on \
     ALPHA_MEDIA_FFMPEG=/usr/lib/kinolune-server/ffmpeg \
     NO_COLOR=1
 USER 10001:10001

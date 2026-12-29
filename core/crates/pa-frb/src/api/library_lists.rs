@@ -4,6 +4,34 @@
 
 use pa_catalog as c;
 
+/// A place a version can be played from (LIB-034).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreWay {
+    pub file_id: i64,
+    pub source_id: i64,
+    /// Kind of the source: `local`, `kinolune`, `smb`…
+    pub source_kind: String,
+    /// Name the user gave the source.
+    pub source_name: String,
+    /// Path relative to the source root.
+    pub rel_path: String,
+    /// Absolute path for local sources.
+    pub local_path: Option<String>,
+}
+
+impl From<c::Way> for CoreWay {
+    fn from(w: c::Way) -> Self {
+        Self {
+            file_id: w.file_id,
+            source_id: w.source_id,
+            source_kind: w.source_kind,
+            source_name: w.source_name,
+            rel_path: w.rel_path,
+            local_path: w.local_path,
+        }
+    }
+}
+
 /// One version of a movie or episode: a file (or a disc, a split file) that
 /// plays the whole item.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +56,9 @@ pub struct CoreVersion {
     pub is_default: bool,
     /// Why the player cannot play this version, as `CoreItem::unplayable`.
     pub unplayable: Option<String>,
+    /// Where this very file is, the best way first: the version plays from
+    /// it, and from the next one when it does not answer (LIB-034).
+    pub ways: Vec<CoreWay>,
 }
 
 impl From<c::Version> for CoreVersion {
@@ -45,6 +76,7 @@ impl From<c::Version> for CoreVersion {
             hdr: v.hdr,
             edition: v.edition,
             is_default: v.is_default,
+            ways: v.ways.into_iter().map(Into::into).collect(),
         }
     }
 }

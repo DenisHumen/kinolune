@@ -69,6 +69,7 @@ pub fn probe(input: &Path) -> Vec<OsString> {
     .iter()
     .map(OsString::from)
     .collect();
+    lit(&mut args, &["-format_whitelist", FORMATS]);
     args.push(file_url(input));
     args
 }
@@ -92,9 +93,20 @@ pub fn keyframes(input: &Path) -> Vec<OsString> {
     .iter()
     .map(OsString::from)
     .collect();
+    lit(&mut args, &["-format_whitelist", FORMATS]);
     args.push(file_url(input));
     args
 }
+
+/// The formats FFmpeg may take a media file for (SRV-028): containers and
+/// raw streams that hold the picture and the sound themselves. Playlists
+/// (`hls`, `concat`, `dash`, `imf`) and patterns of pictures (`image2`) are
+/// not here: a file named `film.avi` that is one of them would have FFmpeg
+/// open any other file of the computer.
+const FORMATS: &str = "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg,mpegvideo,asf,flv,\
+live_flv,rm,ogg,mxf,nut,ivf,dv,wtv,gxf,nsv,vob,h264,hevc,m4v,av1,obu,vvc,vc1,mjpeg,rawvideo,\
+mp3,aac,ac3,eac3,ac4,truehd,mlp,dts,dtshd,flac,wav,w64,aiff,caf,ape,wv,tta,tak,dsf,iff,\
+amr,au,xwma,loas,iamf,opus,spdif";
 
 /// `file:<path>`: the input can only be a local file, whatever its name.
 fn file_url(path: &Path) -> OsString {
@@ -201,7 +213,16 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
         a.push("-ss".into());
         a.push(seconds(start_ms).into());
     }
-    lit(&mut a, &["-copyts", "-start_at_zero", "-i"]);
+    lit(
+        &mut a,
+        &[
+            "-format_whitelist",
+            FORMATS,
+            "-copyts",
+            "-start_at_zero",
+            "-i",
+        ],
+    );
     a.push(file_url(run.input));
     if run.decision.video.is_some() {
         lit(&mut a, &["-map", "0:v:0"]);
@@ -372,6 +393,8 @@ pub fn optimize(run: &Optimize<'_>) -> Vec<OsString> {
             "error",
             "-progress",
             "pipe:1",
+            "-format_whitelist",
+            FORMATS,
             "-i",
         ],
     );
@@ -464,6 +487,8 @@ mod tests {
         "-loglevel",
         "error",
         "-ss",
+        "-format_whitelist",
+        super::FORMATS,
         "-copyts",
         "-start_at_zero",
         "-i",
@@ -690,9 +715,10 @@ mod tests {
             generation: 3,
         }));
         let line = args.join(" ");
-        assert!(line.contains(
-            "-ss 600.000 -copyts -start_at_zero -i file:/media/Movies/-rf; rm -rf ~ $(x).mkv"
-        ));
+        assert!(line.contains(&format!(
+            "-ss 600.000 -format_whitelist {FORMATS} -copyts -start_at_zero \
+             -i file:/media/Movies/-rf; rm -rf ~ $(x).mkv"
+        )));
         assert!(line.contains("-map 0:v:0 -map 0:a:1"));
         assert!(line.contains("-vf scale=-2:1080:flags=bicubic,format=yuv420p -c:v libopenh264"));
         assert!(line.contains("-force_key_frames:v expr:gte(t,n_forced*4)"));
@@ -759,7 +785,8 @@ mod tests {
         }));
         let line = args.join(" ");
         assert!(
-            line.contains("-noaccurate_seek -ss 56.667 -copyts -start_at_zero -i file:/m/film.mkv")
+            line.contains("-noaccurate_seek -ss 56.667 -format_whitelist")
+                && line.contains("-copyts -start_at_zero -i file:/m/film.mkv")
         );
         assert!(
             line.contains("-c:v copy -tag:v hvc1 -strict unofficial -c:a eac3 -ac 6 -b:a 640k")
@@ -789,7 +816,17 @@ mod tests {
     fn probe_reads_only_a_local_file() {
         let args = strings(&probe(Path::new("/m/concat:a|b.mkv")));
         assert_eq!(args.last().unwrap(), "file:/m/concat:a|b.mkv");
-        assert_eq!(args.len(), 8);
+        assert_eq!(args.len(), 10);
+        // SRV-028: no format that names other files.
+        for args in [args, strings(&keyframes(Path::new("/m/a.mkv")))] {
+            let i = args.iter().position(|a| a == "-format_whitelist").unwrap();
+            let formats: Vec<&str> = args[i + 1].split(',').collect();
+            for bad in [
+                "hls", "concat", "concatf", "dash", "imf", "image2", "lavfi", "",
+            ] {
+                assert!(!formats.contains(&bad), "{bad}");
+            }
+        }
     }
 
     #[test]
@@ -917,7 +954,9 @@ mod tests {
             output: Path::new("/data/optimized/7-4000.mp4.part"),
         }));
         let line = args.join(" ");
-        assert!(line.contains("-progress pipe:1 -i file:/media/Movies/a $(b).mkv"));
+        assert!(line.contains(&format!(
+            "-progress pipe:1 -format_whitelist {FORMATS} -i file:/media/Movies/a $(b).mkv"
+        )));
         assert!(line.contains("-map 0:v:0 -map 0:a:1"));
         assert!(line.contains("-vf scale=-2:720:flags=bicubic,format=yuv420p -c:v libopenh264"));
         assert!(line.contains("-b:v 3800k -maxrate 3800k -bufsize 7600k"));

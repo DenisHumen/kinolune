@@ -999,6 +999,8 @@ impl CoreSync {
             Arc::downgrade(&catalog),
             Arc::downgrade(&service),
         );
+        // SRV-029: sources of the own server sign in with this device's key.
+        crate::shared::sign_in_with_device_key(catalog.path(), &service);
         // SYNC-022: the app runs a cloud round soon after a change.
         let cloud = CloudRounds::start(&catalog, &service);
         // SYNC-007: rounds of folder sync while the app runs (nothing

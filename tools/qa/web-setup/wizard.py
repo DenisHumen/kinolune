@@ -166,6 +166,24 @@ def main() -> None:
         for part in [x for x in a.media[len(at):].split("/") if x]:
             at = f"{at.rstrip('/')}/{part}"
             into(at)
+        # SRV-028: a closed folder says so, with the command, and is not taken.
+        lock = page.locator(f'.folder[data-path="{a.media}/Private"]')
+        expect(lock).to_contain_text(texts["folders.closed"])
+        lock.focus()
+        page.keyboard.press("Enter")
+        expect(sel("closed")).to_have_text(texts["folders.unreadable"])
+        expect(sel("open-command")).to_have_text(f"sudo setfacl -m u:10001:rx '{a.media}/Private'")
+        expect(sel("closed")).to_have_attribute("role", "status")
+        expect(sel("choose")).to_be_hidden()
+        expect(sel("again")).to_be_focused()
+        shot("folder-closed")
+        page.keyboard.press("Enter")
+        expect(sel("closed")).to_have_text(texts["folders.unreadable"])
+        expect(sel("again")).to_be_focused()
+        sel("up").press("Enter")
+        expect(sel("where")).to_have_text(a.media)
+        expect(lock).to_be_focused()
+        expect(sel("closed")).to_be_empty()
         for name in ("Films", "Music"):
             into(f"{a.media}/{name}")
             sel("choose").click()
@@ -204,6 +222,8 @@ def main() -> None:
         # 5. The page afterwards: what was found, one more person.
         expect(page.locator("h1")).to_have_text(texts["home.title"])
         expect(page.locator('[data-library="Films"]')).to_contain_text("3")
+        expect(sel("library-closed")).to_have_text(texts["library.closed.text"].replace("{path}", f"{a.media}/Films/Attic"))
+        expect(page.locator('[data-library="Films"] [data-test="open-command"]')).to_contain_text("setfacl")
         # Answered in the wizard: the switch as it was left, and nothing to confirm.
         expect(count.locator("input")).not_to_be_checked()
         expect(sel("install-count-ok")).to_have_count(0)

@@ -4,7 +4,7 @@
 
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pa_discovery::{Fingerprint, PinnedVerifier};
 use reqwest::Method;
@@ -374,6 +374,9 @@ struct Session {
     /// Grows with every new token pair: a request that failed with an older
     /// one does not refresh again.
     generation: u64,
+    /// When the sign-in with the device key last did not work
+    /// ([`crate::away::DEVICE_RETRY`]).
+    device_refused: Option<Instant>,
 }
 
 /// A client of one server. Every call blocks on the network; share it in
@@ -388,10 +391,15 @@ pub struct Client {
     sink: Option<TokenSink>,
     /// The pinned certificate over HTTPS: the setup code is sent only
     /// after the server proved it for this certificate (BUG-046).
-    pinned: Option<Fingerprint>,
+    pub(crate) pinned: Option<Fingerprint>,
     /// Keeps the tunnel of a relayed route open while the client lives
     /// (SRV-013, [`with_route`](Self::with_route)).
     route: Option<crate::access::Route>,
+    /// Signs in with the key of this device (SRV-029).
+    pub(crate) device: Option<crate::away::DeviceSignIn>,
+    /// The server proved the setup code for its certificate
+    /// ([`setup_proved`](Self::setup_proved)).
+    proved: std::sync::atomic::AtomicBool,
 }
 
 impl fmt::Debug for Client {
@@ -459,6 +467,8 @@ impl Client {
             sink: None,
             pinned,
             route: None,
+            device: None,
+            proved: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -484,6 +494,15 @@ impl Client {
     pub fn with_refresh_token(self, refresh_token: &str, sink: Option<TokenSink>) -> Self {
         lock(&self.session).refresh = Some(refresh_token.to_owned());
         Self { sink, ..self }
+    }
+
+    /// A client without a session yet; `sink` gets every refresh token.
+    #[must_use]
+    pub fn with_sink(self, sink: TokenSink) -> Self {
+        Self {
+            sink: Some(sink),
+            ..self
+        }
     }
 
     /// `https://host:port`.
@@ -519,6 +538,18 @@ impl Client {
             sink(&refresh);
         }
         refresh
+    }
+
+    /// `POST` without a session.
+    pub(crate) fn post_open<T: DeserializeOwned>(&self, path: &str, body: String) -> Result<T> {
+        let response = self
+            .http
+            .post(self.url(path))
+            .header(CONTENT_TYPE, "application/json")
+            .body(body)
+            .send()
+            .map_err(|e| network(&e))?;
+        read_json(response)
     }
 
     /// Signs in with a name and password. Returns the refresh token to
@@ -570,6 +601,8 @@ impl Client {
         if let Some(code) = setup_code.map(str::trim).filter(|c| !c.is_empty()) {
             if let Some(pin) = self.pinned {
                 self.check_setup_proof(code, &pin)?;
+                self.proved
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
             }
             body["setup_code"] = serde_json::Value::String(code.to_owned());
         }
@@ -582,6 +615,15 @@ impl Client {
             .map_err(|e| network(&e))?;
         let created: crate::model::SetupResponse = read_json(response)?;
         Ok(self.adopt(created.tokens))
+    }
+
+    /// Whether the server proved the code in [`setup`](Self::setup): an
+    /// error after that may mean that only its answer was lost, and the
+    /// owner exists. Signing in with the same name and password then goes to
+    /// the server that knew the code.
+    #[must_use]
+    pub fn setup_proved(&self) -> bool {
+        self.proved.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Asks the server to prove `code` for certificate `pin` (BUG-046).
@@ -657,7 +699,7 @@ impl Client {
             return Ok(access.clone());
         }
         let Some(refresh) = s.refresh.clone() else {
-            return Err(Error::Unauthorized("not signed in".into()));
+            return self.sign_in_device(s, "not signed in".into());
         };
         let response = self
             .http
@@ -672,10 +714,36 @@ impl Client {
                 // Revoked, expired or reused: only a new sign-in helps.
                 s.refresh = None;
                 s.access = None;
-                return Err(Error::Unauthorized(m));
+                return self.sign_in_device(s, m);
             }
             Err(e) => return Err(e),
         };
+        Ok(self.renew(s, tokens))
+    }
+
+    /// The session ended for the reason `why`: a new one with the key of
+    /// this device, if the client has it and the account allows it
+    /// (SRV-029).
+    fn sign_in_device(&self, mut s: MutexGuard<'_, Session>, why: String) -> Result<String> {
+        let waits = s
+            .device_refused
+            .is_some_and(|at| at.elapsed() < crate::away::DEVICE_RETRY);
+        let Some(device) = self.device.as_ref().filter(|_| !waits) else {
+            return Err(Error::Unauthorized(why));
+        };
+        match self.device_tokens(device)? {
+            Some(tokens) => {
+                s.device_refused = None;
+                Ok(self.renew(s, tokens))
+            }
+            None => {
+                s.device_refused = Some(Instant::now());
+                Err(Error::Unauthorized(why))
+            }
+        }
+    }
+
+    fn renew(&self, mut s: MutexGuard<'_, Session>, tokens: Tokens) -> String {
         let access = tokens.access_token.clone();
         s.access = Some(tokens.access_token);
         s.refresh = Some(tokens.refresh_token.clone());
@@ -684,7 +752,7 @@ impl Client {
         if let Some(sink) = &self.sink {
             sink(&tokens.refresh_token);
         }
-        Ok(access)
+        access
     }
 
     /// Sends an authorized request; on 401 refreshes once and retries.

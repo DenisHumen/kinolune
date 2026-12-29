@@ -420,6 +420,9 @@ jobs:
       - name: One-command install with Docker on a clean Ubuntu (SRV-026)
         if: matrix.arch == 'amd64'
         run: packaging/server/test/docker-install-smoke.sh kinolune-server:ci
+      - name: The whole computer and a closed home folder on Fedora (SRV-028)
+        if: matrix.arch == 'amd64'
+        run: packaging/server/test/whole-computer-smoke.sh fedora kinolune-server:ci
       - name: Push by digest
         if: env.PUSH == 'true'
         env:

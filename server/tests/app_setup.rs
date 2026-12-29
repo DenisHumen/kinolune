@@ -98,6 +98,7 @@ async fn the_app_finds_a_new_server_and_sets_it_up() {
         },
         folders: FoldersConfig {
             roots: vec![root.clone()],
+            ..Default::default()
         },
         // No provider requests from a test.
         metadata: MetadataConfig {
@@ -158,7 +159,7 @@ async fn the_app_finds_a_new_server_and_sets_it_up() {
         });
 
         // 3. Folders, only inside the roots.
-        let roots = owner.folder_roots().unwrap();
+        let roots = owner.folder_roots().unwrap().roots;
         assert_eq!(roots.len(), 1);
         assert_eq!(Path::new(&roots[0].path), canonical_root);
         let listing = owner.folders(&roots[0].path).unwrap();

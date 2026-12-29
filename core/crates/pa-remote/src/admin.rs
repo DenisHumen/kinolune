@@ -37,6 +37,16 @@ pub struct Folder {
     pub name: String,
     /// Absolute path on the server.
     pub path: String,
+    /// The server has no rights to read it (SRV-028).
+    #[serde(default)]
+    pub closed: bool,
+    /// The command for the server's computer that opens it.
+    #[serde(default)]
+    pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    #[serde(default)]
+    pub closed_disk: bool,
 }
 
 /// The folders inside a folder of the server.
@@ -55,9 +65,18 @@ pub struct FolderListing {
     pub truncated: bool,
 }
 
-#[derive(Deserialize)]
-struct Roots {
-    roots: Vec<Folder>,
+/// Where picking a folder starts.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FolderRoots {
+    /// The home folder, disks and usual places, and `/`.
+    pub roots: Vec<Folder>,
+    /// The server sees only the folders named when it was installed; `None`
+    /// from a server before SRV-028, which does not say.
+    #[serde(default)]
+    pub limited: Option<bool>,
+    /// The command that installed the server, for its options.
+    #[serde(default)]
+    pub install_command: Option<String>,
 }
 
 /// A library as the owner sees it.
@@ -82,6 +101,19 @@ pub struct LibraryInfo {
     pub last_scan_finished_ms: Option<i64>,
     #[serde(default)]
     pub last_error: Option<String>,
+    /// Folders in it that the server has no rights to read (SRV-028).
+    #[serde(default)]
+    pub closed_folders: u64,
+    /// The first of them, or a folder on the way to the library.
+    #[serde(default)]
+    pub closed_folder: Option<String>,
+    /// The command for the server's computer that opens it.
+    #[serde(default)]
+    pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    #[serde(default)]
+    pub closed_disk: bool,
 }
 
 impl LibraryInfo {
@@ -118,6 +150,9 @@ pub struct LibrariesStatus {
     /// Metadata from providers is on.
     #[serde(default)]
     pub metadata_enabled: bool,
+    /// The server could not give up the right to change files (SRV-028).
+    #[serde(default)]
+    pub may_change_files: bool,
 }
 
 /// A library to create.
@@ -130,9 +165,9 @@ pub struct NewLibrary {
 }
 
 impl Client {
-    /// The folders libraries may be created in.
-    pub fn folder_roots(&self) -> Result<Vec<Folder>> {
-        Ok(self.get_json::<Roots>("/api/v1/folders/roots")?.roots)
+    /// Where picking a folder starts.
+    pub fn folder_roots(&self) -> Result<FolderRoots> {
+        self.get_json("/api/v1/folders/roots")
     }
 
     /// The folders inside `path` (absolute, inside a root).

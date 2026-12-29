@@ -139,6 +139,9 @@ pub(crate) struct Found {
     pub specials: Option<u32>,
     /// The whole title matched; a cut one is left for review.
     pub exact: bool,
+    /// First air date (`YYYY-MM-DD`): which special of the series it is
+    /// (BUG-414).
+    pub aired: Option<String>,
 }
 
 /// The TMDB work of `title` by way of Shikimori and the mapping, of the
@@ -160,6 +163,7 @@ pub(crate) fn tmdb_by_russian(
             mal: found.id,
             specials: None,
             exact,
+            aired: found.aired_on.clone(),
         });
     }
     let entry = record.anime_list.as_ref()?;
@@ -175,6 +179,7 @@ pub(crate) fn tmdb_by_russian(
             mal: found.id,
             specials: None,
             exact,
+            aired: found.aired_on.clone(),
         });
     }
     match (entry.tmdb_tv, entry.tmdb_season, record.ids.anidb) {
@@ -185,9 +190,81 @@ pub(crate) fn tmdb_by_russian(
             mal: found.id,
             specials: Some(anidb),
             exact,
+            aired: found.aired_on.clone(),
         }),
         _ => None,
     }
+}
+
+/// Which special of TMDB's season 0 the entry `anidb` of the series `tv`
+/// is, and whether that is sure (BUG-414). `aired` is its first air date,
+/// `season` TMDB's season 0 as `(number, air date)`.
+///
+/// The one TMDB special of that day is it. Otherwise the list's number
+/// counts, unless something speaks against it: another entry is put on the
+/// same number, the list moves the episode elsewhere in TVDB's specials
+/// while its TMDB offset is not filled in, or TMDB's special of that number
+/// aired another month. A wrong special is worse than a question.
+pub(crate) fn special_number(
+    mappings: &MappingIndex,
+    tv: u32,
+    anidb: u32,
+    aired: Option<&str>,
+    season: &[(u32, Option<String>)],
+) -> Option<(u32, bool)> {
+    if let Some(day) = aired.and_then(day_number) {
+        let mut same = season.iter().filter(|(_, d)| {
+            d.as_deref()
+                .and_then(day_number)
+                .is_some_and(|d| d.abs_diff(day) <= 1)
+        });
+        if let (Some((n, _)), None) = (same.next(), same.next()) {
+            return Some((*n, true));
+        }
+    }
+    let listed = |r: &Record| {
+        let entry = r.anime_list.as_ref()?;
+        (entry.tmdb_tv == Some(tv) && entry.tmdb_season == Some(SeasonRef::Season(0)))
+            .then_some(entry.tmdb_offset)
+    };
+    let record = mappings.find(IdRef::AniDb(anidb))?;
+    let offset = listed(record)?;
+    let number = u32::try_from(offset + 1).ok()?;
+    let shared = mappings
+        .get(IdRef::TmdbTv(tv))
+        .any(|r| r.ids.anidb != Some(anidb) && listed(r) == Some(offset));
+    let moved = offset == 0
+        && record.anime_list.as_ref().is_some_and(|e| {
+            e.mappings
+                .iter()
+                .filter(|m| m.anidb_season == 1 && m.tvdb_season == 0)
+                .flat_map(|m| &m.explicit)
+                .any(|(from, to)| *from == 1 && *to != [number])
+        });
+    let other_day = season
+        .iter()
+        .find(|(n, _)| *n == number)
+        .and_then(|(_, d)| day_number(d.as_deref()?))
+        .zip(aired.and_then(day_number))
+        .is_some_and(|(a, b)| a.abs_diff(b) > 31);
+    Some((number, !(shared || moved || other_day)))
+}
+
+/// Days of `YYYY-MM-DD` on one scale, for the distance of two dates.
+fn day_number(date: &str) -> Option<i64> {
+    let mut parts = date.get(..10)?.split('-').map(str::parse::<i64>);
+    let (y, m, d) = (
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+    );
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    // Days from civil, years beginning in March.
+    let y = if m <= 2 { y - 1 } else { y };
+    let of_year = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    Some(365 * y + y.div_euclid(4) - y.div_euclid(100) + y.div_euclid(400) + of_year)
 }
 
 /// The Shikimori entry of `title` when it is a special or an OVA the
@@ -359,6 +436,44 @@ mod tests {
         assert_eq!(
             found.map(|f| (f.kind, f.tmdb, f.imdb)),
             Some((MediaKind::Movie, None, Some("tt0000001".to_owned())))
+        );
+    }
+
+    /// BUG-414: the air date names the special; the list's number counts only
+    /// where nothing speaks against it.
+    #[test]
+    fn a_special_is_found_by_its_day() {
+        let list = r#"<anime-list>
+  <anime anidbid="201" tvdbid="1" defaulttvdbseason="0" tmdbtv="7" tmdbseason="0" tmdboffset="2"><name>Sure</name></anime>
+  <anime anidbid="202" tvdbid="1" defaulttvdbseason="0" tmdbtv="7" tmdbseason="0"><name>Moved</name><mapping-list><mapping anidbseason="1" tvdbseason="0">;1-9;</mapping></mapping-list></anime>
+  <anime anidbid="203" tvdbid="1" defaulttvdbseason="0" tmdbtv="7" tmdbseason="0" tmdboffset="5"><name>Twin A</name></anime>
+  <anime anidbid="204" tvdbid="1" defaulttvdbseason="0" tmdbtv="7" tmdbseason="0" tmdboffset="5"><name>Twin B</name></anime>
+</anime-list>"#;
+        let mut index = MappingIndex::new();
+        index.add_anime_lists(pa_anime_mappings::anime_lists::parse(list).expect("list"));
+        let dated: Vec<(u32, Option<String>)> = [
+            (1, "2009-12-25"),
+            (3, "2010-07-24"),
+            (8, "2013-07-26"),
+            (9, "2014-03-27"),
+        ]
+        .into_iter()
+        .map(|(n, d)| (n, Some(d.to_owned())))
+        .collect();
+        let of = |anidb, aired, season: &[_]| special_number(&index, 7, anidb, aired, season);
+        // Its own day, whatever the list says; a day apart is a time zone.
+        assert_eq!(of(202, Some("2014-03-27"), &dated), Some((9, true)));
+        assert_eq!(of(202, Some("2014-03-28"), &dated), Some((9, true)));
+        // Without a date: the list, if it does not contradict itself.
+        assert_eq!(of(201, None, &[]), Some((3, true)));
+        assert_eq!(of(202, None, &[]), Some((1, false)));
+        assert_eq!(of(203, None, &[]), Some((6, false)));
+        // TMDB's third special aired in another year.
+        assert_eq!(of(201, Some("2016-01-01"), &dated), Some((3, false)));
+        assert_eq!(of(999, None, &[]), None);
+        assert_eq!(
+            day_number("2012-03-01").unwrap() - day_number("2012-02-28").unwrap(),
+            2
         );
     }
 

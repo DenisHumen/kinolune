@@ -4,15 +4,17 @@
 #
 # Security model:
 #  - pull_request (forks included): build and tests only, read-only token, no secrets;
-#  - push to main (changes in distro/), os-v* tags, manual run on main: push :<ver> (+ :nightly
-#    from main), sign when the COSIGN_PRIVATE_KEY secret exists; `packages: write` in that job only;
+#  - push to main (changes in distro/), os-v* tags, manual run on main: push :<ver>, sign when the
+#    COSIGN_PRIVATE_KEY secret exists;
+#  - then, from main, :nightly moves to it, only after all VM tests of the same run passed (CI-022);
+#  - `packages: write` in the jobs publish, nightly and promote only;
 #  - promote (manual, environment `release`): move :beta / :stable to a signed version.
 name: distro
 
 on:
   # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   push:
-    # main publishes :<ver> and moves :nightly (BUG-031: without this trigger nothing was
+    # main publishes :<ver> and, after the VM tests, moves :nightly (BUG-031: without this trigger nothing was
     # published after the first manual run, and installed systems had no updates).
     # Path filters do not apply to tag pushes: every os-v* tag publishes.
     branches: [main]
@@ -300,6 +302,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      digest: ${{ steps.push.outputs.digest }}
     env:
       HAS_SIGNING_KEY: ${{ secrets.COSIGN_PRIVATE_KEY != '' }}
     steps:
@@ -313,10 +318,8 @@ jobs:
           major="$(sed -n 's|^ARG BASE_IMAGE=.*fedora-bootc:\([0-9]*\)@.*|\1|p' distro/Containerfile)"
           if [[ "$GITHUB_REF" == refs/tags/os-v* ]]; then
             version="${GITHUB_REF#refs/tags/os-v}"
-            floating=""
           else
             version="${major}.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}"
-            floating="nightly"
           fi
           [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._-]{0,100}$ ]] || { echo "::error::bad version $version"; exit 1; }
           if [[ -s distro/keys/alpha-os.pub ]]; then
@@ -329,8 +332,8 @@ jobs:
             echo "::warning::distro/keys/alpha-os.pub is not committed yet: the image keeps the stock signature policy (see distro/README.md, owner steps)"
           fi
           [[ "$HAS_SIGNING_KEY" == true ]] || echo "::warning::COSIGN_PRIVATE_KEY secret is not set: the image is pushed unsigned"
-          { echo "version=$version"; echo "floating=$floating"; echo "policy=$policy"; } >> "$GITHUB_OUTPUT"
-          echo "version=$version floating=${floating:-none} policy=$policy"
+          { echo "version=$version"; echo "policy=$policy"; } >> "$GITHUB_OUTPUT"
+          echo "version=$version policy=$policy"
 
       - name: Free disk space
         run: |
@@ -378,7 +381,7 @@ jobs:
           sudo podman push --digestfile digest.txt "$LOCAL_TAG" "docker://$IMAGE_REPO:$VERSION"
           digest="$(cat digest.txt)"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          echo "Pushed $IMAGE_REPO:$VERSION@$digest" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pushed $IMAGE_REPO:$VERSION@$digest; :nightly follows when the VM tests of this run pass" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Sign with cosign and attach SBOM
         if: env.HAS_SIGNING_KEY == 'true'
@@ -397,28 +400,42 @@ jobs:
             echo "Signature verified with distro/keys/alpha-os.pub" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Move floating tag
-        if: steps.meta.outputs.floating != ''
-        env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          FLOATING: ${{ steps.meta.outputs.floating }}
-          DIGEST: ${{ steps.push.outputs.digest }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Copy by digest inside the registry: the floating tag gets exactly the signed manifest.
-          # Own auth file: `sudo podman login` above left a root-owned auth.json in
-          # $XDG_RUNTIME_DIR/containers that the runner user cannot read.
-          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/skopeo-auth.json"
-          printf '%s' "$GH_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          skopeo copy --all --preserve-digests \
-            "docker://$IMAGE_REPO@$DIGEST" "docker://$IMAGE_REPO:$FLOATING"
-          echo "Tagged $IMAGE_REPO:$FLOATING -> $VERSION" >> "$GITHUB_STEP_SUMMARY"
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-${{ steps.meta.outputs.version }}
           path: sbom.spdx.json
           retention-days: 90
+
+  nightly:
+    name: move :nightly after the VM tests
+    # CI-022: everybody who follows :nightly gets this build. Without always() or the like in
+    # `if`, GitHub starts the job only when every job in `needs` succeeded: one that is red,
+    # cancelled or skipped leaves :nightly where it is. A new VM test belongs into `needs`
+    # (tools/ci/test_distro_workflow.py). The tests build their own image of the same commit.
+    needs: [publish, vm-install, vm-greenboot, vm-desktop]
+    if: >-
+      github.repository == 'DenisHumen/kinolune' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.promote == 'none'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Move the tag by digest, never back
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          distro/scripts/move-nightly.sh "$IMAGE_REPO" "$VERSION" "$DIGEST"
+          echo "$IMAGE_REPO:nightly -> $VERSION ($DIGEST)" >> "$GITHUB_STEP_SUMMARY"
 
   promote:
     name: promote to ${{ inputs.promote }}

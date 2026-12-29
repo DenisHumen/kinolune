@@ -3,8 +3,8 @@
 //!
 //! Per source: list (`pa_scanner::scan`), read music tags
 //! (`pa_scanner::index_music`), analyze the folder structure
-//! (`pa_scanner::analyze_folders`), probe new files (`pa-probe`, when
-//! FFmpeg is loadable), fingerprint new files and follow moved ones
+//! (`pa_scanner::analyze_folders`), fingerprint new files, probe them
+//! (`pa-probe`, when FFmpeg is loadable) and follow moved ones
 //! (LIB-004), decide what each file holds (LIB-025,
 //! [`crate::content_kind`]), recognize new videos
 //! ([`crate::recognize`]). Then orphans are removed and the search index is
@@ -82,9 +82,22 @@ pub struct ScanUpdate {
     /// folder or file could not be read) or `internal` (a bug while
     /// analysing the source; the scan went on with the next one).
     pub error_code: Option<&'static str>,
+    /// The folder of the source this error is about, when it is there and
+    /// the rights to read it are missing (SRV-028): its owner can open it.
+    pub denied_dir: Option<String>,
 }
 
 impl ScanUpdate {
+    /// The update about folder `dir` (from the root of the source) that
+    /// could not be read for lack of rights.
+    #[must_use]
+    pub fn folder_denied(source_id: i64, dir: &str) -> Self {
+        let mut u = Self::new(ScanPhase::Scanning, Some(source_id), 0);
+        u.fail("io", format!("{dir}: permission denied"));
+        u.denied_dir = Some(dir.to_owned());
+        u
+    }
+
     /// Sets the error of this update with its code.
     pub(crate) fn fail(&mut self, code: &'static str, message: String) {
         self.error = Some(message);
@@ -107,6 +120,7 @@ impl ScanUpdate {
             current_path: None,
             error: None,
             error_code: None,
+            denied_dir: None,
         }
     }
 }
@@ -204,6 +218,16 @@ enum Flow {
 
 fn n(v: usize) -> u64 {
     u64::try_from(v).unwrap_or(u64::MAX)
+}
+
+/// One song after another from the user's own server, which may be weak
+/// (LIB-034); several at once from the rest.
+fn music_options(vfs: &dyn Vfs) -> MusicOptions {
+    let mut options = MusicOptions::default();
+    if vfs.knows_hashes() {
+        options.threads = 1;
+    }
+    options
 }
 
 impl Catalog {
@@ -334,8 +358,15 @@ impl Catalog {
                         u.current_path = Some(p.current_dir.to_string());
                         on_update(u);
                     }
-                    ScanEvent::DirFailed { path, message, .. } => {
+                    ScanEvent::DirFailed {
+                        path,
+                        kind,
+                        message,
+                    } => {
                         let mut u = ScanUpdate::new(ScanPhase::Scanning, Some(src.id), base);
+                        if *kind == pa_vfs::ErrorKind::PermissionDenied {
+                            u.denied_dir = Some(path.to_string());
+                        }
                         u.fail("io", format!("{}: {path}: {message}", src.name));
                         on_update(u);
                     }
@@ -365,6 +396,17 @@ impl Catalog {
                     return Ok(Flow::Stop);
                 }
 
+                // LIB-034: the hashes a server knows come before its music,
+                // so that a song known from another source is not opened.
+                if vfs.knows_hashes() {
+                    crate::fingerprint::fill_missing(&mut conn, src.id, vfs, &mut |d, t| {
+                        let mut u = ScanUpdate::new(ScanPhase::Analyzing, Some(src.id), *found);
+                        u.step = ScanStep::Fingerprinting;
+                        u.processed = n(d);
+                        u.total = Some(n(t));
+                        on_update(u);
+                    })?;
+                }
                 let mut on_tags = |e: &ScanEvent| {
                     if let ScanEvent::TagsProgress { done, total } = e {
                         let mut u = ScanUpdate::new(ScanPhase::Analyzing, Some(src.id), *found);
@@ -382,7 +424,7 @@ impl Catalog {
                         &mut conn,
                         src.id,
                         vfs,
-                        &MusicOptions::default(),
+                        &music_options(vfs),
                         cancel,
                         &mut on_tags,
                     )?;
@@ -413,6 +455,13 @@ impl Catalog {
                     u.total = Some(n(total));
                     on_update(u);
                 };
+                // The hashes first (LIB-034): two small reads, or none from a
+                // server that knows them. A file the library has elsewhere is
+                // then not probed again.
+                crate::fingerprint::fill_missing(&mut conn, src.id, vfs, &mut |d, t| {
+                    report_step(ScanStep::Fingerprinting, d, t);
+                })?;
+                crate::ways::share_facts(&conn, src.id)?;
                 // LIB-006: durations and streams before recognition (the
                 // scorer uses the duration) and for the library filters.
                 // LIB-023: the later episodes of series folders wait for
@@ -428,9 +477,6 @@ impl Catalog {
                 if cancel.is_cancelled() {
                     return Ok(Flow::Stop);
                 }
-                crate::fingerprint::fill_missing(&mut conn, src.id, vfs, &mut |d, t| {
-                    report_step(ScanStep::Fingerprinting, d, t);
-                })?;
                 // LIB-004: a moved or renamed file keeps its row (matches,
                 // offline copies, versions); BUG-075: its automatic match is
                 // planned again at the new path.
@@ -682,11 +728,14 @@ impl Catalog {
             out.removed += n(r.marked_missing);
         }
         if out.has_changes() {
+            if vfs.knows_hashes() {
+                crate::fingerprint::fill_missing(&mut conn, source_id, vfs, &mut |_, _| {})?;
+            }
             pa_scanner::index_music(
                 &mut conn,
                 source_id,
                 vfs,
-                &MusicOptions::default(),
+                &music_options(vfs),
                 cancel,
                 &mut |_| {},
             )?;
@@ -699,6 +748,8 @@ impl Catalog {
         }
         if out.has_changes() {
             // A failure here is retried by the next scan.
+            crate::fingerprint::fill_missing(&mut conn, source_id, vfs, &mut |_, _| {})?;
+            crate::ways::share_facts(&conn, source_id)?;
             let _ = crate::probe::run(
                 &conn,
                 source_id,
@@ -707,7 +758,6 @@ impl Catalog {
                 cancel,
                 &mut |_, _| {},
             )?;
-            crate::fingerprint::fill_missing(&mut conn, source_id, vfs, &mut |_, _| {})?;
             let moved = pa_library::fingerprints::follow_moves(&mut conn, source_id)?;
             // DSN-018: before the match of a file moved to a personal folder is
             // planned again, and says no more what it was.

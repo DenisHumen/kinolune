@@ -31,7 +31,9 @@ pub struct CoreServerAdminError {
     /// ended), `forbidden` (wrong setup code, not the owner, outside the
     /// roots), `not_found`, `locked` (too many attempts), `conflict` (the
     /// server has an owner already, the folder is in a library), `invalid`
-    /// (the server refused a value: a short password), `other`.
+    /// (the server refused a value: a short password), `answer_lost` (the
+    /// setup went out to the proven server and no answer came: the owner may
+    /// exist), `other`.
     pub code: String,
     /// What the server or the network said (no secrets).
     pub message: String,
@@ -195,6 +197,37 @@ pub struct CoreServerFolder {
     pub name: String,
     /// Absolute path on the server.
     pub path: String,
+    /// The server has no rights to read it (SRV-028).
+    pub closed: bool,
+    /// The command for a terminal of the server's computer that opens it.
+    pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    pub closed_disk: bool,
+}
+
+impl From<pa_remote::admin::Folder> for CoreServerFolder {
+    fn from(f: pa_remote::admin::Folder) -> Self {
+        Self {
+            name: f.name,
+            path: f.path,
+            closed: f.closed,
+            open_command: f.open_command,
+            closed_disk: f.closed_disk,
+        }
+    }
+}
+
+/// Where picking a folder of the server starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerFolderRoots {
+    /// The home folder, disks and usual places, and `/`.
+    pub roots: Vec<CoreServerFolder>,
+    /// The server sees only the folders named when it was installed; `None`:
+    /// an older server that does not say.
+    pub limited: Option<bool>,
+    /// The command that installed the server, for its options.
+    pub install_command: Option<String>,
 }
 
 /// The folders inside a folder of the server.
@@ -221,6 +254,15 @@ pub struct CoreServerLibrary {
     pub files: u64,
     pub last_scan_finished_ms: Option<i64>,
     pub last_error: Option<String>,
+    /// Folders in it that the server has no rights to read (SRV-028).
+    pub closed_folders: u64,
+    /// The first of them, or a folder on the way to the library.
+    pub closed_folder: Option<String>,
+    /// The command for a terminal of the server's computer that opens it.
+    pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    pub closed_disk: bool,
 }
 
 /// Another member of a server family as one server sees it (SRV-025).
@@ -262,6 +304,8 @@ pub struct CoreServerStatus {
     pub scan_running: bool,
     pub files_found: u64,
     pub queued_scans: u64,
+    /// The server could not give up the right to change files (SRV-028).
+    pub may_change_files: bool,
 }
 
 /// One live event of the server, as the setup and the server screen need
@@ -385,6 +429,10 @@ impl From<pa_remote::admin::LibraryInfo> for CoreServerLibrary {
             files: l.files,
             last_scan_finished_ms: l.last_scan_finished_ms,
             last_error: l.last_error,
+            closed_folders: l.closed_folders,
+            closed_folder: l.closed_folder,
+            open_command: l.open_command,
+            closed_disk: l.closed_disk,
         }
     }
 }
@@ -626,7 +674,14 @@ impl CoreServerAdmin {
         setup_code: Option<String>,
     ) -> AdminResult<CoreServerAdmin> {
         let client = client(&address, fingerprint.as_deref())?;
-        client.setup(name.trim(), &password, setup_code.as_deref())?;
+        if let Err(e) = client.setup(name.trim(), &password, setup_code.as_deref()) {
+            let lost = client.setup_proved() && matches!(e, pa_remote::Error::Network(_));
+            let mut error = CoreServerAdminError::from(e);
+            if lost {
+                error.code = "answer_lost".into();
+            }
+            return Err(error);
+        }
         Ok(Self {
             client: Arc::new(client),
             user: name.trim().to_owned(),
@@ -673,17 +728,14 @@ impl CoreServerAdmin {
         Ok(self.client.device_invite()?)
     }
 
-    /// The folders libraries may be created in.
-    pub fn roots(&self) -> AdminResult<Vec<CoreServerFolder>> {
-        Ok(self
-            .client
-            .folder_roots()?
-            .into_iter()
-            .map(|f| CoreServerFolder {
-                name: f.name,
-                path: f.path,
-            })
-            .collect())
+    /// Where picking a folder starts.
+    pub fn roots(&self) -> AdminResult<CoreServerFolderRoots> {
+        let r = self.client.folder_roots()?;
+        Ok(CoreServerFolderRoots {
+            roots: r.roots.into_iter().map(Into::into).collect(),
+            limited: r.limited,
+            install_command: r.install_command,
+        })
     }
 
     /// The folders inside `path` (inside a root; the server refuses
@@ -693,14 +745,7 @@ impl CoreServerAdmin {
         Ok(CoreServerFolderListing {
             path: l.path,
             parent: l.parent,
-            folders: l
-                .folders
-                .into_iter()
-                .map(|f| CoreServerFolder {
-                    name: f.name,
-                    path: f.path,
-                })
-                .collect(),
+            folders: l.folders.into_iter().map(Into::into).collect(),
             truncated: l.truncated,
         })
     }
@@ -713,6 +758,7 @@ impl CoreServerAdmin {
             scanning: s.scan.as_ref().and_then(|x| x.library_id),
             files_found: s.scan.as_ref().map_or(0, |x| x.files_found),
             queued_scans: s.queued_scans,
+            may_change_files: s.may_change_files,
             libraries: s.libraries.into_iter().map(Into::into).collect(),
         })
     }

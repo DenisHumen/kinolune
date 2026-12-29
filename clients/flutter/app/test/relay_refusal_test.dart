@@ -39,13 +39,19 @@ class _Core implements CoreSources {
     required String baseUrl,
     required String accountId,
     required String serviceToken,
-  }) async => CorePlusRelayGrant(device: 'aa', servers: 1, refused: refused);
+  }) async => CorePlusRelayGrant(
+    device: 'aa',
+    servers: 1,
+    refused: refused,
+    told: 0,
+    waiting: 0,
+  );
 
   @override
   Object? noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
-class _Link implements RemoteAccessLink {
+class _Link extends RemoteAccessLink {
   _Link(this.current);
 
   RemoteAccessState current;

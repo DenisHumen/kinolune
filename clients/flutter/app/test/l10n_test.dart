@@ -252,10 +252,16 @@ void main() {
         // SRV-021: setting up the own server from the app.
         'serverSetup',
         'serverManage',
+        'serverFamily',
         'serverCompat',
+        // SRV-028: which folders of the server are open to it.
+        'serverFolder',
         // SRV-013: reaching the own server outside the home.
         'serverOs',
         'serverRemote',
+        // SRV-029: away from home, and what is closed.
+        'serverAway',
+        'serverMore',
         'serverSync',
         // PLAY-012: Google Cast and AirPlay.
         'cast',

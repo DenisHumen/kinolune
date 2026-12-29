@@ -472,11 +472,20 @@ fn a_used_up_relay_is_an_answer_with_the_usage_and_the_date() {
     }
 }
 
+/// SRV-029: the app must not say "no connection" while we run no relay.
+#[test]
+fn a_relay_that_does_not_run_yet_is_an_answer() {
+    let (base, asked) = relay_backend(503, "", r#"{"error":"relay_not_ready"}"#);
+    let got = pa_cloud::kinolune::relay_session(&base, &Auth, "aa", &["bb".to_owned()]);
+    assert_eq!(got.unwrap(), RelaySession::NotReady);
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+}
+
 #[test]
 fn other_429_and_503_are_not_a_used_up_relay() {
     for (status, body) in [
         (429, r#"{"error":"rate_limited"}"#),
-        (503, r#"{"error":"relay_not_ready"}"#),
+        (503, r#"{"error":"starting"}"#),
         (503, "<html>"),
         // The code of the other status.
         (429, r#"{"error":"relay_full"}"#),

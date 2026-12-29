@@ -288,12 +288,11 @@ pub(crate) async fn file_path(
     };
     let path = {
         let rel = rel.clone();
+        let chosen = media.chosen();
         media
             .run(move |c| {
-                Ok(c.sources()?
-                    .into_iter()
-                    .find(|s| s.id == source)
-                    .and_then(|s| s.local_root)
+                Ok(chosen
+                    .of(&c.sources()?, source)
                     .and_then(|root| crate::media::inside(&root, &rel)))
             })
             .await?
@@ -313,18 +312,22 @@ pub(crate) async fn make_link(
         return Err(AuthError::NotFound("no such file"));
     };
     let name = rel.rsplit('/').next().unwrap_or_default().to_owned();
-    let size = media
+    let chosen = media.chosen();
+    let (size, closed) = media
         .run(move |c| {
-            Ok(c.sources()?
-                .into_iter()
-                .find(|s| s.id == source)
-                .and_then(|s| s.local_root)
+            Ok(chosen
+                .of(&c.sources()?, source)
                 .and_then(|root| crate::media::inside(&root, &rel))
-                .and_then(|p| std::fs::metadata(p).ok())
-                .map(|m| m.len()))
+                .and_then(|p| {
+                    let size = std::fs::metadata(&p).ok()?.len();
+                    Some((size, crate::places::is_closed_file(&p)))
+                }))
         })
         .await?
         .ok_or(AuthError::NotFound("file is not reachable"))?;
+    if closed {
+        return Err(crate::media::CLOSED_FILE);
+    }
     let streams = media.streams();
     let ttl = i64::try_from(streams.ttl().as_millis()).unwrap_or(i64::MAX);
     let expires_ms = now_ms().saturating_add(ttl);

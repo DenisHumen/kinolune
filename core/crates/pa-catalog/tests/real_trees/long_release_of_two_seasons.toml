@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# Наоборот: на TMDB два сезона по 12 серий, релиз пронумерован подряд
+# S01E01…S01E24 (BUG-414). Названия выдуманы.
+title = "Релиз подряд, у TMDB два сезона"
+source = "BUG-414"
+anime = true
+files = [
+  "Glass Harbor/Glass Harbor - S01E{01..24}.mkv",
+]
+
+[[tmdb.tv]]
+id = 900410
+name = "Стеклянная гавань"
+original = "硝子の港"
+year = 2015
+aka = ["Glass Harbor"]
+seasons = { 1 = 12, 2 = 12 }
+
+[[expect]]
+work = "tv:900410"
+seasons = { 1 = "1-12", 2 = "1-12" }
+state = "auto"
