@@ -187,7 +187,7 @@ void main() {
         expect(grey(t, id), isTrue, reason: id);
       }
       expect(notice, findsOneWidget);
-      expect(find.text(l.serverOffTitle('Home server')), findsOneWidget);
+      expect(find.text(l.outOfReachTitle('Home server')), findsOneWidget);
       await capture(t, 'ui-085-server-off-${device.name}');
 
       // A film only the server knows of opens no list of servers.
@@ -228,7 +228,7 @@ void main() {
     expect(find.byKey(const ValueKey('home-empty')), findsNothing);
     expect(find.byKey(const ValueKey('home-list')), findsOneWidget);
     expect(notice, findsOneWidget);
-    expect(find.text(l.serverOffWait), findsOneWidget);
+    expect(find.text(l.outOfReachWait), findsOneWidget);
     expect(find.byKey(const ValueKey('server-off-downloads')), findsNothing);
     await capture(t, 'ui-085-server-off-home');
     await close(t);

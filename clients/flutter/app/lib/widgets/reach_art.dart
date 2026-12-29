@@ -200,7 +200,7 @@ class ServerOffNotice extends StatelessWidget {
             ? null
             : KButton(
                 key: const ValueKey('server-off-downloads'),
-                label: l.serverOffOpenDownloads,
+                label: l.outOfReachOpenDownloads,
                 onPressed: () => openDownloadsScreen(context),
               );
         // A phone has no room for it beside the words.
@@ -217,9 +217,9 @@ class ServerOffNotice extends StatelessWidget {
                     icon: Icons.power_settings_new_rounded,
                     margin: margin,
                     text: off.length == 1
-                        ? l.serverOffTitle(off.single)
-                        : l.serverOffSeveral(off.join(', ')),
-                    detail: here ? l.serverOffDownloads : l.serverOffWait,
+                        ? l.outOfReachTitle(off.single)
+                        : l.outOfReachSeveral(off.join(', ')),
+                    detail: here ? l.outOfReachPlaysHere : l.outOfReachWait,
                     trailing: compact ? null : button,
                     child: !compact || button == null
                         ? null
