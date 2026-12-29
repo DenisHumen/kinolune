@@ -17,10 +17,10 @@ import '../../../screens/twitch/twitch_widgets.dart' show TwitchAccountAvatar;
 import '../../../services/app_services.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../twitch/twitch_history.dart';
-import '../../../widgets/cards.dart' show EmptyState;
 import '../../../widgets/focusable.dart';
 import '../../../widgets/k_panel.dart';
-import '../../../widgets/page_bar.dart';
+import '../../../widgets/moon.dart';
+import '../../../widgets/thing_row.dart' show RowButton, rowDetailStyle;
 import 'history_line_sheet.dart';
 import 'history_settings_page.dart';
 import 'history_talk.dart';
@@ -387,7 +387,7 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
       userId: p.userId,
       login: p.login,
       name: p.displayName.isEmpty ? p.login : p.displayName,
-    ));
+    ), avatar: _avatars[p.userId]);
     // It may have been deleted there.
     if (mounted && history.revision != _shownRevision) historyChanged();
   }
@@ -396,15 +396,16 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
     final l = context.l10n;
     if (_query.isNotEmpty) return const HistoryNothing();
     if (_status?.keep == false) {
-      return EmptyState(
+      return MoonPage(
         key: const ValueKey('twitch-history-off'),
-        icon: Icons.forum_outlined,
         title: l.twitchHistoryOff,
         message: l.twitchHistoryOffHint,
         action: KButton(
           key: const ValueKey('twitch-history-open-settings'),
           label: l.twitchHistorySettings,
           icon: Icons.tune_rounded,
+          primary: true,
+          lens: true,
           autofocus: true,
           onPressed: () => openTwitchHistorySettings(context),
         ),
@@ -412,9 +413,8 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
     }
     final twitch = Services.of(context).twitch;
     final signIn = twitch.account == null && twitch.backend.canSignIn;
-    return EmptyState(
+    return MoonPage(
       key: const ValueKey('twitch-history-empty'),
-      icon: Icons.forum_outlined,
       title: l.twitchHistoryEmpty,
       message: signIn ? l.twitchHistoryEmptySignIn : l.twitchHistoryEmptyHint,
       action: signIn
@@ -422,6 +422,8 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
               key: const ValueKey('twitch-history-sign-in'),
               label: l.twitchSignIn,
               icon: Icons.login_rounded,
+              primary: true,
+              lens: true,
               autofocus: true,
               onPressed: () async {
                 await showTwitchSignIn(context, chat: true);
@@ -433,6 +435,8 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
               key: const ValueKey('twitch-history-open-settings'),
               label: l.twitchHistorySettings,
               icon: Icons.tune_rounded,
+              primary: true,
+              lens: true,
               autofocus: true,
               onPressed: () => openTwitchHistorySettings(context),
             ),
@@ -452,54 +456,53 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
     final (more, next) = _query.isEmpty || _recent.isEmpty
         ? (_more, _next)
         : (_moreRecent, _nextRecent);
-    return ListView.builder(
-      key: const ValueKey('twitch-history-list'),
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: historyListPadding(context),
-      itemCount: rows.length,
-      findChildIndexCallback: historyRowFinder([for (final r in rows) r.$1]),
-      itemBuilder: (context, i) {
-        if (more && !_nextFailed && i >= rows.length - kHistoryAhead) {
-          scheduleMicrotask(next);
-        }
-        final (key, row) = rows[i];
-        return HistoryWidth(key: key, rows: true, child: row);
-      },
+    return HistoryList(
+      child: ListView.builder(
+        key: const ValueKey('twitch-history-list'),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: historyListPadding(context),
+        itemCount: rows.length,
+        findChildIndexCallback: historyRowFinder([for (final r in rows) r.$1]),
+        itemBuilder: (context, i) {
+          if (more && !_nextFailed && i >= rows.length - kHistoryAhead) {
+            scheduleMicrotask(next);
+          }
+          final (key, row) = rows[i];
+          return HistoryWidth(key: key, rows: true, child: row);
+        },
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final d = KDensity.of(context);
-    return Scaffold(
+    final bare =
+        _query.isEmpty &&
+        (_people?.isEmpty ?? false) &&
+        _status?.recentBytes == 0;
+    return HistoryPage(
       key: const ValueKey('twitch-history-page'),
-      appBar: kLargeTitleBar(
-        context,
-        l.twitchHistoryTitle,
-        centerTitle: false,
-        actions: [
-          IconButton(
-            key: const ValueKey('twitch-history-settings'),
-            tooltip: l.twitchHistorySettings,
-            icon: const Icon(Icons.tune_rounded),
-            onPressed: () => openTwitchHistorySettings(context),
-          ),
-          SizedBox(width: d.isTv ? d.pageInsets.right : 8),
-        ],
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          HistorySearchField(
-            key: const ValueKey('twitch-history-search'),
-            controller: _text,
-            hint: l.twitchHistorySearch,
-            onChanged: _search,
-          ),
-          Expanded(child: _body(context)),
-        ],
-      ),
+      title: l.twitchHistoryTitle,
+      actions: [
+        RowButton(
+          key: const ValueKey('twitch-history-settings'),
+          label: l.twitchHistorySettings,
+          icon: Icons.tune_rounded,
+          filled: true,
+          onPressed: () => openTwitchHistorySettings(context),
+        ),
+      ],
+      // Nothing is kept: there is nothing to search in, only the moon.
+      search: bare
+          ? null
+          : HistorySearchField(
+              key: const ValueKey('twitch-history-search'),
+              controller: _text,
+              hint: l.twitchHistorySearch,
+              onChanged: _search,
+            ),
+      body: _body(context),
     );
   }
 }
@@ -511,7 +514,6 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = KDensity.of(context);
     return Semantics(
       header: true,
       child: Padding(
@@ -519,22 +521,8 @@ class _SectionTitle extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: d.type.headline,
-                fontWeight: FontWeight.w600,
-                color: KColors.textPrimary,
-              ),
-            ),
-            if (subtitle case final s?)
-              Text(
-                s,
-                style: TextStyle(
-                  fontSize: d.type.caption,
-                  color: KColors.textSecondary,
-                ),
-              ),
+            Text(title, style: Theme.of(context).textTheme.titleLarge),
+            if (subtitle case final s?) Text(s, style: rowDetailStyle(context)),
           ],
         ),
       ),
@@ -591,10 +579,8 @@ class _PersonRow extends StatelessWidget {
       autofocus: autofocus && d.isTv,
       onActivate: onOpen,
       builder: (context, ink) {
-        final small = TextStyle(
-          fontSize: d.type.caption,
-          color: ink ?? KColors.textSecondary,
-        );
+        final small = rowDetailStyle(context)
+            ?.copyWith(color: ink ?? KColors.textSecondary);
         return Row(
           children: [
             TwitchAccountAvatar(
@@ -612,11 +598,8 @@ class _PersonRow extends StatelessWidget {
                     name,
                     maxLines: stacked ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: d.type.body,
-                      fontWeight: FontWeight.w600,
-                      color: ink ?? KColors.textPrimary,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: ink),
                   ),
                   Text(
                     last,

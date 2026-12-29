@@ -253,7 +253,7 @@ impl Catalog {
                 let op = out.ops.last().expect("just added");
                 Ok((op.hlc.clone(), op.op_id))
             };
-            pa_sync::profiles::reset(&tx)?;
+            pa_sync::profiles::tell_again(&tx)?;
             pa_sync::profiles::reconcile(&tx, Some(seal), &mut record)?;
             for gone in &removed {
                 let body = OpBody::SourceDelete {

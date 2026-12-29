@@ -1,0 +1,58 @@
+From: Kinolune contributors
+Subject: [PATCH] demux_timeline: keep the Dolby Vision layers together
+
+A UHD Blu-ray disc has the Dolby Vision enhancement layer in a track of its
+own. demux_lavf binds it to the picture (sh_stream_group, dependent_track),
+but a timeline made its streams anew and lost that: a film of several clips
+showed a second video track and played without Dolby Vision. The virtual EL
+of a single-track profile 7 file was lost in the same way. Do as demux_disc
+does and repeat the group on the streams of the timeline.
+
+A clip without the layer between clips with it is fine: the pairing sees that
+the next enhancement picture is newer. The stream is not marked as absent
+there, as demux_disc does: the demuxer is ahead of the picture, and the clip
+before would lose its Dolby Vision too. The streams of the timeline are those
+of its first clip, so a layer that only later clips have stays unused. Not
+sent upstream yet.
+
+--- a/demux/demux_timeline.c
++++ b/demux/demux_timeline.c
+@@ -535,6 +535,28 @@
+     if (src->attached_picture)
+         dst->attached_picture = src->attached_picture;
+     dst->image = src->image;
++    dst->dependent_track |= src->dependent_track;
++}
++
++// Repeat the stream groups of the source (such as Dolby Vision BL and EL) for
++// the streams made from it, which start at index `first`.
++static void mirror_groups(struct demuxer *demuxer, struct demuxer *meta,
++                          int first)
++{
++    struct priv *p = demuxer->priv;
++
++    for (int n = 0; n < demux_get_num_stream(meta); n++) {
++        struct sh_stream *sh = demux_get_stream(meta, n);
++        struct sh_stream *new = p->streams[first + n]->sh;
++        if (!sh->group || new->group)
++            continue;
++        struct sh_stream_group *group = talloc_zero(new, struct sh_stream_group);
++        for (int i = 0; i < sh->group->num_members; i++) {
++            MP_TARRAY_APPEND(group, group->members, group->num_members,
++                             p->streams[first + sh->group->members[i]->index]->sh);
++        }
++        demux_set_stream_group(demuxer, group);
++    }
+ }
+ 
+ // This is mostly for EDL user-defined metadata.
+@@ -611,6 +633,9 @@
+         MP_TARRAY_APPEND(src, src->streams, src->num_streams, vs);
+     }
+ 
++    if (meta && !tl->delay_open)
++        mirror_groups(demuxer, meta, p->num_streams - num_streams);
++
+     for (int n = 0; n < tl->num_parts; n++) {
+         struct timeline_part *part = &tl->parts[n];
+ 

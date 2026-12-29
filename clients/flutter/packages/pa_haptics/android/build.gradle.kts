@@ -41,11 +41,18 @@ android {
         getByName("main") {
             kotlin.srcDir("src/main/kotlin")
         }
+        getByName("test") {
+            kotlin.srcDir("src/test/kotlin")
+        }
     }
 
     defaultConfig {
         minSdk = 24
     }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }
 
 kotlin {
