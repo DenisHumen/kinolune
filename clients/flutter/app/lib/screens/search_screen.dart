@@ -611,6 +611,7 @@ Widget _card(
         builder: (context, watched) => LandscapeCard(
           width: width ?? d.landscapeWidth,
           seed: e.id,
+          itemId: e.id,
           imageUrl: e.backdropUrl ?? posterOf(context, e),
           title: e.title,
           subtitle: episodeCode(l, e),

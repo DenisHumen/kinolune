@@ -66,6 +66,7 @@ import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/local_pictures.dart';
+import '../widgets/reach_art.dart';
 import '../widgets/watched_art.dart';
 import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
@@ -786,6 +787,9 @@ class _ShowDetailState extends State<_ShowDetail> {
             ),
           ],
           SizedBox(height: d.isTv ? 18 : (d.isCompact(context) ? 14 : 20)),
+          // UI-085: the server with the episode that plays next is off.
+          if (t != null)
+            ReachNotice(id: t.episode.item.id, path: t.episode.item.filePath),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
             trailer: _trailer,
@@ -1547,20 +1551,27 @@ class _EpisodeCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            WatchedStill(
-              url: e.backdropUrl,
-              seed: e.id,
-              state: state,
-              fraction: p?.fraction ?? 0,
-              // DSN-045: the still is sharp whole, the time left is said
-              // once, under the card (as on Home).
-              splitBlur: false,
-              next: next && !hidden,
-              hiddenLabel: hidden ? code : null,
-              radius: radius,
-              highlighted: focused,
-              // BUG-205: at most two marks on a still of a TV.
-              dot: !d.isTv || !next,
+            // UI-085: an episode whose server is off has no colour.
+            ReachBuilder(
+              id: e.id,
+              builder: (context, away) => ReachArt(
+                away: away,
+                child: WatchedStill(
+                  url: e.backdropUrl,
+                  seed: e.id,
+                  state: state,
+                  fraction: p?.fraction ?? 0,
+                  // DSN-045: the still is sharp whole, the time left is said
+                  // once, under the card (as on Home).
+                  splitBlur: false,
+                  next: next && !hidden,
+                  hiddenLabel: hidden ? code : null,
+                  radius: radius,
+                  highlighted: focused,
+                  // BUG-205: at most two marks on a still of a TV.
+                  dot: !d.isTv || !next,
+                ),
+              ),
             ),
             // BUG-205, DSN-053: only on the chosen card; a finger needs no
             // sign to tap a picture.

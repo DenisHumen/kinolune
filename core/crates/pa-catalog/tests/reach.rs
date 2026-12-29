@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MPL-2.0
+//! UI-085: what cannot be played while a server is off. A film with a copy
+//! elsewhere can; a show with one episode elsewhere can, its other episodes
+//! cannot; a server that is off loses nothing in a scan.
+
+use std::path::Path;
+
+use pa_catalog::{Catalog, ItemKind};
+use pa_scanner::CancelToken;
+
+fn media(root: &Path, rel: &str, seed: u8) {
+    let path = root.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let data: Vec<u8> = (0..150_000u32)
+        .map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed))
+        .collect();
+    std::fs::write(path, data).unwrap();
+}
+
+#[test]
+fn only_what_nobody_else_has_is_out_of_reach() {
+    let dir = tempfile::tempdir().unwrap();
+    let (nas, disk) = (dir.path().join("nas"), dir.path().join("disk"));
+    media(&nas, "Movies/Dune (2021)/Dune.2021.2160p.mkv", 1);
+    media(&nas, "Movies/Heat (1995)/Heat.1995.1080p.mkv", 2);
+    media(&disk, "Movies/Heat (1995)/Heat.1995.720p.mkv", 3);
+    media(&nas, "Shows/Dark/Season 1/Dark.S01E01.mkv", 4);
+    media(&disk, "Shows/Dark/Season 1/Dark.S01E02.mkv", 5);
+    media(&nas, "Shows/Lost/Season 1/Lost.S01E01.mkv", 6);
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    let add = |name: &str, root: &Path| {
+        cat.add_source(None, "local", name, root.to_str().unwrap(), None)
+            .unwrap()
+            .id
+    };
+    let (nas_id, disk_id) = (add("NAS", &nas), add("Disk", &disk));
+    let scan = || {
+        cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    };
+    scan();
+
+    let names = |down: &[i64]| {
+        let mut out: Vec<String> = cat
+            .unreachable(down)
+            .unwrap()
+            .into_iter()
+            .map(|id| {
+                let i = cat.item(id).unwrap().unwrap();
+                match i.kind {
+                    ItemKind::Episode => format!("e{}", i.episode.unwrap()),
+                    _ => i.title,
+                }
+            })
+            .collect();
+        out.sort();
+        out
+    };
+    assert!(names(&[]).is_empty());
+    assert_eq!(names(&[nas_id]), ["Dune", "Lost", "e1", "e1"]);
+    assert_eq!(names(&[disk_id]), ["e2"]);
+    assert_eq!(names(&[nas_id, disk_id]).len(), 7);
+
+    // The server is off while the library is scanned: everything stays.
+    std::fs::rename(&nas, dir.path().join("off")).unwrap();
+    scan();
+    assert_eq!(names(&[nas_id]), ["Dune", "Lost", "e1", "e1"]);
+}

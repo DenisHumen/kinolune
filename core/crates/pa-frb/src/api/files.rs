@@ -879,6 +879,13 @@ impl CoreLibrary {
             .collect())
     }
 
+    /// The films, shows and episodes that only the sources `down` have
+    /// (UI-085): they cannot be played while those do not answer.
+    pub fn library_unreachable(&self, down: Vec<i64>) -> Result<Vec<String>> {
+        let ids = self.catalog().unreachable(&down).map_err(catalog_error)?;
+        Ok(ids.iter().map(ToString::to_string).collect())
+    }
+
     /// The sources that must be writable for «Удалить» on `item_id`: a
     /// server that only shows a file another source deletes is not one of
     /// them (LIB-034). Asks no source.

@@ -41,6 +41,7 @@ import 'routes.dart' show openItem;
 import 'video_opening.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/reach_art.dart';
 
 /// Opens the fullscreen player (pa_player) on the root navigator and saves
 /// progress to the library (PLAY-005, SYNC-014: every second, on pause,
@@ -249,6 +250,23 @@ Future<void> _playVideo(
     }
     if (server != null) opening.ready();
     if (!context.mounted || !opening.wanted) return;
+    // UI-085: another server or a disk that is off: said at once, and it is
+    // asked again in case it has just been turned on.
+    if (server == null && services.outOfReach.contains(item.id)) {
+      for (final id in services.outOfReach.down) {
+        services.availability.retry('source:$id'); // l10n-ignore
+      }
+      ScaffoldMessenger.maybeOf(context)
+        ?..removeCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              outOfReachText(services, context.l10n, item.filePath),
+            ),
+          ),
+        );
+      return;
+    }
   }
   // PLAY-017: a Blu-ray or DVD plays its main title; a protected one says
   // so instead.

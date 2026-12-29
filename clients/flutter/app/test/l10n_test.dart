@@ -224,6 +224,7 @@ void main() {
         'browser',
         'profiles',
         'offline',
+        'outOfReach',
         // PLAY-004: Settings → Languages and sound.
         'tracks',
         // PKG-018: in-app updates.
