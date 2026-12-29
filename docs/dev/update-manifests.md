@@ -23,13 +23,15 @@ CORS: Pages отвечают `Access-Control-Allow-Origin: *`; после каж
   "version": "0.1.0-alpha.24", "tag": "app-v0.1.0-alpha.24", "prerelease": true,
   "issued_at": "2026-12-03T12:00:00Z",
   "url": "https://github.com/DenisHumen/kinolune/releases/tag/app-v0.1.0-alpha.24",
-  "assets": [{ "name": "…AppImage", "sha256": "…", "size": 123, "url": "https://github.com/…/releases/download/…" }],
+  "assets": [{ "name": "…AppImage", "sha256": "…", "size": 123, "url": "https://github.com/…/releases/download/…", "flavor": "full" }],
   "compat": {
     "server_api": { "major": 1, "minor": 9, "min_major": 1, "max_major": 2 },
     "sync_protocol": { "version": 2, "min": 1 }
   }
 }
 ```
+
+`flavor` (PKG-014) — вариант сборки, `store` или `full` ([flavors.md](flavors.md)); на GitHub выходят только `full`. Поле есть у каждой сборки и отсутствует у SBOM, архива лицензий и в манифестах, вышедших до PKG-014. Файл незнакомого вида генератор отвергает: сначала его вносят в `BUILDS` или `DOCUMENTS` в `release_manifest.py`.
 
 ### Совместимость (`compat`, PKG-001)
 

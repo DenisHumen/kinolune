@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MPL-2.0
+# Maintainer: Kinolune project <kinolune@users.noreply.github.com>
+#
+# Kinolune from the main branch. Lives in packaging/aur/kinolune-git of
+# https://github.com/DenisHumen/kinolune: change it there.
+#
+# Video runs on the system's mpv and FFmpeg; the release package kinolune-bin
+# brings its own. The build downloads the pinned Flutter SDK, the Rust
+# toolchain, crates and Dart packages, and needs about 20 GB of disk.
+
+pkgname=kinolune-git
+# As in FLUTTER_VERSION of .github/workflows/release-app.yml (checked in CI).
+_flutter=3.50.4
+pkgver=0.1.0alpha.30.r0.g0000000
+pkgrel=1
+pkgdesc='Media player for your local and network library (development version)'
+arch=('x86_64')
+url='https://github.com/DenisHumen/kinolune'
+license=('MPL-2.0' 'LGPL-2.1-or-later')
+depends=('alsa-lib' 'gcc-libs' 'glibc' 'gtk3' 'libepoxy' 'libglvnd' 'libsecret' 'mpv' 'wayland')
+makedepends=('clang' 'cmake' 'curl' 'git' 'lld' 'ninja' 'nodejs' 'patchelf' 'python' 'rustup' 'unzip' 'zstd')
+optdepends=('gst-libav: video in the embedded Twitch player'
+            'gst-plugins-bad: video in the embedded Twitch player'
+            'webkit2gtk-4.1: embedded Twitch player')
+provides=("kinolune=$pkgver")
+conflicts=('kinolune')
+# The Rust core and the Dart code come stripped from their release builds.
+options=('!strip' '!debug' '!lto')
+source=("kinolune::git+$url.git"
+        "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$_flutter-stable.tar.xz")
+sha256sums=('SKIP'
+            '42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468')
+
+_env() {
+    export PATH="$srcdir/flutter/bin:$PATH"
+    # Nothing outside the build folder: no ~/.cargo, ~/.rustup, ~/.pub-cache.
+    export HOME="$srcdir/home" CARGO_HOME="$srcdir/cargo" RUSTUP_HOME="$srcdir/rustup" PUB_CACHE="$srcdir/pub-cache"
+    export CARGO_KINOLUNE_FLAVOR=full
+    # The build pictures of design/ are in Git LFS and are not needed.
+    export GIT_LFS_SKIP_SMUDGE=1
+    # makepkg's flags are for C; rustc and clang of Flutter take their own.
+    unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS RUSTFLAGS
+    mkdir -p "$HOME"
+}
+
+pkgver() {
+    cd kinolune
+    # app-v0.1.0-alpha.30-12-gabc1234 -> 0.1.0alpha.30.r12.gabc1234
+    git describe --long --abbrev=7 --match 'app-v*' \
+        | sed -E 's/^app-v//; s/-([0-9]+)-(g[0-9a-f]+)$/.r\1.\2/; s/-//'
+}
+
+prepare() {
+    _env
+    cd kinolune
+    rustup toolchain install --no-self-update
+    (cd core/crates/pa-frb && rustup toolchain install --no-self-update)
+    node design/scripts/fonts-fetch.mjs
+    flutter --disable-analytics >/dev/null
+    (cd clients/flutter/app && flutter pub get --enforce-lockfile)
+}
+
+build() {
+    _env
+    cd kinolune
+    tools/libsmb2/build.sh "linux-$CARCH"
+    tools/anime-mappings/build.sh "$srcdir/anime-db"
+    install -m 644 "$srcdir/anime-db/anime-offline-ids.jsonl.zst" \
+        "$srcdir/anime-db/LICENSE.anime-offline-database" clients/flutter/app/assets/anime-db/
+    # The version the app shows: the last release and this commit.
+    local version
+    version="$(git describe --abbrev=0 --match 'app-v*' | sed 's/^app-v//')"
+    cd clients/flutter/app
+    flutter build linux --release --build-name "$version" --dart-define=KINOLUNE_VERSION="$version" \
+        --dart-define=KINOLUNE_FLAVOR=full
+}
+
+package() {
+    cd kinolune
+    local bundle=clients/flutter/app/build/linux/x64/release/bundle linux=packaging/app/linux
+    install -d "$pkgdir/opt" "$pkgdir/usr/bin" "$pkgdir/usr/share/licenses/$pkgname"
+    cp -r "$bundle" "$pkgdir/opt/kinolune"
+    tools/libsmb2/bundle.sh linux "tools/libsmb2/out/linux-$CARCH" "$pkgdir/opt/kinolune"
+    # Flutter leaves the build folder in the RUNPATH of the plugins; whoever
+    # can write there could make the app load a library of theirs.
+    local lib
+    for lib in "$pkgdir"/opt/kinolune/lib/*.so; do
+        if [ -n "$(patchelf --print-rpath "$lib")" ]; then patchelf --set-rpath '$ORIGIN' "$lib"; fi
+    done
+    # The app updates through this package and downloads nothing itself.
+    echo pacman > "$pkgdir/opt/kinolune/package-type"
+    ln -s /opt/kinolune/kinolune "$pkgdir/usr/bin/kinolune"
+    install -Dm 644 "$linux/app.kinolune.desktop" -t "$pkgdir/usr/share/applications"
+    install -Dm 644 "$linux/app.kinolune.metainfo.xml" -t "$pkgdir/usr/share/metainfo"
+    install -d "$pkgdir/usr/share/icons"
+    cp -r "$linux/icons/." "$pkgdir/usr/share/icons/"
+    chmod -R u=rwX,go=rX "$pkgdir/opt" "$pkgdir/usr/share"
+    install -m 644 LICENSE packaging/app/THIRD-PARTY-NOTICES.md "$pkgdir/usr/share/licenses/$pkgname/"
+}

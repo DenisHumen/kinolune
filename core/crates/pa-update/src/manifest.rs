@@ -76,6 +76,10 @@ pub struct ManifestAsset {
     pub size: u64,
     /// Download URL (GitHub Releases).
     pub url: String,
+    /// Build flavor, `store` or `full` (ADR-0007, PKG-014). Absent for the
+    /// SBOM and the licences, and in manifests written before PKG-014.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flavor: Option<String>,
 }
 
 /// The signed `releases.json` of one release.

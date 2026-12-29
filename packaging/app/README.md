@@ -9,6 +9,7 @@
 | `.github/workflows/release-app.yml` | Тег `app-v*` → сборка и GitHub Release; `workflow_dispatch` → dry run (артефакт `release-<версия>`, без публикации) |
 | `linux/package.sh` | Linux-бандл Flutter → `kinolune-<v>-linux-<arch>.tar.gz` и `kinolune-<v>-<arch>.AppImage`, `<arch>` = `x86_64` или `aarch64` по ELF-заголовку исполняемого файла (appimagetool 1.9.1 и runtime для обеих архитектур закреплены по SHA-256; собирать на машине той же архитектуры, PKG-026) |
 | `../linux/build-packages.sh` | tar.gz → `kinolune-<v>-linux-amd64.deb` и `kinolune-<v>-linux-x86_64.rpm` (на arm64 — `…-linux-arm64.deb` и `…-linux-aarch64.rpm`; nfpm 2.48.0 по SHA-256); репозитории APT/DNF — `../linux/build-repo.sh`, `linux-repo.yml` (PKG-023, ADR-0109) |
+| `android/check-update-cert.sh`, `release-cert.sha256` | Все APK подписаны сертификатом вышедших версий, иначе Android не поставит новую поверх прежней (PKG-009) |
 | `android/sign.sh` | Переподпись APK ключом из секретов (apksigner, v1+v2+v3) или оставляет debug-подпись |
 | `android/check-native-licences.sh` | Лицензионный гейт APK: только наш набор libmpv из `tools/mpv`, FFmpeg — отдельными `libav*/libsw*` с «LGPL version 2.1 or later» без `--enable-gpl/nonfree/version3`, libmpv — `-Dgpl=false` без вшитого FFmpeg; иначе релиз падает |
 | `lgpl-sources.sh` | Исходники libmpv/FFmpeg для релиза: архив `tools/mpv/build.sh sources`, сверенный с `BUILDINFO.txt` вложенных сборок (см. ниже) |
