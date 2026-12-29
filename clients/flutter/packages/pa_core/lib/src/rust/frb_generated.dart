@@ -38564,8 +38564,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreServerMachine dco_decode_core_server_machine(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return CoreServerMachine(
       name: dco_decode_String(arr[0]),
       version: dco_decode_String(arr[1]),
@@ -38574,7 +38574,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       memoryTotal: dco_decode_opt_box_autoadd_u_64(arr[4]),
       memoryAvailable: dco_decode_opt_box_autoadd_u_64(arr[5]),
       uptimeSecs: dco_decode_opt_box_autoadd_u_64(arr[6]),
-      disks: dco_decode_list_core_server_disk(arr[7]),
+      watching: dco_decode_opt_box_autoadd_u_32(arr[7]),
+      disks: dco_decode_list_core_server_disk(arr[8]),
     );
   }
 
@@ -48653,6 +48654,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_memoryTotal = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_memoryAvailable = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_uptimeSecs = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_watching = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_disks = sse_decode_list_core_server_disk(deserializer);
     return CoreServerMachine(
       name: var_name,
@@ -48662,6 +48664,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       memoryTotal: var_memoryTotal,
       memoryAvailable: var_memoryAvailable,
       uptimeSecs: var_uptimeSecs,
+      watching: var_watching,
       disks: var_disks,
     );
   }
@@ -59992,6 +59995,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_64(self.memoryTotal, serializer);
     sse_encode_opt_box_autoadd_u_64(self.memoryAvailable, serializer);
     sse_encode_opt_box_autoadd_u_64(self.uptimeSecs, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.watching, serializer);
     sse_encode_list_core_server_disk(self.disks, serializer);
   }
 

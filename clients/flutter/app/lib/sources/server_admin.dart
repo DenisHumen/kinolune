@@ -549,6 +549,7 @@ class ServerMachine {
     this.system,
     this.memoryTotal,
     this.memoryAvailable,
+    this.watching = 0,
     this.disks = const [],
   });
 
@@ -558,6 +559,9 @@ class ServerMachine {
   final String? system;
   final int? memoryTotal;
   final int? memoryAvailable;
+
+  /// Devices that watch or listen now.
+  final int watching;
 
   /// The fullest first.
   final List<ServerDisk> disks;

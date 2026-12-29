@@ -383,6 +383,7 @@ impl Catalog {
                     vfs,
                     &ScanOptions {
                         skip: skip.clone(),
+                        empty_is_real: src.kind == "kinolune",
                         ..ScanOptions::default()
                     },
                     cancel,
@@ -737,6 +738,7 @@ impl Catalog {
                 subtree: Some(folder.clone()),
                 shallow: !recursive,
                 skip: skip.clone(),
+                empty_is_real: source.kind == "kinolune",
                 ..ScanOptions::default()
             };
             let r = pa_scanner::scan(&mut conn, source_id, vfs, &options, cancel, &mut |_| {})?;

@@ -2,7 +2,8 @@
 //
 // UI-086: «О сервере» in «Настройки → Сервер → <сервер>»: the version, how
 // it was installed and on what system, the address, the memory and the
-// disks the libraries are on, with what is free. The owner alone sees it.
+// disks the libraries are on, with what is free, and how many devices watch
+// now: a number, not who and what. The owner alone sees it.
 // What the server does not know, or an older one does not say, is not
 // there.
 
@@ -44,10 +45,23 @@ class ServerMachineSection extends StatefulWidget {
 class _ServerMachineSectionState extends State<ServerMachineSection> {
   ServerMachine? _machine;
 
+  /// Someone begins and stops to watch while the page is open.
+  late final Timer _again = Timer.periodic(
+    const Duration(seconds: 20),
+    (_) => unawaited(_load()),
+  );
+
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    _again;
+  }
+
+  @override
+  void dispose() {
+    _again.cancel();
+    super.dispose();
   }
 
   @override
@@ -128,6 +142,13 @@ class _ServerMachineSectionState extends State<ServerMachineSection> {
                 widget.session.address,
           ].join(' · '),
         ),
+        if (m.watching > 0)
+          ThingRow(
+            key: const ValueKey('server-machine-watching'),
+            picture: const ThingPicture(icon: Icons.play_circle_outline),
+            title: l.serverMachineWatching(m.watching),
+            detail: l.serverMachineWatchingDetail,
+          ),
         if (memory != null && memory > 0)
           ThingRow(
             key: const ValueKey('server-machine-memory'),

@@ -365,6 +365,77 @@ fn missing_files_are_soft_deleted_restored_and_purged_after_grace() {
     assert_eq!(paths(&conn), ["/back.mkv", "/keep.mkv"]);
 }
 
+/// BUG-431: after a power cut the computer is up before the disk with the
+/// films, and the folder it is mounted on is there and empty.
+#[test]
+fn an_emptied_root_is_a_disk_that_is_not_connected() {
+    let vfs = MemVfs::with(&[("/Movies/a.mkv", 1), ("/b.mkv", 2)]);
+    let mut conn = library();
+    run(&mut conn, &vfs, T0);
+    let before = rows(&conn);
+
+    vfs.remove("/Movies/a.mkv");
+    vfs.remove("/b.mkv");
+    let look = |conn: &mut Connection, o: &ScanOptions| {
+        scan(conn, 1, &vfs, o, &CancelToken::new(), &mut |_| {})
+    };
+    // However long the disk is away.
+    for days in [1, 30] {
+        let err = look(&mut conn, &opts(T0 + days * DAY_MS)).unwrap_err();
+        assert!(
+            matches!(&err, ScanError::SourceUnavailable(e) if e.kind() == ErrorKind::Unavailable),
+            "{err}"
+        );
+        assert_eq!(rows(&conn), before);
+    }
+
+    // It is back: the same files, nothing is read again.
+    vfs.put("/Movies/a.mkv", 1, T0);
+    vfs.put("/b.mkv", 2, T0);
+    let r = run(&mut conn, &vfs, T0 + 31 * DAY_MS);
+    assert_eq!((r.unchanged, r.added, r.restored), (2, 0, 0));
+
+    // One of them deleted, or something else left in the folder: gone.
+    vfs.remove("/b.mkv");
+    assert_eq!(run(&mut conn, &vfs, T0 + 32 * DAY_MS).marked_missing, 1);
+    vfs.remove("/Movies/a.mkv");
+    vfs.put("/notes.txt", 1, T0);
+    assert_eq!(run(&mut conn, &vfs, T0 + 33 * DAY_MS).marked_missing, 1);
+
+    // Nothing was there before: an empty folder is just that.
+    vfs.remove("/notes.txt");
+    assert_eq!(run(&mut conn, &vfs, T0 + 34 * DAY_MS).files_seen, 0);
+}
+
+#[test]
+fn an_empty_root_is_believed_after_a_write_and_from_a_server() {
+    for options in [
+        ScanOptions {
+            shallow: true,
+            ..opts(T0 + DAY_MS)
+        },
+        ScanOptions {
+            empty_is_real: true,
+            ..opts(T0 + DAY_MS)
+        },
+    ] {
+        let vfs = MemVfs::with(&[("/a.mkv", 1)]);
+        let mut conn = library();
+        run(&mut conn, &vfs, T0);
+        vfs.remove("/a.mkv");
+        let r = scan(
+            &mut conn,
+            1,
+            &vfs,
+            &options,
+            &CancelToken::new(),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(r.marked_missing, 1);
+    }
+}
+
 #[test]
 fn failed_folder_keeps_its_files() {
     let vfs = MemVfs::with(&[

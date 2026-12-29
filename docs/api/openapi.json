@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.25"
+    "version": "1.26"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -9079,6 +9079,7 @@
           "version",
           "kind",
           "processors",
+          "watching",
           "disks"
         ],
         "properties": {
@@ -9133,6 +9134,12 @@
           "version": {
             "type": "string",
             "description": "Version of the server."
+          },
+          "watching": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many devices are watching or listening right now: not who and not\nwhat, that is their own business.",
+            "minimum": 0
           }
         }
       },

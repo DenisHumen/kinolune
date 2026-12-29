@@ -189,6 +189,9 @@ pub struct Machine {
     pub processors: u32,
     #[serde(default)]
     pub uptime_secs: Option<u64>,
+    /// Devices that watch or listen now; `None` before API 1.26.
+    #[serde(default)]
+    pub watching: Option<u32>,
     #[serde(default)]
     pub disks: Vec<MachineDisk>,
 }

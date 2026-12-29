@@ -2116,6 +2116,8 @@
   "serverMachineTight": "[áļɱóšţ ƒúļļ·····]",
   "serverMachineTitle": "[Åƀóúţ ţĥé šéŕṽéŕ·······]",
   "serverMachineVersion": "[ṽéŕšíóñ··· {version}]",
+  "serverMachineWatching": "{count, plural, one{{count} ðéṽíçé íš ŵáţçĥíñĝ ñóŵ·········} other{{count} ðéṽíçéš áŕé ŵáţçĥíñĝ ñóŵ··········}}",
+  "serverMachineWatchingDetail": "[Ŕéšţáŕţíñĝ ţĥé šéŕṽéŕ ñóŵ ŵóúļð íñţéŕŕúþţ ţĥéɱ.···················]",
   "serverManageAddFolder": "[Åðð á ƒóļðéŕ·····]",
   "serverManageConfigLibrary": "[Ƒŕóɱ ţĥé šéŕṽéŕ'š çóñƒíĝ ƒíļé············]",
   "serverManageFolderDenied": "[Ţĥé šéŕṽéŕ íšñ’ţ áļļóŵéð ţó ŕéáð ţĥíš ƒóļðéŕ. Ĝíṽé íţ áççéšš áñð šçáñ áĝáíñ.·······························]",
