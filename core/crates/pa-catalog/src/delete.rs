@@ -8,6 +8,9 @@
 //! download, another source) has them back, and other devices are not
 //! touched; forgetting it is the separate "Mark unwatched".
 //!
+//! SRV-030: the user's own server is read-only for the app and deletes its
+//! files itself when its owner asks ([`pa_vfs::MediaDeleter`]).
+//!
 //! LIB-034: a file may be in the library by several ways. A source that only
 //! reads (the user's own server) does not stand in the way of deleting the
 //! same file through one that writes, and is not a second line of the
@@ -18,8 +21,9 @@ use std::time::{Duration, Instant};
 
 use pa_library::rusqlite::{self, Connection, params};
 use pa_scanner::CancelToken;
+use pa_vfs::files::Touched;
 use pa_vfs::media_delete::{self, DeletionPlan};
-use pa_vfs::{ErrorKind, Vfs, VfsPath};
+use pa_vfs::{ErrorKind, Vfs, VfsError, VfsPath};
 
 use crate::items::ItemRef;
 use crate::{Catalog, Error};
@@ -60,6 +64,36 @@ const FILES_OF_TRACK: &str = "SELECT f.source_id, f.path, f.id, f.size_bytes, f.
                                    AND (t.album_id = o.album_id OR f.source_id <> fo.source_id)))
     WHERE o.id = ?1 AND f.missing_since_ms IS NULL";
 
+const FILE: &str = "SELECT f.source_id, f.path, f.id, f.size_bytes, f.oshash FROM files f
+    WHERE f.id = ?1 AND f.missing_since_ms IS NULL";
+
+/// What to delete: whole items, and single media files by their `files` id.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DeleteTargets<'a> {
+    pub items: &'a [ItemRef],
+    /// A file of a film that has several (SRV-030: the app names files, the
+    /// server's items may be cut differently).
+    pub files: &'a [i64],
+}
+
+impl<'a> From<&'a [ItemRef]> for DeleteTargets<'a> {
+    fn from(items: &'a [ItemRef]) -> Self {
+        Self { items, files: &[] }
+    }
+}
+
+impl<'a, const N: usize> From<&'a [ItemRef; N]> for DeleteTargets<'a> {
+    fn from(items: &'a [ItemRef; N]) -> Self {
+        items.as_slice().into()
+    }
+}
+
+impl<'a> From<&'a Vec<ItemRef>> for DeleteTargets<'a> {
+    fn from(items: &'a Vec<ItemRef>) -> Self {
+        items.as_slice().into()
+    }
+}
+
 /// The query of the present files of `item` and its id.
 fn files_query(item: ItemRef) -> (&'static str, i64) {
     match item {
@@ -76,6 +110,9 @@ struct MediaFile {
     /// Size and OSHash: equal for the same file in two sources (LIB-034).
     same: Option<(i64, String)>,
 }
+
+/// The user's own server.
+const SERVER_KIND: &str = "kinolune";
 
 /// Source kinds that only read (`Vfs::as_write` is `None`).
 const READ_ONLY_KINDS: &[&str] = &[
@@ -116,15 +153,19 @@ fn take_seen(
     out
 }
 
-/// The present media files of `items`, by source.
+/// The present media files of `targets`, by source.
 fn media_files(
     conn: &Connection,
-    items: &[ItemRef],
+    targets: DeleteTargets<'_>,
 ) -> Result<BTreeMap<i64, Vec<MediaFile>>, Error> {
     let mut out: BTreeMap<i64, Vec<MediaFile>> = BTreeMap::new();
-    for &item in items {
+    let mut queries = Vec::with_capacity(targets.items.len() + targets.files.len());
+    for &item in targets.items {
         crate::profiles::require_visible(conn, item)?;
-        let (sql, id) = files_query(item);
+        queries.push(files_query(item));
+    }
+    queries.extend(targets.files.iter().map(|&id| (FILE, id)));
+    for (sql, id) in queries {
         let mut stmt = conn.prepare_cached(sql)?;
         let rows = stmt.query_map(params![id], |r| {
             Ok((
@@ -171,6 +212,61 @@ fn on_source(vfs: &dyn Vfs, files: &[MediaFile]) -> Result<Vec<VfsPath>, Error> 
     Ok(out)
 }
 
+/// What deleting `files` takes from their source.
+fn plan_on(vfs: &dyn Vfs, files: &[MediaFile]) -> Result<DeletionPlan, Error> {
+    let Some(source) = vfs.as_media_deleter() else {
+        let paths = on_source(vfs, files)?;
+        return Ok(media_delete::plan(vfs, &paths, &VfsPath::root())?);
+    };
+    source.look_again();
+    let paths = on_source(vfs, files)?;
+    if paths.is_empty() {
+        return Ok(DeletionPlan::default());
+    }
+    match source.plan(&paths) {
+        Ok(Some(plan)) => Ok(plan),
+        Ok(None) => Err(Error::ReadOnly("the source keeps its files".into())),
+        Err(e) => Err(source_error(e)),
+    }
+}
+
+/// Carries `plan` out; the folders to list again.
+fn apply_on(
+    vfs: &dyn Vfs,
+    files: &[MediaFile],
+    plan: &DeletionPlan,
+    permanent: bool,
+) -> Result<Vec<Touched>, Error> {
+    let Some(source) = vfs.as_media_deleter() else {
+        return Ok(media_delete::apply(vfs, plan, permanent)?);
+    };
+    if plan.entries.is_empty() {
+        return Ok(Vec::new());
+    }
+    let paths = on_source(vfs, files)?;
+    source.delete(&paths, permanent).map_err(source_error)?;
+    source.look_again();
+    let mut dirs: Vec<Touched> = Vec::new();
+    for e in &plan.entries {
+        let dir = e.path.parent().unwrap_or_else(VfsPath::root);
+        if !dirs.iter().any(|t| t.dir == dir) {
+            dirs.push(Touched {
+                dir,
+                recursive: false,
+            });
+        }
+    }
+    Ok(dirs)
+}
+
+fn source_error(e: VfsError) -> Error {
+    match e.kind() {
+        ErrorKind::PermissionDenied => Error::Denied(e.to_string()),
+        ErrorKind::Unsupported => Error::Outdated(e.to_string()),
+        _ => e.into(),
+    }
+}
+
 /// The files as a plan, for closing them.
 fn shown(files: &[MediaFile]) -> DeletionPlan {
     DeletionPlan {
@@ -202,9 +298,12 @@ const FORGET_WAIT: Duration = Duration::from_secs(60);
 impl Catalog {
     /// What «Удалить» on `items` takes, by source: shown in the
     /// confirmation before anything goes. Reads the sources, writes nothing.
-    pub fn plan_delete(&self, items: &[ItemRef]) -> Result<Vec<SourceDeletion>, Error> {
+    pub fn plan_delete<'a>(
+        &self,
+        targets: impl Into<DeleteTargets<'a>>,
+    ) -> Result<Vec<SourceDeletion>, Error> {
         Ok(self
-            .plan_files(items)?
+            .plan_files(targets.into())?
             .planned
             .into_iter()
             .map(|(p, _)| p)
@@ -216,7 +315,7 @@ impl Catalog {
     /// source.
     pub fn delete_sources(&self, item: ItemRef) -> Result<Vec<i64>, Error> {
         let conn = self.lock();
-        let mut files = media_files(&conn, &[item])?;
+        let mut files = media_files(&conn, [item].as_slice().into())?;
         let mut reads_only = std::collections::HashSet::new();
         for id in files.keys() {
             if let Some(s) = crate::sources::get(&conn, *id)?
@@ -226,12 +325,20 @@ impl Catalog {
             }
         }
         take_seen(&mut files, |s| reads_only.contains(&s));
-        Ok(files.into_keys().collect())
+        let mut out = Vec::new();
+        for id in files.into_keys() {
+            // The server needs no writing from here: it deletes itself.
+            let own = crate::sources::get(&conn, id)?.is_some_and(|s| s.kind == SERVER_KIND);
+            if !own {
+                out.push(id);
+            }
+        }
+        Ok(out)
     }
 
     /// [`plan_delete`](Self::plan_delete) with the files it takes.
-    fn plan_files(&self, items: &[ItemRef]) -> Result<Deletion, Error> {
-        let mut files = media_files(&self.lock(), items)?;
+    fn plan_files(&self, targets: DeleteTargets<'_>) -> Result<Deletion, Error> {
+        let mut files = media_files(&self.lock(), targets)?;
         let mut kinds = BTreeMap::new();
         for id in files.keys() {
             let kind = crate::sources::get(&self.lock(), *id)?.map(|s| s.kind);
@@ -244,8 +351,7 @@ impl Catalog {
         let mut planned = Vec::new();
         for (source_id, files) in files {
             let vfs = self.connect(source_id)?;
-            let paths = on_source(vfs.as_ref(), &files)?;
-            let plan = media_delete::plan(vfs.as_ref(), &paths, &VfsPath::root())?;
+            let plan = plan_on(vfs.as_ref(), &files)?;
             planned.push((SourceDeletion { source_id, plan }, files));
         }
         Ok(Deletion { planned, seen })
@@ -267,23 +373,29 @@ impl Catalog {
     /// tries. An app that plays files deletes through
     /// [`SourceOpener::delete_items`](crate::SourceOpener::delete_items),
     /// which closes its own first (BUG-204).
-    pub fn delete_items(&self, items: &[ItemRef], permanent: bool) -> Result<DeleteReport, Error> {
-        self.delete_items_with(items, permanent, |_, _| ())
+    pub fn delete_items<'a>(
+        &self,
+        targets: impl Into<DeleteTargets<'a>>,
+        permanent: bool,
+    ) -> Result<DeleteReport, Error> {
+        self.delete_items_with(targets.into(), permanent, |_, _| ())
     }
 
     /// [`delete_items`](Self::delete_items) that keeps what `close` returns
     /// for a source while the plan of that source is carried out.
     pub(crate) fn delete_items_with<G>(
         &self,
-        items: &[ItemRef],
+        targets: DeleteTargets<'_>,
         permanent: bool,
         close: impl Fn(i64, &DeletionPlan) -> G,
     ) -> Result<DeleteReport, Error> {
-        let Deletion { planned, seen } = self.plan_files(items)?;
+        let Deletion { planned, seen } = self.plan_files(targets)?;
         let mut sources = Vec::with_capacity(planned.len());
         for (SourceDeletion { source_id, plan }, files) in planned {
             let vfs = self.connect(source_id)?;
-            pa_vfs::files::writer(vfs.as_ref())?;
+            if vfs.as_media_deleter().is_none() {
+                pa_vfs::files::writer(vfs.as_ref())?;
+            }
             sources.push((source_id, vfs, plan, files));
         }
         // Closed everywhere before anything goes: a player reading a film
@@ -302,10 +414,9 @@ impl Catalog {
                 .iter()
                 .any(|f| f.same.as_ref().is_some_and(|s| gone.contains(s)))
             {
-                let left = on_source(vfs.as_ref(), &files)?;
-                plan = media_delete::plan(vfs.as_ref(), &left, &VfsPath::root())?;
+                plan = plan_on(vfs.as_ref(), &files)?;
             }
-            let touched = media_delete::apply(vfs.as_ref(), &plan, permanent)
+            let touched = apply_on(vfs.as_ref(), &files, &plan, permanent)
                 .inspect_err(|e| tracing::warn!(source_id, "delete of media failed: {e}"))?;
             report.entries += u64::try_from(plan.entries.len()).unwrap_or(u64::MAX);
             let ids: Vec<i64> = files.iter().map(|f| f.id).collect();

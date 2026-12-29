@@ -93,8 +93,12 @@ Widget _card(AppServices s) => Services(
 
 /// How much the card's artwork is muted: 0 — full colour.
 double _dim(WidgetTester t) {
+  // Not the layer of a title out of reach, which is around it (UI-085).
   final f = find.descendant(
-    of: find.byKey(const ValueKey('card')),
+    of: find.descendant(
+      of: find.byKey(const ValueKey('card')),
+      matching: find.byType(WatchedDim),
+    ),
     matching: find.byType(WatchedDimLayer),
   );
   expect(

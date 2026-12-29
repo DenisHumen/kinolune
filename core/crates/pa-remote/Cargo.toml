@@ -18,6 +18,7 @@ pa-vfs = { path = "../pa-vfs" }
 pa-runtime = { path = "../pa-runtime" }
 # Blocking client (ADR-0013: pa-vfs is synchronous); rustls with the ring
 # provider, no OpenSSL and no aws-lc (deny.toml).
+flate2.workspace = true
 reqwest = { workspace = true, features = ["blocking", "rustls-no-provider"] }
 # A new family key (SRV-025).
 getrandom.workspace = true

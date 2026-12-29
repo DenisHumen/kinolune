@@ -573,7 +573,8 @@ fn a_film_deleted_by_the_share_goes_once_and_from_both() {
     assert!(!root.join(HEAT).exists());
     assert!(h.cat.movies().unwrap().iter().all(|m| m.title != "Heat"));
 
-    // A film only the server has is not deleted.
+    // A film only the server has: nothing has to be writable from here, the
+    // server deletes itself (SRV-030). One that cannot is an error.
     let alone = "Movies/Alien (1979)/Alien.1979.mkv";
     let server = h.dir.path().join("other");
     put(&server, alone, 9);
@@ -582,8 +583,9 @@ fn a_film_deleted_by_the_share_goes_once_and_from_both() {
     let (other, _) = h.add("kinolune", &server);
     h.scan();
     let alien = h.movie("Alien").id;
-    assert_eq!(h.cat.delete_sources(alien).unwrap(), [other]);
+    assert!(h.cat.delete_sources(alien).unwrap().is_empty());
     assert!(h.cat.delete_items(&[alien], true).is_err());
+    assert!(server.join(alone).exists());
     let dune = h.movie("Dune").id;
     h.cat.delete_items(&[dune], true).unwrap();
     assert!(!root.join(DUNE).exists());

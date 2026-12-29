@@ -41,6 +41,7 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
+import '../widgets/reach_art.dart';
 import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
@@ -465,6 +466,8 @@ class _MovieDetailState extends State<_MovieDetail> {
             const RecognizedByFramesLine(),
           ],
           SizedBox(height: d.isTv ? 18 : (d.isCompact(context) ? 14 : 20)),
+          // UI-085: the server with the film is off.
+          ReachNotice(id: item.id, path: item.filePath),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
             trailer: _trailer,

@@ -488,7 +488,7 @@ fn transcode(
         max_height: Some(max_height),
         ..ClientProfile::browser()
     };
-    let playback = match client.playback(file, &profile, None, None) {
+    let playback = match client.playback(file, &profile, None, None, None) {
         Ok(p) => p,
         Err(e) => return serde_json::json!({"session": session, "error": e.to_string()}),
     };

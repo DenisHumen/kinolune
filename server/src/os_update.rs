@@ -265,6 +265,11 @@ impl OsUpdater {
         }
     }
 
+    /// Whether the agent of Kinolune OS is here.
+    pub(crate) fn is_there(&self) -> bool {
+        self.socket.exists()
+    }
+
     async fn status(&self, watching: usize) -> Result<OsUpdate, OsUpdateError> {
         let body = self.call("GET", "/v1/status", None).await?;
         let status: AgentStatus = serde_json::from_slice(&body)

@@ -12,8 +12,11 @@
 //! Two kinds of signals change a status:
 //!
 //! - **active probes**: a cheap protocol check ([`Prober`]) every
-//!   [`Policy::interval`] (30 s) while the app is in front; when a target
-//!   is down the interval doubles up to [`Policy::max_backoff`] (5 min).
+//!   [`Policy::interval`] (15 s) while the app is in front; when a target
+//!   is down it is asked every [`Policy::down_interval`] (8 s), so that its
+//!   films come back to life by themselves (UI-085). Clouds, the devices of
+//!   the family and everything in the background are asked less and less, up
+//!   to [`Policy::max_backoff`] (5 min).
 //!   A network change and coming back to the front probe everything at
 //!   once. A phone in the background does not probe at all (battery); a
 //!   desktop, TV or server in the background probes every
@@ -312,8 +315,10 @@ pub enum AppState {
 /// Timing of the monitor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {
-    /// Probe interval in front while a target answers (30 s).
+    /// Probe interval in front while a target answers (15 s).
     pub interval: Duration,
+    /// Interval in front while a server or a disk is down (8 s).
+    pub down_interval: Duration,
     /// Longest interval while a target is down (5 min).
     pub max_backoff: Duration,
     /// Interval in the background on a device that may probe there
@@ -330,7 +335,8 @@ pub struct Policy {
 impl Default for Policy {
     fn default() -> Self {
         Self {
-            interval: Duration::from_secs(30),
+            interval: Duration::from_secs(15),
+            down_interval: Duration::from_secs(8),
             max_backoff: Duration::from_secs(300),
             background_interval: Duration::from_secs(300),
             mobile: false,
@@ -388,8 +394,8 @@ impl Tracker {
         ms(target.min_interval.map_or(base, |m| m.max(base)))
     }
 
-    /// The interval after `failures` failed probes in a row: 30 s, 60 s,
-    /// 120 s, 240 s, then 5 min.
+    /// The interval after `failures` failed probes in a row of a target that
+    /// is asked less and less: 15 s, 30 s, 60 s, 120 s, 240 s, then 5 min.
     #[must_use]
     pub fn backoff(&self, failures: u32) -> Duration {
         let steps = failures.saturating_sub(1).min(16);
@@ -490,7 +496,15 @@ impl Tracker {
             .get(id)
             .map(|s| self.base_interval(&s.target))?;
         let failures_after = self.targets.get(id).map_or(0, |s| s.failures + 1);
-        let backoff = ms(self.backoff(failures_after)).max(base.min(ms(policy.max_backoff)));
+        let soon = self.app == AppState::Foreground
+            && self.targets.get(id).is_some_and(|s| {
+                s.target.min_interval.is_none() && s.target.kind != TargetKind::SyncPeer
+            });
+        let backoff = if soon {
+            ms(policy.down_interval)
+        } else {
+            ms(self.backoff(failures_after)).max(base.min(ms(policy.max_backoff)))
+        };
         let state = self.targets.get_mut(id)?;
         // A failed operation while the device is offline says nothing
         // about the target.
@@ -915,14 +929,14 @@ mod tests {
     }
 
     #[test]
-    fn up_target_is_probed_every_30_s() {
+    fn up_target_is_probed_every_15_s() {
         let mut t = Tracker::new(Policy::default());
         t.set_targets(vec![target("a")], 0);
         let tr = t.record("a", &ok(), 0, false).unwrap();
         assert_eq!((tr.from, tr.to), (Status::Unknown, Status::Available));
-        assert!(t.due(29 * S).is_empty());
-        assert_eq!(t.due(30 * S).len(), 1);
-        assert_eq!(t.next_wakeup(), Some(30 * S));
+        assert!(t.due(14 * S).is_empty());
+        assert_eq!(t.due(15 * S).len(), 1);
+        assert_eq!(t.next_wakeup(), Some(15 * S));
     }
 
     #[test]
@@ -938,10 +952,8 @@ mod tests {
         assert_eq!(tr.reason.as_deref(), Some("connection refused"));
     }
 
-    #[test]
-    fn backoff_doubles_up_to_5_min_and_resets() {
-        let mut t = Tracker::new(Policy::default());
-        t.set_targets(vec![target("a")], 0);
+    /// The gaps between seven failed probes in a row, in seconds.
+    fn gaps(t: &mut Tracker) -> Vec<i64> {
         let mut now = 0;
         let mut gaps = Vec::new();
         for _ in 0..7 {
@@ -950,12 +962,28 @@ mod tests {
             gaps.push((next - now) / S);
             now = next;
         }
-        assert_eq!(gaps, vec![30, 60, 120, 240, 300, 300, 300]);
+        gaps
+    }
+
+    #[test]
+    fn a_server_that_is_down_is_asked_every_8_s_in_front() {
+        let mut t = Tracker::new(Policy::default());
+        t.set_targets(vec![target("a")], 0);
+        assert_eq!(gaps(&mut t), vec![8; 7]);
         // "Unavailable since" stays at the first failure.
         assert_eq!(t.get("a").unwrap().since_ms, Some(0));
-        t.record("a", &ok(), now, false);
+        t.record("a", &ok(), 60 * S, false);
         assert_eq!(t.get("a").unwrap().failures, 0);
-        assert_eq!(t.get("a").unwrap().next_probe_ms, Some(now + 30 * S));
+        assert_eq!(t.get("a").unwrap().next_probe_ms, Some(75 * S));
+    }
+
+    #[test]
+    fn a_device_of_the_family_is_asked_less_and_less_up_to_5_min() {
+        let mut t = Tracker::new(Policy::default());
+        let mut peer = target("a");
+        peer.kind = TargetKind::SyncPeer;
+        t.set_targets(vec![peer], 0);
+        assert_eq!(gaps(&mut t), vec![15, 30, 60, 120, 240, 300, 300]);
     }
 
     #[test]
@@ -972,7 +1000,7 @@ mod tests {
             .unwrap();
         assert_eq!(tr.to, Status::NoAccess);
         // No backoff: the user may fix the password any moment.
-        assert_eq!(t.get("a").unwrap().next_probe_ms, Some(30 * S));
+        assert_eq!(t.get("a").unwrap().next_probe_ms, Some(15 * S));
         assert_eq!(t.get("a").unwrap().failures, 0);
     }
 
@@ -1020,7 +1048,7 @@ mod tests {
         for i in 0..5 {
             t.record("a", &down(), i * 300 * S, false);
         }
-        // Next probe by backoff is 5 min away; a network event probes now.
+        // The next probe is seconds away; a network event probes now.
         t.network_changed(true, 1_300 * S);
         assert_eq!(t.due(1_300 * S).len(), 1);
         let tr = t.record("a", &ok(), 1_301 * S, false).unwrap();

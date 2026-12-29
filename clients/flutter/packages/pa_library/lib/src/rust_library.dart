@@ -3829,11 +3829,12 @@ class _RustLiveQuality implements LiveQuality {
   }
 
   @override
-  Future<String?> playlist(int kbps, {int? audio}) async {
+  Future<String?> playlist(int kbps, {int? audio, int? subtitle}) async {
     final path = await _core.kinoluneLivePath(
       relPath: _relPath,
       kbps: kbps,
       audio: audio,
+      subtitle: subtitle,
     );
     return path == null ? null : RustLibrary.streamUrl(_base, _sourceId, path);
   }

@@ -32,6 +32,7 @@ pub mod auth;
 pub mod compat;
 pub mod config;
 pub mod conns;
+pub mod deletion;
 pub mod events;
 pub mod family;
 pub mod family_admin;
@@ -40,10 +41,14 @@ pub mod fuzzing;
 mod http;
 pub mod install_count;
 pub mod jobs;
+#[cfg(unix)]
+pub mod keeper;
 pub mod landlock;
 pub mod libraries;
 pub mod logging;
+mod machine;
 pub mod media;
+mod name;
 pub mod net;
 pub mod notice;
 pub mod os_update;
@@ -348,6 +353,7 @@ pub struct Server {
     /// Compatibility with the current apps (PKG-001).
     compat: compat::CompatWatch,
     install_count: install_count::InstallCount,
+    name: name::ServerName,
     os_updater: os_update::OsUpdater,
     /// Access from outside the home over iroh (SRV-013), switched from the
     /// owner's app too (SRV-029).
@@ -383,6 +389,12 @@ impl Server {
             .ok()
             .filter(|a| !a.ip().is_unspecified())
             .map(|a| a.to_string());
+        let name = {
+            let (given, dir) = (config.discovery.name.clone(), data_dir.to_owned());
+            tokio::task::spawn_blocking(move || name::ServerName::open(given.as_deref(), &dir))
+                .await
+                .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+        };
         let activity = activity::Activity::default();
         let events = events::Events::default();
         let (library, media, hub, auth, jobs, tls, family, anidb, previews, storage, twitch) = {
@@ -391,7 +403,7 @@ impl Server {
             let auth_config = config.auth.clone();
             let tls_config = config.tls.clone();
             let family_config = config.family.clone();
-            let server_name = announce::display_name(config.discovery.name.as_deref());
+            let server_name = name.get();
             let anidb_config = config.anidb.clone();
             let trickplay_config = config.trickplay.clone();
             let transcode_config = config.transcode.clone();
@@ -561,8 +573,9 @@ impl Server {
             context: "local address".to_owned(),
             source,
         })?;
-        let web = web::Web::new(config, hub.hub_id(), tls.is_some(), bound);
+        let web = web::Web::new(config, name.clone(), hub.hub_id(), tls.is_some(), bound);
         Ok(Self {
+            name,
             web,
             remote,
             compat: compat::CompatWatch::new(&config.updates),
@@ -695,6 +708,11 @@ impl Server {
         &self.compat
     }
 
+    /// The name of this server, in one place (UI-086).
+    pub(crate) fn name(&self) -> &name::ServerName {
+        &self.name
+    }
+
     /// The anonymous count of installs (SUB-030).
     pub fn install_count(&self) -> &install_count::InstallCount {
         &self.install_count
@@ -741,7 +759,7 @@ impl Server {
             tracing::info!(%addr, "not announcing on mDNS: listening on loopback only");
             return None;
         }
-        let name = announce::display_name(self.discovery.name.as_deref());
+        let name = self.name.get();
         let id = self.server_id().to_owned();
         let fingerprint = self.fingerprint();
         let mdns = self.mdns.clone();
@@ -804,6 +822,28 @@ impl Server {
                     }
                 })
             });
+        // UI-086: the owner renamed the server.
+        let rename_watch = {
+            let mut names = self.name.changes();
+            let announcer = announcer.clone();
+            let hub = self.hub.clone();
+            tokio::spawn(async move {
+                while names.changed().await.is_ok() {
+                    let name = names.borrow_and_update().clone();
+                    let (announcer, hub) = (announcer.clone(), hub.clone());
+                    let done = tokio::task::spawn_blocking(move || {
+                        hub.set_name(&name);
+                        announcer.map_or(Ok(()), |a| a.set_name(&name))
+                    })
+                    .await;
+                    match done {
+                        Ok(Ok(())) => {}
+                        Ok(Err(e)) => tracing::warn!(error = %e, "mDNS: new name not announced"),
+                        Err(e) => tracing::warn!(error = %e, "renaming panicked"),
+                    }
+                }
+            })
+        };
         // SRV-023: tell the administrators about other new servers on the
         // LAN; a fresh server may tell the push relay (Kinolune+, off).
         let new_servers = if announcer.is_some() && self.discovery.watch_new_servers {
@@ -862,10 +902,43 @@ impl Server {
                 .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
         };
         let storage_cleanup = self.storage.schedule_cleanup(self.jobs.clone());
+        let trash_purge = deletion::schedule_purge(self.libraries.clone());
         let playback = self.events.forward_playback(&self.hub);
         // Scans of the libraries manager (SRV-005) show on the event
         // stream as `scan.progress` and `library.updated` (SRV-011).
         let library_events = self.events.forward_libraries(&self.libraries);
+        // SRV-032: what a person fixed in an app is taken here too: at the
+        // start, when it comes, and after a scan that found its folder.
+        let fixes = self.fingerprint().map(|pin| {
+            let (hub, libraries) = (self.hub.clone(), self.libraries.clone());
+            let mut scans = self.libraries.subscribe();
+            let pin = pin.to_string();
+            tokio::spawn(async move {
+                let mut news = hub.fixes();
+                loop {
+                    news.mark_unchanged();
+                    let (h, l, pin) = (hub.clone(), libraries.clone(), pin.clone());
+                    let _ =
+                        tokio::task::spawn_blocking(move || l.take_fixes(&h.fixes_of(&pin))).await;
+                    loop {
+                        tokio::select! {
+                            more = news.changed() => {
+                                if more.is_err() {
+                                    return;
+                                }
+                                break;
+                            }
+                            scan = scans.recv() => match scan {
+                                Ok(libraries::LibraryEvent::ScanDone { error: None, .. })
+                                | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => break,
+                                Ok(_) => {}
+                                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                            }
+                        }
+                    }
+                }
+            })
+        });
         // SRV-024: after every scan, previews for the new video files.
         let previews_after_scans = {
             let mut scans = self.libraries.subscribe();
@@ -1006,6 +1079,8 @@ impl Server {
             watch.abort();
             let _ = watch.await;
         }
+        rename_watch.abort();
+        let _ = rename_watch.await;
         if let Some(new_servers) = new_servers {
             let _ = tokio::task::spawn_blocking(move || new_servers.stop()).await;
         }
@@ -1025,8 +1100,11 @@ impl Server {
         playback.abort();
         library_events.abort();
         previews_after_scans.abort();
-        if let Some(cleanup) = storage_cleanup {
-            cleanup.abort();
+        if let Some(fixes) = fixes {
+            fixes.abort();
+        }
+        for task in [storage_cleanup, trash_purge].into_iter().flatten() {
+            task.abort();
         }
         let _ = tokio::task::spawn_blocking(move || drop(storage_monitor)).await;
         {

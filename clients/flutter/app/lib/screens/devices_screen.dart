@@ -439,12 +439,18 @@ class _Stage extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, box) {
               final large = MediaQuery.textScalerOf(context).scale(10) / 10;
+              // The largest letters: one under another, words beside.
+              final wide = d.isCompact(context) && large >= 1.6;
               final wish = (d.isCompact(context) ? 148.0 : 172.0) * large;
               // Never one lonely thing in a second row: three stand in one.
               final row = all.length == 3 && large < 1.2
                   ? box.maxWidth / 3
                   : box.maxWidth / 2;
-              final width = wish > row ? row : wish;
+              final width = wide
+                  ? box.maxWidth
+                  : wish > row
+                  ? row
+                  : wish;
               return Wrap(
                 alignment: WrapAlignment.center,
                 runSpacing: 14,
@@ -452,7 +458,16 @@ class _Stage extends StatelessWidget {
                   for (final x in all)
                     SizedBox(
                       width: width,
-                      child: _DeviceTile(device: x, onOpen: onDevice),
+                      // Twice the size is as much as whole words have
+                      // room for beside the picture.
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: wide ? 2 : double.infinity,
+                        child: _DeviceTile(
+                          device: x,
+                          onOpen: onDevice,
+                          wide: wide,
+                        ),
+                      ),
                     ),
                 ],
               );
@@ -467,7 +482,13 @@ class _Stage extends StatelessWidget {
 }
 
 class _DeviceTile extends StatelessWidget {
-  const _DeviceTile({required this.device, required this.onOpen});
+  const _DeviceTile({
+    required this.device,
+    required this.onOpen,
+    this.wide = false,
+  });
+
+  final bool wide;
 
   final SyncDevice device;
   final void Function(SyncDevice device, BuildContext at)? onOpen;
@@ -493,6 +514,7 @@ class _DeviceTile extends StatelessWidget {
       status: status,
       statusColor: device.clockDiverged ? KColors.statusWarning : null,
       menu: true,
+      wide: wide,
       onPress: open == null ? null : (at) => open(device, at),
       art: (context, focus) => DeviceArt(
         kind: device.kind,

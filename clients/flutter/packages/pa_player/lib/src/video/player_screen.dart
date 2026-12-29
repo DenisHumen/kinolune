@@ -1025,6 +1025,9 @@ class PlayerScreenState extends State<PlayerScreen>
     _governed = source;
     _governor = null;
     _fullUri = null;
+    _qualitySubtitle = null;
+    _wantedInner = null;
+    _linesLost = false;
     if (source == null || _live) return;
     _fullUri = request.uri;
     _governor = QualityGovernor(fileKbps: source.fileKbps)..opened(_qualityNow);
@@ -1049,25 +1052,27 @@ class PlayerScreenState extends State<PlayerScreen>
       // The lower quality did not open: the film as it is.
       if (governor.kbps != null && s.error != null) {
         governor.refused(_qualityNow, stays: null);
-        await _playQuality(full);
+        await _playQuality(full, inner: _qualitySubtitle);
         return;
       }
+      if (await _keepSubtitles(s, governor, full)) return;
       final before = governor.kbps;
       final move = governor.sample(
         _qualityNow,
         playing: s.playing && !s.completed,
         buffering: s.buffering,
-        // Subtitles inside the file are not in the lower quality: whoever
-        // reads them keeps the file.
-        link: _readsInnerSubtitles(s) && before == null
+        // A player that does not show the subtitles of the lower quality:
+        // whoever reads them keeps the file.
+        link: _linesLost && before == null && _innerSubtitle(s) != null
             ? const QualityLink(away: false)
             : link,
       );
       if (move is! QualityTo) return;
       if (move.kbps == null) {
-        await _playQuality(full);
+        await _playQuality(full, inner: _qualitySubtitle);
         return;
       }
+      if (before == null) _qualitySubtitle = _innerSubtitle(s);
       final audio = s.audioTracks.where((t) => !t.external).toList();
       final index = audio.indexWhere((t) => t.id == s.audioTrack?.id);
       final uri = await source.uriAt(
@@ -1075,6 +1080,7 @@ class PlayerScreenState extends State<PlayerScreen>
         // The lower quality has one audio track, the chosen one: the next
         // step takes the same.
         audio: before == null ? (index < 0 ? null : index) : _qualityAudio,
+        subtitle: _qualitySubtitle,
       );
       if (!mounted || !identical(source, _governed)) return;
       if (uri == null) {
@@ -1086,7 +1092,7 @@ class PlayerScreenState extends State<PlayerScreen>
         'Quality away from home: ${move.kbps} kbit/s '
         '(link ${link.kbps ?? '?'} kbit/s)',
       );
-      await _playQuality(uri);
+      await _playQuality(uri, inner: _qualitySubtitle == null ? null : 0);
     } catch (e) {
       debugPrint('Quality away from home not changed: $e');
     } finally {
@@ -1097,13 +1103,57 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The audio track of the file that the lower quality carries.
   int? _qualityAudio;
 
-  static bool _readsInnerSubtitles(EngineState s) {
-    final t = s.subtitleTrack;
-    return t != null && t.id != MediaTrack.off.id && !t.external;
+  /// The subtitles inside the file that the lower quality carries, by their
+  /// position; null: none were read.
+  int? _qualitySubtitle;
+
+  /// The subtitles to show in what was just opened, by their position.
+  int? _wantedInner;
+
+  /// Seconds the lower quality has played without its subtitles.
+  int _noLines = 0;
+
+  /// This player does not find them there.
+  bool _linesLost = false;
+
+  static List<MediaTrack> _innerSubtitles(EngineState s) =>
+      s.subtitleTracks.where((t) => !t.external).toList();
+
+  /// The position of the subtitles inside the file that are read now.
+  static int? _innerSubtitle(EngineState s) {
+    final id = s.subtitleTrack?.id;
+    final at = _innerSubtitles(s).indexWhere((t) => t.id == id);
+    return at < 0 ? null : at;
   }
 
-  Future<void> _playQuality(String uri) async {
+  /// After a change of quality the same subtitles go on. True: they cannot,
+  /// and the film plays as it is again.
+  Future<bool> _keepSubtitles(
+    EngineState s,
+    QualityGovernor governor,
+    String full,
+  ) async {
+    final wanted = _wantedInner;
+    if (wanted == null || _autoSelectPending || !s.playing || s.buffering) {
+      return false;
+    }
+    final inner = _innerSubtitles(s);
+    if (wanted < inner.length) {
+      _wantedInner = null;
+      await engine.setSubtitleTrack(inner[wanted]);
+      return false;
+    }
+    if (governor.kbps == null || ++_noLines < 5) return false;
+    _linesLost = true;
+    governor.refused(_qualityNow, stays: null);
+    await _playQuality(full, inner: _qualitySubtitle);
+    return true;
+  }
+
+  Future<void> _playQuality(String uri, {int? inner}) async {
     if (uri == request.uri) return;
+    _wantedInner = inner;
+    _noLines = 0;
     final at = engine.state.value.position;
     final from = at > Duration.zero
         ? at.inMilliseconds
@@ -1229,6 +1279,12 @@ class PlayerScreenState extends State<PlayerScreen>
     if (_engineUnavailable) return;
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
+    // SRV-031: the person decides, also in the lower quality.
+    _wantedInner = null;
+    if (_governor?.kbps != null &&
+        (track.external || track.id == MediaTrack.off.id)) {
+      _qualitySubtitle = null;
+    }
     await engine.setSubtitleTrack(track);
     _remember(
       (_memoryFor(request) ?? const TrackMemory()).copyWith(

@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.22"
+    "version": "1.25"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -850,6 +850,365 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/deletions": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The trash of the libraries, what was deleted last first.",
+        "description": "For administrators.",
+        "operationId": "listDeletions",
+        "responses": {
+          "200": {
+            "description": "The trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrashedItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Deletes films, shows or episodes, to the trash or for good.",
+        "description": "With their subtitles and pictures; their history stays. All of them or\nnone: a folder the server cannot change refuses the whole request.\nFor administrators.",
+        "operationId": "deleteItems",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad item ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, switched off, or the folder is read-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/deletions/plan": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Tells what deleting some items takes.",
+        "description": "The files with their subtitles and pictures, and whether the server may\ndelete them. Changes nothing. For administrators.",
+        "operationId": "planDeletion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What goes, or why it cannot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad item ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/deletions/{library}/{id}": {
+      "delete": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Deletes something in the trash for good.",
+        "description": "For administrators.",
+        "operationId": "purgeDeletion",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id in the trash",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or the folder is read-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in the trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/deletions/{library}/{id}/restore": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Brings something back from the trash.",
+        "description": "To the place it was at; a file already there is not overwritten (409).\nFor administrators.",
+        "operationId": "restoreDeletion",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id in the trash",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is back"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or the folder is read-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in the trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A file is in the way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/api/v1/devices": {
@@ -3382,6 +3741,16 @@
               "format": "int64",
               "minimum": 0
             }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Files with an id up to this one: the `next` this page had before, so\nthat a file taken away changes no page after it (API 1.24).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "responses": {
@@ -3394,6 +3763,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The page named in If-None-Match did not change"
           },
           "400": {
             "description": "Invalid query",
@@ -3544,6 +3916,16 @@
               "format": "int64",
               "minimum": 0
             }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Files with an id up to this one: the `next` this page had before, so\nthat a file taken away changes no page after it (API 1.24).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "responses": {
@@ -3556,6 +3938,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The page named in If-None-Match did not change"
           },
           "400": {
             "description": "Invalid query",
@@ -5475,6 +5860,122 @@
         ]
       }
     },
+    "/api/v1/system/machine": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The computer under the server: system, memory, disks of the libraries.",
+        "description": "For administrators.",
+        "operationId": "machine",
+        "responses": {
+          "200": {
+            "description": "What is known",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Machine"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/name": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Changes the name of the server.",
+        "description": "Apps, the web page and the other servers of the family see it at once.\nAnswers with the name now. For administrators.",
+        "operationId": "setServerName",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerNameBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerNameBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/network": {
       "get": {
         "tags": [
@@ -7154,6 +7655,21 @@
           }
         }
       },
+      "Deleted": {
+        "type": "object",
+        "description": "What was deleted.",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files and folders.",
+            "minimum": 0
+          }
+        }
+      },
       "Deletion": {
         "type": "object",
         "description": "A file the next cleanup moves to the trash.",
@@ -7171,6 +7687,133 @@
             "description": "`keep_last`, `max_age` or `watched`."
           }
         }
+      },
+      "DeletionBlock": {
+        "type": "string",
+        "description": "Why the server does not delete here.",
+        "enum": [
+          "off",
+          "read_only"
+        ]
+      },
+      "DeletionEntry": {
+        "type": "object",
+        "description": "A file or folder that goes to the trash.",
+        "required": [
+          "library_id",
+          "path",
+          "folder",
+          "size",
+          "reason"
+        ],
+        "properties": {
+          "folder": {
+            "type": "boolean",
+            "description": "A folder that keeps nothing else."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library id."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path inside the library."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/DeletionReason",
+            "description": "Why it goes."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "DeletionPlan": {
+        "type": "object",
+        "description": "What a deletion takes, before anything goes.",
+        "required": [
+          "entries",
+          "size",
+          "trash_days"
+        ],
+        "properties": {
+          "blocked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeletionBlock",
+                "description": "Why it cannot be done; absent when it can."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blocked_folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder [`blocked`](Self::blocked) is about."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeletionEntry"
+            },
+            "description": "The files and folders."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of all of them.",
+            "minimum": 0
+          },
+          "trash_days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days it can be brought back.",
+            "minimum": 0
+          }
+        }
+      },
+      "DeletionReason": {
+        "type": "string",
+        "description": "Why something goes.",
+        "enum": [
+          "media",
+          "satellite",
+          "folder"
+        ]
+      },
+      "DeletionRequest": {
+        "type": "object",
+        "description": "What to delete.",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Media files by their id, as the list of files of a library gives\nthem: one copy of a film that has several."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Item ids: movies, shows, episodes (`m12`, `s3`, `e40`)."
+          },
+          "permanent": {
+            "type": "boolean",
+            "description": "At once and for good, past the trash."
+          }
+        },
+        "additionalProperties": false
       },
       "DeviceInfo": {
         "type": "object",
@@ -8427,6 +9070,138 @@
           }
         },
         "additionalProperties": false
+      },
+      "Machine": {
+        "type": "object",
+        "description": "The computer under the server.",
+        "required": [
+          "name",
+          "version",
+          "kind",
+          "processors",
+          "disks"
+        ],
+        "properties": {
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineDisk"
+            },
+            "description": "Disks with libraries, the fullest first. One that does not answer\n(a network folder that is off) is left out."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MachineKind",
+            "description": "How it was installed."
+          },
+          "memory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MachineMemory",
+                "description": "Absent when unknown."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the server."
+          },
+          "processors": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Processors the server may use.",
+            "minimum": 0
+          },
+          "system": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the system (`Fedora Linux 43`); absent in a container, which\ndoes not see it."
+          },
+          "uptime_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds since the computer started; absent when unknown.",
+            "minimum": 0
+          },
+          "version": {
+            "type": "string",
+            "description": "Version of the server."
+          }
+        }
+      },
+      "MachineDisk": {
+        "type": "object",
+        "description": "A disk with libraries on it.",
+        "required": [
+          "path",
+          "total",
+          "available",
+          "libraries"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Free bytes.",
+            "minimum": 0
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Libraries on it, by id."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where it is mounted."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "MachineKind": {
+        "type": "string",
+        "description": "How the server was installed.",
+        "enum": [
+          "kinolune_os",
+          "container",
+          "service"
+        ]
+      },
+      "MachineMemory": {
+        "type": "object",
+        "description": "Memory of the computer.",
+        "required": [
+          "total",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes programs can still get.",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
       },
       "Managed": {
         "type": "string",
@@ -9734,6 +10509,15 @@
             },
             "description": "Why the file is not played directly (empty for direct play)."
           },
+          "subtitle_stream": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The subtitle stream that is in the segments, as a text track.\nAbsent: none was asked for, or it is not text.",
+            "minimum": 0
+          },
           "url": {
             "type": "string",
             "description": "Path on this server to open without other credentials."
@@ -9783,6 +10567,16 @@
             ],
             "format": "int64",
             "description": "Where playback starts, ms: a transcode starts there at once.",
+            "default": null,
+            "minimum": 0
+          },
+          "subtitle_stream": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Subtitle stream to keep in a transcode or remux (position among the\nsubtitle streams, API 1.25); only text can be kept.",
             "default": null,
             "minimum": 0
           }
@@ -10570,6 +11364,19 @@
         ],
         "description": "One frame of the event stream, tagged by `type`."
       },
+      "ServerNameBody": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/system/name`, and what the file keeps.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Up to 40 characters on one line; empty: the name given when the\nserver was installed."
+          }
+        }
+      },
       "SetBy": {
         "type": "string",
         "description": "Where a setting of remote access comes from.",
@@ -11125,6 +11932,47 @@
           "opencl",
           "zscale"
         ]
+      },
+      "TrashedItem": {
+        "type": "object",
+        "description": "Something in the trash of a library.",
+        "required": [
+          "library_id",
+          "id",
+          "path",
+          "folder",
+          "deleted_ms",
+          "expires_ms"
+        ],
+        "properties": {
+          "deleted_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was deleted, Unix ms."
+          },
+          "expires_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it leaves for good, Unix ms."
+          },
+          "folder": {
+            "type": "boolean",
+            "description": "A folder."
+          },
+          "id": {
+            "type": "string",
+            "description": "Id inside that library's trash."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library id."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where it was, inside the library."
+          }
+        }
       },
       "TrickplayInfo": {
         "type": "object",

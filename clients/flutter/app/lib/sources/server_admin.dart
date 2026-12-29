@@ -475,6 +475,94 @@ class ServerOsUpdate {
   final int? downloadSize;
 }
 
+/// A film in the trash of the server, with its subtitles and pictures
+/// (SRV-030).
+class ServerTrashed {
+  const ServerTrashed({
+    required this.library,
+    required this.ids,
+    required this.path,
+    required this.expiresAt,
+    this.isFolder = false,
+  });
+
+  final int library;
+
+  /// Ids in the trash: the film first, then what went with it.
+  final List<String> ids;
+
+  /// Where it was, inside the library.
+  final String path;
+  final bool isFolder;
+
+  /// When it leaves for good.
+  final DateTime expiresAt;
+
+  String get name => path.substring(path.lastIndexOf('/') + 1);
+
+  /// The folder it was in; empty at the top of the library.
+  String get folder =>
+      path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
+
+  /// Days it can still be brought back, at least one.
+  int daysLeft(DateTime now) {
+    final left = expiresAt.difference(now);
+    return left.inHours < 24 ? 1 : (left.inMinutes / (24 * 60)).ceil();
+  }
+}
+
+/// How a server was installed (UI-086).
+enum ServerMachineKind {
+  kinoluneOs,
+  container,
+  service;
+
+  static ServerMachineKind parse(String s) => switch (s) {
+    'kinolune_os' => kinoluneOs,
+    'container' => container,
+    _ => service,
+  };
+}
+
+/// A disk of the server with libraries on it, bytes.
+class ServerDisk {
+  const ServerDisk({
+    required this.path,
+    required this.total,
+    required this.available,
+  });
+
+  final String path;
+  final int total;
+  final int available;
+
+  /// 0..1.
+  double get freeShare => total <= 0 ? 1 : (available / total).clamp(0, 1);
+}
+
+/// The computer under the server; what it does not know is null.
+class ServerMachine {
+  const ServerMachine({
+    this.name = '',
+    required this.version,
+    required this.kind,
+    this.system,
+    this.memoryTotal,
+    this.memoryAvailable,
+    this.disks = const [],
+  });
+
+  final String name;
+  final String version;
+  final ServerMachineKind kind;
+  final String? system;
+  final int? memoryTotal;
+  final int? memoryAvailable;
+
+  /// The fullest first.
+  final List<ServerDisk> disks;
+}
+
 /// The owner's session on one server.
 abstract class ServerSession {
   /// `https://host:port`.
@@ -502,6 +590,24 @@ abstract class ServerSession {
 
   /// Scans library [id] again; null: every library.
   Future<void> rescan([int? id]);
+
+  /// The trash of the server (SRV-030), what was deleted last first; null
+  /// for a server that does not delete yet.
+  Future<List<ServerTrashed>?> trash();
+
+  /// Brings [item] back to where it was; [ServerErrorCode.conflict] when
+  /// there is such a file again.
+  Future<void> restoreTrashed(ServerTrashed item);
+
+  /// Deletes [item] for good.
+  Future<void> purgeTrashed(ServerTrashed item);
+
+  /// The computer under the server (UI-086); null for an older server.
+  Future<ServerMachine?> machine();
+
+  /// Renames the server for everyone; an empty name goes back to the one
+  /// given when it was installed. The name now.
+  Future<String> renameServer(String name);
 
   /// Updates of the server's system (DIST-035); null for a server that
   /// does not run on Kinolune OS.

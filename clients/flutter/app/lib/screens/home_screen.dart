@@ -980,6 +980,7 @@ class _ContinueRow extends StatelessWidget {
     return LandscapeCard(
       width: d.landscapeWidth,
       seed: e.id,
+      itemId: item?.id,
       imageUrl: e.imageUrl,
       art: vod && (e.imageUrl ?? '').isEmpty ? ContinueVodArt(entry: e) : null,
       title: vodTitle ?? e.title,
@@ -1066,6 +1067,7 @@ class _UpNextRow extends StatelessWidget {
             key: ValueKey('up-next-${e.episode.id}'),
             width: d.landscapeWidth,
             seed: e.episode.id,
+            itemId: e.episode.id,
             imageUrl: e.episode.backdropUrl ?? e.show.backdropUrl,
             title: e.show.title,
             subtitle: upNextSubtitle(l, e),

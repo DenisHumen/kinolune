@@ -163,6 +163,9 @@ elif what == "until":  # until <name> <files>: nobody presses anything
         if n == [int(args[1])]: sys.exit(print("yes"))
         time.sleep(1)
     print("no", n)
+elif what == "delete":  # delete <title> <true: for good>
+    i = [m["id"] for m in call("GET", "/api/v1/items?kind=movie&limit=500", key=key)[1]["items"] if m["title"] == args[0]]
+    print(call("POST", "/api/v1/deletions", {"items": i, "permanent": args[1] == "true"}, key)[0] if i else "no such film")
 elif what == "ffmpeg":  # the server runs its FFmpeg
     print(call("POST", "/api/v1/transcode/hwaccel/test", {}, key)[0])
 API
@@ -208,7 +211,7 @@ FROM $image
 USER root
 RUN mv /usr/lib/kinolune-server/ffmpeg /usr/lib/kinolune-server/ffmpeg.real
 COPY --chmod=0755 ffmpeg /usr/lib/kinolune-server/ffmpeg
-USER 10001:10001
+USER 0:0
 DOCKERFILE
 docker build -q -t "$prefix-probe" -f "$work/Dockerfile.probe" "$work" >/dev/null
 printf 'FROM %s\nENTRYPOINT ["/bin/sh", "-c", "cd /var/lib/kinolune-server; for f in *.sqlite3 secrets.enc; do echo ruined > $f; done; sleep 600"]\n' "$image" | docker build -q -t "$prefix-hang" - >/dev/null
@@ -279,6 +282,21 @@ closed_later() {
     [[ $r == "Films|"[23]"|-|-" ]] || fail "the films are not back after the command: $r"
 }
 
+# SRV-030: anna deletes her own films from the app, with nothing set up.
+the_owner_deletes() {
+    root sh -c 'cd /home/anna/Videos && for f in "Alien (1979)/Alien.1979" "Solaris (1972)/Solaris.1972"; do
+        mkdir -p "${f%/*}"; head -c 90000 /dev/urandom > "$f.mkv"; echo 1 > "$f.ru.srt"; done; chown -R anna:anna Alien* Solaris*; chmod 700 Alien*'
+    root setfacl -R -m "u:$1:rX" "/home/anna/Videos/Alien (1979)"
+    api scan
+    [[ $(api delete Alien true) == 200 ]] || fail "a film was not deleted for good: $(api delete Alien true)"
+    [[ $(api delete Solaris false) == 200 ]] || fail "a film did not go to the trash"
+    root test ! -e "/home/anna/Videos/Alien (1979)" || fail "the film is still there"
+    root test ! -e "/home/anna/Videos/Solaris (1972)" || fail "the film is still in its place"
+    root sh -c 'ls /home/anna/Videos/.kinolune-trash/*/Solaris*/Solaris.1972.mkv' >/dev/null || fail "the film is not in the trash"
+    root rm -r /home/anna/Videos/.kinolune-trash
+    api scan
+}
+
 if [[ $only == *docker* ]]; then
     load "$prefix-probe" good
     load "$prefix-hang" hang
@@ -294,9 +312,9 @@ if [[ $only == *docker* ]]; then
     ok "a library below a closed home folder, films found"
 
     echo "--- [$distro] 2. what stays closed"
-    in_server() { root docker exec kinolune-server "$@"; }
+    in_server() { root docker exec -u 10001 kinolune-server "$@"; }
     closed_things in_server
-    [[ $(root docker inspect -f '{{.HostConfig.Privileged}} {{.HostConfig.CapDrop}} {{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.SecurityOpt}}' kinolune-server) == 'false [ALL] 10001:10001 true [no-new-privileges'* ]] || fail "the container has more rights than it needs"
+    [[ $(root docker inspect -f '{{.HostConfig.Privileged}} {{.HostConfig.CapDrop}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.SecurityOpt}}' kinolune-server) == 'false [ALL] true [no-new-privileges'* ]] && [[ $(root docker exec kinolune-server sed -n -e 's/^Uid:\t*//p' -e 's/^CapEff:\t*//p' /proc/1/status | tr -s '\t\n' ' ') == '10001 10001 10001 10001 0000000000000000 ' ]] || fail "the container has more rights than it needs"
     root docker inspect -f '{{.HostConfig.GroupAdd}}' kinolune-server | grep -qw "$(root getent group docker | cut -d : -f 3)" && fail "the server got the group docker"
     [[ $(in_server id -G | tr ' ' '\n' | grep -vx 10001 | tr '\n' ' ') == '' ]] || fail "the server is in groups: $(in_server id)"
     ok "keys, private files, files and sockets of her group, the backup, the home folder of boris"
@@ -304,7 +322,7 @@ if [[ $only == *docker* ]]; then
     echo "--- [$distro] 3. a disk plugged in later"
     root docker logs kinolune-server 2>&1 | grep 'changes files only in its own folders' >/dev/null || fail "the server kept the right to change files"
     disk_later in_server "in_server grep -q ran /tmp/ffmpeg-ran"
-    root docker exec kinolune-server sh -c 'echo x > /mnt/usb/control' 2>/dev/null && echo "    (the mount alone would let it write)" || echo "    (the mount refuses it as well)"
+    root docker exec -u 10001 kinolune-server sh -c 'echo x > /mnt/usb/control' 2>/dev/null && echo "    (the mount alone would let it write)" || echo "    (the mount refuses it as well)"
     ok "read, and changed by nobody"
 
     echo "--- [$distro] 4. restart"
@@ -321,6 +339,7 @@ if [[ $only == *docker* ]]; then
 
     echo "--- [$distro] 5. closed later"
     closed_later 10001
+    the_owner_deletes 10001
     root chmod 700 /home/anna
     line y > "$work/5.log" || { cat "$work/5.log"; fail "the install command does not run again"; }
     grep -q 'not allowed to read' "$work/5.log" && { cat "$work/5.log"; fail "the installer does not open what it opened before"; }
@@ -372,7 +391,7 @@ if [[ $only == *docker* ]]; then
     load "$old_image" old
     use_image=old use_script=old.sh line y > "$work/7.log" || { cat "$work/7.log"; fail "the old installer failed"; }
     wait_health
-    [[ $(root docker exec kinolune-server ls /home/anna 2>&1 || true) == *denied* ]] || fail "the old server reads the closed home folder: nothing to test"
+    [[ $(root docker exec -u 10001 kinolune-server ls /home/anna 2>&1 || true) == *denied* ]] || fail "the old server reads the closed home folder: nothing to test"
     [[ $(root python3 -I /srv/api.py add Data /srv 2>/dev/null) == 201 ]] || fail "the old server takes no library"
     identity() { root docker exec kinolune-server sha256sum /var/lib/kinolune-server/tls/server.crt /var/lib/kinolune-keys/secrets.key; }
     was=$(identity)
@@ -498,6 +517,8 @@ if [[ $only == *service* ]]; then
     disk_later as_service "as_service grep -q ran /tmp/ffmpeg-ran"
     # By number: this computer is a container itself, and the server sees that.
     closed_later "$(root id -u kinolune-server)"
+    the_owner_deletes "$(root id -u kinolune-server)"
+    root systemctl -q is-active kinolune-server-keeper || fail "the keeper does not run"
     # As an earlier installer left it.
     root usermod -aG anna kinolune-server
     line y --service --from-file /srv/server.tar.gz > "$work/8b.log" || { cat "$work/8b.log"; fail "the update failed"; }

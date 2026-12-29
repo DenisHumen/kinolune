@@ -8,13 +8,28 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show BindingBase;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/system_transparency.dart';
 import 'package:pa_design/pa_design.dart' show PaAmbientLight, PaAmbientMode;
+import 'package:pa_player/pa_player.dart' show AudioPassthrough;
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // The same on every host: Linux CI has no such flag (BUG-137).
   SystemTransparency.debugPlatformHasFlag = false;
   PaAmbientLight.driftEnabled = false;
   PaAmbientLight.forceMode = PaAmbientMode.off;
+  // On a Windows host the player asks which sound goes to the receiver
+  // untouched; in a test nobody answers, and no film opens (BUG-423).
+  setUp(() {
+    // Tests without widgets have no binding, and need none.
+    if (BindingBase.debugBindingType() == null) return;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AudioPassthrough.channelName),
+          (_) async => '',
+        );
+  });
   await testMain();
 }

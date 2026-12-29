@@ -77,9 +77,10 @@ for _ in $(seq 1 40); do
     sleep 1
 done
 [[ $state == healthy ]] || { docker inspect -f '{{json .State.Health}}' "$prefix-server" >&2; echo "FAIL: docker ps says $state" >&2; exit 1; }
-[[ $(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.Config.User}}' "$prefix-server") == 'true [ALL] 10001:10001' ]] \
+[[ $(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}}' "$prefix-server") == 'true [ALL]' ]] \
+    && [[ $(docker exec "$prefix-server" sed -n -e 's/^Uid:\t*//p' -e 's/^CapEff:\t*//p' /proc/1/status | tr -s '\t\n' ' ') == '10001 10001 10001 10001 0000000000000000 ' ]] \
     || { echo "FAIL: the container has more rights than it needs" >&2; exit 1; }
-echo "OK: healthy, a read-only container without root and capabilities"
+echo "OK: healthy, a read-only container, the server is not root and has no capability"
 # Where the compose docs send people for the setup code.
 compose exec -T kinolune-server cat /var/lib/kinolune-server/setup-code.txt | grep -E '^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$' >/dev/null \
     || { compose logs >&2; echo "FAIL: no setup code in the data volume" >&2; exit 1; }

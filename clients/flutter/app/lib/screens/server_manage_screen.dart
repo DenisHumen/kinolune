@@ -21,6 +21,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'server_anidb_section.dart';
+import 'server_machine_section.dart';
 import 'server_os_section.dart';
 import 'server_compat_notice.dart';
 import 'server_family_screen.dart';
@@ -28,6 +29,7 @@ import 'server_owner_session.dart';
 import 'server_remote_section.dart';
 import 'server_setup_screen.dart';
 import 'server_sync_section.dart';
+import 'server_trash_section.dart';
 import 'server_twitch_section.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/closed_folder_help.dart';
@@ -572,6 +574,25 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             onRescan: () => _act((s) => s.rescan(lib.id)),
             onRemove: lib.editable ? () => _remove(lib) : null,
           ),
+      // SRV-030: what was deleted and can still come back.
+      ServerTrashSection(
+        session: session,
+        revision: _revision,
+        onRestored: () =>
+            unawaited(Services.read(context).scan(sourceId: widget.source.id)),
+      ),
+      // UI-086: what the server runs on, what is free.
+      ServerMachineSection(
+        session: session,
+        revision: _revision,
+        onRenamed: (before, now) async {
+          // The source takes the new name and syncs it to the other devices;
+          // a name of its own, given by hand, stays.
+          final m = services.managedSource(widget.source.id);
+          if (m == null || m.name != before) return;
+          await services.updateSource(m.id, draftOf(m, name: now));
+        },
+      ),
       // SYNC-023: the family syncs through this server.
       ServerSyncSection(
         session: session,
@@ -592,7 +613,8 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
         ),
     ];
     return WorkPage(
-      title: widget.source.name,
+      title:
+          services.managedSource(widget.source.id)?.name ?? widget.source.name,
       measure: 860,
       slivers: [
         // How the server is, in one sentence, and the one thing to do.

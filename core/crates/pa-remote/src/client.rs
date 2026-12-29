@@ -27,13 +27,11 @@ use crate::model::{
 use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
 
 /// Largest JSON body the client reads.
-const MAX_JSON: u64 = 32 * 1024 * 1024;
+pub(crate) const MAX_JSON: u64 = 32 * 1024 * 1024;
 /// Largest image the client reads.
 pub const MAX_IMAGE: u64 = 24 * 1024 * 1024;
 /// Largest HLS part read whole (a segment of a remuxed 4K film).
 const MAX_PART: u64 = 128 * 1024 * 1024;
-/// Page size for the "all files" calls.
-const PAGE: u64 = 500;
 
 /// Called with every new refresh token, so the caller can store it in place
 /// of the old one (the old one stops working once it is exchanged).
@@ -300,7 +298,7 @@ fn network(e: &reqwest::Error) -> Error {
     }
 }
 
-fn read_body(response: Response, max: u64) -> Result<Vec<u8>> {
+pub(crate) fn read_body(response: Response, max: u64) -> Result<Vec<u8>> {
     use std::io::Read as _;
     let mut body = Vec::new();
     response
@@ -400,6 +398,8 @@ pub struct Client {
     /// The server proved the setup code for its certificate
     /// ([`setup_proved`](Self::setup_proved)).
     proved: std::sync::atomic::AtomicBool,
+    /// The listings of the last look (SRV-032).
+    pub(crate) pages: crate::pages::Pages,
 }
 
 impl fmt::Debug for Client {
@@ -469,6 +469,7 @@ impl Client {
             route: None,
             device: None,
             proved: std::sync::atomic::AtomicBool::new(false),
+            pages: crate::pages::Pages::default(),
         })
     }
 
@@ -779,6 +780,20 @@ impl Client {
             .map_err(|e| network(&e))
     }
 
+    pub(crate) fn post_json<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> Result<T> {
+        let url = self.url(path);
+        let body = body.to_string();
+        read_json(self.send(&|h| {
+            h.post(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
+    }
+
     /// What the server knows of the providers' answers to `keys` (SRV-032);
     /// nothing from a server before API 1.22.
     ///
@@ -801,6 +816,16 @@ impl Client {
             Ok(a) => Ok(a.answers),
             Err(Error::NotFound(_) | Error::Status(405, _)) => Ok(Vec::new()),
             Err(e) => Err(e),
+        }
+    }
+
+    /// A request whose answer has no body.
+    pub(crate) fn done(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<()> {
+        let response = self.send(build)?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(status_error(response))
         }
     }
 
@@ -868,18 +893,12 @@ impl Client {
         ))
     }
 
-    /// Every media file of a library.
+    /// Every media file of a library; what did not change since the last
+    /// call is not sent again.
     pub fn all_files(&self, library: i64) -> Result<Vec<File>> {
-        let mut out = Vec::new();
-        let mut after = 0;
-        loop {
-            let page = self.files(library, after, PAGE)?;
-            out.extend(page.files);
-            match page.next {
-                Some(n) if n > after => after = n,
-                _ => return Ok(out),
-            }
-        }
+        let path = format!("/api/v1/libraries/{library}/files");
+        let pages = self.listing(&path, |p: &FilePage| p.next)?;
+        Ok(pages.into_iter().flat_map(|p| p.files).collect())
     }
 
     /// One page of the sidecars of a library.
@@ -890,18 +909,12 @@ impl Client {
         ))
     }
 
-    /// Every sidecar of a library.
+    /// Every sidecar of a library; what did not change since the last call
+    /// is not sent again.
     pub fn all_sidecars(&self, library: i64) -> Result<Vec<Sidecar>> {
-        let mut out = Vec::new();
-        let mut after = 0;
-        loop {
-            let page = self.sidecars(library, after, PAGE)?;
-            out.extend(page.sidecars);
-            match page.next {
-                Some(n) if n > after => after = n,
-                _ => return Ok(out),
-            }
-        }
+        let path = format!("/api/v1/libraries/{library}/sidecars");
+        let pages = self.listing(&path, |p: &SidecarPage| p.next)?;
+        Ok(pages.into_iter().flat_map(|p| p.sidecars).collect())
     }
 
     fn range(&self, path: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
@@ -963,12 +976,14 @@ impl Client {
         id: i64,
         profile: &ClientProfile,
         audio_stream: Option<u32>,
+        subtitle_stream: Option<u32>,
         start_ms: Option<u64>,
     ) -> Result<Playback> {
         let url = self.url(&format!("/api/v1/files/{id}/playback"));
         let body = serde_json::json!({
             "profile": profile,
             "audio_stream": audio_stream,
+            "subtitle_stream": subtitle_stream,
             "start_ms": start_ms,
         })
         .to_string();
@@ -988,6 +1003,7 @@ impl Client {
                     content_type: link.content_type,
                     reasons: Vec::new(),
                     duration_ms: None,
+                    subtitle_stream: None,
                 })
             }
             other => other,

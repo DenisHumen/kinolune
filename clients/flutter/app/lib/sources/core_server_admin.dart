@@ -278,6 +278,57 @@ class _CoreSession implements ServerSession {
   @override
   Future<void> removeAnidb() => _guard(() => _core.removeAnidb());
 
+  @override
+  Future<List<ServerTrashed>?> trash() => _guard(() async {
+    final all = await _core.trash();
+    return all == null
+        ? null
+        : [
+            for (final t in all)
+              ServerTrashed(
+                library: t.library_,
+                ids: t.ids,
+                path: t.path,
+                isFolder: t.isFolder,
+                expiresAt: DateTime.fromMillisecondsSinceEpoch(t.expiresMs),
+              ),
+          ];
+  });
+
+  @override
+  Future<void> restoreTrashed(ServerTrashed item) =>
+      _guard(() => _core.restoreTrashed(library_: item.library, ids: item.ids));
+
+  @override
+  Future<void> purgeTrashed(ServerTrashed item) =>
+      _guard(() => _core.purgeTrashed(library_: item.library, ids: item.ids));
+
+  @override
+  Future<ServerMachine?> machine() => _guard(() async {
+    final m = await _core.machine();
+    if (m == null) return null;
+    return ServerMachine(
+      name: m.name,
+      version: m.version,
+      kind: ServerMachineKind.parse(m.kind),
+      system: m.system,
+      memoryTotal: m.memoryTotal?.toInt(),
+      memoryAvailable: m.memoryAvailable?.toInt(),
+      disks: [
+        for (final d in m.disks)
+          ServerDisk(
+            path: d.path,
+            total: d.total.toInt(),
+            available: d.available.toInt(),
+          ),
+      ],
+    );
+  });
+
+  @override
+  Future<String> renameServer(String name) =>
+      _guard(() => _core.renameServer(name: name));
+
   static ServerTwitchLogin _twitchLogin(CoreServerTwitchLogin l) =>
       ServerTwitchLogin(
         userCode: l.userCode,
