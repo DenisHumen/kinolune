@@ -1200,6 +1200,19 @@ impl CoreLibrary {
         }
     }
 
+    /// Scans one source right away, quietly as [`check_now`](Self::check_now):
+    /// its server has something new (BUG-415).
+    pub fn check_source(&self, source_id: i64) {
+        if let Some(w) = self
+            .watcher
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
+            w.check_source(source_id);
+        }
+    }
+
     /// What recognition still owes (LIB-024): unrecognised files, works
     /// waiting for metadata in `language`, failed works, files waiting for
     /// their headers, unfinished scans. Reads the database only.

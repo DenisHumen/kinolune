@@ -734,6 +734,11 @@ impl Catalog {
             }
         }
         if out.has_changes() {
+            // BUG-415: as in a scan, before any file is opened.
+            if vfs.knows_hashes() {
+                crate::recognize::run_known(&mut conn, source_id)?;
+                pa_library::search::sync(&conn)?;
+            }
             // A failure here is retried by the next scan.
             crate::fingerprint::fill_missing(&mut conn, source_id, vfs, &mut |_, _| {})?;
             crate::ways::share_facts(&conn, source_id)?;
