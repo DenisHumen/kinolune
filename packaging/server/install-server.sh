@@ -2589,7 +2589,8 @@ folders_dropin() {
             printf 'Environment="ALPHA_MEDIA_ROOTS=%s"\n' "$(unit_value "$folders")"
         fi
         if grep -rqs '^ *ReadWritePaths=' "${FOLDERS_DROPIN%/*}"; then
-            :
+            echo "# You named folders to write to (ReadWritePaths)."
+            echo "Environment=ALPHA_MEDIA_READ_ONLY=off"
         elif timeout 10 "$@" can-lock >/dev/null 2>&1; then
             echo "# A disk plugged in later cannot be changed either (Landlock)."
             echo "Environment=ALPHA_MEDIA_READ_ONLY=on"

@@ -139,6 +139,8 @@ pub const ENV_CONTAINER: &str = "ALPHA_MEDIA_CONTAINER";
 pub const ENV_MOVED: &str = "ALPHA_MEDIA_MOVED";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::read_only`].
 pub const ENV_READ_ONLY: &str = "ALPHA_MEDIA_READ_ONLY";
+/// Where the keeper listens that deletes films for the server (SRV-030).
+pub const ENV_KEEPER: &str = "ALPHA_MEDIA_KEEPER";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::keep_files`].
 pub const ENV_KEEP_FILES: &str = "ALPHA_MEDIA_KEEP_FILES";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`MetadataConfig::enabled`].
@@ -962,6 +964,11 @@ impl Config {
         }
         if let Some(value) = var(ENV_READ_ONLY) {
             self.folders.read_only = parse_switch(ENV_READ_ONLY, &value)?;
+        } else if var(ENV_KEEPER).is_some() {
+            // Somebody else deletes the films (SRV-030), and for that their
+            // folders are no longer mounted read-only: the server holds back
+            // by itself.
+            self.folders.read_only = true;
         }
         if let Some(value) = var(ENV_KEEP_FILES) {
             self.folders.keep_files = parse_switch(ENV_KEEP_FILES, &value)?;
@@ -1075,6 +1082,24 @@ fn parse_switch(name: &str, value: &str) -> Result<bool, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SRV-030: with a keeper the server holds back unless told otherwise.
+    #[test]
+    fn a_keeper_makes_the_server_hold_back() {
+        let with = |vars: &[(&str, &str)]| {
+            let mut c = Config::default();
+            c.apply_env(|k| {
+                let found = vars.iter().find(|(name, _)| *name == k);
+                found.map(|(_, v)| (*v).to_owned())
+            })
+            .unwrap();
+            c.folders.read_only
+        };
+        let keeper = (ENV_KEEPER, "/run/keeper.sock");
+        assert!(!with(&[]));
+        assert!(with(&[keeper]));
+        assert!(!with(&[keeper, (ENV_READ_ONLY, "off")]));
+    }
 
     /// SRV-030: that films can be deleted opens no folder to the server.
     #[test]

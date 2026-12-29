@@ -207,11 +207,11 @@ fn plan(
     Ok(out)
 }
 
+/// A library id and its folder.
+type OpenLibrary = (i64, Arc<dyn Vfs>);
+
 /// The libraries the server may delete in, with their folders.
-fn open_libraries(
-    catalog: &Catalog,
-    keep_files: bool,
-) -> Result<Vec<(i64, Arc<dyn Vfs>)>, AuthError> {
+fn open_libraries(catalog: &Catalog, keep_files: bool) -> Result<Vec<OpenLibrary>, AuthError> {
     let mut out = Vec::new();
     for source in catalog.sources().map_err(catalog_error)? {
         if block(catalog, keep_files, &source)?.is_some() {

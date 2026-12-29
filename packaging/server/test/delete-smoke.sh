@@ -59,4 +59,6 @@ for try in 'echo x > /films/hack' 'rm /films/Papers/tax.txt' 'rm -r /films/.kino
     docker exec -u 10001 "$name" sh -c "$try" 2>/dev/null && fail "the server itself did: $try"
 done
 [[ $(docker exec "$name" sed -n 's/^CapEff:\t*//p' /proc/1/status) == 0000000000000000 ]] || fail "the server kept a right"
+# And holds back where everybody may write (whole-computer-smoke.sh tries it).
+docker logs "$name" 2>&1 | grep -q 'changes files only in its own folders' || fail "the server holds nothing back"
 echo "OK: the server itself changes nothing"

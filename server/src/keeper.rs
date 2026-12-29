@@ -33,7 +33,7 @@ use pa_vfs::{
 use serde::{Deserialize, Serialize};
 
 /// Where the keeper of a container listens; set for the server it starts.
-pub const ENV_SOCKET: &str = "ALPHA_MEDIA_KEEPER";
+pub const ENV_SOCKET: &str = crate::config::ENV_KEEPER;
 /// The longest line: two paths and a note.
 const MAX_LINE: u64 = 64 * 1024;
 /// The longest note in the trash: one path.
