@@ -21,7 +21,7 @@
 # our LGPL libsmb2 goes into lib/libsmb2.so.7 the same way
 # (tools/libsmb2/bundle.sh), with its licences.
 #
-# Needs: tar, gzip, curl, sha256sum. appimagetool and the AppImage runtime are
+# Needs: tar, gzip, curl, sha256sum, patchelf. appimagetool and the AppImage runtime are
 # downloaded at pinned versions and verified by SHA-256 (override the cache
 # directory with PA_APPIMAGE_TOOLS).
 set -euo pipefail
@@ -79,6 +79,19 @@ fi
 if [ -n "${PA_LIBSMB2_DIR:-}" ]; then
     "$repo_root/tools/libsmb2/bundle.sh" linux "$PA_LIBSMB2_DIR" "$bundle"
 fi
+
+# Flutter leaves the folder of the build machine in the RUNPATH of the plugins
+# (/home/runner/...). On somebody's computer whoever owns such a folder could
+# make the app load a library of theirs: every library looks next to itself.
+command -v patchelf >/dev/null || die "patchelf is required (apt install patchelf)"
+[ "$bundle" = "$work/bundle" ] || { cp -a "$bundle" "$work/bundle" && bundle="$work/bundle"; }
+for lib in "$bundle"/lib/*.so*; do
+    [ -f "$lib" ] && [ ! -L "$lib" ] || continue
+    case "$(patchelf --print-rpath "$lib" 2>/dev/null || true)" in
+        '' | '$ORIGIN') ;;
+        *) patchelf --set-rpath '$ORIGIN' "$lib" ;;
+    esac
+done
 
 fetch() { # url sha256 dest
     local url="$1" sum="$2" dest="$3"

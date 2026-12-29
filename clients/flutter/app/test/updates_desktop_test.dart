@@ -333,6 +333,22 @@ void main() {
       );
       expect(rpm.assetIn(release)?.name, 'kinolune-$ver-linux-x86_64.rpm');
 
+      // PKG-002: the command that updates the copy, where it is known.
+      expect(deb.updateCommand, contains('apt install --only-upgrade'));
+      expect(rpm.updateCommand, contains('dnf upgrade'));
+      expect(appImage.updateCommand, isNull);
+      // PKG-004: a copy from the AUR; which helper updates it is not known.
+      final pacman = await detect(
+        'linux',
+        exe,
+        read: {'/usr/lib/kinolune/package-type': 'pacman\n'},
+      );
+      expect(pacman.kind, UpdateKind.linuxPackage);
+      expect(pacman.packageType, 'pacman');
+      expect(pacman.selfInstalls, isFalse);
+      expect(pacman.updateCommand, isNull);
+      expect(pacman.downloadLink(release), release.page);
+
       final flatpak = await detect('linux', exe, env: {'FLATPAK_ID': 'x'});
       expect(flatpak.kind, UpdateKind.linuxPackage);
       expect(flatpak.assetIn(release), isNull);

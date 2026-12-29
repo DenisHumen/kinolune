@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../branding.dart';
@@ -18,6 +19,7 @@ import '../../widgets/focusable.dart';
 import '../../widgets/form_window.dart';
 import '../../widgets/popup_route_watch.dart';
 import '../../widgets/settings_tiles.dart';
+import '../../widgets/thing_row.dart';
 import '../../widgets/k_waiting.dart';
 import '../../widgets/notice_capsule.dart';
 import 'release_notes.dart';
@@ -365,7 +367,7 @@ List<Widget> _actions(BuildContext context, UpdateController c) {
               key: const ValueKey('updates-download-file'),
               label: l.updatesDownload,
               icon: Icons.download,
-              primary: true,
+              primary: c.target.updateCommand == null,
               onPressed: () =>
                   unawaited(_open(context, c.target.downloadLink(release))),
             ),
@@ -389,6 +391,13 @@ List<Widget> _actions(BuildContext context, UpdateController c) {
   }
 }
 
+Future<void> _copy(BuildContext context, String text) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final copied = context.l10n.statusCopied;
+  await Clipboard.setData(ClipboardData(text: text));
+  messenger?.showSnackBar(SnackBar(content: Text(copied)));
+}
+
 /// "What's new" of the offered release, and how to update by hand where
 /// the app does not install.
 class _Changelog extends StatelessWidget {
@@ -402,11 +411,14 @@ class _Changelog extends StatelessWidget {
     final l = context.l10n;
     final theme = Theme.of(context);
     final c = controller;
+    final command = c.target.updateCommand;
     final hint = switch (c.target.kind) {
       UpdateKind.linuxArchive => l.updatesArchiveHint(
         c.target.assetIn(release)?.name ?? 'tar.gz', // l10n-ignore
       ),
       UpdateKind.windowsPortable => l.updatesPortableHint,
+      UpdateKind.linuxPackage when command != null =>
+        l.updatesPackageCommandHint,
       UpdateKind.linuxPackage => l.updatesPackageHint(
         c.target.packageType ?? '?',
       ),
@@ -427,6 +439,28 @@ class _Changelog extends StatelessWidget {
         children: [
           if (hint != null) ...[
             Text(hint, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: 12),
+          ],
+          if (command != null) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: SelectableText(
+                    command,
+                    key: const ValueKey('updates-package-command'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontFamily: 'monospace', // l10n-ignore
+                    ),
+                  ),
+                ),
+                RowButton(
+                  key: const ValueKey('updates-package-command-copy'),
+                  label: l.updatesPackageCommandCopy,
+                  icon: Icons.copy_rounded,
+                  onPressed: () => unawaited(_copy(context, command)),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
           ],
           Text(l.updatesWhatsNew, style: theme.textTheme.titleSmall),
@@ -504,8 +538,17 @@ class _UpdateBannerState extends State<UpdateBanner> {
           c.phase == UpdatePhase.restartNeeded ||
           c.phase == UpdatePhase.readyToInstall;
       final failed = c.phase == UpdatePhase.failed;
+      final command = c.target.updateCommand;
       final actions = <Widget>[
-        if (c.phase == UpdatePhase.available)
+        // PKG-002: apt or dnf updates this copy, a downloaded file would not.
+        if (c.phase == UpdatePhase.available && command != null)
+          _button(
+            key: const ValueKey('update-banner-command'),
+            label: l.updatesPackageCommandCopy,
+            main: true,
+            onPressed: () => unawaited(_copy(context, command)),
+          )
+        else if (c.phase == UpdatePhase.available)
           _button(
             key: const ValueKey('update-banner-update'),
             label: l.updatesDownload,
