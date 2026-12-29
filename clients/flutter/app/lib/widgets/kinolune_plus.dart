@@ -210,6 +210,18 @@ class KinolunePlusAccountSlot extends StatelessWidget {
   }
 }
 
+/// The button that sells Kinolune+ in this build, for a place outside
+/// Settings (SUB-028): the store's paywall in store builds, the site's
+/// checkout in full ones. Null while nothing is on sale or it cannot be
+/// bought here.
+Widget? plusBuyButton() {
+  if (!_launched) return null;
+  if (plusStoreBillingForPaywall() != null) return const PlusStoreButton();
+  final issuer = plusCheckoutLinkIssuer;
+  if (!plusWebCheckoutAllowed || issuer == null) return null;
+  return _GetPlusButton(issuer: issuer, lens: false);
+}
+
 /// "Restore purchases" while selling is stopped (store builds with the
 /// store's billing only; nothing elsewhere). Restores through the same
 /// account-bound billing as the paywall, so restored purchases are claimed

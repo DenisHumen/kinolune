@@ -19,6 +19,7 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 import '../diagnostics/install_count_notice.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../plus/plus_free_end.dart';
 import '../profiles/grown_ups_only.dart';
 import '../review/frame_search_notice.dart';
 import '../review/hash_notices.dart';
@@ -326,6 +327,8 @@ class _HomeScreenState extends State<HomeScreen> {
             const GrownUpsOnly(child: HomeFamilyBanner(padTop: true)),
             // SUB-030: what is counted, said before the first count.
             const GrownUpsOnly(child: InstallCountNoticeBanner(padTop: true)),
+            // SUB-028: free Kinolune+ is ending.
+            const GrownUpsOnly(child: PlusFreeEndBanner(padTop: true)),
             Expanded(child: empty),
           ],
         ),
@@ -367,6 +370,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const GrownUpsOnly(child: FrameSearchNoticeBanner()),
         // SUB-030: installs are counted — said before the first count.
         const GrownUpsOnly(child: InstallCountNoticeBanner()),
+        // SUB-028: free Kinolune+ is ending.
+        const GrownUpsOnly(child: PlusFreeEndBanner()),
         // SRV-021: a Kinolune server without an owner on the network.
         const GrownUpsOnly(child: ServerFoundBanner()),
         // BUG-072: another device of the user's is on the LAN.
