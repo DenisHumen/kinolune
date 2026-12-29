@@ -1426,6 +1426,16 @@ class RustLibrary
       AlphabetEntry(letter: e.letter, offset: e.offset, count: e.count),
   ];
 
+  /// What movies or shows are sorted by in [field], by item id: milliseconds
+  /// of a date or a length, a year, stars. Items without it are left out.
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field) async => {
+    for (final v in await _core.sortValues(
+      kind: _workKind(kind),
+      field: _coreSort(LibrarySort(field: field)).field,
+    ))
+      v.itemId: v.value.toInt(),
+  };
+
   /// Filter values present among movies or shows, for filter chips.
   Future<LibraryFacets> facets(ItemKind kind) async {
     final f = await _core.facets(kind: _workKind(kind));

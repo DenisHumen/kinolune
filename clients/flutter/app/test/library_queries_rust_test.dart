@@ -92,6 +92,23 @@ void main() {
     expect(page.total, 25);
   });
 
+  // DSN-066: the marks of «last watched» need what an item does not say.
+  test('the values a list is sorted by have the ids of its items', () async {
+    final items = (await q.query(const LibraryQuery(ItemKind.movie))).items;
+    expect(await q.sortValues(ItemKind.movie, SortField.year), {
+      for (final i in items) i.id: i.year,
+    });
+    expect(await q.sortValues(ItemKind.movie, SortField.lastWatched), isEmpty);
+    final film = items.last;
+    await markWatched(lib, film);
+    final values = await q.sortValues(ItemKind.movie, SortField.lastWatched);
+    expect(values.keys, [film.id]);
+    expect(
+      DateTime.now().millisecondsSinceEpoch - values[film.id]!,
+      inInclusiveRange(-1000, 60000),
+    );
+  });
+
   test('badges follow "Mark as watched"', () async {
     final badges = q.badges(ItemKind.movie);
     expect(await badges.first, isEmpty);

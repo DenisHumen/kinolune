@@ -415,6 +415,7 @@ FocusIconButton sideButton(
   required String tooltip,
   required VoidCallback? onPressed,
   bool active = false,
+  FocusNode? focusNode,
 }) => FocusIconButton(
   key: key,
   icon: icon,
@@ -422,6 +423,7 @@ FocusIconButton sideButton(
   tooltip: tooltip,
   onPressed: onPressed,
   active: active,
+  focusNode: focusNode,
   size: 44 * layout.scale,
   iconSize: 24 * layout.scale,
 );

@@ -341,6 +341,31 @@ void main() {
       ]).map((m) => m.$2),
       [0, 1, 3],
     );
+    List<(String, int)> by(SortField f, Map<String, int> values) => [
+      for (final m in tvMarks(
+        l,
+        f,
+        [film('a'), film('b'), film('c'), film('d')],
+        DateTime(2026, 12, 29),
+        values: values,
+      ))
+        (m.label, m.offset),
+    ];
+    int day(int year, int month) =>
+        DateTime(year, month, 5).millisecondsSinceEpoch;
+    expect(
+      by(SortField.lastWatched, {
+        'a': day(2026, 12),
+        'b': day(2026, 12),
+        'c': day(2025, 11),
+      }),
+      [('Декабрь', 0), ('Ноябрь 2025', 2), ('Не смотрели', 3)],
+    );
+    expect(by(SortField.userRating, {'a': 5, 'b': 3, 'c': 3}), [
+      ('5', 0),
+      ('3', 1),
+      ('Без оценки', 3),
+    ]);
     const marks = [TvMark('a', 0), TvMark('b', 4), TvMark('c', 9)];
     expect(tvMarkFrom(marks, 5, 1)!.label, 'c');
     expect(tvMarkFrom(marks, 5, -1)!.label, 'b', reason: 'its own start');

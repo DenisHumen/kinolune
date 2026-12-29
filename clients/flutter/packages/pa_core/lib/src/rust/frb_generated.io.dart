@@ -2016,6 +2016,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreSortField dco_decode_core_sort_field(dynamic raw);
 
   @protected
+  CoreSortValue dco_decode_core_sort_value(dynamic raw);
+
+  @protected
   CoreSource dco_decode_core_source(dynamic raw);
 
   @protected
@@ -2676,6 +2679,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSmbShare> dco_decode_list_core_smb_share(dynamic raw);
+
+  @protected
+  List<CoreSortValue> dco_decode_list_core_sort_value(dynamic raw);
 
   @protected
   List<CoreSource> dco_decode_list_core_source(dynamic raw);
@@ -5364,6 +5370,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreSortField sse_decode_core_sort_field(SseDeserializer deserializer);
 
   @protected
+  CoreSortValue sse_decode_core_sort_value(SseDeserializer deserializer);
+
+  @protected
   CoreSource sse_decode_core_source(SseDeserializer deserializer);
 
   @protected
@@ -6306,6 +6315,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSmbShare> sse_decode_list_core_smb_share(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreSortValue> sse_decode_list_core_sort_value(
     SseDeserializer deserializer,
   );
 
@@ -9841,6 +9855,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_sort_field(CoreSortField self, SseSerializer serializer);
 
   @protected
+  void sse_encode_core_sort_value(CoreSortValue self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_source(CoreSource self, SseSerializer serializer);
 
   @protected
@@ -11049,6 +11066,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_smb_share(
     List<CoreSmbShare> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_sort_value(
+    List<CoreSortValue> self,
     SseSerializer serializer,
   );
 

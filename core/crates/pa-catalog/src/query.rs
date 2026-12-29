@@ -626,6 +626,28 @@ impl Catalog {
         alphabet(&index, query)
     }
 
+    /// What movies or shows are sorted by in `field`, for the marks of a list
+    /// (DSN-066): milliseconds of a date or a length, a year, stars. Works
+    /// without the value, and all of them by title, are left out.
+    pub fn sort_values(
+        &self,
+        kind: ItemKind,
+        field: SortField,
+    ) -> Result<Vec<(ItemRef, i64)>, Error> {
+        check_kind(&LibraryQuery::new(kind))?;
+        let conn = self.lock();
+        let of = |id| match kind {
+            ItemKind::Show => ItemRef::Show(id),
+            _ => ItemRef::Movie(id),
+        };
+        Ok(self
+            .index(&conn)?
+            .sort_values(kind, field)
+            .into_iter()
+            .map(|(id, value)| (of(id), value))
+            .collect())
+    }
+
     /// Filter values present among the movies or shows.
     pub fn facets(&self, kind: ItemKind) -> Result<Facets, Error> {
         check_kind(&LibraryQuery::new(kind))?;

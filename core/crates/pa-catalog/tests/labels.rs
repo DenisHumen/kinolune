@@ -320,6 +320,25 @@ fn queries_filter_and_sort_by_category_tag_and_rating() {
     labels.set_rating(ring, Some(2)).unwrap();
     labels.set_rating(dark, Some(5)).unwrap();
 
+    // The marks of the list by rating: what has no stars is not there.
+    let mut stars = lib
+        .cat
+        .sort_values(ItemKind::Movie, SortField::UserRating)
+        .unwrap();
+    stars.sort_by_key(|(_, n)| -n);
+    assert_eq!(stars, [(dune, 5), (toy, 4), (ring, 2)]);
+    assert_eq!(
+        lib.cat
+            .sort_values(ItemKind::Show, SortField::UserRating)
+            .unwrap(),
+        [(dark, 5)]
+    );
+    assert!(
+        lib.cat
+            .sort_values(ItemKind::Episode, SortField::Year)
+            .is_err()
+    );
+
     let movies = |f, s| lib.titles(ItemKind::Movie, f, s);
     let title = LibrarySort::default();
 

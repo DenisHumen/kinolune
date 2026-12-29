@@ -32,6 +32,24 @@ class PlayerBarStrings {
   String get nextChapter =>
       _t('Next chapter', 'Следующая глава', 'Наступна глава');
   String get fromStart => _t('From the start', 'С начала', 'З початку');
+  String get waitingForNetwork =>
+      _t('Waiting for the network', 'Ждём сеть', 'Чекаємо на мережу');
+  String get skip => _t('Skip', 'Пропустить', 'Пропустити');
+  String get more => _t('More', 'Ещё', 'Ще');
+
+  /// A delay in few characters: "+0.3 s".
+  String shift(Duration d, {int digits = 1}) {
+    final seconds = (d.inMilliseconds.abs() / 1000).toStringAsFixed(digits);
+    final sign = d == Duration.zero
+        ? ''
+        : d.isNegative
+        ? '−'
+        : '+';
+    return languageCode == 'en'
+        ? '$sign$seconds s'
+        : '$sign${seconds.replaceAll('.', ',')} с';
+  }
+
   String get mute => _t('Mute (M)', 'Без звука (M)', 'Без звуку (M)');
   String get unmute =>
       _t('Turn the sound on (M)', 'Включить звук (M)', 'Увімкнути звук (M)');
