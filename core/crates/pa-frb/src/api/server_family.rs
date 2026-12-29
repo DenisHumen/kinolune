@@ -48,6 +48,9 @@ pub struct CoreFamilySource {
     pub library_id: i64,
     /// Path inside the library.
     pub path: String,
+    /// Equal for the same file on two servers (LIB-034); `None` when a
+    /// server does not tell.
+    pub content_id: Option<String>,
 }
 
 /// An entry of the united catalog.
@@ -245,6 +248,7 @@ fn assemble(
                         server_name: m.map(|m| m.name.clone()).unwrap_or_default(),
                         library_id: s.library_id,
                         path: s.path.clone(),
+                        content_id: s.content_id.clone(),
                     }
                 })
                 .collect(),

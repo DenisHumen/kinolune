@@ -53,6 +53,7 @@ import '../offline/offline_downloads.dart';
 import '../os_update/os_update_controller.dart';
 import '../profiles/profile_avatar.dart' show AvatarRef, isStandardAvatar;
 import '../profiles/profile_controller.dart';
+import '../sources/home_memory.dart';
 import '../sources/availability.dart';
 import '../sources/cloud_link.dart';
 import '../sources/discovery.dart';
@@ -729,6 +730,9 @@ class AppServices extends ChangeNotifier {
   /// relay of each; null without the Rust core.
   RemoteAccessLink? remoteAccess;
 
+  /// Where the own servers were seen at home (SRV-029).
+  late final homeMemory = HomeMemory(preferences);
+
   /// Setting up the own server from the app (SRV-021): owner, folders,
   /// scans; null without the Rust core.
   ServerSetupLink? serverSetup;
@@ -942,6 +946,7 @@ class AppServices extends ChangeNotifier {
     preferences: preferences,
     profileId: _activeSyncId,
     libraryTracks: () => libraryTrackRequests(library),
+    trackNow: (id) async => (await library.item(id))?.id,
   );
 
   /// Music continues on another device of the family (MUS-015).
@@ -2031,8 +2036,48 @@ class AppServices extends ChangeNotifier {
       unawaited(startWatching(scanOnStart: false));
     }
     _arrived[next.id] = next.hasPassword;
-    unawaited(scan(sourceId: next.id));
+    unawaited(
+      scan(sourceId: next.id).then((_) {
+        if (next.type == SourceType.kinolune) _lookAgain(next.id);
+      }),
+    );
   }
+
+  /// Waits before the next look at an own server that came with sync.
+  final Map<String, Timer> _looks = {};
+
+  /// SRV-029: an own server reaches the other devices while the person still
+  /// chooses its folders, and this device may not be let in yet (it asks
+  /// again a minute after a refusal). So it is looked at a few times more,
+  /// until the films are there and no more come; then the usual rounds do.
+  void _lookAgain(String id, [int round = 0]) {
+    if (round >= arrivedLooks.length || _looks.containsKey(id)) return;
+    final before = _filesOf(id);
+    _looks[id] = Timer(arrivedLooks[round], () async {
+      final m = managedSource(id);
+      if (m != null && m.enabled) await scan(sourceId: id);
+      _looks.remove(id);
+      final now = _filesOf(id);
+      if (m != null && (now == 0 || now != before)) _lookAgain(id, round + 1);
+    });
+  }
+
+  /// As after a sync event.
+  @visibleForTesting
+  Future<void> arrivedForTest() => _refreshSourcesOnce();
+
+  /// Files the last scan of a source found.
+  final Map<String, int> _filesFound = {};
+  int _filesOf(String id) => _filesFound[id] ?? 0;
+
+  @visibleForTesting
+  static List<Duration> arrivedLooks = const [
+    Duration(seconds: 65),
+    Duration(minutes: 2),
+    Duration(minutes: 3),
+    Duration(minutes: 5),
+    Duration(minutes: 5),
+  ];
 
   void _onSyncEvent(SyncEvent e) {
     switch (e.kind) {
@@ -2420,6 +2465,19 @@ class AppServices extends ChangeNotifier {
   /// Sources asked for while another scan ran (BUG-228).
   final _scanQueue = <String>{};
 
+  /// Forgets how the last scan of source [id] ended: it was corrected, and
+  /// the old failure says nothing about it any more (BUG-405).
+  void forgetScanResult(String id) {
+    if (sessionScans.remove(id) == null) return;
+    // Its error is not left in the line of the scan either.
+    if (!_scanRunning &&
+        _scan?.error != null &&
+        sessionScans.values.every((s) => s.error == null)) {
+      _scan = null;
+    }
+    notifyListeners();
+  }
+
   /// Scans one source or all of them; progress is published via [scanProgress].
   /// One scan at a time: a source asked for during another waits its turn.
   Future<void> scan({String? sourceId}) async {
@@ -2456,6 +2514,7 @@ class AppServices extends ChangeNotifier {
           if (p.phase == ScanPhase.connecting) refused ??= p.error;
           if (p.isDone) {
             found += p.filesFound;
+            _filesFound[s.id] = p.filesFound;
             if (p.error != null) {
               errors.add('${s.name}: ${p.error}');
             } else if (refused != null) {

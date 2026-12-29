@@ -13,7 +13,8 @@
 //! personal media (UI-025, never leaves the device), Twitch archives, and
 //! Jellyfin, Emby and Plex, whose secret is a sign-in token bound to the
 //! phone as a client: the new device signs in itself (onboarding finds
-//! these servers on the LAN).
+//! these servers on the LAN). The own Kinolune server goes without its
+//! session (SRV-029): the new device signs in with its device key.
 //!
 //! The bundle is never logged: `Debug` hides passwords, and its JSON lives
 //! only between [`SetupBundle::to_json`] and the seal (the caller keeps it
@@ -50,6 +51,7 @@ const KINDS: &[SourceKind] = &[
     SourceKind::Subsonic,
     SourceKind::Dlna,
     SourceKind::Playlist,
+    SourceKind::Kinolune,
 ];
 
 fn ser_secret<S: Serializer>(
@@ -193,8 +195,12 @@ impl SourceManager {
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {
             let stored = self.stored(id)?;
-            let password = self.password_of(&stored).ok().flatten();
-            let s = stored.source;
+            let s = stored.source.clone();
+            let password = if s.kind == SourceKind::Kinolune {
+                None
+            } else {
+                self.password_of(&stored).ok().flatten()
+            };
             out.push(SetupSource {
                 kind: s.kind.as_str().to_owned(),
                 name: s.name,
@@ -233,7 +239,11 @@ impl SourceManager {
             };
             if let Some(have) = existing.iter().find(|e| e.kind == kind && e.uri == uri) {
                 match &s.password {
-                    Some(p) if !have.has_password && !kind.is_open() => {
+                    Some(p)
+                        if !have.has_password
+                            && !kind.is_open()
+                            && kind != SourceKind::Kinolune =>
+                    {
                         self.update(
                             have.id,
                             SourceUpdate {
@@ -252,12 +262,19 @@ impl SourceManager {
                 name: s.name.clone(),
                 address: uri,
                 username: s.username.clone(),
-                password: s.password.clone().filter(|_| !kind.is_open()),
+                password: s
+                    .password
+                    .clone()
+                    .filter(|_| !kind.is_open() && kind != SourceKind::Kinolune),
                 options: s.options.clone(),
                 scan_into_library: s.scan_into_library,
                 auto_scan: s.auto_scan,
                 enabled: s.enabled,
-                sync: crate::SourceSync::Off,
+                sync: if kind == SourceKind::Kinolune {
+                    crate::SourceSync::Settings
+                } else {
+                    crate::SourceSync::Off
+                },
             };
             match self.create(new) {
                 Ok(_) => report.added += 1,

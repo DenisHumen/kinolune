@@ -28,9 +28,9 @@
 //! by [`crate::progress_parts`]; the server writes them from its journal
 //! ([`write_merged`]) or one by one ([`apply_remote`]).
 //!
-//! The writers open a savepoint, not a transaction: a caller may wrap many
-//! of them in one transaction of its own (UI-049, a whole season marked at
-//! once), and alone they behave as before.
+//! Inside a transaction of the caller the writers open a savepoint: it may
+//! wrap many of them (UI-049, a whole season marked at once). Alone each is
+//! a transaction.
 //!
 //! ```
 //! use pa_library::progress::{self, LocalOnly, PositionReport, Thresholds};
@@ -56,7 +56,7 @@ use std::collections::HashSet;
 use pa_model::{IN_PROGRESS_MAX, IN_PROGRESS_MIN, MediaKey, MediaKind, PlaybackItem};
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 
-use crate::Error;
+use crate::{Error, unit};
 
 /// Error type a [`ProgressSink`] may return.
 pub type SinkError = Box<dyn std::error::Error + Send + Sync>;
@@ -419,56 +419,57 @@ pub fn report_position(
         .duration_ms
         .map(|d| to_i64(d, "duration"))
         .transpose()?;
-    let tx = conn.savepoint()?;
-    let profile = profile_sync_id(&tx, report.profile_id)?;
-    let before = get(&tx, report.profile_id, &report.key)?;
-    let duration_ms = report
-        .duration_ms
-        .or(before.as_ref().and_then(|b| b.duration_ms));
-    let was_watched = before.as_ref().is_some_and(|b| b.watched);
-    let watched = was_watched || thresholds.is_complete(report.position_ms, duration_ms);
-    tx.execute(
-        "INSERT INTO progress (profile_id, media_key, source_type, position_ms, duration_ms,
-                               watched, updated_at_ms, device_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-         ON CONFLICT (profile_id, media_key) DO UPDATE SET
-             source_type = excluded.source_type,
-             position_ms = excluded.position_ms,
-             duration_ms = coalesce(excluded.duration_ms, progress.duration_ms),
-             watched = excluded.watched,
-             updated_at_ms = excluded.updated_at_ms,
-             device_id = excluded.device_id",
-        params![
-            report.profile_id,
-            key,
-            kind_str(report.kind),
-            position,
-            duration,
-            watched,
-            now_ms,
-            sink.device_id(),
-        ],
-    )?;
-    let change = ProgressChange::Position {
-        profile: profile.clone(),
-        key: report.key.clone(),
-        kind: report.kind,
-        position_ms: report.position_ms,
-        duration_ms,
-    };
-    sink.record_change(&tx, change, now_ms)
-        .map_err(Error::Sync)?;
-    if watched && !was_watched {
-        let change = ProgressChange::Watched {
-            profile,
+    unit(conn, |tx| {
+        let profile = profile_sync_id(tx, report.profile_id)?;
+        let before = get(tx, report.profile_id, &report.key)?;
+        let duration_ms = report
+            .duration_ms
+            .or(before.as_ref().and_then(|b| b.duration_ms));
+        let was_watched = before.as_ref().is_some_and(|b| b.watched);
+        let watched = was_watched || thresholds.is_complete(report.position_ms, duration_ms);
+        tx.execute(
+            "INSERT INTO progress (profile_id, media_key, source_type, position_ms, duration_ms,
+                                   watched, updated_at_ms, device_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT (profile_id, media_key) DO UPDATE SET
+                 source_type = excluded.source_type,
+                 position_ms = excluded.position_ms,
+                 duration_ms = coalesce(excluded.duration_ms, progress.duration_ms),
+                 watched = excluded.watched,
+                 updated_at_ms = excluded.updated_at_ms,
+                 device_id = excluded.device_id",
+            params![
+                report.profile_id,
+                key,
+                kind_str(report.kind),
+                position,
+                duration,
+                watched,
+                now_ms,
+                sink.device_id(),
+            ],
+        )?;
+        let change = ProgressChange::Position {
+            profile: profile.clone(),
             key: report.key.clone(),
+            kind: report.kind,
+            position_ms: report.position_ms,
+            duration_ms,
         };
-        sink.record_change(&tx, change, now_ms)
+        sink.record_change(tx, change, now_ms)
             .map_err(Error::Sync)?;
-    }
-    let item = get(&tx, report.profile_id, &report.key)?.ok_or(Error::Invalid("progress row"))?;
-    tx.commit()?;
-    Ok(item)
+        if watched && !was_watched {
+            let change = ProgressChange::Watched {
+                profile,
+                key: report.key.clone(),
+            };
+            sink.record_change(tx, change, now_ms)
+                .map_err(Error::Sync)?;
+        }
+        let item =
+            get(tx, report.profile_id, &report.key)?.ok_or(Error::Invalid("progress row"))?;
+        Ok(item)
+    })
 }
 
 /// "Mark watched". Creates the row if the item was never played here.
@@ -481,33 +482,33 @@ pub fn mark_watched(
     now_ms: i64,
 ) -> Result<bool, Error> {
     let key_text = check_key(key)?;
-    let tx = conn.savepoint()?;
-    let profile = profile_sync_id(&tx, profile_id)?;
-    if get(&tx, profile_id, key)?.is_some_and(|b| b.watched) {
-        return Ok(false);
-    }
-    tx.execute(
-        "INSERT INTO progress (profile_id, media_key, source_type, position_ms, watched,
-                               updated_at_ms, device_id)
-         VALUES (?1, ?2, ?3, 0, 1, ?4, ?5)
-         ON CONFLICT (profile_id, media_key) DO UPDATE SET
-             watched = 1, updated_at_ms = excluded.updated_at_ms, device_id = excluded.device_id",
-        params![
-            profile_id,
-            key_text,
-            kind_str(kind_of_key(key)),
-            now_ms,
-            sink.device_id()
-        ],
-    )?;
-    let change = ProgressChange::Watched {
-        profile,
-        key: key.clone(),
-    };
-    sink.record_change(&tx, change, now_ms)
-        .map_err(Error::Sync)?;
-    tx.commit()?;
-    Ok(true)
+    unit(conn, |tx| {
+        let profile = profile_sync_id(tx, profile_id)?;
+        if get(tx, profile_id, key)?.is_some_and(|b| b.watched) {
+            return Ok(false);
+        }
+        tx.execute(
+            "INSERT INTO progress (profile_id, media_key, source_type, position_ms, watched,
+                                   updated_at_ms, device_id)
+             VALUES (?1, ?2, ?3, 0, 1, ?4, ?5)
+             ON CONFLICT (profile_id, media_key) DO UPDATE SET
+                 watched = 1, updated_at_ms = excluded.updated_at_ms, device_id = excluded.device_id",
+            params![
+                profile_id,
+                key_text,
+                kind_str(kind_of_key(key)),
+                now_ms,
+                sink.device_id()
+            ],
+        )?;
+        let change = ProgressChange::Watched {
+            profile,
+            key: key.clone(),
+        };
+        sink.record_change(tx, change, now_ms)
+            .map_err(Error::Sync)?;
+        Ok(true)
+    })
 }
 
 /// "Mark unwatched": clears "watched" and resets the position to 0. Sends
@@ -521,36 +522,36 @@ pub fn mark_unwatched(
     now_ms: i64,
 ) -> Result<bool, Error> {
     let key_text = check_key(key)?;
-    let tx = conn.savepoint()?;
-    let profile = profile_sync_id(&tx, profile_id)?;
-    let Some(before) = get(&tx, profile_id, key)? else {
-        return Ok(false);
-    };
-    if !before.watched && before.position_ms == 0 {
-        return Ok(false);
-    }
-    tx.execute(
-        "UPDATE progress SET watched = 0, position_ms = 0, updated_at_ms = ?3, device_id = ?4
-         WHERE profile_id = ?1 AND media_key = ?2",
-        params![profile_id, key_text, now_ms, sink.device_id()],
-    )?;
-    let unwatched = ProgressChange::Unwatched {
-        profile: profile.clone(),
-        key: key.clone(),
-    };
-    sink.record_change(&tx, unwatched, now_ms)
-        .map_err(Error::Sync)?;
-    let position = ProgressChange::Position {
-        profile,
-        key: key.clone(),
-        kind: before.source_type,
-        position_ms: 0,
-        duration_ms: before.duration_ms,
-    };
-    sink.record_change(&tx, position, now_ms)
-        .map_err(Error::Sync)?;
-    tx.commit()?;
-    Ok(true)
+    unit(conn, |tx| {
+        let profile = profile_sync_id(tx, profile_id)?;
+        let Some(before) = get(tx, profile_id, key)? else {
+            return Ok(false);
+        };
+        if !before.watched && before.position_ms == 0 {
+            return Ok(false);
+        }
+        tx.execute(
+            "UPDATE progress SET watched = 0, position_ms = 0, updated_at_ms = ?3, device_id = ?4
+             WHERE profile_id = ?1 AND media_key = ?2",
+            params![profile_id, key_text, now_ms, sink.device_id()],
+        )?;
+        let unwatched = ProgressChange::Unwatched {
+            profile: profile.clone(),
+            key: key.clone(),
+        };
+        sink.record_change(tx, unwatched, now_ms)
+            .map_err(Error::Sync)?;
+        let position = ProgressChange::Position {
+            profile,
+            key: key.clone(),
+            kind: before.source_type,
+            position_ms: 0,
+            duration_ms: before.duration_ms,
+        };
+        sink.record_change(tx, position, now_ms)
+            .map_err(Error::Sync)?;
+        Ok(true)
+    })
 }
 
 /// "Remove from row": hides the entry whose [`ContinueEntry::anchor_key`]

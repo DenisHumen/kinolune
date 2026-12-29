@@ -143,6 +143,70 @@ void main() {
       expect(s.music.queue.length, 2);
     });
 
+    test('a song listed by another way is found again (LIB-034)', () async {
+      PlayRequest song(String id, String title, {int? ms = 61000}) =>
+          PlayRequest(
+            uri: '/$id.flac',
+            itemId: id,
+            title: title,
+            artist: 'A',
+            album: 'Blue',
+            durationMs: ms,
+          );
+      MusicPlayerController player() => MusicPlayerController(
+        engineFactory: ({bool video = true}) => FakePlayerEngine(),
+      );
+      final prefs = MemoryPreferences();
+      final before = player();
+      // Saved while the songs were listed from the share.
+      await before.play([
+        song('smb1', 'One'),
+        song('smb2', 'Two'),
+        song('gone3', 'Three'),
+        song('gone4', 'Four'),
+        song('gone5', 'Five', ms: null),
+      ], index: 1);
+      final store = MusicQueueStore(
+        player: before,
+        preferences: prefs,
+        profileId: () async => 'p',
+        libraryTracks: () async => null,
+      );
+      await store.load();
+      await store.save();
+      final key = Preferences.musicQueue('p');
+      final saved = jsonDecode(prefs.values[key]!) as Map<String, Object?>;
+      prefs.values[key] = jsonEncode({...saved, 'positionMs': 37000});
+
+      // Now the server lists them; the library still knows two of the old
+      // ids, the others are told by their tags, but never by a guess.
+      final after = player();
+      await MusicQueueStore(
+        player: after,
+        preferences: prefs,
+        profileId: () async => 'p',
+        libraryTracks: () async => {
+          for (final t in [
+            song('srv1', 'One'),
+            song('srv2', 'Two (as the server says)'),
+            song('srv3', 'Three'),
+            song('srv4a', 'Four'),
+            song('srv4b', 'Four'),
+            song('srv5', 'Five'),
+          ])
+            t.itemId!: t,
+        },
+        trackNow: (id) async =>
+            id.startsWith('smb') ? id.replaceFirst('smb', 'srv') : null,
+      ).load();
+      expect(
+        [for (final r in after.queue.ordered) r.itemId],
+        ['srv1', 'srv2', 'srv3'],
+      );
+      expect(after.current?.itemId, 'srv2');
+      expect(after.position, const Duration(seconds: 37));
+    });
+
     test('tracks gone from the library drop out on restore', () async {
       final prefs = MemoryPreferences();
       final player = MusicPlayerController(

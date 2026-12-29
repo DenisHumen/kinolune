@@ -607,7 +607,7 @@ impl Catalog {
         match self.write_next_to(source_id, &video, &stem, &tail, ext, bytes) {
             Ok(Some(path)) => {
                 let rel = relative(path.as_str());
-                let sidecar = sidecar_of(offer, rel.clone(), local_path(&uri, &rel));
+                let sidecar = sidecar_of(offer, source_id, rel.clone(), local_path(&uri, &rel));
                 return Ok(SavedSubtitle {
                     sidecar,
                     next_to_video: true,
@@ -628,7 +628,7 @@ impl Catalog {
         std::fs::write(&path, bytes).map_err(|e| Error::Io(e.to_string()))?;
         let local = path.to_string_lossy().into_owned();
         Ok(SavedSubtitle {
-            sidecar: sidecar_of(offer, local.clone(), Some(local)),
+            sidecar: sidecar_of(offer, source_id, local.clone(), Some(local)),
             next_to_video: false,
         })
     }
@@ -725,6 +725,7 @@ impl Catalog {
                 let info = pa_scanner::structure::subtitle_info(stem);
                 let local = e.path().to_string_lossy().into_owned();
                 Some(Sidecar {
+                    source_id,
                     rel_path: local.clone(),
                     local_path: Some(local),
                     lang: info.lang,
@@ -839,8 +840,14 @@ fn file_row(
     .ok_or_else(|| Error::NotFound(format!("file {source_id}:{path}")))
 }
 
-fn sidecar_of(offer: &SubtitleOffer, rel_path: String, local_path: Option<String>) -> Sidecar {
+fn sidecar_of(
+    offer: &SubtitleOffer,
+    source_id: i64,
+    rel_path: String,
+    local_path: Option<String>,
+) -> Sidecar {
     Sidecar {
+        source_id,
         rel_path,
         local_path,
         lang: offer.language.clone(),

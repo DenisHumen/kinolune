@@ -32,7 +32,7 @@ use utoipa::ToSchema;
 
 use crate::api::ApiError;
 use crate::auth::{Auth, AuthError, Principal};
-use crate::http::{PeerAddr, RELAYED};
+use crate::http::{PeerAddr, from_elsewhere};
 
 /// Public facts for the pages, before anybody signed in.
 pub(crate) const INFO_PATH: &str = "/api/v1/web/info";
@@ -202,7 +202,7 @@ impl Web {
     /// on purpose (`/app`) or an app counts.
     fn note(&self, peer: SocketAddr, path: &str, headers: &HeaderMap) {
         let ip = peer.ip().to_canonical();
-        if peer == RELAYED || crate::net::is_local(ip) {
+        if from_elsewhere(peer) || crate::net::is_local(ip) {
             return;
         }
         let last = *self.inner.seen.lock().unwrap_or_else(|e| e.into_inner());

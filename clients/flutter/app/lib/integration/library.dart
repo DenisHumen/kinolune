@@ -118,6 +118,7 @@ export 'package:pa_library/pa_library.dart'
         ProfileSettings,
         MediaCollection,
         MediaVersion,
+        MediaWay,
         VideoPlaylist,
         // UI-011 search
         SearchGroup,

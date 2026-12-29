@@ -865,17 +865,22 @@ pub struct RelayRefusal {
 pub const RELAY_LIMIT_REACHED: &str = "relay_limit_reached";
 /// All subscribers together used up the relay's (503).
 pub const RELAY_FULL: &str = "relay_full";
+/// The backend has no relay to grant (503).
+pub const RELAY_NOT_READY: &str = "relay_not_ready";
 
 /// What the backend answered to [`relay_session`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RelaySession {
     Granted(RelayGrant),
     Refused(RelayRefusal),
+    /// Our relay does not run yet ([`RELAY_NOT_READY`]): nothing to wait
+    /// for or to look for at home.
+    NotReady,
 }
 
 /// The refusal in a `429` or `503`; `None` for every other one of them (too
 /// many requests, a backend that is starting).
-fn relay_refusal(r: &crate::http::Response) -> Option<RelayRefusal> {
+fn relay_refusal(r: &crate::http::Response) -> Option<RelaySession> {
     #[derive(Deserialize)]
     struct Body {
         error: String,
@@ -886,21 +891,23 @@ fn relay_refusal(r: &crate::http::Response) -> Option<RelayRefusal> {
     let code = match (r.status, body.error.as_str()) {
         (429, RELAY_LIMIT_REACHED) => RELAY_LIMIT_REACHED,
         (503, RELAY_FULL) => RELAY_FULL,
+        (503, RELAY_NOT_READY) => return Some(RelaySession::NotReady),
         _ => return None,
     };
-    Some(RelayRefusal {
+    Some(RelaySession::Refused(RelayRefusal {
         code,
         // Numbers this build cannot read do not hide the refusal.
         traffic: body.traffic.and_then(|t| serde_json::from_value(t).ok()),
         retry_after: r.retry_after,
-    })
+    }))
 }
 
 /// Grants this app's iroh node `device` and the node ids of its home
 /// servers `servers` the use of our relay (`POST /v1/relay/session`, a
 /// Kinolune+ service token `aud = relay` and a proof by this device's key).
 /// `base`: the backend's origin. Asks once: a relay that is used up is an
-/// answer ([`RelaySession::Refused`]), not a reason to try again.
+/// answer ([`RelaySession::Refused`]), not a reason to try again; so is one
+/// that does not run yet ([`RelaySession::NotReady`]).
 ///
 /// # Errors
 ///
@@ -926,7 +933,7 @@ pub fn relay_session(
         return r.json("Kinolune+ relay grant").map(RelaySession::Granted);
     }
     if let Some(refusal) = relay_refusal(&r) {
-        return Ok(RelaySession::Refused(refusal));
+        return Ok(refusal);
     }
     Err(status_error("Kinolune+ relay", r.status))
 }

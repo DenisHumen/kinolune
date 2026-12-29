@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# BUG-408: tests that need the real libraries, on our own prebuilt LGPL
+# FFmpeg and libmpv (tools/ci/prebuilt.sh, ADR-0119). Elsewhere they say
+# "skipped" and count as green; here a missing library, sample or test is a
+# failure, never a skip:
+#   core    pa-probe, pa-trickplay, the sound fingerprint of pa-catalog and
+#           the server's previews, on the samples of tools/qa/media;
+#   player  test/*_libmpv_test.dart of pa_player (vo=null, ao=null: no
+#           window, no sound device).
+# The distribution's ffmpeg command only makes test inputs; nothing of it
+# ships.
+#
+# Read-only token, no secrets, every third-party action pinned to a full SHA.
+name: Real FFmpeg and libmpv
+
+on:
+  # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
+  # A change of tools/mpv or tools/ffmpeg is not here: its build is published
+  # by prebuilt.yml some time later, and the nightly run takes it.
+  push:
+    branches: [main]
+    paths:
+      - "core/crates/pa-probe/**"
+      - "core/crates/pa-trickplay/**"
+      - "core/crates/pa-player-io/**"
+      - "core/crates/pa-catalog/src/music_sound*"
+      - "core/crates/pa-catalog/tests/music_sound.rs"
+      - "server/src/trickplay.rs"
+      - "server/tests/trickplay_server.rs"
+      - "clients/flutter/packages/pa_player/lib/**"
+      - "clients/flutter/packages/pa_player/test/*_libmpv_test.dart"
+      - "clients/flutter/packages/pa_player/pubspec.yaml"
+      - "tools/qa/media/**"
+      - "tools/ci/libmpv_skips.py"
+      - ".github/workflows/real-libs.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "35 1 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  # Per branch: a manual re-run replaces the running one; main is never cancelled.
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # Keep in sync with flutter.yml.
+  FLUTTER_VERSION: "3.50.4"
+
+jobs:
+  core:
+    name: FFmpeg tests of the core and the server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUST_BACKTRACE: short
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Our FFmpeg, licence gate
+        run: |
+          key="$(tools/ci/prebuilt.sh key libmpv linux-x86_64)"
+          tools/ci/prebuilt.sh fetch "$key" "$RUNNER_TEMP/libs"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64
+          tools/mpv/check-license.sh --artifact "$RUNNER_TEMP/libs"
+          test -f "$RUNNER_TEMP/libs/lib/libavformat.so"
+          echo "$key" >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate and verify the synthetic samples
+        run: tools/qa/media/docker.sh "$RUNNER_TEMP/media" -j 4
+      - name: Two minutes of video for the server
+        run: |
+          ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=640x360:rate=24 -t 120 \
+            -c:v libx264 -preset ultrafast -g 48 -pix_fmt yuv420p "$RUNNER_TEMP/clip.mkv"
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-nextest
+      # Each file on its own: nextest fails when a filter matches no test.
+      - name: Tests
+        env:
+          PA_TEST_REQUIRE_LIBS: "1"
+          PA_FFMPEG_LIB_DIR: ${{ runner.temp }}/libs/lib
+          # The prebuilt libraries find each other here (no RUNPATH).
+          LD_LIBRARY_PATH: ${{ runner.temp }}/libs/lib
+          PA_TEST_MEDIA_DIR: ${{ runner.temp }}/media
+          KINOLUNE_TEST_TRICKPLAY_CLIP: ${{ runner.temp }}/clip.mkv
+        run: |
+          status=0
+          t() { cargo nextest run --locked --no-tests=fail "$@" || status=1; }
+          t -p pa-probe --test media
+          t -p pa-trickplay --test generate
+          t -p pa-catalog --test music_sound --test probe
+          t -p pa-server --test trickplay_server
+          exit "$status"
+
+  player:
+    name: libmpv tests of the player
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Our libmpv, licence gate and version
+        run: |
+          key="$(tools/ci/prebuilt.sh key libmpv linux-x86_64)"
+          tools/ci/prebuilt.sh fetch "$key" "$RUNNER_TEMP/libs"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64
+          tools/mpv/check-license.sh --artifact "$RUNNER_TEMP/libs"
+          tools/mpv/check-license.sh --run "$RUNNER_TEMP/libs"
+          echo "$key" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        run: node design/scripts/fonts-fetch.mjs
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: pub get
+        working-directory: clients/flutter/packages/pa_player
+        run: flutter pub get
+      - name: Tests
+        working-directory: clients/flutter/packages/pa_player
+        env:
+          PA_LIBMPV_TESTS: "1"
+          PA_TEST_FFMPEG: /usr/bin/ffmpeg
+          PA_GAPLESS_FFMPEG: /usr/bin/ffmpeg
+          LIBMPV_LIBRARY_PATH: ${{ runner.temp }}/libs/lib/libmpv.so.2
+          LD_LIBRARY_PATH: ${{ runner.temp }}/libs/lib
+        # One file at a time: they play in real time and measure it.
+        run: |
+          flutter test --concurrency=1 --reporter expanded \
+            --file-reporter "json:$RUNNER_TEMP/libmpv.json" test/*_libmpv_test.dart
+      - name: Nothing was skipped for want of a library
+        run: |
+          python3 -B -m unittest tools/ci/test_libmpv_skips.py
+          python3 tools/ci/libmpv_skips.py "$RUNNER_TEMP/libmpv.json"

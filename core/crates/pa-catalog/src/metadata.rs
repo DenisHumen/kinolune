@@ -153,8 +153,11 @@ pub const REVIEW: f64 = 0.70;
 ///   not the series TMDB offers for its name; an obscure namesake no
 ///   longer wins alone over the work the file means (META-028);
 /// - `scorer_v9` (META-043): titles TMDB does not find are looked up on
-///   Wikidata and TVmaze.
-pub const MODEL_VERSION: &str = "scorer_v9";
+///   Wikidata and TVmaze;
+/// - `scorer_v10` (BUG-414): anime the scan filed as a show is numbered too,
+///   a sequel named by a subtitle gets its own season, and Russian names of
+///   specials lead to their series.
+pub const MODEL_VERSION: &str = "scorer_v10";
 
 /// SQL (on `matches AS m`): a match of a `not_found` work that carries
 /// the version of the scorer that found nothing (BUG-009): an automatic
@@ -372,11 +375,36 @@ impl MetadataProviders {
         }
     }
 
+    /// The providers with the Anime-Lists list joined with
+    /// anime-offline-database: the list knows AniDB ids alone, Shikimori and
+    /// AniList name an entry by its MAL or AniList id. Without the join no
+    /// such id leads to a TMDB series (BUG-414). `None`: nothing to join.
+    fn with_joined_mappings(&self) -> Option<Self> {
+        let (list, titles) = (self.anime_mappings.as_ref()?, self.anime_titles.as_ref()?);
+        let mut index = pa_anime_mappings::MappingIndex::clone(list);
+        let known = titles.entries().filter(|e| {
+            e.ids
+                .anidb
+                .is_some_and(|a| list.find(pa_anime_mappings::IdRef::AniDb(a)).is_some())
+        });
+        index.add_offline(known.cloned());
+        Some(Self {
+            anime_mappings: Some(Arc::new(index)),
+            ..self.clone()
+        })
+    }
+
     /// The metadata language: TMDB's, `ru-RU` without TMDB.
     pub fn language(&self) -> String {
         self.tmdb
             .as_ref()
             .map_or_else(|| "ru-RU".to_owned(), |t| t.config().language.clone())
+    }
+
+    /// Whether there is a TMDB key, the build's or an own one. Without it
+    /// most works stay without a poster and a description (BUG-413).
+    pub fn knows_titles(&self) -> bool {
+        self.tmdb().is_some()
     }
 
     /// TMDB, if it has a key or our service asks it.
@@ -719,6 +747,18 @@ struct TmdbData {
     certifications: Vec<(String, String)>,
     /// The anime work's files in TMDB numbering (META-015).
     renumbered: Vec<crate::numbering::Renumbered>,
+    /// Files of a sequel that has no place in the series (BUG-414).
+    unplaced: Vec<i64>,
+    /// The series is found, the place of every file of the work in it is
+    /// not: such a sequel, or a special nobody numbers. It does not join the
+    /// series another work already is ([`may_join`]).
+    apart: bool,
+    /// Season → its last episode, where the anime database counts more than
+    /// TMDB (BUG-414).
+    known: std::collections::BTreeMap<u32, u32>,
+    /// Files of an anime → whether their title is a name of the series
+    /// (BUG-414).
+    named: std::collections::BTreeMap<i64, bool>,
 }
 
 #[derive(Debug)]
@@ -917,10 +957,12 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
     }
     let evidence = load_evidence(conn, id, kind == "movie")?;
     let mut files = Vec::new();
-    if kind == "anime" || kind == "movie" {
-        // A film's files too: an OVA or a special the scan took for a film
-        // becomes an episode of its series when the found record says so
-        // (BUG-086, ADR-0227); the renumbering reads them only then.
+    {
+        // Of a show too: whether it is anime is known only from what TMDB or
+        // the Anime-Lists list says of it (BUG-414). A film's files too: an
+        // OVA or a special the scan took for a film becomes an episode of its
+        // series when the found record says so (BUG-086, ADR-0227); the
+        // renumbering reads them only then.
         let mut stmt = conn.prepare(concat!(
             "SELECT DISTINCT f.id, f.path FROM matches m JOIN files f ON f.id = m.file_id
                  WHERE m.work_id = ?1 AND ",
@@ -2141,24 +2183,36 @@ fn fetch_tmdb(
         Err(e) => return Err(tmdb_failure(e)),
     }
     // Anime files written as running counts or entry titles, in TMDB order.
-    let renumbered = if kind == MediaKind::Tv && work.kind == "anime" && !work.files.is_empty() {
+    // The scan files `Title - S01E05` as a show, whatever it is: a Japanese
+    // animated series, or one the Anime-Lists list knows, is anime (BUG-414).
+    let is_anime = work.kind == "anime"
+        || (work.kind == "show" && (is_anime(&details) || listed(mappings, id)));
+    let numbering = if kind == MediaKind::Tv && is_anime && !work.files.is_empty() {
         crate::numbering::series_of_details_with(&details, mappings, anime)
             .map(|mut s| {
                 s.names.extend(titles.iter().map(|(_, t)| t.clone()));
                 if crate::numbering::wants_groups(&s, &work.files) {
                     add_groups(client, id, &mut s);
                 }
-                crate::numbering::renumber_with(
+                crate::numbering::renumber_files(
                     &s,
                     &work.files,
                     &work.titles,
                     local.and_then(|l| l.anidb),
+                    anime,
                 )
             })
             .unwrap_or_default()
     } else {
-        Vec::new()
+        crate::numbering::Renumbering::default()
     };
+    let crate::numbering::Renumbering {
+        files: renumbered,
+        unplaced,
+        known,
+        named,
+    } = numbering;
+    let apart = !unplaced.is_empty() && unplaced.len() == work.files.len();
     let mut wanted = work.seasons.clone();
     wanted.extend(crate::numbering::seasons(&renumbered));
     // Daily shows: the seasons that aired the dated episodes (META-012).
@@ -2189,9 +2243,131 @@ fn fetch_tmdb(
             credits,
             certifications,
             renumbered,
+            unplaced,
+            apart,
+            known,
+            named,
         },
         confidence,
     )))
+}
+
+/// Puts the files of the special `anidb` on the number
+/// [`special_number`](crate::shikimori_fallback::special_number) finds in
+/// `data`, every voice-over of it; `false` when the number is a guess or
+/// there is none. Its later episodes keep their own numbers, which are sure
+/// when they follow the first one.
+fn sure_special(
+    data: &mut TmdbData,
+    mappings: &pa_anime_mappings::MappingIndex,
+    anidb: u32,
+    aired: Option<&str>,
+) -> bool {
+    use pa_recognition::numbering::{Canonical, SeasonEpisode};
+    let Ok(tv) = u32::try_from(data.details.id) else {
+        return false;
+    };
+    let season: Vec<(u32, Option<String>)> = data
+        .seasons
+        .iter()
+        .filter(|s| s.season_number == 0)
+        .flat_map(|s| &s.episodes)
+        .map(|e| (e.episode_number, e.air_date.clone()))
+        .collect();
+    if data.renumbered.is_empty() {
+        return false;
+    }
+    let Some((first, mut sure)) =
+        crate::shikimori_fallback::special_number(mappings, tv, anidb, aired, &season)
+    else {
+        return false;
+    };
+    for episode in data.renumbered.iter_mut().flat_map(|f| &mut f.episodes) {
+        match episode.canonical {
+            Canonical::Anidb { number, .. } if number > 1 => {
+                sure &= episode.tmdb == Some(SeasonEpisode::new(0, first + number - 1));
+            }
+            _ => episode.tmdb = Some(SeasonEpisode::new(0, first)),
+        }
+    }
+    sure
+}
+
+/// The series found for files with no sure place in it, as the inbox offers
+/// it (BUG-414).
+fn offered(details: &Details, score: f64) -> ScoredResult {
+    let signals = MatchSignals {
+        provider: "shikimori".to_owned(),
+        title: score,
+        kind: "tv".to_owned(),
+        year: details.year().map(i64::from),
+        ..Default::default()
+    };
+    ScoredResult {
+        result: SearchResult {
+            id: details.id,
+            media_type: Some("tv".to_owned()),
+            title: details.title.clone(),
+            original_title: details.original_title.clone(),
+            original_language: details.original_language.clone(),
+            release_date: details.release_date.clone(),
+            origin_country: Vec::new(),
+            genre_ids: Vec::new(),
+            overview: details.overview.clone(),
+            poster_path: details.poster_path.clone(),
+            backdrop_path: None,
+            popularity: 0.0,
+            adult: false,
+        },
+        score,
+        signals,
+    }
+}
+
+/// Whether the Anime-Lists list knows the TMDB series `id`.
+fn listed(mappings: Option<&pa_anime_mappings::MappingIndex>, id: u64) -> bool {
+    let Ok(id) = u32::try_from(id) else {
+        return false;
+    };
+    mappings.is_some_and(|m| {
+        m.get(pa_anime_mappings::IdRef::TmdbTv(id))
+            .any(|r| r.anime_list.is_some())
+    })
+}
+
+/// The entry the TMDB series `id` begins with: the one the Anime-Lists list
+/// puts at the start of season 1. A work is the whole series, so its AniList
+/// card is this one, not a sequel's (BUG-414).
+fn first_entry(
+    mappings: Option<&pa_anime_mappings::MappingIndex>,
+    titles: Option<&crate::AnimeTitles>,
+    id: u64,
+) -> Option<LocalAnime> {
+    use pa_anime_mappings::anime_lists::SeasonRef;
+    let tv = u32::try_from(id).ok()?;
+    let mut starts = mappings?
+        .get(pa_anime_mappings::IdRef::TmdbTv(tv))
+        .filter(|r| {
+            r.anime_list.as_ref().is_some_and(|l| {
+                l.tmdb_tv == Some(tv)
+                    && l.tmdb_season == Some(SeasonRef::Season(1))
+                    && l.tmdb_offset == 0
+            })
+        });
+    let first = starts.next()?;
+    // Two entries at one place (a recut): nothing says which.
+    if starts.next().is_some() {
+        return None;
+    }
+    let entry = titles?.entry(first.ids.anidb?)?;
+    Some(LocalAnime {
+        anidb: entry.ids.anidb,
+        anilist: Some(entry.ids.anilist?),
+        mal: entry.ids.mal,
+        title: entry.title.clone(),
+        score: 1.0,
+        tmdb_tv: Some(tv),
+    })
 }
 
 fn anilist_record(m: &Media) -> TitleRecord {
@@ -2324,7 +2500,10 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
         fatal: None,
     };
     // Works someone decided (user fix, NFO ids) keep that decision.
-    let undecided = (work.tmdb_id.is_none() || work.rescore) && work.anilist_id.is_none();
+    // A decision taken again is asked whole, as the first time: its AniList id
+    // is of that decision too (BUG-414).
+    let undecided = (work.tmdb_id.is_none() || work.rescore)
+        && (work.anilist_id.is_none() || (work.rescore && !work.frames));
     // A show folder may be anime named in Russian (`Гильгамеш/`): the local
     // database is asked as for anime; its answer counts only if TMDB does
     // not know a live-action work of that name (META-032).
@@ -2451,10 +2630,12 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
                     mal: special.id,
                     specials: None,
                     exact: false,
+                    aired: special.aired_on.clone(),
                 })
             })
     {
         let mal = found.mal;
+        let mut guessed = false;
         let file_kind = tmdb_kind(&work.query());
         // The record decides the kind (ADR-0227). A film whose record is a
         // regular series (a long title cut short) has no episode to take:
@@ -2504,7 +2685,19 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             &mut ignored,
             &mut Vec::new(),
         ) {
-            Ok(Some((data, _))) => {
+            Ok(Some((mut data, _))) => {
+                let mut confidence = confidence;
+                // Which of the specials it is: the wrong one is worse than a
+                // question (BUG-414).
+                if let Some(anidb) = found.specials
+                    && !sure_special(&mut data, mappings, anidb, found.aired.as_deref())
+                {
+                    confidence = confidence.min(ACCEPT);
+                    guessed = true;
+                }
+                data.apart |= file_kind == MediaKind::Movie
+                    && data.kind == MediaKind::Tv
+                    && confidence < AUTO;
                 let ex = &mut part.fetched.explanation;
                 ex["tmdb"] = json!({
                     "id": data.details.id,
@@ -2524,9 +2717,13 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
                     year: data.details.year().map(i64::from),
                     file_kind: work.kind.clone(),
                     kind: data.kind.as_str().to_owned(),
+                    special_guessed: guessed,
                     ..Default::default()
                 })
                 .unwrap_or_default();
+                if data.apart && part.fetched.candidates.is_empty() {
+                    part.fetched.candidates = vec![offered(&data.details, confidence)];
+                }
                 part.fetched.tmdb = Some(data);
                 part.fetched.confidence = Some(confidence);
             }
@@ -2915,6 +3112,10 @@ fn cascade_into(
 /// anime, or a show that TMDB calls Japanese animation or, when TMDB found
 /// nothing, the local anime database knows (META-032).
 fn has_anime_stage(providers: &MetadataProviders, work: &WorkInfo, part: &TitlesPart) -> bool {
+    // It waits for the user under its own name (BUG-414).
+    if part.fetched.tmdb.as_ref().is_some_and(|t| t.apart) {
+        return false;
+    }
     let anime_like = work.kind == "anime"
         // Its frames named the AniList entry (META-031): a show or a film
         // that looked like anime (META-042) is read by that id.
@@ -2932,7 +3133,9 @@ fn has_anime_stage(providers: &MetadataProviders, work: &WorkInfo, part: &Titles
                 .fetched
                 .tmdb
                 .as_ref()
-                .is_some_and(|t| t.kind == MediaKind::Movie && is_anime(&t.details)));
+                // Or a special that is an episode of its series: the work is
+                // the series then (ADR-0227).
+                .is_some_and(|t| is_anime(&t.details)));
     anime_like && providers.anilist.is_some()
 }
 
@@ -2962,20 +3165,49 @@ fn fetch_anime_part(
             let mut seen = HashSet::new();
             titles.retain(|t| !t.trim().is_empty() && seen.insert(t.clone()));
             w.titles = titles;
+            // A special that is an episode of its series: the series' card.
+            if work.kind == "movie" && t.kind == MediaKind::Tv {
+                w.kind = "anime".to_owned();
+            }
             std::borrow::Cow::Owned(w)
         }
         _ => std::borrow::Cow::Borrowed(work),
+    };
+    let first = part
+        .fetched
+        .tmdb
+        .as_ref()
+        .filter(|t| t.kind == MediaKind::Tv)
+        .and_then(|t| {
+            first_entry(
+                providers.anime_mappings.as_deref(),
+                providers.anime_titles.as_deref(),
+                t.details.id,
+            )
+        });
+    // An automatic decision taken again may have a sequel's card (BUG-414).
+    let anime_work = match &first {
+        Some(f)
+            if work.rescore
+                && work.anilist_id.is_some()
+                && work.anilist_id != f.anilist.map(u64::from) =>
+        {
+            let mut w = anime_work.into_owned();
+            w.anilist_id = None;
+            std::borrow::Cow::Owned(w)
+        }
+        _ => anime_work,
     };
     let fetched = &mut part.fetched;
     if let Some((data, confidence)) = fetch_anime(
         anilist,
         providers.shikimori.as_deref(),
         &anime_work,
-        part.local.as_ref(),
+        first.as_ref().or(part.local.as_ref()),
         &mut fetched.explanation,
     )? {
         // A film is not a TV series of the same name (BUG-087).
-        if work.kind == "movie" && is_tv_format(&data.media) {
+        if anime_work.kind == "movie" && is_tv_format(&data.media) {
             fetched.explanation["anilist"]["rejected"] = json!("a series, the work is a film");
             return Ok(());
         }
@@ -3210,12 +3442,17 @@ pub(crate) fn merge_work(tx: &Transaction<'_>, from: i64, into: i64) -> Result<(
         .collect::<Result<_, _>>()?
     };
     for (id, season, episode, absolute, kind) in episodes {
+        // One of the works may have the running count of the episode already
+        // and the other not (BUG-414): still one episode.
         let same: Option<i64> = tx
             .query_row(
                 "SELECT id FROM episodes
                  WHERE work_id = ?1 AND season_number IS ?2 AND episode_number IS ?3
-                   AND absolute_number IS ?4 AND episode_type = ?5
-                 ORDER BY id LIMIT 1",
+                   AND (absolute_number IS ?4
+                        OR (?2 IS NOT NULL AND ?3 IS NOT NULL
+                            AND (absolute_number IS NULL OR ?4 IS NULL)))
+                   AND episode_type = ?5
+                 ORDER BY absolute_number IS ?4 DESC, id LIMIT 1",
                 params![into, season, episode, absolute, kind],
                 |r| r.get(0),
             )
@@ -3227,6 +3464,11 @@ pub(crate) fn merge_work(tx: &Transaction<'_>, from: i64, into: i64) -> Result<(
                     params![id, target],
                 )?;
                 tx.execute("DELETE FROM episodes WHERE id = ?1", [id])?;
+                tx.execute(
+                    "UPDATE episodes SET absolute_number = ?2
+                     WHERE id = ?1 AND absolute_number IS NULL",
+                    params![target, absolute],
+                )?;
             }
             None => {
                 tx.execute(
@@ -3277,6 +3519,9 @@ fn deciding_id(fetched: &Fetched) -> Option<(&'static str, &'static str, String)
 ///   up and waits for the user under its own name;
 /// - otherwise they are joined ([`claim_external`]): a sequel in a folder
 ///   of its own is a season of its series.
+///
+/// A sequel that has no place in the series (BUG-414) is such a doubt too:
+/// joined, its files would lie over season 1 as versions.
 fn may_join(
     tx: &Transaction<'_>,
     work: i64,
@@ -3298,6 +3543,9 @@ fn may_join(
     let Some(owner) = owner else {
         return Ok(true);
     };
+    if fetched.tmdb.as_ref().is_some_and(|t| t.apart) {
+        return Ok(false);
+    }
     let certain = fetched.confidence.is_none_or(|c| c >= AUTO);
     if !certain {
         return Ok(fetched.explanation["signals"]["lost_marker"].is_null());
@@ -3311,18 +3559,54 @@ fn may_join(
         [owner],
         |r| r.get(0),
     )?;
-    if doubtful {
+    let apart = crate::numbering::is_apart(tx, owner)?;
+    if doubtful || apart {
         crate::review::clear_provider_data(tx, owner, now)?;
-        tx.execute(
-            "UPDATE matches SET state = 'auto', decided_by = 'rule', explanation_json = NULL,
-                                updated_at_ms = ?2
-             WHERE work_id = ?1 AND state = 'auto_review'",
-            params![owner, now],
-        )?;
+        if apart {
+            film_again(tx, owner)?;
+        }
+        undecide(tx, owner, now)?;
         record_state(tx, owner, "not_found", language, None, now)?;
         set_anime_pending(tx, owner, false)?;
     }
     Ok(true)
+}
+
+/// The files of `work` keep it by their names alone: its provider card is
+/// gone.
+fn undecide(tx: &Transaction<'_>, work: i64, now: i64) -> Result<(), Error> {
+    tx.execute(
+        concat!(
+            "UPDATE matches AS m SET state = 'auto', decided_by = 'rule',
+                                     explanation_json = NULL, updated_at_ms = ?2
+             WHERE m.work_id = ?1 AND ",
+            crate::numbering::recomputable!()
+        ),
+        params![work, now],
+    )?;
+    Ok(())
+}
+
+/// A special the found series made an episode of it ([`apply`], ADR-0227) is
+/// a film of its own again when it leaves that series.
+fn film_again(tx: &Transaction<'_>, work: i64) -> Result<(), Error> {
+    let special: bool = tx.query_row(
+        "SELECT NOT EXISTS (SELECT 1 FROM matches m
+                            JOIN match_episodes me ON me.match_id = m.id
+                            JOIN episodes e ON e.id = me.episode_id
+                            WHERE m.work_id = ?1 AND ifnull(e.season_number, 1) <> 0)",
+        [work],
+        |r| r.get(0),
+    )?;
+    if special {
+        tx.execute(
+            "DELETE FROM match_episodes WHERE match_id IN (SELECT id FROM matches WHERE work_id = ?1)",
+            [work],
+        )?;
+        tx.execute("DELETE FROM episodes WHERE work_id = ?1", [work])?;
+        tx.execute("UPDATE works SET kind = 'movie' WHERE id = ?1", [work])?;
+    }
+    Ok(())
 }
 
 /// Sets `provider:ext_kind:ext_id` on `work`. If another work owns the id,
@@ -3621,7 +3905,22 @@ fn apply(
         }
     }
     if let Some(a) = &fetched.anime {
-        target = claim_external(tx, target, "anilist", "", &a.media.id.to_string(), merged)?;
+        // Another entry than last time (a sequel's card, BUG-414): the ids
+        // that came with it go.
+        let id = a.media.id.to_string();
+        let moved: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM external_ids
+                            WHERE work_id = ?1 AND provider = 'anilist' AND ext_id <> ?2)",
+            params![target, id],
+            |r| r.get(0),
+        )?;
+        if moved {
+            tx.execute(
+                "DELETE FROM external_ids WHERE work_id = ?1 AND provider IN ('mal', 'shikimori')",
+                [target],
+            )?;
+        }
+        target = claim_external(tx, target, "anilist", "", &id, merged)?;
         for (provider, id) in [
             ("mal", a.media.id_mal),
             ("shikimori", a.russian.as_ref().map(|r| r.id)),
@@ -4322,6 +4621,13 @@ fn apply(
     }
     crate::numbering::flag_conflicts(tx, &season_conflicts, now)?;
     crate::numbering::flag_season_collisions(tx, target, now)?;
+    if let Some(t) = &fetched.tmdb {
+        crate::numbering::flag_unplaced(tx, target, &t.unplaced, now)?;
+        crate::numbering::mark_apart(tx, target, t.apart)?;
+        crate::numbering::mark_known(tx, target, &t.known)?;
+        crate::numbering::mark_named(tx, target, &t.named)?;
+    }
+    crate::numbering::flag_title_collisions(tx, target, now)?;
     crate::numbering::flag_beyond_provider(tx, target, now)?;
     let specials = fetched.tmdb.as_ref().map(|t| {
         t.details
@@ -4352,6 +4658,7 @@ impl Catalog {
         let mut n = 0;
         for w in works {
             n += crate::numbering::flag_season_collisions(&tx, w, now)?;
+            n += crate::numbering::flag_title_collisions(&tx, w, now)?;
             n += crate::numbering::flag_beyond_provider(&tx, w, now)?;
             n += crate::numbering::flag_lost_files(&tx, w, None, now)?;
         }
@@ -4394,6 +4701,8 @@ impl Catalog {
         cancel: &CancelToken,
         on_progress: &mut dyn FnMut(&MetadataProgress),
     ) -> Result<MetadataReport, Error> {
+        let joined = providers.with_joined_mappings();
+        let providers = joined.as_ref().unwrap_or(providers);
         let report = self.fetch_provider_metadata(providers, options, cancel, on_progress)?;
         // AniDB numbers (META-029): for the works matched now and for a
         // list refreshed since the last run. Local, no network.
@@ -4502,6 +4811,13 @@ impl Catalog {
                 Outcome::Matched(_) | Outcome::NotFound(..)
                     if let Some((candidates, extras)) = apart =>
                 {
+                    let waits = matches!(outcome, Outcome::Matched(f)
+                        if f.tmdb.as_ref().is_some_and(|t| t.apart));
+                    if waits && work.rescore {
+                        // The card of the last decision was another work's.
+                        crate::review::clear_provider_data(&t, work.id, now)?;
+                        undecide(&t, work.id, now)?;
+                    }
                     let missed = extras.unreachable.as_deref();
                     record_state(&t, work.id, "not_found", &language, missed, now)?;
                     // The scorer that found nothing (BUG-009): a newer one
@@ -4514,6 +4830,7 @@ impl Catalog {
                         ),
                         params![work.id, MODEL_VERSION],
                     )?;
+                    crate::numbering::mark_apart(&t, work.id, waits)?;
                     crate::review::set_candidates(&t, work.id, candidates)?;
                     // Daily-show episodes TVmaze or TheTVDB named (META-012).
                     extra::apply(&t, work.id, extras)?;
@@ -4721,6 +5038,50 @@ mod tests {
             strip_html("Line one.<br><br>\n<i>Line</i> two."),
             "Line one.\n\nLine two."
         );
+    }
+
+    /// BUG-414: the AniList card of a series is that of its first season.
+    #[test]
+    fn a_series_begins_with_its_first_entry() {
+        let list = r#"<anime-list>
+  <anime anidbid="6644" tvdbid="1" defaulttvdbseason="2" tmdbtv="7" tmdbseason="2"><name>Show: Sequel</name></anime>
+  <anime anidbid="4906" tvdbid="1" defaulttvdbseason="1" tmdbtv="7" tmdbseason="1"><name>Show</name></anime>
+  <anime anidbid="10" tvdbid="2" defaulttvdbseason="1" tmdbtv="8" tmdbseason="1"><name>Twin A</name></anime>
+  <anime anidbid="11" tvdbid="2" defaulttvdbseason="1" tmdbtv="8" tmdbseason="1"><name>Twin B</name></anime>
+</anime-list>"#;
+        let mut index = pa_anime_mappings::MappingIndex::new();
+        index.add_anime_lists(pa_anime_mappings::anime_lists::parse(list).expect("list"));
+        let entry = |anidb: u32, anilist: u32| {
+            serde_json::from_value(json!({
+                "anidb": anidb, "anilist": anilist, "mal": anilist, "title": "T", "type": "TV",
+            }))
+            .expect("entry")
+        };
+        let titles =
+            crate::AnimeTitles::new(vec![entry(6644, 6573), entry(4906, 2025), entry(10, 1)]);
+        let first = |id| first_entry(Some(&index), Some(&titles), id).and_then(|l| l.anilist);
+        assert_eq!(first(7), Some(2025));
+        assert_eq!(first(8), None);
+        assert_eq!(first(9), None);
+        assert!(listed(Some(&index), 7) && !listed(Some(&index), 9) && !listed(None, 7));
+        // The join gives the list the ids Shikimori and AniList name.
+        let providers = MetadataProviders {
+            anime_mappings: Some(Arc::new(index)),
+            anime_titles: Some(Arc::new(titles)),
+            ..Default::default()
+        };
+        let mal = pa_anime_mappings::IdRef::Mal(6573);
+        assert!(
+            providers
+                .anime_mappings
+                .as_ref()
+                .unwrap()
+                .find(mal)
+                .is_none()
+        );
+        let joined = providers.with_joined_mappings().expect("joined");
+        let record = joined.anime_mappings.as_ref().unwrap().find(mal);
+        assert_eq!(record.and_then(|r| r.ids.anidb), Some(6644));
     }
 
     #[test]

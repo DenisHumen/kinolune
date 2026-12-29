@@ -6,13 +6,17 @@
 //! - `sessions`: one login of a user or a device; refresh tokens rotate
 //!   within it. Revoking a session kills its access tokens at once (they are
 //!   checked against this table) and its refresh tokens.
+//! - `family_sign_in`: accounts whose owner let the devices of the device
+//!   family sign in as them without the password (SRV-029). Only on this
+//!   server, not replicated to a server family; goes with the account and
+//!   with a change of its password.
 //! - `refresh_tokens`: SHA-256 of each refresh token ever issued, with the
 //!   time it was used. Presenting a used one again is reuse: the whole
 //!   session is revoked (RFC 9700 §4.14.2).
 
 use std::path::Path;
 
-use pa_library::rusqlite::{self, Connection, OptionalExtension, params};
+use pa_library::rusqlite::{self, Connection, OptionalExtension, TransactionBehavior, params};
 
 use super::{Method, Role, Scope};
 
@@ -48,6 +52,10 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
 CREATE INDEX IF NOT EXISTS sessions_device ON sessions (device_id);
+CREATE TABLE IF NOT EXISTS family_sign_in (
+    user_id    TEXT PRIMARY KEY,
+    allowed_ms INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS refresh_tokens (
     hash       TEXT PRIMARY KEY,
     session_id TEXT NOT NULL,
@@ -277,6 +285,34 @@ fn account(conn: &Connection, id: &str) -> rusqlite::Result<Option<Account>> {
 const USER_COLUMNS: &str = "id, name, role, password_hash, pin_hash, created_ms";
 
 impl Store {
+    /// Whether the devices of the family may sign in as `user_id`.
+    pub fn family_sign_in(&self, user_id: &str) -> rusqlite::Result<bool> {
+        self.conn
+            .prepare_cached("SELECT 1 FROM family_sign_in WHERE user_id = ?1")?
+            .exists([user_id])
+    }
+
+    /// Lets the devices of the family sign in as `user_id`, or stops it.
+    pub fn set_family_sign_in(&self, user_id: &str, on: bool, now: i64) -> rusqlite::Result<()> {
+        if on {
+            self.conn.execute(
+                "INSERT INTO family_sign_in (user_id, allowed_ms) VALUES (?1, ?2)
+                 ON CONFLICT (user_id) DO NOTHING",
+                params![user_id, now],
+            )?;
+        } else {
+            self.conn
+                .execute("DELETE FROM family_sign_in WHERE user_id = ?1", [user_id])?;
+            // Who came in this way goes out with it.
+            self.conn.execute(
+                "UPDATE sessions SET revoked_ms = ?2, revoke_reason = 'family sign-in ended'
+                 WHERE user_id = ?1 AND method = 'device' AND revoked_ms IS NULL",
+                params![user_id, now],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Opens (creating if needed) the database at `path`.
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
         let conn = Connection::open(path)?;
@@ -288,7 +324,9 @@ impl Store {
         Self::init(Connection::open_in_memory()?)
     }
 
-    fn init(conn: Connection) -> rusqlite::Result<Self> {
+    fn init(mut conn: Connection) -> rusqlite::Result<Self> {
+        // BUG-412: a merge reads before it writes.
+        conn.set_transaction_behavior(TransactionBehavior::Immediate);
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.execute_batch(SCHEMA)?;
@@ -388,6 +426,8 @@ impl Store {
                  WHERE id = ?1",
                 params![id, hash, now],
             )?;
+            // A new password asks every device again (SRV-029).
+            self.set_family_sign_in(id, false, now)?;
         }
         if let Some(hash) = pin_hash {
             self.conn.execute(
@@ -404,6 +444,7 @@ impl Store {
     pub fn delete_user(&self, id: &str) -> rusqlite::Result<bool> {
         let deleted = self.conn.execute("DELETE FROM users WHERE id = ?1", [id])? == 1;
         if deleted {
+            self.set_family_sign_in(id, false, crate::sync::now_ms())?;
             self.conn.execute(
                 "INSERT INTO deleted_users (id, deleted_ms) VALUES (?1, ?2)
                  ON CONFLICT (id) DO UPDATE SET deleted_ms = max(deleted_ms, excluded.deleted_ms)",
