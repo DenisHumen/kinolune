@@ -31,6 +31,7 @@ import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../tv_mode/library/tv_library.dart';
 import '../tv_mode/parts/tv_parts.dart' show tvPx;
+import '../tv_mode/tv_root.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/anchored_grid.dart';
 import '../widgets/cards.dart';
@@ -431,7 +432,11 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     ),
     reachable: _tvInWall || _tvOnButton || total == 0,
     last: () => _tvLast,
-    onFocus: (f) => setState(() => _tvOnButton = f),
+    onFocus: (f) {
+      // The open sheet has the remote: it comes back to the button.
+      if (!f && (TvRoot.maybeOf(context)?.shows(TvSlot.sheet) ?? false)) return;
+      setState(() => _tvOnButton = f);
+    },
     onOpen: () => showTvChoices(
       context,
       title: l.librarySortHeading,
