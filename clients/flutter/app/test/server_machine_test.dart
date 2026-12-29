@@ -94,6 +94,7 @@ void main() {
           system: 'Fedora Linux 43 (Server)',
           memoryTotal: 16 * _gb,
           memoryAvailable: 9 * _gb,
+          watching: 2,
           disks: [
             ServerDisk(
               path: '/mnt/films',
@@ -110,6 +111,7 @@ void main() {
       expect(find.textContaining('0.1.0-alpha.5'), findsOneWidget);
       expect(find.textContaining('192.168.1.50:8487'), findsOneWidget);
       expect(find.text(l.serverMachineMemory), findsOneWidget);
+      expect(find.text(l.serverMachineWatching(2)), findsOneWidget);
       expect(find.text('/mnt/films'), findsOneWidget);
       expect(find.textContaining(l.serverMachineTight), findsOneWidget);
       await close(t);
@@ -148,6 +150,7 @@ void main() {
     );
     expect(find.text('Docker'), findsOneWidget);
     expect(find.text(l.serverMachineMemory), findsNothing);
+    expect(find.byKey(const ValueKey('server-machine-watching')), findsNothing);
     await close(t);
     await open(t, null);
     expect(find.text(l.serverMachineTitle), findsNothing);

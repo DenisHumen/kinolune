@@ -889,6 +889,9 @@ class CoreServerMachine {
   final BigInt? memoryTotal;
   final BigInt? memoryAvailable;
   final BigInt? uptimeSecs;
+
+  /// Devices that watch or listen now; `None` from an older server.
+  final int? watching;
   final List<CoreServerDisk> disks;
 
   const CoreServerMachine({
@@ -899,6 +902,7 @@ class CoreServerMachine {
     this.memoryTotal,
     this.memoryAvailable,
     this.uptimeSecs,
+    this.watching,
     required this.disks,
   });
 
@@ -911,6 +915,7 @@ class CoreServerMachine {
       memoryTotal.hashCode ^
       memoryAvailable.hashCode ^
       uptimeSecs.hashCode ^
+      watching.hashCode ^
       disks.hashCode;
 
   @override
@@ -925,6 +930,7 @@ class CoreServerMachine {
           memoryTotal == other.memoryTotal &&
           memoryAvailable == other.memoryAvailable &&
           uptimeSecs == other.uptimeSecs &&
+          watching == other.watching &&
           disks == other.disks;
 }
 

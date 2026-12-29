@@ -8308,6 +8308,19 @@
       }
     }
   },
+  "serverMachineWatching": "{count, plural, one{{count} device is watching now} other{{count} devices are watching now}}",
+  "@serverMachineWatching": {
+    "description": "On the page of the home server: how many devices watch or listen from it now.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverMachineWatchingDetail": "Restarting the server now would interrupt them.",
+  "@serverMachineWatchingDetail": {
+    "description": "Second line of that row."
+  },
   "serverManageAddFolder": "Add a folder",
   "@serverManageAddFolder": {
     "description": "Adds a folder to the server."

@@ -314,6 +314,7 @@ class _CoreSession implements ServerSession {
       system: m.system,
       memoryTotal: m.memoryTotal?.toInt(),
       memoryAvailable: m.memoryAvailable?.toInt(),
+      watching: m.watching ?? 0,
       disks: [
         for (final d in m.disks)
           ServerDisk(
