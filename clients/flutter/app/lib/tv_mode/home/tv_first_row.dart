@@ -19,6 +19,7 @@ import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
 import '../../sync/live_progress.dart';
 import '../../theme/kinolune_theme.dart' show KColors, KDensity, KMotion;
+import '../../widgets/art_room.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/hero_art.dart';
@@ -324,7 +325,13 @@ class _TvFirstRowState extends State<TvFirstRow>
               top: 0,
               right: 0,
               height: size.height,
-              child: _Picture(card: picture, plan: plan),
+              // The film lights the page below it.
+              child: ArtRoomSource(
+                backdropUrl: picture.wideUrl,
+                posterUrl: picture.posterUrl,
+                seed: picture.seed,
+                child: _Picture(card: picture, plan: plan),
+              ),
             ),
             Positioned(
               left: 0,

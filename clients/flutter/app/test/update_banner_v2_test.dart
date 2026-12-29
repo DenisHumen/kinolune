@@ -26,8 +26,9 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/theme/kinolune_theme.dart' show KDensity;
+import 'package:kinolune/tv_mode/shell/tv_top_bar.dart';
 import 'package:kinolune/shell/app_shell.dart';
-import 'package:kinolune/shell/glass_nav_bar.dart';
 import 'package:kinolune/widgets/form_window.dart';
 import 'package:kinolune/widgets/expand_reveal.dart';
 import 'package:kinolune/widgets/k_overlays.dart';
@@ -546,10 +547,11 @@ void main() {
         t.getRect(find.byType(AppShell)),
         const Rect.fromLTWH(0, 0, 960, 540),
       );
-      final bar = t.getRect(find.byType(GlassNavBar));
       final g = t.getRect(glass);
-      expect(g.top, greaterThan(bar.bottom));
-      expect(g.right, closeTo(bar.right, 2));
+      expect(g.top, greaterThan(TvTopBar.bottom));
+      // The margin of the page, where the bar ends too.
+      final margin = KDensity.of(t.element(glass)).pageInsets.right;
+      expect(g.right, closeTo(960 - margin, 2));
       // One row, or two with the wide letters of the tests.
       expect(g.height, lessThan(130));
 

@@ -11,6 +11,7 @@ import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/tv_mode/shell/tv_top_bar.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/form_window.dart';
@@ -343,7 +344,11 @@ void main() {
       // The Home tab has initial focus; moving right switches sections.
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'menu-home');
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
-      expect(find.text('14 titles'), findsOneWidget);
+      // A section opens when the focus has stood on it (DSN-064).
+      await tester.pump(TvTopBar.dwell);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('tv-library-choice')), findsOneWidget);
+      expect(find.text('14'), findsOneWidget);
       // Down enters the content, Back returns to the menu.
       await pressKey(tester, LogicalKeyboardKey.arrowDown);
       expect(

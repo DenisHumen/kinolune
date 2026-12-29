@@ -63,6 +63,16 @@ Future<bool> _openOptions(WidgetTester t) async {
   return true;
 }
 
+/// DSN-066: on a TV the order and the filters are in one sheet.
+Future<bool> _openTvSheet(WidgetTester t) async {
+  final button = find.byKey(const ValueKey('tv-library-choice'));
+  if (button.evaluate().isEmpty) return false;
+  await t.tap(button);
+  await settle(t, 8);
+  expect(find.byKey(const ValueKey('tv-sheet')), findsOneWidget);
+  return true;
+}
+
 /// Taps the control with [key], scrolled into sight first: a tap beside the
 /// screen is only a warning, and the page behind it would never be checked.
 Future<void> _tapKey(WidgetTester t, String key) async {
@@ -83,6 +93,8 @@ final _flows = <String, (Section, _Step?)>{
   'movies-list': (
     Section.movies,
     (t, _) async {
+      // A TV has the wall of posters only.
+      if (await _openTvSheet(t)) return;
       await _openOptions(t);
       await t.tap(find.byKey(const ValueKey('layout-list')));
       await settle(t, 6);
@@ -91,6 +103,7 @@ final _flows = <String, (Section, _Step?)>{
   'movies-sort': (
     Section.movies,
     (t, _) async {
+      if (await _openTvSheet(t)) return;
       if (await _openOptions(t)) return;
       await t.tap(find.byKey(const ValueKey('sort-button')));
       await settle(t, 6);
