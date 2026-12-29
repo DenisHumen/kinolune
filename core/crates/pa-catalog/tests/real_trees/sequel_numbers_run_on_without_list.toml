@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MPL-2.0
+# То же без списка Anime-Lists: место записи дают годы и размеры сезонов, а
+# номера 13–24 продолжают счёт (BUG-414). У второго сериала запись первого
+# сезона базе неизвестна: номера больше, чем серий в записи, значит, это счёт
+# сериала. Названия выдуманы.
+title = "Номера сиквела продолжают счёт, списка Anime-Lists нет"
+source = "BUG-414"
+files = [
+  "Glass Harbor/Glass Harbor - S01E{01..12}.mkv",
+  "Glass Harbor Falling Star/Glass Harbor Falling Star - S01E{13..24}.mkv",
+  "Amber Field/Amber Field - S01E{01..12}.mkv",
+  "Amber Field Winter Song/Amber Field Winter Song - S01E{13..24}.mkv",
+]
+
+[[tmdb.tv]]
+id = 900501
+name = "Стеклянная гавань"
+original = "硝子の港"
+year = 2011
+aka = ["Glass Harbor", "Glass Harbor: Falling Star"]
+seasons = { 1 = 24 }
+season_years = { 1 = 2011 }
+
+[[tmdb.tv]]
+id = 900502
+name = "Янтарное поле"
+original = "琥珀の野"
+year = 2012
+aka = ["Amber Field", "Amber Field: Winter Song"]
+seasons = { 1 = 24 }
+season_years = { 1 = 2012 }
+
+[[expect]]
+work = "tv:900501"
+seasons = { 1 = "1-24" }
+files = 24
+state = "auto"
+
+[[expect]]
+work = "tv:900502"
+seasons = { 1 = "1-24" }
+files = 24
+state = "auto"
+
+[[offline]]
+anidb = 900101
+mal = 990101
+type = "TV"
+episodes = 12
+year = 2011
+title = "Glass Harbor"
+
+[[offline]]
+anidb = 900102
+mal = 990102
+type = "TV"
+episodes = 12
+year = 2013
+title = "Glass Harbor: Falling Star"
+
+[[offline]]
+anidb = 900104
+mal = 990104
+type = "TV"
+episodes = 12
+year = 2014
+title = "Amber Field: Winter Song"
