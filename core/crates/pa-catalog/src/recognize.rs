@@ -1130,12 +1130,31 @@ pub(crate) fn run(
     source_id: i64,
     on_progress: &mut dyn FnMut(usize, usize),
 ) -> Result<usize, Error> {
+    run_some(conn, source_id, false, on_progress)
+}
+
+/// [`run`] for the files that somebody has recognized already: an NFO or a
+/// name with an id, which the user's own server makes for its files. Nothing
+/// has to be read from such a file first, so its title is in the library at
+/// once (BUG-415). The rest waits for [`run`].
+pub(crate) fn run_known(conn: &mut Connection, source_id: i64) -> Result<usize, Error> {
+    run_some(conn, source_id, true, &mut |_, _| {})
+}
+
+fn run_some(
+    conn: &mut Connection,
+    source_id: i64,
+    known_only: bool,
+    on_progress: &mut dyn FnMut(usize, usize),
+) -> Result<usize, Error> {
     let groups: Vec<Group> = pa_library::groups::source_groups(conn, source_id)?
         .into_iter()
         .map(|g| g.group)
         .collect();
     let mut planner = Planner::new(&groups);
-    replan_outdated(conn, source_id, &mut planner)?;
+    if !known_only {
+        replan_outdated(conn, source_id, &mut planner)?;
+    }
     // Rules of other devices whose folder this scan found (META-017).
     crate::folder_rules::resolve_received(conn, source_id)?;
     let rules = crate::folder_rules::Rules::load(conn, source_id)?;
@@ -1160,6 +1179,9 @@ pub(crate) fn run(
             .collect();
         let tx = conn.transaction()?;
         for ((file_id, path), plan) in batch.iter().zip(plans) {
+            if known_only && !plan.as_ref().is_some_and(|p| p.decided_by() == "nfo") {
+                continue;
+            }
             // A folder rule the user taught decides first (META-017).
             let rule = rules.decide(path, plan.as_ref());
             let found = recognize_file(&tx, &mut index, *file_id, path, plan, rule)?;

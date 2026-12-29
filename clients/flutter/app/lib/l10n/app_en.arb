@@ -2767,6 +2767,10 @@
   "@familyOffline": {
     "description": "A server that does not answer."
   },
+  "familyOpening": "Opening the page…",
+  "@familyOpening": {
+    "description": "A title that is only on the user's server so far is being taken into the library (BUG-415)."
+  },
   "familyOtherFamily": "In another family",
   "@familyOtherFamily": {
     "description": "State of a server in a different family."

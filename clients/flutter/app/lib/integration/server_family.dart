@@ -16,5 +16,6 @@ export 'package:pa_core/pa_core.dart'
         serverFamilyAdmin,
         serverFamilyCatalog,
         serverFamilyFile,
+        serverFamilyTitle,
         serverFamilyNewKey,
         serverFamilySearch;

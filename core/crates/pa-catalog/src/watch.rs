@@ -156,6 +156,8 @@ enum Msg {
     Fs(notify::Result<notify::Event>),
     /// Scan the sources not scanned for this long.
     Check(Duration),
+    /// Scan this source.
+    CheckSource(i64),
     Stop,
 }
 
@@ -282,6 +284,12 @@ impl LibraryWatcher {
         let _ = self.tx.send(Msg::Check(min_age));
     }
 
+    /// Scans one followed source now: its server has something new
+    /// (BUG-415).
+    pub fn check_source(&self, source_id: i64) {
+        let _ = self.tx.send(Msg::CheckSource(source_id));
+    }
+
     /// Cancels a running rescan and stops the watcher thread.
     pub fn stop(mut self) {
         self.shutdown();
@@ -399,6 +407,7 @@ impl Run {
                 Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Msg::Fs(event)) => self.on_fs(event),
                 Ok(Msg::Check(min_age)) => self.on_check(min_age),
+                Ok(Msg::CheckSource(id)) => self.on_check_source(id),
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.rescan_due();
@@ -416,9 +425,7 @@ impl Run {
                 .last_scan
                 .is_none_or(|t| now.saturating_duration_since(t) >= min_age);
             if stale || owed.contains(&s.source.source_id) {
-                // Due at once: no debounce for an explicit check.
-                mark(&mut s.pending, None, now, WatchReason::Check);
-                s.pending.first = Some(now.checked_sub(self.options.max_delay).unwrap_or(now));
+                due_at_once(&mut s.pending, now, self.options.max_delay);
             }
         }
         tracing::info!(
@@ -427,6 +434,13 @@ impl Run {
             sources = self.sources.iter().filter(|s| s.pending.full).count(),
             "auto check requested"
         );
+    }
+
+    fn on_check_source(&mut self, id: i64) {
+        let now = Instant::now();
+        for s in self.sources.iter_mut().filter(|s| s.source.source_id == id) {
+            due_at_once(&mut s.pending, now, self.options.max_delay);
+        }
     }
 
     fn on_fs(&mut self, event: notify::Result<notify::Event>) {
@@ -576,6 +590,12 @@ impl Run {
         }
         event
     }
+}
+
+/// A full scan without the debounce: an explicit check.
+fn due_at_once(pending: &mut Pending, now: Instant, max_delay: Duration) {
+    mark(pending, None, now, WatchReason::Check);
+    pending.first = Some(now.checked_sub(max_delay).unwrap_or(now));
 }
 
 /// Adds a change: `folder`, or the whole source for `None`.

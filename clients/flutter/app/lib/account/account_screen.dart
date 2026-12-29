@@ -179,6 +179,13 @@ class _AccountScreenState extends State<AccountScreen> {
     ),
   );
 
+  /// BUG-416: the account first. A session that is over ends there, and this
+  /// page asks to sign in again and says why.
+  Future<void> _repeatCloud(CloudSyncController cloud) async {
+    await _c.refresh();
+    if (mounted && _c.phase == AccountPhase.signedIn) await cloud.repeat();
+  }
+
   late AccountPhase _phase = _c.phase;
 
   Widget _moon(double size) => MoonFlight(
@@ -623,13 +630,27 @@ class _AccountScreenState extends State<AccountScreen> {
                   cloud.state.enabled)
             ListenableBuilder(
               listenable: cloud,
-              builder: (context, _) => SettingsSwitchTile(
-                key: const ValueKey('account-cloud-sync'),
-                icon: Icons.cloud_sync_outlined,
-                title: l.accountCloudSync,
-                subtitle: _cloudText(l, cloud),
-                value: cloud.state.enabled,
-                onChanged: (on) => unawaited(cloud.setEnabled(on)),
+              builder: (context, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SettingsSwitchTile(
+                    key: const ValueKey('account-cloud-sync'),
+                    icon: Icons.cloud_sync_outlined,
+                    title: l.accountCloudSync,
+                    subtitle: _cloudText(l, cloud),
+                    value: cloud.state.enabled,
+                    onChanged: (on) => unawaited(cloud.setEnabled(on)),
+                  ),
+                  if (cloud.canRepeat)
+                    SettingsTile(
+                      key: const ValueKey('account-cloud-sync-retry'),
+                      icon: Icons.refresh_rounded,
+                      title: l.commonScreenErrorRetry,
+                      onTap: _c.busy || cloud.busy
+                          ? null
+                          : () => unawaited(_repeatCloud(cloud)),
+                    ),
+                ],
               ),
             ),
           SettingsTile(
@@ -841,6 +862,14 @@ String featureName(AppLocalizations l, String feature) => switch (feature) {
 /// The status line of cloud sync (SUB-012).
 String _cloudText(AppLocalizations l, CloudSyncController c) {
   if (c.busy) return l.accountCloudSyncBusy;
+  switch (c.notSwitched) {
+    case null:
+      break;
+    case SyncErrorCode.unavailable:
+      return l.secretsNotSaved;
+    default:
+      return c.asked ? l.serverSyncErrorOther : l.detailActionFailed;
+  }
   if (c.blocked == 'plus_required') return l.accountCloudSyncNeedsPlus;
   final s = c.state;
   if (!s.enabled) return l.accountCloudSyncHint;

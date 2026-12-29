@@ -151,8 +151,18 @@ class LateServerFamilyLink implements ServerFamilyLink {
   void giveUp() => _late.giveUp(const NoServerFamilyLink());
 
   @override
-  Future<FamilyCatalogSnapshot> catalog(ItemKind kind) async =>
-      (await _late.future).catalog(kind);
+  Future<FamilyCatalogSnapshot> catalog(
+    ItemKind kind, {
+    Duration posterWait = const Duration(seconds: 2),
+  }) async => (await _late.future).catalog(kind, posterWait: posterWait);
+
+  @override
+  Future<String?> itemOf(FamilyTitle title, FamilySource source) async =>
+      (await _late.future).itemOf(title, source);
+
+  @override
+  Future<void> recheck(String sourceId) async =>
+      (await _late.future).recheck(sourceId);
 
   @override
   Future<FamilyCatalogSnapshot> search(String text, {int limit = 40}) async =>
@@ -187,8 +197,16 @@ class NoServerFamilyLink implements ServerFamilyLink {
   static Never _off() => throw StateError('No own servers here'); // l10n-ignore
 
   @override
-  Future<FamilyCatalogSnapshot> catalog(ItemKind kind) async =>
-      FamilyCatalogSnapshot.empty;
+  Future<FamilyCatalogSnapshot> catalog(
+    ItemKind kind, {
+    Duration posterWait = const Duration(seconds: 2),
+  }) async => FamilyCatalogSnapshot.empty;
+
+  @override
+  Future<String?> itemOf(FamilyTitle title, FamilySource source) async => null;
+
+  @override
+  Future<void> recheck(String sourceId) async {}
 
   @override
   Future<FamilyCatalogSnapshot> search(String text, {int limit = 40}) async =>

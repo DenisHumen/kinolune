@@ -394,11 +394,42 @@ class CloudSyncController extends ChangeNotifier {
     );
   }
 
-  /// Turns cloud sync on (and runs a round) or off.
+  bool _asked = false;
+  SyncErrorCode? _notSwitched;
+
+  /// Why the switch stayed as it was after the last press (BUG-416); null
+  /// once it was turned.
+  SyncErrorCode? get notSwitched => _notSwitched;
+
+  /// What the last press of the switch asked for.
+  bool get asked => _asked;
+
+  /// Something failed that a press may put right: the switch itself, or the
+  /// last round.
+  bool get canRepeat =>
+      _notSwitched != null ||
+      _state.enabled &&
+          (_state.error != null && _state.error != FolderSyncError.unpaired ||
+              _blocked != null && _blocked != 'plus_required');
+
+  /// Does again what [canRepeat] is about.
+  Future<void> repeat() => _notSwitched != null ? setEnabled(_asked) : runNow();
+
+  /// Turns cloud sync on (and runs a round) or off. A failure is told by
+  /// [notSwitched].
   Future<void> setEnabled(bool on) async {
     // Said and answered by this very switch.
     _setNews(CloudNews.none);
-    _state = await sync.setCloudSync(on);
+    _asked = on;
+    try {
+      _state = await sync.setCloudSync(on);
+    } on Object catch (e) {
+      debugPrint('Cloud sync not switched: $e');
+      _notSwitched = e is SyncException ? e.code : SyncErrorCode.other;
+      _notify();
+      return;
+    }
+    _notSwitched = null;
     _could = _can;
     _blocked = null;
     _failures = 0;

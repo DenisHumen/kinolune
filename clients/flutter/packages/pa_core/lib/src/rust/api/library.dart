@@ -170,6 +170,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// nothing without a watcher.
   Future<void> checkNow({required int minAgeSecs});
 
+  /// Scans one source right away, quietly as [`check_now`](Self::check_now):
+  /// its server has something new (BUG-415).
+  Future<void> checkSource({required PlatformInt64 sourceId});
+
   /// LIB-030: writes the database's log into the file before the app
   /// quits (desktop) or goes to the background (phones, which may end it
   /// there). `true` if the whole log was written.

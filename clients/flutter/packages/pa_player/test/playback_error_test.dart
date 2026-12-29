@@ -295,6 +295,20 @@ void main() {
       expect(find.byKey(const ValueKey('player-error')), findsNothing);
     });
 
+    testWidgets('a server that is away is named, not the file', (t) async {
+      final engine = await open(t, locale: const Locale('ru'));
+      engine.emit(
+        (s) => s.copyWith(
+          playing: false,
+          error: const PlaybackError(PlaybackErrorCode.sourceAway),
+        ),
+      );
+      await t.pump();
+      expect(find.text('Сервер сейчас недоступен'), findsOneWidget);
+      expect(find.textContaining('повреждён'), findsNothing);
+      expect(find.byKey(const ValueKey('player-error-retry')), findsOneWidget);
+    });
+
     // BUG-316: «Проверьте, что файл на месте» about a file that is there.
     testWidgets('a name the server hides is named as the reason', (t) async {
       final engine = await open(
