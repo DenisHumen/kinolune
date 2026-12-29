@@ -7,7 +7,8 @@
 //! /.kinolune-live/<kbps>-<audio>/Films/Dune (2021)/Dune.mkv/12.m4s
 //! ```
 //!
-//! `<audio>` is the position among the audio streams, `d` the default one.
+//! `<audio>` is the position among the audio streams, `d` the default one;
+//! `<audio>-s<n>` also keeps the subtitles at position `n`, if they are text.
 //! The names are those of the server's HLS transcode (SRV-008), so a player
 //! reads the playlist through the loopback proxy like any file. One quality
 //! of a film is made at a time: the next one ends it, so a weak server does
@@ -33,6 +34,7 @@ const MAX_PIECE: u64 = 64 << 20;
 pub(crate) struct LivePath {
     pub kbps: u32,
     pub audio: Option<u32>,
+    pub subtitle: Option<u32>,
     /// The film in the tree.
     pub film: VfsPath,
     /// `index.m3u8`, `init.mp4` or `<n>.m4s`.
@@ -59,13 +61,18 @@ pub(crate) fn parse(path: &VfsPath) -> pa_vfs::Result<Option<LivePath>> {
     let parsed = || {
         let (quality, rest) = rest.split_once('/')?;
         let (film, piece) = rest.rsplit_once('/')?;
-        let (kbps, audio) = quality.split_once('-')?;
+        let (kbps, tracks) = quality.split_once('-')?;
+        let (audio, subtitle) = match tracks.split_once("-s") {
+            Some((audio, n)) => (audio, Some(n.parse().ok()?)),
+            None => (tracks, None),
+        };
         Some(LivePath {
             kbps: kbps.parse().ok().filter(|k| *k > 0)?,
             audio: match audio {
                 "d" => None,
                 n => Some(n.parse().ok()?),
             },
+            subtitle,
             film: VfsPath::parse(&format!("/{film}")).ok()?,
             piece: is_piece(piece).then(|| piece.to_owned())?,
         })
@@ -75,20 +82,28 @@ pub(crate) fn parse(path: &VfsPath) -> pa_vfs::Result<Option<LivePath>> {
         .ok_or_else(|| VfsError::new(ErrorKind::NotFound, format!("{path}: not found")))
 }
 
-/// The playlist of `film` at `kbps`, with the audio stream `audio`.
+/// The playlist of `film` at `kbps`, with the audio stream `audio` and the
+/// text of the subtitle stream `subtitle`.
 ///
 /// # Errors
 ///
 /// `film` cannot be part of a path.
-pub fn live_path(film: &VfsPath, kbps: u32, audio: Option<u32>) -> pa_vfs::Result<VfsPath> {
+pub fn live_path(
+    film: &VfsPath,
+    kbps: u32,
+    audio: Option<u32>,
+    subtitle: Option<u32>,
+) -> pa_vfs::Result<VfsPath> {
     let audio = audio.map_or_else(|| "d".to_owned(), |a| a.to_string());
+    let subtitle = subtitle.map_or_else(String::new, |n| format!("-s{n}"));
     VfsPath::parse(&format!(
-        "/{LIVE_DIR}/{kbps}-{audio}/{}/index.m3u8",
+        "/{LIVE_DIR}/{kbps}-{audio}{subtitle}/{}/index.m3u8",
         film.as_str().trim_start_matches('/')
     ))
 }
 
-type Quality = (u32, Option<u32>);
+/// Bit rate, audio and subtitle stream.
+type Quality = (u32, Option<u32>, Option<u32>);
 
 /// The transcodes this device asked for, one of each film.
 #[derive(Debug, Default)]
@@ -121,10 +136,18 @@ impl Live {
         }
         let mut profile = ClientProfile::libmpv();
         profile.max_bitrate_kbps = Some(quality.0);
-        let playback = client.playback(id, &profile, quality.1, None)?;
+        let playback = client.playback(id, &profile, quality.1, quality.2, None)?;
         if playback.method == PlaybackMethod::DirectPlay {
             return Err(Error::NotFound(
                 "the file needs no other quality, or the server makes none".into(),
+            ));
+        }
+        if quality.2.is_some() && playback.subtitle_stream != quality.2 {
+            // An older server, or pictures of text: better the file than a
+            // film without the lines the person reads.
+            let _ = client.close_playback(&playback);
+            return Err(Error::NotFound(
+                "the server cannot keep these subtitles in another quality".into(),
             ));
         }
         self.all().insert(id, (quality, playback.clone()));
@@ -138,7 +161,7 @@ impl Live {
         id: i64,
         path: &LivePath,
     ) -> pa_vfs::Result<Vec<u8>> {
-        let quality = (path.kbps, path.audio);
+        let quality = (path.kbps, path.audio, path.subtitle);
         let read = |again: bool| {
             let p = self.session(client, id, quality, again)?;
             let base = p
@@ -228,7 +251,7 @@ mod tests {
     fn paths_say_the_quality_and_nothing_else_opens() {
         let film = VfsPath::parse("/Films/Dune (2021)/Dune.2021.mkv").unwrap();
         for audio in [None, Some(2)] {
-            let path = live_path(&film, 4000, audio).unwrap();
+            let path = live_path(&film, 4000, audio, None).unwrap();
             let got = parse(&path).unwrap().unwrap();
             assert_eq!((got.kbps, got.audio), (4000, audio));
             assert_eq!((&got.film, got.piece.as_str()), (&film, "index.m3u8"));

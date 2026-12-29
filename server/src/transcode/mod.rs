@@ -43,6 +43,7 @@ pub mod hwaccel;
 pub mod keyframes;
 pub mod optimize;
 pub mod probe;
+pub mod subs;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -534,6 +535,8 @@ pub(crate) struct Session {
     video_tag: Option<VideoTag>,
     dolby_vision: bool,
     pub(crate) decision: Decision,
+    /// The subtitle stream in the segments, with its language (SRV-031).
+    pub(crate) subtitle: Option<(u32, Option<String>)>,
     /// Hardware chosen when the session opened (SRV-009).
     hw: Arc<hwaccel::HwChoice>,
     /// Codec, HDR and size of the source video.
@@ -611,6 +614,42 @@ impl Session {
         true
     }
 
+    /// The bytes of a part as the player gets them: with the subtitles, if
+    /// the session carries some (SRV-031). Blocking.
+    pub(crate) fn served(&self, part: hls::Part, body: Vec<u8>) -> Vec<u8> {
+        let Some((_, language)) = &self.subtitle else {
+            return body;
+        };
+        let changed = match part {
+            hls::Part::Init => subs::with_track(&body, language.as_deref()),
+            hls::Part::Segment(n) => {
+                let tracks = 1
+                    + u32::from(self.decision.video.is_some())
+                    + u32::from(self.decision.audio.is_some());
+                let start = self.timeline.start_ms(n);
+                let span = (start, start + self.timeline.len_ms(n));
+                subs::with_cues(&body, tracks, &self.cues(), span)
+            }
+            hls::Part::Playlist => None,
+        };
+        changed.unwrap_or(body)
+    }
+
+    /// What every run has read of the subtitles so far.
+    fn cues(&self) -> std::collections::BTreeSet<subs::Cue> {
+        let mut all = std::collections::BTreeSet::new();
+        for file in std::fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let name = file.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("subs-")
+                && let Ok(vtt) = std::fs::read(file.path())
+            {
+                all.append(&mut subs::cues(&String::from_utf8_lossy(&vtt)));
+            }
+        }
+        all
+    }
+
     /// The playlist of the session.
     pub(crate) fn playlist(&self) -> String {
         self.timeline.playlist()
@@ -645,6 +684,8 @@ pub(crate) struct Source<'a> {
     pub(crate) info: &'a MediaInfo,
     /// Keyframe index ([`Transcoder::keyframes`]): needed to copy video.
     pub(crate) keyframes: Option<&'a [u64]>,
+    /// The text subtitles to carry.
+    pub(crate) subtitle: Option<u32>,
 }
 
 /// The transcode manager; cheap to clone.
@@ -900,6 +941,7 @@ impl Transcoder {
             input,
             info,
             keyframes,
+            subtitle,
         } = source;
         let tools = self.tools().await.ok_or(TranscodeError::Unavailable)?;
         let hw = Arc::clone(&self.hw());
@@ -930,7 +972,7 @@ impl Transcoder {
         );
         let level = hw.first_level(hwaccel::Level::Full, &source.0, source.1);
         let key = format!(
-            "{owner}\n{file_id}\n{:?}\n{:?}",
+            "{owner}\n{file_id}\n{:?}\n{:?}\n{subtitle:?}",
             decision.video, decision.audio
         );
         let existing = self.sessions().values().find(|s| s.key == key).cloned();
@@ -954,6 +996,10 @@ impl Transcoder {
                 video_tag,
                 dolby_vision,
                 decision,
+                subtitle: subtitle.map(|n| {
+                    let stream = info.subtitles.get(n as usize);
+                    (n, stream.and_then(|s| s.language.clone()))
+                }),
                 hw,
                 source,
                 level: Mutex::new(level),
@@ -1093,6 +1139,7 @@ impl Transcoder {
             dolby_vision: s.dolby_vision,
             dir: &s.dir,
             generation: proc.generation,
+            subtitle: s.subtitle.as_ref().map(|(n, _)| *n),
         });
         let mut cmd = tools.command(&tools.ffmpeg);
         cmd.args(&argv);

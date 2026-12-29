@@ -47,8 +47,8 @@ class ServerQuality implements QualitySource {
   }
 
   @override
-  Future<String?> uriAt(int kbps, {int? audio}) async {
-    final uri = await _live.playlist(kbps, audio: audio);
+  Future<String?> uriAt(int kbps, {int? audio, int? subtitle}) async {
+    final uri = await _live.playlist(kbps, audio: audio, subtitle: subtitle);
     return uri != null && await answers(uri) ? uri : null;
   }
 

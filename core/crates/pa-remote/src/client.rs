@@ -938,12 +938,14 @@ impl Client {
         id: i64,
         profile: &ClientProfile,
         audio_stream: Option<u32>,
+        subtitle_stream: Option<u32>,
         start_ms: Option<u64>,
     ) -> Result<Playback> {
         let url = self.url(&format!("/api/v1/files/{id}/playback"));
         let body = serde_json::json!({
             "profile": profile,
             "audio_stream": audio_stream,
+            "subtitle_stream": subtitle_stream,
             "start_ms": start_ms,
         })
         .to_string();
@@ -963,6 +965,7 @@ impl Client {
                     content_type: link.content_type,
                     reasons: Vec::new(),
                     duration_ms: None,
+                    subtitle_stream: None,
                 })
             }
             other => other,

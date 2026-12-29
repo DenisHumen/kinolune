@@ -687,4 +687,7 @@ pub struct Playback {
     pub reasons: Vec<String>,
     #[serde(default)]
     pub duration_ms: Option<u64>,
+    /// The subtitle stream a transcode keeps as text (API 1.25).
+    #[serde(default)]
+    pub subtitle_stream: Option<u32>,
 }

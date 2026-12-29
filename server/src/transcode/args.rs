@@ -141,6 +141,8 @@ pub struct Run<'a> {
     pub dir: &'a Path,
     /// Run number within the session (names the init segment).
     pub generation: u64,
+    /// Subtitle stream whose text goes to [`cues_name`] (SRV-031).
+    pub subtitle: Option<u32>,
 }
 
 /// Sample entry of copied HEVC video. Apple players open HEVC in HLS only
@@ -350,7 +352,35 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
             .join(format!("ffmpeg-{}.m3u8", run.generation))
             .into_os_string(),
     );
+    if let Some(n) = run.subtitle {
+        // A second file of the same run: the text as it is read, written at
+        // once and not when a buffer is full.
+        a.push("-map".into());
+        a.push(format!("0:s:{n}").into());
+        lit(
+            &mut a,
+            &[
+                "-map_metadata",
+                "-1",
+                "-map_chapters",
+                "-1",
+                "-c:s",
+                "webvtt",
+                "-flush_packets",
+                "1",
+                "-f",
+                "webvtt",
+            ],
+        );
+        a.push(run.dir.join(cues_name(run.generation)).into_os_string());
+    }
     a
+}
+
+/// File name of the subtitles run `generation` writes.
+#[must_use]
+pub fn cues_name(generation: u64) -> String {
+    format!("subs-{generation}.vtt")
 }
 
 /// File name pattern of the fragments of copy run `generation`.
@@ -713,6 +743,7 @@ mod tests {
             dolby_vision: false,
             dir: Path::new("/data/cache/transcode/7"),
             generation: 3,
+            subtitle: None,
         }));
         let line = args.join(" ");
         assert!(line.contains(&format!(
@@ -754,6 +785,7 @@ mod tests {
             dolby_vision: false,
             dir: Path::new("/d"),
             generation: 0,
+            subtitle: None,
         }));
         assert!(!args.contains(&"-ss".to_owned()));
         assert!(args.join(" ").contains("-c:v libx264 -preset veryfast"));
@@ -782,6 +814,7 @@ mod tests {
             dolby_vision: true,
             dir: Path::new("/t/2"),
             generation: 4,
+            subtitle: None,
         }));
         let line = args.join(" ");
         assert!(
