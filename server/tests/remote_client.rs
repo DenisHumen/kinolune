@@ -886,6 +886,21 @@ async fn only_what_changed_is_sent_again() {
         );
         let db = pa_library::rusqlite::Connection::open(data.join("library.sqlite3")).unwrap();
         db.busy_timeout(std::time::Duration::from_secs(5)).unwrap();
+        // The server scans what it starts with. None of these films is on the
+        // disk: a scan in the middle of the test would take them away.
+        let begun = std::time::Instant::now();
+        while db
+            .query_row(
+                "SELECT last_scan_finished_at_ms FROM sources WHERE id = ?1",
+                [library],
+                |r| r.get::<_, Option<i64>>(0),
+            )
+            .unwrap()
+            .is_none()
+        {
+            assert!(begun.elapsed().as_secs() < 60, "the first scan never ended");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         let add = |n: i64| {
             db.execute(
                 "INSERT INTO files (source_id, path, size_bytes, mtime_ms, added_at_ms)
