@@ -140,7 +140,12 @@ class TvFirstRow extends StatefulWidget {
   State<TvFirstRow> createState() => _TvFirstRowState();
 }
 
-class _TvFirstRowState extends State<TvFirstRow> {
+class _TvFirstRowState extends State<TvFirstRow>
+    with AutomaticKeepAliveClientMixin {
+  /// Far down the page the list would forget which card it was.
+  @override
+  bool get wantKeepAlive => true;
+
   final _scroll = ScrollController();
   final _swap = Debouncer(const Duration(milliseconds: 200));
 
@@ -300,6 +305,7 @@ class _TvFirstRowState extends State<TvFirstRow> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final cards = widget.cards;
     final size = MediaQuery.sizeOf(context);
     final plan = _plan;

@@ -431,23 +431,31 @@ void main() {
     expect(down.node, isNot(same(start!.node)));
     expect(down.node.debugLabel ?? '', isNot(startsWith('menu-')));
     expect(down.name, isNotEmpty, reason: 'focused card without a label');
-    // DSN-030: the first stop in Home is the hero's main action.
-    expect(down.node.debugLabel, 'home-main-action');
+    // DSN-065: the first stop in Home is the first card.
+    expect(down.node.debugLabel, startsWith('tv-first-'));
     // Back returns to the menu (01 §4.2).
     await pressKey(t, LogicalKeyboardKey.escape);
     expect(_current(t)!.node.debugLabel, 'menu-home');
     // Up from the page's first row does too (UI-060, the tvOS tab bar);
     // lower rows go up a row first.
     await pressKey(t, LogicalKeyboardKey.arrowDown);
-    final first = _current(t)!;
+    // The page turns to every shelf (DSN-065): where a row is on the page,
+    // not on the screen.
+    double place() =>
+        _current(t)!.node.rect.top +
+        t.state<ScrollableState>(pageScrollables().first).position.pixels;
+    final first = place();
     await pressKey(t, LogicalKeyboardKey.arrowDown);
-    final second = _current(t)!;
-    expect(second.rect.top, greaterThan(first.rect.top));
+    await settle(t, 6);
+    final second = place();
+    expect(second, greaterThan(first));
     await pressKey(t, LogicalKeyboardKey.arrowUp);
     final up = _current(t)!;
     expect(up.node.debugLabel ?? '', isNot(startsWith('menu-')));
-    expect(up.rect.top, lessThan(second.rect.top));
-    await pressKey(t, LogicalKeyboardKey.arrowUp);
+    await settle(t, 6);
+    expect(place(), lessThan(second));
+    // The capsule «Details» stands between the first row and the menu.
+    await pressKey(t, LogicalKeyboardKey.arrowUp, times: 2);
     expect(_current(t)!.node.debugLabel, 'menu-home');
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
