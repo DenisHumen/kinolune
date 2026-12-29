@@ -22,6 +22,8 @@ NoNewPrivileges=yes
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
 ProtectSystem=full
+# Not its business: the data of the server, its keys and settings.
+InaccessiblePaths=-/var/lib/kinolune-server -/etc/kinolune-server
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

@@ -2394,7 +2394,8 @@ old_program_here() { cmp -s "$BIN" "$OLD/alpha-media"; }
 # data. Every step can be cut short and done again; until the data are whole
 # the service does not start with the computer.
 service_back() {
-    systemctl stop "$SERVICE" >/dev/null 2>&1 || true
+    # The keeper of the new version as well: it is the same program, as root.
+    systemctl stop "$SERVICE" "$SERVICE-keeper" >/dev/null 2>&1 || true
     if [ -n "$data_back" ]; then
         : > "$OLD/restoring"
         systemctl disable "$SERVICE" >/dev/null 2>&1 || true
@@ -2411,10 +2412,11 @@ service_back() {
     fi
     cp -p "$OLD/alpha-media" "$BIN.new" && mv -f "$BIN.new" "$BIN" || true
     cp -p "$OLD/unit" "$UNIT" || true
+    if [ -f "$OLD/keeper-unit" ]; then cp -p "$OLD/keeper-unit" "$KEEPER_UNIT" || true; else rm -f "$KEEPER_UNIT"; fi
     [ ! -f "$OLD/env" ] || cat "$OLD/env" > "$ENV_FILE" || true
     [ ! -f "$OLD/stamp" ] || cp -p "$OLD/stamp" "$STAMP" || true
     systemctl daemon-reload || true
-    systemctl reset-failed "$SERVICE" >/dev/null 2>&1 || true
+    systemctl reset-failed "$SERVICE" "$SERVICE-keeper" >/dev/null 2>&1 || true
     systemctl enable "$SERVICE" >/dev/null 2>&1 || true
     rm -rf "$OLD.done"
     mv "$OLD" "$OLD.done" && rm -rf "$OLD.done"
@@ -2435,6 +2437,7 @@ service_undo() {
     if [ -z "$old_version" ]; then
         # The first install: away with what this run added, and nothing else.
         systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
+        systemctl stop "$SERVICE-keeper" >/dev/null 2>&1 || true
         # shellcheck disable=SC2086 # paths of ours, without spaces
         [ -z "$added" ] || rm -rf --one-file-system $added
         [ ! -f "$work/env.before" ] || cat "$work/env.before" > "$ENV_FILE"
@@ -2497,6 +2500,7 @@ service_keep_old() {
     mkdir -m 0700 "$OLD.new"
     cp -p "$BIN" "$OLD.new/alpha-media"
     cp -p "$UNIT" "$OLD.new/unit"
+    [ ! -f "$KEEPER_UNIT" ] || cp -p "$KEEPER_UNIT" "$OLD.new/keeper-unit"
     # The settings only if this run is about to change them.
     [ -z "$new_port" ] || [ ! -f "$ENV_FILE" ] || cp -p "$ENV_FILE" "$OLD.new/env"
     [ ! -f "$STAMP" ] || cp -p "$STAMP" "$OLD.new/stamp"
@@ -2721,6 +2725,7 @@ ENV
     if [ -n "$old_version" ]; then
         step "Updating" "Обновляю" "Оновлюю"
         systemctl stop "$SERVICE"
+        systemctl stop "$SERVICE-keeper" >/dev/null 2>&1 || true
         service_keep_data || no_copy $?
         service_keep_old
     fi
