@@ -7,7 +7,7 @@
 //!
 //! - **Duration** of an episode: what its file plays (`play_duration!`, all
 //!   parts of a split episode, BUG-021), from the file the episode list
-//!   shows ([`crate::items`] `EPISODE_SQL`, the lowest file id). A file not
+//!   shows ([`crate::items`] `EPISODE_SQL`). A file not
 //!   probed yet falls back to the runtime the metadata gave the episode,
 //!   and the sum is marked estimated («≈»); an episode with neither adds
 //!   nothing and marks it estimated too.
@@ -131,11 +131,14 @@ const EPISODES_SQL: &str = concat!(
     "
 SELECT {season}, ",
     crate::items::play_duration!(),
-    ", e.runtime_ms, e.id, min(f.id)
+    ", e.runtime_ms, e.id, min(",
+    crate::items::episode_play_order!(),
+    ")
 FROM episodes e
 JOIN match_episodes me ON me.episode_id = e.id
 JOIN matches m ON m.id = me.match_id AND m.state <> 'rejected'
 JOIN files f ON f.id = m.file_id AND f.missing_since_ms IS NULL
+JOIN sources s ON s.id = f.source_id
 WHERE e.work_id = ?1
   AND ",
     pa_library::file_visible!("f"),

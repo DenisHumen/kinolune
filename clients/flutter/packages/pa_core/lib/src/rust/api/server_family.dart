@@ -215,12 +215,17 @@ class CoreFamilySource {
   /// Path inside the library.
   final String path;
 
+  /// Equal for the same file on two servers (LIB-034); `None` when a
+  /// server does not tell.
+  final String? contentId;
+
   const CoreFamilySource({
     required this.serverId,
     this.sourceId,
     required this.serverName,
     required this.libraryId,
     required this.path,
+    this.contentId,
   });
 
   @override
@@ -229,7 +234,8 @@ class CoreFamilySource {
       sourceId.hashCode ^
       serverName.hashCode ^
       libraryId.hashCode ^
-      path.hashCode;
+      path.hashCode ^
+      contentId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -240,5 +246,6 @@ class CoreFamilySource {
           sourceId == other.sourceId &&
           serverName == other.serverName &&
           libraryId == other.libraryId &&
-          path == other.path;
+          path == other.path &&
+          contentId == other.contentId;
 }

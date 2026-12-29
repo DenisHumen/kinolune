@@ -11,7 +11,7 @@
 #
 # The base is pinned by the digest of the multi-arch manifest list.
 # Bump it deliberately (one PR per bump) and re-run the VM checks in distro/README.md.
-ARG BASE_IMAGE=ghcr.io/denishumen/fedora-bootc:45@sha256:f3afa8b1d590ba2842366e0bca4f921ba4a0c7b5ee72679b632aeaa08f170a1e
+ARG BASE_IMAGE=ghcr.io/denishumen/fedora-bootc:45@sha256:7e2f11b6594020e7af7f4f3dd81009bb150704183aacd8fb37eba15a1f847c16
 
 # Our Go daemons are built with the Go toolchain of the same pinned Fedora base
 # (no second base image to pin); only the static binaries reach the OS image.
@@ -254,6 +254,8 @@ RUN set -eux; \
     for svc in samba-client ssh; do \
         firewall-offline-cmd --zone=home --remove-service-from-zone="${svc}" || true; \
     done; \
+    # No counting for Fedora, the list of source packages (BUG-389, BUG-388).
+    /usr/libexec/alpha/alpha-image-finish; \
     rm -rf /run/dnf /run/selinux-policy /run/plasmalogin /var/log/* /var/cache/* /var/tmp/* /tmp/*; \
     bootc container lint
 
@@ -270,12 +272,25 @@ FROM ${BASE_IMAGE} AS server
 
 COPY packages.txt /usr/share/alpha/packages.txt
 
+# Intel Wi-Fi firmware in the version of the base, as on Desktop above (BUG-311).
+# hadolint ignore=DL3041
+RUN set -eux; \
+    fw="$(rpm -q --qf '%{version}-%{release}' linux-firmware-whence)"; \
+    pkgs="$(sed -n 's/^\(iwl.*-firmware\)$/\1/p' /usr/share/alpha/packages.txt)"; \
+    test -n "${pkgs}"; \
+    pinned=""; for p in ${pkgs}; do pinned="${pinned} ${p}-${fw}"; done; \
+    dnf -y install --setopt=install_weak_deps=False ${pinned} || { \
+        echo "WARNING: no firmware ${fw} in the repositories, the image gets bigger"; \
+        dnf -y install --setopt=install_weak_deps=False ${pkgs}; }; \
+    dnf clean all; \
+    rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/*
+
 # hadolint ignore=DL3041
 RUN set -eux; \
     subs=/etc/selinux/targeted/contexts/files/file_contexts.subs_dist; \
     cp -a "${subs}" /tmp/subs_dist.base; \
     dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' \
-        $(grep -Ev '^\s*(#|$)' /usr/share/alpha/packages.txt); \
+        $(grep -Ev '^\s*(#|$|iwl)' /usr/share/alpha/packages.txt); \
     # An updated selinux-policy brings its stock path substitutions back over the
     # ones the bootc base image ships (/home -> /var/home, rpm-ostree#1754). With
     # "/var/home /home" home rules never match and ~/.ssh gets default_t: sshd then
@@ -380,6 +395,8 @@ RUN set -eux; \
     done; \
     firewall-offline-cmd --zone=home --add-port=445/tcp; \
     firewall-offline-cmd --zone=home --add-port=8487/tcp; \
+    # No counting for Fedora, the list of source packages (BUG-389, BUG-388).
+    /usr/libexec/alpha/alpha-image-finish; \
     # Leftovers of package scriptlets in runtime-only dirs (bootc lint: nonempty-run-tmp).
     rm -rf /run/dnf /run/cockpit /run/selinux-policy /var/log/* /var/cache/* /var/tmp/* /tmp/*; \
     bootc container lint

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // Remote access to the user's own Kinolune server (SRV-013, ADR-0225):
-// the switch and the relay of «Настройки → Сервер → Удалённый доступ», and
-// what stands in the way. Off by default. The free ways — the home
+// the switch and the relay under «Дополнительно» of the server, and what
+// stands in the way. On by default since SRV-029 (ADR-0262): nobody has to
+// choose anything, and without Kinolune+ nothing goes to us. The free ways — the home
 // network, the server's direct address, the relay built into the server
 // and the user's own relay — never depend on a subscription; our relay
 // (Kinolune+) is a choice only while Kinolune+ is shown, and the core
 // asks the subscription for it.
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:pa_core/pa_core.dart';
 
 import 'plus_relay.dart';
@@ -18,6 +20,9 @@ export 'relay_refusal.dart';
 
 /// Which relay the app uses outside the home.
 enum RemoteRelay {
+  /// Nobody chose: the relay the server runs, else ours (SRV-029).
+  automatic('auto'),
+
   /// No relay: the home network and the direct address only.
   none('none'),
 
@@ -32,7 +37,7 @@ enum RemoteRelay {
 
   const RemoteRelay(this.wire);
 
-  /// The core's name.
+  /// The core's name; [automatic] is a choice of the app only.
   final String wire;
 
   static RemoteRelay parse(String s) =>
@@ -75,6 +80,10 @@ enum RemoteProblem {
   /// Our relay is used up for now (BUG-349, `relayRefusal`).
   relayLimitReached,
   relayFull,
+
+  /// This account has Kinolune+, the server does not know it yet: the app
+  /// must be opened at home once (SRV-029).
+  waiting,
   unreachable;
 
   static RemoteProblem? parse(String? s) => switch (s) {
@@ -88,6 +97,7 @@ enum RemoteProblem {
     'no_tunnel' => noTunnel,
     'relay_limit_reached' => relayLimitReached,
     'relay_full' => relayFull,
+    'waiting' => waiting,
     _ => unreachable,
   };
 }
@@ -107,6 +117,9 @@ class RemoteAccessState {
     this.maxBitrateKbps,
     this.problem,
     this.detail,
+    this.automatic = false,
+    this.tellDefault = false,
+    this.serverWaiting = false,
   });
 
   factory RemoteAccessState.fromCore(CoreKinoluneRemote r) => RemoteAccessState(
@@ -122,10 +135,28 @@ class RemoteAccessState {
     maxBitrateKbps: r.maxBitrateKbps,
     problem: RemoteProblem.parse(r.problem),
     detail: r.problemDetail,
+    automatic: r.automatic,
+    tellDefault: r.tellDefault,
+    serverWaiting: r.serverWaiting,
   );
 
   final bool enabled;
+
+  /// The way in force, never [RemoteRelay.automatic].
   final RemoteRelay relay;
+
+  /// Nobody chose the switch or the way (SRV-029).
+  final bool automatic;
+
+  /// The person has to hear once that this server is reachable away from
+  /// home by default now ([RemoteAccessLink.told]).
+  final bool tellDefault;
+
+  /// The server waits for an app with Kinolune+ and contacts nobody.
+  final bool serverWaiting;
+
+  /// What the choice of the way shows.
+  RemoteRelay get choice => automatic ? RemoteRelay.automatic : relay;
 
   /// The user's own relay.
   final String? relayUrl;
@@ -157,7 +188,8 @@ class RemoteAccessState {
   final String? detail;
 }
 
-/// The settings the user changes.
+/// The settings the user changes; [RemoteRelay.automatic] while [enabled]
+/// goes back to the default.
 class RemoteAccessSettings {
   const RemoteAccessSettings({
     required this.enabled,
@@ -172,6 +204,47 @@ class RemoteAccessSettings {
   final String? direct;
 }
 
+/// Access from outside the home as the server itself has it (SRV-029), for
+/// its owner.
+class ServerRemote {
+  const ServerRemote({
+    required this.enabled,
+    this.enabledInConfig = false,
+    this.relayInConfig = false,
+    this.builtinAvailable = false,
+    this.internetClients = false,
+    this.plusUsers = const [],
+  });
+
+  factory ServerRemote.fromCore(CoreServerRemote r) => ServerRemote(
+    enabled: r.enabled,
+    enabledInConfig: r.enabledFrom == 'config',
+    relayInConfig: r.relayFrom == 'config',
+    builtinAvailable: r.builtinAvailable,
+    internetClients: r.internetClients,
+    plusUsers: r.plusUsers,
+  );
+
+  final bool enabled;
+
+  /// The config file of the server says it: the app cannot change it.
+  final bool enabledInConfig;
+  final bool relayInConfig;
+
+  /// The server has a relay of its own to choose.
+  final bool builtinAvailable;
+
+  /// The server's own address answers the internet.
+  final bool internetClients;
+
+  /// Names of the accounts whose Kinolune+ keeps the server on our relay.
+  final List<String> plusUsers;
+}
+
+/// Whether the other devices of the family use the server without the
+/// password.
+typedef FamilyAccess = ({bool allowed, bool canChange});
+
 /// Remote access of the user's own servers.
 abstract class RemoteAccessLink {
   /// The state of source [sourceId] now (no network).
@@ -183,10 +256,41 @@ abstract class RemoteAccessLink {
   /// Asks the server at home (remembering its node id and relay), then
   /// tries the ways. Takes a few seconds per way that does not answer.
   Future<RemoteAccessState> check(String sourceId);
+
+  /// The person saw the line of [RemoteAccessState.tellDefault].
+  Future<void> told(String sourceId) async {}
+
+  /// Switches access on at a server where nobody ever chose; at home, by
+  /// the owner's app only. True if it did now.
+  Future<bool> follow(String sourceId) async => false;
+
+  /// Lets the other devices of the family in without the password. False:
+  /// the server is not in the family yet, or too old.
+  Future<bool> letFamilyIn(String sourceId) async => false;
+
+  /// Whether they may; null: the server is not in the family, too old or out
+  /// of reach.
+  Future<FamilyAccess?> family(String sourceId) async => null;
+
+  /// Takes it back: the other devices are signed out of the server.
+  Future<void> keepFamilyOut(String sourceId) async {}
+
+  /// What the server itself has; null when this person does not own it, it
+  /// is out of reach or too old.
+  Future<ServerRemote?> server(String sourceId) async => null;
+
+  /// Changes it there, for everybody who uses the server; null as [server].
+  /// [relayUrl] goes with [RemoteRelay.custom].
+  Future<ServerRemote?> saveServer(
+    String sourceId, {
+    bool? enabled,
+    RemoteRelay? relay,
+    String? relayUrl,
+  }) async => null;
 }
 
 /// [RemoteAccessLink] on the core source manager.
-class CoreRemoteAccessLink implements RemoteAccessLink {
+class CoreRemoteAccessLink extends RemoteAccessLink {
   CoreRemoteAccessLink(this._core);
 
   final CoreSources _core;
@@ -254,8 +358,11 @@ class CoreRemoteAccessLink implements RemoteAccessLink {
           await _core.kinoluneSetRemote(
             id: int.parse(sourceId),
             settings: CoreKinoluneRemoteSettings(
+              automatic: s.enabled && s.relay == RemoteRelay.automatic,
               enabled: s.enabled,
-              relay: s.relay.wire,
+              relay: s.relay == RemoteRelay.automatic
+                  ? RemoteRelay.plus.wire
+                  : s.relay.wire,
               relayUrl: s.relayUrl,
               direct: s.direct,
             ),
@@ -270,5 +377,70 @@ class CoreRemoteAccessLink implements RemoteAccessLink {
     );
     if (state.serverRelayMode == 'kinolune-plus') onPlusServer?.call();
     return state;
+  });
+
+  /// This account has no Kinolune+ any more: the servers within reach leave
+  /// our relay.
+  /// The number of them that could not be told.
+  Future<int> endPlusRelay() =>
+      _guard(() async => (await _core.kinolunePlusRelayEnd()).missed);
+
+  @override
+  Future<void> told(String sourceId) =>
+      _guard(() => _core.kinoluneRemoteTold(id: int.parse(sourceId)));
+
+  @override
+  Future<bool> follow(String sourceId) =>
+      _guard(() => _core.kinoluneRemoteFollow(id: int.parse(sourceId)));
+
+  @override
+  Future<bool> letFamilyIn(String sourceId) =>
+      _guard(() => _core.kinoluneLetFamilyIn(id: int.parse(sourceId)));
+
+  @override
+  Future<FamilyAccess?> family(String sourceId) async {
+    try {
+      final f = await _core.kinoluneFamilyDevices(id: int.parse(sourceId));
+      return f == null ? null : (allowed: f.allowed, canChange: f.canChange);
+    } on SourcesError catch (e) {
+      debugPrint('Access of the other devices not read: ${e.code}');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> keepFamilyOut(String sourceId) =>
+      _guard(() async => _core.kinoluneKeepFamilyOut(id: int.parse(sourceId)));
+
+  @override
+  Future<ServerRemote?> server(String sourceId) async {
+    try {
+      final r = await _core.kinoluneServerRemote(id: int.parse(sourceId));
+      return r == null ? null : ServerRemote.fromCore(r);
+    } on SourcesError catch (e) {
+      // Somebody else's server, or away: only this device's settings.
+      debugPrint('Remote access of the server not read: ${e.code}');
+      return null;
+    }
+  }
+
+  @override
+  Future<ServerRemote?> saveServer(
+    String sourceId, {
+    bool? enabled,
+    RemoteRelay? relay,
+    String? relayUrl,
+  }) => _guard(() async {
+    final r = await _core.kinoluneSetServerRemote(
+      id: int.parse(sourceId),
+      enabled: enabled,
+      relay: switch (relay) {
+        null => null,
+        RemoteRelay.plus => 'kinolune-plus',
+        RemoteRelay.custom => relayUrl,
+        final way => way.wire,
+      },
+    );
+    return r == null ? null : ServerRemote.fromCore(r);
   });
 }

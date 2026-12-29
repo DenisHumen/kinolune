@@ -6,6 +6,8 @@
 export 'package:pa_player/pa_player.dart'
     show
         PlayRequest,
+        // MUS-003 the saved queue
+        musicRequestFromJson,
         PlaybackChapter,
         PlayerScreen,
         PlayerScreenState,

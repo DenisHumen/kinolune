@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 /// A collection: the user's own or a TMDB one.
 class CoreCollection {
@@ -108,6 +108,10 @@ class CoreVersion {
   /// Why the player cannot play this version, as `CoreItem::unplayable`.
   final String? unplayable;
 
+  /// Where this very file is, the best way first: the version plays from
+  /// it, and from the next one when it does not answer (LIB-034).
+  final List<CoreWay> ways;
+
   const CoreVersion({
     required this.fileId,
     required this.label,
@@ -121,6 +125,7 @@ class CoreVersion {
     this.edition,
     required this.isDefault,
     this.unplayable,
+    required this.ways,
   });
 
   @override
@@ -136,7 +141,8 @@ class CoreVersion {
       hdr.hashCode ^
       edition.hashCode ^
       isDefault.hashCode ^
-      unplayable.hashCode;
+      unplayable.hashCode ^
+      ways.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -154,5 +160,54 @@ class CoreVersion {
           hdr == other.hdr &&
           edition == other.edition &&
           isDefault == other.isDefault &&
-          unplayable == other.unplayable;
+          unplayable == other.unplayable &&
+          ways == other.ways;
+}
+
+/// A place a version can be played from (LIB-034).
+class CoreWay {
+  final PlatformInt64 fileId;
+  final PlatformInt64 sourceId;
+
+  /// Kind of the source: `local`, `kinolune`, `smb`…
+  final String sourceKind;
+
+  /// Name the user gave the source.
+  final String sourceName;
+
+  /// Path relative to the source root.
+  final String relPath;
+
+  /// Absolute path for local sources.
+  final String? localPath;
+
+  const CoreWay({
+    required this.fileId,
+    required this.sourceId,
+    required this.sourceKind,
+    required this.sourceName,
+    required this.relPath,
+    this.localPath,
+  });
+
+  @override
+  int get hashCode =>
+      fileId.hashCode ^
+      sourceId.hashCode ^
+      sourceKind.hashCode ^
+      sourceName.hashCode ^
+      relPath.hashCode ^
+      localPath.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreWay &&
+          runtimeType == other.runtimeType &&
+          fileId == other.fileId &&
+          sourceId == other.sourceId &&
+          sourceKind == other.sourceKind &&
+          sourceName == other.sourceName &&
+          relPath == other.relPath &&
+          localPath == other.localPath;
 }

@@ -54,6 +54,7 @@ class FakeFamilyTitle {
     this.tmdbId,
     required this.path,
     this.addedAt,
+    this.contentId,
   });
 
   final String title;
@@ -62,6 +63,7 @@ class FakeFamilyTitle {
   final int? tmdbId;
   final String path;
   final DateTime? addedAt;
+  final String? contentId;
 }
 
 class FakeServerFamilyLink implements ServerFamilyLink {
@@ -107,6 +109,7 @@ class FakeServerFamilyLink implements ServerFamilyLink {
           serverName: s.name,
           libraryId: 1,
           path: t.path,
+          contentId: t.contentId,
         );
         final had = out[key];
         out[key] = FamilyTitle(

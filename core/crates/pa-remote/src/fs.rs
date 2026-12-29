@@ -26,7 +26,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -53,6 +53,8 @@ enum Node {
         id: i64,
         size: u64,
         modified_ms: Option<i64>,
+        /// OSHash the server has of it.
+        oshash: Option<Arc<str>>,
     },
     /// A sidecar of the server (size may be unknown: 0).
     Sidecar {
@@ -237,6 +239,7 @@ fn build(libraries: &[Listing]) -> Tree {
                         id: f.id,
                         size: f.size,
                         modified_ms: f.modified_ms,
+                        oshash: f.oshash.as_deref().map(Arc::from),
                     },
                 );
             }
@@ -499,7 +502,7 @@ impl Vfs for ServerFs {
                 client: Arc::clone(&self.client),
                 id,
                 size,
-                block: self.read_ahead as u64,
+                block: AtomicU64::new(self.read_ahead as u64),
                 cache: Mutex::new(VecDeque::new()),
                 link: Mutex::new(None),
                 legacy: AtomicBool::new(false),
@@ -515,7 +518,7 @@ impl Vfs for ServerFs {
                 client: Arc::clone(&self.client),
                 id,
                 size,
-                block: self.read_ahead as u64,
+                block: AtomicU64::new(self.read_ahead as u64),
                 cache: Mutex::new(VecDeque::new()),
                 link: Mutex::new(None),
                 legacy: AtomicBool::new(false),
@@ -581,6 +584,19 @@ impl Vfs for ServerFs {
         Ok(Prepared::Pending {
             progress: copy.progress,
         })
+    }
+
+    fn knows_hashes(&self) -> bool {
+        true
+    }
+
+    /// From the listing (LIB-034): the server hashed its files when it
+    /// scanned them.
+    fn known_oshash(&self, path: &VfsPath) -> Option<(u64, String)> {
+        match self.node(path).ok()?.1 {
+            Node::Media { size, oshash, .. } => Some((size, oshash?.to_string())),
+            _ => None,
+        }
     }
 }
 
@@ -660,8 +676,9 @@ struct RemoteFile {
     client: Arc<Client>,
     id: i64,
     size: u64,
-    block: u64,
-    /// (block index, bytes), most recent last.
+    /// Bytes per request; smaller after [`ByteSource::hint_random_access`].
+    block: AtomicU64,
+    /// (offset, bytes), most recent last.
     cache: Mutex<VecDeque<(u64, Arc<[u8]>)>>,
     /// The current stream link.
     link: Mutex<Option<StreamLink>>,
@@ -683,21 +700,22 @@ impl fmt::Debug for RemoteFile {
 }
 
 impl RemoteFile {
-    fn block(&self, index: u64) -> pa_vfs::Result<Arc<[u8]>> {
+    /// Block `index` of blocks of `size` bytes.
+    fn block(&self, index: u64, size: u64) -> pa_vfs::Result<Arc<[u8]>> {
+        let start = index * size;
         {
             let mut cache = lock(&self.cache);
-            if let Some(pos) = cache.iter().position(|(i, _)| *i == index) {
+            if let Some(pos) = cache.iter().position(|(i, _)| *i == start) {
                 let hit = cache.remove(pos).expect("position is valid");
                 let bytes = Arc::clone(&hit.1);
                 cache.push_back(hit);
                 return Ok(bytes);
             }
         }
-        let start = index * self.block;
-        let len = self.block.min(self.size.saturating_sub(start));
+        let len = size.min(self.size.saturating_sub(start));
         let bytes: Arc<[u8]> = Arc::from(self.fetch(start, len).map_err(|e| vfs_error(&e))?);
         let mut cache = lock(&self.cache);
-        cache.push_back((index, Arc::clone(&bytes)));
+        cache.push_back((start, Arc::clone(&bytes)));
         while cache.len() > CACHE_BLOCKS {
             cache.pop_front();
         }
@@ -746,6 +764,9 @@ impl RemoteFile {
     }
 }
 
+/// Bytes per request of a handle that seeks around.
+const RANDOM_BLOCK: u64 = 128 * 1024;
+
 /// A link is renewed this long before it expires.
 const LINK_MARGIN_MS: i64 = 60_000;
 
@@ -764,15 +785,23 @@ impl ByteSource for RemoteFile {
         if offset >= self.size || buf.is_empty() {
             return Ok(0);
         }
-        let index = offset / self.block;
-        let bytes = self.block(index)?;
-        let at = usize::try_from(offset - index * self.block).unwrap_or(usize::MAX);
+        let size = self.block.load(Ordering::Relaxed);
+        let index = offset / size;
+        let bytes = self.block(index, size)?;
+        let at = usize::try_from(offset - index * size).unwrap_or(usize::MAX);
         if at >= bytes.len() {
             return Ok(0);
         }
         let n = buf.len().min(bytes.len() - at);
         buf[..n].copy_from_slice(&bytes[at..at + n]);
         Ok(n)
+    }
+
+    /// Two ends of 64 KiB for a hash, a header for the probe: not 2 MiB of
+    /// the server's disk for each of them (LIB-034).
+    fn hint_random_access(&self) {
+        self.block.fetch_min(RANDOM_BLOCK, Ordering::Relaxed);
+        lock(&self.cache).clear();
     }
 }
 
@@ -788,6 +817,7 @@ mod tests {
             size: 10,
             modified_ms: Some(1),
             duration_ms: None,
+            oshash: None,
             work,
             episodes: Vec::new(),
         }

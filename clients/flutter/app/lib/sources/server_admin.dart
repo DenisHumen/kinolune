@@ -42,6 +42,10 @@ enum ServerFolderKind {
 /// Why a server call failed.
 enum ServerErrorCode {
   network,
+
+  /// The setup went out to the proven server, its answer did not come: the
+  /// owner may exist.
+  answerLost,
   untrusted,
   incompatible,
   unauthorized,
@@ -54,6 +58,7 @@ enum ServerErrorCode {
 
   static ServerErrorCode fromCore(String code) => switch (code) {
     'network' || 'address' => network,
+    'answer_lost' => answerLost,
     'untrusted' => untrusted,
     'incompatible' => incompatible,
     'unauthorized' => unauthorized,

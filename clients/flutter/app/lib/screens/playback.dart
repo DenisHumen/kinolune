@@ -16,6 +16,7 @@ import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/watch_recorder.dart';
+import '../offline/offline_downloads.dart' show OfflineState;
 import '../platform/form_factor.dart';
 import '../services/app_services.dart';
 import '../sources/jellyfin_link.dart';
@@ -27,6 +28,7 @@ import '../trakt/trakt_link.dart';
 import '../widgets/dialog_option.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/format.dart';
+import 'away_offer.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
 import 'music/player_covers.dart' show PlayingRoom;
@@ -205,6 +207,27 @@ Future<void> _playVideo(
     return;
   }
   final services = Services.read(context);
+  // SRV-029: away from home, and no way to the own server: said here, not
+  // by a player that waits for nothing. Another device that asked hears it
+  // from the player as before.
+  if (onUnplayable == null) {
+    // A downloaded copy needs no server.
+    final copy = services.offline?.stateOf(item.id)?.state;
+    final server = copy == OfflineState.done
+        ? null
+        : ownServerOf(services, item);
+    if (server != null &&
+        !await reachOwnServer(
+          context,
+          server,
+          busy: () => opening.waiting(context),
+          answered: opening.ready,
+        )) {
+      return;
+    }
+    if (server != null) opening.ready();
+    if (!context.mounted || !opening.wanted) return;
+  }
   // PLAY-017: a Blu-ray or DVD plays its main title; a protected one says
   // so instead.
   final disc = await discOf(services.library, item);

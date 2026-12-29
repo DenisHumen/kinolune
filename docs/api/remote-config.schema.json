@@ -44,7 +44,7 @@
     },
     "flags": {
       "type": "object",
-      "description": "Feature flags; a missing flag is off. Known: twitch.gql_playback, twitch.chapters_gql, twitch.chat_replay, twitch.archive.",
+      "description": "Feature flags; a missing flag is off. Known: twitch.gql_playback, twitch.chapters_gql, twitch.chat_replay, twitch.archive, plus.relay (our relay serves subscribers, SRV-029).",
       "additionalProperties": {
         "type": "boolean"
       }

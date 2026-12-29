@@ -48,6 +48,7 @@ fn sources(item: &Item, server_id: &str) -> Vec<ItemSource> {
             server_id: server_id.to_owned(),
             library_id: item.library_id,
             path: item.path.clone(),
+            content_id: None,
         }]
     } else {
         item.sources.clone()
@@ -72,7 +73,8 @@ pub fn unite(catalogs: &[ServerCatalog], online: impl Fn(&str) -> bool) -> Vec<U
             let key = key(item, &catalog.server_id);
             if let Some(&i) = at.get(&key) {
                 for s in live {
-                    if !out[i].sources.contains(&s) {
+                    let at = |o: &ItemSource| (o.server_id.clone(), o.library_id, o.path.clone());
+                    if !out[i].sources.iter().any(|o| at(o) == at(&s)) {
                         out[i].sources.push(s);
                     }
                 }

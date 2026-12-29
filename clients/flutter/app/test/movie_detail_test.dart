@@ -453,4 +453,78 @@ void main() {
     );
     await _close(t);
   });
+
+  // LIB-034: the same file on the server and on a share is one version. The
+  // technical info names both places, and either one can be pressed.
+  testWidgets('a file in two places plays without a question, and from the '
+      'place that is pressed', (t) async {
+    const file = '/media/Movies/Two Places.mkv';
+    final film = LibraryItem(
+      id: 'm-two',
+      kind: ItemKind.movie,
+      title: 'Two Places',
+      year: 2020,
+      filePath: file,
+      durationMs: 100 * 60000,
+      addedAt: _now,
+    );
+    final engines = <FakePlayerEngine>[];
+    final lib = FakeLibrary.items(
+      [film],
+      versions: {
+        'm-two': const [
+          MediaVersion(
+            id: '7',
+            label: '1080p',
+            filePath: file,
+            ways: [
+              MediaWay(id: '7', sourceName: 'Home server', filePath: file),
+              MediaWay(
+                id: '3',
+                sourceName: 'NAS share',
+                filePath: 'smb://nas/Two Places.mkv',
+                streamUri: 'http://127.0.0.1:1/x/3/Two%20Places.mkv',
+              ),
+            ],
+          ),
+        ],
+      },
+    );
+    final s = AppServices(
+      library: lib,
+      secureStore: MemorySecureStore(),
+      playerEngineFactory: ({bool video = true}) {
+        final e = FakePlayerEngine();
+        engines.add(e);
+        return e;
+      },
+      clock: () => _now,
+    );
+    await s.init();
+    await _open(t, s, 'Two Places');
+    await t.tap(find.byKey(detailPlayKey));
+    await settle(t, 10);
+    expect(find.byKey(const ValueKey('version-7')), findsNothing);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    Navigator.of(t.element(find.byType(PlayerScreen))).pop();
+    await settle(t, 10);
+
+    final fold = find.byKey(const ValueKey('detail-tech-fold'));
+    await t.scrollUntilVisible(
+      fold,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.tap(fold);
+    await settle(t, 10);
+    expect(find.text('Home server'), findsOneWidget);
+    final way = find.byKey(const ValueKey('way-3'));
+    await t.ensureVisible(way);
+    await settle(t, 4);
+    await t.tap(way);
+    await settle(t, 10);
+    final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
+    expect(player.request.uri, 'http://127.0.0.1:1/x/3/Two%20Places.mkv');
+    await _close(t);
+  });
 }

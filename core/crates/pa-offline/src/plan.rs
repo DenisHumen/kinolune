@@ -183,20 +183,21 @@ pub(crate) fn plan_in_group(
     if found.kind == ItemKind::Show {
         return Err(Error::Invalid("a show is not one item".into()));
     }
-    if found.local_path.is_some() {
-        return Err(Error::Local(item.to_string()));
-    }
     if found.unplayable.is_some() {
         return Err(Error::Unplayable(item.to_string()));
     }
-    let (rel_path, file_id, version) = match found.kind {
+    let local = |path: &Option<String>| match path {
+        Some(_) => Err(Error::Local(item.to_string())),
+        None => Ok(()),
+    };
+    let (source_id, rel_path, file_id, version) = match found.kind {
         ItemKind::Movie | ItemKind::Episode => {
             let versions = catalog.versions(item)?;
             let chosen = match version_file_id {
                 Some(id) => Some(
                     versions
                         .iter()
-                        .find(|v| v.file_id == id)
+                        .find(|v| v.has_file(id))
                         .ok_or_else(|| Error::NotFound(format!("version {id} of {item}")))?,
                 ),
                 None => versions
@@ -208,17 +209,28 @@ pub(crate) fn plan_in_group(
                 Some(v) if v.unplayable().is_some() => {
                     return Err(Error::Unplayable(item.to_string()));
                 }
-                Some(v) => (
-                    v.rel_path.clone(),
-                    Some(v.file_id),
-                    (versions.len() > 1).then(|| v.label()),
-                ),
-                None => (found.rel_path.clone(), None, None),
+                Some(v) => {
+                    // The version's own source: another one than the item's
+                    // when the versions are in two places (LIB-034).
+                    local(&v.local_path)?;
+                    (
+                        v.source_id,
+                        v.rel_path.clone(),
+                        Some(v.file_id),
+                        (versions.len() > 1).then(|| v.label()),
+                    )
+                }
+                None => {
+                    local(&found.local_path)?;
+                    (found.source_id, found.rel_path.clone(), None, None)
+                }
             }
         }
-        _ => (found.rel_path.clone(), None, None),
+        _ => {
+            local(&found.local_path)?;
+            (found.source_id, found.rel_path.clone(), None, None)
+        }
     };
-    let source_id = found.source_id;
     let mut files = Vec::new();
     let mut seen = HashSet::new();
     let mut push = |files: &mut Vec<CopyFile>, path: String, role, size: Option<i64>| {
@@ -247,12 +259,18 @@ pub(crate) fn plan_in_group(
     };
     if matches!(found.kind, ItemKind::Movie | ItemKind::Episode) {
         for part in &part_paths {
-            for s in catalog.sidecar_subtitles(source_id, part)? {
+            // One download reads one source.
+            let subtitles = catalog.sidecar_subtitles(source_id, part)?;
+            for s in subtitles.iter().filter(|s| s.source_id == source_id) {
                 push(&mut files, abs(&s.rel_path), FileRole::Subtitle, None);
             }
         }
     }
-    if let Some(poster) = found.local_poster.as_deref().filter(|p| !p.is_empty()) {
+    if let Some(poster) = found
+        .local_poster
+        .as_deref()
+        .filter(|p| !p.is_empty() && source_id == found.source_id)
+    {
         push(&mut files, abs(poster), FileRole::Art, None);
     }
     Ok(CopyPlan {
