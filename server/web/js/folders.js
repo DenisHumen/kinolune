@@ -53,11 +53,13 @@ export function picker({ taken, add }) {
 
   // The button that was pressed goes away with its list: whoever has no mouse
   // goes on from `next` (or the first row) instead of the top of the page.
+  // «Up» stays, but the way goes on from the folder that was left.
   function fill(rows, empty, next = null) {
     const inside = node.contains(document.activeElement);
     queueMicrotask(() => {
-      if (!inside || node.contains(document.activeElement)) return;
+      if (!inside) return;
       const row = next && [...list.querySelectorAll('button')].find((b) => b.dataset.path === next || b.dataset.test === next);
+      if (!row && node.contains(document.activeElement)) return;
       (row ?? list.querySelector('button') ?? up).focus();
     });
     why.textContent = '';

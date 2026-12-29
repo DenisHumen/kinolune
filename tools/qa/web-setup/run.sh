@@ -44,7 +44,8 @@ done
 ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name-server")
 docker run --rm --name "$name-browser" --network "$name" --ipc=host -u "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$here:/t:ro" -v "$out:/out" kn-web-setup-browser \
-    python3 -I /t/wizard.py --url "http://$ip:8487" --code "$code" --media /media/Videos --out /out --lang "$lang" --engine "$engine" ||
+    python3 -I /t/wizard.py --url "http://$ip:8487" --code "$code" --media /media/Videos \
+        --computer "${work##*/}/Videos" --out /out --lang "$lang" --engine "$engine" ||
     { docker logs "$name-server" 2>&1 | tail -40 >&2; exit 1; }
 # No secret in the server's log either.
 if docker logs "$name-server" 2>&1 | grep -F -e "$code" -e 'a long home password' -e v4.public; then
