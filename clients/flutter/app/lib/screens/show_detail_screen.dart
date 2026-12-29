@@ -785,7 +785,8 @@ class _ShowDetailState extends State<_ShowDetail> {
               ],
             ),
           ],
-          SizedBox(height: d.isTv ? 18 : (d.isCompact(context) ? 14 : 20)),
+          // On a TV the first episodes stand whole on the first screen.
+          SizedBox(height: d.isTv ? 11 : (d.isCompact(context) ? 14 : 20)),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
             trailer: _trailer,
