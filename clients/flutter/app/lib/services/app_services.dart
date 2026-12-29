@@ -2353,9 +2353,38 @@ class AppServices extends ChangeNotifier {
       _refuseOverlap(draft, except: id);
     }
     final saved = await sourceManager.update(id, draft);
+    final corrected = before != null && _otherWayIn(before, draft);
+    // Before anything is awaited: a scan of it may end meanwhile.
+    if (corrected) _forgetOldWayIn(id);
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
+    if (corrected) unawaited(scan(sourceId: id));
     return saved;
+  }
+
+  /// Whether [draft] reaches the source differently than [m] did.
+  static bool _otherWayIn(ManagedSource m, SourceDraft draft) =>
+      draft.password != null ||
+      draft.sshPrivateKey != null ||
+      draft.address != m.address ||
+      (draft.username ?? '') != (m.username ?? '') ||
+      draft.tlsPin != m.tlsPin ||
+      draft.sshHostKey != m.sshHostKey ||
+      draft.smb.domain != m.smb.domain ||
+      draft.smb.version != m.smb.version ||
+      draft.smb.encryption != m.smb.encryption ||
+      draft.smb.signingRequired != m.smb.signingRequired;
+
+  /// Sources corrected while a scan of them ran: what that scan says about
+  /// the old way in is not kept, and they are scanned once more (BUG-422).
+  final _correctedInScan = <String>{};
+
+  void _forgetOldWayIn(String id) {
+    forgetScanResult(id);
+    if (scanningSources.contains(id)) {
+      _correctedInScan.add(id);
+      _scanQueue.add(id);
+    }
   }
 
   /// Moves SMB passwords that app versions before LIB-018 kept in
@@ -2510,6 +2539,7 @@ class AppServices extends ChangeNotifier {
         // The source that did not let in or answer (BUG-230): told before the
         // last update, which has no error of its own then.
         String? refused;
+        String? failed;
         await for (final p in library.scan(sourceId: s.id)) {
           _scan = p;
           sourceError ??= p.error;
@@ -2518,16 +2548,19 @@ class AppServices extends ChangeNotifier {
             found += p.filesFound;
             _filesFound[s.id] = p.filesFound;
             if (p.error != null) {
-              errors.add('${s.name}: ${p.error}');
-            } else if (refused != null) {
+              failed = '${s.name}: ${p.error}';
+            } else {
               // The core has put the source's name in front.
-              errors.add(refused);
+              failed = refused;
             }
           }
           notifyListeners();
         }
-        sessionScans[s.id] = (at: DateTime.now(), error: sourceError);
         scanningSources.remove(s.id);
+        // Corrected meanwhile: its turn comes again, with the new way in.
+        if (_correctedInScan.remove(s.id)) continue;
+        if (failed != null) errors.add(failed);
+        sessionScans[s.id] = (at: DateTime.now(), error: sourceError);
         if (sourceError == null) await _importServerState(s.id);
       }
     } catch (e) {
@@ -2535,6 +2568,7 @@ class AppServices extends ChangeNotifier {
     }
     _scanRunning = false;
     scanningSources.clear();
+    _correctedInScan.clear();
     await _loadManaged();
     _scan = ScanProgress(
       phase: ScanPhase.done,
