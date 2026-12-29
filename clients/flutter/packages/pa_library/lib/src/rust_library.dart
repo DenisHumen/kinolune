@@ -1629,11 +1629,13 @@ class RustLibrary
     required String uiLanguage,
     required bool internet,
     String? serverUrl,
+    String? language,
   }) async {
     final t = await _core.trailer(
       itemId: itemId,
       request: CoreTrailerRequest(
         uiLanguage: uiLanguage,
+        language: language,
         internet: internet,
         serverUrl: serverUrl,
         tmdbApiKey: _tmdbKey,
@@ -1657,6 +1659,20 @@ class RustLibrary
       videoType: t.videoType,
     );
   }
+
+  @override
+  Future<List<String>> trailerLanguages(
+    String itemId, {
+    required String uiLanguage,
+  }) => _core.trailerLanguages(
+    itemId: itemId,
+    request: CoreTrailerRequest(
+      uiLanguage: uiLanguage,
+      internet: true,
+      tmdbApiKey: _tmdbKey,
+      cacheDir: _metadataCacheDir,
+    ),
+  );
 
   @override
   Future<void> refuseTrailer(Trailer trailer) async {

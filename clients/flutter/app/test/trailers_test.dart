@@ -17,6 +17,8 @@ import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_actions.dart'
+    show DetailMoreButton, detailMoreKey;
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -36,7 +38,7 @@ import 'support/test_app.dart';
 
 final _now = DateTime(2026, 11, 17, 20);
 
-LibraryItem _movie(String id, String title) => LibraryItem(
+LibraryItem _movie(String id, String title, {int? tmdb}) => LibraryItem(
   id: id,
   kind: ItemKind.movie,
   title: title,
@@ -45,10 +47,11 @@ LibraryItem _movie(String id, String title) => LibraryItem(
   filePath: '/media/Movies/$title/$title.mkv',
   durationMs: 116 * 60000,
   addedAt: _now,
+  tmdbId: tmdb,
 );
 
 final _own = _movie('m-own', 'Arrival');
-final _online = _movie('m-online', 'Dune');
+final _online = _movie('m-online', 'Dune', tmdb: 438631);
 
 const _ownDetails = ItemDetails(
   genres: ['Drama'],
@@ -768,6 +771,177 @@ void main() {
     expect(find.byKey(const ValueKey('trailer-live-backdrop')), findsOneWidget);
     expect(_platform.opened, isEmpty);
     await _close(t);
+  });
+
+  group('the language of the trailer (DSN-019)', () {
+    const russian = Trailer(
+      source: TrailerSource.youtube,
+      videoKey: 'ruTrailer01',
+      language: 'ru',
+    );
+    const japanese = Trailer(
+      source: TrailerSource.youtube,
+      videoKey: 'jaTrailer01',
+      language: 'ja',
+    );
+    final entry = find.byKey(trailerLanguageKey);
+
+    test('kept per title; the usual one leaves nothing behind', () async {
+      final p = MemoryPreferences();
+      final a = _movie('1', 'A', tmdb: 10);
+      final b = _movie('2', 'B', tmdb: 20);
+      expect(await TrailerSettings.readLanguage(p, a), isNull);
+      await TrailerSettings.writeLanguage(p, a, 'ja');
+      await TrailerSettings.writeLanguage(p, b, 'ru');
+      expect(await TrailerSettings.readLanguage(p, a), 'ja');
+      expect(await TrailerSettings.readLanguage(p, b), 'ru');
+      await TrailerSettings.writeLanguage(p, a, null);
+      expect(await TrailerSettings.readLanguage(p, a), isNull);
+      await TrailerSettings.writeLanguage(p, b, null);
+      expect(p.values, isEmpty);
+      for (final broken in ['[]', 'ja', '{"a": 1}']) {
+        p.values[TrailerSettings.languagesKey] = broken;
+        expect(await TrailerSettings.readLanguage(p, a), isNull);
+      }
+    });
+
+    test('belongs to the film, not to its row in the library', () async {
+      final p = MemoryPreferences();
+      await TrailerSettings.writeLanguage(p, _movie('1', 'A', tmdb: 10), 'ja');
+      // The library made anew: the rows are given out in another order.
+      Future<String?> read(LibraryItem i) => TrailerSettings.readLanguage(p, i);
+      expect(await read(_movie('7', 'A', tmdb: 10)), 'ja');
+      expect(await read(_movie('1', 'B', tmdb: 20)), isNull);
+      expect(await read(_movie('1', 'C')), isNull);
+      // A show may have the number of a film.
+      const show = LibraryItem(
+        id: '1',
+        kind: ItemKind.show,
+        title: 'A',
+        filePath: '',
+        tmdbId: 10,
+      );
+      expect(await read(show), isNull);
+      await TrailerSettings.writeLanguage(p, _movie('3', 'C'), 'ja');
+      expect(await read(_movie('3', 'C')), isNull);
+    });
+
+    testWidgets('chosen in «•••», plays at once and on the next visit', (
+      t,
+    ) async {
+      final (s, lib) = await _services();
+      lib.nextTrailers['m-online'] = [russian, japanese];
+      await _open(t, s, 'Dune');
+      await settle(t, 12);
+      final first = _platform.banner!;
+      expect(first.trailer.language, 'en');
+
+      await t.tap(find.byKey(detailMoreKey));
+      await settle(t, 6);
+      expect(find.text('Trailer language'), findsOneWidget);
+      await t.tap(entry);
+      await settle(t, 6);
+      for (final name in ['English', 'Русский', '日本語']) {
+        expect(find.text(name), findsOneWidget);
+      }
+      await capture(t, 'trailer_language_desktop');
+      await t.tap(find.text('日本語'));
+      await settle(t, 6);
+      expect(first.disposed, isTrue);
+      expect(_platform.banner!.trailer.videoKey, 'jaTrailer01');
+      expect(_platform.banner!.playing, isTrue);
+      expect(_platform.banner!.muted, isTrue);
+
+      // The page opened again, and the full screen of its button.
+      await _close(t);
+      await _open(t, s, 'Dune');
+      await settle(t, 12);
+      expect(_platform.banner!.trailer.videoKey, 'jaTrailer01');
+      await t.tap(find.byKey(trailerButtonKey));
+      await settle(t, 6);
+      expect(_platform.surfaces.last.muted, isFalse);
+      expect(_platform.surfaces.last.trailer.videoKey, 'jaTrailer01');
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 6);
+
+      // Back to the usual one: no choice is kept.
+      await t.tap(find.byKey(detailMoreKey));
+      await settle(t, 6);
+      await t.tap(entry);
+      await settle(t, 6);
+      await t.tap(find.text('English'));
+      await settle(t, 6);
+      expect(_platform.banner!.trailer.videoKey, 'abcdefghijk');
+      expect(await s.preferences.read(TrailerSettings.languagesKey), isNull);
+      await _close(t);
+    });
+
+    testWidgets('TV: the remote reaches it and comes back', (t) async {
+      final (s, lib) = await _services();
+      lib.nextTrailers['m-online'] = [russian];
+      await _open(t, s, 'Dune', ff: FormFactor.tv, size: const Size(960, 540));
+      await settle(t, 12);
+      bool onMore() =>
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<DetailMoreButton>() !=
+          null;
+      for (var i = 0; i < 8 && !onMore(); i++) {
+        await pressKey(t, LogicalKeyboardKey.arrowRight);
+      }
+      expect(onMore(), isTrue);
+      await pressKey(t, LogicalKeyboardKey.select);
+      await settle(t, 6);
+      bool on(Key key) {
+        final focused = FocusManager.instance.primaryFocus?.context;
+        final row = find.byKey(key).evaluate().firstOrNull;
+        if (focused == null || row == null) return false;
+        var inside = identical(focused, row);
+        focused.visitAncestorElements((e) {
+          inside = inside || identical(e, row);
+          return !inside;
+        });
+        return inside;
+      }
+
+      for (var i = 0; i < 8 && !on(trailerLanguageKey); i++) {
+        await pressKey(t, LogicalKeyboardKey.arrowDown);
+      }
+      expect(on(trailerLanguageKey), isTrue);
+      await pressKey(t, LogicalKeyboardKey.select);
+      await settle(t, 6);
+      expect(on(const ValueKey('trailer-language-en')), isTrue);
+      await capture(t, 'trailer_language_tv');
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      expect(on(const ValueKey('trailer-language-ru')), isTrue);
+      await pressKey(t, LogicalKeyboardKey.select);
+      await settle(t, 6);
+      expect(onMore(), isTrue, reason: 'the focus is where it was');
+      expect(await TrailerSettings.readLanguage(s.preferences, _online), 'ru');
+      // «Вверх» plays it, in the language that was chosen.
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+      final full = _platform.surfaces.last;
+      expect(full.muted, isFalse);
+      expect(full.trailer.videoKey, 'ruTrailer01');
+      await _systemBack(t);
+      expect(onMore(), isTrue);
+      await _close(t);
+    });
+
+    testWidgets('nothing to choose from: no entry', (t) async {
+      for (final title in ['Dune', 'Arrival']) {
+        final (s, lib) = await _services();
+        // A film with its own trailer never offers those of the internet.
+        lib.onlineTrailers['m-own'] = _youtube;
+        lib.nextTrailers['m-own'] = [russian];
+        await _open(t, s, title);
+        await settle(t, 12);
+        await t.tap(find.byKey(detailMoreKey));
+        await settle(t, 6);
+        expect(find.byType(DetailMoreButton), findsOneWidget);
+        expect(entry, findsNothing, reason: title);
+        await _close(t);
+      }
+    });
   });
 
   testWidgets('full screen goes on with the next video', (t) async {

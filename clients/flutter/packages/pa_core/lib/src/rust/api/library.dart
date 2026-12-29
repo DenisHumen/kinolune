@@ -1311,6 +1311,16 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required CoreTrailerRequest request,
   });
 
+  /// DSN-019: the languages (ISO 639-1) the internet trailer of movie or
+  /// show `item_id` can be chosen in ([`CoreTrailerRequest::language`]),
+  /// the one that plays without a choice first. Empty when the title has
+  /// a trailer of its own, internet trailers are off or TMDB does not
+  /// answer. Blocks on TMDB unless its answer is cached.
+  Future<List<String>> trailerLanguages({
+    required String itemId,
+    required CoreTrailerRequest request,
+  });
+
   /// Where `item_id` resumes on the active profile, in its own timeline:
   /// the newest position stored under it or under a linked key (a
   /// recording and its VOD). `None`: nothing stored, watched, or the

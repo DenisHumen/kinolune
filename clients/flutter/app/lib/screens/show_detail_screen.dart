@@ -378,14 +378,11 @@ class _ShowDetailState extends State<_ShowDetail> {
 
   Future<void> _pickOrder(ShowEpisodes eps) async {
     final l = context.l10n;
-    final box = _more.currentContext?.findRenderObject();
     EpisodeOrder? picked;
     await showDetailMenu(
       context,
       label: l.showEpisodeOrder,
-      anchor: box is RenderBox && box.hasSize
-          ? box.localToGlobal(Offset.zero) & box.size
-          : null,
+      anchor: detailBoxOf(_more.currentContext),
       sections: [
         DetailMenuSection(title: l.showEpisodeOrder, [
           for (final o in eps.available)
@@ -580,6 +577,11 @@ class _ShowDetailState extends State<_ShowDetail> {
               label: l.detailFromBeginning,
               onPick: () => playVideo(context, t.episode.item, fromStart: true),
             ),
+          ?trailerLanguageEntry(
+            context,
+            _trailer,
+            anchor: () => detailBoxOf(_more.currentContext),
+          ),
         ]),
         DetailMenuSection(title: l.detailMenuSectionEpisodes, [
           if (eps.available.length > 1)

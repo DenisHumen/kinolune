@@ -70,7 +70,8 @@ class Trailer {
 /// A library that finds trailers of its movies and shows.
 abstract interface class LibraryTrailers {
   /// The trailer of [itemId], or null. [uiLanguage] (`ru`, `en-US`) is
-  /// the first language a video is wanted in; [internet] off means no
+  /// the first language a video is wanted in, [language] (one of
+  /// [trailerLanguages]) goes before it; [internet] off means no
   /// TMDB, YouTube or Vimeo; [serverUrl] is the media server's trailer,
   /// if the app found one.
   Future<Trailer?> trailer(
@@ -78,6 +79,15 @@ abstract interface class LibraryTrailers {
     required String uiLanguage,
     required bool internet,
     String? serverUrl,
+    String? language,
+  });
+
+  /// DSN-019: the languages (ISO 639-1) the internet trailer of [itemId]
+  /// can be chosen in, the one that plays without a choice first. Empty
+  /// when the title has a trailer of its own or nothing is known.
+  Future<List<String>> trailerLanguages(
+    String itemId, {
+    required String uiLanguage,
   });
 
   /// UI-036: the site does not play [trailer] in its embedded player
