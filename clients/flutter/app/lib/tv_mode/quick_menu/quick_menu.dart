@@ -112,7 +112,7 @@ class TvQuickMenuState extends State<TvQuickMenu> {
             key: const ValueKey('tv-quick-menu-away'),
             behavior: HitTestBehavior.opaque,
             onTap: widget.close,
-            child: const ColoredBox(color: Color(0x99000000)),
+            child: ColoredBox(color: TvColours.room.withValues(alpha: .6)),
           ),
         ),
         Positioned(

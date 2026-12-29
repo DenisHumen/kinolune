@@ -191,7 +191,7 @@ class _Sheet extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: close,
             // The wall stays in sight: it answers to every choice.
-            child: const ColoredBox(color: Color(0x4D000000)),
+            child: ColoredBox(color: TvColours.room.withValues(alpha: .3)),
           ),
         ),
         Positioned(
