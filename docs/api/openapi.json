@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.20"
+    "version": "1.22"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -3605,6 +3605,73 @@
         ]
       }
     },
+    "/api/v1/metadata/answers": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "What the metadata providers told this server about works.",
+        "description": "For the apps of the household, so that they need not ask the providers\nthemselves. Asks no provider.",
+        "operationId": "metadataAnswers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What is known",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a list of questions, or too many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/pair": {
       "get": {
         "tags": [
@@ -6703,6 +6770,71 @@
             "description": "The AniDB user name; the password is never shown."
           }
         }
+      },
+      "Answer": {
+        "type": "object",
+        "description": "One answer.",
+        "required": [
+          "key",
+          "body",
+          "fetched_at",
+          "expires_at"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "The answer as the provider gave it."
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When to ask the provider again, Unix seconds.",
+            "minimum": 0
+          },
+          "fetched_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the provider gave it, Unix seconds.",
+            "minimum": 0
+          },
+          "key": {
+            "type": "string",
+            "description": "The question."
+          }
+        }
+      },
+      "Answers": {
+        "type": "object",
+        "description": "The answers this server has.",
+        "required": [
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Answer"
+            },
+            "description": "Without the questions it cannot answer."
+          }
+        }
+      },
+      "AnswersRequest": {
+        "type": "object",
+        "description": "Which answers.",
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Questions to the providers as the app's own cache names them, at\nmost 100."
+          }
+        },
+        "additionalProperties": false
       },
       "ApiError": {
         "type": "object",

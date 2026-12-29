@@ -688,3 +688,15 @@ pub struct Playback {
     #[serde(default)]
     pub duration_ms: Option<u64>,
 }
+
+/// What a metadata provider said, as the server keeps it (SRV-032).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ProviderAnswer {
+    /// The question, without credentials: the same on every device.
+    pub key: String,
+    pub body: String,
+    /// When the provider said it, Unix seconds.
+    pub fetched_at: u64,
+    /// When to ask it again, Unix seconds.
+    pub expires_at: u64,
+}
