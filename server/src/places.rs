@@ -203,7 +203,7 @@ pub fn mounted(own: &[PathBuf]) -> Option<Vec<Mount>> {
 fn mounts(table: &str) -> Vec<Mount> {
     // Not a disk: made by the kernel or in memory.
     const NONE: &[&str] = &[
-        "proc", "sysfs", "tmpfs", "devpts", "mqueue", "cgroup", "cgroup2", "overlay", "devtmpfs",
+        "proc", "sysfs", "devpts", "mqueue", "cgroup", "cgroup2", "overlay", "devtmpfs",
     ];
     let path = |raw: &str| {
         // Spaces, tabs, line ends and backslashes come as \ooo.
@@ -238,7 +238,10 @@ fn mounts(table: &str) -> Vec<Mount> {
             let system = ["/", "/proc", "/sys", "/dev", "/etc", "/run/secrets"]
                 .iter()
                 .any(|s| at == Path::new(s) || *s != "/" && at.starts_with(s));
-            (!system && !NONE.contains(&kind)).then_some(Mount { at, on_disk })
+            // Docker's own `--tmpfs` is a whole one; a part of one was given
+            // by somebody: `/run/media`, where Linux puts plugged-in disks.
+            let scratch = kind == "tmpfs" && on_disk == Path::new("/");
+            (!system && !scratch && !NONE.contains(&kind)).then_some(Mount { at, on_disk })
         })
         .collect()
 }
@@ -535,10 +538,22 @@ mod tests {
 1072 1062 8:17 / /mnt/disk ro - ext4 /dev/sdb1 rw
 1073 1062 253:2 /home /home ro master:1 - xfs /dev/dm-2 rw
 1074 1062 0:44 /@home/ben /home/ben ro - btrfs /dev/sda3 rw
+1075 1062 0:25 /media /run/media ro master:9 - tmpfs tmpfs rw
+1076 1062 0:25 /media /disks ro - tmpfs tmpfs rw
 ";
         let all = mounts(table);
         let at: Vec<_> = all.iter().map(|m| m.at.to_str().unwrap()).collect();
-        assert_eq!(at, ["/media", "/mnt/disk", "/home", "/home/ben"]);
+        assert_eq!(
+            at,
+            [
+                "/media",
+                "/mnt/disk",
+                "/home",
+                "/home/ben",
+                "/run/media",
+                "/disks"
+            ]
+        );
         let name = |dir: &str| real_name(&all, Path::new(dir)).map(|p| p.display().to_string());
         assert_eq!(name("/media").as_deref(), Some("/home/anna/My films"));
         assert_eq!(
@@ -549,6 +564,8 @@ mod tests {
         assert_eq!(name("/home/anna"), None);
         assert_eq!(name("/mnt/disk/films"), None);
         assert_eq!(name("/srv"), None);
+        assert_eq!(name("/run/media/anna"), None);
+        assert_eq!(name("/disks").as_deref(), Some("/media"));
     }
 
     #[cfg(unix)]
