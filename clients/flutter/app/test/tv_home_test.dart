@@ -227,6 +227,93 @@ void main() {
     await settle(t, 2);
   });
 
+  testWidgets('more was started than the row takes: the last card opens a wall '
+      'with everything', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final films = [
+      for (var i = 0; i < 34; i++)
+        LibraryItem(
+          id: 'm$i',
+          kind: ItemKind.movie,
+          title: 'Film $i',
+          filePath: '/m$i.mkv',
+          durationMs: 6000000,
+        ),
+    ];
+    Progress at(int i, int ms) => Progress(
+      itemId: 'm$i',
+      positionMs: ms,
+      durationMs: 6000000,
+      updatedAt: demoNow.subtract(Duration(hours: i)),
+    );
+    final s = await demoServices(
+      library: FakeLibrary.items(
+        films,
+        progress: [for (var i = 0; i < 34; i++) at(i, 1500000)],
+      ),
+    );
+    await s.setLocale(const Locale('ru'));
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t, 20);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    final cards = t.widget<TvFirstRow>(_key('tv-home-first')).cards;
+    final films12 = cards.where((c) => c.words == null).toList();
+    final started = films12.where((c) => c.progress != null);
+    expect(started, hasLength(tvFirstStarted));
+    expect(cards.last.words, 'Все начатые · 34');
+    for (var i = 1; i < cards.length; i++) {
+      await _press(t, LogicalKeyboardKey.arrowRight);
+    }
+    expect(_card(), 'tv-first-all-started');
+    await settle(t, 10);
+    await capture(t, 'dsn-065-all-card');
+    // The picture of a film stays behind it.
+    expect(_key('tv-first-picture-all-started'), findsNothing);
+
+    await _press(t, LogicalKeyboardKey.select);
+    await settle(t, 20);
+    expect(_text(t, 'tv-started-title'), 'Все начатые · 34');
+    expect(_text(t, 'tv-started-name'), 'Film 0');
+    expect(_focus.debugLabel, 'tv-started-m0');
+    await capture(t, 'dsn-065-all-started');
+    // Down the wall and to the next column: always whole, with its words.
+    for (final key in [
+      LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.arrowDown,
+    ]) {
+      await _press(t, key);
+      await settle(t, 12);
+      final screen = Offset.zero & const Size(960, 540);
+      final words = t.getRect(_key('tv-started-name'));
+      expect(screen.contains(words.bottomLeft), isTrue, reason: '$words');
+      final card = _focus.rect;
+      expect(card.top, greaterThanOrEqualTo(0));
+    }
+    final id = _focus.debugLabel!.replaceFirst('tv-started-m', '');
+    final film = int.parse(id);
+    expect(film, greaterThan(12));
+    expect(_text(t, 'tv-started-name'), 'Film $film');
+
+    // Watched to the end elsewhere: its neighbour has the focus.
+    await s.library.saveProgress(at(film, 6000000));
+    await settle(t, 12);
+    expect(_focus.debugLabel, 'tv-started-m${film + 1}');
+    for (var i = 0; i < 5; i++) {
+      await _press(t, LogicalKeyboardKey.arrowUp);
+      await settle(t, 12);
+    }
+    expect(_text(t, 'tv-started-title'), 'Все начатые · 33');
+
+    // «Back» is the same card of Home.
+    await _press(t, LogicalKeyboardKey.escape);
+    await settle(t, 12);
+    expect(_card(), 'tv-first-all-started');
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('nothing started: who is live, each with a name', (t) async {
     setSurface(t, const Size(960, 540), dpr: 2);
     final twitch = FakeTwitchBackend.demo(now: demoNow)..progress.clear();
@@ -302,7 +389,9 @@ void main() {
     expect(ids(many).take(6), [
       for (var i = 8; i > 2; i--) 'next n$i',
     ], reason: 'the freshest six');
-    expect(ids(many).skip(6), [for (var i = 0; i < 14; i++) 'm$i']);
+    expect(ids(many).skip(6), [
+      for (var i = 0; i < tvFirstStarted; i++) 'm$i',
+    ], reason: 'places of their own');
   });
 
   test('the row stands while a neighbour is whole, then goes', () {

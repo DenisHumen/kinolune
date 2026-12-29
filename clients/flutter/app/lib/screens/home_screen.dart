@@ -37,6 +37,7 @@ import '../sync/own_devices_cards.dart';
 import '../theme/kinolune_theme.dart';
 import '../tv_mode/home/tv_first_cards.dart';
 import '../tv_mode/home/tv_first_row.dart';
+import '../tv_mode/home/tv_started_page.dart';
 import '../tv_mode/home/tv_turn.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -571,8 +572,21 @@ class _HomeScreenState extends State<HomeScreen> {
         : list;
   }
 
-  List<Object> _tvEntries() =>
-      tvFirstEntries(_continue.value, _next.value ?? const []);
+  List<Object> _tvEntries({bool all = false}) =>
+      tvFirstEntries(_continue.value, _next.value ?? const [], all: all);
+
+  /// DSN-065: what the first row had no place for is there too.
+  void _openStarted() => Navigator.of(context)
+      .push(
+        MaterialPageRoute<void>(
+          builder: (_) => TvStartedPage(
+            changes: Listenable.merge([_continue, _next]),
+            cards: (context) =>
+                tvFirstCards(context, _tvEntries(all: true), const []),
+          ),
+        ),
+      )
+      .ignore();
 
   Widget _tvFirst(
     BuildContext context,
@@ -593,13 +607,13 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
     final recent = homeRecentlyAdded(_recent.value ?? const []);
+    final all = _tvEntries(all: true).length;
     return TvFirstRow(
       key: const ValueKey('tv-home-first'),
-      cards: tvFirstCards(
-        context,
-        entries,
-        recent.isEmpty ? [initial] : recent,
-      ),
+      cards: [
+        ...tvFirstCards(context, entries, recent.isEmpty ? [initial] : recent),
+        if (all > entries.length) tvAllStartedCard(context, all, _openStarted),
+      ],
       label: entries.isEmpty ? l.homeRecentlyAdded : l.homeContinueWatching,
     );
   }

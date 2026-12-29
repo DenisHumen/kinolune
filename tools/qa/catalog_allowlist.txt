@@ -263,6 +263,8 @@ tv-light  # DSN-061: the layer of light under the pages of the TV mode, nothing 
 tv-quick-first  # DSN-064: the first page of the quick menu, a place
 tv-quick-options-*  # DSN-064: the page of a choice, a place
 tv-slot-*  # DSN-061: dynamic prefix; a place over the pages of the TV mode, what stands in it has keys of its own
+tv-started-name  # DSN-065: стена «Все начатые», проверяет tv_home_test
+tv-started-title  # DSN-065: стена «Все начатые», проверяет tv_home_test
 tv-state  # DSN-064: level bars of that plate, not shown in the app any more
 twitch-archive-calendar-dialog  # day picker dialog container, opened by twitch-archive-calendar (TWI-189)
 twitch-archive-library-empty  # empty-state text of the archive library (TWI-186)

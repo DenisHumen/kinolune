@@ -45,7 +45,11 @@ class TvFirstCard {
     this.ring = true,
     this.onDetails,
     this.onMenu,
+    this.words,
   });
+
+  /// Not a film but a way to more of them: a matte card with these words.
+  final String? words;
 
   final String id;
   final String title;
@@ -258,7 +262,7 @@ class _TvFirstRowState extends State<TvFirstRow>
       _last = FocusManager.instance.primaryFocus;
     });
     _swap(() {
-      if (mounted) setState(() => _picture = _at);
+      if (mounted && card.words == null) setState(() => _picture = _at);
     });
     _toTop();
     _reveal(_index(card.id));
@@ -314,7 +318,9 @@ class _TvFirstRowState extends State<TvFirstRow>
     final margin = KDensity.of(context).pageInsets.left;
     final at = _index(_at);
     final card = cards[at];
-    final picture = cards[_index(_picture)];
+    // The way to all of them has no picture: the last film's stays.
+    final shown = cards[_index(_picture)];
+    final picture = shown.words == null ? shown : cards.first;
     return PlacedByPage(
       child: SizedBox(
         height: plan.height,
@@ -360,7 +366,7 @@ class _TvFirstRowState extends State<TvFirstRow>
                           key: ValueKey('tv-first-${c.id}'),
                           width: plan.width(i),
                           height: plan.rowHeight,
-                          child: _Card(
+                          child: TvFilmCard(
                             card: c,
                             wide: widget.allWide || i == 0,
                             node: _nodeOf(c.id),
@@ -474,14 +480,19 @@ class _Picture extends StatelessWidget {
   }
 }
 
-class _Card extends StatelessWidget {
-  const _Card({
+/// A poster, or the wide card, with its rim, ring and share.
+class TvFilmCard extends StatelessWidget {
+  const TvFilmCard({
+    super.key,
     required this.card,
     required this.wide,
     required this.onFocus,
     required this.node,
     this.name = false,
+    this.autofocus = false,
   });
+
+  final bool autofocus;
 
   /// Its name stands under it.
   final bool name;
@@ -524,8 +535,29 @@ class _Card extends StatelessWidget {
     );
   }
 
+  /// White in the focus, like everything one can press.
+  static Widget _more(String words, bool focused) => TvMatte(
+    focused: focused,
+    radius: _radius,
+    padding: EdgeInsets.all(tvPx(20)),
+    child: Center(
+      child: Text(
+        // The number stands under the words.
+        words.replaceFirst(' · ', '\n'),
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: tvPx(29),
+          height: 1.24,
+          fontWeight: FontWeight.w600,
+          color: TvMatte.ink(focused: focused),
+        ),
+      ),
+    ),
+  );
+
   Widget _build(BuildContext context, Progress? now) => KFocusable(
     focusNode: node,
+    autofocus: autofocus,
     onActivate: card.ring ? card.onPlay : card.onDetails ?? card.onPlay,
     onContextMenu: card.onMenu,
     onFocusChange: onFocus,
@@ -535,41 +567,48 @@ class _Card extends StatelessWidget {
     shadow: false,
     frame: false,
     clip: false,
-    semanticLabel: '${card.title}, ${card.facts(now)}',
-    builder: (context, focused) => TvRim(
-      focused: focused,
-      radius: _radius,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(_radius),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            card.art ??
-                Artwork(
-                  url: wide ? card.wideUrl ?? card.posterUrl : card.posterUrl,
-                  seed: card.seed,
-                  style: wide ? ArtStyle.backdrop : ArtStyle.poster,
-                  // The name stands under the wide one, and the ring on it.
-                  title: wide ? null : card.title,
-                ),
-            if (wide)
-              if (card.about case final words? when words.isNotEmpty)
-                _About(words: words, shown: focused, ring: card.ring),
-            if (card.ring && focused)
-              Positioned(
-                left: tvPx(20),
-                bottom: tvPx(20),
-                child: _Ring(share: now?.fraction),
-              )
-            else if (now != null)
-              Align(
-                alignment: Alignment.bottomLeft,
-                child: _Bar(share: now.fraction),
+    semanticLabel: card.words ?? '${card.title}, ${card.facts(now)}',
+    builder: (context, focused) => card.words != null
+        ? _more(card.words!, focused)
+        : TvRim(
+            focused: focused,
+            radius: _radius,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(_radius),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  card.art ??
+                      Artwork(
+                        url: wide
+                            ? card.wideUrl ?? card.posterUrl
+                            : card.posterUrl,
+                        seed: card.seed,
+                        style: wide ? ArtStyle.backdrop : ArtStyle.poster,
+                        // The name stands under the wide one, and the ring on it.
+                        // In the focus it is under the poster too.
+                        title: wide || (card.ring && focused)
+                            ? null
+                            : card.title,
+                      ),
+                  if (wide)
+                    if (card.about case final words? when words.isNotEmpty)
+                      _About(words: words, shown: focused, ring: card.ring),
+                  if (card.ring && focused)
+                    Positioned(
+                      left: tvPx(20),
+                      bottom: tvPx(20),
+                      child: _Ring(share: now?.fraction),
+                    )
+                  else if (now != null)
+                    Align(
+                      alignment: Alignment.bottomLeft,
+                      child: _Bar(share: now.fraction),
+                    ),
+                ],
               ),
-          ],
-        ),
-      ),
-    ),
+            ),
+          ),
   );
 }
 
