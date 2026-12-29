@@ -283,6 +283,15 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("POST", "/api/v1/deletions/999/1/restore", 404)],
         ),
         (
+            "POST /api/v1/metadata/answers",
+            vec![json(
+                "POST",
+                "/api/v1/metadata/answers",
+                r#"{"keys":[]}"#,
+                401,
+            )],
+        ),
+        (
             "GET /api/v1/libraries/status",
             vec![call("GET", "/api/v1/libraries/status", 200)],
         ),

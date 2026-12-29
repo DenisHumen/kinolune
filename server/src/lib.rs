@@ -26,6 +26,7 @@
 pub mod activity;
 pub mod anidb;
 pub mod announce;
+mod answers;
 pub mod api;
 pub mod auth;
 pub mod compat;

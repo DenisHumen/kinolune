@@ -24,6 +24,8 @@ use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, RwLock, Weak};
 use std::time::{Duration, Instant};
 
+use pa_metadata::cache::{CacheEntry, CacheError, ProviderCache};
+use pa_metadata::shared::{AnswerSource, SharedCache};
 use pa_vfs::{ByteSource, ErrorKind, LocalFs, Vfs, VfsError, VfsPath};
 
 use crate::any_way::{AnyWay, Patience, Silent};
@@ -48,6 +50,42 @@ pub trait Connector: Send + Sync + fmt::Debug {
         _source: &Source,
     ) -> Result<Option<Vec<pa_sources::ServerPlaylist>>, Error> {
         Ok(None)
+    }
+
+    /// What the server of `source` can tell instead of the providers
+    /// (SRV-032); `None` (the default) for every other source. Asks nothing
+    /// yet.
+    fn answers(&self, _source: &Source) -> Option<Arc<dyn AnswerSource>> {
+        None
+    }
+}
+
+/// The user's own server as a source of answers; connected on the first
+/// question.
+struct ServerAnswers {
+    manager: Arc<pa_sources::SourceManager>,
+    source: i64,
+}
+
+impl AnswerSource for ServerAnswers {
+    fn answers(&self, keys: &[String]) -> Result<HashMap<String, CacheEntry>, CacheError> {
+        let lost = |e: String| CacheError(e);
+        let fs = self
+            .manager
+            .kinolune(self.source)
+            .map_err(|e| lost(e.to_string()))?;
+        let found = fs.client().answers(keys).map_err(|e| lost(e.to_string()))?;
+        Ok(found
+            .into_iter()
+            .map(|a| {
+                let entry = CacheEntry {
+                    body: a.body,
+                    fetched_at: a.fetched_at,
+                    expires_at: a.expires_at,
+                };
+                (a.key, entry)
+            })
+            .collect())
     }
 }
 
@@ -116,6 +154,15 @@ impl Connector for SourcesConnector {
             .server_playlists(source.id)
             .map_err(|e| Error::Io(e.to_string()))
     }
+
+    fn answers(&self, source: &Source) -> Option<Arc<dyn AnswerSource>> {
+        (source.kind == "kinolune").then(|| {
+            Arc::new(ServerAnswers {
+                manager: Arc::clone(&self.manager),
+                source: source.id,
+            }) as Arc<dyn AnswerSource>
+        })
+    }
 }
 
 /// Local folders at once; anything else waits for the connector that
@@ -175,9 +222,29 @@ impl Connector for PendingConnector {
         }
         self.settled().server_playlists(source)
     }
+
+    fn answers(&self, source: &Source) -> Option<Arc<dyn AnswerSource>> {
+        self.settled().answers(source)
+    }
 }
 
 impl Catalog {
+    /// `own`, asking the user's own servers before a provider (SRV-032).
+    /// Without such a server `own` itself.
+    pub fn shared_answers(&self, own: Arc<dyn ProviderCache>) -> Arc<dyn ProviderCache> {
+        let connector = self.connector();
+        let servers: Vec<_> = self
+            .sources()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|s| connector.answers(s))
+            .collect();
+        if servers.is_empty() {
+            return own;
+        }
+        Arc::new(SharedCache::new(own, servers))
+    }
+
     /// Replaces how sources are reached (default: [`LocalConnector`]).
     pub fn set_connector(&self, connector: Arc<dyn Connector>) {
         *self

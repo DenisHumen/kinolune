@@ -225,6 +225,60 @@
   "@accountDeletedStoreNote": {
     "description": "Snackbar after the account was deleted while a store subscription may still be running (Apple and Google do not let the app cancel it)."
   },
+  "accountDevicesEmpty": "The devices where you signed in will show up here.",
+  "@accountDevicesEmpty": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesFailed": "The list of devices could not be read. Check the internet and try again.",
+  "@accountDevicesFailed": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesHint": "Where you are signed in. A lost device can be signed out.",
+  "@accountDevicesHint": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesSeen": "seen: {when}",
+  "@accountDevicesSeen": {
+    "description": "BUG-410: the devices of the account.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDevicesSignOut": "Sign out",
+  "@accountDevicesSignOut": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesSignOutConfirm": "That device will have to sign in again. Its library and marks stay on it.",
+  "@accountDevicesSignOutConfirm": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesSignOutFailed": "The device could not be signed out. Check the internet and try again.",
+  "@accountDevicesSignOutFailed": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesSignOutTitle": "Sign “{name}” out of the account?",
+  "@accountDevicesSignOutTitle": {
+    "description": "BUG-410: the devices of the account.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDevicesThis": "this device",
+  "@accountDevicesThis": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesTitle": "My devices",
+  "@accountDevicesTitle": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesUnknown": "Device",
+  "@accountDevicesUnknown": {
+    "description": "BUG-410: the devices of the account."
+  },
   "accountErrorDenied": "Sign-in was cancelled",
   "@accountErrorDenied": {
     "description": "Error: the user cancelled in the browser."
@@ -252,6 +306,18 @@
   "accountErrorUnauthorized": "The session has ended. Sign in again.",
   "@accountErrorUnauthorized": {
     "description": "Error: the session is no longer valid."
+  },
+  "accountEverywhere": "Sign out on all devices",
+  "@accountEverywhere": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountEverywhereConfirm": "The account signs out everywhere, here too. Local libraries, profiles and progress stay on their devices.",
+  "@accountEverywhereConfirm": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountEverywhereFailed": "Could not sign out everywhere. Nothing changed, check the internet and try again.",
+  "@accountEverywhereFailed": {
+    "description": "BUG-410: the devices of the account."
   },
   "accountExport": "Export my data",
   "@accountExport": {

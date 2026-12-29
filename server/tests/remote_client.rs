@@ -594,3 +594,197 @@ async fn the_app_deletes_films_at_the_server() {
     let _ = stop.send(());
     task.await.unwrap().unwrap();
 }
+
+/// Answers like TMDB for one film and counts what it is asked.
+#[derive(Default)]
+struct OneFilm {
+    asked: Mutex<Vec<String>>,
+    silent: bool,
+}
+
+struct Asked(Arc<OneFilm>);
+
+impl pa_catalog::pa_metadata::http::HttpTransport for Asked {
+    fn get(
+        &self,
+        r: &pa_catalog::pa_metadata::http::HttpRequest,
+    ) -> Result<
+        pa_catalog::pa_metadata::http::HttpResponse,
+        pa_catalog::pa_metadata::http::TransportError,
+    > {
+        self.0.asked.lock().unwrap().push(r.path.clone());
+        if self.0.silent {
+            return Err(pa_catalog::pa_metadata::http::TransportError(
+                "not to be asked".into(),
+            ));
+        }
+        let dune = r.query.iter().any(|(_, v)| v == "Dune");
+        let (status, body) = match r.path.as_str() {
+            "/search/movie" if dune => (
+                200,
+                r#"{"page":1,"results":[{"id":438631,"title":"Дюна","original_title":"Dune",
+                    "release_date":"2021-09-15","popularity":90}]}"#,
+            ),
+            "/search/movie" | "/search/tv" => (
+                200,
+                r#"{"page":1,"results":[],"total_pages":0,"total_results":0}"#,
+            ),
+            "/movie/438631" => (
+                200,
+                r#"{"id":438631,"title":"Дюна","original_title":"Dune","original_language":"en",
+                    "overview":"Пустынная планета.","release_date":"2021-09-15",
+                    "status":"Released","runtime":155,"poster_path":"/dune-ru.jpg",
+                    "genres":[{"id":878,"name":"фантастика"}]}"#,
+            ),
+            "/movie/438631/credits" => (200, r#"{"id":438631,"cast":[],"crew":[]}"#),
+            "/movie/438631/release_dates" => (200, r#"{"id":438631,"results":[]}"#),
+            "/movie/438631/translations" => (200, r#"{"id":438631,"translations":[]}"#),
+            _ => (404, r#"{"status_message":"no such thing"}"#),
+        };
+        Ok(pa_catalog::pa_metadata::http::HttpResponse {
+            status,
+            headers: vec![],
+            body: body.to_owned(),
+        })
+    }
+}
+
+/// SRV-032: the second device of the household. The server has recognized the
+/// library; the app shows the same and asks no provider anything.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_device_gets_the_ready_library() {
+    use pa_catalog::pa_metadata::cache::{MemoryCache, ProviderCache, SqliteCache};
+    use pa_catalog::pa_metadata::clock::ManualClock;
+    use pa_catalog::pa_metadata::key::Keys;
+    use pa_catalog::pa_metadata::tmdb::{TmdbClient, TmdbConfig};
+    use pa_catalog::{Catalog, MetadataOptions, MetadataProviders};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    media(&root, "Dune (2021)/Dune.2021.mkv", 1);
+    media(&root, "Zzyzx Qwerty 2003.mkv", 2);
+    let data = tmp.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let config = Config {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        metadata: pa_server::config::MetadataConfig {
+            enabled: false,
+            ..Default::default()
+        },
+        ..Config::default()
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let providers = move |fake: &Arc<OneFilm>, cache: Arc<dyn ProviderCache>| {
+        let mut config = TmdbConfig::default();
+        config.retry.max_retries = 0;
+        MetadataProviders {
+            tmdb: Some(Arc::new(TmdbClient::new(
+                config,
+                Keys::none().with_user_key(Some("test-key")),
+                Arc::new(Asked(Arc::clone(fake))),
+                cache,
+                Arc::new(ManualClock::at_unix(now)),
+            ))),
+            anilist: None,
+            shikimori: None,
+            anime_mappings: None,
+            anime_titles: None,
+            extra: Default::default(),
+            ai: None,
+            translator: None,
+        }
+    };
+    let look = |cat: &Catalog, p: &MetadataProviders| {
+        cat.fetch_metadata(
+            p,
+            &MetadataOptions::default(),
+            &CancelToken::new(),
+            &mut |_, _| {},
+        )
+        .unwrap()
+    };
+
+    let server = Server::bind(&config, &data).await.unwrap();
+    let pin = server.fingerprint().unwrap();
+    let catalog = server.media().catalog().clone();
+    let (films, kept) = (root.clone(), data.join("cache/metadata"));
+    let asked = blocking(move || {
+        catalog
+            .add_source(None, "local", "Films", films.to_str().unwrap(), None)
+            .unwrap();
+        catalog
+            .scan(None, &CancelToken::new(), &mut |_| {})
+            .unwrap();
+        std::fs::create_dir_all(&kept).unwrap();
+        let cache = SqliteCache::open(&kept.join("provider-cache.sqlite")).unwrap();
+        // A question about something private stays at home.
+        let entry = pa_catalog::pa_metadata::cache::CacheEntry {
+            body: "{}".into(),
+            fetched_at: now,
+            expires_at: now + 1_000,
+        };
+        cache.put("acoustid", "acoustid:/lookup", &entry).unwrap();
+        let fake = Arc::new(OneFilm::default());
+        look(&catalog, &providers(&fake, Arc::new(cache)));
+        fake.asked.lock().unwrap().len()
+    })
+    .await;
+    assert!(asked >= 3, "the server itself asks: {asked}");
+    let addr = server.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+    setup_accounts(addr, pin).await;
+
+    let db = tmp.path().join("app/library.db");
+    blocking(move || {
+        std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+        let app = Catalog::open(&db).unwrap();
+        let secrets = Arc::new(pa_secrets::MemoryStore::new());
+        let manager = Arc::new(pa_sources::SourceManager::open(&db, secrets).unwrap());
+        app.set_connector(Arc::new(pa_catalog::SourcesConnector::new(Arc::clone(
+            &manager,
+        ))));
+        let password = pa_secrets::SecretString::new("kira's own password");
+        let address = format!("https://{addr}");
+        let account =
+            pa_sources::kinolune_sign_in(&address, Some(&pin.to_string()), "Kira", &password)
+                .unwrap();
+        let source = manager.create_kinolune(account, Some("Home")).unwrap();
+        app.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+
+        let fake = Arc::new(OneFilm {
+            silent: true,
+            ..OneFilm::default()
+        });
+        let own = Arc::new(MemoryCache::default());
+        let shared = app.shared_answers(own.clone());
+        look(&app, &providers(&fake, shared));
+        assert_eq!(*fake.asked.lock().unwrap(), Vec::<String>::new());
+        let dune = app
+            .movies()
+            .unwrap()
+            .into_iter()
+            .find(|m| m.tmdb_id == Some(438_631))
+            .expect("Dune is known");
+        assert_eq!(dune.title, "Дюна");
+        assert_eq!(dune.overview.as_deref(), Some("Пустынная планета."));
+        assert!(dune.poster_url.is_some());
+        assert!(!own.is_empty(), "kept for when the server is off");
+
+        // Only what is about films leaves the server.
+        let client = manager.kinolune(source.id).unwrap();
+        let ask = |k: &str| client.client().answers(&[k.to_owned()]).unwrap().len();
+        assert_eq!(ask("acoustid:/lookup"), 0);
+        assert_eq!(ask("tmdb:/nothing"), 0);
+        let many: Vec<String> = (0..101).map(|i| format!("tmdb:/{i}")).collect();
+        assert!(client.client().answers(&many).is_err());
+    })
+    .await;
+    let _ = stop.send(());
+    task.await.unwrap().unwrap();
+}

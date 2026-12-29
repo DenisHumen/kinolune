@@ -817,6 +817,49 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  /// Whether the devices of the account can be shown (BUG-410).
+  bool get knowsDevices => _token != null && _backend is AccountSessionsSource;
+
+  /// The devices of the account; null when they cannot be read now. A
+  /// sign-in that ended meanwhile ends here too.
+  Future<List<AccountDevice>?> accountDevices() async {
+    final backend = _backend;
+    final token = _token;
+    if (backend is! AccountSessionsSource || token == null) return null;
+    try {
+      return await (backend as AccountSessionsSource).accountDevices(token);
+    } on AccountException catch (e) {
+      debugPrint('Devices of the account not read: ${e.code}');
+      if (e.code == 'unauthorized' && _token == token) await _forget();
+      return null;
+    }
+  }
+
+  /// Ends every sign-in of the account, this device's too (BUG-410). False:
+  /// the backend did not, and everything is as it was.
+  Future<bool> signOutEverywhere() async {
+    final backend = _backend;
+    final token = _token;
+    if (backend is! AccountSessionsSource || token == null) return false;
+    final work = _begin();
+    try {
+      try {
+        await beforeSignOut?.call().timeout(const Duration(seconds: 5));
+      } catch (e) {
+        debugPrint('Before sign-out everywhere: $e');
+      }
+      await (backend as AccountSessionsSource).signOutEverywhere(token);
+      if (_token == token) await _forget();
+      return true;
+    } on AccountException catch (e) {
+      debugPrint('Not signed out everywhere: ${e.code}');
+      if (e.code == 'unauthorized' && _token == token) await _forget();
+      return false;
+    } finally {
+      _end(work);
+    }
+  }
+
   /// Signs out every device of this account but this one (SUB-043). False:
   /// not all of them.
   Future<bool> signOutOthers() async {
