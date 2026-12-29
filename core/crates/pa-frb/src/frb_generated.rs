@@ -41687,6 +41687,7 @@ impl SseDecode for crate::api::library_query::CoreLibraryFilter {
         let mut var_categories = <Vec<i64>>::sse_decode(deserializer);
         let mut var_tags = <Vec<String>>::sse_decode(deserializer);
         let mut var_ratings = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_favorites = <bool>::sse_decode(deserializer);
         return crate::api::library_query::CoreLibraryFilter {
             genres: var_genres,
             year_min: var_yearMin,
@@ -41700,6 +41701,7 @@ impl SseDecode for crate::api::library_query::CoreLibraryFilter {
             categories: var_categories,
             tags: var_tags,
             ratings: var_ratings,
+            favorites: var_favorites,
         };
     }
 }
@@ -56814,6 +56816,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::library_query::CoreLibraryFil
             self.categories.into_into_dart().into_dart(),
             self.tags.into_into_dart().into_dart(),
             self.ratings.into_into_dart().into_dart(),
+            self.favorites.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -65702,6 +65705,7 @@ impl SseEncode for crate::api::library_query::CoreLibraryFilter {
         <Vec<i64>>::sse_encode(self.categories, serializer);
         <Vec<String>>::sse_encode(self.tags, serializer);
         <Vec<u8>>::sse_encode(self.ratings, serializer);
+        <bool>::sse_encode(self.favorites, serializer);
     }
 }
 

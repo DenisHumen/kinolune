@@ -5,7 +5,9 @@
 
 import '../frb_generated.dart';
 import 'library.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
 import 'remote_config.dart';
 import 'twitch.dart';
 import 'twitch_live.dart';

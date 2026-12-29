@@ -1350,6 +1350,7 @@ class RustLibrary
       for (final r in f.ratings)
         if (r >= 0 && r <= 5) r,
     ]),
+    favorites: f.favorites,
   );
 
   static LibraryFilter _filter(CoreLibraryFilter f) => LibraryFilter(
@@ -1367,6 +1368,7 @@ class RustLibrary
     categories: [for (final id in f.categories) '$id'],
     tags: f.tags,
     ratings: {...f.ratings},
+    favorites: f.favorites,
   );
 
   static CoreLibraryQuery _coreQuery(LibraryQuery q) => CoreLibraryQuery(

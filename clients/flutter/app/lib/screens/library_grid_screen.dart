@@ -431,6 +431,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       l,
       toBeginningOfSentenceCase(_sortLabel(l, _sort.field)),
       [
+        if (_filter.favorites) l.homeFavorites,
         if (_queries.supportsFilters)
           for (final (_, chips) in _toolbar.groups(l))
             for (final c in chips)
@@ -717,10 +718,19 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         ],
       ),
       if (t.filters)
-        for (final (name, chips) in t.groups(l))
+        for (final (n, (name, chips)) in t.groups(l).indexed)
           (
             name,
             [
+              // With the watch marks: what the person did with a title.
+              if (n == 0)
+                TvChoice(
+                  id: 'filter-favorites',
+                  label: l.homeFavorites,
+                  chosen: _filter.favorites,
+                  onTap: () =>
+                      _setFilter(t._copy(favorites: !_filter.favorites)),
+                ),
               for (final c in chips)
                 if (c is FilterPill)
                   TvChoice(
@@ -1393,6 +1403,7 @@ class _Toolbar extends StatelessWidget {
     Set<WatchState>? watched,
     Set<VideoResolution>? resolutions,
     Set<HdrFilter>? hdr,
+    bool? favorites,
   }) => LibraryFilter(
     genres: genres ?? filter.genres,
     yearMin: years == null ? filter.yearMin : years.$1,
@@ -1403,6 +1414,7 @@ class _Toolbar extends StatelessWidget {
     audioFormats: filter.audioFormats,
     audioLanguages: filter.audioLanguages,
     sources: filter.sources,
+    favorites: favorites ?? filter.favorites,
   );
 
   /// The genres as the app says them, each with the names the library keeps

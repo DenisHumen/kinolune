@@ -277,6 +277,31 @@ void main() {
     await end(t);
   });
 
+  testWidgets('the favorites alone', (t) async {
+    final s = await open(t);
+    await (s.library as FakeLibrary).setFavorite('movie-copper-sky', true);
+    await settle(t);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    await _press(t, LogicalKeyboardKey.select);
+    // Down the sheet by the remote, as a person does.
+    for (var i = 0; i < 12; i++) {
+      if (_button() == 'tv-choice-filter-favorites') break;
+      await _press(t, LogicalKeyboardKey.arrowDown);
+    }
+    expect(_button(), 'tv-choice-filter-favorites');
+    await _press(t, LogicalKeyboardKey.select);
+    await settle(t);
+    final head = t.widget<TvLibraryHead>(find.byType(TvLibraryHead));
+    expect(head.count, 1);
+    expect(head.choice, endsWith('Избранное'));
+    expect(
+      t.widget<PosterCard>(find.byType(PosterCard)).item.title,
+      'Copper Sky',
+    );
+    await end(t);
+  });
+
   test('marks of the other orders', () {
     LibraryItem film(String id, {DateTime? added, int? minutes}) => LibraryItem(
       id: id,

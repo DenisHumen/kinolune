@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'library.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `conv`, `count`, `small`, `text`
@@ -246,6 +247,9 @@ class CoreLibraryFilter {
   /// Star ratings 1–5; 0 = not rated.
   final Uint8List ratings;
 
+  /// Only the active profile's favorites.
+  final bool favorites;
+
   const CoreLibraryFilter({
     required this.genres,
     this.yearMin,
@@ -259,6 +263,7 @@ class CoreLibraryFilter {
     required this.categories,
     required this.tags,
     required this.ratings,
+    required this.favorites,
   });
 
   static Future<CoreLibraryFilter> default_() =>
@@ -277,7 +282,8 @@ class CoreLibraryFilter {
       sources.hashCode ^
       categories.hashCode ^
       tags.hashCode ^
-      ratings.hashCode;
+      ratings.hashCode ^
+      favorites.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -295,7 +301,8 @@ class CoreLibraryFilter {
           sources == other.sources &&
           categories == other.categories &&
           tags == other.tags &&
-          ratings == other.ratings;
+          ratings == other.ratings &&
+          favorites == other.favorites;
 }
 
 /// Movies or shows (`Series`), filtered and sorted.
