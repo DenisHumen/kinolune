@@ -170,6 +170,91 @@ pub fn account() -> Option<String> {
     None
 }
 
+/// A folder of the computer that a container shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mount {
+    /// Where it is in the container.
+    pub at: PathBuf,
+    /// Its place on the disk it is on: the real path, or the end of it when
+    /// the disk is not the one of `/`.
+    pub on_disk: PathBuf,
+}
+
+/// The folders somebody gave this container (`-v /films:/media`), without
+/// what Docker puts in itself and without `own`, the data of the server.
+/// `None` outside a container.
+pub fn mounted(own: &[PathBuf]) -> Option<Vec<Mount>> {
+    let container = ["/.dockerenv", "/run/.containerenv"]
+        .iter()
+        .any(|p| Path::new(p).exists());
+    if !container {
+        return None;
+    }
+    let table = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+    Some(
+        mounts(&table)
+            .into_iter()
+            .filter(|m| m.at.is_dir() && !own.iter().any(|o| o.starts_with(&m.at) || m.at.starts_with(o)))
+            .collect(),
+    )
+}
+
+/// Reads `/proc/self/mountinfo` (proc(5)): the mounts that can be folders of
+/// people.
+fn mounts(table: &str) -> Vec<Mount> {
+    // Not a disk: made by the kernel or in memory.
+    const NONE: &[&str] = &[
+        "proc", "sysfs", "tmpfs", "devpts", "mqueue", "cgroup", "cgroup2", "overlay", "devtmpfs",
+    ];
+    let path = |raw: &str| {
+        // Spaces, tabs, line ends and backslashes come as \ooo.
+        let mut out = Vec::new();
+        let mut bytes = raw.bytes().peekable();
+        while let Some(b) = bytes.next() {
+            let digits: Vec<u8> = if b == b'\\' {
+                bytes.clone().take(3).filter(|d| (b'0'..=b'7').contains(d)).collect()
+            } else {
+                Vec::new()
+            };
+            if let [a, b, c] = digits[..] {
+                out.push((a - b'0').wrapping_mul(64) + (b - b'0') * 8 + (c - b'0'));
+                bytes.nth(2);
+            } else {
+                out.push(b);
+            }
+        }
+        PathBuf::from(String::from_utf8_lossy(&out).into_owned())
+    };
+    table
+        .lines()
+        .filter_map(|line| {
+            let (left, right) = line.split_once(" - ")?;
+            let mut f = left.split(' ').skip(3);
+            let (on_disk, at) = (path(f.next()?), path(f.next()?));
+            let kind = right.split(' ').next()?;
+            let system = ["/", "/proc", "/sys", "/dev", "/etc", "/run/secrets"]
+                .iter()
+                .any(|s| at == Path::new(s) || *s != "/" && at.starts_with(s));
+            (!system && !NONE.contains(&kind)).then_some(Mount { at, on_disk })
+        })
+        .collect()
+}
+
+/// The place of `dir` on the computer, when the container that shows it calls
+/// it by another name: `/media` may be `/home/anna/films`, and `/media` of the
+/// computer is another folder (SRV-033).
+pub fn real_name(mounts: &[Mount], dir: &Path) -> Option<PathBuf> {
+    let m = mounts
+        .iter()
+        .filter(|m| dir.starts_with(&m.at))
+        .max_by_key(|m| m.at.components().count())?;
+    let same = m.on_disk.ends_with(m.at.strip_prefix("/").unwrap_or(&m.at));
+    // The top of a disk has no name of its own.
+    (!same && m.on_disk.parent().is_some())
+        .then(|| m.on_disk.join(dir.strip_prefix(&m.at).unwrap_or(dir)))
+        .map(|p| p.components().collect())
+}
+
 /// Set by the installer: how the person of this computer runs `setfacl`.
 /// `sudo` (also when it is not set), `root` (there is no sudo) or `off`: the
 /// number of the server's account belongs to somebody else here, or the
@@ -432,6 +517,36 @@ impl Following {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_folders_of_a_container_and_their_real_names() {
+        // Docker with `-v "/home/anna/My films:/media"`, a disk, a folder at
+        // its own path, a volume, and what Docker adds by itself.
+        let table = "\
+1062 947 0:96 / / ro,relatime - overlay overlay ro,lowerdir=/x
+1063 1062 0:99 / /proc rw - proc proc rw
+1064 1062 0:100 / /dev rw - tmpfs tmpfs rw
+1068 1062 0:103 / /tmp rw - tmpfs tmpfs rw
+1070 1062 253:0 /var/lib/docker/containers/f/hosts /etc/hosts rw - xfs /dev/dm-0 rw
+1071 1062 253:2 /home/anna/My\\040films /media ro,relatime - xfs /dev/dm-2 rw
+1072 1062 8:17 / /mnt/disk ro - ext4 /dev/sdb1 rw
+1073 1062 253:2 /home /home ro master:1 - xfs /dev/dm-2 rw
+1074 1062 0:44 /@home/ben /home/ben ro - btrfs /dev/sda3 rw
+";
+        let all = mounts(table);
+        let at: Vec<_> = all.iter().map(|m| m.at.to_str().unwrap()).collect();
+        assert_eq!(at, ["/media", "/mnt/disk", "/home", "/home/ben"]);
+        let name = |dir: &str| real_name(&all, Path::new(dir)).map(|p| p.display().to_string());
+        assert_eq!(name("/media").as_deref(), Some("/home/anna/My films"));
+        assert_eq!(
+            name("/media/2026").as_deref(),
+            Some("/home/anna/My films/2026")
+        );
+        // The same name inside and outside, or none to tell.
+        assert_eq!(name("/home/anna"), None);
+        assert_eq!(name("/mnt/disk/films"), None);
+        assert_eq!(name("/srv"), None);
+    }
 
     #[cfg(unix)]
     #[test]

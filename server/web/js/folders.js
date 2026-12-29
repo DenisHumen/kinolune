@@ -19,6 +19,15 @@ export const howToOpen = (command, disk = false) => {
     : [];
 };
 
+/** A container that was given no folder sees none of the computer. */
+const noFolders = () => [
+  el('p', {}, t('folders.container')),
+  el('p', { class: 'small muted' }, t('folders.container.compose')),
+  el('code', { class: 'mono', 'data-test': 'compose-command' }, 'curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml && docker compose up -d'),
+  el('p', { class: 'small muted' }, t('folders.container.run')),
+  el('code', { class: 'mono', 'data-test': 'volume-option' }, `-v ${t('folders.example')}:${t('folders.example')}:ro`),
+];
+
 /**
  * The folder browser. `taken(path)` tells whether a folder is chosen already,
  * `add(folder)` gets `{ path, name, content }`.
@@ -70,7 +79,8 @@ export function picker({ taken, add }) {
         el('p', { class: 'small muted' }, answer.limited ? t('folders.missing.limited') : t('folders.missing')),
         el('code', { class: 'mono', 'data-test': 'install-command' }, `${answer.install_command} --whole-computer${answer.limited ? '' : ` --media ${t('folders.example')}`}`),
       ] : []));
-      fill(shortcuts.map((r) => (r.path === '/' ? entry({ ...r, name: t('folders.disk') }) : entry(r, leaf(r.path) === r.path ? '' : r.path))), t('folders.noroots'), from);
+      if (!shortcuts.length && answer.container) { list.replaceChildren(...noFolders()); return; }
+      fill(shortcuts.map((r) => (r.path === '/' ? entry({ ...r, name: t('folders.disk') }) : entry(r, r.real_path ? `${r.path} · ${t('folders.real', { path: r.real_path })}` : leaf(r.path) === r.path ? '' : r.path))), t('folders.noroots'), from);
     } catch (e) {
       fill([el('p', { class: 'error' }, errorText(e))]);
     }
@@ -96,7 +106,7 @@ export function picker({ taken, add }) {
       const got = await api.folders(path);
       here = got.path;
       const parent = shortcuts.some((r) => r.path === got.path) && got.path !== '/' ? null : got.parent;
-      where.textContent = got.path;
+      where.textContent = got.real_path ? `${got.path} · ${t('folders.real', { path: got.real_path })}` : got.path;
       up.onclick = () => (parent ? open(parent, null, got.path) : top(got.path));
       choose.hidden = got.path === '/';
       choose.disabled = taken(got.path);

@@ -49,7 +49,7 @@ function foldersSection() {
         if (window.confirm(t('home.removefolder', { name: l.name }))) act(remove, error, () => api.removeLibrary(l.id));
       });
       return el('li', { class: 'row', 'data-library': l.name }, el('div', { class: 'grow' }, l.name,
-        el('p', { class: 'small muted' }, `${l.path} · ${l.closed_folders && !l.files ? t('library.closed') : tn('scan.files', l.files)}`),
+        el('p', { class: 'small muted' }, `${l.real_path ? `${l.path} (${t('folders.real', { path: l.real_path })})` : l.path} · ${l.closed_folders && !l.files ? t('library.closed') : tn('scan.files', l.files)}`),
         l.closed_folders ? el('p', { class: 'small error', 'data-test': 'library-closed' }, t('library.closed.text', { path: l.closed_folder }),
           l.closed_folders > 1 ? ` ${t('library.closed.more', { n: l.closed_folders })}` : null) : null,
         ...howToOpen(l.open_command, l.closed_disk)), l.managed === 'config' ? null : remove);

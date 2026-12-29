@@ -1186,6 +1186,56 @@ async fn a_restart_does_not_scan_everything_again() {
     index_and_restart(600).await;
 }
 
+/// SRV-033: the container showed the folder as `/media`, now it has its real
+/// path. The library follows, nothing is read again; a library whose files
+/// are where they were stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_library_follows_a_folder_that_got_its_real_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = std::fs::canonicalize(tmp.path()).unwrap();
+    let (old, new, other) = (top.join("media"), top.join("home/anna"), top.join("other"));
+    library(&old.join("films"), 12);
+    library(&other, 12);
+    std::fs::create_dir_all(new.join("films")).unwrap();
+    let data = top.join("data");
+    let mut config = config(vec![top.clone()], Vec::new());
+    let (server, mut s) = start(&config, &data).await;
+    let admin = admin(&server).await;
+    add(&server, &admin, "Films", &old.join("films")).await;
+    add(&server, &admin, "Other", &other).await;
+    s.scans_done(Duration::from_secs(300)).await;
+    let before = server.get("/api/v1/libraries", &admin).await.json();
+    server.stop().await;
+
+    // Asked for, but the files are still at the old place: nothing moves.
+    config.folders.moved = Some((old.clone(), new.clone()));
+    let (server, mut s) = start(&config, &data).await;
+    s.scans_done(Duration::from_secs(300)).await;
+    assert_eq!(
+        server.get("/api/v1/libraries", &admin).await.json()["libraries"][0]["path"],
+        before["libraries"][0]["path"]
+    );
+    server.stop().await;
+
+    // The container is made anew: the old name is an empty folder now.
+    std::fs::remove_dir(new.join("films")).unwrap();
+    std::fs::rename(old.join("films"), new.join("films")).unwrap();
+    std::fs::create_dir_all(old.join("films")).unwrap();
+    let (server, mut s) = start(&config, &data).await;
+    let events = s.scans_done(Duration::from_secs(300)).await;
+    assert_eq!(analyzed(&events), 0, "read again: {events:?}");
+    let after = server.get("/api/v1/libraries", &admin).await.json();
+    let (was, is) = (&before["libraries"], &after["libraries"]);
+    assert_eq!(is[0]["path"], new.join("films").to_str().unwrap());
+    assert_eq!(is[1]["path"], other.to_str().unwrap());
+    for i in 0..2 {
+        for same in ["id", "name", "movies", "shows"] {
+            assert_eq!(was[i][same], is[i][same], "{same}: {after}");
+        }
+    }
+    server.stop().await;
+}
+
 /// The done-when of SRV-005: 10 000 files. Slow in debug builds:
 /// `cargo test -p pa-server --release --test libraries -- --ignored`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

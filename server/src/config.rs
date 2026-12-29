@@ -133,6 +133,8 @@ pub const ENV_ROOTS: &str = "ALPHA_MEDIA_ROOTS";
 pub const ENV_WHOLE_COMPUTER: &str = "ALPHA_MEDIA_WHOLE_COMPUTER";
 /// See [`ENV_LISTEN`]: [`FoldersConfig::home`].
 pub const ENV_HOME: &str = "ALPHA_MEDIA_HOME";
+/// `OLD=NEW` for [`FoldersConfig::moved`].
+pub const ENV_MOVED: &str = "ALPHA_MEDIA_MOVED";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::read_only`].
 pub const ENV_READ_ONLY: &str = "ALPHA_MEDIA_READ_ONLY";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`MetadataConfig::enabled`].
@@ -605,6 +607,11 @@ pub struct FoldersConfig {
     /// recordings_dir` and the temporary folders ([`crate::landlock`]).
     /// Set by the installer.
     pub read_only: bool,
+    /// A folder whose place changed for the server, not for the person: the
+    /// container had it as `/media`, now it has its real path (SRV-033).
+    /// Libraries follow it ([`crate::libraries::Libraries::start`]).
+    #[serde(skip)]
+    pub moved: Option<(PathBuf, PathBuf)>,
 }
 
 /// Recognition and provider metadata (`[metadata]`, SRV-005).
@@ -925,6 +932,15 @@ impl Config {
         }
         if let Some(value) = var(ENV_HOME).filter(|v| !v.is_empty()) {
             self.folders.home = Some(PathBuf::from(value));
+        }
+        if let Some(value) = var(ENV_MOVED).filter(|v| !v.trim().is_empty()) {
+            let pair = value
+                .split_once('=')
+                .map(|(old, new)| (PathBuf::from(old.trim()), PathBuf::from(new.trim())))
+                .filter(|(old, new)| old.has_root() && new.has_root());
+            self.folders.moved = Some(pair.ok_or_else(|| {
+                Error::Config(format!("{ENV_MOVED}: two full paths as OLD=NEW, not {value}"))
+            })?);
         }
         if let Some(value) = var(ENV_READ_ONLY) {
             self.folders.read_only = parse_switch(ENV_READ_ONLY, &value)?;
