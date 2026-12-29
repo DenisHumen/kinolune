@@ -142,6 +142,14 @@ jobs:
       windows_only: ${{ needs.meta.outputs.platforms == 'windows' }}
       linux_only: ${{ needs.meta.outputs.platforms == 'linux' }}
 
+  store-check:
+    # PKG-014: the release ships full builds; the store builds of the same
+    # commit must be free of full-only code before anything is published.
+    name: Store flavor
+    needs: meta
+    if: needs.meta.outputs.platforms == 'all'
+    uses: ./.github/workflows/flavors.yml
+
   linux:
     name: Linux ${{ matrix.arch }}
     needs: [meta, libmpv, libsmb2]
@@ -1684,7 +1692,7 @@ jobs:
 
   assemble:
     name: Assemble release
-    needs: [meta, libmpv, libsmb2, linux, linux-packages, linux-smoke, android, macos, windows, apple-preflight, macos-sign]
+    needs: [meta, libmpv, libsmb2, store-check, linux, linux-packages, linux-smoke, android, macos, windows, apple-preflight, macos-sign]
     # Everything built, as before; the two Apple jobs are skipped in a dry
     # run, `macos-sign` also without Apple keys. A skipped job makes the
     # implicit success() false here and in every job after this one, so they
@@ -1692,6 +1700,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.meta.result == 'success' && needs.libmpv.result == 'success' && needs.libsmb2.result == 'success'
+      && needs.store-check.result == 'success'
       && needs.linux.result == 'success' && needs.linux-packages.result == 'success' && needs.linux-smoke.result == 'success'
       && needs.android.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success'
       && (needs.apple-preflight.result == 'success' || needs.meta.outputs.dry_run == 'true')
@@ -1809,7 +1818,7 @@ jobs:
           # SITE-004: the sign job writes releases.json from these files;
           # build it here too, so the nightly dry run catches a broken one.
           python3 tools/release/release_manifest.py --version "${TAG#app-v}" \
-            --repo "$GITHUB_REPOSITORY" --assets release/assets --out "$RUNNER_TEMP/releases.json"
+            --repo "$GITHUB_REPOSITORY" --assets release/assets --out "$RUNNER_TEMP/releases.json" --flavor "$KINOLUNE_FLAVOR"
           # PKG-008: the Homebrew cask of a signed release; the dry run tries
           # it too. It stays in the workflow artifact, nothing publishes it, so
           # it never holds a release back.
@@ -1927,7 +1936,7 @@ jobs:
           # SITE-004: the release manifest, signed with the same key. Pages
           # (linux-repo.yml) copies it to /updates/app/<channel>/ unchanged.
           python3 tools/release/release_manifest.py --version "${TAG#app-v}" \
-            --repo "$GITHUB_REPOSITORY" --assets release/assets --out signature/releases.json
+            --repo "$GITHUB_REPOSITORY" --assets release/assets --out signature/releases.json --flavor "$KINOLUNE_FLAVOR"
           rsign sign -W -s "$key" -x signature/releases.json.minisig \
             -t "timestamp:$(date +%s)	file:releases.json	hashed" signature/releases.json
           rm -f "$key"
