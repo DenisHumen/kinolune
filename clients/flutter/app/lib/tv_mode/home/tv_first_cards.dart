@@ -186,8 +186,7 @@ List<TvFirstCard> tvLiveCards(BuildContext context, HomeLiveController live) =>
           seed: 'live-${s.login}',
           wideUrl: s.preview(1280, 720),
           art: LiveFrame(
-            key: ValueKey('tv-live-frame-${s.login}'),
-            url: s.preview(640, 360),
+                url: s.preview(640, 360),
             seed: 'live-${s.login}',
           ),
           onPlay: () => playTwitch(context, TwitchPlayTarget.live(s.login)),
