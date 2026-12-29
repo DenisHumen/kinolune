@@ -53,6 +53,9 @@ class LibraryFilter {
   /// Star ratings 1–5; 0 = not rated.
   final Set<int> ratings;
 
+  /// Only the favorites of the active profile (LIB-010).
+  final bool favorites;
+
   const LibraryFilter({
     this.genres = const [],
     this.yearMin,
@@ -66,6 +69,7 @@ class LibraryFilter {
     this.categories = const [],
     this.tags = const [],
     this.ratings = const {},
+    this.favorites = false,
   });
 
   bool get isEmpty =>
@@ -80,11 +84,13 @@ class LibraryFilter {
       sources.isEmpty &&
       categories.isEmpty &&
       tags.isEmpty &&
-      ratings.isEmpty;
+      ratings.isEmpty &&
+      !favorites;
 
   @override
   bool operator ==(Object other) =>
       other is LibraryFilter &&
+      other.favorites == favorites &&
       _listEq(other.genres, genres) &&
       other.yearMin == yearMin &&
       other.yearMax == yearMax &&
@@ -112,6 +118,7 @@ class LibraryFilter {
     Object.hashAll(categories),
     Object.hashAll(tags),
     Object.hashAllUnordered(ratings),
+    favorites,
   );
 
   @override
@@ -119,7 +126,8 @@ class LibraryFilter {
       'LibraryFilter(genres: $genres, years: $yearMin–$yearMax, '
       'watched: $watched, resolutions: $resolutions, hdr: $hdr, '
       'audio: $audioFormats, languages: $audioLanguages, sources: $sources, '
-      'categories: $categories, tags: $tags, ratings: $ratings)';
+      'categories: $categories, tags: $tags, ratings: $ratings, '
+      'favorites: $favorites)';
 }
 
 bool _listEq<T>(List<T> a, List<T> b) {

@@ -24,27 +24,33 @@ import '../../widgets/local_pictures.dart' show posterOf;
 import '../../widgets/rolling_count.dart' show formatCount;
 import 'tv_first_row.dart';
 
-/// Next episodes in the row, the freshest ones; what was started is never
-/// left out for them.
+/// Next episodes in the row, the freshest ones; what was started has places
+/// of its own and is never left out for them.
 const tvFirstNext = 6;
+const tvFirstStarted = 12;
 
 /// The entries of the row in their order: [ContinueEntry] or [UpNextEntry].
+/// [all]: those the row has no place for too.
 List<Object> tvFirstEntries(
   List<ContinueEntry> started,
-  List<UpNextEntry> next,
-) {
+  List<UpNextEntry> next, {
+  bool all = false,
+}) {
   final shows = {for (final e in started) ?e.show?.id};
   final films = {for (final e in started) ?e.item?.id};
   final fresh = [
     for (final e in next)
       if (!shows.contains(e.show.id) && !films.contains(e.episode.id)) e,
   ]..sort((a, b) => b.after.compareTo(a.after));
-  final all = <(DateTime, Object)>[
-    for (final e in started) (e.updatedAt, e),
-    for (final e in fresh.take(tvFirstNext)) (e.after, e),
+  final recent = [...started]
+    ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  final entries = <(DateTime, Object)>[
+    for (final e in all ? recent : recent.take(tvFirstStarted))
+      (e.updatedAt, e),
+    for (final e in all ? fresh : fresh.take(tvFirstNext)) (e.after, e),
   ];
   // Stable: two of one moment stay as they came.
-  final order = [for (final (i, e) in all.indexed) (e.$1, i, e.$2)]
+  final order = [for (final (i, e) in entries.indexed) (e.$1, i, e.$2)]
     ..sort((a, b) {
       final byTime = b.$1.compareTo(a.$1);
       return byTime != 0 ? byTime : a.$2.compareTo(b.$2);
@@ -67,6 +73,25 @@ List<TvFirstCard> tvFirstCards(
             _ => throw ArgumentError.value(e),
           },
       ];
+
+/// The last card of a row that could not take all [count] of them.
+TvFirstCard tvAllStartedCard(
+  BuildContext context,
+  int count,
+  VoidCallback open,
+) => TvFirstCard(
+  id: 'all-started',
+  title: '',
+  words: context.l10n.tvAllStarted(count),
+  facts: (_) => '',
+  seed: 'all-started', // l10n-ignore
+  ring: false,
+  onPlay: open,
+);
+
+/// Films and shows as they are, each opening its page.
+List<TvFirstCard> tvTitleCards(BuildContext context, List<LibraryItem> items) =>
+    [for (final i in items) _added(context, i)];
 
 String _line(Iterable<String?> parts) =>
     [for (final p in parts) ?(p == null || p.isEmpty ? null : p)].join(' · ');
@@ -117,6 +142,7 @@ TvFirstCard _started(BuildContext context, ContinueEntry e) {
       formatRemaining(l, now ?? e.progress),
     ]),
     seed: page!.id,
+    film: page,
     wideUrl: page.backdropUrl ?? e.imageUrl,
     posterUrl: posterOf(context, page),
     about: _about(context, page, episode ? item : null),
@@ -148,6 +174,7 @@ TvFirstCard _next(BuildContext context, UpNextEntry e) {
       _span(l, e.episode),
     ]),
     seed: e.show.id,
+    film: e.show,
     wideUrl: e.show.backdropUrl ?? e.episode.backdropUrl,
     posterUrl: posterOf(context, e.show),
     about: _about(context, e.show, episode ? e.episode : null),
@@ -170,6 +197,7 @@ TvFirstCard _added(BuildContext context, LibraryItem i) {
     title: i.title,
     facts: (_) => _line([i.year?.toString(), _span(l, i)]),
     seed: i.id,
+    film: i,
     wideUrl: i.backdropUrl,
     posterUrl: posterOf(context, i),
     about: i.overview,

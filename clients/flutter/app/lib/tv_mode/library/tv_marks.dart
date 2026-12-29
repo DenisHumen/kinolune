@@ -60,6 +60,15 @@ String? _length(AppLocalizations l, int? ms) {
       : '${formatSpan(l, n * half)} – ${formatSpan(l, (n + 1) * half)}';
 }
 
+/// The stretch the title at [index] stands in.
+TvMark? tvMarkAt(List<TvMark> marks, int index) {
+  TvMark? at;
+  for (final m in marks) {
+    if (m.offset <= index && (at == null || m.offset > at.offset)) at = m;
+  }
+  return at;
+}
+
 /// The mark [step] stretches away from the title at [index]: back goes to
 /// the beginning of its own stretch first.
 TvMark? tvMarkFrom(List<TvMark> marks, int index, int step) {

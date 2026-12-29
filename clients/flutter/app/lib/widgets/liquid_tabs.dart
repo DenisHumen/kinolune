@@ -488,6 +488,7 @@ class LiquidTab extends StatelessWidget {
     this.icon,
     this.onMenu,
     this.focusNode,
+    this.onFocusChange,
     this.semanticLabel,
   });
 
@@ -495,6 +496,7 @@ class LiquidTab extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final IconData? icon;
+  final ValueChanged<bool>? onFocusChange;
 
   /// Long press, right click, the menu key or a held OK (the watched marks
   /// of a season, UI-049).
@@ -512,6 +514,7 @@ class LiquidTab extends StatelessWidget {
     final art = tone == LiquidTone.art;
     return KFocusable(
       focusNode: focusNode,
+      onFocusChange: onFocusChange,
       onActivate: onTap,
       onContextMenu: onMenu,
       radius: 999,

@@ -52,8 +52,11 @@ connection-status-targets  # UI-053: section container
 cover-hero-title  # DSN-054: title on the large album or book
 cover-shelf-shape  # DSN-054: quiet plates while the library is read
 demo-banner  # PKG-013: the line «Demo library»; its button is demo-leave (ONB-38)
+detail-lower-picture  # DSN-067: пункт «…» на ТВ, проверяет tv_title_test
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
+detail-raise-picture  # DSN-067: пункт «…» на ТВ, проверяет tv_title_test
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
+detail-round-word  # DSN-067: the word of a round button in the focus of a TV, the button has a key of its own
 detail-top-shade  # DSN-054: shade under «Назад» of a phone, cited as CARD-69
 devices-folder-picked  # DSN-054: words «picked automatically / by you» under the folder
 downloads-page  # page scaffold of the Downloads screen
@@ -261,12 +264,15 @@ title-frame-box-*  # container of the file's frame in place of a poster (META-04
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)
+tv-episode-still-*  # картинка за страницей сериала, меняется сама
 tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
 tv-light  # DSN-061: the layer of light under the pages of the TV mode, nothing to press
 tv-quick-first  # DSN-064: the first page of the quick menu, a place
 tv-quick-options-*  # DSN-064: the page of a choice, a place
 tv-slot-*  # DSN-061: dynamic prefix; a place over the pages of the TV mode, what stands in it has keys of its own
 tv-state  # DSN-064: level bars of that plate, not shown in the app any more
+tv-wall-name  # DSN-065: стена всего, что не вошло в ряд, проверяет tv_home_test
+tv-wall-title  # DSN-065: стена всего, что не вошло в ряд, проверяет tv_home_test
 twitch-archive-calendar-dialog  # day picker dialog container, opened by twitch-archive-calendar (TWI-189)
 twitch-archive-library-empty  # empty-state text of the archive library (TWI-186)
 twitch-archive-no-matches  # «Ничего не нашлось» status text of the archive search (TWI-187)

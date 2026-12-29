@@ -7,6 +7,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -218,6 +219,86 @@ void main() {
     expect(_key('tv-sheet'), findsNothing);
     expect(year(), last);
     expect(first, isNotNull);
+    await end(t);
+  });
+
+  testWidgets('«Down» held goes by whole screens, let go the focus is in the '
+      'same column', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await demoServices(
+      library: FakeLibrary.items([
+        for (var i = 0; i < 200; i++)
+          LibraryItem(
+            id: 'm$i',
+            kind: ItemKind.movie,
+            title: 'Film ${'$i'.padLeft(3, '0')}',
+            filePath: '/m$i.mkv',
+            year: 2000 + i ~/ 20,
+            addedAt: DateTime(2026, 1, 1).subtract(Duration(days: i)),
+          ),
+      ]),
+    );
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.movies),
+    );
+    await settle(t, 20);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await _press(t, LogicalKeyboardKey.arrowLeft, 5);
+    await _press(t, LogicalKeyboardKey.arrowRight, 2);
+    int column() => (_focus.rect.left / 150).floor();
+    int number() => int.parse(_poster()!.split(' ').last);
+    expect(column(), 2);
+    final from = number();
+
+    Future<void> hold(LogicalKeyboardKey key, int ms) async {
+      await t.sendKeyDownEvent(key);
+      for (var i = 0; i < ms ~/ 100; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+        await t.sendKeyRepeatEvent(key);
+      }
+    }
+
+    // Row by row first, then by screens with the mark over them.
+    await hold(LogicalKeyboardKey.arrowDown, 3000);
+    expect(_key('tv-mark-said'), findsOneWidget);
+    expect(_poster(), isNull, reason: 'the light comes when it stands');
+    await t.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 20);
+    expect(_key('tv-mark-said'), findsNothing);
+    expect(column(), 2);
+    expect((number() - from).abs(), greaterThan(90));
+
+    // A remote that never says the key was let go.
+    await hold(LogicalKeyboardKey.arrowUp, 4500);
+    await settle(t, 20);
+    expect(_poster(), isNotNull);
+    expect(column(), 2);
+    expect(number(), from, reason: 'the first row');
+    await end(t);
+  });
+
+  testWidgets('the favorites alone', (t) async {
+    final s = await open(t);
+    await (s.library as FakeLibrary).setFavorite('movie-copper-sky', true);
+    await settle(t);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    await _press(t, LogicalKeyboardKey.select);
+    // Down the sheet by the remote, as a person does.
+    for (var i = 0; i < 12; i++) {
+      if (_button() == 'tv-choice-filter-favorites') break;
+      await _press(t, LogicalKeyboardKey.arrowDown);
+    }
+    expect(_button(), 'tv-choice-filter-favorites');
+    await _press(t, LogicalKeyboardKey.select);
+    await settle(t);
+    final head = t.widget<TvLibraryHead>(find.byType(TvLibraryHead));
+    expect(head.count, 1);
+    expect(head.choice, endsWith('Избранное'));
+    expect(
+      t.widget<PosterCard>(find.byType(PosterCard)).item.title,
+      'Copper Sky',
+    );
     await end(t);
   });
 

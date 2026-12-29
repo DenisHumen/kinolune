@@ -36758,8 +36758,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreLibraryFilter dco_decode_core_library_filter(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return CoreLibraryFilter(
       genres: dco_decode_list_String(arr[0]),
       yearMin: dco_decode_opt_box_autoadd_i_32(arr[1]),
@@ -36773,6 +36773,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       categories: dco_decode_list_prim_i_64_strict(arr[9]),
       tags: dco_decode_list_String(arr[10]),
       ratings: dco_decode_list_prim_u_8_strict(arr[11]),
+      favorites: dco_decode_bool(arr[12]),
     );
   }
 
@@ -46453,6 +46454,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_categories = sse_decode_list_prim_i_64_strict(deserializer);
     var var_tags = sse_decode_list_String(deserializer);
     var var_ratings = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_favorites = sse_decode_bool(deserializer);
     return CoreLibraryFilter(
       genres: var_genres,
       yearMin: var_yearMin,
@@ -46466,6 +46468,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       categories: var_categories,
       tags: var_tags,
       ratings: var_ratings,
+      favorites: var_favorites,
     );
   }
 
@@ -58401,6 +58404,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_prim_i_64_strict(self.categories, serializer);
     sse_encode_list_String(self.tags, serializer);
     sse_encode_list_prim_u_8_strict(self.ratings, serializer);
+    sse_encode_bool(self.favorites, serializer);
   }
 
   @protected

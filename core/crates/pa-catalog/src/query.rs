@@ -142,6 +142,9 @@ pub struct LibraryFilter {
     /// rated".
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ratings: Vec<u8>,
+    /// Only the active profile's favorites (LIB-010).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub favorites: bool,
 }
 
 impl LibraryFilter {

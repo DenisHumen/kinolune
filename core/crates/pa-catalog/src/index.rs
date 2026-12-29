@@ -101,6 +101,8 @@ struct WorkRow {
     tags: Vec<u32>,
     /// The active profile's stars.
     stars: Option<u8>,
+    /// A favorite of the active profile (LIB-010).
+    favorite: bool,
 }
 
 /// Strings shared by many rows (formats, languages, genres) as small ids.
@@ -289,6 +291,7 @@ impl Index {
                     categories: Vec::new(),
                     tags: Vec::new(),
                     stars: None,
+                    favorite: false,
                 });
             }
             let resolution = r
@@ -366,6 +369,13 @@ impl Index {
         for (work, stars) in labels::work_ratings(conn, me)? {
             if let Some(&i) = at.get(&work) {
                 index.works[i].stars = Some(stars);
+            }
+        }
+        for f in pa_library::lists::favorites(conn, me, false)? {
+            if let pa_library::lists::Entry::Work(work) = f.entry
+                && let Some(&i) = at.get(&work)
+            {
+                index.works[i].favorite = true;
             }
         }
 
@@ -449,6 +459,7 @@ impl Index {
                     && (f.categories.is_empty()
                         || w.categories.iter().any(|c| f.categories.contains(c)))
                     && (f.tags.is_empty() || w.tags.iter().any(|t| tags.contains(t)))
+                    && (!f.favorites || w.favorite)
                     && (f.ratings.is_empty() || f.ratings.contains(&w.stars.unwrap_or(0)))
                     && (!file_filter
                         || self.files[w.files.clone()]

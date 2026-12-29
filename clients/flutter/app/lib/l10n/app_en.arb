@@ -12271,6 +12271,10 @@
   "@tvLivingStills": {
     "description": "TV mode, settings: the picture under the focus comes to life."
   },
+  "tvLowerPicture": "Put picture back",
+  "@tvLowerPicture": {
+    "description": "TV mode, menu of a film page: undoes tvRaisePicture."
+  },
   "tvMicDenied": "Microphone access is needed",
   "@tvMicDenied": {
     "description": "TV mode, voice input: the microphone is not allowed."

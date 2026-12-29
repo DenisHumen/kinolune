@@ -350,7 +350,10 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _indexTop.dispose();
     _tvAt.dispose();
     _tvChoice.dispose();
-    _tvSaidGone?.cancel();
+    for (final t in [_tvSaidGone, _tvHeld, _tvFastStep, _tvFastEnd]) {
+      t?.cancel();
+    }
+    _tvFastNode.dispose();
     _tvSaid.dispose();
     super.dispose();
   }
@@ -429,6 +432,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       l,
       toBeginningOfSentenceCase(_sortLabel(l, _sort.field)),
       [
+        if (_filter.favorites) l.homeFavorites,
         if (_queries.supportsFilters)
           for (final (_, chips) in _toolbar.groups(l))
             for (final c in chips)
@@ -504,6 +508,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   /// The rewind keys of a remote and the triggers of a gamepad: to the next
   /// mark or the one before.
   KeyEventResult _tvKey(FocusNode _, KeyEvent event) {
+    final fast = _tvFastKey(event);
+    if (fast != KeyEventResult.ignored) return fast;
     final step = switch (event.logicalKey) {
       LogicalKeyboardKey.mediaFastForward || LogicalKeyboardKey.pageDown => 1,
       LogicalKeyboardKey.mediaRewind || LogicalKeyboardKey.pageUp => -1,
@@ -520,6 +526,106 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     return KeyEventResult.handled;
   }
 
+  // -------------------------------------------------- an arrow that is held
+
+  /// A held «Up» or «Down» goes by whole screens after this.
+  static const _tvFastAfter = Duration(milliseconds: 1500);
+
+  /// How long a screen stays: long enough to read its mark.
+  static const _tvFastEvery = Duration(milliseconds: 220);
+
+  /// No repeat for this long: the key was let go, though nobody said so.
+  static const _tvFastLost = Duration(milliseconds: 700);
+
+  /// Fewer titles are walked row by row.
+  static const _tvFastFrom = 60;
+
+  /// Has the keys while the posters fly by: the one that had them is gone.
+  final _tvFastNode = FocusNode(
+    debugLabel: 'tv-library-fast',
+    skipTraversal: true,
+    canRequestFocus: false,
+  );
+  Timer? _tvHeld, _tvFastStep, _tvFastEnd;
+  int _tvFastBy = 0, _tvFastRow = 0, _tvFastColumn = 0, _tvColumns = 1;
+
+  KeyEventResult _tvFastKey(KeyEvent event) {
+    final by = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown => 1,
+      LogicalKeyboardKey.arrowUp => -1,
+      _ => 0,
+    };
+    if (by == 0) return KeyEventResult.ignored;
+    switch (event) {
+      case KeyDownEvent():
+        _tvHeld?.cancel();
+        _tvHeld = Timer(_tvFastAfter, () => _tvFastBegin(by));
+      case KeyRepeatEvent() when _tvFastBy != 0:
+        _tvFastEnd?.cancel();
+        _tvFastEnd = Timer(_tvFastLost, _tvFastLand);
+      case KeyUpEvent():
+        _tvHeld?.cancel();
+        _tvFastLand();
+      default:
+    }
+    return _tvFastBy == 0 ? KeyEventResult.ignored : KeyEventResult.handled;
+  }
+
+  void _tvFastBegin(int by) {
+    final at = _tvIndex, c = _itemConstraints;
+    if (!mounted ||
+        at == null ||
+        c == null ||
+        (_paged?.total ?? 0) < _tvFastFrom) {
+      return;
+    }
+    final layout = _gridDelegate(KDensity.of(context)).getLayout(c);
+    _tvColumns = 1;
+    while (_tvColumns < 20 &&
+        layout.getGeometryForChildIndex(_tvColumns).scrollOffset <= 0) {
+      _tvColumns++;
+    }
+    _tvFastBy = by;
+    _tvFastRow = at ~/ _tvColumns;
+    _tvFastColumn = at % _tvColumns;
+    _tvFastNode
+      ..canRequestFocus = true
+      ..requestFocus();
+    _tvFastEnd = Timer(_tvFastLost, _tvFastLand);
+    _tvFastMove();
+    _tvFastStep = Timer.periodic(_tvFastEvery, (_) => _tvFastMove());
+  }
+
+  /// Two rows are on the screen: the next two.
+  void _tvFastMove() {
+    final total = _paged?.total ?? 0;
+    if (!mounted || total == 0) return;
+    final last = (total - 1) ~/ _tvColumns;
+    _tvFastRow = (_tvFastRow + 2 * _tvFastBy).clamp(0, last);
+    final first = _tvFastRow * _tvColumns;
+    _tvSaid.value = tvMarkAt(_tvMarks, first)?.label;
+    if (first == 0) {
+      _scroll.jumpTo(0);
+    } else {
+      _jumpTo(first, above: tvPx(120));
+    }
+  }
+
+  void _tvFastLand() {
+    if (_tvFastBy == 0) return;
+    _tvFastBy = 0;
+    _tvFastStep?.cancel();
+    _tvFastEnd?.cancel();
+    _tvSaid.value = null;
+    if (!mounted) return;
+    final total = _paged?.total ?? 0;
+    _tvFocusAt(
+      (_tvFastRow * _tvColumns + _tvFastColumn).clamp(0, total - 1),
+      60,
+      after: () => _tvFastNode.canRequestFocus = false,
+    );
+  }
+
   void _tvGo(TvMark mark) {
     _tvSaid.value = mark.label;
     _tvSaidGone?.cancel();
@@ -532,7 +638,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   /// The poster may have to be loaded first: it is waited for, [frames] at
   /// most.
-  void _tvFocusAt(int index, int frames) {
+  void _tvFocusAt(int index, int frames, {VoidCallback? after}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final tile = _tvTiles[index];
@@ -543,10 +649,13 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             inside = identical(e, tile);
             return !inside;
           });
-          if (inside) return n.requestFocus();
+          if (!inside) continue;
+          n.requestFocus();
+          after?.call();
+          return;
         }
       }
-      if (frames > 0) _tvFocusAt(index, frames - 1);
+      if (frames > 0) _tvFocusAt(index, frames - 1, after: after);
     });
     WidgetsBinding.instance.scheduleFrame();
   }
@@ -610,10 +719,19 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         ],
       ),
       if (t.filters)
-        for (final (name, chips) in t.groups(l))
+        for (final (n, (name, chips)) in t.groups(l).indexed)
           (
             name,
             [
+              // With the watch marks: what the person did with a title.
+              if (n == 0)
+                TvChoice(
+                  id: 'filter-favorites',
+                  label: l.homeFavorites,
+                  chosen: _filter.favorites,
+                  onTap: () =>
+                      _setFilter(t._copy(favorites: !_filter.favorites)),
+                ),
               for (final c in chips)
                 if (c is FilterPill)
                   TvChoice(
@@ -695,8 +813,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   double _rowExtent(KDensity d) => d.isTv ? 104 : 88;
 
-  /// Scrolls so that item [index] is at the top.
-  void _jumpTo(int index) {
+  /// Scrolls so that item [index] is at the top, with room [above] it.
+  void _jumpTo(int index, {double above = 0}) {
     final c = _itemConstraints;
     if (c == null || !_scroll.hasClients) return;
     final d = KDensity.of(context);
@@ -708,7 +826,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
               .scrollOffset;
     final pos = _scroll.position;
     _scroll.jumpTo(
-      (c.precedingScrollExtent + offset).clamp(
+      (c.precedingScrollExtent + offset - above).clamp(
         pos.minScrollExtent,
         pos.maxScrollExtent,
       ),
@@ -1141,8 +1259,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
     if (d.isTv) {
       return Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
+        focusNode: _tvFastNode,
         onKeyEvent: _tvKey,
         child: Stack(
           children: [
@@ -1287,6 +1404,7 @@ class _Toolbar extends StatelessWidget {
     Set<WatchState>? watched,
     Set<VideoResolution>? resolutions,
     Set<HdrFilter>? hdr,
+    bool? favorites,
   }) => LibraryFilter(
     genres: genres ?? filter.genres,
     yearMin: years == null ? filter.yearMin : years.$1,
@@ -1297,6 +1415,7 @@ class _Toolbar extends StatelessWidget {
     audioFormats: filter.audioFormats,
     audioLanguages: filter.audioLanguages,
     sources: filter.sources,
+    favorites: favorites ?? filter.favorites,
   );
 
   /// The genres as the app says them, each with the names the library keeps

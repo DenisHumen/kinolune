@@ -35,6 +35,7 @@ import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
+import '../tv_mode/title/tv_raise.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
@@ -50,6 +51,7 @@ import 'library_item_menu.dart' show markUnwatched, markWatched;
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
+import 'season_art.dart' show DetailArt;
 
 /// Key of the Play/Resume button (tests: initial focus).
 const detailPlayKey = ValueKey('detail-play');
@@ -347,6 +349,11 @@ class _MovieDetailState extends State<_MovieDetail> {
           ),
       ]),
       DetailMenuSection([
+        ...tvRaiseEntries(
+          context,
+          item.id,
+          backdropUrl: DetailArt.of(context, item).backdropUrl,
+        ),
         ?deleteMenuEntry(
           l,
           _deleteOffer,
