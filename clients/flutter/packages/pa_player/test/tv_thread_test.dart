@@ -9,7 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
+import 'package:pa_player/src/video/osd_panels.dart' show localFolderOf;
 import 'package:pa_player/src/video/tv/tv_thread.dart';
+import 'package:pa_player/src/video/tv/tv_waiting.dart';
 import 'package:pa_player/testing.dart';
 
 const _s = Duration(seconds: 1);
@@ -202,6 +204,65 @@ void main() {
     expect(state.osd.panel, OsdPanel.subtitles);
     await close(t);
   });
+
+  testWidgets('a long pause leaves the ring and the time, a key brings the '
+      'panel back', (t) async {
+    final state = await open(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await t.pump(_s);
+    expect(engine.calls, contains('pause'));
+    final time = find.byKey(const ValueKey('tv-panel-time'));
+    await t.pump(const Duration(seconds: 28));
+    expect(time, findsNothing);
+    await t.pump(const Duration(seconds: 2));
+    await t.pump(_s);
+    expect(time, findsOneWidget);
+    expect(state.osd.visible, isTrue);
+    double seen(String k) => t
+        .widgetList<AnimatedOpacity>(
+          find.ancestor(
+            of: find.byKey(ValueKey(k)),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .fold(1, (a, o) => a * o.opacity);
+    expect(seen('osd-title'), 0);
+    expect(seen('osd-play'), 1);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await t.pump(_s);
+    expect(time, findsNothing);
+    expect(seen('osd-title'), 1);
+    await close(t);
+  });
+
+  for (final (uri, word) in [
+    ('https://nas/film.mkv', true),
+    ('file:///film.mkv', false),
+  ]) {
+    testWidgets('waiting: nothing, the ring, then a word: $uri', (t) async {
+      t.view.physicalSize = const Size(1920, 1080);
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      Widget waiting(bool on) => MaterialApp(
+        home: on
+            ? TvWaiting(word: localFolderOf(uri) == null ? 'Waiting' : null)
+            : const SizedBox(),
+      );
+      await t.pumpWidget(waiting(true));
+      final ring = find.byKey(const ValueKey('tv-waiting'));
+      final said = find.byKey(const ValueKey('tv-waiting-word'));
+      await t.pump(const Duration(milliseconds: 350));
+      expect(ring, findsNothing, reason: 'a short stop does not blink');
+      await t.pump(const Duration(milliseconds: 100));
+      expect(t.getCenter(ring), const Offset(480, 270));
+      expect(said, findsNothing);
+      await t.pump(const Duration(seconds: 5));
+      expect(said, word ? findsOneWidget : findsNothing);
+      expect(t.getCenter(ring), const Offset(480, 270));
+      await t.pumpWidget(waiting(false));
+      expect(t.takeException(), isNull);
+    });
+  }
 
   testWidgets('elsewhere the arrows do what they did', (t) async {
     final state = await open(t, tv: false);
