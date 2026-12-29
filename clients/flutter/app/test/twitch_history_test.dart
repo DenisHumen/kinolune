@@ -36,6 +36,9 @@ import 'package:kinolune/twitch/twitch_archive.dart';
 import 'package:kinolune/twitch/twitch_backend.dart';
 import 'package:kinolune/twitch/twitch_models.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
+import 'package:kinolune/widgets/focusable.dart' show KButton;
+import 'package:kinolune/widgets/k_window.dart';
+import 'package:kinolune/widgets/moon.dart' show MoonPage;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart';
 
@@ -587,7 +590,7 @@ void main() {
       expect(dialog, findsOne);
       // Not before it says where it goes from.
       final yes = _k('twitch-history-forget-confirm');
-      expect(t.widget<FilledButton>(yes).onPressed, isNull);
+      expect(t.widget<KButton>(yes).onPressed, isNull);
       await settle(t);
       expect(find.text(en.twitchHistoryDeleteWhereHere), findsOne);
       await t.tap(yes);
@@ -1011,7 +1014,7 @@ void main() {
         await settle(t);
         Finder within(Type of) =>
             find.descendant(of: find.byType(of), matching: _text(says));
-        expect(within(AlertDialog), findsOne);
+        expect(within(KWindow), findsOne);
         await t.tap(_k('twitch-history-forget-confirm'));
         await settle(t);
         expect(within(SnackBar), findsOne);
@@ -1581,6 +1584,91 @@ void main() {
       expect(played, 1);
       expect(find.byKey(const ValueKey('a-player')), findsNothing);
       expect(find.text('player'), findsOne);
+    });
+  });
+
+  group('in glass and light (DSN-054)', () {
+    void noMaterial() {
+      for (final type in [
+        AlertDialog,
+        ListTile,
+        TextButton,
+        FilledButton,
+        CircularProgressIndicator,
+      ]) {
+        expect(find.byType(type), findsNothing, reason: '$type');
+      }
+    }
+
+    for (final ff in FormFactor.values) {
+      testWidgets('nothing of Material is left: ${ff.name}', (t) async {
+        final services = await _services(_demo());
+        for (final page in const [
+          TwitchHistoryScreen(),
+          TwitchTalkScreen(who: _moss),
+          TwitchHistorySettings(),
+        ]) {
+          await _pump(t, services, page, ff: ff);
+          noMaterial();
+          await t.pumpWidget(const SizedBox());
+        }
+        // What can be done with a line, and the question before a deletion.
+        await _pump(t, services, const TwitchTalkScreen(who: _moss), ff: ff);
+        await t.tap(find.byType(HistoryLineRow).first);
+        await settle(t);
+        expect(_k('twitch-history-delete-message'), findsOne);
+        noMaterial();
+        await t.pumpWidget(const SizedBox());
+        await _pump(t, services, const TwitchTalkScreen(who: _moss), ff: ff);
+        await t.tap(_k('twitch-talk-delete'));
+        await settle(t);
+        expect(_k('twitch-history-forget-dialog'), findsOne);
+        noMaterial();
+        // The remote and Enter begin at the way out.
+        final focused = FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<KButton>();
+        expect(focused?.key, const ValueKey('twitch-history-forget-cancel'));
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a long name is smaller, not cut', (t) async {
+      const long = (
+        userId: 'u-moss_lantern',
+        login: 'moss_lantern',
+        name: 'moss_lantern_of_the_shore',
+      );
+      await _pump(
+        t,
+        await _services(_demo()),
+        const TwitchTalkScreen(who: long),
+        size: const Size(320, 640),
+      );
+      final title = find.text(long.name).first;
+      expect(t.renderObject<RenderParagraph>(title).didExceedMaxLines, isFalse);
+      final box = t.getRect(title);
+      expect(box.right, lessThan(t.getRect(_k('twitch-talk-delete')).left));
+    });
+
+    testWidgets('a history that is empty: the moon, one action, no search', (
+      t,
+    ) async {
+      await _pump(
+        t,
+        await _services(FakeTwitchHistory()),
+        const TwitchHistoryScreen(),
+      );
+      expect(find.byType(MoonPage), findsOne);
+      expect(_k('twitch-history-search'), findsNothing);
+    });
+
+    testWidgets('only the recent chat is kept: it can be searched', (t) async {
+      await _pump(
+        t,
+        await _services(FakeTwitchHistory(recentBytes: 1000)),
+        const TwitchHistoryScreen(),
+      );
+      expect(_k('twitch-history-search'), findsOne);
     });
   });
 }
