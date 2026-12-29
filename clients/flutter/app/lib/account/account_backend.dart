@@ -457,6 +457,28 @@ abstract interface class AccountAvatarSource {
   Future<void> removeAvatar(String token);
 }
 
+/// A device of the account as the backend knows it (BUG-410).
+class AccountDevice {
+  const AccountDevice({required this.id, this.platform, this.lastSeen});
+
+  final String id;
+
+  /// `android`, `ios`, `windows`…; null when it did not say.
+  final String? platform;
+  final DateTime? lastSeen;
+}
+
+/// A backend that shows the devices of the account to its person and ends
+/// every sign-in at once (BUG-410).
+abstract interface class AccountSessionsSource {
+  /// Without those that are signed out already, seen last first.
+  Future<List<AccountDevice>> accountDevices(String token);
+
+  /// Ends every sign-in of the account, this one too, also those of
+  /// devices that are not in the list.
+  Future<void> signOutEverywhere(String token);
+}
+
 /// A backend that lists the devices of the account and signs one out
 /// (SUB-043). Apart from [AccountBackend] for the same reason as
 /// [SignInProvidersSource].
@@ -582,7 +604,8 @@ class HttpAccountBackend
         AccountBackend,
         SignInProvidersSource,
         AccountAvatarSource,
-        AccountDevicesSource {
+        AccountDevicesSource,
+        AccountSessionsSource {
   HttpAccountBackend(this.baseUrl, {HttpClient? client})
     : _client = client ?? HttpClient() {
     _client.connectionTimeout = const Duration(seconds: 15);
@@ -1123,16 +1146,37 @@ class HttpAccountBackend
   }
 
   @override
-  Future<List<String>> devices(String token) async {
+  Future<List<String>> devices(String token) async => [
+    for (final d in await accountDevices(token)) d.id,
+  ];
+
+  @override
+  Future<List<AccountDevice>> accountDevices(String token) async {
     final j = await _call('GET', 'v1/devices', token: token);
-    return [
+    final out = [
       if (j['devices'] case final List<Object?> list)
         for (final d in list)
           if (d case {'id': final String id} && final Map<Object?, Object?> m
               when m['revoked'] != true)
-            id,
+            AccountDevice(
+              id: id,
+              platform: m['platform'] as String?,
+              lastSeen: switch (m['last_seen_ms']) {
+                final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+                _ => null,
+              },
+            ),
     ];
+    return out..sort(
+      (a, b) => (b.lastSeen?.millisecondsSinceEpoch ?? 0).compareTo(
+        a.lastSeen?.millisecondsSinceEpoch ?? 0,
+      ),
+    );
   }
+
+  @override
+  Future<void> signOutEverywhere(String token) =>
+      _callEmpty('POST', 'v1/auth/logout-all', token);
 
   @override
   Future<void> removeDevice(String token, String id) async {
