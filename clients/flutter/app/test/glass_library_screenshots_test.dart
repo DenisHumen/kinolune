@@ -21,6 +21,7 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/system_transparency.dart';
+import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
 import 'package:kinolune/screens/episode_row.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
@@ -520,7 +521,13 @@ void main() {
     film('show: every episode, $name', (t) async {
       await start(t, Section.shows);
       await _open(t, 'Orchard Street');
-      await showClearOfBar(t, find.byKey(showAllEpisodesKey));
+      if (tv) {
+        // DSN-067: in «…» there.
+        await t.tap(find.byKey(detailMoreKey));
+        await settle(t, 8);
+      } else {
+        await showClearOfBar(t, find.byKey(showAllEpisodesKey));
+      }
       await t.tap(find.byKey(showAllEpisodesKey));
       await settle(t, 14);
       if (tv) await pressKey(t, LogicalKeyboardKey.arrowDown);
