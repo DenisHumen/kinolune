@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`, `content_name`, `content`, `follow`, `from_client`, `invalid`, `is_timeout`, `of`, `plain`, `wait`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Asks the server at `address` who it is and whether it is set up, sending
 /// nothing secret. `expected_fingerprint` (the mDNS TXT `fp`): the
@@ -88,6 +88,9 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// anything outside).
   Future<CoreServerFolderListing> folders({required String path});
 
+  /// The computer under the server (UI-086); `None` for an older server.
+  Future<CoreServerMachine?> machine();
+
   /// Updates of the operating system (DIST-035); `None` for a server that
   /// does not run on Kinolune OS.
   Future<CoreOsUpdate?> osUpdate();
@@ -109,6 +112,10 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
 
   /// Removes library `id` from the server (the files stay on its disk).
   Future<void> removeLibrary({required PlatformInt64 id});
+
+  /// Renames the server (UI-086); an empty name goes back to the one given
+  /// when it was installed. The name now.
+  Future<String> renameServer({required String name});
 
   /// Scans library `id` again (`None`: every library).
   Future<void> rescan({PlatformInt64? id});
@@ -486,6 +493,35 @@ class CoreServerCompat {
           serverAppVersion == other.serverAppVersion;
 }
 
+/// A disk with libraries on it, bytes.
+class CoreServerDisk {
+  final String path;
+  final BigInt total;
+  final BigInt available;
+  final Int64List libraries;
+
+  const CoreServerDisk({
+    required this.path,
+    required this.total,
+    required this.available,
+    required this.libraries,
+  });
+
+  @override
+  int get hashCode =>
+      path.hashCode ^ total.hashCode ^ available.hashCode ^ libraries.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerDisk &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          total == other.total &&
+          available == other.available &&
+          libraries == other.libraries;
+}
+
 /// One live event of the server, as the setup and the server screen need
 /// it.
 class CoreServerEvent {
@@ -837,6 +873,59 @@ class CoreServerLibrary {
           closedFolder == other.closedFolder &&
           openCommand == other.openCommand &&
           closedDisk == other.closedDisk;
+}
+
+/// The computer under the server.
+class CoreServerMachine {
+  /// Name of the server.
+  final String name;
+  final String version;
+
+  /// `kinolune_os`, `container` or `service`.
+  final String kind;
+
+  /// Name of the system; `None` in a container.
+  final String? system;
+  final BigInt? memoryTotal;
+  final BigInt? memoryAvailable;
+  final BigInt? uptimeSecs;
+  final List<CoreServerDisk> disks;
+
+  const CoreServerMachine({
+    required this.name,
+    required this.version,
+    required this.kind,
+    this.system,
+    this.memoryTotal,
+    this.memoryAvailable,
+    this.uptimeSecs,
+    required this.disks,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      version.hashCode ^
+      kind.hashCode ^
+      system.hashCode ^
+      memoryTotal.hashCode ^
+      memoryAvailable.hashCode ^
+      uptimeSecs.hashCode ^
+      disks.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerMachine &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          version == other.version &&
+          kind == other.kind &&
+          system == other.system &&
+          memoryTotal == other.memoryTotal &&
+          memoryAvailable == other.memoryAvailable &&
+          uptimeSecs == other.uptimeSecs &&
+          disks == other.disks;
 }
 
 /// What a server says about itself before anybody signs in.

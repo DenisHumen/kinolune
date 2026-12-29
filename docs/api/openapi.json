@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.21"
+    "version": "1.24"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -3741,6 +3741,16 @@
               "format": "int64",
               "minimum": 0
             }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Files with an id up to this one: the `next` this page had before, so\nthat a file taken away changes no page after it (API 1.24).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "responses": {
@@ -3753,6 +3763,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The page named in If-None-Match did not change"
           },
           "400": {
             "description": "Invalid query",
@@ -3903,6 +3916,16 @@
               "format": "int64",
               "minimum": 0
             }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Files with an id up to this one: the `next` this page had before, so\nthat a file taken away changes no page after it (API 1.24).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "responses": {
@@ -3915,6 +3938,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The page named in If-None-Match did not change"
           },
           "400": {
             "description": "Invalid query",
@@ -3948,6 +3974,73 @@
           },
           "404": {
             "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/metadata/answers": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "What the metadata providers told this server about works.",
+        "description": "For the apps of the household, so that they need not ask the providers\nthemselves. Asks no provider.",
+        "operationId": "metadataAnswers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What is known",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a list of questions, or too many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
             "content": {
               "application/json": {
                 "schema": {
@@ -5767,6 +5860,122 @@
         ]
       }
     },
+    "/api/v1/system/machine": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The computer under the server: system, memory, disks of the libraries.",
+        "description": "For administrators.",
+        "operationId": "machine",
+        "responses": {
+          "200": {
+            "description": "What is known",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Machine"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/name": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Changes the name of the server.",
+        "description": "Apps, the web page and the other servers of the family see it at once.\nAnswers with the name now. For administrators.",
+        "operationId": "setServerName",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerNameBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerNameBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/network": {
       "get": {
         "tags": [
@@ -7062,6 +7271,71 @@
             "description": "The AniDB user name; the password is never shown."
           }
         }
+      },
+      "Answer": {
+        "type": "object",
+        "description": "One answer.",
+        "required": [
+          "key",
+          "body",
+          "fetched_at",
+          "expires_at"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "The answer as the provider gave it."
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When to ask the provider again, Unix seconds.",
+            "minimum": 0
+          },
+          "fetched_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the provider gave it, Unix seconds.",
+            "minimum": 0
+          },
+          "key": {
+            "type": "string",
+            "description": "The question."
+          }
+        }
+      },
+      "Answers": {
+        "type": "object",
+        "description": "The answers this server has.",
+        "required": [
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Answer"
+            },
+            "description": "Without the questions it cannot answer."
+          }
+        }
+      },
+      "AnswersRequest": {
+        "type": "object",
+        "description": "Which answers.",
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Questions to the providers as the app's own cache names them, at\nmost 100."
+          }
+        },
+        "additionalProperties": false
       },
       "ApiError": {
         "type": "object",
@@ -8796,6 +9070,138 @@
           }
         },
         "additionalProperties": false
+      },
+      "Machine": {
+        "type": "object",
+        "description": "The computer under the server.",
+        "required": [
+          "name",
+          "version",
+          "kind",
+          "processors",
+          "disks"
+        ],
+        "properties": {
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineDisk"
+            },
+            "description": "Disks with libraries, the fullest first. One that does not answer\n(a network folder that is off) is left out."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MachineKind",
+            "description": "How it was installed."
+          },
+          "memory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MachineMemory",
+                "description": "Absent when unknown."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the server."
+          },
+          "processors": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Processors the server may use.",
+            "minimum": 0
+          },
+          "system": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the system (`Fedora Linux 43`); absent in a container, which\ndoes not see it."
+          },
+          "uptime_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds since the computer started; absent when unknown.",
+            "minimum": 0
+          },
+          "version": {
+            "type": "string",
+            "description": "Version of the server."
+          }
+        }
+      },
+      "MachineDisk": {
+        "type": "object",
+        "description": "A disk with libraries on it.",
+        "required": [
+          "path",
+          "total",
+          "available",
+          "libraries"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Free bytes.",
+            "minimum": 0
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Libraries on it, by id."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where it is mounted."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "MachineKind": {
+        "type": "string",
+        "description": "How the server was installed.",
+        "enum": [
+          "kinolune_os",
+          "container",
+          "service"
+        ]
+      },
+      "MachineMemory": {
+        "type": "object",
+        "description": "Memory of the computer.",
+        "required": [
+          "total",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes programs can still get.",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
       },
       "Managed": {
         "type": "string",
@@ -10938,6 +11344,19 @@
           }
         ],
         "description": "One frame of the event stream, tagged by `type`."
+      },
+      "ServerNameBody": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/system/name`, and what the file keeps.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Up to 40 characters on one line; empty: the name given when the\nserver was installed."
+          }
+        }
       },
       "SetBy": {
         "type": "string",
