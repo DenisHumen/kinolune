@@ -18,6 +18,7 @@ import 'package:pa_player/pa_player.dart'
         LinuxExclusiveDevice,
         ReplayGainMode,
         SleepTimerController,
+        SleepTimerHost,
         kSkipStepsSeconds;
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -1201,7 +1202,7 @@ class AppServices extends ChangeNotifier {
         n == SleepTimerController.kDefaultStillWatchingAfter ? null : '$n',
       ),
     ),
-  );
+  )..background = _MusicSleep(this);
 
   /// Seek previews (PLAY-009): videos without previews of their own get
   /// them generated while they play. On by default.
@@ -3558,4 +3559,21 @@ class Services extends InheritedNotifier<AppServices> {
   /// Read without subscribing to rebuilds.
   static AppServices read(BuildContext context) =>
       context.getInheritedWidgetOfExactType<Services>()!.notifier!;
+}
+
+/// The sleep timer acts on the music or the book while no film is open.
+class _MusicSleep implements SleepTimerHost {
+  _MusicSleep(this._services);
+
+  final AppServices _services;
+
+  @override
+  void sleepPause() {
+    _services.music.pause();
+    final book = _services.audiobooks.player;
+    if (book.playing) book.pause();
+  }
+
+  @override
+  void sleepFade(double factor) => unawaited(_services.music.setFade(factor));
 }

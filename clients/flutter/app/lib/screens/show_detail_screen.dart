@@ -786,7 +786,8 @@ class _ShowDetailState extends State<_ShowDetail> {
               ],
             ),
           ],
-          SizedBox(height: d.isTv ? 18 : (d.isCompact(context) ? 14 : 20)),
+          // On a TV the first episodes stand whole on the first screen.
+          SizedBox(height: d.isTv ? 11 : (d.isCompact(context) ? 14 : 20)),
           // UI-085: the server with the episode that plays next is off.
           if (t != null)
             ReachNotice(id: t.episode.item.id, path: t.episode.item.filePath),

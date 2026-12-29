@@ -84,6 +84,12 @@ class SleepTimerController extends ChangeNotifier {
   final ValueChanged<int>? onStillWatchingAfterChanged;
 
   SleepTimerHost? _host;
+
+  /// Takes the pause and the fade while no player is on screen: the music
+  /// that plays under the pages (DSN-064).
+  SleepTimerHost? background;
+
+  SleepTimerHost? get _target => _host ?? background;
   SleepTimerOption _option = SleepTimerOption.off;
   DateTime? _deadline;
   Duration? _itemLeft;
@@ -270,7 +276,7 @@ class SleepTimerController extends ChangeNotifier {
     if (ask != null && !_clock().isBefore(ask)) {
       _stopAsking();
       _autoInRow = 0;
-      _host?.sleepPause();
+      _target?.sleepPause();
       notifyListeners();
     }
     if (_option.duration != null) {
@@ -302,12 +308,12 @@ class SleepTimerController extends ChangeNotifier {
   void _setVolume(double v) {
     if (v == _volume) return;
     _volume = v;
-    _host?.sleepFade(v);
+    _target?.sleepFade(v);
   }
 
   /// The deadline: pause, then the volume back for the next play.
   void _fire() {
-    _host?.sleepPause();
+    _target?.sleepPause();
     _option = SleepTimerOption.off;
     _deadline = null;
     _itemLeft = null;

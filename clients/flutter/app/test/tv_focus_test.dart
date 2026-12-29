@@ -372,11 +372,12 @@ void main() {
       final services = await _services();
       await t.pumpWidget(testApp(services, formFactor: FormFactor.tv));
       await settle(t, 10);
-      // DSN-030: the hero's main action first, the first row under it.
+      // DSN-065: the first screen, then the shelf under it.
       await _key(t, LogicalKeyboardKey.arrowDown);
-      expect(_focused(), 'home-main-action');
+      expect(_focused(), startsWith('tv-first-'));
       await _key(t, LogicalKeyboardKey.arrowDown);
       final first = FocusManager.instance.primaryFocus!;
+      final start = first.rect.left;
       final row = TvFocus.rowOf(first.context!);
       expect(row, isNotNull, reason: 'a row under the hero');
       // Far enough for the row to scroll.
@@ -386,7 +387,8 @@ void main() {
       expect(row!.position.pixels, greaterThan(0));
       await _key(t, LogicalKeyboardKey.gameButtonB);
       expect(row.position.pixels, 0);
-      expect(FocusManager.instance.primaryFocus, same(first));
+      // The card may have been built anew: the row is lazy.
+      expect(FocusManager.instance.primaryFocus!.rect.left, closeTo(start, 1));
       await _key(t, LogicalKeyboardKey.gameButtonB);
       expect(_focused(), 'menu-home');
       services.music.pause();

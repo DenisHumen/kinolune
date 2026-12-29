@@ -289,7 +289,7 @@ void main() {
       testApp(s, formFactor: FormFactor.tv, section: Section.music),
     );
     await settle(t);
-    await t.tap(_key('mini-player-tv'));
+    await t.tap(_key('nav-tv-playing'));
     await settle(t, 20);
     final queue = _key('np-show-queue');
     FocusIconButton look(Finder f) => t.widget<FocusIconButton>(f);
@@ -318,7 +318,7 @@ void main() {
       testApp(s, formFactor: FormFactor.tv, section: Section.music),
     );
     await settle(t);
-    await t.tap(_key('mini-player-tv'));
+    await t.tap(_key('nav-tv-playing'));
     await settle(t, 20);
     await t.tap(_key('np-show-queue'));
     await settle(t, 20);

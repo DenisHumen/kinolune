@@ -250,7 +250,17 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> setDucked(bool ducked) async {
     if (ducked == _ducked) return;
     _ducked = ducked;
-    await _engine?.setVolume(ducked ? duckedVolume : 100);
+    await _engine?.setVolume(_volume);
+  }
+
+  double _fade = 1;
+  double get _volume => (_ducked ? duckedVolume : 100) * _fade;
+
+  /// The sleep timer fades the music out before the pause; 1 is its volume.
+  Future<void> setFade(double factor) async {
+    if (factor == _fade) return;
+    _fade = factor;
+    await _engine?.setVolume(_volume);
   }
 
   void resume() {

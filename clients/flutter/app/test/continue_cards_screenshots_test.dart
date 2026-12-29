@@ -95,7 +95,10 @@ void main() {
         }
         await t.pumpWidget(testApp(services, formFactor: ff));
         await settle(t, 20);
-        final row = find.byKey(const ValueKey('home-continue'));
+        // DSN-065: on a TV it is the first screen of Home.
+        final row = find.byKey(
+          ValueKey(ff == FormFactor.tv ? 'tv-home-first' : 'home-continue'),
+        );
         await scrollHomeTo(t, row);
         // The row a little below the top, with its title in view.
         await t.runAsync(

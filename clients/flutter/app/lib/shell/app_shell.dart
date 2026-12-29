@@ -73,6 +73,8 @@ import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../tv_mode/entry/tv_mode_row.dart';
 import '../tv_mode/shell/tv_layout.dart';
+import '../tv_mode/quick_menu/quick_menu.dart';
+import '../tv_mode/tv_root.dart';
 import '../twitch/twitch_mini_player.dart';
 import '../widgets/focusable.dart';
 import '../widgets/hidden_semantics.dart';
@@ -742,29 +744,22 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   }
 
   /// Past the last button of the menu is what plays, too: the way there
-  /// without going through a long page.
-  KeyEventResult tvMenuKey(FocusNode menu, KeyEvent event) {
-    final node = FocusManager.instance.primaryFocus;
-    final ctx = node?.context;
-    if (event is! KeyDownEvent || node == null || ctx == null || !ctx.mounted) {
-      return KeyEventResult.ignored;
-    }
-    final rtl = Directionality.of(ctx) == TextDirection.rtl;
-    if (event.logicalKey !=
-        (rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight)) {
-      return KeyEventResult.ignored;
-    }
-    final x = node.rect.center.dx;
-    final more = menu.traversalDescendants.any(
-      (n) =>
-          !n.rect.isEmpty &&
-          (rtl ? n.rect.center.dx < x : n.rect.center.dx > x),
-    );
+  /// without going through a long page. False when nothing plays.
+  bool enterTvMini() {
     final mini = tvMini.traversalDescendants.firstOrNull;
-    if (more || mini == null) return KeyEventResult.ignored;
-    _beforeMini = node;
+    if (mini == null) return false;
+    _beforeMini = FocusManager.instance.primaryFocus;
     mini.requestFocus();
-    return KeyEventResult.handled;
+    return true;
+  }
+
+  /// The focus goes from the top menu of a TV into the page of the section
+  /// that is open, once it is built (DSN-064).
+  void enterTvPage() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !KDensity.of(context).isTv) return;
+      menuFocus[_section]!.focusInDirection(TraversalDirection.down);
+    });
   }
 
   /// Up from what plays returns to where it was entered from.
@@ -874,6 +869,12 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       setState(() => _section = Section.home);
       _openBars();
       if (d.isTv) menuFocus[Section.home]!.requestFocus();
+      return;
+    }
+    // DSN-064: the last step of «Back» on a computer asks how to get out; on
+    // a TV box it leaves to the system.
+    if (Services.read(context).tvMode.on) {
+      toggleTvQuickMenu(TvRoot.maybeOf(context));
     }
   }
 
@@ -1100,7 +1101,10 @@ class ShellMiniPlayer extends StatelessWidget {
         final book =
             books.player.book != null &&
             (services.music.current == null || books.bookIsLatest);
-        final music = services.music.current != null || book;
+        // DSN-064: on a TV the music lives in the top bar.
+        final music =
+            style != MiniPlayerStyle.tv &&
+            (services.music.current != null || book);
         final casting = cast.offered && cast.session != null;
         // UI-050: what plays on the TV, with the phone as its remote.
         final remote = FormFactorScope.of(context) == FormFactor.phone

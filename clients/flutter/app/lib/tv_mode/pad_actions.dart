@@ -9,12 +9,14 @@ import '../platform/app_menu.dart' show AppMenuModel;
 import '../shell/app_shell.dart' show AppShellState, Section;
 import '../widgets/tv_focus.dart' show closeFocusedMenu;
 import 'gamepad_input.dart';
+import 'quick_menu/quick_menu.dart';
 import 'tv_input_signal.dart';
 import 'tv_mode.dart';
+import 'tv_root.dart';
 
 /// The gamepad's buttons that act on the app itself (TV-005).
 class ShellPadActions implements PadActions {
-  ShellPadActions(this._tvMode, {this.navigator, this.locked});
+  ShellPadActions(this._tvMode, {this.navigator, this.locked, this.tv});
 
   final TvMode Function() _tvMode;
 
@@ -23,6 +25,9 @@ class ShellPadActions implements PadActions {
 
   /// App Lock covers the app: what is under it stays as it is (BUG-257).
   final bool Function()? locked;
+
+  /// The frame of the TV mode (DSN-064).
+  final TvRootState? Function()? tv;
 
   bool get _locked => locked?.call() ?? false;
 
@@ -50,6 +55,8 @@ class ShellPadActions implements PadActions {
   @override
   void settings() {
     _signal();
+    // DSN-064: the menu button is the quick menu; Settings are in it.
+    if (_tvMode().on && toggleTvQuickMenu(tv?.call())) return;
     _shell?.select(Section.settings);
   }
 

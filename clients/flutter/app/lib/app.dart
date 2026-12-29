@@ -204,6 +204,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
             () => _services.tvMode,
             navigator: _navigatorKey,
             locked: () => _services.profileControl.locked,
+            tv: () => _tvRoot.currentState,
           ),
         )
       : null;
@@ -852,7 +853,12 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
             ? TvModeScale(
                 enabled: tv,
                 interfaceSize: _services.tvMode.interfaceSize,
-                child: TvRoot(key: _tvRoot, enabled: tv, child: app),
+                child: TvRoot(
+                  key: _tvRoot,
+                  enabled: tv,
+                  locked: _services.loaded && _services.profileControl.locked,
+                  child: app,
+                ),
               )
             : app,
       );
