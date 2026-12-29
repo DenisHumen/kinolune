@@ -2111,6 +2111,8 @@
   "serverMachineTight": "місце закінчується",
   "serverMachineTitle": "Про сервер",
   "serverMachineVersion": "версія {version}",
+  "serverMachineWatching": "{count, plural, one{Зараз дивиться {count} пристрій} few{Зараз дивляться {count} пристрої} many{Зараз дивляться {count} пристроїв} other{Зараз дивляться {count} пристрою}}",
+  "serverMachineWatchingDetail": "Якщо перезапустити сервер, перегляд перерветься.",
   "serverManageAddFolder": "Додати теку",
   "serverManageConfigLibrary": "З файлу налаштувань сервера",
   "serverManageFolderDenied": "Серверу не можна читати цю папку. Надайте йому доступ і скануйте її знову.",

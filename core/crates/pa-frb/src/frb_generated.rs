@@ -44576,6 +44576,7 @@ impl SseDecode for crate::api::server_admin::CoreServerMachine {
         let mut var_memoryTotal = <Option<u64>>::sse_decode(deserializer);
         let mut var_memoryAvailable = <Option<u64>>::sse_decode(deserializer);
         let mut var_uptimeSecs = <Option<u64>>::sse_decode(deserializer);
+        let mut var_watching = <Option<u32>>::sse_decode(deserializer);
         let mut var_disks =
             <Vec<crate::api::server_admin::CoreServerDisk>>::sse_decode(deserializer);
         return crate::api::server_admin::CoreServerMachine {
@@ -44586,6 +44587,7 @@ impl SseDecode for crate::api::server_admin::CoreServerMachine {
             memory_total: var_memoryTotal,
             memory_available: var_memoryAvailable,
             uptime_secs: var_uptimeSecs,
+            watching: var_watching,
             disks: var_disks,
         };
     }
@@ -60520,6 +60522,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::server_admin::CoreServerMachi
             self.memory_total.into_into_dart().into_dart(),
             self.memory_available.into_into_dart().into_dart(),
             self.uptime_secs.into_into_dart().into_dart(),
+            self.watching.into_into_dart().into_dart(),
             self.disks.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -68045,6 +68048,7 @@ impl SseEncode for crate::api::server_admin::CoreServerMachine {
         <Option<u64>>::sse_encode(self.memory_total, serializer);
         <Option<u64>>::sse_encode(self.memory_available, serializer);
         <Option<u64>>::sse_encode(self.uptime_secs, serializer);
+        <Option<u32>>::sse_encode(self.watching, serializer);
         <Vec<crate::api::server_admin::CoreServerDisk>>::sse_encode(self.disks, serializer);
     }
 }

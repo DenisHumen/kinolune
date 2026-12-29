@@ -76,6 +76,9 @@ pub struct Machine {
     /// Seconds since the computer started; absent when unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub uptime_secs: Option<u64>,
+    /// How many devices are watching or listening right now: not who and not
+    /// what, that is their own business.
+    pub watching: u32,
     /// Disks with libraries, the fullest first. One that does not answer
     /// (a network folder that is off) is left out.
     pub disks: Vec<MachineDisk>,
@@ -193,7 +196,13 @@ fn disks(folders: &[(i64, PathBuf)], points: &[PathBuf]) -> Vec<MachineDisk> {
     out
 }
 
-fn look(name: String, folders: &[(i64, PathBuf)], container: bool, kinolune_os: bool) -> Machine {
+fn look(
+    name: String,
+    folders: &[(i64, PathBuf)],
+    container: bool,
+    kinolune_os: bool,
+    watching: u32,
+) -> Machine {
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
     let kind = if kinolune_os {
         MachineKind::KinoluneOs
@@ -216,6 +225,7 @@ fn look(name: String, folders: &[(i64, PathBuf)], container: bool, kinolune_os: 
             .split(['.', ' '])
             .next()
             .and_then(|s| s.parse().ok()),
+        watching,
         disks: disks(folders, &mount_points(&read("/proc/self/mountinfo"))),
     }
 }
@@ -241,15 +251,19 @@ pub(crate) async fn machine(
     State(libraries): State<Libraries>,
     State(os): State<crate::os_update::OsUpdater>,
     State(name): State<crate::name::ServerName>,
+    State(activity): State<crate::activity::Activity>,
+    State(hub): State<crate::sync::Hub>,
     who: Option<Extension<Principal>>,
 ) -> Result<Json<Machine>, AuthError> {
     auth.require_admin(who.map(|Extension(p)| p).as_ref(), peer.ip())?;
+    let watching = crate::activity::Snapshot::new(&activity, hub.watching_now()).sessions;
     let machine = tokio::task::spawn_blocking(move || {
         look(
             name.get(),
             &libraries.folders(),
             libraries.in_container(),
             os.is_there(),
+            watching,
         )
     })
     .await

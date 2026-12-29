@@ -703,6 +703,8 @@ pub struct CoreServerMachine {
     pub memory_total: Option<u64>,
     pub memory_available: Option<u64>,
     pub uptime_secs: Option<u64>,
+    /// Devices that watch or listen now; `None` from an older server.
+    pub watching: Option<u32>,
     pub disks: Vec<CoreServerDisk>,
 }
 
@@ -716,6 +718,7 @@ impl From<pa_remote::admin::Machine> for CoreServerMachine {
             memory_total: m.memory.map(|x| x.total),
             memory_available: m.memory.map(|x| x.available),
             uptime_secs: m.uptime_secs,
+            watching: m.watching,
             disks: m
                 .disks
                 .into_iter()
