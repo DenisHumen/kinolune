@@ -310,8 +310,8 @@ class TvEpisodeCard extends StatelessWidget {
 
   final ShowEpisode episode;
 
-  /// The picture with its marks.
-  final Widget still;
+  /// The picture with its marks; [told]: the story stands where they are.
+  final Widget Function(bool told) still;
   final bool hidden;
   final String semanticLabel;
   final ValueChanged<bool> onFocus;
@@ -325,8 +325,9 @@ class TvEpisodeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final about = hidden ? null : episode.item.overview;
     final motion = PaMotion.of(context);
+    final started = !episode.watched && (episode.progress?.positionMs ?? 0) > 0;
     return _Focused(
-      builder: (context, on, tell) => KFocusable(
+      builder: (context, on, tell, told, tale) => KFocusable(
         focusNode: focusNode,
         onActivate: onTap,
         onContextMenu: onMenu,
@@ -351,9 +352,17 @@ class TvEpisodeCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  still,
+                  still(told),
                   if (about != null && about.isNotEmpty)
-                    TvAbout(words: about, shown: focused, from: .26, to: .43),
+                    TvAbout(
+                      words: about,
+                      shown: focused,
+                      from: .26,
+                      to: .43,
+                      // Over the line of what was watched.
+                      foot: started ? tvPx(24) : 0,
+                      onUp: tale,
+                    ),
                 ],
               ),
             ),
@@ -401,21 +410,37 @@ class TvEpisodeCard extends StatelessWidget {
   }
 }
 
-/// Whether the focus is on what [builder] made, for the words beside it.
+/// Whether the focus is on what [builder] made, for the words beside it, and
+/// whether its story has come up.
 class _Focused extends StatefulWidget {
   const _Focused({required this.builder});
 
-  final Widget Function(BuildContext, bool on, ValueChanged<bool> tell) builder;
+  final Widget Function(
+    BuildContext,
+    bool on,
+    ValueChanged<bool> tell,
+    bool told,
+    ValueChanged<bool> tale,
+  )
+  builder;
 
   @override
   State<_Focused> createState() => _FocusedState();
 }
 
 class _FocusedState extends State<_Focused> {
-  bool _on = false;
+  bool _on = false, _told = false;
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _on, (f) {
-    if (mounted && f != _on) setState(() => _on = f);
-  });
+  Widget build(BuildContext context) => widget.builder(
+    context,
+    _on,
+    (f) {
+      if (mounted && f != _on) setState(() => _on = f);
+    },
+    _told,
+    (t) {
+      if (mounted && t != _told) setState(() => _told = t);
+    },
+  );
 }

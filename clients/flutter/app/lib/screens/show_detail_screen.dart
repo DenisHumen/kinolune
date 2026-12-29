@@ -1754,7 +1754,7 @@ class _EpisodeCard extends StatelessWidget {
             label: l.showEpisodeActions,
             onMenu: onMenu!,
           );
-    Widget still(bool focused) => ClipRRect(
+    Widget still(bool focused, {bool told = false}) => ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: AspectRatio(
         aspectRatio: 16 / 9,
@@ -1774,7 +1774,7 @@ class _EpisodeCard extends StatelessWidget {
                   // DSN-045: the still is sharp whole, the time left is said
                   // once, under the card (as on Home).
                   splitBlur: false,
-                  next: next && !hidden,
+                  next: next && !hidden && !told,
                   hiddenLabel: hidden ? code : null,
                   radius: radius,
                   highlighted: focused,
@@ -1809,7 +1809,7 @@ class _EpisodeCard extends StatelessWidget {
       return TvEpisodeCard(
         focusNode: focusNode,
         episode: episode,
-        still: still(false),
+        still: (told) => still(false, told: told),
         hidden: hidden,
         semanticLabel: '$code ${e.title}',
         onFocus: (f) {

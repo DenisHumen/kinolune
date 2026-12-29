@@ -120,6 +120,11 @@ void main() {
             .where((o) => o.opacity == 1),
         hasLength(1),
       );
+      // «Up next» does not shine through the words.
+      expect(
+        find.byWidgetPredicate((w) => '${w.runtimeType}' == '_NextChip'),
+        findsNothing,
+      );
       await golden('preview');
 
       await t.pumpWidget(const SizedBox());

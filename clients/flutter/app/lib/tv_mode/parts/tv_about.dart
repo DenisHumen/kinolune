@@ -22,7 +22,15 @@ class TvAbout extends StatefulWidget {
     this.ring = false,
     this.from = .35,
     this.to = .59,
+    this.foot = 0,
+    this.onUp,
   });
+
+  /// Room under the words for what the picture has at its lower edge.
+  final double foot;
+
+  /// The words came up or went.
+  final ValueChanged<bool>? onUp;
 
   /// Shares of the height the dark under the letters begins and is full at.
   final double from, to;
@@ -58,11 +66,19 @@ class _TvAboutState extends State<TvAbout> {
   void _follow() {
     _dwell?.cancel();
     if (!widget.shown) {
-      _up = false;
+      if (_up) {
+        _up = false;
+        // Not in the middle of a build.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_up) widget.onUp?.call(false);
+        });
+      }
       return;
     }
     _dwell = Timer(TvAbout.after, () {
-      if (mounted) setState(() => _up = true);
+      if (!mounted) return;
+      setState(() => _up = true);
+      widget.onUp?.call(true);
     });
   }
 
@@ -99,7 +115,7 @@ class _TvAboutState extends State<TvAbout> {
               tvPx(widget.ring ? 104 : 20),
               tvPx(20),
               tvPx(20),
-              tvPx(20),
+              tvPx(20) + widget.foot,
             ),
             child: Text(
               widget.words,
