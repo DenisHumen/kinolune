@@ -251,6 +251,16 @@ void main() {
             matching: find.byType(AspectRatio),
           )
           .first;
+      if (ff == FormFactor.tv) {
+        // DSN-067: their tops are in sight, one «Down» brings them whole.
+        expect(t.getRect(still).top, lessThan(size.height - 30));
+        await pressKey(t, LogicalKeyboardKey.arrowDown);
+        await settle(t, 8);
+        expect(t.getRect(still).bottom, lessThanOrEqualTo(size.height));
+        expect(_key('show-all-episodes'), findsNothing);
+        await _done(t);
+        return;
+      }
       expect(t.getRect(still).bottom, lessThanOrEqualTo(size.height));
       // The seasons and «All episodes» share a line.
       expect(

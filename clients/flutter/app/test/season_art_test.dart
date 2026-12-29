@@ -17,6 +17,7 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_sections.dart' show DetailBackdrop;
 import 'package:kinolune/screens/season_art.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -193,7 +194,8 @@ Map<String?, double> _backdrops(WidgetTester t) => {
   for (final e
       in find
           .descendant(
-            of: find.byType(ShowDetailScreen),
+            // Not the still of an episode behind the page of a TV.
+            of: find.byType(DetailBackdrop),
             matching: find.byType(HeroArt),
           )
           .evaluate())
@@ -349,9 +351,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('TV: moving the focus across the tabs leaves the banner', (
-    t,
-  ) async {
+  testWidgets('TV: a quick walk across the tabs leaves the banner', (t) async {
     final s = await _services();
     await _open(t, s, ff: FormFactor.tv, size: const Size(960, 540));
     final tab1 = find.byKey(const ValueKey('show-season-1'));
@@ -364,13 +364,10 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await settle(t, 6);
-    // Look at the banner (the focus scrolled the page to the tabs).
-    await _scrollTop(t);
+    await t.pump(const Duration(milliseconds: 200));
     expect(_backdrops(t), {'demo:s1-backdrop': 1.0});
-    // OK on the focused tab picks it.
-    await t.sendKeyEvent(LogicalKeyboardKey.select);
-    await settle(t, 6);
+    // DSN-067: the season opens where the focus has stopped, without OK.
+    await settle(t, 12);
     await _scrollTop(t);
     expect(_backdrops(t), {_showBackdrop: 1.0});
     await _close(t);

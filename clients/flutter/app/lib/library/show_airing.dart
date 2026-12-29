@@ -23,6 +23,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/parts/tv_parts.dart' show TvColours, tvPx;
 import '../widgets/focusable.dart';
 
 /// Key of the airing line on the show page.
@@ -323,30 +324,41 @@ class UpcomingEpisodeCard extends StatelessWidget {
             ),
           ),
         ),
+        // On a TV two lines as under the episodes beside it (DSN-067).
         below: Padding(
-          padding: EdgeInsets.fromLTRB(
-            d.isTv ? 4 : 0,
-            d.isTv ? 12 : 10,
-            d.isTv ? 4 : 0,
-            0,
-          ),
+          padding: EdgeInsets.only(top: d.isTv ? tvPx(20) : 10),
           child: SizedBox(
-            width: width - (d.isTv ? 8 : 0),
+            width: width,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              verticalDirection: d.isTv
+                  ? VerticalDirection.up
+                  : VerticalDirection.down,
               children: [
                 Text(
                   code,
-                  style: theme.textTheme.labelSmall,
+                  style: d.isTv
+                      ? TextStyle(
+                          fontSize: tvPx(25),
+                          height: 32 / 25,
+                          color: TvColours.textSecond,
+                        )
+                      : theme.textTheme.labelSmall,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
                   l.airingCardTitle,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: KColors.textSecondary,
-                  ),
+                  style: d.isTv
+                      ? TextStyle(
+                          fontSize: tvPx(29),
+                          height: 36 / 29,
+                          color: TvColours.textSecond,
+                        )
+                      : theme.textTheme.titleMedium?.copyWith(
+                          color: KColors.textSecondary,
+                        ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
