@@ -4,8 +4,8 @@
 // Two servers (NAS and PC) with fake family data: Dune is on both, Arrival
 // only on the NAS, a home video only on the PC. On phone, desktop and TV,
 // in ru, en and uk: Movies shows one Dune card with two sources (the
-// picker names both servers); the PC is switched off — only its home video
-// goes, silently; it comes back — the video returns. Also: Home rows and
+// picker names both servers); the PC is switched off — its home video
+// stays (UI-085); it comes back — nothing jumps. Also: Home rows and
 // search show the servers' titles once; «Настройки → Сервер → Объединить
 // серверы» gives both servers one key with each other as peers, shows the
 // members connected, asks the owner's password when the source is not
@@ -187,9 +187,7 @@ void main() {
   for (final form in [FormFactor.phone, FormFactor.desktop, FormFactor.tv]) {
     for (final lang in ['ru', 'en', 'uk']) {
       testWidgets('Movies on ${form.name} in $lang: one card per work, two '
-          'sources, a server that is off hides only its titles', (
-        tester,
-      ) async {
+          'sources, a server that is off keeps its titles', (tester) async {
         final l = lookupAppLocalizations(Locale(lang));
         final env = await _env(locale: Locale(lang));
         setSurface(
@@ -226,11 +224,11 @@ void main() {
         await settle(tester, 4);
         expect(find.byType(FamilySourcesDialog), findsNothing);
 
-        // The PC goes off: only its home video goes, without an error.
+        // The PC goes off: its home video stays, without an error (UI-085).
         env.pc.online = false;
         await env.family.refreshAll();
         await settle(tester);
-        expect(_card(_homeCard), findsNothing);
+        expect(_card(_homeCard), findsOneWidget);
         expect(_card(_duneCard), findsOneWidget);
         expect(_card(_arrivalCard), findsOneWidget);
         expect(env.family.titleOf(_duneCard)!.sources, hasLength(1));
@@ -549,7 +547,7 @@ void main() {
   });
 
   test(
-    'items of a server that is off are hidden from the app library',
+    'items of a server that is off stay in the app library (UI-085)',
     () async {
       final link = FakeServerFamilyLink([
         FakeFamilyServer(
@@ -576,7 +574,7 @@ void main() {
       expect(family.merge(ItemKind.movie, [own, local]), [own, local]);
       link.servers.single.online = false;
       await family.refreshAll();
-      expect(family.merge(ItemKind.movie, [own, local]), [local]);
+      expect(family.merge(ItemKind.movie, [own, local]), [own, local]);
       family.dispose();
     },
   );

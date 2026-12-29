@@ -23,6 +23,7 @@ import '../sync/device_sync.dart' show SyncDeviceKind;
 import '../theme/kinolune_theme.dart';
 import '../widgets/device_art.dart';
 import '../widgets/form_window.dart';
+import '../widgets/reach_art.dart';
 import '../widgets/thing_row.dart';
 
 /// Opens the page of [item], a card of the united catalog.
@@ -50,7 +51,22 @@ Future<void> _take(
   final services = Services.read(context);
   final family = services.serverFamily;
   final title = family?.titleOf(item.id);
-  if (family == null || title == null || !_taking.add(item.id)) return;
+  if (family == null || title == null) return;
+  // UI-085: nobody to ask. The server is tried again at once.
+  if (services.outOfReach.contains(item.id)) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(outOfReachText(services, context.l10n, item.filePath)),
+      ),
+    );
+    for (final s in title.sources) {
+      if (s.sourceId case final id?) {
+        services.availability.retry('source:$id'); // l10n-ignore
+      }
+    }
+    return;
+  }
+  if (!_taking.add(item.id)) return;
   try {
     final found = _ownItem(services, family, title);
     var waits = true;
@@ -169,7 +185,7 @@ Future<void> playFamilySource(
   if (!context.mounted) return;
   if (uri == null) {
     messenger?.showSnackBar(SnackBar(content: Text(l.familySourceGone)));
-    // The server may have just gone: the next read hides it.
+    // The server may have just gone: the next read says so.
     await family?.refresh(title.kind);
     return;
   }

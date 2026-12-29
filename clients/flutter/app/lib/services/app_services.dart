@@ -1070,15 +1070,42 @@ class AppServices extends ChangeNotifier {
   /// UI-085: titles whose only server or disk is off now.
   late final OutOfReach outOfReach = OutOfReach(
     availability: availability,
-    unreachable: (down) async =>
-        await libraryReachOf(library)?.unreachable(down) ?? const {},
-    changes: () => switch (library) {
-      final RustLibrary lib => lib.dataChanges,
-      final lib => lib.continueWatching().skip(1),
-    },
+    unreachable: _unreachable,
+    changes: () => Stream.multi((c) {
+      final Stream<void> own = switch (library) {
+        final RustLibrary lib => lib.dataChanges,
+        final lib => lib.continueWatching().skip(1),
+      };
+      final subs = [
+        own.listen((_) => c.add(null), onError: c.addError),
+        ?serverFamily?.changes().listen(c.add),
+      ];
+      c.onCancel = () => Future.wait([for (final s in subs) s.cancel()]);
+    }),
     downloaded: offline,
     isDownloaded: (id) => offline?.stateOf(id)?.state == OfflineState.done,
+    downloads: _downloadedIds,
   );
+
+  Set<String> _downloadedIds() => {
+    for (final d in offline?.downloads ?? const <OfflineDownload>[])
+      if (d.state == OfflineState.done) d.itemId,
+  };
+
+  /// The titles that only the sources [down] have; not a show with an episode
+  /// on this device.
+  Future<Set<String>> _unreachable(Set<String> down) async {
+    final off = {
+      ...?await libraryReachOf(library)?.unreachable(down),
+      ...?serverFamily?.onlyOn(down),
+    };
+    if (off.isEmpty) return off;
+    for (final id in _downloadedIds()) {
+      final show = (await library.item(id))?.showId;
+      if (show != null) off.remove(show);
+    }
+    return off;
+  }
 
   late final WatchedTitles watchedTitles = WatchedTitles(queries.watchedIds);
 
