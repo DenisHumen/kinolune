@@ -1107,7 +1107,7 @@ async fn the_lower_quality_keeps_the_subtitles() {
     );
     let all = ffmpeg(
         &ff.ffmpeg,
-        &["-i", index, "-map", "0:s:0", "-f", "srt", "-"],
+        &["-i", index, "-map", "0:s:0", "-f", "webvtt", "-"],
     );
     for line in ["Рядок one", "Рядок two & more", "Рядок three"] {
         assert!(all.contains(line), "{all}");

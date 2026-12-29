@@ -83,7 +83,8 @@ RUN --mount=type=cache,id=kinolune-ffmpeg-src,target=/src/tools/ffmpeg/.cache \
         /out/usr/lib/kinolune-server/$p || exit 1; \
     done \
  && LD_LIBRARY_PATH=/out/usr/lib/kinolune-server/lib \
-    /out/usr/lib/kinolune-server/ffmpeg -hide_banner -encoders | grep -q libopenh264
+    /out/usr/lib/kinolune-server/ffmpeg -hide_banner -encoders > /tmp/encoders \
+ && grep -q libopenh264 /tmp/encoders && grep -q webvtt /tmp/encoders
 
 # The finished files alone: a pull request that does not touch FFmpeg takes
 # them from the published image instead of building them again

@@ -160,6 +160,10 @@ pub(crate) async fn playback(
     };
     // Without FFmpeg (or with transcoding off) nothing can be checked or
     // changed: the file as it is.
+    let writes_text = transcoder
+        .tools()
+        .await
+        .is_some_and(|t| t.caps.writes_text());
     let info = match transcoder.probe(&path).await {
         Ok(info) => info,
         Err(TranscodeError::Unavailable) => return direct(Vec::new(), None).await,
@@ -186,9 +190,10 @@ pub(crate) async fn playback(
                 input: path,
                 info: &info,
                 keyframes: keyframes.as_deref().map(Vec::as_slice),
+                // The film plays on without them where FFmpeg cannot write text.
                 subtitle: request.subtitle_stream.filter(|n| {
                     let stream = info.subtitles.get(*n as usize);
-                    stream.is_some_and(|s| super::subs::is_text(&s.codec))
+                    writes_text && stream.is_some_and(|s| super::subs::is_text(&s.codec))
                 }),
             },
             decision,
