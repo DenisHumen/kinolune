@@ -224,6 +224,11 @@ impl Connector for PendingConnector {
     }
 
     fn answers(&self, source: &Source) -> Option<Arc<dyn AnswerSource>> {
+        // Asked of every source after every scan: only the user's own server
+        // is worth the wait.
+        if source.kind != "kinolune" {
+            return None;
+        }
         self.settled().answers(source)
     }
 }
