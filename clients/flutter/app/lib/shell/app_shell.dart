@@ -744,29 +744,13 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   }
 
   /// Past the last button of the menu is what plays, too: the way there
-  /// without going through a long page.
-  KeyEventResult tvMenuKey(FocusNode menu, KeyEvent event) {
-    final node = FocusManager.instance.primaryFocus;
-    final ctx = node?.context;
-    if (event is! KeyDownEvent || node == null || ctx == null || !ctx.mounted) {
-      return KeyEventResult.ignored;
-    }
-    final rtl = Directionality.of(ctx) == TextDirection.rtl;
-    if (event.logicalKey !=
-        (rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight)) {
-      return KeyEventResult.ignored;
-    }
-    final x = node.rect.center.dx;
-    final more = menu.traversalDescendants.any(
-      (n) =>
-          !n.rect.isEmpty &&
-          (rtl ? n.rect.center.dx < x : n.rect.center.dx > x),
-    );
+  /// without going through a long page. False when nothing plays.
+  bool enterTvMini() {
     final mini = tvMini.traversalDescendants.firstOrNull;
-    if (more || mini == null) return KeyEventResult.ignored;
-    _beforeMini = node;
+    if (mini == null) return false;
+    _beforeMini = FocusManager.instance.primaryFocus;
     mini.requestFocus();
-    return KeyEventResult.handled;
+    return true;
   }
 
   /// The focus goes from the top menu of a TV into the page of the section

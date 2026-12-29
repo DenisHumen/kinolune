@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/mini_player_space.dart';
 import '../../integration/player.dart';
-import '../../theme/kinolune_theme.dart';
 import 'tv_top_bar.dart';
 
 class TvLayout extends StatelessWidget {

@@ -30,21 +30,22 @@ class TvClockButton extends StatelessWidget {
         semanticLabel: '${context.l10n.tvQuickMenu}, $time',
         builder: (context, focused) => AnimatedContainer(
           duration: KMotion.focus,
-          padding: EdgeInsets.symmetric(
-            horizontal: tvPx(26),
-            vertical: tvPx(12),
-          ),
+          height: tvPx(60),
+          padding: EdgeInsets.symmetric(horizontal: tvPx(26)),
           decoration: BoxDecoration(
             color: focused ? TvColours.focus : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
           ),
-          child: Text(
-            time,
-            style: TextStyle(
-              fontSize: tvPx(29),
-              fontWeight: FontWeight.w500,
-              color: TvMatte.ink(focused: focused),
-              fontFeatures: const [FontFeature.tabularFigures()],
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              time,
+              style: TextStyle(
+                fontSize: tvPx(29),
+                fontWeight: FontWeight.w500,
+                color: TvMatte.ink(focused: focused),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ),

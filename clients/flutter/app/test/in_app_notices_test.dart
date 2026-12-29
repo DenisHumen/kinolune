@@ -23,7 +23,6 @@ import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
-import 'package:kinolune/shell/glass_nav_bar.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/artwork.dart';
 import 'package:kinolune/widgets/notice_capsule.dart';
@@ -327,7 +326,7 @@ void main() {
         final card = t.getRect(
           find.byKey(const ValueKey('in-app-notice-glass')),
         );
-        final bar = t.getRect(find.byType(GlassNavBar));
+        final bar = t.getRect(find.byKey(const ValueKey('nav-top-glass')));
         expect(card.overlaps(bar), isFalse, reason: '$card on $bar');
         expect(card.top, greaterThan(bar.bottom));
         expect(card.right, closeTo(size.width, 48));

@@ -18,6 +18,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../../l10n/l10n.dart';
 import '../../network/network_panel.dart';
@@ -121,7 +122,51 @@ class _TvTopBarState extends State<TvTopBar> {
         return KeyEventResult.handled;
       }
     }
-    return _shell.tvMenuKey(node, event);
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final right = event.logicalKey == LogicalKeyboardKey.arrowRight;
+    if (!right && event.logicalKey != LogicalKeyboardKey.arrowLeft) {
+      return KeyEventResult.ignored;
+    }
+    // The sections scroll, and a move of the page never leaves such a row
+    // ([TvFocus]): here it goes on to the settings and the clock.
+    final all = _inOrder(node);
+    final at = all.indexWhere((n) => n.hasPrimaryFocus);
+    final next = right ? at + 1 : at - 1;
+    if (at < 0 || next < 0) return KeyEventResult.ignored;
+    if (next == all.length) {
+      return event is KeyDownEvent && _shell.enterTvMini()
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
+    }
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      all[next],
+      alignmentPolicy: right
+          ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+          : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    );
+    UiSounds.play(UiSound.focus);
+    return KeyEventResult.handled;
+  }
+
+  /// The places of the bar from left to right. A section scrolled out of the
+  /// capsule may lie under the clock: the sections stay between the two ends.
+  static List<FocusNode> _inOrder(FocusNode bar) {
+    final middle = bar.rect.center.dx;
+    int part(FocusNode n) =>
+        Scrollable.maybeOf(n.context!, axis: Axis.horizontal) != null
+        ? 0
+        : n.rect.center.dx < middle
+        ? -1
+        : 1;
+    return [
+      for (final n in bar.traversalDescendants)
+        if (n.context != null && !n.rect.isEmpty) n,
+    ]..sort((a, b) {
+      final byPart = part(a).compareTo(part(b));
+      return byPart != 0
+          ? byPart
+          : a.rect.center.dx.compareTo(b.rect.center.dx);
+    });
   }
 
   @override

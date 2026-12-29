@@ -11,6 +11,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/shell/tv_top_bar.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart' hide pressKey;
@@ -98,6 +99,42 @@ void main() {
     await settle(t);
     expect(_shell(t).section, Section.search);
   });
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('from end to end and back with the arrows, x$scale', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearAllTestValues);
+      await open(t);
+      final menu = _shell(t).menuFocus;
+      Future<List<Object>> walk(LogicalKeyboardKey key) async {
+        final seen = <Object>[];
+        for (var i = 0; i < 12; i++) {
+          await t.sendKeyEvent(key);
+          await t.pump(const Duration(milliseconds: 50));
+          final at = _focus.context!
+              .findAncestorWidgetOfExactType<KFocusable>()!
+              .key!;
+          if (seen.isNotEmpty && seen.last == at) break;
+          seen.add(at);
+          final screen =
+              Offset.zero & t.view.physicalSize / t.view.devicePixelRatio;
+          expect(screen.contains(_focus.rect.center), isTrue, reason: '$at');
+        }
+        return seen;
+      }
+
+      menu[Section.search]!.requestFocus();
+      await t.pump();
+      final right = await walk(LogicalKeyboardKey.arrowRight);
+      expect(right.last, const ValueKey('nav-tv-clock'));
+      expect(right[right.length - 2], const ValueKey('tv-tab-settings'));
+      final left = await walk(LogicalKeyboardKey.arrowLeft);
+      expect(left.where((k) => k != const ValueKey('nav-tv-profile')), [
+        ...right.reversed.skip(1),
+        const ValueKey('tv-tab-search'),
+      ]);
+    });
+  }
 
   testWidgets('leaving the bar before the time opens nothing', (t) async {
     await open(t);
