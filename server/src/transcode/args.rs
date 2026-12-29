@@ -9,7 +9,7 @@
 //! every argument against that rule.
 
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::decide::{AudioPlan, Decision, VideoPlan};
 use super::hwaccel::{self, VideoSetup};
@@ -353,28 +353,75 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
             .into_os_string(),
     );
     if let Some(n) = run.subtitle {
-        // A second file of the same run: the text as it is read, written at
-        // once and not when a buffer is full.
-        a.push("-map".into());
-        a.push(format!("0:s:{n}").into());
-        lit(
-            &mut a,
-            &[
-                "-map_metadata",
-                "-1",
-                "-map_chapters",
-                "-1",
-                "-c:s",
-                "webvtt",
-                "-flush_packets",
-                "1",
-                "-f",
-                "webvtt",
-            ],
-        );
-        a.push(run.dir.join(cues_name(run.generation)).into_os_string());
+        // A second file of the same run.
+        cues_output(&mut a, n, run.dir.join(cues_name(run.generation)));
     }
     a
+}
+
+/// How far before a run its subtitles are read, ms: hardly a line stays on
+/// the screen longer.
+const CUES_BEFORE_MS: u64 = 15_000;
+
+/// The FFmpeg command line that reads the subtitles just before `run`: a
+/// line that began there is still on the screen where the run starts, and
+/// the run itself never sees it. `None`: nothing to read.
+#[must_use]
+pub fn cues_before(run: &Run<'_>) -> Option<Vec<OsString>> {
+    let n = run.subtitle?;
+    let start_ms = run.start_ms.checked_sub(1)?;
+    let from_ms = start_ms.saturating_sub(CUES_BEFORE_MS);
+    let mut a = Vec::with_capacity(32);
+    lit(
+        &mut a,
+        &["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"],
+    );
+    if from_ms > 0 {
+        a.push("-ss".into());
+        a.push(seconds(from_ms).into());
+    }
+    a.push("-t".into());
+    a.push(seconds(start_ms - from_ms).into());
+    lit(
+        &mut a,
+        &[
+            "-format_whitelist",
+            FORMATS,
+            "-copyts",
+            "-start_at_zero",
+            "-i",
+        ],
+    );
+    a.push(file_url(run.input));
+    cues_output(&mut a, n, run.dir.join(cues_before_name(run.generation)));
+    Some(a)
+}
+
+/// Writes the text of subtitle stream `n` to `file` as it is read, not when
+/// a buffer is full.
+fn cues_output(a: &mut Vec<OsString>, n: u32, file: PathBuf) {
+    a.push("-map".into());
+    a.push(format!("0:s:{n}").into());
+    lit(
+        a,
+        &[
+            "-map_metadata",
+            "-1",
+            "-map_chapters",
+            "-1",
+            "-c:s",
+            "webvtt",
+            "-flush_packets",
+            "1",
+            "-f",
+            "webvtt",
+        ],
+    );
+    a.push(file.into_os_string());
+}
+
+fn cues_before_name(generation: u64) -> String {
+    format!("subs-before-{generation}.vtt")
 }
 
 /// File name of the subtitles run `generation` writes.
@@ -618,6 +665,10 @@ mod tests {
         "-color_trc",
         "-colorspace",
         "bt709",
+        "-c:s",
+        "webvtt",
+        "-flush_packets",
+        "-t",
     ];
 
     /// Filters a chain may hold, with the options each may set and their
@@ -689,8 +740,11 @@ mod tests {
         {
             return true;
         }
-        let shapes: [(&str, &str); 5] = [
+        let shapes: [(&str, &str); 8] = [
             ("0:a:", ""),
+            ("0:s:", ""),
+            (&format!("{dir}/subs-"), ".vtt"),
+            (&format!("{dir}/subs-before-"), ".vtt"),
             ("init-", ".mp4"),
             (&format!("{dir}/ffmpeg-"), ".m3u8"),
             ("", "k"),
@@ -945,10 +999,11 @@ mod tests {
             name in "[^\0/]{1,40}",
             setup in setup(),
             size in (0u32..10_000, 0u32..10_000),
+            subtitle in proptest::option::of(0u32..64),
         ) {
             let input = format!("/media/{name}");
             let d = decision(v, au);
-            let args = transcode(&Run {
+            let run = Run {
                 input: Path::new(&input),
                 decision: &d,
                 encoder: if x264 { Encoder::X264 } else { Encoder::OpenH264 },
@@ -960,7 +1015,12 @@ mod tests {
                 dolby_vision,
                 dir: Path::new("/srv/t/1"),
                 generation,
-            });
+                subtitle,
+            };
+            for a in strings(&cues_before(&run).unwrap_or_default()) {
+                prop_assert!(allowed(&a, &input, "/srv/t/1"), "{}", a);
+            }
+            let args = transcode(&run);
             for a in strings(&args) {
                 prop_assert!(allowed(&a, &input, "/srv/t/1"), "{}", a);
             }

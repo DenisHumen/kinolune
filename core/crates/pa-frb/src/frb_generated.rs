@@ -9788,6 +9788,7 @@ fn wire__crate__api__library__CoreLibrary_kinolune_live_path_impl(
             let api_rel_path = <String>::sse_decode(&mut deserializer);
             let api_kbps = <u32>::sse_decode(&mut deserializer);
             let api_audio = <Option<u32>>::sse_decode(&mut deserializer);
+            let api_subtitle = <Option<u32>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, ()>((move || {
@@ -9811,6 +9812,7 @@ fn wire__crate__api__library__CoreLibrary_kinolune_live_path_impl(
                             api_rel_path,
                             api_kbps,
                             api_audio,
+                            api_subtitle,
                         ))?;
                     std::result::Result::Ok(output_ok)
                 })())

@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.20"
+    "version": "1.25"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -9602,6 +9602,15 @@
             },
             "description": "Why the file is not played directly (empty for direct play)."
           },
+          "subtitle_stream": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The subtitle stream that is in the segments, as a text track.\nAbsent: none was asked for, or it is not text.",
+            "minimum": 0
+          },
           "url": {
             "type": "string",
             "description": "Path on this server to open without other credentials."
@@ -9651,6 +9660,16 @@
             ],
             "format": "int64",
             "description": "Where playback starts, ms: a transcode starts there at once.",
+            "default": null,
+            "minimum": 0
+          },
+          "subtitle_stream": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Subtitle stream to keep in a transcode or remux (position among the\nsubtitle streams, API 1.25); only text can be kept.",
             "default": null,
             "minimum": 0
           }

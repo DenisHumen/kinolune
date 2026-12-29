@@ -521,6 +521,9 @@ struct State {
     pruned: u32,
 }
 
+/// How long a segment waits for the lines from before it.
+const CUES_WAIT: Duration = Duration::from_secs(3);
+
 /// One file transcoded for one signed-in session and one plan.
 pub(crate) struct Session {
     pub(crate) id: i64,
@@ -537,6 +540,8 @@ pub(crate) struct Session {
     pub(crate) decision: Decision,
     /// The subtitle stream in the segments, with its language (SRV-031).
     pub(crate) subtitle: Option<(u32, Option<String>)>,
+    /// Reads the lines on the screen where the current run starts.
+    before: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Hardware chosen when the session opened (SRV-009).
     hw: Arc<hwaccel::HwChoice>,
     /// Codec, HDR and size of the source video.
@@ -633,6 +638,15 @@ impl Session {
             hls::Part::Playlist => None,
         };
         changed.unwrap_or(body)
+    }
+
+    /// Waits a little for the lines from before the current run.
+    pub(crate) async fn cues_read(&self) {
+        let mut before = self.before.lock().await;
+        if let Some(task) = before.as_mut() {
+            let _ = tokio::time::timeout(CUES_WAIT, task).await;
+            *before = None;
+        }
     }
 
     /// What every run has read of the subtitles so far.
@@ -1000,6 +1014,7 @@ impl Transcoder {
                     let stream = info.subtitles.get(n as usize);
                     (n, stream.and_then(|s| s.language.clone()))
                 }),
+                before: tokio::sync::Mutex::new(None),
                 hw,
                 source,
                 level: Mutex::new(level),
@@ -1127,7 +1142,7 @@ impl Transcoder {
         proc.failed = false;
         let encoder = tools.encoder.unwrap_or(Encoder::OpenH264);
         let video = s.video_setup();
-        let argv: Vec<OsString> = args::transcode(&args::Run {
+        let run = args::Run {
             input: &s.input,
             decision: &s.decision,
             encoder,
@@ -1140,7 +1155,18 @@ impl Transcoder {
             dir: &s.dir,
             generation: proc.generation,
             subtitle: s.subtitle.as_ref().map(|(n, _)| *n),
+        };
+        *s.before.lock().await = args::cues_before(&run).map(|argv| {
+            let mut cmd = tools.command(&tools.ffmpeg);
+            cmd.args(argv);
+            tokio::spawn(async move {
+                // Best effort: without it one line is shorter.
+                if let Ok(mut child) = cmd.spawn() {
+                    let _ = child.wait().await;
+                }
+            })
         });
+        let argv: Vec<OsString> = args::transcode(&run);
         let mut cmd = tools.command(&tools.ffmpeg);
         cmd.args(&argv);
         let mut child = cmd

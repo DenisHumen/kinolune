@@ -1055,34 +1055,63 @@ async fn the_lower_quality_keeps_the_subtitles() {
         assert_eq!(r.status, 200, "{name}");
         std::fs::write(dir.join(name), &r.body).unwrap();
     }
-    let read = |args: &[&str]| {
+    let ffmpeg = |program: &Path, args: &[&str]| {
         let out = ff
-            .cmd(&ff.ffmpeg)
-            .args(["-hide_banner", "-loglevel", "error"])
+            .cmd(program)
+            .args(["-v", "error"])
             .args(args)
-            .args(["-allowed_extensions", "ALL", "-copyts", "-i"])
-            .arg(dir.join("index.m3u8"))
-            .args(["-map", "0:s:0", "-f", "srt", "-"])
             .output()
             .unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8(out.stdout).unwrap().replace("\r\n", "\n")
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{err}");
+        String::from_utf8(out.stdout).unwrap().replace('\r', "")
     };
-    let all = read(&[]);
-    assert!(
-        all.contains("00:00:01,000 --> 00:00:03,000\nРядок one"),
-        "{all}"
+    let index = dir.join("index.m3u8");
+    let index = index.to_str().unwrap();
+    // When a line comes and when it goes: `(ms, is there a text)`. The one
+    // from 9.5 to 14 s is whole though the first run began at 12.
+    let packets = ffmpeg(
+        &ff.ffprobe,
+        &[
+            "-select_streams",
+            "s",
+            "-show_entries",
+            "packet=pts_time,size",
+            "-of",
+            "csv=p=0",
+            index,
+        ],
     );
-    assert!(all.contains("00:00:09,500 --> "), "{all}");
-    assert!(all.contains("Рядок two & more"), "{all}");
-    assert!(
-        all.contains("00:00:17,000 --> 00:00:18,000\nРядок three"),
-        "{all}"
+    let mut shown: Vec<(u32, bool)> = Vec::new();
+    for line in packets.lines().filter(|l| !l.trim().is_empty()) {
+        let mut f = line.split(',');
+        let at: f64 = f.next().unwrap().parse().unwrap();
+        // An empty text is its length alone.
+        let text = f.next().unwrap().trim() != "2";
+        if shown.last().is_none_or(|(_, before)| *before != text) {
+            shown.push(((at * 1000.0).round() as u32, text));
+        }
+    }
+    assert_eq!(
+        shown,
+        [
+            (0, false),
+            (1_000, true),
+            (3_000, false),
+            (9_500, true),
+            (14_000, false),
+            (17_000, true),
+            (18_000, false),
+        ],
+        "{packets}"
     );
+    let all = ffmpeg(
+        &ff.ffmpeg,
+        &["-i", index, "-map", "0:s:0", "-f", "srt", "-"],
+    );
+    for line in ["Рядок one", "Рядок two & more", "Рядок three"] {
+        assert!(all.contains(line), "{all}");
+    }
     assert!(!all.contains("Line"), "only the chosen ones: {all}");
     // The picture and the sound are what they were.
     let codecs = ff.codecs(&dir.join("index.m3u8"));

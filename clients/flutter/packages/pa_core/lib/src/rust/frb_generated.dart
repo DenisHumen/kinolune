@@ -1140,6 +1140,7 @@ abstract class RustLibApi extends BaseApi {
     required String relPath,
     required int kbps,
     int? audio,
+    int? subtitle,
   });
 
   Future<void> crateApiLibraryCoreLibraryKinoluneNetworkChanged({
@@ -11213,6 +11214,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String relPath,
     required int kbps,
     int? audio,
+    int? subtitle,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -11225,6 +11227,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(relPath, serializer);
           sse_encode_u_32(kbps, serializer);
           sse_encode_opt_box_autoadd_u_32(audio, serializer);
+          sse_encode_opt_box_autoadd_u_32(subtitle, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -11237,7 +11240,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: null,
         ),
         constMeta: kCrateApiLibraryCoreLibraryKinoluneLivePathConstMeta,
-        argValues: [that, relPath, kbps, audio],
+        argValues: [that, relPath, kbps, audio, subtitle],
         apiImpl: this,
       ),
     );
@@ -11246,7 +11249,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiLibraryCoreLibraryKinoluneLivePathConstMeta =>
       const TaskConstMeta(
         debugName: "CoreLibrary_kinolune_live_path",
-        argNames: ["that", "relPath", "kbps", "audio"],
+        argNames: ["that", "relPath", "kbps", "audio", "subtitle"],
       );
 
   @override
@@ -65888,16 +65891,19 @@ class CoreLibraryImpl extends RustOpaque implements CoreLibrary {
 
   /// The path (same source) of the playlist of film `rel_path` made at
   /// `kbps` while it plays, with the audio stream `audio` (position among
-  /// the audio streams; the default one without). Asks nothing.
+  /// the audio streams; the default one without) and the text of the
+  /// subtitle stream `subtitle`. Asks nothing.
   Future<String?> kinoluneLivePath({
     required String relPath,
     required int kbps,
     int? audio,
+    int? subtitle,
   }) => RustLib.instance.api.crateApiLibraryCoreLibraryKinoluneLivePath(
     that: this,
     relPath: relPath,
     kbps: kbps,
     audio: audio,
+    subtitle: subtitle,
   );
 
   /// The device changed networks (Wi-Fi, mobile data, none): servers

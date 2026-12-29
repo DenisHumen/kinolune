@@ -303,6 +303,7 @@ pub(crate) async fn hls_part(
         Part::Init => "video/mp4",
         _ => "video/iso.segment",
     };
+    session.cues_read().await;
     let body = tokio::task::spawn_blocking(move || session.served(part, body))
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?;
