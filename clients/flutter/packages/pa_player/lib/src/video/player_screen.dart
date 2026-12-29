@@ -55,7 +55,10 @@ import 'screen_brightness.dart';
 import 'sleep_timer.dart';
 import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
+import 'tv/tv_next.dart';
+import 'tv/tv_panel.dart';
 import 'tv/tv_thread.dart';
+import 'tv/tv_waiting.dart';
 import 'up_next.dart';
 
 part 'mini_window.dart';
@@ -364,6 +367,14 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The height of the bar with the space under it, once laid out.
   final barHeight = ValueNotifier<double?>(null);
 
+  /// The same of the sheet of a TV (DSN-068), which stands in its place.
+  final sheetHeight = ValueNotifier<double?>(null);
+
+  /// What the lower edge of the picture is covered by.
+  double? get coveredHeight => _tvPanel && osd.panel != OsdPanel.none
+      ? sheetHeight.value ?? barHeight.value
+      : barHeight.value;
+
   /// What is playing now: [PlayerScreen.request] or an Up Next item.
   late PlayRequest request;
   late ProgressCallback _onProgress;
@@ -663,6 +674,53 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   bool get _live => widget.liveBar != null;
+
+  /// The low panel of a TV instead of the bar (DSN-068). A broadcast has its
+  /// own line of time and keeps the bar.
+  bool get _tvPanel => widget.tvLayout && !_live;
+
+  /// The page of choices that was open last, while this film plays.
+  OsdPanel _tvLast = OsdPanel.subtitles;
+
+  /// The first thing to choose on it, right of the ring.
+  final _tvActions = FocusNode(debugLabel: 'osd-tv-actions');
+
+  /// «Skip» before them, while the playhead is in something to skip.
+  final _tvSkip = FocusNode(debugLabel: 'osd-tv-skip');
+
+  FocusNode get _tvFirst =>
+      skipSegmentOf(engine.state.value) != null ? _tvSkip : _tvActions;
+
+  /// What a TV offers to skip right now (DSN-068). The offer looks like the
+  /// focus and «OK» takes it; after [_skipOfferTime] or «Back» it is gone and
+  /// «OK» pauses again, the panel still has it.
+  final skipOffer = ValueNotifier<SkipSegment?>(null);
+  SkipSegment? _skipOffered;
+  Timer? _skipOfferTimer;
+  static const _skipOfferTime = Duration(seconds: 6);
+
+  void _checkSkipOffer(EngineState s) {
+    if (!_tvPanel) return;
+    final seg = skipSegmentOf(s);
+    if (seg == _skipOffered) return;
+    _skipOffered = seg;
+    if (seg == null && _tvSkip.hasFocus) _playFocus.requestFocus();
+    _skipOfferTimer?.cancel();
+    skipOffer.value = seg;
+    _timeSkipOffer();
+  }
+
+  /// The seconds count while the offer is seen: not under the panel.
+  void _timeSkipOffer() {
+    _skipOfferTimer?.cancel();
+    if (skipOffer.value == null || osd.visible) return;
+    _skipOfferTimer = Timer(_skipOfferTime, _dropSkipOffer);
+  }
+
+  void _dropSkipOffer() {
+    _skipOfferTimer?.cancel();
+    skipOffer.value = null;
+  }
 
   bool _menuCanSeek() {
     if (widget.canSeek?.call() == false) return false;
@@ -1217,6 +1275,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Where panels open on this screen (UI-014).
   OsdPanelPlacement panelPlacement(Size size) {
+    if (_tvPanel) return OsdPanelPlacement.sheet;
     if (widget.tvLayout) return OsdPanelPlacement.corner;
     return size.shortestSide < 600
         ? OsdPanelPlacement.bottom
@@ -1489,6 +1548,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _checkCredits(s, ended);
     // BUG-233: a pause during the credits is a pause of the countdown too.
     if (!ended) s.playing ? upNext.resumeCountdown() : upNext.pauseCountdown();
+    _checkSkipOffer(s);
     if (!ended) _checkAutoSkip(s);
     if (ended && !_endHandled) {
       _endHandled = true;
@@ -1699,6 +1759,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   void _onOsd() {
     if (!mounted) return;
+    _timeSkipOffer();
     final primary = FocusManager.instance.primaryFocus;
     // BUG-066: the OSD showing or hiding moves focus only inside the player.
     // Focus elsewhere on the screen (the Twitch chat input beside the video)
@@ -1827,11 +1888,16 @@ class PlayerScreenState extends State<PlayerScreen>
     feedback.dispose();
     holding.dispose();
     barHeight.dispose();
+    sheetHeight.dispose();
+    _skipOfferTimer?.cancel();
+    skipOffer.dispose();
     now.dispose();
     _skipFocus.dispose();
     _upNextFocus.dispose();
     _askFocus.dispose();
     if (widget.tvLayout) thread?.dispose();
+    _tvActions.dispose();
+    _tvSkip.dispose();
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
@@ -1885,6 +1951,9 @@ class PlayerScreenState extends State<PlayerScreen>
     feedback.dispose();
     holding.dispose();
     barHeight.dispose();
+    sheetHeight.dispose();
+    _skipOfferTimer?.cancel();
+    skipOffer.dispose();
     now.dispose();
     _skipFocus.dispose();
     _upNextFocus.dispose();
@@ -1893,6 +1962,8 @@ class PlayerScreenState extends State<PlayerScreen>
     request.trickplay?.dispose();
     upNext.dispose();
     if (widget.tvLayout) thread?.dispose();
+    _tvActions.dispose();
+    _tvSkip.dispose();
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
@@ -2302,6 +2373,11 @@ class PlayerScreenState extends State<PlayerScreen>
         run: nextChapter,
       );
     }
+    return nextTitleAction(context);
+  }
+
+  /// The episode or the title after this one, chapters aside.
+  ({String tooltip, VoidCallback run})? nextTitleAction(BuildContext context) {
     final next = _next;
     if (next == null) return null;
     return (
@@ -2328,6 +2404,14 @@ class PlayerScreenState extends State<PlayerScreen>
   );
 
   void closePanel() {
+    if (_tvPanel) {
+      _tvLast = switch (osd.panel) {
+        OsdPanel.audio || OsdPanel.chapters => osd.panel,
+        _ when osd.panel.isSettingsPage => OsdPanel.settings,
+        OsdPanel.settings || OsdPanel.video => OsdPanel.settings,
+        _ => OsdPanel.subtitles,
+      };
+    }
     osd.closePanel();
     _scrubberFocus.requestFocus();
   }
@@ -2340,7 +2424,8 @@ class PlayerScreenState extends State<PlayerScreen>
       osd.openPanel(OsdPanel.subtitles);
       return;
     }
-    if (osd.panel.isSettingsPage && osd.fromSettings) {
+    if ((osd.panel.isSettingsPage && osd.fromSettings) ||
+        (_tvPanel && osd.panel == OsdPanel.video)) {
       osd.openPanel(OsdPanel.settings);
       return;
     }
@@ -2478,7 +2563,21 @@ class PlayerScreenState extends State<PlayerScreen>
         if (!repeat) upNext.hide();
         return KeyEventResult.handled;
       }
-      if (_upNextFocus.hasFocus) {
+      if (_tvPanel && _upNextFocus.hasFocus) {
+        // DSN-068: the capsule is one button; «Up» and «Down» are for the
+        // panel, the other arrows lead the film as without it.
+        if (k == LogicalKeyboardKey.arrowUp ||
+            k == LogicalKeyboardKey.arrowDown) {
+          osd.show();
+          _playFocus.requestFocus();
+          return KeyEventResult.handled;
+        }
+        if (repeat &&
+            k != LogicalKeyboardKey.arrowLeft &&
+            k != LogicalKeyboardKey.arrowRight) {
+          return KeyEventResult.handled;
+        }
+      } else if (_upNextFocus.hasFocus) {
         final done = _promptKey(
           _upNextFocus,
           e,
@@ -2533,6 +2632,11 @@ class PlayerScreenState extends State<PlayerScreen>
         k == LogicalKeyboardKey.browserBack ||
         // TV-002: gamepad B is Back, as on Android TV.
         k == LogicalKeyboardKey.gameButtonB) {
+      // «Back» puts away the offer alone.
+      if (!wasVisible && skipOffer.value != null) {
+        if (!repeat) _dropSkipOffer();
+        return KeyEventResult.handled;
+      }
       if (!repeat) handleBack();
       return KeyEventResult.handled;
     }
@@ -2566,7 +2670,9 @@ class PlayerScreenState extends State<PlayerScreen>
         k == LogicalKeyboardKey.numpadEnter ||
         k == LogicalKeyboardKey.gameButtonA) {
       // With the OSD hidden, Select takes the Skip Intro offer.
-      if (!wasVisible && skipSegmentOf(engine.state.value) != null) {
+      if (!wasVisible &&
+          (_tvPanel ? skipOffer.value : skipSegmentOf(engine.state.value)) !=
+              null) {
         if (!repeat) skipSegment();
         return KeyEventResult.handled;
       }
@@ -2640,6 +2746,19 @@ class PlayerScreenState extends State<PlayerScreen>
         return KeyEventResult.handled;
       }
       osd.show();
+      // The line of time lies beside the ring too: not there.
+      final p = FocusManager.instance.primaryFocus;
+      if (_tvPanel && osd.panel == OsdPanel.none) {
+        final right = k == LogicalKeyboardKey.arrowRight;
+        if (right && p == _playFocus) {
+          _tvFirst.requestFocus();
+          return KeyEventResult.handled;
+        }
+        if (!right && p == _tvFirst) {
+          _playFocus.requestFocus();
+          return KeyEventResult.handled;
+        }
+      }
       return KeyEventResult.ignored; // move between OSD buttons
     }
     if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
@@ -2664,8 +2783,15 @@ class PlayerScreenState extends State<PlayerScreen>
         return KeyEventResult.handled;
       }
       osd.show();
+      if (_tvPanel && k == LogicalKeyboardKey.arrowDown) {
+        // Down from the line, or with nothing over the film: what to choose.
+        if (!wasVisible || p == _scrubberFocus) {
+          if (!repeat) osd.openPanel(_tvLast);
+          return KeyEventResult.handled;
+        }
+      }
       if (!wasVisible) {
-        _scrubberFocus.requestFocus();
+        (_tvPanel ? _playFocus : _scrubberFocus).requestFocus();
         return KeyEventResult.handled;
       }
       // The Up Next card stands above the buttons.
@@ -2887,7 +3013,11 @@ class PlayerScreenState extends State<PlayerScreen>
                                     ),
                                   ),
                                 ),
-                                _BufferingIndicator(engine: engine),
+                                _BufferingIndicator(
+                                  engine: engine,
+                                  tv: _tvPanel,
+                                  uri: request.uri,
+                                ),
                                 // In a PiP window: the picture and subtitles only.
                                 if (!inPip || pip.overApp) ...[
                                   OsdFeedbackPill(feedback: feedback),
@@ -2937,6 +3067,7 @@ class PlayerScreenState extends State<PlayerScreen>
                                     listenable: Listenable.merge([
                                       upNext,
                                       barHeight,
+                                      osd,
                                     ]),
                                     builder: (context, _) => upNext.visible
                                         ? _UpNextCard(state: this)
@@ -3146,7 +3277,12 @@ class _AboveBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([state.osd, state.barHeight, ?state.thread]),
+    listenable: Listenable.merge([
+      state.osd,
+      state.barHeight,
+      state.sheetHeight,
+      ?state.thread,
+    ]),
     builder: (context, _) {
       final thread = state.thread;
       final line = thread == null || !enabled
@@ -3156,7 +3292,7 @@ class _AboveBar extends StatelessWidget {
               pictures: state.request.trickplay != null,
             );
       final bar = MediaQuery.sizeOf(context) == window
-          ? state.barHeight.value
+          ? state.coveredHeight
           : null;
       return TweenAnimationBuilder<double>(
         tween: Tween(
@@ -3193,14 +3329,21 @@ class _SkipButtonLayer extends StatelessWidget {
         state.upNext,
         state.barHeight,
         state.sleepTimer,
+        state.skipOffer,
       ]),
       builder: (context, _) {
-        final seg = state.skipSegmentOf(state.engine.state.value);
+        final tv = state._tvPanel;
+        final seg = tv
+            // The panel has «Skip» of its own.
+            ? (state.osd.visible ? null : state.skipOffer.value)
+            : state.skipSegmentOf(state.engine.state.value);
         // The Up Next card replaces "Skip Credits"; one question at a time,
         // and none beside an error.
         if (seg == null ||
             state.upNext.visible ||
             state.sleepTimer.asking ||
+            // «OK» puts the sleep off first.
+            (tv && state.sleepTimer.warning) ||
             state.playbackError != null) {
           return const SizedBox.shrink();
         }
@@ -3217,6 +3360,7 @@ class _SkipButtonLayer extends StatelessWidget {
             total: state.widget.autoSkipDelay.inSeconds,
             onSkip: state.skipSegment,
             focusNode: state._skipFocus,
+            lit: tv,
           ),
         );
       },
@@ -3244,10 +3388,14 @@ class _PromptPlace extends StatelessWidget {
   Widget build(BuildContext context) {
     final compact = _isCompactOsd(MediaQuery.sizeOf(context).width);
     return ListenableBuilder(
-      listenable: Listenable.merge([state.osd, state.barHeight]),
+      listenable: Listenable.merge([
+        state.osd,
+        state.barHeight,
+        state.sheetHeight,
+      ]),
       builder: (context, _) {
         final up = state.osd.visible || stays;
-        final bar = state.barHeight.value ?? (compact ? 168.0 : 132.0);
+        final bar = state.coveredHeight ?? (compact ? 168.0 : 132.0);
         return SafeArea(
           child: AnimatedPadding(
             duration: PaMotion.of(context).duration(PaTokens.osdFade),
@@ -3333,6 +3481,41 @@ class _UpNextCard extends StatelessWidget {
     // A phone on its side and a TV have width, not height.
     final wide = size.height < 640 && size.width >= 600;
     final picture = item.picture;
+    // The ring runs full while the seconds run out.
+    final progress = counts && controller.countdown > Duration.zero
+        ? 1 -
+              controller.remaining.inMilliseconds /
+                  controller.countdown.inMilliseconds
+        : null;
+    if (state._tvPanel) {
+      // One layer at a time (DSN-068): the panel covers its place.
+      if (state.osd.panel != OsdPanel.none) return const SizedBox.shrink();
+      final heading = item.franchise ? l.upNextFranchise : l.nextEpisode;
+      final title = item.franchiseTitle ?? item.request.title;
+      return _PromptPlace(
+        state: state,
+        child: SizedBox(
+          key: const ValueKey('up-next'),
+          width: 280,
+          child: Focus(
+            focusNode: state._upNextFocus,
+            child: TvNextCapsule(
+              key: const ValueKey('up-next-play'),
+              heading: heading,
+              title: title,
+              said: [
+                heading,
+                title,
+                if (counts) l.upNextIn(seconds),
+              ].join('. '),
+              picture: picture == null ? null : Builder(builder: picture),
+              progress: progress,
+              onPressed: controller.playNow,
+            ),
+          ),
+        ),
+      );
+    }
     return _PromptPlace(
       state: state,
       // A TV has no pointer on its way to it.
@@ -3365,12 +3548,7 @@ class _UpNextCard extends StatelessWidget {
               label: credits == null || item.franchise
                   ? l.playNow
                   : l.nextEpisode,
-              // The ring runs full while the seconds run out.
-              progress: counts && controller.countdown > Duration.zero
-                  ? 1 -
-                        controller.remaining.inMilliseconds /
-                            controller.countdown.inMilliseconds
-                  : null,
+              progress: progress,
               onPressed: controller.playNow,
             ),
             others: [
@@ -3446,7 +3624,10 @@ class _PlaybackErrorLayer extends StatelessWidget {
         final l = PaPlayerStrings.of(context);
         return ColoredBox(
           key: const ValueKey('player-error'),
-          color: PaTokens.videoBlack.withValues(alpha: .86),
+          color: PaTokens.videoBlack.withValues(
+            // The last frame stays in sight on a TV (DSN-068).
+            alpha: state._tvPanel ? .7 : .86,
+          ),
           child: SafeArea(
             child: PlayerMessage(
               icon: Icons.priority_high_rounded,
@@ -3532,8 +3713,12 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
 }
 
 class _BufferingIndicator extends StatelessWidget {
-  const _BufferingIndicator({required this.engine});
+  const _BufferingIndicator({required this.engine, this.tv = false, this.uri});
   final PlayerEngine engine;
+  final bool tv;
+
+  /// What plays, to say what it waits for.
+  final String? uri;
 
   @override
   Widget build(BuildContext context) {
@@ -3541,16 +3726,22 @@ class _BufferingIndicator extends StatelessWidget {
       child: ValueListenableBuilder<EngineState>(
         valueListenable: engine.state,
         // Nothing loads any more behind the error screen (BUG-316).
-        builder: (context, s, _) => s.buffering && s.error == null
-            ? Center(
+        builder: (context, s, _) => !s.buffering || s.error != null
+            ? const SizedBox.shrink()
+            : tv
+            ? TvWaiting(
+                word: uri != null && localFolderOf(uri!) == null
+                    ? PlayerBarStrings.of(context).waitingForNetwork
+                    : null,
+              )
+            : Center(
                 child: SizedBox(
                   width: 56,
                   height: 56,
                   // DSN-053: the ring of the play button, turning.
                   child: const PaMoonRing(busy: true, scale: 1.3),
                 ),
-              )
-            : const SizedBox.shrink(),
+              ),
       ),
     );
   }
@@ -3633,7 +3824,7 @@ class _Osd extends StatelessWidget {
         IgnorePointer(
           child: AnimatedOpacity(
             key: const ValueKey('osd'),
-            opacity: visible ? 1 : 0,
+            opacity: visible && !(state._tvPanel && state.osd.resting) ? 1 : 0,
             duration: fade,
             child: Stack(
               fit: StackFit.expand,
@@ -3650,10 +3841,18 @@ class _Osd extends StatelessWidget {
         // Over the shade, under the controls: their first lines were dimmed
         // together with the picture. A panel of a TV stands in their place.
         if (statsOn &&
+            ((placement != OsdPanelPlacement.corner &&
+                    placement != OsdPanelPlacement.sheet) ||
+                panel == OsdPanel.none))
+          StatsOverlay(
+            engine: engine,
+            zoom: state.zoom,
+            titled: !state._tvPanel,
+          ),
+        // A tall TV panel reaches the title bar. The low panel of a TV names
+        // the film itself.
+        if (!state._tvPanel &&
             (placement != OsdPanelPlacement.corner || panel == OsdPanel.none))
-          StatsOverlay(engine: engine, zoom: state.zoom),
-        // A tall TV panel reaches the title bar.
-        if (placement != OsdPanelPlacement.corner || panel == OsdPanel.none)
           Positioned(
             left: compact ? 12 : 24,
             right: compact ? 12 : 24,
@@ -3770,7 +3969,11 @@ class _Osd extends StatelessWidget {
                         state: state,
                         engine: engine,
                         layout: layout,
-                        visible: visible,
+                        // Glass is not laid on glass: the sheet stands
+                        // in the place of the panel.
+                        visible:
+                            visible &&
+                            !(state._tvPanel && panel != OsdPanel.none),
                       ),
                     ),
                   ),
@@ -3788,50 +3991,56 @@ class _Osd extends StatelessWidget {
                   OsdPanelPlacement.side => Alignment.bottomRight,
                   OsdPanelPlacement.bottom => Alignment.bottomCenter,
                   OsdPanelPlacement.corner => Alignment.bottomLeft,
+                  OsdPanelPlacement.sheet => Alignment.bottomCenter,
                 },
-                child: OsdSidePanel(
-                  panel: panel,
-                  placement: placement,
-                  onSelectVideo: engine is VideoTrackEngine
-                      ? state.selectVideo
+                child: _SheetHeight(
+                  height: placement == OsdPanelPlacement.sheet
+                      ? state.sheetHeight
                       : null,
-                  onSelectAngle: state.selectAngle,
-                  subtitleSettings: state.widget.subtitleSettings,
-                  onSubtitleSettings: state.widget.subtitleSettings == null
-                      ? null
-                      : state.widget.onSubtitleSettings,
-                  engine: engine,
-                  request: req,
-                  osd: state.osd,
-                  onClose: state.closePanel,
-                  onSelectSubtitle: state.selectSubtitle,
-                  onSubtitleFile: state.addSubtitleFile,
-                  onSubtitleDelay: state.setSubtitleDelay,
-                  onSubtitleDownloaded: state.addDownloadedSubtitle,
-                  subtitleLanguages: state.subtitlePreferences.languages,
-                  onSelectAudio: state.selectAudio,
-                  onAudioDelay: engine is AudioProcessingEngine
-                      ? state.setAudioDelay
-                      : null,
-                  audioProcessing: state.widget.onAudioProcessing == null
-                      ? null
-                      : state.widget.audioProcessing,
-                  onAudioProcessing: state.changeAudioProcessing,
-                  zoom: state.zoom,
-                  onZoom: state.setZoom,
-                  pinchScale: state.pinchScale,
-                  onResetPinch: () => state.pinchScale.value = 1.0,
-                  chapters: state.chaptersOf(engine.state.value),
-                  onSeek: state.seekTo,
-                  statsVisible: state.statsVisible,
-                  onStats: state.setStatsVisible,
-                  onExportStats: PlayerScreen.statsExporter == null
-                      ? null
-                      : state.exportStats,
-                  speeds: state.widget.speeds,
-                  sleepTimer: state.sleepTimer,
-                  sleepEndOfItem: state.sleepEndOfItem,
-                  sleepStillWatching: state._loadNext != null && !state._live,
+                  child: OsdSidePanel(
+                    panel: panel,
+                    placement: placement,
+                    onSelectVideo: engine is VideoTrackEngine
+                        ? state.selectVideo
+                        : null,
+                    onSelectAngle: state.selectAngle,
+                    subtitleSettings: state.widget.subtitleSettings,
+                    onSubtitleSettings: state.widget.subtitleSettings == null
+                        ? null
+                        : state.widget.onSubtitleSettings,
+                    engine: engine,
+                    request: req,
+                    osd: state.osd,
+                    onClose: state.closePanel,
+                    onSelectSubtitle: state.selectSubtitle,
+                    onSubtitleFile: state.addSubtitleFile,
+                    onSubtitleDelay: state.setSubtitleDelay,
+                    onSubtitleDownloaded: state.addDownloadedSubtitle,
+                    subtitleLanguages: state.subtitlePreferences.languages,
+                    onSelectAudio: state.selectAudio,
+                    onAudioDelay: engine is AudioProcessingEngine
+                        ? state.setAudioDelay
+                        : null,
+                    audioProcessing: state.widget.onAudioProcessing == null
+                        ? null
+                        : state.widget.audioProcessing,
+                    onAudioProcessing: state.changeAudioProcessing,
+                    zoom: state.zoom,
+                    onZoom: state.setZoom,
+                    pinchScale: state.pinchScale,
+                    onResetPinch: () => state.pinchScale.value = 1.0,
+                    chapters: state.chaptersOf(engine.state.value),
+                    onSeek: state.seekTo,
+                    statsVisible: state.statsVisible,
+                    onStats: state.setStatsVisible,
+                    onExportStats: PlayerScreen.statsExporter == null
+                        ? null
+                        : state.exportStats,
+                    speeds: state.widget.speeds,
+                    sleepTimer: state.sleepTimer,
+                    sleepEndOfItem: state.sleepEndOfItem,
+                    sleepStillWatching: state._loadNext != null && !state._live,
+                  ),
                 ),
               ),
             ),
@@ -3839,6 +4048,20 @@ class _Osd extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Measures the sheet of a TV; other panels are left as they are.
+class _SheetHeight extends StatelessWidget {
+  const _SheetHeight({required this.height, required this.child});
+
+  final ValueNotifier<double?>? height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (height) {
+    final height? => PlayerBarHeight(height: height, child: child),
+    null => child,
+  };
 }
 
 /// Words straight on the picture stand on a soft dark of their own.
@@ -4056,6 +4279,9 @@ class _BottomBar extends StatelessWidget {
               state.sleepTimer.active,
           onPressed: () => state.osd.openPanel(OsdPanel.settings),
         );
+        if (state._tvPanel) {
+          return _tvPanel(context, s, l, bar, chapters);
+        }
         final desktop = layout == PlayerBarLayout.desktop;
         final more = _MoreButtons(state: state, layout: layout);
         return FocusTraversalGroup(
@@ -4140,6 +4366,137 @@ class _BottomBar extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  /// DSN-068: what a remote needs, on one low piece of glass.
+  Widget _tvPanel(
+    BuildContext context,
+    EngineState s,
+    PaPlayerStrings l,
+    PlayerBarStrings bar,
+    List<PlaybackChapter> chapters,
+  ) {
+    final next = state.nextTitleAction(context);
+    final chapter = chapterIndexAt(chapters, s.position);
+    TvPanelAction choose(
+      Key key,
+      IconData icon,
+      String word,
+      VoidCallback onPressed, {
+      bool active = false,
+      FocusNode? node,
+    }) => TvPanelAction(
+      word: word,
+      button: sideButton(
+        layout,
+        key: key,
+        icon: icon,
+        tooltip: word,
+        active: active,
+        focusNode: node,
+        onPressed: onPressed,
+      ),
+    );
+    void open(OsdPanel p) {
+      state._tvLast = p;
+      state.osd.openPanel(p);
+    }
+
+    return FocusTraversalGroup(
+      child: TvPlayerPanel(
+        key: const ValueKey('tv-panel'),
+        visible: visible,
+        resting: state.osd.resting,
+        time: formatDuration(s.position),
+        title: state.request.title,
+        facts: [
+          if (chapter >= 0) chapterTitle(chapters, chapter, l),
+          if (s.duration > Duration.zero)
+            bar.endsAt(endsAtLabel(state.now.value, s)),
+        ].join(' · '),
+        ring: transportButton(
+          layout,
+          s.playing ? PlayerGlyph.pause : PlayerGlyph.play,
+          key: const ValueKey('osd-play'),
+          focusNode: state._playFocus,
+          progress: s.duration <= Duration.zero
+              ? null
+              : s.position.inMilliseconds / s.duration.inMilliseconds,
+          tooltip: s.playing ? l.pause : l.play,
+          onPressed: state.togglePlay,
+        ),
+        actions: [
+          if (state.skipSegmentOf(s) != null)
+            choose(
+              const ValueKey('osd-skip-now'),
+              Icons.fast_forward_rounded,
+              bar.skip,
+              state.skipSegment,
+              node: state._tvSkip,
+            ),
+          choose(
+            const ValueKey('osd-subtitles'),
+            Icons.subtitles_outlined,
+            l.subtitles,
+            () => open(OsdPanel.subtitles),
+            active: s.subtitleTrack != null && !s.subtitleTrack!.isOff,
+            node: state._tvActions,
+          ),
+          choose(
+            const ValueKey('osd-audio'),
+            Icons.graphic_eq_rounded,
+            l.audio,
+            () => open(OsdPanel.audio),
+          ),
+          if (chapters.length > 1)
+            choose(
+              const ValueKey('osd-chapters'),
+              Icons.video_library_outlined,
+              l.chapters,
+              () => open(OsdPanel.chapters),
+            ),
+          if (next != null)
+            choose(
+              const ValueKey('osd-next'),
+              Icons.skip_next_rounded,
+              next.tooltip,
+              next.run,
+            ),
+          choose(
+            const ValueKey('osd-settings'),
+            Icons.more_horiz_rounded,
+            bar.more,
+            () => open(OsdPanel.settings),
+            active:
+                s.rate != 1.0 ||
+                state.zoom.value != VideoZoom.fit ||
+                state.sleepTimer.active,
+          ),
+          ...?state.widget.osdActions?.call(context),
+        ],
+        line: Scrubber(
+          key: const ValueKey('osd-scrubber'),
+          inline: true,
+          scale: layout.scale,
+          focusNode: state._scrubberFocus,
+          showFocus: PlayerFocusLook.of(context),
+          position: s.position,
+          duration: s.duration,
+          buffer: s.buffer,
+          onSeek: state.seekTo,
+          // A mouse on a computer in the TV mode.
+          trickplay: state.request.trickplay,
+          previewBottom: state.barHeight.value == null
+              ? null
+              : state.barHeight.value! -
+                    layout.margin(MediaQuery.sizeOf(context)).bottom -
+                    TvPlayerPanel.under +
+                    8,
+          chapters: chapters,
+          chapterName: (i) => chapterTitle(chapters, i, l),
+        ),
+      ),
     );
   }
 }
