@@ -115,6 +115,7 @@ long-press-menu-section-*  # DSN-038: grey section title of the «•••» me
 media-delete-size  # LIB-029: total size line in the delete confirmation (text, not interactive)
 mini-player  # DSN-054: the mini player itself, cited by now-playing-bar
 mini-player-plate  # DSN-054: surface of the TV mini player, cited as mini-player-tv
+mini-player-tv
 music-header-details  # album/artist header text line (MusicBrainz details)
 music-header-title  # DSN-054: title of an album, artist or list page
 nav-sidebar-panel  # DSN-035: focus group of the sidebar panel (container); tests tell its scroll view from the page
@@ -259,6 +260,7 @@ tv-light  # DSN-061: the layer of light under the pages of the TV mode, nothing 
 tv-quick-first  # DSN-064: the first page of the quick menu, a place
 tv-quick-options-*  # DSN-064: the page of a choice, a place
 tv-slot-*  # DSN-061: dynamic prefix; a place over the pages of the TV mode, what stands in it has keys of its own
+tv-state
 twitch-archive-calendar-dialog  # day picker dialog container, opened by twitch-archive-calendar (TWI-189)
 twitch-archive-library-empty  # empty-state text of the archive library (TWI-186)
 twitch-archive-no-matches  # «Ничего не нашлось» status text of the archive search (TWI-187)
