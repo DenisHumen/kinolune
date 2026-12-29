@@ -262,11 +262,12 @@ class DetailRoundButton extends StatelessWidget {
               ? Colors.transparent
               : KColors.onArt.withValues(alpha: .12);
           final fg = focused ? KColors.focusLabel : KColors.onArt;
-          return AnimatedContainer(
-            duration: KMotion.focus,
-            width: size,
-            height: size,
-            decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+          // DSN-067: a sign without a word cannot be read from three metres:
+          // in the focus of a TV the circle opens into a capsule that says
+          // what it does.
+          final opens = d.isTv && this.size == null;
+          final sign = SizedBox.square(
+            dimension: size,
             child: ExcludeSemantics(
               child: Stack(
                 alignment: Alignment.center,
@@ -304,6 +305,51 @@ class DetailRoundButton extends StatelessWidget {
                 ],
               ),
             ),
+          );
+          final motion = PaMotion.of(context);
+          return AnimatedContainer(
+            duration: KMotion.focus,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(size / 2),
+            ),
+            child: !opens
+                ? sign
+                : AnimatedSize(
+                    duration: motion.duration(KMotion.focus),
+                    curve: Curves.easeOutCubic,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        sign,
+                        if (focused)
+                          ExcludeSemantics(
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                end: 18,
+                              ),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 240,
+                                ),
+                                child: Text(
+                                  label,
+                                  key: const ValueKey('detail-round-word'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: d.type.callout,
+                                    fontWeight: FontWeight.w600,
+                                    color: fg,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
           );
         },
       ),
