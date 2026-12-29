@@ -941,8 +941,7 @@ mod tests {
     }
 
     #[test]
-    fn library_names_are_path_components() {
-    }
+    fn library_names_are_path_components() {}
 
     #[test]
     fn memory_reads() {

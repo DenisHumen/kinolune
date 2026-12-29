@@ -49,8 +49,17 @@ mod tests {
 
     #[test]
     fn libraries_are_folders() {
-        let folders = library_folders(&[(1, "Films"), (2, " films "), (3, "a/b"), (4, " .. "), (5, "")]);
+        let folders = library_folders(&[
+            (1, "Films"),
+            (2, " films "),
+            (3, "a/b"),
+            (4, " .. "),
+            (5, ""),
+        ]);
         let names: Vec<&str> = folders.iter().map(|(_, n)| n.as_str()).collect();
-        assert_eq!(names, ["Films", "films (2)", "a_b", "Library 4", "Library 5"]);
+        assert_eq!(
+            names,
+            ["Films", "films (2)", "a_b", "Library 4", "Library 5"]
+        );
     }
 }
