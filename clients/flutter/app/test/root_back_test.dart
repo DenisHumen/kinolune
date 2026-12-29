@@ -22,6 +22,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/trailers/trailer_controller.dart';
 import 'package:kinolune/trailers/trailer_platform.dart';
+import 'package:kinolune/tv_mode/keyboard/tv_keyboard.dart' show TvKeyboard;
 import 'package:kinolune/tv_mode/gamepad_input.dart';
 import 'package:kinolune/tv_mode/pad_actions.dart';
 import 'package:kinolune/twitch/twitch_embed.dart' show TwitchEmbedEngine;
@@ -170,6 +171,13 @@ void main() {
         show(t, services);
         await settle(t, 6);
         expect(_root(t).canPop(), isTrue);
+        // DSN-070: the keyboard on the screen is a step of its own.
+        if (TvKeyboard.current.value!.open) {
+          await t.sendKeyEvent(key);
+          await settle(t, 2);
+          expect(TvKeyboard.current.value!.open, isFalse);
+          expect(_root(t).canPop(), isTrue, reason: 'only the keyboard');
+        }
         await t.sendKeyEvent(key);
         await settle(t, 6);
         expect(_root(t).canPop(), isFalse, reason: '$name, ${key.keyLabel}');

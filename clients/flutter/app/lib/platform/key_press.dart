@@ -13,6 +13,11 @@ import 'package:flutter/widgets.dart';
 /// whoever watches for «a key moved the focus» listens to both.
 final keyPressWatchers = <void Function(KeyEvent event)>{};
 
+/// Asked before the widgets whether such a key is theirs, as the early
+/// handlers of [FocusManager] are of the keys of a keyboard: the keyboard on
+/// the screen of the TV mode (DSN-070).
+final keyPressFirst = <bool Function(KeyEvent event)>{};
+
 /// A key by both of its names.
 typedef KeyPair = (LogicalKeyboardKey, PhysicalKeyboardKey);
 
@@ -42,6 +47,9 @@ class CancelledKeyUpEvent extends KeyUpEvent {
 bool sendKeyEvent(KeyEvent event) {
   for (final watcher in [...keyPressWatchers]) {
     watcher(event);
+  }
+  for (final first in [...keyPressFirst]) {
+    if (first(event)) return true;
   }
   final focus = FocusManager.instance;
   final node = focus.primaryFocus;

@@ -55,6 +55,7 @@ import 'screen_brightness.dart';
 import 'sleep_timer.dart';
 import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
+import 'tv/tv_thread.dart';
 import 'up_next.dart';
 
 part 'mini_window.dart';
@@ -371,6 +372,42 @@ class PlayerScreenState extends State<PlayerScreen>
   int _nextGeneration = 0;
   bool _endHandled = false;
   final OsdController osd = OsdController(autoHide: PaTokens.osdAutoHide);
+
+  /// How the arrows of a remote look for a place (DSN-068); null elsewhere.
+  late final TvThread? thread = !widget.tvLayout
+      ? null
+      : (TvThread(
+          position: () => engine.state.value.position,
+          duration: () => engine.state.value.duration,
+          playing: () => engine.state.value.playing,
+          seek: _seekQuietly,
+          pause: () => engine.pause(),
+          resume: resume,
+          step: widget.seekStep,
+        )..addListener(_onThread));
+  bool _threadOpen = false;
+
+  void _onThread() {
+    final open = thread!.open;
+    if (open == _threadOpen) return;
+    _threadOpen = open;
+    osd.quiet = open;
+    if (open) {
+      osd.hide();
+    } else if (!engine.state.value.playing && !thread!.goesOn) {
+      // It stood still before: the controls of a pause are back.
+      osd.show();
+    }
+  }
+
+  /// [seekTo] without the controls coming up.
+  void _seekQuietly(Duration target) {
+    if (_engineUnavailable || widget.canSeek?.call() == false) return;
+    if (_endHandled && target >= engine.state.value.position) return;
+    engine.seek(target);
+    _progress?.onSeek(target);
+  }
+
   final FocusNode _rootFocus = FocusNode(debugLabel: 'player-root');
   final FocusNode _scrubberFocus = FocusNode(debugLabel: 'player-scrubber');
   final FocusNode _playFocus = FocusNode(debugLabel: 'player-play');
@@ -1794,6 +1831,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _skipFocus.dispose();
     _upNextFocus.dispose();
     _askFocus.dispose();
+    if (widget.tvLayout) thread?.dispose();
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
@@ -1854,6 +1892,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _progress?.close();
     request.trickplay?.dispose();
     upNext.dispose();
+    if (widget.tvLayout) thread?.dispose();
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
@@ -2369,7 +2408,15 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    if (e is KeyUpEvent) {
+      if ((thread?.pressed ?? false) &&
+          (e.logicalKey == LogicalKeyboardKey.arrowLeft ||
+              e.logicalKey == LogicalKeyboardKey.arrowRight)) {
+        thread!.up();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     // BUG-066: a text field's keys are text; Esc still closes and goes back.
     if (_typing() && e.logicalKey != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
@@ -2401,6 +2448,24 @@ class PlayerScreenState extends State<PlayerScreen>
             k == LogicalKeyboardKey.numpadEnter ||
             k == LogicalKeyboardKey.gameButtonA)) {
       if (!repeat) sleepTimer.extend();
+      return KeyEventResult.handled;
+    }
+
+    if (thread case final t? when t.open) {
+      if (k == LogicalKeyboardKey.arrowLeft ||
+          k == LogicalKeyboardKey.arrowRight) {
+        repeat ? t.again() : t.down(k == LogicalKeyboardKey.arrowLeft ? -1 : 1);
+        return KeyEventResult.handled;
+      }
+      final watches =
+          k == LogicalKeyboardKey.select ||
+          k == LogicalKeyboardKey.enter ||
+          k == LogicalKeyboardKey.numpadEnter ||
+          k == LogicalKeyboardKey.gameButtonA ||
+          k == LogicalKeyboardKey.space ||
+          k == LogicalKeyboardKey.mediaPlay ||
+          k == LogicalKeyboardKey.mediaPlayPause;
+      if (!repeat) watches ? t.watch() : t.cancel();
       return KeyEventResult.handled;
     }
 
@@ -2554,6 +2619,16 @@ class PlayerScreenState extends State<PlayerScreen>
         _lastLiveRepeat = repeat ? now : null;
         final step = repeat ? const Duration(seconds: 30) : widget.seekStep;
         seekBy(k == LogicalKeyboardKey.arrowLeft ? -step : step);
+        return KeyEventResult.handled;
+      }
+      // On a TV nothing but the thread comes up; the line of the bar in the
+      // focus moves by itself.
+      if (thread case final t?
+          when !_live &&
+              (!wasVisible ||
+                  FocusManager.instance.primaryFocus == _rootFocus)) {
+        t.chapters = chaptersOf(engine.state.value);
+        repeat ? t.again() : t.down(k == LogicalKeyboardKey.arrowLeft ? -1 : 1);
         return KeyEventResult.handled;
       }
       if (_seekFocus) {
@@ -2847,6 +2922,16 @@ class PlayerScreenState extends State<PlayerScreen>
                                           ),
                                         ),
                                   ),
+                                  if (thread case final t?)
+                                    TvThreadLayer(
+                                      thread: t,
+                                      trickplay: request.trickplay,
+                                      chapterName: (i) => chapterTitle(
+                                        t.chapters,
+                                        i,
+                                        PaPlayerStrings.of(context),
+                                      ),
+                                    ),
                                   _SkipButtonLayer(state: this),
                                   ListenableBuilder(
                                     listenable: Listenable.merge([
@@ -3061,14 +3146,24 @@ class _AboveBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([state.osd, state.barHeight]),
+    listenable: Listenable.merge([state.osd, state.barHeight, ?state.thread]),
     builder: (context, _) {
+      final thread = state.thread;
+      final line = thread == null || !enabled
+          ? 0.0
+          : TvThreadLayer.heightOf(
+              thread.phase,
+              pictures: state.request.trickplay != null,
+            );
       final bar = MediaQuery.sizeOf(context) == window
           ? state.barHeight.value
           : null;
       return TweenAnimationBuilder<double>(
         tween: Tween(
-          end: enabled && state.osd.visible && bar != null ? bar + 8 : 0,
+          end: math.max(
+            line,
+            enabled && state.osd.visible && bar != null ? bar + 8 : 0,
+          ),
         ),
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero

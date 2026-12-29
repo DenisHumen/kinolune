@@ -154,9 +154,9 @@ void main() {
       final card = await onCard(t);
       final root = _root(t)..show(TvSlot.quickMenu, (_) => _panel('menu'));
       await settle(t, 4);
-      root.show(TvSlot.keyboard, (_) => _panel('keys'));
+      root.show(TvSlot.sheet, (_) => _panel('keys'));
       await settle(t, 4);
-      // The keyboard is lower than the menu: the menu keeps the remote.
+      // The sheet is lower than the menu: the menu keeps the remote.
       expect(_in(find.byKey(const ValueKey('panel-menu'))), isTrue);
       root.show(TvSlot.ambient, (_) => _panel('idle'));
       await settle(t, 4);
@@ -180,20 +180,20 @@ void main() {
     await open(t);
     var steps = 0;
     final root = _root(t)
-      ..show(TvSlot.keyboard, (_) => _panel('keys'), onBack: () => ++steps < 2);
+      ..show(TvSlot.sheet, (_) => _panel('keys'), onBack: () => ++steps < 2);
     await settle(t, 4);
     await t.sendKeyEvent(
       LogicalKeyboardKey.goBack,
       physicalKey: PhysicalKeyboardKey.escape,
     );
     await settle(t, 4);
-    expect(root.shows(TvSlot.keyboard), isTrue);
+    expect(root.shows(TvSlot.sheet), isTrue);
     await t.sendKeyEvent(
       LogicalKeyboardKey.goBack,
       physicalKey: PhysicalKeyboardKey.escape,
     );
     await settle(t, 4);
-    expect(root.shows(TvSlot.keyboard), isFalse);
+    expect(root.shows(TvSlot.sheet), isFalse);
     expect(steps, 2);
   });
 

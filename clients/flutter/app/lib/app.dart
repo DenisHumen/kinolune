@@ -856,6 +856,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                 child: TvRoot(
                   key: _tvRoot,
                   enabled: tv,
+                  keys: _services.tvMode.on,
                   locked: _services.loaded && _services.profileControl.locked,
                   child: app,
                 ),
