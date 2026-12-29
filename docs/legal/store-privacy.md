@@ -65,13 +65,14 @@ Apple относит запуски приложения к *Product Interaction
 | Usage Data → Product Interaction | достижения | Да | Нет | App Functionality |
 | Usage Data → Other Usage Data | сколько байт за месяц прошло через ретранслятор Kinolune+ | Да | Нет | App Functionality |
 | User Content → Customer Support | отзыв, который отправил сам пользователь | Да | Нет | App Functionality |
+| User Content → Photos or Videos | фото аккаунта: из Google или выбранное человеком (SUB-042) | Да | Нет | App Functionality |
 
 - RevenueCat — «third-party partner» в смысле Apple: его данные декларируем мы.
-- Имя не запрашивается и не хранится (вход просит только `openid` и `email`), строка Contact Info → Name не нужна.
+- Вход через Google просит `openid`, `email` и `profile`. Из `profile` берётся только фото (SUB-042). Имя приходит вместе с ним, сервер его не хранит; нужна ли из-за этого строка Contact Info → Name — **[проверить]**. Apple фото не передаёт.
 - Токен пушей уходит на сервер только у аккаунта с Kinolune+ (SUB-040). У остальных Device ID — это открытый ключ устройства.
 - Если облачная синхронизация хранит на нашем сервере записи, которые мы не можем прочитать, вопрос о них решать при её включении.
 - Для аккаунтов Apple требует удаление аккаунта из приложения.
-- `NSPrivacyCollectedDataTypes` в манифестах сейчас пуст. Для вариантов Б и В его надо заполнить теми же строками **до** сборки.
+- `NSPrivacyCollectedDataTypes` в манифестах сейчас пуст. Для вариантов Б и В его надо заполнить теми же строками **до** сборки; для фото аккаунта это `NSPrivacyCollectedDataTypePhotosorVideos` (связано с человеком, без трекинга, App Functionality).
 
 **Синхронизация переписки через облако Kinolune+** (TWI-053, только сборки с `KINOLUNE_ACCOUNT_URL`): содержимое не декларируем — оно зашифровано ключом, которого у нас нет, то есть доступа к нему в смысле определения Apple мы не получаем. Учётная запись Kinolune+ — отдельный вопрос анкеты, эта строка его не решает **[проверить]**.
 
@@ -117,6 +118,7 @@ Apple относит запуски приложения к *Product Interaction
 | Personal info → **User IDs** | Yes | No (user-initiated) | Yes | Optional | App functionality, Account management | Логин или токен пользователя в Twitch, Trakt, OpenSubtitles, AniDB — передаются только самому сервису при входе |
 | Audio → **Other audio files** **[проверить]** | Yes | No | Yes | Optional | App functionality | Акустический отпечаток для AcoustID — только при opt-in. Если фича в store-сборке выключена, строку убрать |
 | App info and performance → **Other app performance data** **[проверить]** — только сборка с `KINOLUNE_ACCOUNT_URL` (SUB-030) | Yes | No | No | Optional (выключается в настройках) | Analytics | Счётчик установок: платформа, версия, случайный идентификатор одного дня |
+| Photos and videos → **Photos** — только сборка с `KINOLUNE_ACCOUNT_URL` (SUB-042) | Yes | No | No | Optional | App functionality, Account management | Фото аккаунта, которое человек выбрал сам: на сервер уходит маленький квадрат, а не файл |
 
 **Не декларируем** (и почему):
 - *App info and performance → Crash logs / Diagnostics*: отчёты и логи приложение само не отправляет. Пользователь вручную прикладывает файл к issue на GitHub — это его действие вне приложения.

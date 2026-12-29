@@ -222,8 +222,18 @@ jobs:
         run: rustup toolchain install && rustup show active-toolchain
       # No Rust cache on purpose: these binaries are published, so they are
       # built from scratch (no cache poisoning); a build takes a few minutes.
+      # BUG-413: alpha.1 to alpha.3 went out without the key, and no server
+      # found a poster. What is published is built with it or not at all.
+      - name: The TMDB key is there
+        if: github.event_name != 'pull_request'
+        env:
+          CARGO_PA_TMDB_API_KEY: ${{ secrets.PA_TMDB_API_KEY }}
+        run: '[ -n "$CARGO_PA_TMDB_API_KEY" ] || { echo "::error::The secret PA_TMDB_API_KEY is missing: the server would find no posters"; exit 1; }'
       - name: Build
         if: matrix.libc == 'gnu'
+        env:
+          # The project's TMDB key (DEC-008); a pull request from a fork has none.
+          CARGO_PA_TMDB_API_KEY: ${{ secrets.PA_TMDB_API_KEY }}
         run: cargo build --locked --release -p pa-server --features twitch --bin alpha-media --target "$TARGET"
       # The musl archive is the program of the image with its libraries and our
       # LGPL FFmpeg, which the scanner needs (packaging/server/Dockerfile).
@@ -231,6 +241,8 @@ jobs:
         if: matrix.libc == 'musl'
         env:
           IMAGE: ${{ needs.meta.outputs.image }}
+          # The project's TMDB key (DEC-008); a pull request from a fork has none.
+          TMDB: ${{ secrets.PA_TMDB_API_KEY }}
         run: |
           # CI-014: a pull request that changes neither FFmpeg nor the packaging
           # takes the FFmpeg files of the published image instead of building
@@ -241,7 +253,7 @@ jobs:
           fi
           docker buildx create --use --name kinolune >/dev/null
           docker buildx build -f packaging/server/Dockerfile --target bundle "${ffmpeg[@]}" \
-            --build-arg KINOLUNE_ACCOUNT_URL --provenance=false \
+            --build-arg KINOLUNE_ACCOUNT_URL --secret id=tmdb,env=TMDB --provenance=false \
             --output "type=local,dest=target/$TARGET/release" .
           sudo cp -R "target/$TARGET/release/kinolune-server" /usr/local/lib/
       - name: Smoke test (/health)
@@ -358,11 +370,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # BUG-413: alpha.1 to alpha.3 went out without the key, and no server
+      # found a poster. What is published is built with it or not at all.
+      - name: The TMDB key is there
+        if: github.event_name != 'pull_request'
+        env:
+          CARGO_PA_TMDB_API_KEY: ${{ secrets.PA_TMDB_API_KEY }}
+        run: '[ -n "$CARGO_PA_TMDB_API_KEY" ] || { echo "::error::The secret PA_TMDB_API_KEY is missing: the server would find no posters"; exit 1; }'
       - name: Build
+        env:
+          # The project's TMDB key (DEC-008); a pull request from a fork has none.
+          TMDB: ${{ secrets.PA_TMDB_API_KEY }}
         run: |
           docker buildx create --use --name kinolune >/dev/null
           docker buildx build --platform "$PLATFORM" -f packaging/server/Dockerfile \
-            --build-arg "VERSION=$VERSION" --build-arg KINOLUNE_ACCOUNT_URL --provenance=false \
+            --build-arg "VERSION=$VERSION" --build-arg KINOLUNE_ACCOUNT_URL \
+            --secret id=tmdb,env=TMDB --provenance=false \
             --load -t "kinolune-server:ci" .
       - name: Smoke test (/health)
         run: packaging/server/test/binary-smoke.sh image kinolune-server:ci
@@ -400,11 +423,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ARCH: ${{ matrix.arch }}
+          # The project's TMDB key (DEC-008); a pull request from a fork has none.
+          TMDB: ${{ secrets.PA_TMDB_API_KEY }}
         run: |
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           # Same build (cached) pushed by digest; `manifest` joins the architectures.
           docker buildx build --platform "$PLATFORM" -f packaging/server/Dockerfile \
-            --build-arg "VERSION=$VERSION" --build-arg KINOLUNE_ACCOUNT_URL --provenance=false \
+            --build-arg "VERSION=$VERSION" --build-arg KINOLUNE_ACCOUNT_URL \
+            --secret id=tmdb,env=TMDB --provenance=false \
             --output "type=image,name=$IMAGE_REPO,push-by-digest=true,name-canonical=true,push=true" \
             --metadata-file meta.json .
           digest="$(jq -r '."containerimage.digest"' meta.json)"

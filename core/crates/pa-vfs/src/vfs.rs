@@ -144,6 +144,21 @@ pub trait Vfs: Send + Sync + fmt::Debug {
             format!("{path}: this source does not make copies"),
         ))
     }
+
+    /// Whether this source keeps the hashes of its files and hands them over
+    /// ([`known_oshash`](Self::known_oshash)): the user's own server
+    /// (LIB-034).
+    fn knows_hashes(&self) -> bool {
+        false
+    }
+
+    /// The size and the OSHash of the file at `path` when the source knows
+    /// them already. Reads nothing for it: `None` means "not known", not
+    /// that there is no such file.
+    fn known_oshash(&self, path: &VfsPath) -> Option<(u64, String)> {
+        let _ = path;
+        None
+    }
 }
 
 impl<T: Vfs + ?Sized> Vfs for Box<T> {
@@ -162,6 +177,12 @@ impl<T: Vfs + ?Sized> Vfs for Box<T> {
     fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
         (**self).prepare(path, variant, start)
     }
+    fn knows_hashes(&self) -> bool {
+        (**self).knows_hashes()
+    }
+    fn known_oshash(&self, path: &VfsPath) -> Option<(u64, String)> {
+        (**self).known_oshash(path)
+    }
 }
 
 impl<T: Vfs + ?Sized> Vfs for std::sync::Arc<T> {
@@ -179,5 +200,11 @@ impl<T: Vfs + ?Sized> Vfs for std::sync::Arc<T> {
     }
     fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
         (**self).prepare(path, variant, start)
+    }
+    fn knows_hashes(&self) -> bool {
+        (**self).knows_hashes()
+    }
+    fn known_oshash(&self, path: &VfsPath) -> Option<(u64, String)> {
+        (**self).known_oshash(path)
     }
 }
