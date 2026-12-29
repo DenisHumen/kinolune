@@ -391,10 +391,11 @@ jobs:
         run: packaging/server/test/binary-smoke.sh image kinolune-server:ci
       - name: The scanner reads durations and tracks with the image's FFmpeg
         run: |
-          docker run -d --name probe-check -e ALPHA_MEDIA_MDNS=off -e ALPHA_MEDIA_METADATA=off kinolune-server:ci >/dev/null
+          # A container offers only the folders it was given (SRV-033).
+          docker run -d --name probe-check -v /media -e ALPHA_MEDIA_MDNS=off -e ALPHA_MEDIA_METADATA=off kinolune-server:ci >/dev/null
           for _ in $(seq 30); do docker exec probe-check test -s /var/lib/kinolune-server/setup-code.txt && break; sleep 1; done
           python3 -I packaging/server/test/probe-check.py probe-check || { docker logs probe-check | tail -n 40; exit 1; }
-          docker rm -f probe-check >/dev/null
+          docker rm -fv probe-check >/dev/null
       - name: Transcode tests with our FFmpeg (SRV-008, SRV-012)
         if: matrix.arch == 'amd64'
         run: |
