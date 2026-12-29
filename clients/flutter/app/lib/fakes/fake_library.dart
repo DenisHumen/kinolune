@@ -1215,6 +1215,7 @@ class FakeLibrary
           sizeBytes: v.sizeBytes,
           durationMs: v.durationMs,
           isDefault: v.id == chosen,
+          ways: v.ways,
         ),
     ];
   }

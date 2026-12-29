@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MPL-2.0
+# Две папки одного сериала, у второй к названию добавлен подзаголовок, и ни
+# одна база этого подзаголовка не знает (BUG-414). Разные файлы на одних
+# сериях — не версии: файлы с подзаголовком ждут человека.
+# Названия выдуманы.
+title = "Подзаголовок, которого не знает никто, поверх первого сезона"
+source = "BUG-414"
+files = [
+  "Quiet Shore/Quiet Shore - S01E{01..12}.mp4",
+  "Quiet Shore Falling Star/Quiet Shore Falling Star S01E{01..12}.mp4",
+]
+
+[[tmdb.tv]]
+id = 900406
+name = "Тихий берег"
+original = "静かな岸"
+year = 2007
+aka = ["Quiet Shore", "Quiet Shore: Falling Star"]
+seasons = { 1 = 12 }
+
+[[expect]]
+work = "tv:900406"
+seasons = { 1 = "1-12" }
+files = 24
+review = 12

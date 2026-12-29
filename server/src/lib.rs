@@ -346,9 +346,9 @@ pub struct Server {
     compat: compat::CompatWatch,
     install_count: install_count::InstallCount,
     os_updater: os_update::OsUpdater,
-    /// Access from outside the home over iroh (SRV-013), until `run`.
-    remote: Option<remote::Remote>,
-    remote_info: remote::RemoteInfo,
+    /// Access from outside the home over iroh (SRV-013), switched from the
+    /// owner's app too (SRV-029).
+    remote: remote::RemoteControl,
     /// The web pages (SRV-026).
     web: web::Web,
 }
@@ -544,16 +544,16 @@ impl Server {
         optimizer.register(&jobs);
         // SRV-013: remote access over iroh, when the owner turned it on;
         // our relay (`relay = "kinolune-plus"`) at its configured address.
-        let remote = remote::Remote::start(
+        let remote = remote::RemoteControl::open(
             &config.remote,
+            data_dir,
             hub.pairing().secrets(),
-            &remote::ConfiguredPlusRelay(config.remote.plus_relay_url.clone()),
-        )
-        .await;
-        let remote_info = remote
-            .as_ref()
-            .map(remote::Remote::info)
-            .unwrap_or_default();
+            Box::new(remote::ConfiguredPlusRelay(
+                config.remote.plus_relay_url.clone(),
+            )),
+            config.clients == net::Clients::Any,
+        );
+        remote.apply().await;
         let bound = listener.local_addr().map_err(|source| Error::Io {
             context: "local address".to_owned(),
             source,
@@ -562,7 +562,6 @@ impl Server {
         Ok(Self {
             web,
             remote,
-            remote_info,
             compat: compat::CompatWatch::new(&config.updates),
             install_count: install_count::InstallCount::open(&config.stats, data_dir),
             os_updater: os_update::OsUpdater::new(config.updates.os_agent.clone()),
@@ -591,19 +590,19 @@ impl Server {
         })
     }
 
-    /// How apps reach this server over iroh (SRV-013); `None` while
-    /// `[remote]` is off or could not start.
+    /// How apps reach this server over iroh (SRV-013); `None` while remote
+    /// access is off or could not start.
     #[must_use]
     pub fn remote(&self) -> Option<api::RemoteHealth> {
-        self.remote_info.current()
+        self.remote.current()
     }
 
     pub(crate) fn web(&self) -> &web::Web {
         &self.web
     }
 
-    pub(crate) fn remote_info(&self) -> &remote::RemoteInfo {
-        &self.remote_info
+    pub(crate) fn remote_control(&self) -> &remote::RemoteControl {
+        &self.remote
     }
 
     /// Replaces the mDNS settings of the announcement (tests: loopback and
@@ -774,7 +773,7 @@ impl Server {
     /// withdraws the mDNS announcement, closes sync connections and
     /// checkpoints the databases.
     pub async fn run(
-        mut self,
+        self,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> Result<(), Error> {
         let addr = self.local_addr()?;
@@ -841,17 +840,12 @@ impl Server {
         let app = http::router(&self);
         // SRV-013: the same router over the iroh tunnel, stopped together
         // with the TCP side.
-        let (remote_stop, remote_stopped) = tokio::sync::watch::channel(false);
-        let remote = match self.remote.take() {
-            Some(remote) => {
-                let tls = match &self.tls {
-                    Some(identity) => Some(identity.server_config()?),
-                    None => None,
-                };
-                Some(remote.serve(tls, app.clone(), remote_stopped))
-            }
+        let remote = self.remote.clone();
+        let remote_tls = match &self.tls {
+            Some(identity) => Some(identity.server_config()?),
             None => None,
         };
+        let remote_recheck = remote.run(remote_tls, app.clone()).await;
         // Transcodes: pause the ones far ahead, stop idle ones (SRV-008).
         let housekeeping = self.transcoder.start_housekeeping();
         // Jobs run from now on; `playback.now` follows the sync hub.
@@ -937,9 +931,12 @@ impl Server {
         let hub = self.hub.clone();
         let events = self.events.clone();
         let twitch = self.twitch.clone();
+        let remote_stopping = remote.clone();
         let shutdown = async move {
             shutdown.await;
-            remote_stop.send_replace(true);
+            // Not awaited: the graceful shutdown must start now. The end of
+            // `run` waits for it.
+            tokio::spawn(async move { remote_stopping.close().await });
             twitch.stop();
             // WebSocket connections are not tracked by the graceful
             // shutdown of axum: close them ourselves.
@@ -997,9 +994,8 @@ impl Server {
                 .await
             }
         };
-        if let Some(remote) = remote {
-            let _ = remote.await;
-        }
+        remote_recheck.abort();
+        remote.close().await;
         // The family links hold the announcer: stop them first.
         family_stop.send_replace(true);
         let _ = family_links.await;

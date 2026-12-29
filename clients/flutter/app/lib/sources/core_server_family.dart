@@ -58,6 +58,7 @@ FamilyCatalogSnapshot _snapshot(CoreFamilyCatalog c) => FamilyCatalogSnapshot(
                 serverName: s.serverName,
                 libraryId: s.libraryId.toInt(),
                 path: s.path,
+                contentId: s.contentId,
               ),
           ],
         ),

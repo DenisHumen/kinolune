@@ -1824,6 +1824,7 @@
   "detailTechSubtitles": "Subtitles",
   "detailTechVersion": "Version",
   "detailTechVideo": "Video",
+  "detailTechWays": "Available from",
   "detailTrailer": "Trailer",
   "detailTrailerLanguage": "Trailer language",
   "@detailTrailerLanguage": {
@@ -7699,6 +7700,38 @@
   "secretsWhyLocked": "is locked",
   "secretsWhyTimeout": "did not respond",
   "secretsWhyUnavailable": "is not available on this system",
+  "serverAwayConnect": "Get Kinolune+",
+  "@serverAwayConnect": {
+    "description": "SRV-029: button; opens the purchase this build offers"
+  },
+  "serverAwayGift": "Enter a gift code",
+  "@serverAwayGift": {
+    "description": "SRV-029: button; opens the account page"
+  },
+  "serverAwayNeutral": "It will be available again in your home network.",
+  "@serverAwayNeutral": {
+    "description": "SRV-029: body in a store build that sells nothing: no word about paying"
+  },
+  "serverAwayOffer": "If the server at home is on, you can watch it from anywhere with Kinolune+, through our servers.",
+  "@serverAwayOffer": {
+    "description": "SRV-029: body of the offer away from home"
+  },
+  "serverAwayOnceHome": "It starts working once a device with Kinolune+ has been at home, next to the server.",
+  "@serverAwayOnceHome": {
+    "description": "SRV-029: under the offer; access does not start at once"
+  },
+  "serverAwaySalesSoon": "The subscription is not on sale yet. Soon.",
+  "@serverAwaySalesSoon": {
+    "description": "SRV-029: under the offer while nothing is sold"
+  },
+  "serverAwaySoon": "You will be able to watch from here with Kinolune+, through our servers. Soon.",
+  "@serverAwaySoon": {
+    "description": "SRV-029: body while our relay does not run yet"
+  },
+  "serverAwayTitle": "The server cannot be reached from here",
+  "@serverAwayTitle": {
+    "description": "SRV-029: title of the window away from home"
+  },
   "serverCompatServerOutdated": "The server is outdated: Kinolune {version} no longer works with it. Update the server.",
   "@serverCompatServerOutdated": {
     "description": "Server screen (PKG-001): the server's own check says the newest app no longer speaks its API.",
@@ -7724,6 +7757,43 @@
   "serverCompatUpdateServer": "The server is too old for this version of the app. Update the server.",
   "@serverCompatUpdateServer": {
     "description": "Server screen (PKG-001): the server is too old for this app."
+  },
+  "serverFamilyAsk": "Let your other devices in without the password?",
+  "@serverFamilyAsk": {
+    "description": "SRV-029."
+  },
+  "serverFamilyAskNo": "Not now",
+  "@serverFamilyAskNo": {
+    "description": "SRV-029."
+  },
+  "serverFamilyAskYes": "Let them in",
+  "@serverFamilyAskYes": {
+    "description": "SRV-029."
+  },
+  "serverFamilyDetail": "They sign in as your account and see your whole library, but cannot change the server",
+  "@serverFamilyDetail": {
+    "description": "SRV-029."
+  },
+  "serverFamilyDetailNames": "{devices}: they sign in as your account and see your whole library, but cannot change the server",
+  "@serverFamilyDetailNames": {
+    "description": "SRV-029.",
+    "placeholders": {
+      "devices": {
+        "type": "String"
+      }
+    }
+  },
+  "serverFamilyLost": "If one of them is lost, remove it in “Devices” first.",
+  "@serverFamilyLost": {
+    "description": "SRV-029."
+  },
+  "serverFamilyPassword": "You can change it on a device where you signed in to the server with the password.",
+  "@serverFamilyPassword": {
+    "description": "SRV-029."
+  },
+  "serverFamilyTitle": "My other devices, without the password",
+  "@serverFamilyTitle": {
+    "description": "SRV-029."
   },
   "serverManageAddFolder": "Add a folder",
   "@serverManageAddFolder": {
@@ -7823,6 +7893,14 @@
   "serverManageStatusScanning": "Scanning…",
   "@serverManageStatusScanning": {
     "description": "Server status: a scan runs."
+  },
+  "serverMore": "More options",
+  "@serverMore": {
+    "description": "SRV-029: the row that opens the settings almost nobody needs"
+  },
+  "serverMoreDetail": "Access away from home, own address, own relay",
+  "@serverMoreDetail": {
+    "description": "SRV-029: what is inside «More options»"
   },
   "serverOsAuto": "Update automatically",
   "@serverOsAuto": {
@@ -8043,9 +8121,30 @@
   "@serverRemoteDirectHint": {
     "description": "Hint of the outside address field."
   },
+  "serverRemoteDirectLan": "The server answers only the home network now. For this address to work, add the line clients = \"any\" to its config file.",
+  "@serverRemoteDirectLan": {
+    "description": "SRV-029: under the own address when the server refuses the internet; clients = \"any\" is not translated"
+  },
+  "serverRemoteFromConfig": "Set in the server’s config file. Change it there.",
+  "@serverRemoteFromConfig": {
+    "description": "SRV-029: the config file wins over the app"
+  },
   "serverRemoteInvalid": "Check the address: it must start with https:// or http://",
   "@serverRemoteInvalid": {
     "description": "Error: a relay or server address cannot be used."
+  },
+  "serverRemotePlusUsers": "The server uses our relay because of the Kinolune+ of: {names}",
+  "@serverRemotePlusUsers": {
+    "description": "SRV-029.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRemotePrivacy": "Through our servers everything goes encrypted: we cannot see what you watch. We count the amount of traffic and, like any server, see the IP address.",
+  "@serverRemotePrivacy": {
+    "description": "SRV-029: small print about our relay. Must stay true, see the privacy policy"
   },
   "serverRemoteProblemNoPath": "Without a relay the server needs an address outside home: a port forward or DDNS",
   "@serverRemoteProblemNoPath": {
@@ -8059,15 +8158,23 @@
   "@serverRemoteProblemNoTunnel": {
     "description": "Remote access status: no tunnel in this build."
   },
-  "serverRemoteProblemNotLearned": "Open this screen at home, on the server's network: the app remembers how to find it outside",
+  "serverRemoteProblemNotLearned": "Open Kinolune at home, on the server’s network: the app remembers how to find it outside",
   "@serverRemoteProblemNotLearned": {
     "description": "Remote access status: the app has not seen the server at home yet."
   },
-  "serverRemoteProblemPlus": "The Kinolune+ relay works with the subscription",
+  "serverRemoteProblemNotReady": "Our relay is not running yet. At home everything works as usual.",
+  "@serverRemoteProblemNotReady": {
+    "description": "SRV-029: the person has Kinolune+, we run no relay yet"
+  },
+  "serverRemoteProblemPlus": "At home: directly and for free. Away from home: with Kinolune+.",
   "@serverRemoteProblemPlus": {
     "description": "Remote access status: our relay needs Kinolune+."
   },
-  "serverRemoteProblemServerOff": "Remote access is off on the server: turn it on in the server settings ([remote])",
+  "serverRemoteProblemPlusSoon": "At home: directly and for free. Away from home it will work with Kinolune+. Soon.",
+  "@serverRemoteProblemPlusSoon": {
+    "description": "SRV-029: status without Kinolune+ while our relay does not run"
+  },
+  "serverRemoteProblemServerOff": "Access away from home is off on the server. Its owner can turn it on; an old server must be updated first.",
   "@serverRemoteProblemServerOff": {
     "description": "Remote access status: the server's owner has not turned remote access on."
   },
@@ -8075,9 +8182,17 @@
   "@serverRemoteProblemUnreachable": {
     "description": "Remote access status: every way was tried and failed."
   },
+  "serverRemoteProblemWaiting": "Open Kinolune at home once, next to the server. After that everything works by itself.",
+  "@serverRemoteProblemWaiting": {
+    "description": "SRV-029: has Kinolune+, the server does not know yet"
+  },
   "serverRemoteRelay": "How to connect outside home",
   "@serverRemoteRelay": {
     "description": "Choice: which relay the app uses outside the home."
+  },
+  "serverRemoteRelayAuto": "Automatic",
+  "@serverRemoteRelayAuto": {
+    "description": "SRV-029: the default way away from home"
   },
   "serverRemoteRelayBuiltin": "The server's relay (built-in)",
   "@serverRemoteRelayBuiltin": {
@@ -8174,13 +8289,48 @@
       }
     }
   },
+  "serverRemoteStillOn": "Off on your devices. The server itself can still be reached from outside. If it is yours, it switches off when the app where you signed in with the password is near it.",
+  "@serverRemoteStillOn": {
+    "description": "SRV-029."
+  },
   "serverRemoteSubtitle": "Watch this server outside home: over mobile data or someone else's Wi-Fi",
   "@serverRemoteSubtitle": {
     "description": "Subtitle of the remote access switch."
   },
-  "serverRemoteTitle": "Remote access",
+  "serverRemoteTitle": "Access away from home",
   "@serverRemoteTitle": {
     "description": "Settings switch and section: reach the own server outside the home (SRV-013)."
+  },
+  "serverRemoteTold": "Server “{name}” can now be reached away from home too",
+  "@serverRemoteTold": {
+    "description": "SRV-029: said once; the server has its own relay",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRemoteToldChange": "Change",
+  "@serverRemoteToldChange": {
+    "description": "SRV-029: button of the notice; opens «More options» of the server"
+  },
+  "serverRemoteToldPlus": "Server “{name}” can now be reached away from home too, with Kinolune+",
+  "@serverRemoteToldPlus": {
+    "description": "SRV-029: said once",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRemoteToldSoon": "Access to server “{name}” away from home is on. It will work with Kinolune+ when our relay starts.",
+  "@serverRemoteToldSoon": {
+    "description": "SRV-029: said once while our relay does not run",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "serverSetupAddServer": "Add this server",
   "@serverSetupAddServer": {
@@ -8194,6 +8344,27 @@
         "type": "String"
       }
     }
+  },
+  "serverSetupAdded": "The server is added",
+  "@serverSetupAdded": {
+    "description": "SRV-029: title when the folders are saved"
+  },
+  "serverSetupAddedAlone": "To see it on your other devices, connect them in “Devices”.",
+  "@serverSetupAddedAlone": {
+    "description": "SRV-029: this device has no family"
+  },
+  "serverSetupAddedDevices": "It will appear on your other devices too, without the password: {devices}.",
+  "@serverSetupAddedDevices": {
+    "description": "SRV-029: the family of devices signs in by itself",
+    "placeholders": {
+      "devices": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSetupAddedPassword": "On your other devices the server asks for the password once.",
+  "@serverSetupAddedPassword": {
+    "description": "SRV-029: the devices could not be let in without it"
   },
   "serverSetupAlreadyAdded": "This server is already connected.",
   "@serverSetupAlreadyAdded": {
@@ -8212,23 +8383,27 @@
   "@serverSetupChecking": {
     "description": "While the app asks the server who it is."
   },
-  "serverSetupCode": "Setup code",
+  "serverSetupCode": "Code from the server",
   "@serverSetupCode": {
     "description": "Field: one-time setup code of the server."
   },
-  "serverSetupCodeHint": "The server showed it when it was installed. It is also in the file setup-code.txt in the server's data folder and in its log.",
+  "serverSetupCodeEmpty": "Enter the code",
+  "@serverSetupCodeEmpty": {
+    "description": "SRV-029: under the empty field"
+  },
+  "serverSetupCodeHint": "The install command showed it. It is also in setup-code.txt in the server’s data folder.",
   "@serverSetupCodeHint": {
     "description": "Where the setup code is."
   },
-  "serverSetupCreateOwner": "Create and connect",
-  "@serverSetupCreateOwner": {
-    "description": "Button: create the owner and connect this device."
+  "serverSetupContinue": "Continue",
+  "@serverSetupContinue": {
+    "description": "SRV-029: sends the code, the name and the password"
   },
   "serverSetupDismiss": "Not now",
   "@serverSetupDismiss": {
     "description": "Closes the server setup offer for this run."
   },
-  "serverSetupErrorCode": "The setup code is wrong. Check it and try again.",
+  "serverSetupErrorCode": "The code did not match. Check the letters and digits.",
   "@serverSetupErrorCode": {
     "description": "Wrong setup code."
   },
@@ -8273,21 +8448,9 @@
   "@serverSetupErrorUpdate": {
     "description": "Incompatible API."
   },
-  "serverSetupFailedBody": "The server itself is set up. Fix the folders and scan them again on the server’s page in Settings.",
-  "@serverSetupFailedBody": {
-    "description": "Under serverSetupFailedTitle."
-  },
-  "serverSetupFailedTitle": "The folders couldn’t be read",
-  "@serverSetupFailedTitle": {
-    "description": "The last step of the setup of a server: none of the folders could be read."
-  },
   "serverSetupFoldersAddThis": "Add this folder",
   "@serverSetupFoldersAddThis": {
     "description": "Adds the open folder as a library."
-  },
-  "serverSetupFoldersBody": "Pick the folders on the server with your media — anything, mixed, is fine: the app sorts movies, shows, anime, music and your own videos by itself. Kinolune sees nothing outside the folders the server allows.",
-  "@serverSetupFoldersBody": {
-    "description": "Explains the folder step."
   },
   "serverSetupFoldersChosen": "Chosen",
   "@serverSetupFoldersChosen": {
@@ -8297,7 +8460,16 @@
   "@serverSetupFoldersEmpty": {
     "description": "Empty folder listing."
   },
-  "serverSetupFoldersNone": "No folders chosen yet",
+  "serverSetupFoldersFailed": "Not added: {folders}",
+  "@serverSetupFoldersFailed": {
+    "description": "SRV-029: names of folders the server refused",
+    "placeholders": {
+      "folders": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSetupFoldersNone": "Open the folder with your films and press “Add this folder”",
   "@serverSetupFoldersNone": {
     "description": "No folder chosen."
   },
@@ -8309,7 +8481,7 @@
   "@serverSetupFoldersRoots": {
     "description": "Goes back to the list of allowed root folders."
   },
-  "serverSetupFoldersTitle": "Choose folders",
+  "serverSetupFoldersTitle": "Where are your films?",
   "@serverSetupFoldersTitle": {
     "description": "Server setup step: folders."
   },
@@ -8333,6 +8505,10 @@
   "serverSetupFoundTitle": "Kinolune server found",
   "@serverSetupFoundTitle": {
     "description": "Title when a Kinolune server without an owner is on the network (SRV-021)."
+  },
+  "serverSetupIntro": "Enter the code from the server and make up a name and a password. Then choose the folder with your films.",
+  "@serverSetupIntro": {
+    "description": "SRV-029: under the name of the server"
   },
   "serverSetupKindAnime": "Anime",
   "@serverSetupKindAnime": {
@@ -8371,41 +8547,29 @@
       }
     }
   },
+  "serverSetupNameEmpty": "Enter a name",
+  "@serverSetupNameEmpty": {
+    "description": "SRV-029: under the empty field"
+  },
+  "serverSetupNotConnected": "The folders are saved, but the app could not connect to the server.",
+  "@serverSetupNotConnected": {
+    "description": "SRV-029."
+  },
   "serverSetupOpenLibrary": "Open the library",
   "@serverSetupOpenLibrary": {
     "description": "Ends the setup and opens the library."
-  },
-  "serverSetupOwnerBody": "The owner manages the server: folders, users and devices. This device is connected at once.",
-  "@serverSetupOwnerBody": {
-    "description": "Explains the owner step."
   },
   "serverSetupOwnerName": "Your name",
   "@serverSetupOwnerName": {
     "description": "Field: owner name."
   },
-  "serverSetupOwnerTitle": "Create the owner",
-  "@serverSetupOwnerTitle": {
-    "description": "Server setup step: the owner account."
-  },
   "serverSetupPassword": "Password",
   "@serverSetupPassword": {
     "description": "Field: owner password."
   },
-  "serverSetupPasswordMismatch": "The passwords differ",
-  "@serverSetupPasswordMismatch": {
-    "description": "Error when the two passwords differ."
-  },
-  "serverSetupPasswordRepeat": "Repeat the password",
-  "@serverSetupPasswordRepeat": {
-    "description": "Field: owner password again."
-  },
   "serverSetupPasswordShort": "At least 8 characters",
   "@serverSetupPasswordShort": {
     "description": "Password rule and error."
-  },
-  "serverSetupReadyTitle": "Your library is ready",
-  "@serverSetupReadyTitle": {
-    "description": "The last step of the setup of a server: the folders are read."
   },
   "serverSetupScanBody": "The server is reading the folders. The library is ready to open — it fills while the scan runs.",
   "@serverSetupScanBody": {
@@ -8424,33 +8588,26 @@
       }
     }
   },
-  "serverSetupScanTitle": "Scanning",
-  "@serverSetupScanTitle": {
-    "description": "Server setup step: scan."
-  },
   "serverSetupScanWaiting": "Waiting",
   "@serverSetupScanWaiting": {
     "description": "A folder waits for its scan."
   },
-  "serverSetupStartScan": "Scan",
-  "@serverSetupStartScan": {
-    "description": "Starts the scan of the chosen folders."
-  },
-  "serverSetupStep": "Step {step} of {total}",
-  "@serverSetupStep": {
-    "description": "Progress of the server setup.",
-    "placeholders": {
-      "step": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
+  "serverSetupShowPassword": "Show the password",
+  "@serverSetupShowPassword": {
+    "description": "SRV-029: switch on a TV, where the field has no eye"
   },
   "serverSetupTitle": "Server setup",
   "@serverSetupTitle": {
     "description": "Title of the server setup screen."
+  },
+  "serverSetupYours": "The server is yours · {name}",
+  "@serverSetupYours": {
+    "description": "SRV-029: in place of the fields once the owner exists",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "serverSyncBody": "Your devices keep watched marks and your place in a film the same through this server.",
   "serverSyncConnect": "Turn on sync",
@@ -10248,6 +10405,7 @@
   "@sourcesCodeCopied": {
     "description": "A press on the code of a sign-in copied it."
   },
+  "sourcesConnectAgain": "Connect again",
   "sourcesDetails": "Details",
   "@sourcesDetails": {
     "description": "An entry of the menu of a source: where it is, who signs in, when it was looked through."
@@ -10266,6 +10424,7 @@
   "sourcesEmpty": "No sources yet. Add a folder on this device or a network share.",
   "sourcesErrorAlreadyAdded": "This folder is already in the library.",
   "sourcesErrorAuth": "Wrong user name or password, or this user has no access to the share.",
+  "sourcesErrorCertificateChanged": "The server has a new certificate: it looks like it was set up again. If this is your server, connect to it once more. Nothing was sent to it.",
   "sourcesErrorDetails": "Details",
   "@sourcesErrorDetails": {
     "description": "Expands the technical error message."
@@ -10318,10 +10477,6 @@
   "sourcesFactWhere": "Address",
   "@sourcesFactWhere": {
     "description": "A fact of a source: its address."
-  },
-  "sourcesFirstConnectCodeProves": "The code also checks that this is your server: Kinolune sends the code and the password only after the server proves it knows the code.",
-  "@sourcesFirstConnectCodeProves": {
-    "description": "BUG-046: appended to the setup code hint over HTTPS."
   },
   "sourcesFirstConnectPlainHttpAck": "I understand, continue anyway",
   "@sourcesFirstConnectPlainHttpAck": {

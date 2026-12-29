@@ -49,6 +49,10 @@ const kPlusModeDefine = String.fromEnvironment('KINOLUNE_PLUS_MODE');
 /// The remote-config flag that lets the app sell Kinolune+.
 const kPlusEnabledFlag = 'plus.enabled';
 
+/// The remote-config flag that says that our relay runs (SRV-029). No flag:
+/// it does not, and the app says «Скоро» instead of promising.
+const kPlusRelayFlag = 'plus.relay';
+
 /// [define] as a mode: only the exact word `live` means live money.
 PlusMode plusModeOf(String define) =>
     define.trim() == 'live' ? PlusMode.live : PlusMode.sandbox;
@@ -174,6 +178,16 @@ class PlusAvailability extends ChangeNotifier {
   set remoteEnabled(bool on) {
     if (on == _remoteEnabled) return;
     _remoteEnabled = on;
+    notifyListeners();
+  }
+
+  bool _relayOn = false;
+
+  /// [kPlusRelayFlag] of the signed remote config.
+  bool get relayOn => _relayOn;
+  set relayOn(bool on) {
+    if (on == _relayOn) return;
+    _relayOn = on;
     notifyListeners();
   }
 

@@ -9,6 +9,9 @@ use pa_catalog as c;
 /// A subtitle file next to a video, found by the folder analysis (LIB-007).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreSidecarSubtitle {
+    /// The source it is in: the video's, or another one with the same file
+    /// (LIB-034).
+    pub source_id: i64,
     /// Path relative to the source root; network files play through the
     /// stream proxy like the video.
     pub rel_path: String,
@@ -27,6 +30,7 @@ pub struct CoreSidecarSubtitle {
 impl From<c::Sidecar> for CoreSidecarSubtitle {
     fn from(s: c::Sidecar) -> Self {
         Self {
+            source_id: s.source_id,
             rel_path: s.rel_path,
             local_path: s.local_path,
             lang: s.lang,

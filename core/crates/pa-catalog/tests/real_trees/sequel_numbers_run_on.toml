@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: MPL-2.0
+# Сиквел со своим названием, серии которого продолжают счёт сериала: E13–24
+# после E01–12 (BUG-414). Это не «сиквел, которому нет места»: номер стоит
+# внутри его же записи. Настоящая — Black Lagoon, остальные названия выдуманы:
+# голые номера, обе части в одной папке, на диске только вторая часть, у TMDB
+# два сезона по 12.
+title = "Сиквел с подзаголовком, номера которого продолжают счёт"
+source = "BUG-414"
+files = [
+  "Black Lagoon/Black Lagoon - S01E{01..12}.mkv",
+  "Black Lagoon The Second Barrage/Black Lagoon The Second Barrage - S01E{13..24}.mkv",
+  "Glass Harbor/Glass Harbor - {01..12}.mkv",
+  "Glass Harbor Falling Star/Glass Harbor Falling Star - {13..24}.mkv",
+  "Amber Field/Amber Field - S01E{01..12}.mkv",
+  "Amber Field/Amber Field Winter Song - S01E{13..24}.mkv",
+  "Copper Moon Last Train/Copper Moon Last Train - S01E{13..24}.mkv",
+  "Silent Orchard/Silent Orchard - S01E{01..12}.mkv",
+  "Silent Orchard Red Leaf/Silent Orchard Red Leaf - S01E{13..24}.mkv",
+]
+
+anime_lists = """
+<anime anidbid="3395" tvdbid="79604" defaulttvdbseason="1" tmdbtv="12598" tmdbseason="1"><name>Black Lagoon</name></anime>
+<anime anidbid="4597" tvdbid="79604" defaulttvdbseason="1" episodeoffset="12" tmdbtv="12598" tmdbseason="1" tmdboffset="12"><name>Black Lagoon: The Second Barrage</name></anime>
+<anime anidbid="900101" tvdbid="900100" defaulttvdbseason="1" tmdbtv="900501" tmdbseason="1"><name>Glass Harbor</name></anime>
+<anime anidbid="900102" tvdbid="900100" defaulttvdbseason="1" episodeoffset="12" tmdbtv="900501" tmdbseason="1" tmdboffset="12"><name>Glass Harbor: Falling Star</name></anime>
+<anime anidbid="900103" tvdbid="900110" defaulttvdbseason="1" tmdbtv="900502" tmdbseason="1"><name>Amber Field</name></anime>
+<anime anidbid="900104" tvdbid="900110" defaulttvdbseason="1" episodeoffset="12" tmdbtv="900502" tmdbseason="1" tmdboffset="12"><name>Amber Field: Winter Song</name></anime>
+<anime anidbid="900105" tvdbid="900120" defaulttvdbseason="1" tmdbtv="900503" tmdbseason="1"><name>Copper Moon</name></anime>
+<anime anidbid="900106" tvdbid="900120" defaulttvdbseason="1" episodeoffset="12" tmdbtv="900503" tmdbseason="1" tmdboffset="12"><name>Copper Moon: Last Train</name></anime>
+<anime anidbid="900107" tvdbid="900130" defaulttvdbseason="1" tmdbtv="900504" tmdbseason="1"><name>Silent Orchard</name></anime>
+<anime anidbid="900108" tvdbid="900130" defaulttvdbseason="2" tmdbtv="900504" tmdbseason="2"><name>Silent Orchard: Red Leaf</name></anime>
+"""
+
+[[tmdb.tv]]
+id = 12598
+name = "Пираты «Чёрной лагуны»"
+original = "ブラック・ラグーン"
+year = 2006
+aka = ["Black Lagoon", "Black Lagoon: The Second Barrage"]
+seasons = { 1 = 24 }
+
+[[tmdb.tv]]
+id = 900501
+name = "Стеклянная гавань"
+original = "硝子の港"
+year = 2011
+aka = ["Glass Harbor", "Glass Harbor: Falling Star"]
+seasons = { 1 = 24 }
+
+[[tmdb.tv]]
+id = 900502
+name = "Янтарное поле"
+original = "琥珀の野"
+year = 2012
+aka = ["Amber Field", "Amber Field: Winter Song"]
+seasons = { 1 = 24 }
+
+[[tmdb.tv]]
+id = 900503
+name = "Медная луна"
+original = "銅の月"
+year = 2013
+aka = ["Copper Moon", "Copper Moon: Last Train"]
+seasons = { 1 = 24 }
+
+[[tmdb.tv]]
+id = 900504
+name = "Тихий сад"
+original = "静かな園"
+year = 2014
+aka = ["Silent Orchard", "Silent Orchard: Red Leaf"]
+seasons = { 1 = 12, 2 = 12 }
+season_years = { 1 = 2014, 2 = 2016 }
+
+[[expect]]
+work = "tv:12598"
+seasons = { 1 = "1-24" }
+files = 24
+state = "auto"
+
+[[expect]]
+work = "tv:900501"
+seasons = { 1 = "1-24" }
+files = 24
+state = "auto"
+
+[[expect]]
+work = "tv:900502"
+seasons = { 1 = "1-24" }
+files = 24
+state = "auto"
+
+[[expect]]
+work = "tv:900503"
+seasons = { 1 = "13-24" }
+files = 12
+state = "auto"
+
+[[expect]]
+work = "tv:900504"
+seasons = { 1 = "1-12", 2 = "1-12" }
+files = 24
+state = "auto"
+
+[[offline]]
+anidb = 3395
+mal = 889
+type = "TV"
+episodes = 12
+year = 2006
+title = "Black Lagoon"
+
+[[offline]]
+anidb = 4597
+mal = 1519
+type = "TV"
+episodes = 12
+year = 2006
+title = "Black Lagoon: The Second Barrage"
+
+[[offline]]
+anidb = 900101
+mal = 990101
+type = "TV"
+episodes = 12
+year = 2011
+title = "Glass Harbor"
+
+[[offline]]
+anidb = 900102
+mal = 990102
+type = "TV"
+episodes = 12
+year = 2012
+title = "Glass Harbor: Falling Star"
+
+[[offline]]
+anidb = 900103
+mal = 990103
+type = "TV"
+episodes = 12
+year = 2012
+title = "Amber Field"
+
+[[offline]]
+anidb = 900104
+mal = 990104
+type = "TV"
+episodes = 12
+year = 2013
+title = "Amber Field: Winter Song"
+
+[[offline]]
+anidb = 900105
+mal = 990105
+type = "TV"
+episodes = 12
+year = 2013
+title = "Copper Moon"
+
+[[offline]]
+anidb = 900106
+mal = 990106
+type = "TV"
+episodes = 12
+year = 2014
+title = "Copper Moon: Last Train"
+
+[[offline]]
+anidb = 900107
+mal = 990107
+type = "TV"
+episodes = 12
+year = 2014
+title = "Silent Orchard"
+
+[[offline]]
+anidb = 900108
+mal = 990108
+type = "TV"
+episodes = 12
+year = 2016
+title = "Silent Orchard: Red Leaf"

@@ -16,7 +16,7 @@ use lofty::picture::PictureType;
 use lofty::probe::Probe;
 use lofty::properties::FileProperties;
 use lofty::tag::{Accessor, ItemKey, Tag};
-use pa_library::music::{AudioInfo, ReplayGain, TrackTags, album_folder, disc_folder_number};
+use pa_library::music::{AudioInfo, ReplayGain, TrackTags, album_folder, disc_folder_number, fold};
 use pa_vfs::{ByteSource, SourceReader, Vfs, VfsError, VfsPath};
 
 /// Largest DSF ID3v2 block read (covers are usually well below).
@@ -492,9 +492,73 @@ pub fn with_path_fallback(mut tags: TrackTags, path: &str) -> TrackTags {
     tags
 }
 
+/// Tags of a file from what the library knows about the same bytes at
+/// `known_path` (LIB-034, `pa_library::music::known_tags`), as if they were
+/// read at `path`. `None` when a value may be a guess from `known_path` and
+/// `path` says something else: only the file itself can tell then.
+#[must_use]
+pub(crate) fn tags_at(known: TrackTags, known_path: &str, path: &str) -> Option<TrackTags> {
+    let named = |path: &str| {
+        let mut p = path_info(path);
+        if p.title.is_empty() {
+            // As `pa_library::music::put_track` names it.
+            let name = path.rsplit('/').next().unwrap_or(path);
+            p.title = name.rsplit_once('.').map_or(name, |(s, _)| s).to_owned();
+        }
+        p
+    };
+    let (was, is) = (named(known_path), named(path));
+    let same = |a: &str, b: &str| fold(a) == fold(b);
+    let text = |value: Option<&str>, was: Option<&str>, is: Option<&str>| match (value, was) {
+        (Some(v), Some(w)) if same(v, w) => is.is_some_and(|i| same(v, i)),
+        _ => true,
+    };
+    let number =
+        |value: Option<u32>, was: Option<u32>, is| value.is_none() || value != was || value == is;
+    let sure = text(known.title.as_deref(), Some(&was.title), Some(&is.title))
+        && text(
+            known.album.as_deref(),
+            was.album.as_deref(),
+            is.album.as_deref(),
+        )
+        && (known.artists.len() != 1
+            || text(
+                known.artists.first().map(String::as_str),
+                was.artist.as_deref(),
+                is.artist.as_deref(),
+            ))
+        && number(known.track_number, was.track_number, is.track_number)
+        && number(known.disc_number, was.disc_number, is.disc_number);
+    sure.then(|| with_path_fallback(known, path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn known_tags_move_only_when_the_path_did_not_make_them() {
+        let known = |album: &str| TrackTags {
+            title: Some("Blue Song".into()),
+            artists: vec!["Ann".into()],
+            album: Some(album.into()),
+            track_number: Some(3),
+            ..TrackTags::default()
+        };
+        let at = |k: TrackTags, from: &str, to: &str| tags_at(k, from, to).map(|t| t.album);
+        // The same folder, only deeper: whatever made them, they hold.
+        let (share, server) = ("/Ann/Blue/03 x.mp3", "/Music/Ann/Blue/03 x.mp3");
+        assert_eq!(at(known("Blue"), share, server), Some(Some("Blue".into())));
+        // Another folder: «Blue» may be only the name of the old one.
+        assert_eq!(at(known("Blue"), share, "/Party/03 x.mp3"), None);
+        // «Red» is no folder name, so it is a tag; the artist is not sure.
+        assert_eq!(
+            at(known("Red"), share, "/Ann/Party/03 x.mp3"),
+            Some(Some("Red".into()))
+        );
+        assert_eq!(at(known("Red"), share, "/Bob/Party/03 x.mp3"), None);
+        assert_eq!(at(known("Red"), share, "/Ann/Party/04 x.mp3"), None);
+    }
 
     #[test]
     fn path_info_reads_common_layouts() {
