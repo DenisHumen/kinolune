@@ -52,7 +52,9 @@ connection-status-targets  # UI-053: section container
 cover-hero-title  # DSN-054: title on the large album or book
 cover-shelf-shape  # DSN-054: quiet plates while the library is read
 demo-banner  # PKG-013: the line «Demo library»; its button is demo-leave (ONB-38)
+detail-lower-picture  # DSN-067: пункт «…» на ТВ, проверяет tv_title_test
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
+detail-raise-picture  # DSN-067: пункт «…» на ТВ, проверяет tv_title_test
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
 detail-round-word  # DSN-067: the word of a round button in the focus of a TV, the button has a key of its own
 detail-top-shade  # DSN-054: shade under «Назад» of a phone, cited as CARD-69

@@ -10,7 +10,11 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/detail_actions.dart';
 import 'package:kinolune/screens/detail_sections.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
+import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/title/tv_raise.dart';
+import 'package:kinolune/tv_mode/tv_mode.dart';
+import 'package:kinolune/widgets/hero_art.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart' hide pressKey;
@@ -76,6 +80,74 @@ void main() {
     }
     expect(said, containsAll(['Трейлер', 'В избранное', 'Ещё действия']));
     expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('the picture is raised from «…», stays so and comes back', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final prefs = MemoryPreferences();
+    final s = await demoServices(preferences: prefs);
+    final film = (await s.library.movies().first).firstWhere(
+      (m) => m.title == 'The Quiet Orbit',
+    );
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.movies),
+    );
+    await settle(t);
+    Navigator.of(t.element(find.byType(AppShell)), rootNavigator: true)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => MovieDetailScreen(item: film),
+          ),
+        )
+        .ignore();
+    await settle(t, 20);
+    final art = find.descendant(
+      of: find.byType(MovieDetailScreen),
+      matching: find.byType(HeroArt),
+    );
+    final drawn = t.element(art.first);
+    final top = t.getTopLeft(art.first).dy;
+    Future<void> pick(String key) async {
+      await t.tap(find.byKey(detailMoreKey));
+      await settle(t, 8);
+      await t.ensureVisible(find.byKey(ValueKey(key)));
+      await t.tap(find.byKey(ValueKey(key)));
+      await settle(t, 20);
+    }
+
+    await t.tap(find.byKey(detailMoreKey));
+    await settle(t, 8);
+    expect(find.byKey(const ValueKey('detail-lower-picture')), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 8);
+
+    for (final (i, share) in tvRaiseSteps.skip(1).indexed) {
+      await pick('detail-raise-picture');
+      expect(s.tvMode.raised.value, {film.id: i + 1});
+      expect(t.getTopLeft(art.first).dy, closeTo(top - share * 540, 1));
+    }
+    expect(drawn.mounted, isTrue, reason: 'the picture is the same one');
+    await capture(t, 'dsn-067-raised');
+
+    // As high after a restart.
+    final again = TvMode(preferences: prefs, supported: false);
+    await again.load();
+    expect(again.raised.value, {film.id: TvMode.highest});
+    again.dispose();
+
+    // No higher than that: only back.
+    await t.tap(find.byKey(detailMoreKey));
+    await settle(t, 8);
+    expect(find.byKey(const ValueKey('detail-raise-picture')), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 8);
+    await pick('detail-lower-picture');
+    expect(t.getTopLeft(art.first).dy, closeTo(top, 1));
+    expect(await prefs.read(Preferences.tvRaisedPictures), isNull);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

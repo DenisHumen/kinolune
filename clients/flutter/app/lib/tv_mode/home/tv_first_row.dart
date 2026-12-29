@@ -26,6 +26,7 @@ import '../../widgets/hero_art.dart';
 import '../../widgets/tv_focus.dart' show TvFocus;
 import '../parts/tv_aside.dart';
 import '../parts/tv_parts.dart';
+import '../title/tv_raise.dart';
 
 /// A card of the row.
 @immutable
@@ -458,11 +459,14 @@ class _Picture extends StatelessWidget {
         ),
         child: PaAnimatedSwap(
           fit: StackFit.expand,
-          child: HeroArt(
+          child: TvRaised(
             key: ValueKey('tv-first-picture-${card.id}'),
-            backdropUrl: card.wideUrl,
-            posterUrl: card.posterUrl,
-            seed: card.seed,
+            id: card.seed,
+            child: HeroArt(
+              backdropUrl: card.wideUrl,
+              posterUrl: card.posterUrl,
+              seed: card.seed,
+            ),
           ),
         ),
       ),

@@ -27,6 +27,7 @@ import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../trailers/trailer_platform.dart' show TrailerSurface;
+import '../tv_mode/title/tv_raise.dart';
 import '../widgets/artwork.dart';
 import '../widgets/poster_art.dart';
 import '../widgets/artwork_image.dart';
@@ -731,10 +732,13 @@ class DetailBackdrop extends StatelessWidget {
     final a = this.art ?? DetailArt.of(context, item);
     final art = ArtCrossFade(
       artKey: a.backdropUrl ?? a.posterUrl,
-      child: HeroArt(
-        backdropUrl: a.backdropUrl,
-        posterUrl: a.posterUrl,
-        seed: item.id,
+      child: TvRaised(
+        id: item.id,
+        child: HeroArt(
+          backdropUrl: a.backdropUrl,
+          posterUrl: a.posterUrl,
+          seed: item.id,
+        ),
       ),
     );
     final v = video;

@@ -57,6 +57,7 @@ import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
+import '../tv_mode/title/tv_raise.dart';
 import '../widgets/card_preview.dart';
 import '../widgets/cards.dart';
 import '../widgets/expandable_text.dart';
@@ -638,6 +639,11 @@ class _ShowDetailState extends State<_ShowDetail> {
         ]),
         // LIB-029: a season (when there are several) and the whole show.
         DetailMenuSection([
+          ...tvRaiseEntries(
+            context,
+            show.id,
+            backdropUrl: DetailArt.of(context, show).backdropUrl,
+          ),
           if (seasons.length > 1 && inSeason.isNotEmpty)
             ?deleteMenuEntry(
               l,

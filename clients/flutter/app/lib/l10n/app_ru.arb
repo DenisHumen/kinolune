@@ -3214,6 +3214,7 @@
   "tvKeySpace": "Пробел",
   "tvLiveCount": "В эфире · {count}",
   "tvLivingStills": "Оживающие кадры",
+  "tvLowerPicture": "Вернуть картинку на место",
   "tvMicDenied": "Нужен доступ к микрофону",
   "tvModeLeave": "Выйти из режима ТВ",
   "tvModeOnStart": "Открывать при запуске",
