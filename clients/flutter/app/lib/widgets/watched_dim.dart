@@ -97,14 +97,18 @@ class WatchedDimLayer extends SingleChildRenderObjectWidget {
   const WatchedDimLayer({
     super.key,
     required this.amount,
+    this.matrix = watchedDimMatrix,
     required Widget super.child,
   });
 
   final double amount;
 
+  /// How [amount] changes the colours.
+  final List<double> Function(double amount) matrix;
+
   @override
   RenderWatchedDim createRenderObject(BuildContext context) =>
-      RenderWatchedDim(amount);
+      RenderWatchedDim(amount, matrix);
 
   @override
   void updateRenderObject(
@@ -115,7 +119,9 @@ class WatchedDimLayer extends SingleChildRenderObjectWidget {
 
 /// The render object of [WatchedDimLayer].
 class RenderWatchedDim extends RenderProxyBox {
-  RenderWatchedDim(this._amount);
+  RenderWatchedDim(this._amount, this._matrix);
+
+  final List<double> Function(double amount) _matrix;
 
   double _amount;
   double get amount => _amount;
@@ -140,7 +146,7 @@ class RenderWatchedDim extends RenderProxyBox {
     }
     layer = context.pushColorFilter(
       offset,
-      ColorFilter.matrix(watchedDimMatrix(_amount)),
+      ColorFilter.matrix(_matrix(_amount)),
       super.paint,
       oldLayer: layer as ColorFilterLayer?,
     );

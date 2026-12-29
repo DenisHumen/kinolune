@@ -6597,6 +6597,27 @@
       }
     }
   },
+  "outOfReachMark": "server is off",
+  "@outOfReachMark": {
+    "description": "UI-085: said after the title of a grey card."
+  },
+  "outOfReachNoNetwork": "This device has no network. Everything opens again as soon as it is back.",
+  "@outOfReachNoNetwork": {
+    "description": "UI-085: the page of a film without a network."
+  },
+  "outOfReachServer": "“{name}” does not answer right now. Turn it on and everything opens again.",
+  "@outOfReachServer": {
+    "description": "UI-085: the only server with this film is off.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "outOfReachSome": "The server or disk with this file does not answer right now. Turn it on and everything opens again.",
+  "@outOfReachSome": {
+    "description": "UI-085: as outOfReachServer, several are off."
+  },
   "personalAddFolder": "Add a folder",
   "personalAllVideos": "All videos",
   "personalCannotPlay": "This video cannot be played here.",
