@@ -390,6 +390,8 @@ class _Who extends StatelessWidget {
     light: false,
     shadow: false,
     frame: false,
+    // The rim is outside of the picture.
+    clip: false,
     semanticLabel: '${context.l10n.profilesWhoIsWatching} $name',
     builder: (context, focused) => TvRim(
       focused: focused,
