@@ -254,6 +254,14 @@ impl From<c::AlphabetEntry> for CoreAlphabetEntry {
     }
 }
 
+/// What an item is sorted by (`Catalog::sort_values`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreSortValue {
+    pub item_id: String,
+    /// Milliseconds of a date or a length, a year, stars.
+    pub value: i64,
+}
+
 /// A text filter value (genre, audio format, language) with its item count.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreTextFacet {

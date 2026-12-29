@@ -900,6 +900,10 @@ class _CountingQueries implements LibraryQueries {
       inner.alphabetIndex(query);
 
   @override
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field) =>
+      inner.sortValues(kind, field);
+
+  @override
   Future<LibraryFacets?> facets(ItemKind kind) => inner.facets(kind);
 
   @override

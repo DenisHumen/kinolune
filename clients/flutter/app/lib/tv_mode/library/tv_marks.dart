@@ -17,20 +17,31 @@ class TvMark {
   final int offset;
 }
 
-/// The marks of [items], which stand in the order of [field]; empty where
-/// the item does not say what it is sorted by. A title without the value has
-/// no mark. With the watched ones last a mark leads to its first title.
+/// The marks of [items], which stand in the order of [field]. [values]: what
+/// an item does not say itself, by its id — when it was watched, its stars.
+/// Never watched and not rated are marks of their own at the end; a title
+/// without another value has no mark. With the watched ones last a mark leads to its first title.
 List<TvMark> tvMarks(
   AppLocalizations l,
   SortField field,
   List<LibraryItem> items,
-  DateTime now,
-) {
+  DateTime now, {
+  Map<String, int> values = const {},
+}) {
   final String? Function(LibraryItem) name = switch (field) {
     SortField.year => (i) => i.year?.toString(),
     SortField.added => (i) => _added(l, i.addedAt, now),
     SortField.duration => (i) => _length(l, i.durationMs),
-    _ => (_) => null,
+    SortField.lastWatched => (i) => switch (values[i.id]) {
+      final at? => _month(l, DateTime.fromMillisecondsSinceEpoch(at), now),
+      null => l.tvJumpNeverWatched,
+    },
+    SortField.userRating => (i) => switch (values[i.id]) {
+      final stars? => '$stars',
+      null => l.personalUnrated,
+    },
+    // The letters come from the index of the library.
+    SortField.title => (_) => null,
   };
   final seen = <String>{};
   return [
@@ -42,8 +53,12 @@ List<TvMark> tvMarks(
 /// The month; the last seven days are a week of their own.
 String? _added(AppLocalizations l, DateTime? at, DateTime now) {
   if (at == null) return null;
+  if (now.difference(at) < const Duration(days: 7)) return l.libraryThisWeek;
+  return _month(l, at, now);
+}
+
+String _month(AppLocalizations l, DateTime at, DateTime now) {
   final day = at.toLocal();
-  if (now.difference(day) < const Duration(days: 7)) return l.libraryThisWeek;
   final month = day.year == now.year
       ? DateFormat('LLLL', l.localeName)
       : DateFormat('LLLL yyyy', l.localeName);

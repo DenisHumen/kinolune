@@ -805,6 +805,11 @@ class FamilyLibraryQueries implements LibraryQueries {
     );
   }
 
+  /// The servers' titles are not known to have been watched or rated here.
+  @override
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field) =>
+      base.sortValues(kind, field);
+
   @override
   Future<LibraryFacets?> facets(ItemKind kind) => base.facets(kind);
 
