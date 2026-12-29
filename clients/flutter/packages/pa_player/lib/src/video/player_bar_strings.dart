@@ -32,6 +32,7 @@ class PlayerBarStrings {
   String get nextChapter =>
       _t('Next chapter', 'Следующая глава', 'Наступна глава');
   String get fromStart => _t('From the start', 'С начала', 'З початку');
+  String get skip => _t('Skip', 'Пропустить', 'Пропустити');
   String get more => _t('More', 'Ещё', 'Ще');
 
   /// A delay in few characters: "+0.3 s".

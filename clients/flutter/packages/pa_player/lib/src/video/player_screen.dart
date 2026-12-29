@@ -683,6 +683,43 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The first thing to choose on it, right of the ring.
   final _tvActions = FocusNode(debugLabel: 'osd-tv-actions');
 
+  /// «Skip» before them, while the playhead is in something to skip.
+  final _tvSkip = FocusNode(debugLabel: 'osd-tv-skip');
+
+  FocusNode get _tvFirst =>
+      skipSegmentOf(engine.state.value) != null ? _tvSkip : _tvActions;
+
+  /// What a TV offers to skip right now (DSN-068). The offer looks like the
+  /// focus and «OK» takes it; after [_skipOfferTime] or «Back» it is gone and
+  /// «OK» pauses again, the panel still has it.
+  final skipOffer = ValueNotifier<SkipSegment?>(null);
+  SkipSegment? _skipOffered;
+  Timer? _skipOfferTimer;
+  static const _skipOfferTime = Duration(seconds: 6);
+
+  void _checkSkipOffer(EngineState s) {
+    if (!_tvPanel) return;
+    final seg = skipSegmentOf(s);
+    if (seg == _skipOffered) return;
+    _skipOffered = seg;
+    if (seg == null && _tvSkip.hasFocus) _playFocus.requestFocus();
+    _skipOfferTimer?.cancel();
+    skipOffer.value = seg;
+    _timeSkipOffer();
+  }
+
+  /// The seconds count while the offer is seen: not under the panel.
+  void _timeSkipOffer() {
+    _skipOfferTimer?.cancel();
+    if (skipOffer.value == null || osd.visible) return;
+    _skipOfferTimer = Timer(_skipOfferTime, _dropSkipOffer);
+  }
+
+  void _dropSkipOffer() {
+    _skipOfferTimer?.cancel();
+    skipOffer.value = null;
+  }
+
   bool _menuCanSeek() {
     if (widget.canSeek?.call() == false) return false;
     return _live
@@ -1509,6 +1546,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _checkCredits(s, ended);
     // BUG-233: a pause during the credits is a pause of the countdown too.
     if (!ended) s.playing ? upNext.resumeCountdown() : upNext.pauseCountdown();
+    _checkSkipOffer(s);
     if (!ended) _checkAutoSkip(s);
     if (ended && !_endHandled) {
       _endHandled = true;
@@ -1719,6 +1757,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   void _onOsd() {
     if (!mounted) return;
+    _timeSkipOffer();
     final primary = FocusManager.instance.primaryFocus;
     // BUG-066: the OSD showing or hiding moves focus only inside the player.
     // Focus elsewhere on the screen (the Twitch chat input beside the video)
@@ -1848,12 +1887,15 @@ class PlayerScreenState extends State<PlayerScreen>
     holding.dispose();
     barHeight.dispose();
     sheetHeight.dispose();
+    _skipOfferTimer?.cancel();
+    skipOffer.dispose();
     now.dispose();
     _skipFocus.dispose();
     _upNextFocus.dispose();
     _askFocus.dispose();
     if (widget.tvLayout) thread?.dispose();
     _tvActions.dispose();
+    _tvSkip.dispose();
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
@@ -1908,6 +1950,8 @@ class PlayerScreenState extends State<PlayerScreen>
     holding.dispose();
     barHeight.dispose();
     sheetHeight.dispose();
+    _skipOfferTimer?.cancel();
+    skipOffer.dispose();
     now.dispose();
     _skipFocus.dispose();
     _upNextFocus.dispose();
@@ -1917,6 +1961,7 @@ class PlayerScreenState extends State<PlayerScreen>
     upNext.dispose();
     if (widget.tvLayout) thread?.dispose();
     _tvActions.dispose();
+    _tvSkip.dispose();
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
@@ -2571,6 +2616,11 @@ class PlayerScreenState extends State<PlayerScreen>
         k == LogicalKeyboardKey.browserBack ||
         // TV-002: gamepad B is Back, as on Android TV.
         k == LogicalKeyboardKey.gameButtonB) {
+      // «Back» puts away the offer alone.
+      if (!wasVisible && skipOffer.value != null) {
+        if (!repeat) _dropSkipOffer();
+        return KeyEventResult.handled;
+      }
       if (!repeat) handleBack();
       return KeyEventResult.handled;
     }
@@ -2604,7 +2654,9 @@ class PlayerScreenState extends State<PlayerScreen>
         k == LogicalKeyboardKey.numpadEnter ||
         k == LogicalKeyboardKey.gameButtonA) {
       // With the OSD hidden, Select takes the Skip Intro offer.
-      if (!wasVisible && skipSegmentOf(engine.state.value) != null) {
+      if (!wasVisible &&
+          (_tvPanel ? skipOffer.value : skipSegmentOf(engine.state.value)) !=
+              null) {
         if (!repeat) skipSegment();
         return KeyEventResult.handled;
       }
@@ -2683,10 +2735,10 @@ class PlayerScreenState extends State<PlayerScreen>
       if (_tvPanel && osd.panel == OsdPanel.none) {
         final right = k == LogicalKeyboardKey.arrowRight;
         if (right && p == _playFocus) {
-          _tvActions.requestFocus();
+          _tvFirst.requestFocus();
           return KeyEventResult.handled;
         }
-        if (!right && p == _tvActions) {
+        if (!right && p == _tvFirst) {
           _playFocus.requestFocus();
           return KeyEventResult.handled;
         }
@@ -3256,9 +3308,14 @@ class _SkipButtonLayer extends StatelessWidget {
         state.upNext,
         state.barHeight,
         state.sleepTimer,
+        state.skipOffer,
       ]),
       builder: (context, _) {
-        final seg = state.skipSegmentOf(state.engine.state.value);
+        final tv = state._tvPanel;
+        final seg = tv
+            // The panel has «Skip» of its own.
+            ? (state.osd.visible ? null : state.skipOffer.value)
+            : state.skipSegmentOf(state.engine.state.value);
         // The Up Next card replaces "Skip Credits"; one question at a time,
         // and none beside an error.
         if (seg == null ||
@@ -3280,6 +3337,7 @@ class _SkipButtonLayer extends StatelessWidget {
             total: state.widget.autoSkipDelay.inSeconds,
             onSkip: state.skipSegment,
             focusNode: state._skipFocus,
+            lit: tv,
           ),
         );
       },
@@ -4301,6 +4359,14 @@ class _BottomBar extends StatelessWidget {
           onPressed: state.togglePlay,
         ),
         actions: [
+          if (state.skipSegmentOf(s) != null)
+            choose(
+              'osd-skip-now',
+              Icons.fast_forward_rounded,
+              bar.skip,
+              state.skipSegment,
+              node: state._tvSkip,
+            ),
           choose(
             'osd-subtitles',
             Icons.subtitles_outlined,

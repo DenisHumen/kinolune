@@ -120,6 +120,65 @@ void main() {
     );
   });
 
+  group('DSN-068: the offer of a TV', () {
+    final offer = find.byKey(const ValueKey('osd-skip-segment'));
+
+    /// At the opening with the panel gone.
+    Future<_Harness> clean(WidgetTester t) async {
+      final h = _Harness();
+      await h.open(t, _Device.tv, startMs: 70000, tvLayout: true);
+      expect(offer, findsNothing, reason: 'one layer at a time');
+      await t.pump(const Duration(seconds: 5));
+      await t.pump(const Duration(milliseconds: 600));
+      expect(offer, findsOneWidget);
+      expect(find.text('OK'), findsOneWidget);
+      return h;
+    }
+
+    testWidgets('«OK» takes it', (t) async {
+      final h = await clean(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await t.pump();
+      expect(h.seeks.last, 'seek:151000');
+      expect(offer, findsNothing);
+      await _close(t);
+    });
+
+    testWidgets('after six seconds «OK» pauses, the panel still skips', (
+      t,
+    ) async {
+      final h = await clean(t);
+      await t.pump(const Duration(seconds: 6));
+      await t.pump();
+      expect(offer, findsNothing);
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await t.pump(const Duration(milliseconds: 600));
+      expect(h.engine.calls, contains('pause'));
+      expect(h.seeks, isNot(contains('seek:151000')));
+      // Right of the ring: «Skip» first.
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await t.pump();
+      expect(h.seeks.last, 'seek:151000');
+      await _close(t);
+    });
+
+    testWidgets('«Back» puts away the offer alone', (t) async {
+      final h = await clean(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pump();
+      expect(offer, findsNothing);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await t.pump();
+      expect(h.engine.calls, contains('pause'));
+      await _close(t);
+    });
+  });
+
   for (final device in _Device.values) {
     testWidgets('${device.name}: «Пропустить опенинг» skips the opening', (
       t,
@@ -151,7 +210,13 @@ void main() {
       await t.pump(const Duration(milliseconds: 600));
       final bar = find.byKey(const ValueKey('osd-bar'));
       final skip = find.byKey(const ValueKey('osd-skip-segment'));
-      expect(t.getRect(skip).bottom, lessThan(t.getRect(bar).top));
+      if (device == _Device.tv) {
+        // DSN-068: the panel of a TV has «Skip» of its own.
+        expect(skip, findsNothing);
+        expect(find.byKey(const ValueKey('osd-skip-now')), findsOneWidget);
+      } else {
+        expect(t.getRect(skip).bottom, lessThan(t.getRect(bar).top));
+      }
       await h.engine.seek(const Duration(minutes: 21, seconds: 55));
       await t.pump();
       await t.pump(const Duration(milliseconds: 600));
