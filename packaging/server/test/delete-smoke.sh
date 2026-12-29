@@ -60,5 +60,6 @@ for try in 'echo x > /films/hack' 'rm /films/Papers/tax.txt' 'rm -r /films/.kino
 done
 [[ $(docker exec "$name" sed -n 's/^CapEff:\t*//p' /proc/1/status) == 0000000000000000 ]] || fail "the server kept a right"
 # And holds back where everybody may write (whole-computer-smoke.sh tries it).
-docker logs "$name" 2>&1 | grep -q 'changes files only in its own folders' || fail "the server holds nothing back"
+said=$(docker logs "$name" 2>&1 | grep -E 'changes files only in its own folders|give up the right') || true
+[[ $said == *'changes files only in its own folders'* ]] || fail "the server holds nothing back: ${said:-not a word}"
 echo "OK: the server itself changes nothing"

@@ -361,6 +361,7 @@ case_service_link_of_the_server() { # the new version, or who broke into it, lay
     has "back and works" "$out"
     [[ -z $(root ls -A /srv/target) ]] || fail "root moved files through the link"
     answers; libraries Films
+    [[ $(root systemctl is-active kinolune-server-keeper) == active ]] || fail "the keeper of the old version is not back"
 }
 case_service_firewall() {
     root sh -c 'ufw --force enable && ufw allow from 192.168.0.0/16 to any port 5353 proto udp comment "my avahi"' >/dev/null
