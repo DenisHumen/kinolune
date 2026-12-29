@@ -88,6 +88,7 @@ pub mod opensubtitles;
 pub mod proxy;
 pub mod rate;
 pub mod replay;
+pub mod shared;
 pub mod shikimori;
 pub mod subdl;
 pub mod tmdb;

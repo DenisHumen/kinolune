@@ -779,6 +779,31 @@ impl Client {
             .map_err(|e| network(&e))
     }
 
+    /// What the server knows of the providers' answers to `keys` (SRV-032);
+    /// nothing from a server before API 1.22.
+    ///
+    /// # Errors
+    ///
+    /// The server cannot be asked.
+    pub fn answers(&self, keys: &[String]) -> Result<Vec<crate::model::ProviderAnswer>> {
+        #[derive(Deserialize)]
+        struct Answers {
+            answers: Vec<crate::model::ProviderAnswer>,
+        }
+        let url = self.url("/api/v1/metadata/answers");
+        let body = serde_json::json!({ "keys": keys }).to_string();
+        let response = self.send(&|h| {
+            h.post(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?;
+        match read_json::<Answers>(response) {
+            Ok(a) => Ok(a.answers),
+            Err(Error::NotFound(_) | Error::Status(405, _)) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
     pub(crate) fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         let url = self.url(path);
         read_json(self.send(&|h| h.get(&url))?)

@@ -1470,7 +1470,9 @@ impl CoreLibrary {
                 return;
             }
         };
-        let mut providers = live_providers(Arc::new(cache), &settings);
+        // SRV-032: the own server knows most of it already.
+        let cache = self.catalog.shared_answers(Arc::new(cache));
+        let mut providers = live_providers(cache, &settings);
         providers.anime_mappings = anime_lists(
             &crate::api::anime_db::updates_dir(&cache_dir),
             settings.anime_data_updates,
@@ -2254,7 +2256,7 @@ impl CoreLibrary {
                 return;
             }
         };
-        let cache: Arc<dyn c::pa_metadata::cache::ProviderCache> = Arc::new(cache);
+        let cache = self.catalog.shared_answers(Arc::new(cache));
         let providers = c::MusicProviders::live(cache.clone());
         let result = self.catalog.fetch_music_metadata(
             &providers,

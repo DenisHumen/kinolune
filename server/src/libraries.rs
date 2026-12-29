@@ -1090,6 +1090,38 @@ impl Libraries {
             .ok();
     }
 
+    /// What the providers said to `keys` and may be told on (SRV-032).
+    pub(crate) fn answers(&self, keys: Vec<String>) -> Vec<crate::answers::Answer> {
+        use pa_catalog::pa_metadata::cache::{ProviderCache, SqliteCache};
+        // A server that never asked a provider has no cache, and makes none.
+        let file = self.inner.cache_dir.join("provider-cache.sqlite");
+        if !file.is_file() {
+            return Vec::new();
+        }
+        let cache = match SqliteCache::open(&file) {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::warn!("provider cache: {e}");
+                return Vec::new();
+            }
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        keys.into_iter()
+            .filter(|k| pa_catalog::pa_metadata::shared::is_shared(k))
+            .filter_map(|key| {
+                let e = cache.get(&key).ok().flatten()?;
+                e.is_usable(now).then_some(crate::answers::Answer {
+                    key,
+                    body: e.body,
+                    fetched_at: e.fetched_at,
+                    expires_at: e.expires_at,
+                })
+            })
+            .collect()
+    }
+
     fn providers(&self) -> Result<MetadataProviders, String> {
         let m = &self.inner.metadata;
         let dir = &self.inner.cache_dir;
