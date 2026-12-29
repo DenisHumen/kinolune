@@ -183,6 +183,7 @@ mod sections;
 mod sequels;
 mod server_playlists;
 mod server_state;
+mod server_title;
 mod shikimori_fallback;
 mod shot;
 mod source_leave;
@@ -280,6 +281,7 @@ pub use runtime::{RuntimeTotal, SeasonRuntime, ShowRuntime};
 pub use scan::{RescanReport, ScanPhase, ScanStep, ScanUpdate};
 pub use season_art::SeasonArt;
 pub use server_state::{ServerImport, ServerItemState};
+pub use server_title::ServerTitle;
 pub use sources::{Source, SourceScan};
 pub use subtitle_search::{
     SavedSubtitle, SubtitleOffer, SubtitleProviders, SubtitleSearchError, SubtitleSearchOutcome,
