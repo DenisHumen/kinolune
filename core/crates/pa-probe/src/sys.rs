@@ -266,6 +266,10 @@ pub struct AVPacket {
     pub size: c_int,
     pub stream_index: c_int,
     pub flags: c_int,
+    pub side_data: *mut AVPacketSideData,
+    pub side_data_elems: c_int,
+    pub duration: i64,
+    pub pos: i64,
 }
 
 /// `AVCodecDescriptor` prefix.
@@ -461,6 +465,8 @@ mod tests {
     #[cfg(target_pointer_width = "64")]
     fn offsets_match_ffmpeg_headers() {
         assert_eq!(offset_of!(AVFormatContext, iformat), 8);
+        assert_eq!(offset_of!(AVPacket, flags), 40);
+        assert_eq!(offset_of!(AVPacket, pos), 72);
         assert_eq!(offset_of!(AVFormatContext, pb), 32);
         assert_eq!(offset_of!(AVFormatContext, nb_streams), 44);
         assert_eq!(offset_of!(AVFormatContext, streams), 48);

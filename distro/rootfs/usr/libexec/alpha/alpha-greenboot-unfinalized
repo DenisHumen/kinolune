@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# BUG-391: runs right before greenboot's health check.
+#
+# At shutdown greenboot notes the version that is about to be installed
+# (greenboot_next_deployment_id in grubenv), before ostree writes it. When the
+# power goes away in between, the version was never written, but greenboot
+# (0.16.7) sees another one running, takes it for a new version that did not
+# start and makes the "fallback" permanent with a rollback: the next restart
+# goes to the version before the running one.
+#
+# The boot menu tells the two apart. After a real fallback the running version
+# is not the default entry; after an interrupted update it is. Then the note is
+# about nothing, and it is dropped. Upstream has the same rule in its main
+# branch, not in a release yet; remove this script when the package has it.
+set -uo pipefail
+ENV_FILE="${GRUBENV:-/boot/grub2/grubenv}"
+
+next="$(grub2-editenv "${ENV_FILE}" list 2>/dev/null | sed -n 's/^greenboot_next_deployment_id=//p')"
+[[ -n "${next}" ]] || exit 0
+
+booted="$(bootc status --booted --format=json 2>/dev/null | jq -r '.status.booted.image.imageDigest // empty' 2>/dev/null)"
+# The version was installed and runs: greenboot needs the note.
+[[ -n "${booted}" && "${booted}" != "${next}" ]] || exit 0
+# A real fallback, or no answer: greenboot decides.
+[[ "$(ostree admin status --is-default 2>/dev/null)" == default ]] || exit 0
+
+ro=0
+if [[ ! -w "${ENV_FILE}" ]]; then
+    mount -o remount,rw /boot && ro=1
+fi
+grub2-editenv "${ENV_FILE}" unset greenboot_next_deployment_id
+rc=$?
+[[ "${ro}" == 0 ]] || mount -o remount,bind,ro /boot
+if [[ "${rc}" == 0 ]]; then
+    echo "The update to ${next} was interrupted before it was written; ${booted} stays."
+else
+    echo "cannot clear greenboot_next_deployment_id" >&2
+fi
+exit 0

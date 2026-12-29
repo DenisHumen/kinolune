@@ -1863,6 +1863,15 @@ class RustLibrary
     durationMs: v.durationMs,
     isDefault: v.isDefault,
     unplayable: Unplayable.fromCode(v.unplayable),
+    ways: [
+      for (final w in v.ways)
+        MediaWay(
+          id: '${w.fileId}',
+          sourceName: w.sourceName,
+          filePath: _displayPath(w.localPath, w.sourceId, w.relPath),
+          streamUri: _fileStreamUri(w.localPath, w.sourceId, w.relPath),
+        ),
+    ],
   );
 
   static MediaCollection _collection(CoreCollection c) => MediaCollection(
@@ -2315,15 +2324,15 @@ class RustLibrary
       cacheDir: _onlineSubtitlesDir,
     );
     return [
-      for (final s in [...subs, ...cached]) ?_sidecarOf(sourceId, s),
+      for (final s in [...subs, ...cached]) ?_sidecarOf(s),
     ];
   }
 
-  SidecarSubtitle? _sidecarOf(int sourceId, CoreSidecarSubtitle s) {
+  SidecarSubtitle? _sidecarOf(CoreSidecarSubtitle s) {
     final base = _streamBase;
     if (s.localPath == null && base == null) return null;
     return SidecarSubtitle(
-      uri: s.localPath ?? streamUrl(base!, sourceId, s.relPath),
+      uri: s.localPath ?? streamUrl(base!, s.sourceId, s.relPath),
       name: s.relPath.split(RegExp(r'[/\\]')).last,
       language: s.lang,
       forced: s.forced,
@@ -2461,7 +2470,7 @@ class RustLibrary
       account: _account(account),
       cacheDir: _onlineSubtitlesDir,
     );
-    final sub = r.subtitle == null ? null : _sidecarOf(sourceId, r.subtitle!);
+    final sub = r.subtitle == null ? null : _sidecarOf(r.subtitle!);
     if (r.nextToVideo) _notify();
     return OnlineSubtitleDownload(
       subtitle: sub,

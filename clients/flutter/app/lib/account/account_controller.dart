@@ -30,6 +30,7 @@ import 'package:pa_purchases/pa_purchases.dart';
 import '../config.dart';
 import '../plus/plus_store.dart' show plusEntitlements;
 import '../services/secure_store.dart';
+import 'account_avatar.dart';
 import 'account_backend.dart';
 import 'device_keys.dart';
 import 'sign_in_ways.dart';
@@ -142,6 +143,7 @@ class AccountController extends ChangeNotifier {
     this.platform,
     int Function()? nowMs,
     this.claimFollowUp = const Duration(seconds: 20),
+    this.avatarFollowUp = kAvatarFollowUp,
   }) : _backend = backend,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
@@ -188,6 +190,21 @@ class AccountController extends ChangeNotifier {
   /// asked for again this much later (the webhook binds the purchase).
   final Duration claimFollowUp;
   Timer? _claimFollowUpTimer;
+
+  /// After a sign-in with Google its photo is asked for again after these
+  /// waits (SUB-042).
+  final List<Duration> avatarFollowUp;
+
+  /// The photo of the account; it tells its own listeners.
+  late final avatar = AccountAvatar(
+    _backend,
+    lookAgainAfter: avatarFollowUp,
+    onSessionEnded: () async {
+      await _forget();
+      _error = 'unauthorized';
+      notifyListeners();
+    },
+  );
 
   /// Identity tokens already sent (their hash codes, not the tokens): the
   /// backend accepts each one once, a second try only fails there.
@@ -407,6 +424,7 @@ class AccountController extends ChangeNotifier {
     }
     _storedToken = _token;
     _phase = AccountPhase.signedIn;
+    avatar.begin(_token!);
     _applyGrant();
     notifyListeners();
     await refresh();
@@ -643,6 +661,7 @@ class AccountController extends ChangeNotifier {
     }
     _token = session.token;
     _account = session.account;
+    avatar.begin(session.token);
     _pending = null;
     _phase = AccountPhase.signedIn;
     _busy = false;
@@ -653,6 +672,10 @@ class AccountController extends ChangeNotifier {
     await _keepPending(null);
     notifyListeners();
     await refresh();
+    if (_token == session.token &&
+        session.account.provider == AccountProvider.google) {
+      avatar.lookAgain();
+    }
   }
 
   /// When the backend last answered a [refresh], Unix ms.
@@ -675,10 +698,12 @@ class AccountController extends ChangeNotifier {
     // nobody here any more and change nothing.
     bool stale() => _token != token;
     final work = _begin(keepError: true);
+    final asked = avatar.mark;
     try {
       final account = await backend.account(token);
       if (stale()) return;
       _account = account;
+      avatar.take(account, asked);
       if (account.ban != null) {
         // SUB-027: the backend gives a banned account no subscription and
         // no device. The session stays, so the app can say why; whatever
@@ -1086,6 +1111,7 @@ class AccountController extends ChangeNotifier {
     _disposed = true;
     _attempt++;
     _claimFollowUpTimer?.cancel();
+    avatar.dispose();
     super.dispose();
   }
 
@@ -1140,6 +1166,7 @@ class AccountController extends ChangeNotifier {
     _claimFollowUpTimer?.cancel();
     _token = null;
     _account = null;
+    avatar.end();
     _pending = null;
     _subscription = AccountSubscription.none;
     _offline = false;

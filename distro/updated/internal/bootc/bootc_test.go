@@ -64,6 +64,38 @@ func TestAvailableSameAsBooted(t *testing.T) {
 	}
 }
 
+// The update before came back; the one after it is recorded on the image that
+// failed, behind the running one.
+func TestAvailableAfterAFailedUpdate(t *testing.T) {
+	img := func(d string) *ImageStatus { return &ImageStatus{ImageDigest: d} }
+	h := &Host{}
+	h.Status.Booted = &BootEntry{Image: img("sha256:v1"), CachedUpdate: img("sha256:v2")}
+	h.Status.Rollback = &BootEntry{Image: img("sha256:v2")}
+	if av := h.Available(); av == nil || av.ImageDigest != "sha256:v2" {
+		t.Errorf("Available() = %+v, want the failed v2", av)
+	}
+	h.Status.Rollback.CachedUpdate = img("sha256:v3")
+	if av := h.Available(); av == nil || av.ImageDigest != "sha256:v3" {
+		t.Errorf("Available() = %+v, want v3", av)
+	}
+	// The channel went back to what runs: nothing to do.
+	h.Status.Rollback.CachedUpdate = img("sha256:v1")
+	if av := h.Available(); av != nil {
+		t.Errorf("Available() = %+v, want nil", av)
+	}
+}
+
+func TestBuilt(t *testing.T) {
+	for in, want := range map[string]bool{"2026-12-25T09:25:03.034584739Z": true, "2026-11-27T09:14:20Z": true, "": false, "yesterday": false, "1970-01-01T00:00:00Z": false} {
+		if _, ok := (&ImageStatus{Timestamp: in}).Built(); ok != want {
+			t.Errorf("Built(%q) known = %v, want %v", in, ok, want)
+		}
+	}
+	if _, ok := (*ImageStatus)(nil).Built(); ok {
+		t.Error("no image has no date")
+	}
+}
+
 func TestRepositoryAndTag(t *testing.T) {
 	for _, tc := range []struct{ ref, repo, tag string }{
 		{"ghcr.io/denishumen/alpha-os:stable", "ghcr.io/denishumen/alpha-os", "stable"},

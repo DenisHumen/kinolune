@@ -2233,6 +2233,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreWatchState dco_decode_core_watch_state(dynamic raw);
 
   @protected
+  CoreWay dco_decode_core_way(dynamic raw);
+
+  @protected
   DiagnosticsCrash dco_decode_diagnostics_crash(dynamic raw);
 
   @protected
@@ -2724,6 +2727,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreWatchState> dco_decode_list_core_watch_state(dynamic raw);
+
+  @protected
+  List<CoreWay> dco_decode_list_core_way(dynamic raw);
 
   @protected
   List<DiagnosticsCrash> dco_decode_list_diagnostics_crash(dynamic raw);
@@ -5557,6 +5563,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreWatchState sse_decode_core_watch_state(SseDeserializer deserializer);
 
   @protected
+  CoreWay sse_decode_core_way(SseDeserializer deserializer);
+
+  @protected
   DiagnosticsCrash sse_decode_diagnostics_crash(SseDeserializer deserializer);
 
   @protected
@@ -6296,6 +6305,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreWatchState> sse_decode_list_core_watch_state(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<CoreWay> sse_decode_list_core_way(SseDeserializer deserializer);
 
   @protected
   List<DiagnosticsCrash> sse_decode_list_diagnostics_crash(
@@ -10021,6 +10033,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_way(CoreWay self, SseSerializer serializer);
+
+  @protected
   void sse_encode_diagnostics_crash(
     DiagnosticsCrash self,
     SseSerializer serializer,
@@ -10931,6 +10946,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<CoreWatchState> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_core_way(List<CoreWay> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_diagnostics_crash(

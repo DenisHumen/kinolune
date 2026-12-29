@@ -61,14 +61,22 @@ fn in_transaction<T>(
     f: impl FnOnce(&mut Connection) -> Result<T, Error>,
 ) -> Result<T, Error> {
     conn.execute_batch("BEGIN IMMEDIATE")?;
-    let out = f(conn).and_then(|v| {
-        conn.execute_batch("COMMIT")?;
-        Ok(v)
-    });
-    if out.is_err() && !conn.is_autocommit() {
-        let _ = conn.execute_batch("ROLLBACK");
+    let open = Open(conn);
+    let v = f(open.0)?;
+    open.0.execute_batch("COMMIT")?;
+    Ok(v)
+}
+
+/// The transaction of [`in_transaction`]: whatever is not committed, after
+/// an error or a panic, is rolled back.
+struct Open<'c>(&'c mut Connection);
+
+impl Drop for Open<'_> {
+    fn drop(&mut self) {
+        if !self.0.is_autocommit() {
+            let _ = self.0.execute_batch("ROLLBACK");
+        }
     }
-    out
 }
 
 /// `file:` key of the file with this id, if it is fingerprinted.
@@ -693,5 +701,36 @@ impl Catalog {
             });
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    use super::*;
+
+    /// BUG-412: the catalog goes on with its connection after a panic.
+    #[test]
+    fn a_panic_leaves_no_transaction_open() {
+        let mut conn = pa_library::open_in_memory().unwrap();
+        let done = catch_unwind(AssertUnwindSafe(|| {
+            in_transaction(&mut conn, |conn| -> Result<(), Error> {
+                conn.execute("UPDATE profiles SET name = 'lost'", [])
+                    .unwrap();
+                panic!("a bug in a writer")
+            })
+        }));
+        assert!(done.is_err());
+        assert!(conn.is_autocommit());
+        let lost: bool = conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM profiles WHERE name = 'lost')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(!lost);
+        in_transaction(&mut conn, |_| Ok(())).unwrap();
     }
 }
