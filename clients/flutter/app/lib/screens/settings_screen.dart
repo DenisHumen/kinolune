@@ -1078,6 +1078,7 @@ class _GroupBody extends StatelessWidget {
                     child: WholeWords(
                       group.title(l),
                       key: const ValueKey('settings-group-title'),
+                      heading: true,
                       style: theme.textTheme.headlineLarge,
                     ),
                   ),

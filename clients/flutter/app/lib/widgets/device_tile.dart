@@ -27,6 +27,7 @@ class DeviceTile extends StatefulWidget {
     this.toggled,
     this.autofocus = false,
     this.dim = false,
+    this.wide = false,
   });
 
   /// Draws the device; [focus]: the remote or the keyboard is on it.
@@ -46,6 +47,10 @@ class DeviceTile extends StatefulWidget {
 
   /// It cannot be chosen.
   final bool dim;
+
+  /// A row as wide as the page, the words beside the picture: very large
+  /// letters have no room under it.
+  final bool wide;
 
   @override
   State<DeviceTile> createState() => _DeviceTileState();
@@ -78,59 +83,74 @@ class _DeviceTileState extends State<DeviceTile> {
       builder: (context, active) {
         final focus =
             _focused && !d.isPhone && (d.isTv || KFocusLook.of(context));
+        final align = widget.wide ? TextAlign.start : TextAlign.center;
+        final art = AnimatedSlide(
+          // It rises a little towards the one who looks at it.
+          offset: Offset(0, active && !motion.reduceMotion ? -.03 : 0),
+          duration: motion.fast,
+          child: widget.art(context, focus),
+        );
+        final title = WholeWords(
+          name,
+          textAlign: align,
+          style: theme.titleMedium,
+        );
+        final line = Text(
+          status,
+          key: widget.statusKey,
+          textAlign: align,
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+          style: rowDetailStyle(context)?.copyWith(
+            color: widget.statusColor ?? (focus ? KColors.textPrimary : null),
+          ),
+        );
+        final more = menu && press != null
+            ? Icon(
+                Icons.more_horiz_rounded,
+                size: 20,
+                // On a TV only where the remote is.
+                color: active
+                    ? KColors.textPrimary
+                    : KColors.textTertiary.withValues(alpha: d.isTv ? 0 : null),
+              )
+            : null;
         return Padding(
           padding: const EdgeInsets.fromLTRB(6, 16, 6, 10),
           child: ExcludeSemantics(
             child: AnimatedOpacity(
               duration: motion.fast,
               opacity: dim ? .5 : 1,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSlide(
-                    // It rises a little towards the one who looks at it.
-                    offset: Offset(
-                      0,
-                      active && !motion.reduceMotion ? -.03 : 0,
+              child: widget.wide
+                  ? Row(
+                      children: [
+                        SizedBox(width: 120, child: Center(child: art)),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [title, const SizedBox(height: 2), line],
+                          ),
+                        ),
+                        if (more != null) ...[const SizedBox(width: 8), more],
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        art,
+                        const SizedBox(height: 14),
+                        title,
+                        const SizedBox(height: 2),
+                        line,
+                        if (more != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: more,
+                          ),
+                      ],
                     ),
-                    duration: motion.fast,
-                    child: widget.art(context, focus),
-                  ),
-                  const SizedBox(height: 14),
-                  WholeWords(
-                    name,
-                    textAlign: TextAlign.center,
-                    style: theme.titleMedium,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    status,
-                    key: widget.statusKey,
-                    textAlign: TextAlign.center,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: rowDetailStyle(context)?.copyWith(
-                      color:
-                          widget.statusColor ??
-                          (focus ? KColors.textPrimary : null),
-                    ),
-                  ),
-                  if (menu && press != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Icon(
-                        Icons.more_horiz_rounded,
-                        size: 20,
-                        // On a TV only where the remote is.
-                        color: active
-                            ? KColors.textPrimary
-                            : KColors.textTertiary.withValues(
-                                alpha: d.isTv ? 0 : null,
-                              ),
-                      ),
-                    ),
-                ],
-              ),
             ),
           ),
         );
