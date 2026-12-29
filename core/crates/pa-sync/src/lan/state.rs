@@ -444,6 +444,9 @@ impl State {
                         limit: MAX_PULL_LIMIT,
                     }),
                 );
+                // BUG-430: what was said while the old link broke is lost with
+                // it; a pause would stay unheard. The hub takes each once.
+                self.tell_playback(&link.tx);
                 // The hub becomes ours once it answers (`accept`).
                 self.links.insert(id, link);
             }
@@ -452,11 +455,7 @@ impl State {
                 // was marked dead (say it restarted at the same address),
                 // it is electable again.
                 self.election.revive(&peer.device_id, Instant::now());
-                let ttl = self.playback_ttl;
-                self.playback.retain(|_, c| c.at.elapsed() < ttl);
-                for c in self.playback.values() {
-                    let _ = link.tx.send(Some(c.raw.clone()));
-                }
+                self.tell_playback(&link.tx);
                 // UI-027: a phone that connects (back from the background)
                 // still gets the open request.
                 let now = crate::hlc::system_ms();
@@ -472,6 +471,15 @@ impl State {
             }
         }
         id
+    }
+
+    /// The live positions this node knows, for a link that just came up.
+    fn tell_playback(&mut self, tx: &LinkTx) {
+        let ttl = self.playback_ttl;
+        self.playback.retain(|_, c| c.at.elapsed() < ttl);
+        for c in self.playback.values() {
+            let _ = tx.send(Some(c.raw.clone()));
+        }
     }
 
     pub(crate) fn unregister(&mut self, id: u64) {
@@ -1212,6 +1220,61 @@ mod tests {
         assert_eq!(acks(&mut app), 0, "the hub may forget it");
         state.on_message(home, &encode(&ack).unwrap(), ack.clone());
         assert_eq!(acks(&mut app), 1);
+    }
+
+    /// BUG-430: a position sent while the link to the server broke goes to it
+    /// again over the next link, a pause above all: no beat follows it.
+    #[test]
+    fn a_new_link_to_the_server_hears_the_last_position() {
+        let identity = DeviceIdentity::generate("tv").unwrap();
+        let family = Family::found(identity, "tv", DeviceKind::Tv, 1).unwrap();
+        let (events, _app) = mpsc::unbounded_channel();
+        let shared = Shared::new(LanConfig::new(DeviceClass::Tv), family, events).unwrap();
+        let mut state = shared.lock();
+        let up = Hello {
+            head: Some(Cursor {
+                log: "log-server".into(),
+                seq: 0,
+            }),
+            ..hello("server")
+        };
+        let side = || Side::Server {
+            hub_id: "server".into(),
+        };
+        let (tx, broken) = mpsc::unbounded_channel();
+        let old = state.register(side(), &up, tx);
+        drop(broken);
+        let pause = Message::PbUpdate(PlaybackUpdate {
+            aliases: Vec::new(),
+            profile: "default".into(),
+            key: "tmdb:movie:603".parse().unwrap(),
+            position_ms: 61_000,
+            duration_ms: None,
+            rate: 1.0,
+            state: crate::proto::PlayState::Paused,
+            hlc: Hlc {
+                wall_ms: 1_763_000_000_000,
+                counter: 0,
+                device: "tv".into(),
+            },
+            ttl_ms: None,
+        });
+        let raw = encode(&pause).unwrap();
+        state.on_playback(&raw, pause.clone(), Source::App);
+        state.unregister(old);
+
+        for side in [
+            side(),
+            Side::Up {
+                hub_id: "server".into(),
+            },
+        ] {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let id = state.register(side, &up, tx);
+            let told = sent(&mut rx);
+            assert_eq!(told.iter().filter(|m| **m == pause).count(), 1, "{told:?}");
+            state.unregister(id);
+        }
     }
 
     /// SYNC-013: a node of an older build does not know the new op kinds.
