@@ -69,6 +69,13 @@ final class CloudRemoteFrame extends CloudEvent {
   final String json;
 }
 
+/// A frame of a new device that asks to be let in, or of the family it asks
+/// (SUB-043), its JSON.
+final class CloudJoinFrame extends CloudEvent {
+  const CloudJoinFrame(this.json);
+  final String json;
+}
+
 /// One event without a name: the number of the others' writes and, when the server is
 /// certain of them, the files written since the number before.
 final class SyncSignal extends CloudEvent {
@@ -122,6 +129,8 @@ class SyncEventLines {
         }
       case 'remote':
         return CloudRemoteFrame(data);
+      case 'join':
+        return CloudJoinFrame(data);
       default:
         return null;
     }

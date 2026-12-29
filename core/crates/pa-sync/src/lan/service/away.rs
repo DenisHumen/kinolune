@@ -87,11 +87,14 @@ impl Running {
 }
 
 impl Inner {
+    pub(super) fn entitlements(&self) -> Arc<dyn Entitlements> {
+        Arc::clone(&lock(&self.away).entitlements)
+    }
+
     /// Whether the subscription covers the second way. Call it only with
     /// somebody to reach by it.
     fn away_allowed(&self) -> bool {
-        let entitlements = Arc::clone(&lock(&self.away).entitlements);
-        entitlements.allows(Feature::RemoteControl)
+        self.entitlements().allows(Feature::RemoteControl)
     }
 
     /// Those of `devices` that listen on the event stream; none of them when

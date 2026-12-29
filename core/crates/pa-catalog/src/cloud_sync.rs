@@ -79,7 +79,9 @@ impl Catalog {
     /// account is deleted.
     pub fn set_cloud_sync(&self, on: bool, device_id: &str) -> Result<CloudSyncStatus, Error> {
         let _serial = self.folder_lock();
+        // SUB-043: remembered, so that it does not go on by itself again.
         if !on {
+            self.set_cloud_choice("off")?;
             let conn = self.lock();
             conn.execute("DELETE FROM sync_cloud", [])?;
             conn.execute("DELETE FROM sync_cloud_outbox", [])?;
@@ -89,6 +91,7 @@ impl Catalog {
         if !pa_sync::hlc::is_valid_device_id(device_id) {
             return Err(Error::Invalid("device id".into()));
         }
+        self.set_cloud_choice("on")?;
         self.lock().execute(
             "INSERT OR IGNORE INTO sync_cloud (id, enabled_at_ms) VALUES (1, ?1)",
             [now_ms()],

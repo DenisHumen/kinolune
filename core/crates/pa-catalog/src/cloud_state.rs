@@ -20,6 +20,9 @@ use serde::Deserialize;
 use crate::progress::item_of_key;
 use crate::{Catalog, Error, now_ms};
 
+/// How long a removed source is told to devices that come later (SUB-043).
+const REMOVALS_KEPT_MS: i64 = 180 * 24 * 60 * 60 * 1000;
+
 /// The `{hlc, op_id}` JSON every synced table keeps.
 #[derive(Deserialize)]
 struct StampJson {
@@ -222,10 +225,21 @@ impl Catalog {
                        WHERE sync_id IS NOT NULL",
         )?;
         known.retain(|(_, s)| s.is_some());
+        // SUB-043: what was removed is part of the state, too. `reset` below
+        // forgets it, and the device that hears this would keep the source.
+        let removed = pa_sources::sync_leave::removals(
+            &conn,
+            u64::try_from(now.saturating_sub(REMOVALS_KEPT_MS)).unwrap_or(0),
+        )
+        .map_err(|e| Error::Sync(e.to_string()))?;
         let at = |body: &OpBody| {
             let key = match body {
                 OpBody::ProfileUpsert { profile, .. } => format!("profile:{profile}"),
                 OpBody::SourceUpsert { source, .. } => format!("source:{source}"),
+                OpBody::SourceDelete { source, .. } => {
+                    let gone = removed.iter().find(|r| r.sync_id == *source)?;
+                    return gone.stamp.as_ref().map(|s| s.0.clone());
+                }
                 _ => return None,
             };
             let (_, s) = known.iter().find(|(k, _)| *k == key)?;
@@ -241,6 +255,13 @@ impl Catalog {
             };
             pa_sync::profiles::reset(&tx)?;
             pa_sync::profiles::reconcile(&tx, Some(seal), &mut record)?;
+            for gone in &removed {
+                let body = OpBody::SourceDelete {
+                    source: gone.sync_id.clone(),
+                    mark: gone.mark.clone(),
+                };
+                record(&tx, body)?;
+            }
             pa_sources::sync::reset(&tx).map_err(|e| Error::Sync(e.to_string()))?;
             pa_sources::sync::reconcile(&tx, secrets.as_deref(), Some(seal), &mut record)
                 .map_err(|e| Error::Sync(e.to_string()))?;
@@ -291,6 +312,11 @@ impl Catalog {
                     out.add(body, Vec::new(), from, now);
                 }
             }
+        }
+
+        // Devices the family did not let in (SUB-043).
+        for (body, from) in crate::refused::state(&conn)? {
+            out.add(body, Vec::new(), from, now);
         }
 
         // Favourite channels and the Twitch sign-in, unless it was sealed

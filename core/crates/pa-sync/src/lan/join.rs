@@ -83,11 +83,46 @@ pub const TXT_KIND: &str = "kind";
 /// TXT key of a sync peer: its family id.
 pub const TXT_FAMILY: &str = "fam";
 
+/// TXT key (`1`): the sender knows the pictures of SUB-043. On an answer it
+/// says that the family shows them.
+pub const TXT_PICTURES: &str = "pic";
+/// TXT key (`1`) of an answer: the user did not let the device in (SUB-043).
+pub const TXT_NO: &str = "no";
+/// TXT key of an offer: the salt of [`AccountKey::mark`] (hex).
+pub const TXT_ACCOUNT_SALT: &str = "as";
+/// TXT key of an offer: [`AccountKey::mark`] (hex).
+pub const TXT_ACCOUNT_MARK: &str = "am";
+/// TXT key (`1`) of an offer: the device looks for the others of its
+/// account now (SUB-043).
+pub const TXT_LOOKING: &str = "q";
+/// TXT key (`1`) of an offer: the device has sources (SUB-043).
+pub const TXT_HAS_SOURCES: &str = "has";
+
+/// How many pictures both screens show, out of how many.
+pub const PICTURES: usize = 4;
+/// Pictures to choose from: 6 bits each, 24 together.
+pub const PICTURE_SET: u8 = 64;
+/// New requests (each a try at the pictures of 2^-24) a member answers
+/// within [`TRIES_WINDOW_MS`], revealed or not: per address and at all.
+pub const MAX_TRIES_PER_ORIGIN: usize = 30;
+/// See [`MAX_TRIES_PER_ORIGIN`].
+pub const MAX_TRIES: usize = 600;
+/// See [`MAX_TRIES_PER_ORIGIN`].
+pub const TRIES_WINDOW_MS: u64 = 10 * 60 * 1000;
+
 /// How long a request stays shown (on the member, from when it was first
 /// seen) and announced (on the new device).
 pub const ASK_TTL_MS: u64 = 2 * 60 * 1000;
 /// A declined device is not shown again for this long.
 pub const DECLINE_COOLDOWN_MS: u64 = 10 * 60 * 1000;
+/// After this many different devices were not let in within
+/// [`REFUSALS_WINDOW_MS`], no further question is shown: a stranger could
+/// ask with a new key each time until a tired hand taps «Да» (SUB-043). A
+/// code or a QR code still lets a device in, and so does taking a refusal
+/// back.
+pub const MAX_REFUSALS: usize = 3;
+/// See [`MAX_REFUSALS`].
+pub const REFUSALS_WINDOW_MS: u64 = 60 * 60 * 1000;
 /// Most requests a member shows at once. A shown request stays until it
 /// runs out, goes, or the user answers it; the others wait in a queue.
 pub const MAX_PENDING: usize = 4;
@@ -128,6 +163,9 @@ pub struct JoinAsk {
     pub nonce: Option<[u8; 16]>,
     /// The member nonce of the answer it took: set once revealed.
     pub member_nonce: Option<[u8; 16]>,
+    /// Both sides know the pictures (SUB-043). Not committed to: without it
+    /// both show the short code.
+    pub pictures: bool,
 }
 
 /// A trusted device's answer to a request: its member nonce.
@@ -135,13 +173,18 @@ pub struct JoinAsk {
 pub struct JoinAck {
     pub commitment: [u8; 32],
     pub member_nonce: [u8; 16],
+    /// The member knows the pictures (SUB-043).
+    pub pictures: bool,
+    /// The user did not let the device in (SUB-043). Nobody signs it: a
+    /// forged one only makes the new device ask again.
+    pub no: bool,
 }
 
 pub(crate) fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn from_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
+pub(crate) fn from_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
     if text.len() != N * 2 || !text.is_ascii() {
         return None;
     }
@@ -152,14 +195,14 @@ fn from_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
     Some(out)
 }
 
-fn is_family_id(id: &str) -> bool {
+pub(crate) fn is_family_id(id: &str) -> bool {
     id.len() == 32
         && id
             .bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-fn kind_of(text: &str) -> DeviceKind {
+pub(crate) fn kind_of(text: &str) -> DeviceKind {
     match text {
         "phone" => DeviceKind::Phone,
         "tablet" => DeviceKind::Tablet,
@@ -170,7 +213,7 @@ fn kind_of(text: &str) -> DeviceKind {
     }
 }
 
-fn digest(parts: &[&[u8]]) -> [u8; 32] {
+pub(crate) fn digest(parts: &[&[u8]]) -> [u8; 32] {
     let mut h = Sha256::new();
     for part in parts {
         h.update((part.len() as u64).to_be_bytes());
@@ -214,6 +257,97 @@ pub fn short_code(
         nonce,
         member_nonce,
     ]))
+}
+
+/// The four pictures both screens show (SUB-043), as numbers below
+/// [`PICTURE_SET`]: 24 bits of a hash of the same things as the short code.
+pub fn pictures(
+    key: &[u8; 32],
+    family_id: &str,
+    commitment: &[u8; 32],
+    nonce: &[u8; 16],
+    member_nonce: &[u8; 16],
+) -> [u8; PICTURES] {
+    let h = digest(&[
+        b"kinolune.join.pictures.v1",
+        key,
+        family_id.as_bytes(),
+        commitment,
+        nonce,
+        member_nonce,
+    ]);
+    let bits = u32::from_be_bytes([0, h[0], h[1], h[2]]);
+    [18, 12, 6, 0].map(|shift| u8::try_from((bits >> shift) & 63).unwrap_or(0))
+}
+
+/// Tells that two devices are signed in to the same account of ours, and
+/// nothing else (SUB-043, ADR-0263 §2). The id of an account is random, so
+/// it cannot be found from a mark; a new salt at every start keeps a device
+/// from being followed by it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct AccountKey([u8; 32]);
+
+impl std::fmt::Debug for AccountKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AccountKey(***)")
+    }
+}
+
+impl AccountKey {
+    /// `None` for an empty id.
+    pub fn new(account_id: &str) -> Option<Self> {
+        let id = account_id.trim();
+        if id.is_empty() {
+            return None;
+        }
+        let mut key = [0u8; 32];
+        hkdf::Hkdf::<Sha256>::new(Some(b"kinolune.account-mark.v1"), id.as_bytes())
+            .expand(b"mdns", &mut key)
+            .ok()?;
+        Some(Self(key))
+    }
+
+    /// The mark of `device_id`, which offers `family_id`; `member`: as an
+    /// answer of its family to a lone device.
+    pub fn mark(&self, salt: &str, device_id: &str, family_id: &str, member: bool) -> String {
+        // HMAC (RFC 2104) with a 32-byte key, over parts with their lengths.
+        let pad = |x: u8| {
+            let mut block = [x; 64];
+            for (b, k) in block.iter_mut().zip(self.0) {
+                *b ^= k;
+            }
+            block
+        };
+        let role: &[u8] = if member { b"member" } else { b"lone" };
+        let message = digest(&[
+            salt.as_bytes(),
+            device_id.as_bytes(),
+            family_id.as_bytes(),
+            role,
+        ]);
+        let inner = Sha256::new()
+            .chain_update(pad(0x36))
+            .chain_update(message)
+            .finalize();
+        let outer = Sha256::new()
+            .chain_update(pad(0x5c))
+            .chain_update(inner)
+            .finalize();
+        to_hex(&outer[..16])
+    }
+
+    /// Whether the offer in a TXT record is of the same account.
+    pub fn knows<S: AsRef<str>>(&self, member: bool, get: impl Fn(&str) -> Option<S>) -> bool {
+        let (Some(salt), Some(mark), Some(id), Some(family)) = (
+            get(TXT_ACCOUNT_SALT),
+            get(TXT_ACCOUNT_MARK),
+            get("id"),
+            get(TXT_FAMILY),
+        ) else {
+            return false;
+        };
+        self.mark(salt.as_ref(), id.as_ref(), family.as_ref(), member) == mark.as_ref()
+    }
 }
 
 /// What a request commits to.
@@ -261,6 +395,7 @@ impl JoinAsk {
             family_id: family_id.to_owned(),
             nonce: Some(nonce),
             member_nonce: None,
+            pictures: true,
         })
     }
 
@@ -276,6 +411,9 @@ impl JoinAsk {
             (TXT_KEY.into(), to_hex(&self.key)),
             (TXT_COMMIT.into(), to_hex(&self.commitment)),
         ];
+        if self.pictures {
+            txt.push((TXT_PICTURES.into(), "1".into()));
+        }
         if let (Some(nonce), Some(member)) = (self.nonce, self.member_nonce) {
             txt.push((TXT_REVEAL.into(), to_hex(&nonce)));
             txt.push((TXT_MEMBER_NONCE.into(), to_hex(&member)));
@@ -339,6 +477,7 @@ impl JoinAsk {
             commitment,
             nonce,
             member_nonce,
+            pictures: get(TXT_PICTURES).is_some_and(|v| v.as_ref() == "1"),
         })
     }
 
@@ -350,16 +489,32 @@ impl JoinAsk {
     /// Takes a member's answer to this request (the first one only):
     /// `true` if it did, and then [`to_txt`](Self::to_txt) reveals.
     pub fn take_ack(&mut self, ack: &JoinAck) -> bool {
-        if self.member_nonce.is_some() || ack.commitment != self.commitment {
+        if self.member_nonce.is_some() || ack.no || ack.commitment != self.commitment {
             return false;
         }
         self.member_nonce = Some(ack.member_nonce);
+        self.pictures &= ack.pictures;
         true
     }
 
     /// The short code to compare on both screens, once revealed.
     pub fn short_code(&self) -> Option<String> {
         Some(short_code(
+            &self.key,
+            &self.family_id,
+            &self.commitment,
+            self.nonce.as_ref()?,
+            self.member_nonce.as_ref()?,
+        ))
+    }
+
+    /// The pictures to compare on both screens, once revealed and when both
+    /// sides know them (SUB-043); else both show the short code.
+    pub fn picture_ids(&self) -> Option<[u8; PICTURES]> {
+        if !self.pictures {
+            return None;
+        }
+        Some(pictures(
             &self.key,
             &self.family_id,
             &self.commitment,
@@ -393,16 +548,31 @@ impl JoinAck {
         Self {
             commitment: ask.commitment,
             member_nonce,
+            pictures: true,
+            no: false,
         }
+    }
+
+    /// The same answer, saying that the device was not let in.
+    #[must_use]
+    pub fn refusal(self) -> Self {
+        Self { no: true, ..self }
     }
 
     /// TXT entries of the answer's announcement.
     pub fn to_txt(&self) -> Vec<(String, String)> {
-        vec![
+        let mut txt = vec![
             ("txtvers".into(), "2".into()),
             (TXT_ACK.into(), to_hex(&self.commitment)),
             (TXT_MEMBER_NONCE.into(), to_hex(&self.member_nonce)),
-        ]
+        ];
+        if self.pictures {
+            txt.push((TXT_PICTURES.into(), "1".into()));
+        }
+        if self.no {
+            txt.push((TXT_NO.into(), "1".into()));
+        }
+        txt
     }
 
     /// An answer from a TXT record, `None` if it is not one.
@@ -410,6 +580,8 @@ impl JoinAck {
         Some(Self {
             commitment: from_hex(get(TXT_ACK)?.as_ref())?,
             member_nonce: from_hex(get(TXT_MEMBER_NONCE)?.as_ref())?,
+            pictures: get(TXT_PICTURES).is_some_and(|v| v.as_ref() == "1"),
+            no: get(TXT_NO).is_some_and(|v| v.as_ref() == "1"),
         })
     }
 }
@@ -551,6 +723,80 @@ mod tests {
         // member compares it with its own (service).
         let other_mn = with(&txt, TXT_MEMBER_NONCE, &to_hex(&[3u8; 16]));
         assert_eq!(parse(&other_mn).unwrap().member_nonce, Some([3u8; 16]));
+    }
+
+    /// SUB-043: both screens show the same four pictures; a build that does
+    /// not know them leaves both with the short code.
+    #[test]
+    fn pictures_are_the_same_on_both_screens() {
+        let tv = DeviceIdentity::generate("ktv").unwrap();
+        let mut ask = JoinAsk::new(&tv, "TV", DeviceKind::Tv, FAM).unwrap();
+        assert_eq!(ask.picture_ids(), None);
+        let seen = answered(&mut ask, &[1; 32]);
+        let shown = seen.picture_ids().unwrap();
+        assert_eq!(ask.picture_ids(), Some(shown));
+        assert!(shown.iter().all(|p| *p < PICTURE_SET));
+        let mut again = JoinAsk::new(&tv, "TV", DeviceKind::Tv, FAM).unwrap();
+        answered(&mut again, &[1; 32]);
+        assert_ne!(again.picture_ids(), Some(shown));
+
+        let mut to_old = JoinAsk::new(&tv, "TV", DeviceKind::Tv, FAM).unwrap();
+        let first = parse(&to_old.to_txt()).unwrap();
+        let old = JoinAck {
+            pictures: false,
+            ..JoinAck::new(&[1; 32], &first)
+        };
+        assert!(to_old.take_ack(&old));
+        let seen = parse(&to_old.to_txt()).unwrap();
+        assert_eq!((to_old.picture_ids(), seen.picture_ids()), (None, None));
+        assert_eq!(seen.short_code(), to_old.short_code());
+        // A refusal is no answer to reveal to.
+        let mut refused = JoinAsk::new(&tv, "TV", DeviceKind::Tv, FAM).unwrap();
+        let no = JoinAck::new(&[1; 32], &refused).refusal();
+        let txt = no.to_txt();
+        let back = JoinAck::from_txt(|k| txt.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()));
+        assert_eq!(back.as_ref(), Some(&no));
+        assert!(!refused.take_ack(&no));
+    }
+
+    /// SUB-043: only a device of the same account knows the mark, and it
+    /// names the device, its family and what it says.
+    #[test]
+    fn an_account_mark_says_the_same_person_and_no_more() {
+        let id = "5f3a0c9e-7a50-4e0f-9f43-0c6a4c1f0f11";
+        let own = AccountKey::new(id).unwrap();
+        let other = AccountKey::new("5f3a0c9e-7a50-4e0f-9f43-0c6a4c1f0f12").unwrap();
+        assert!(AccountKey::new(" ").is_none());
+        let offer = |key: &AccountKey, device: &str, family: &str, member| {
+            vec![
+                ("id".to_owned(), device.to_owned()),
+                (TXT_FAMILY.to_owned(), family.to_owned()),
+                (TXT_ACCOUNT_SALT.to_owned(), "0011223344556677".to_owned()),
+                (
+                    TXT_ACCOUNT_MARK.to_owned(),
+                    key.mark("0011223344556677", device, family, member),
+                ),
+            ]
+        };
+        let knows = |txt: &[(String, String)], member| {
+            own.knows(member, |k| {
+                txt.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str())
+            })
+        };
+        let good = offer(&own, "kpc", FAM, false);
+        assert!(knows(&good, false));
+        assert!(!knows(&good, true), "said as a lone device");
+        assert!(!knows(&offer(&other, "kpc", FAM, false), false));
+        // Copied by a stranger for its own device or family.
+        for (key, value) in [
+            ("id", "kevil"),
+            (TXT_FAMILY, "ffeeddccbbaa99887766554433221100"),
+            (TXT_ACCOUNT_SALT, "0011223344556678"),
+        ] {
+            assert!(!knows(&with(&good, key, value), false), "{key}");
+        }
+        assert!(!good.iter().any(|(_, v)| v.contains(&id[..8])));
+        assert!(!format!("{own:?}").contains('5'));
     }
 
     #[test]

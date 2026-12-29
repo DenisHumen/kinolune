@@ -12,7 +12,7 @@ use pa_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
 use pa_sources::sync::{self, Applied};
 use pa_sources::{NewSource, PasswordChange, SourceKind, SourceManager, SourceSync, SourceUpdate};
 use pa_sync::seal::SealKey;
-use pa_sync::{Op, Replica, outbox};
+use pa_sync::{Op, OpBody, Replica, outbox};
 
 const PASSWORD: &str = "Tr0ub4dor&3-sync010";
 
@@ -1015,4 +1015,62 @@ fn switched_off_stays_off_whatever_another_device_writes() {
         send(&mut tv, &mut phone);
         assert!(enabled(&phone) && enabled(&tv));
     }
+}
+
+fn mark_kept(d: &Device) -> Option<String> {
+    d.conn
+        .query_row("SELECT mark FROM source_removed", [], |r| r.get(0))
+        .unwrap()
+}
+
+/// SUB-043: two devices remove one source, the other one with a build that
+/// tells no mark. What this device knows of the share stays, whether its own
+/// removal was written down already or not.
+#[test]
+fn a_removal_without_a_mark_keeps_the_known_one() {
+    for told_first in [true, false] {
+        let mut phone = device("phone");
+        let mut tv = device("tv");
+        phone
+            .manager
+            .create(smb(SourceSync::Settings, PASSWORD))
+            .unwrap();
+        tv.apply(&phone.outgoing()[0]);
+        for d in [&phone, &tv] {
+            let id = d.manager.list().unwrap()[0].id;
+            d.manager.delete(id).unwrap();
+        }
+        let mut older = tv.outgoing().remove(0);
+        let OpBody::SourceDelete { mark, .. } = &mut older.body else {
+            panic!("{older:?}");
+        };
+        let known = mark.take();
+        assert!(known.is_some());
+        if told_first {
+            phone.outgoing();
+        }
+        phone.apply(&older);
+        assert_eq!(mark_kept(&phone), known, "told first: {told_first}");
+    }
+}
+
+/// A removal without a mark of a source that is here says that only its id
+/// goes: the share itself may come back at once.
+#[test]
+fn a_removal_of_an_id_alone_leaves_no_mark() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    phone
+        .manager
+        .create(smb(SourceSync::Settings, PASSWORD))
+        .unwrap();
+    tv.apply(&phone.outgoing()[0]);
+    let id = tv.manager.list().unwrap()[0].id;
+    tv.manager.delete(id).unwrap();
+    let mut only_id = tv.outgoing().remove(0);
+    if let OpBody::SourceDelete { mark, .. } = &mut only_id.body {
+        *mark = None;
+    }
+    assert_eq!(phone.apply(&only_id), Applied::Deleted);
+    assert_eq!(mark_kept(&phone), None);
 }

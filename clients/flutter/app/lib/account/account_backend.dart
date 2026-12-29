@@ -221,6 +221,7 @@ class AccountSubscription {
     this.tokenExpiresAtMs,
     this.cloudReadOnly = false,
     this.services = const [],
+    this.freeUntilMs,
   });
 
   static const none = AccountSubscription();
@@ -258,8 +259,12 @@ class AccountSubscription {
   /// when it is named here: a backend may have no provider to ask.
   final List<String> services;
 
+  /// When Kinolune+ given for free (a gift code) ends or ended, Unix ms;
+  /// null without one and while anything bought runs (SUB-028).
+  final int? freeUntilMs;
+
   /// The backend's `GET v1/entitlement`: `{token, plan: free|plus,
-  /// until_ms?, read_only, exp_ms, services?}`. `plus` is the whole plan
+  /// until_ms?, read_only, exp_ms, services?, free_until_ms?}`. `plus` is the whole plan
   /// until `until_ms`.
   factory AccountSubscription.fromWire(Map<String, Object?> j) {
     final plus = j['plan'] == 'plus';
@@ -271,6 +276,7 @@ class AccountSubscription {
       tokenExpiresAtMs: (j['exp_ms'] as num?)?.toInt(),
       cloudReadOnly: !plus && j['read_only'] == true,
       services: _strings(j['services']),
+      freeUntilMs: (j['free_until_ms'] as num?)?.toInt(),
     );
   }
 
@@ -286,6 +292,7 @@ class AccountSubscription {
         tokenExpiresAtMs: (j['token_expires_at_ms'] as num?)?.toInt(),
         cloudReadOnly: j['cloud_read_only'] == true,
         services: _strings(j['services']),
+        freeUntilMs: (j['free_until_ms'] as num?)?.toInt(),
       );
 
   static List<String> _strings(Object? list) => [
@@ -305,6 +312,7 @@ class AccountSubscription {
     'token_expires_at_ms': ?tokenExpiresAtMs,
     if (cloudReadOnly) 'cloud_read_only': true,
     if (services.isNotEmpty) 'services': services,
+    'free_until_ms': ?freeUntilMs,
   };
 }
 
@@ -449,6 +457,17 @@ abstract interface class AccountAvatarSource {
   Future<void> removeAvatar(String token);
 }
 
+/// A backend that lists the devices of the account and signs one out
+/// (SUB-043). Apart from [AccountBackend] for the same reason as
+/// [SignInProvidersSource].
+abstract interface class AccountDevicesSource {
+  /// Their ids at the backend, this device among them.
+  Future<List<String>> devices(String token);
+
+  /// Its session and tokens end at once.
+  Future<void> removeDevice(String token, String id);
+}
+
 /// Our account backend (SUB-024, private repository). The calls the app
 /// makes are described in ADR-0222.
 abstract class AccountBackend {
@@ -559,7 +578,11 @@ abstract class AccountBackend {
 
 /// [AccountBackend] over HTTPS with `dart:io`.
 class HttpAccountBackend
-    implements AccountBackend, SignInProvidersSource, AccountAvatarSource {
+    implements
+        AccountBackend,
+        SignInProvidersSource,
+        AccountAvatarSource,
+        AccountDevicesSource {
   HttpAccountBackend(this.baseUrl, {HttpClient? client})
     : _client = client ?? HttpClient() {
     _client.connectionTimeout = const Duration(seconds: 15);
@@ -1097,6 +1120,29 @@ class HttpAccountBackend
       },
     );
     return out.stream;
+  }
+
+  @override
+  Future<List<String>> devices(String token) async {
+    final j = await _call('GET', 'v1/devices', token: token);
+    return [
+      if (j['devices'] case final List<Object?> list)
+        for (final d in list)
+          if (d case {'id': final String id} && final Map<Object?, Object?> m
+              when m['revoked'] != true)
+            id,
+    ];
+  }
+
+  @override
+  Future<void> removeDevice(String token, String id) async {
+    final (status, bytes) = await _send(
+      'DELETE',
+      'v1/devices/${Uri.encodeComponent(id)}',
+      token: token,
+    );
+    // 404: gone meanwhile.
+    if (status != 404 && (status < 200 || status > 299)) _fail(status, bytes);
   }
 
   @override

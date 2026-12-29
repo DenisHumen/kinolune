@@ -429,6 +429,10 @@ enum SourceErrorCode {
   /// was set up anew, or it is another server.
   certificateChanged,
 
+  /// The own server knows the account, but the sign-in of this device has
+  /// ended (BUG-425).
+  signedOut,
+
   /// An RSA host or user key while RSA keys are off in the settings.
   rsaDisabled,
 
@@ -521,6 +525,16 @@ const _specificTexts = <(String, SourceErrorCode)>[
   ('relay_limit_reached', SourceErrorCode.relayLimitReached), // l10n-ignore
   ('relay_full', SourceErrorCode.relayFull), // l10n-ignore
   ('host key changed', SourceErrorCode.hostKeyChanged), // l10n-ignore
+  // BUG-425: what the own server says when a sign-in is over; a wrong
+  // password has other words.
+  ('session revoked', SourceErrorCode.signedOut), // l10n-ignore
+  ('session ended', SourceErrorCode.signedOut), // l10n-ignore
+  ('unknown refresh token', SourceErrorCode.signedOut), // l10n-ignore
+  ('refresh token expired', SourceErrorCode.signedOut), // l10n-ignore
+  (
+    'not signed in to the kinolune server', // l10n-ignore
+    SourceErrorCode.signedOut,
+  ),
   // SRV-029: the pinned certificate is not the one the server shows. Before
   // the kind: away from home the same message ends with "server_off".
   ('untrusted certificate', SourceErrorCode.certificateChanged), // l10n-ignore

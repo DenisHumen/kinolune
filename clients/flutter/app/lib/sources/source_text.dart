@@ -85,6 +85,7 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.authFailed => l.sourcesErrorAuth,
       SourceErrorCode.hostKeyChanged => l.sourcesErrorHostKeyChanged,
       SourceErrorCode.certificateChanged => l.sourcesErrorCertificateChanged,
+      SourceErrorCode.signedOut => l.sourcesErrorSignedOut,
       SourceErrorCode.rsaDisabled => l.sourcesErrorRsaDisabled,
       SourceErrorCode.permissionDenied => l.sourcesErrorPermission,
       SourceErrorCode.unreachable => l.sourcesErrorUnreachable,

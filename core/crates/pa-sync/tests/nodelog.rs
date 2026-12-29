@@ -443,6 +443,7 @@ fn state_registers_match_op_registers() {
         },
         OpBody::SourceDelete {
             source: "s1".into(),
+            mark: None,
         },
         OpBody::ProfileDelete {
             profile: "kid".into(),
