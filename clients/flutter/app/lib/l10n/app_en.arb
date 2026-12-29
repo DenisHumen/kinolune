@@ -8385,6 +8385,36 @@
   "@serverMoreDetail": {
     "description": "SRV-029: what is inside «More options»"
   },
+  "serverOffDownloads": "What is downloaded plays now. The grey cards come back to life when it is on.",
+  "@serverOffDownloads": {
+    "description": "Second line of that notice when something is downloaded on this device."
+  },
+  "serverOffOpenDownloads": "Downloads",
+  "@serverOffOpenDownloads": {
+    "description": "Button of that notice: opens the page of what is downloaded."
+  },
+  "serverOffSeveral": "Not answering: {names}",
+  "@serverOffSeveral": {
+    "description": "Notice over the films while several servers or disks are off; their names with commas.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOffTitle": "“{name}” is not answering",
+  "@serverOffTitle": {
+    "description": "Notice over the films while the home server or disk is off.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOffWait": "Turn it on and the grey cards come back to life by themselves.",
+  "@serverOffWait": {
+    "description": "Second line of that notice."
+  },
   "serverOsAuto": "Update automatically",
   "@serverOsAuto": {
     "description": "Updates of Kinolune OS on the server screen (DIST-035)."

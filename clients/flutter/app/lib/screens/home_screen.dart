@@ -47,6 +47,7 @@ import '../widgets/format.dart';
 import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/local_pictures.dart';
+import '../widgets/reach_art.dart';
 import '../widgets/moon.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
@@ -384,6 +385,15 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (context, _) => HomeLiveShelf(
             key: const ValueKey('home-live'),
             shownAbove: live != null && _tvEntries().isEmpty,
+          ),
+        ),
+        // UI-085: why some of the cards have no colour.
+        ServerOffNotice(
+          margin: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            0,
+            d.pageInsets.right,
+            d.rowGap,
           ),
         ),
         // SYNC-003: a title another paired device plays right now.

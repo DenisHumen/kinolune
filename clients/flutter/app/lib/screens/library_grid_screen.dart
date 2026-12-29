@@ -1075,6 +1075,12 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                   sliver: _foundSliver(d, found),
                 )
         else ...[
+          // UI-085: why some of the cards have no colour.
+          SliverToBoxAdapter(
+            child: ServerOffNotice(
+              margin: EdgeInsets.fromLTRB(left, 0, right, 16),
+            ),
+          ),
           // LIB-028: files on their way into the library, on every device.
           LiveUploadsSliver(
             shows: widget.kind == ItemKind.show,
