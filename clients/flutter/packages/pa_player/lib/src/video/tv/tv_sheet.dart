@@ -17,11 +17,14 @@ double _px(double pixels) => pixels / 2;
 
 /// One thing to choose, made of the row that offers it elsewhere.
 class TvSheetTile extends StatefulWidget {
-  const TvSheetTile({super.key, required this.row});
+  const TvSheetTile({super.key, required this.row, required this.width});
 
   final FocusListRow row;
+  final double width;
 
-  static double get width => _px(400);
+  /// A picture leaves its words as much room as others have.
+  static double widthFor(List<FocusListRow> rows) =>
+      _px(rows.any((r) => r.leading != null && r.leading is! Icon) ? 540 : 400);
 
   /// Grows with large text.
   static double heightOf(BuildContext context) =>
@@ -70,7 +73,7 @@ class _TvSheetTileState extends State<TvSheetTile> {
           behavior: HitTestBehavior.opaque,
           onTap: row.onPressed,
           child: Container(
-            width: TvSheetTile.width,
+            width: widget.width,
             padding: EdgeInsets.symmetric(horizontal: _px(24)),
             decoration: BoxDecoration(
               color: lit
@@ -146,7 +149,9 @@ class _TvSheetTilesState extends State<TvSheetTiles> {
   late final _scroll = ScrollController(
     initialScrollOffset: () {
       final at = widget.rows.indexWhere((r) => r.autofocus);
-      return at < 2 ? 0.0 : (at - 1) * (TvSheetTile.width + _gap);
+      return at < 2
+          ? 0.0
+          : (at - 1) * (TvSheetTile.widthFor(widget.rows) + _gap);
     }(),
   );
 
@@ -157,17 +162,23 @@ class _TvSheetTilesState extends State<TvSheetTiles> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: TvSheetTile.heightOf(context),
-    child: ListView.separated(
-      controller: _scroll,
-      scrollDirection: Axis.horizontal,
-      itemCount: widget.rows.length,
-      separatorBuilder: (_, _) => SizedBox(width: _gap),
-      itemBuilder: (_, i) =>
-          TvSheetTile(key: widget.rows[i].key, row: widget.rows[i]),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final width = TvSheetTile.widthFor(widget.rows);
+    return SizedBox(
+      height: TvSheetTile.heightOf(context),
+      child: ListView.separated(
+        controller: _scroll,
+        scrollDirection: Axis.horizontal,
+        itemCount: widget.rows.length,
+        separatorBuilder: (_, _) => SizedBox(width: _gap),
+        itemBuilder: (_, i) => TvSheetTile(
+          key: widget.rows[i].key,
+          row: widget.rows[i],
+          width: width,
+        ),
+      ),
+    );
+  }
 }
 
 /// What to adjust, side by side.

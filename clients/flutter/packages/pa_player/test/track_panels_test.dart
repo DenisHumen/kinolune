@@ -336,21 +336,14 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a TV: low above the bar, the remote never gets stuck', (
-    t,
-  ) async {
-    _surface(t, const Size(1920, 1080));
+  testWidgets('a TV: a low sheet in the place of the panel, the remote never '
+      'gets stuck', (t) async {
+    _surface(t, const Size(960, 540));
     final h = await _open(t, _Harness(tv: true));
     final s = h.state(t);
     s.osd.openPanel(OsdPanel.audio);
     await t.pumpAndSettle();
-    final r = _panel(t);
-    // DSN-054: at the start side, over the buttons that open it; the middle
-    // of the picture stays free and nothing lies on the bar.
-    expect(r.left, 0);
-    expect(r.right, lessThan(1920 * .4));
-    expect(r.bottom, 1080);
-    final glass = t.getRect(
+    Rect glass() => t.getRect(
       find
           .descendant(
             of: find.byKey(const ValueKey('osd-panel')),
@@ -358,55 +351,89 @@ void main() {
           )
           .first,
     );
+    // DSN-068: the film stays free above it, glass does not lie on glass.
+    expect(glass().left, closeTo(40, 1));
+    expect(glass().right, closeTo(920, 1));
+    expect(glass().bottom, closeTo(510, 1));
     expect(
-      glass.bottom,
-      lessThanOrEqualTo(
-        t.getRect(find.byKey(const ValueKey('osd-settings'))).top,
-      ),
+      t
+          .widget<AnimatedOpacity>(
+            find
+                .descendant(
+                  of: find.byKey(const ValueKey('tv-panel')),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity,
+      0,
     );
     // Focus starts on the track playing.
     expect(_focusedKey(), 'audio-1');
 
-    // Up reaches the tabs; Right opens Subtitles without a press.
+    // Up reaches the tabs; the arrows open a tab without a press.
     await _key(t, LogicalKeyboardKey.arrowUp);
     expect(_focusedKey(), 'track-tabs');
     expect(s.osd.panel, OsdPanel.audio);
     await _key(t, LogicalKeyboardKey.arrowRight);
-    expect(_focusedKey(), 'track-tabs');
-    expect(s.osd.panel, OsdPanel.subtitles);
-    await _key(t, LogicalKeyboardKey.arrowRight);
-    expect(s.osd.panel, OsdPanel.video);
+    expect(s.osd.panel, OsdPanel.settings);
     // Past the last tab: the close button, and back.
     await _key(t, LogicalKeyboardKey.arrowRight);
     expect(_focusedKey(), 'panel-close');
     await _key(t, LogicalKeyboardKey.arrowLeft);
     expect(_focusedKey(), 'track-tabs');
-    expect(s.osd.panel, OsdPanel.video);
+    expect(s.osd.panel, OsdPanel.settings);
     await _key(t, LogicalKeyboardKey.arrowLeft);
+    await _key(t, LogicalKeyboardKey.arrowLeft);
+    expect(_focusedKey(), 'track-tabs');
     expect(s.osd.panel, OsdPanel.subtitles);
+    // The font of the tests is wide and breaks lines; a third of the screen
+    // is checked in the app, with its fonts (player_bar_screenshots_test).
+    expect(glass().height, lessThan(540 * .4));
 
-    // Down goes into the list; Select picks a track and closes the panel.
+    // Down goes to the tiles; Select picks a track and closes the sheet.
     await _key(t, LogicalKeyboardKey.arrowDown);
     expect(_focusedKey(), startsWith('sub-'));
     var guard = 0;
     while (_focusedKey() != 'sub-5' && guard++ < 5) {
-      await _key(t, LogicalKeyboardKey.arrowDown);
+      await _key(t, LogicalKeyboardKey.arrowRight);
     }
     expect(_focusedKey(), 'sub-5');
     await _key(t, LogicalKeyboardKey.select);
     expect(h.engine.calls, contains('sub:5'));
     expect(s.osd.panel, OsdPanel.none);
 
-    // Down through the whole subtitles tab ends at its last row, and Back
-    // closes the panel from anywhere.
+    // Under the tiles: what to adjust, up to its last, and Back closes the
+    // sheet from anywhere.
     s.osd.openPanel(OsdPanel.subtitles);
     await t.pumpAndSettle();
+    await _key(t, LogicalKeyboardKey.arrowDown);
     for (var i = 0; i < 20; i++) {
-      await _key(t, LogicalKeyboardKey.arrowDown);
+      await _key(t, LogicalKeyboardKey.arrowRight);
     }
     expect(_focusedKey(), 'sub-background');
     await _key(t, LogicalKeyboardKey.escape);
     expect(s.osd.panel, OsdPanel.none);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a TV: the sheet opens where it was left, a page of «More» goes '
+      'back to it', (t) async {
+    _surface(t, const Size(960, 540));
+    final h = await _open(t, _Harness(tv: true));
+    final s = h.state(t);
+    s.osd.openPanel(OsdPanel.settings);
+    await t.pumpAndSettle();
+    expect(_focusedKey(), 'osd-speed');
+    await _key(t, LogicalKeyboardKey.select);
+    expect(s.osd.panel, OsdPanel.speed);
+    await _key(t, LogicalKeyboardKey.escape);
+    expect(s.osd.panel, OsdPanel.settings);
+    await _key(t, LogicalKeyboardKey.escape);
+    expect(s.osd.panel, OsdPanel.none);
+    // From the line of time «Down» opens it again.
+    await _key(t, LogicalKeyboardKey.arrowDown);
+    expect(s.osd.panel, OsdPanel.settings);
     await t.pumpWidget(const SizedBox());
   });
 

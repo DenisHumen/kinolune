@@ -1907,6 +1907,7 @@ class PlayerScreenState extends State<PlayerScreen>
     feedback.dispose();
     holding.dispose();
     barHeight.dispose();
+    sheetHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
     _upNextFocus.dispose();

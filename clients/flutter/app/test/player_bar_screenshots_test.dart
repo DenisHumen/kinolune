@@ -81,4 +81,33 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('DSN-068: the sheet of a TV takes less than a third', (t) async {
+    t.view.physicalSize = const Size(1920, 1080);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildKinoluneTheme(FormFactor.tv),
+        locale: const Locale('ru'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: kLocalizationsDelegates,
+        home: PlayerScreen(
+          request: const PlayRequest(uri: '/tv/e1.mkv', title: 'Эпизод 10'),
+          onProgress: (_, _) {},
+          engineFactory: ({bool video = true}) =>
+              FakePlayerEngine(loadedDuration: const Duration(minutes: 54)),
+          tvLayout: true,
+        ),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.byKey(const ValueKey('osd-subtitles')));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    final sheet = t.getRect(find.byKey(const ValueKey('osd-panel')));
+    // With the space under it (60 of 1080): from 700 or lower, less a line.
+    expect(sheet.height - 30, lessThanOrEqualTo(540 / 3));
+    await t.pumpWidget(const SizedBox());
+  });
 }

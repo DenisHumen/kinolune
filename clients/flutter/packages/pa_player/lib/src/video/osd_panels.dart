@@ -429,7 +429,7 @@ class OsdSidePanel extends StatelessWidget {
           child: PaGlass(
             level: PaGlassLevel.thick,
             borderRadius: BorderRadius.circular(16),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: content,
           ),
         ),
@@ -474,7 +474,7 @@ class OsdSidePanel extends StatelessWidget {
           children: [
             if (rows.isNotEmpty) TvSheetTiles(rows: rows),
             if (adjust.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 4),
               TvSheetControls(children: adjust),
             ],
           ],
@@ -488,7 +488,7 @@ class OsdSidePanel extends StatelessWidget {
           valueKey: const ValueKey('sub-delay-value'),
           moreKey: const ValueKey('sub-delay-later'),
           label: l.subtitleDelay,
-          value: l.delayLabel(s.subtitleDelay),
+          value: PlayerBarStrings.of(context).shift(s.subtitleDelay),
           lessTooltip: l.subtitlesEarlier,
           moreTooltip: l.subtitlesLater,
           onLess: () => _setDelay(s.subtitleDelay - delayStep),
@@ -520,7 +520,9 @@ class OsdSidePanel extends StatelessWidget {
               valueKey: const ValueKey('audio-delay-value'),
               moreKey: const ValueKey('audio-delay-later'),
               label: l.audioDelay,
-              value: l.audioDelayLabel(s.audioDelay),
+              value: PlayerBarStrings.of(
+                context,
+              ).shift(s.audioDelay, digits: 2),
               lessTooltip: l.soundEarlier,
               moreTooltip: l.soundLater,
               onLess: () => set(s.audioDelay - audioDelayStep),
