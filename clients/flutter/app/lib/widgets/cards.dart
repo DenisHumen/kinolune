@@ -52,9 +52,14 @@ class PosterCard extends StatelessWidget {
     this.titleLines = 1,
     this.onHighlight,
     this.spokenNote,
+    this.captioned = true,
   });
 
   final LibraryItem item;
+
+  /// Off: the words keep their place and are not seen (DSN-066: on a TV only
+  /// the poster in focus says its name).
+  final bool captioned;
 
   /// Said by a screen reader after the title (DSN-018: why it is offered).
   final String? spokenNote;
@@ -204,6 +209,7 @@ class PosterCard extends StatelessWidget {
             SizedBox(height: d.isTv ? 10 : 8),
             _Caption(
               onTap: onTap,
+              shown: captioned,
               children: [
                 Text(
                   title ?? item.title,
@@ -1148,7 +1154,9 @@ class _FoldedTileLayout extends SliverGridRegularTileLayout {
 
 /// Caption under a card: clickable with mouse/touch, not a separate focus stop.
 class _Caption extends StatelessWidget {
-  const _Caption({required this.children, this.onTap});
+  const _Caption({required this.children, this.onTap, this.shown = true});
+
+  final bool shown;
 
   final List<Widget> children;
   final VoidCallback? onTap;
@@ -1163,16 +1171,23 @@ class _Caption extends StatelessWidget {
         // The card above is the button for screen readers; a second "tap"
         // node with the caption would be a duplicate (UI-021).
         excludeFromSemantics: true,
-        child: SizedBox(
-          width: double.infinity,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // The first line is the title the card is already named with:
-              // screen readers read it twice (QA-009).
-              if (children.isNotEmpty) ExcludeSemantics(child: children.first),
-              ...children.skip(1),
-            ],
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: shown
+              ? PaMotion.of(context).duration(const Duration(milliseconds: 160))
+              : Duration.zero,
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The first line is the title the card is already named with:
+                // screen readers read it twice (QA-009).
+                if (children.isNotEmpty)
+                  ExcludeSemantics(child: children.first),
+                ...children.skip(1),
+              ],
+            ),
           ),
         ),
       ),

@@ -12,7 +12,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaAnimatedSwap, PaMotion;
 
@@ -24,6 +23,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/hero_art.dart';
 import '../../widgets/tv_focus.dart' show TvFocus;
+import '../parts/tv_aside.dart';
 import '../parts/tv_parts.dart';
 
 /// A card of the row.
@@ -281,26 +281,6 @@ class _TvFirstRowState extends State<TvFirstRow> {
     }
   }
 
-  /// Leaving the capsule for the menu. The page remembers the element that
-  /// had its focus last, and the capsule cannot take it from there: the card
-  /// under it is that element.
-  KeyEventResult _leaving(FocusNode _, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        _onDetails &&
-        _away.contains(event.logicalKey)) {
-      final last = _last;
-      if (last != null && (last.context?.mounted ?? false)) last.requestFocus();
-    }
-    return KeyEventResult.ignored;
-  }
-
-  static final _away = {
-    LogicalKeyboardKey.arrowUp,
-    LogicalKeyboardKey.escape,
-    LogicalKeyboardKey.goBack,
-    LogicalKeyboardKey.gameButtonB,
-  };
-
   /// The page turns back to its first screen as a whole.
   void _toTop() {
     final page = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
@@ -402,10 +382,8 @@ class _TvFirstRowState extends State<TvFirstRow> {
                       Positioned(
                         left: x,
                         top: plan.detailsTop,
-                        child: Focus(
-                          canRequestFocus: false,
-                          skipTraversal: true,
-                          onKeyEvent: _leaving,
+                        child: TvAside(
+                          last: () => _last,
                           child: _Details(
                             reachable: _inRow || _onDetails,
                             onFocus: (f) {

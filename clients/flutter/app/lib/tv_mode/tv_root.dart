@@ -26,6 +26,9 @@ enum TvSlot {
   /// The keyboard on the screen.
   keyboard,
 
+  /// What a page lets choose from (DSN-066).
+  sheet,
+
   /// The quick menu.
   quickMenu,
 
