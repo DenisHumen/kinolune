@@ -208,19 +208,13 @@ void main() {
       variant: TargetPlatformVariant.desktop(),
     );
 
-    testWidgets('TV: the field takes the remote, letters do not start a '
-        'search', (t) async {
+    testWidgets('TV: letters do not start a search', (t) async {
       await _pump(t, await _services(_items), ff: FormFactor.tv);
-      // No type-to-search on a TV: a key is navigation, not a letter.
+      // No type-to-search on a TV: a key is navigation, not a letter. The
+      // search is the first sign of the menu (DSN-066).
       await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
       await settle(t, 6);
       expect(find.byKey(const ValueKey('library-tab-search')), findsNothing);
-      final field = await openLibrarySearch(t);
-      expect(t.widget<TextField>(field).controller!.text, isEmpty);
-      // The field itself searches (the on-screen keyboard types into it).
-      await t.enterText(field, 'bra');
-      await settle(t, 6);
-      expect(_order(t, _titles), ['Bravo Run']);
     });
 
     testWidgets('nothing found says so', (t) async {
@@ -818,54 +812,6 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.contextMenu);
       await settle(t, 4);
       expect(find.byKey(const ValueKey('item-menu-play')), findsOneWidget);
-    });
-  });
-
-  group('TV banner (BUG-203)', () {
-    Future<void> focusPoster(WidgetTester t, String id) async {
-      final inside = find
-          .descendant(
-            of: find
-                .descendant(of: _poster(id), matching: find.byType(Focus))
-                .first,
-            matching: find.byWidgetPredicate((_) => true),
-          )
-          .first;
-      Focus.of(t.element(inside)).requestFocus();
-      await settle(t, 6);
-    }
-
-    Finder bannerOf(String id) => find.byKey(ValueKey('library-banner-$id'));
-
-    testWidgets('a filter without the focused title moves the banner', (
-      t,
-    ) async {
-      setSurface(t, const Size(960, 540), dpr: 2);
-      await t.pumpWidget(
-        testApp(
-          await _services(_items, progress: _progress),
-          formFactor: FormFactor.tv,
-          section: Section.movies,
-        ),
-      );
-      await settle(t, 8);
-      // The first title until a poster is focused.
-      expect(bannerOf('m-alpha'), findsOneWidget);
-      await focusPoster(t, 'm-alpha');
-      expect(bannerOf('m-alpha'), findsOneWidget);
-      // «Unwatched» drops the watched Alpha Station.
-      await _tapKey(t, 'filter-watch-unwatched');
-      // The banner crossfades to the new first title.
-      await settle(t, 20);
-      expect(_title('Alpha Station'), findsNothing);
-      expect(bannerOf('m-alpha'), findsNothing);
-      expect(bannerOf('m-charlie'), findsOneWidget);
-      // The page scrolls under the banner and never covers it.
-      final bar = t.getRect(find.byKey(const ValueKey('filter-clear')));
-      final banner = t.getRect(find.byKey(const ValueKey('library-banner')));
-      expect(bar.top, greaterThanOrEqualTo(banner.bottom));
-      expect(t.getRect(_poster('m-charlie')).top, greaterThan(banner.bottom));
-      expect(t.takeException(), isNull);
     });
   });
 

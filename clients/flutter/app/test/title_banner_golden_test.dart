@@ -68,25 +68,13 @@ void main() {
     await settle(t, 10);
     await pressKey(t, LogicalKeyboardKey.arrowDown, times: 3);
     await settle(t, 50);
-    // The focused poster stands whole under the banner, its name too
-    // (DSN-053: the scroll of the remote used to win over the grid's own).
+    // DSN-066: a wall of posters, no banner; the one in the focus stands
+    // whole with its name.
     final focused = t.getRect(
-      find
-          .ancestor(
-            of: find.byElementPredicate(
-              (e) => e == FocusManager.instance.primaryFocus?.context,
-            ),
-            matching: find.byType(PosterCard),
-          )
-          .first,
+      find.byWidgetPredicate((w) => w is PosterCard && w.captioned),
     );
-    expect(
-      focused.top,
-      greaterThan(
-        t.getRect(find.byKey(const ValueKey('library-banner'))).bottom,
-      ),
-    );
-    expect(focused.bottom, lessThanOrEqualTo(540));
+    expect(focused.top, greaterThan(0));
+    expect(focused.bottom, lessThan(540));
     await golden(t, 'tv_focus');
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
