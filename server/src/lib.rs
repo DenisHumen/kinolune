@@ -40,6 +40,8 @@ pub mod fuzzing;
 mod http;
 pub mod install_count;
 pub mod jobs;
+#[cfg(unix)]
+pub mod keeper;
 pub mod landlock;
 pub mod libraries;
 pub mod logging;

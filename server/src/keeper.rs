@@ -1,0 +1,589 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The keeper: a second, tiny process that changes the folders of the
+//! libraries for the server (SRV-030).
+//!
+//! The server reads films of a whole computer, talks to the network and runs
+//! FFmpeg on files from anywhere, so it is an account of its own without the
+//! right to change anything (SRV-028). Yet its owner deletes a film from the
+//! app right after the install, with nothing to set up. Both hold because
+//! the one who deletes is somebody else: the keeper has the right to change
+//! files and nothing to do with the network, and it looks at every step
+//! itself, whoever asks. Even a server that was broken into gets no further
+//! than the films:
+//!
+//! - only media files and what goes with them (subtitles, pictures, NFO);
+//! - never below a hidden folder or a folder of the system, never through a
+//!   link;
+//! - a folder goes only when it is empty, or to the trash with nothing but
+//!   such files in it;
+//! - nothing is written but the note in the trash that says where a file was.
+//!
+//! One JSON line asks, one answers ([`Ask`], [`Answer`]), over a socket that
+//! only the server's own account can open.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use pa_vfs::files::{PART_SUFFIX, TRASH_DIR, TRASH_ORIGIN};
+use pa_vfs::{
+    ByteSource, DirEntry, EntryKind, ErrorKind, LocalFs, Metadata, Vfs, VfsError, VfsPath, VfsWrite,
+};
+use serde::{Deserialize, Serialize};
+
+/// Where the keeper of a container listens; set for the server it starts.
+pub const ENV_SOCKET: &str = "ALPHA_MEDIA_KEEPER";
+/// The longest line: two paths and a note.
+const MAX_LINE: u64 = 64 * 1024;
+/// The longest note in the trash: one path.
+const MAX_NOTE: usize = 16 * 1024;
+/// Files looked at in a folder on its way to the trash.
+const MAX_TREE: usize = 50_000;
+/// Moving a film to another disk of a pool may take a while.
+const ANSWER: Duration = Duration::from_secs(120);
+/// The folder [`pa_vfs::files::writability`] makes and removes.
+const PROBE: &str = ".kinolune-write-probe";
+
+/// One step, in the library folder `root`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Ask {
+    root: PathBuf,
+    #[serde(flatten)]
+    step: Step,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "step", rename_all = "snake_case")]
+enum Step {
+    MakeFolder { path: String },
+    Note { path: String, text: String },
+    Move { from: String, to: String },
+    RemoveFile { path: String },
+    RemoveFolder { path: String },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Answer {
+    /// `None`: done.
+    error: Option<(Fault, String)>,
+}
+
+/// The kinds of errors the callers of a [`Vfs`] tell apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Fault {
+    NotFound,
+    Denied,
+    Exists,
+    InUse,
+    Unsupported,
+    Other,
+}
+
+impl From<ErrorKind> for Fault {
+    fn from(k: ErrorKind) -> Self {
+        match k {
+            ErrorKind::NotFound => Self::NotFound,
+            ErrorKind::PermissionDenied => Self::Denied,
+            ErrorKind::AlreadyExists => Self::Exists,
+            ErrorKind::InUse => Self::InUse,
+            ErrorKind::Unsupported => Self::Unsupported,
+            _ => Self::Other,
+        }
+    }
+}
+
+impl From<Fault> for ErrorKind {
+    fn from(f: Fault) -> Self {
+        match f {
+            Fault::NotFound => Self::NotFound,
+            Fault::Denied => Self::PermissionDenied,
+            Fault::Exists => Self::AlreadyExists,
+            Fault::InUse => Self::InUse,
+            Fault::Unsupported => Self::Unsupported,
+            Fault::Other => Self::Other,
+        }
+    }
+}
+
+// --- the keeper ---------------------------------------------------------------
+
+fn denied(why: impl Into<String>) -> VfsError {
+    VfsError::new(ErrorKind::PermissionDenied, why.into())
+}
+
+/// A film, a song, or what goes with one.
+fn is_media(name: &str) -> bool {
+    let name = name.strip_suffix(PART_SUFFIX).unwrap_or(name);
+    pa_scanner::media_kind(name).is_some() || pa_vfs::media_delete::is_accessory(name)
+}
+
+/// The library folder, if it can be one.
+fn library(root: &Path) -> Result<LocalFs, VfsError> {
+    let real = std::fs::canonicalize(root).map_err(|e| VfsError::from_io(e, "library"))?;
+    if real != root
+        || real.parent().is_none()
+        || crate::places::is_system(&real)
+        || crate::places::is_hidden(Path::new("/"), &real)
+    {
+        return Err(denied("not a folder of films"));
+    }
+    LocalFs::new(&real)
+}
+
+/// Whether a step may touch `path`: in the trash or in plain folders, and no
+/// link on the way.
+fn on_the_way(root: &Path, path: &VfsPath) -> Result<bool, VfsError> {
+    let mut parts: Vec<&str> = path.components().collect();
+    let Some(name) = parts.pop() else {
+        return Err(denied("the library itself stays"));
+    };
+    let in_trash = parts.first().is_some_and(|p| *p == TRASH_DIR);
+    let plain = |parts: &[&str]| parts.iter().all(|p| !p.starts_with('.'));
+    if !plain(if in_trash { &parts[1..] } else { &parts }) {
+        return Err(denied(format!("{path}: in a hidden folder")));
+    }
+    let own = in_trash || name == TRASH_DIR || name.starts_with(PROBE);
+    if name.starts_with('.') && !own && !pa_vfs::media_delete::is_accessory(name) {
+        return Err(denied(format!("{path}: hidden")));
+    }
+    let folder = parts.iter().fold(root.to_owned(), |dir, p| dir.join(p));
+    let real = std::fs::canonicalize(&folder).map_err(|e| VfsError::from_io(e, path))?;
+    if real != folder {
+        return Err(denied(format!("{path}: behind a link")));
+    }
+    Ok(in_trash)
+}
+
+/// `path` holds media and what goes with it, and nothing else.
+fn only_media(fs: &LocalFs, path: &VfsPath, left: &mut usize) -> Result<(), VfsError> {
+    let name = path.components().last().unwrap_or_default();
+    if fs.is_symlink(path)? {
+        return Err(denied(format!("{path}: a link")));
+    }
+    if fs.stat(path)?.kind == EntryKind::Dir {
+        for entry in fs.list(path)? {
+            *left = left
+                .checked_sub(1)
+                .ok_or_else(|| denied(format!("{path}: too much in it")))?;
+            only_media(fs, &entry.path, left)?;
+        }
+        return Ok(());
+    }
+    if is_media(name) {
+        Ok(())
+    } else {
+        Err(denied(format!("{path}: not a film")))
+    }
+}
+
+fn carry_out(ask: &Ask) -> Result<(), VfsError> {
+    let fs = library(&ask.root)?;
+    let at = |path: &str| -> Result<(VfsPath, bool), VfsError> {
+        let path = VfsPath::parse(path)?;
+        let in_trash = on_the_way(&ask.root, &path)?;
+        Ok((path, in_trash))
+    };
+    match &ask.step {
+        Step::MakeFolder { path } => fs.create_dir(&at(path)?.0),
+        Step::Note { path, text } => {
+            let (path, in_trash) = at(path)?;
+            if !in_trash || path.components().last() != Some(TRASH_ORIGIN) || text.len() > MAX_NOTE
+            {
+                return Err(denied(format!("{path}: not a note of the trash")));
+            }
+            let len = text.len() as u64;
+            fs.write_file(&path, 0, &mut text.as_bytes(), len).map(drop)
+        }
+        Step::Move { from, to } => {
+            let ((from, was), (to, will)) = (at(from)?, at(to)?);
+            if was == will {
+                return Err(denied("only into the trash and out of it"));
+            }
+            only_media(&fs, &from, &mut MAX_TREE.clone())?;
+            fs.rename(&from, &to)
+        }
+        Step::RemoveFile { path } => {
+            let (path, in_trash) = at(path)?;
+            let name = path.components().last().unwrap_or_default();
+            if !is_media(name) && !(in_trash && name == TRASH_ORIGIN) {
+                return Err(denied(format!("{path}: not a film")));
+            }
+            fs.remove_file(&path)
+        }
+        // Only an empty one goes.
+        Step::RemoveFolder { path } => fs.remove_dir(&at(path)?.0),
+    }
+}
+
+/// The account at the other end of the socket.
+#[cfg(target_os = "linux")]
+fn caller(stream: &UnixStream) -> std::io::Result<libc::uid_t> {
+    use std::os::fd::AsRawFd;
+    let mut who = libc::ucred {
+        pid: 0,
+        uid: libc::uid_t::MAX,
+        gid: 0,
+    };
+    let mut len = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: `who` and `len` live through the call and fit each other.
+    let r = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut who).cast(),
+            &raw mut len,
+        )
+    };
+    if r == 0 {
+        Ok(who.uid)
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+fn serve(stream: UnixStream) -> std::io::Result<()> {
+    stream.set_read_timeout(Some(ANSWER))?;
+    let mut out = stream.try_clone()?;
+    let mut line = String::new();
+    BufReader::new(stream.take(MAX_LINE)).read_line(&mut line)?;
+    let done = match serde_json::from_str::<Ask>(&line) {
+        Ok(ask) => carry_out(&ask).inspect_err(|e| {
+            if e.kind() == ErrorKind::PermissionDenied {
+                tracing::warn!(root = %ask.root.display(), "keeper: refused: {e}");
+            }
+        }),
+        Err(e) => Err(VfsError::new(ErrorKind::Other, e.to_string())),
+    };
+    let answer = Answer {
+        error: done.err().map(|e| (e.kind().into(), e.to_string())),
+    };
+    let mut line = serde_json::to_vec(&answer)?;
+    line.push(b'\n');
+    out.write_all(&line)
+}
+
+/// Serves `uid` on `listener` until the process ends.
+#[cfg(target_os = "linux")]
+pub fn keep(listener: &UnixListener, uid: libc::uid_t) -> ! {
+    loop {
+        let Ok((stream, _)) = listener.accept() else {
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        };
+        if caller(&stream).ok() != Some(uid) {
+            continue;
+        }
+        std::thread::spawn(move || {
+            if let Err(e) = serve(stream) {
+                tracing::debug!("keeper: {e}");
+            }
+        });
+    }
+}
+
+/// Starts the keeper and gives up every right: what the image does when it is
+/// started as root (`docker run` and Compose, nothing to set up).
+///
+/// The keeper stays root without any capability but the one to pass file
+/// permissions, if the container has it; this process goes on as `uid`, in
+/// the groups it was given (the video card), and cannot get anything back.
+/// Must run before any thread. A server that is not root changes nothing: it
+/// deletes where its own rights allow it.
+///
+/// # Errors
+///
+/// The rights could not be given up: the server must not go on.
+#[cfg(target_os = "linux")]
+pub fn split(uid: libc::uid_t, dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::process::CommandExt;
+    // SAFETY: only returns a number.
+    if unsafe { libc::geteuid() } != 0 {
+        return Ok(());
+    }
+    let check = |r: libc::c_int| {
+        if r == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    };
+    // In a folder of the server's own, which nobody else can enter.
+    let socket = dir.join("keeper.sock");
+    let _ = std::fs::remove_file(&socket);
+    let started = std::fs::metadata(dir).and_then(|m| {
+        if m.uid() != uid {
+            return Err(std::io::Error::other("the folder is not the server's"));
+        }
+        let listener = UnixListener::bind(&socket)?;
+        std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o666))?;
+        std::process::Command::new("/proc/self/exe")
+            .arg("keep-files")
+            .arg(uid.to_string())
+            .stdin(std::os::fd::OwnedFd::from(listener))
+            .env_clear()
+            .process_group(0)
+            .spawn()
+    });
+    match started {
+        // SAFETY: no other thread runs yet.
+        Ok(_) => unsafe { std::env::set_var(ENV_SOCKET, &socket) },
+        Err(e) => eprintln!("alpha-media: films cannot be deleted from the app: {e}"),
+    }
+    // SAFETY: plain system calls with numbers; each result is checked. Going
+    // from root to another user takes every capability away for good.
+    unsafe {
+        check(libc::setresgid(uid, uid, uid))?;
+        check(libc::setresuid(uid, uid, uid))?;
+        check(libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0))?;
+        if libc::setresuid(0, 0, 0) == 0 {
+            return Err(std::io::Error::other("root came back"));
+        }
+    }
+    Ok(())
+}
+
+/// The keeper itself (`keep-files UID`): the socket comes as its input. It
+/// ends with the server, whose end of the container it is.
+#[cfg(target_os = "linux")]
+pub fn run(uid: libc::uid_t) -> ! {
+    use std::os::fd::FromRawFd;
+    // SAFETY: a signal when the parent is gone; the input is the listener
+    // that `split` handed over, and nothing else uses it.
+    let listener = unsafe {
+        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+        UnixListener::from_raw_fd(0)
+    };
+    keep(&listener, uid)
+}
+
+// --- the server's side --------------------------------------------------------
+
+/// A library folder read by the server and changed by the keeper.
+#[derive(Debug)]
+pub struct KeptFs {
+    root: PathBuf,
+    fs: LocalFs,
+    socket: PathBuf,
+}
+
+impl KeptFs {
+    /// The folder `root`, changed through the keeper at `socket`.
+    ///
+    /// # Errors
+    ///
+    /// `root` is not a folder.
+    pub fn new(root: &Path, socket: &Path) -> Result<Self, VfsError> {
+        Ok(Self {
+            root: std::fs::canonicalize(root).map_err(|e| VfsError::from_io(e, "library"))?,
+            fs: LocalFs::new(root)?,
+            socket: socket.to_owned(),
+        })
+    }
+
+    fn ask(&self, step: Step) -> Result<(), VfsError> {
+        let lost = |e: std::io::Error| {
+            VfsError::new(ErrorKind::Other, format!("the keeper does not answer: {e}"))
+        };
+        let mut stream = UnixStream::connect(&self.socket).map_err(lost)?;
+        stream.set_read_timeout(Some(ANSWER)).map_err(lost)?;
+        let ask = Ask {
+            root: self.root.clone(),
+            step,
+        };
+        let mut line = serde_json::to_vec(&ask).map_err(|e| lost(e.into()))?;
+        line.push(b'\n');
+        stream.write_all(&line).map_err(lost)?;
+        let mut answer = String::new();
+        BufReader::new(stream.take(MAX_LINE))
+            .read_line(&mut answer)
+            .map_err(lost)?;
+        let answer: Answer = serde_json::from_str(&answer).map_err(|e| lost(e.into()))?;
+        match answer.error {
+            None => Ok(()),
+            Some((fault, why)) => Err(VfsError::new(fault.into(), why)),
+        }
+    }
+}
+
+impl Vfs for KeptFs {
+    fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
+        self.fs.list(dir)
+    }
+    fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        self.fs.stat(path)
+    }
+    fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        self.fs.open(path)
+    }
+    fn as_write(&self) -> Option<&dyn VfsWrite> {
+        Some(self)
+    }
+}
+
+impl VfsWrite for KeptFs {
+    fn create_dir(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.ask(Step::MakeFolder {
+            path: path.to_string(),
+        })
+    }
+    fn write_file(
+        &self,
+        path: &VfsPath,
+        offset: u64,
+        data: &mut dyn Read,
+        len: u64,
+    ) -> pa_vfs::Result<u64> {
+        let mut text = String::new();
+        if offset > 0 || len > MAX_NOTE as u64 {
+            return Err(denied(format!("{path}: the keeper writes no files")));
+        }
+        data.take(len)
+            .read_to_string(&mut text)
+            .map_err(|e| VfsError::from_io(e, path))?;
+        let n = text.len() as u64;
+        self.ask(Step::Note {
+            path: path.to_string(),
+            text,
+        })?;
+        Ok(n)
+    }
+    fn rename(&self, from: &VfsPath, to: &VfsPath) -> pa_vfs::Result<()> {
+        self.ask(Step::Move {
+            from: from.to_string(),
+            to: to.to_string(),
+        })
+    }
+    fn remove_file(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.ask(Step::RemoveFile {
+            path: path.to_string(),
+        })
+    }
+    fn remove_dir(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.ask(Step::RemoveFolder {
+            path: path.to_string(),
+        })
+    }
+    fn is_symlink(&self, path: &VfsPath) -> pa_vfs::Result<bool> {
+        self.fs.is_symlink(path)
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use pa_vfs::files::{self, Conflict};
+
+    /// A library with a keeper, both in this process.
+    fn library_with_keeper() -> (tempfile::TempDir, PathBuf, KeptFs) {
+        // Not in a folder of the system: the keeper would refuse everything.
+        let make = |dir: &Path| tempfile::Builder::new().prefix("films").tempdir_in(dir);
+        let tmp = make(Path::new("/srv"))
+            .or_else(|_| make(&std::env::current_dir().unwrap()))
+            .unwrap();
+        let root = std::fs::canonicalize(tmp.path()).unwrap().join("library");
+        for (path, text) in [
+            ("Dune (2021)/Dune.mkv", "film"),
+            ("Dune (2021)/Dune.ru.srt", "words"),
+            ("Dune (2021)/poster.jpg", "picture"),
+            ("Taxes/2026.xlsx", "money"),
+            ("Taxes/clip.mkv", "film"),
+            (".ssh/id.mkv", "key"),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let socket = tmp.path().join("keeper.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        // SAFETY: only returns a number.
+        let me = unsafe { libc::getuid() };
+        std::thread::spawn(move || keep(&listener, me));
+        let fs = KeptFs::new(&root, &socket).unwrap();
+        (tmp, root, fs)
+    }
+
+    fn p(path: &str) -> VfsPath {
+        VfsPath::parse(path).unwrap()
+    }
+
+    #[test]
+    fn a_film_goes_to_the_trash_comes_back_and_goes_for_good() {
+        let (_tmp, root, fs) = library_with_keeper();
+        assert!(files::writability(&fs).unwrap());
+        files::trash(&fs, &p("/Dune (2021)")).unwrap();
+        assert!(!root.join("Dune (2021)").exists());
+        let item = files::list_trash(&fs).unwrap().remove(0);
+        assert_eq!(item.original, p("/Dune (2021)"));
+        files::restore(&fs, &item.id, Conflict::Skip).unwrap();
+        assert!(root.join("Dune (2021)/Dune.ru.srt").exists());
+
+        files::delete_permanently(&fs, &p("/Dune (2021)")).unwrap();
+        assert!(!root.join("Dune (2021)").exists());
+        files::trash(&fs, &p("/Taxes/clip.mkv")).unwrap();
+        assert_eq!(files::empty_trash(&fs).unwrap(), 1);
+        assert!(files::list_trash(&fs).unwrap().is_empty());
+    }
+
+    /// What a server that was broken into may ask for, and does not get.
+    #[test]
+    fn the_keeper_gives_away_nothing_but_films() {
+        let (tmp, root, fs) = library_with_keeper();
+        let outside = tmp.path().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("film.mkv"), "x").unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+        let refused = |what: &str, r: pa_vfs::Result<()>| {
+            let e = r.expect_err(what);
+            assert_eq!(e.kind(), ErrorKind::PermissionDenied, "{what}: {e}");
+        };
+        refused("a document", fs.remove_file(&p("/Taxes/2026.xlsx")));
+        refused("a key", fs.remove_file(&p("/.ssh/id.mkv")));
+        refused("behind a link", fs.remove_file(&p("/link/film.mkv")));
+        refused(
+            "a folder with papers",
+            files::trash(&fs, &p("/Taxes")).map(drop),
+        );
+        refused(
+            "a rename",
+            fs.rename(&p("/Taxes/clip.mkv"), &p("/Taxes/b.mkv")),
+        );
+        refused(
+            "a file of its own",
+            fs.write_file(&p("/Taxes/run.sh"), 0, &mut "x".as_bytes(), 1)
+                .map(drop),
+        );
+        refused(
+            "a film written over",
+            fs.write_file(&p("/Taxes/clip.mkv"), 0, &mut "x".as_bytes(), 1)
+                .map(drop),
+        );
+        fs.remove_dir(&p("/Taxes")).expect_err("not empty");
+        for (root, path) in [
+            ("/", "/x.mkv"),
+            ("/etc", "/x.mkv"),
+            ("/root/.ssh", "/x.mkv"),
+        ] {
+            let r = carry_out(&Ask {
+                root: root.into(),
+                step: Step::RemoveFile { path: path.into() },
+            });
+            assert!(r.is_err(), "{root}");
+        }
+        assert!(root.join("Taxes/2026.xlsx").exists() && root.join("Taxes/clip.mkv").exists());
+        assert!(outside.join("film.mkv").exists() && root.join(".ssh/id.mkv").exists());
+        // In the same place what is allowed works: it was no refusal of all.
+        fs.remove_file(&p("/Dune (2021)/poster.jpg")).unwrap();
+        assert!(!root.join("Dune (2021)/poster.jpg").exists());
+        // Another account is not even heard.
+        let socket = tmp.path().join("other.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || keep(&listener, 54_321));
+        let other = KeptFs::new(&root, &socket).unwrap();
+        other.remove_file(&p("/Taxes/clip.mkv")).unwrap_err();
+        assert!(root.join("Taxes/clip.mkv").exists());
+    }
+}

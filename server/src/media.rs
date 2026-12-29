@@ -122,6 +122,16 @@ impl pa_catalog::Connector for Roots {
         if self.moved(source) {
             return Err(pa_catalog::Error::Io(crate::libraries::MOVED.to_owned()));
         }
+        // SRV-030: the keeper changes the folders, where there is one.
+        #[cfg(unix)]
+        if let (Some(root), Some(socket)) = (
+            &source.local_root,
+            std::env::var_os(crate::keeper::ENV_SOCKET),
+        ) {
+            let kept = crate::keeper::KeptFs::new(root, Path::new(&socket))
+                .map_err(|e| pa_catalog::Error::Io(e.to_string()))?;
+            return Ok(Arc::new(kept));
+        }
         pa_catalog::LocalConnector.connect(source)
     }
 }

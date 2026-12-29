@@ -1362,6 +1362,26 @@ async fn the_owner_deletes_films_and_brings_them_back() {
         404
     );
 
+    // For good, past the trash; and out of the trash for good.
+    let body = json!({"items": [&dune], "permanent": true});
+    let r = server
+        .call("POST", "/api/v1/deletions", Some(&admin), Some(body))
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(!open.join("Dune (2021)").exists());
+    let trash = server.get("/api/v1/deletions", &admin).await.json();
+    let left = trash.as_array().unwrap();
+    assert_eq!(left.len(), 1, "only the episode: {left:?}");
+    let episode = format!(
+        "/api/v1/deletions/{}/{}",
+        left[0]["library_id"],
+        encode(left[0]["id"].as_str().unwrap())
+    );
+    for (token, status) in [(&kira, 403), (&admin, 204), (&admin, 404)] {
+        let r = server.call("DELETE", &episode, Some(token), None).await;
+        assert_eq!(r.status, status, "{}", r.text());
+    }
+
     // Nothing but films and shows, and nothing outside of the trash.
     for bad in ["t1", "../x", ""] {
         assert_eq!(

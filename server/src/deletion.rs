@@ -5,12 +5,12 @@
 //! owner may forbid it (`[folders] keep_files`). What is deleted goes to the
 //! trash of its library (`.kinolune-trash`) with its subtitles and pictures,
 //! comes back from there with its history, and leaves for good after
-//! [`TRASH_KEEP`]. Nothing here deletes at once.
+//! [`TRASH_KEEP`]. With `permanent` it goes at once.
 //!
 //! Only an administrator signed in with a password may do it: the devices of
 //! the household sign in without one, a child's tablet among them.
 
-use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Json;
@@ -19,7 +19,7 @@ use axum::extract::{ConnectInfo, Extension, Path as UrlPath, State};
 use axum::http::StatusCode;
 use pa_catalog::{Catalog, ItemRef, Source};
 use pa_vfs::files::{self, Conflict, TRASH_KEEP, TrashItem};
-use pa_vfs::{LocalFs, VfsPath};
+use pa_vfs::{Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -50,6 +50,9 @@ pub enum DeletionBlock {
 pub struct DeletionRequest {
     /// Item ids: movies, shows, episodes (`m12`, `s3`, `e40`).
     pub items: Vec<String>,
+    /// At once and for good, past the trash.
+    #[serde(default)]
+    pub permanent: bool,
 }
 
 /// A file or folder that goes to the trash.
@@ -82,7 +85,7 @@ pub struct DeletionPlan {
     pub trash_days: u64,
 }
 
-/// What went to the trash.
+/// What was deleted.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Deleted {
     /// Files and folders.
@@ -173,22 +176,29 @@ fn plan(catalog: &Catalog, keep_files: bool, items: &[ItemRef]) -> Result<Deleti
 }
 
 /// The libraries the server may delete in, with their folders.
-fn open_libraries(catalog: &Catalog, keep_files: bool) -> Result<Vec<(i64, LocalFs)>, AuthError> {
+fn open_libraries(
+    catalog: &Catalog,
+    keep_files: bool,
+) -> Result<Vec<(i64, Arc<dyn Vfs>)>, AuthError> {
     let mut out = Vec::new();
     for source in catalog.sources().map_err(catalog_error)? {
         if block(catalog, keep_files, &source)?.is_some() {
             continue;
         }
-        let root: &Path = match &source.local_root {
-            Some(root) => root,
-            None => continue,
-        };
-        match LocalFs::new(root) {
+        match catalog.connect(source.id) {
             Ok(fs) => out.push((source.id, fs)),
             Err(e) => tracing::warn!(library = source.id, "trash not read: {e}"),
         }
     }
     Ok(out)
+}
+
+fn trash_of(libraries: &Libraries, library: i64) -> Result<Arc<dyn Vfs>, AuthError> {
+    open_libraries(libraries.catalog(), libraries.keeps_files())?
+        .into_iter()
+        .find(|(l, _)| *l == library)
+        .map(|(_, fs)| fs)
+        .ok_or(AuthError::NotFound("no such item in the trash"))
 }
 
 fn trashed(library_id: i64, item: TrashItem) -> TrashedItem {
@@ -235,7 +245,7 @@ pub(crate) fn schedule_purge(libraries: Libraries) -> Option<tokio::task::JoinHa
             let l = libraries.clone();
             let done = blocking(move || {
                 for (id, fs) in open_libraries(l.catalog(), l.keeps_files())? {
-                    match files::purge_trash(&fs, files::now_ms(), TRASH_KEEP) {
+                    match files::purge_trash(fs.as_ref(), files::now_ms(), TRASH_KEEP) {
                         Ok(0) => {}
                         Ok(n) => tracing::info!(library = id, items = n, "trash emptied"),
                         Err(e) => tracing::warn!(library = id, "trash not emptied: {e}"),
@@ -258,10 +268,10 @@ fn admin(auth: &Auth, who: Who, peer: std::net::SocketAddr) -> Result<(), AuthEr
     auth.require_admin(who.map(|Extension(p)| p).as_ref(), peer.ip())
 }
 
-fn parse(body: &Bytes) -> Result<Vec<ItemRef>, AuthError> {
+fn parse(body: &Bytes) -> Result<(Vec<ItemRef>, bool), AuthError> {
     let request: DeletionRequest = serde_json::from_slice(body)
         .map_err(|e| AuthError::Invalid(format!("request body: {e}")))?;
-    parse_items(&request)
+    Ok((parse_items(&request)?, request.permanent))
 }
 
 /// Tells what deleting some items takes.
@@ -291,12 +301,12 @@ pub(crate) async fn plan_deletion(
     body: Bytes,
 ) -> Result<Json<DeletionPlan>, AuthError> {
     admin(&auth, who, peer)?;
-    let items = parse(&body)?;
+    let (items, _) = parse(&body)?;
     let out = blocking(move || plan(libraries.catalog(), libraries.keeps_files(), &items)).await?;
     Ok(Json(out))
 }
 
-/// Moves films, shows or episodes to the trash.
+/// Deletes films, shows or episodes, to the trash or for good.
 ///
 /// With their subtitles and pictures; their history stays. All of them or
 /// none: a folder the server cannot change refuses the whole request.
@@ -309,7 +319,7 @@ pub(crate) async fn plan_deletion(
     request_body = DeletionRequest,
     security((), ("bearer" = [])),
     responses(
-        (status = 200, description = "In the trash", body = Deleted),
+        (status = 200, description = "Deleted", body = Deleted),
         (status = 400, description = "Bad item ids", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Not an administrator, switched off, or the folder is read-only", body = ApiError),
@@ -324,7 +334,7 @@ pub(crate) async fn delete_items(
     body: Bytes,
 ) -> Result<Json<Deleted>, AuthError> {
     admin(&auth, who, peer)?;
-    let items = parse(&body)?;
+    let (items, permanent) = parse(&body)?;
     let entries = blocking(move || {
         let what = plan(libraries.catalog(), libraries.keeps_files(), &items)?;
         match what.blocked {
@@ -334,9 +344,13 @@ pub(crate) async fn delete_items(
         }
         let done = libraries
             .catalog()
-            .delete_items(&items, false)
+            .delete_items(&items, permanent)
             .map_err(catalog_error)?;
-        tracing::info!(entries = done.entries, "moved to the trash");
+        tracing::info!(
+            entries = done.entries,
+            permanent,
+            "deleted from the libraries"
+        );
         libraries.tell(LibraryEvent::LibrariesChanged);
         Ok(done.entries)
     })
@@ -369,7 +383,7 @@ pub(crate) async fn trash(
     let items = blocking(move || {
         let mut out = Vec::new();
         for (id, fs) in open_libraries(libraries.catalog(), libraries.keeps_files())? {
-            let items = files::list_trash(&fs).map_err(|e| vfs_error(&e))?;
+            let items = files::list_trash(fs.as_ref()).map_err(|e| vfs_error(&e))?;
             out.extend(items.into_iter().map(|i| trashed(id, i)));
         }
         out.sort_by_key(|i| std::cmp::Reverse(i.deleted_ms));
@@ -410,11 +424,8 @@ pub(crate) async fn restore(
 ) -> Result<StatusCode, AuthError> {
     admin(&auth, who, peer)?;
     blocking(move || {
-        let (_, fs) = open_libraries(libraries.catalog(), libraries.keeps_files())?
-            .into_iter()
-            .find(|(l, _)| *l == library)
-            .ok_or(AuthError::NotFound("no such item in the trash"))?;
-        let back = files::restore(&fs, &id, Conflict::Skip).map_err(|e| vfs_error(&e))?;
+        let fs = trash_of(&libraries, library)?;
+        let back = files::restore(fs.as_ref(), &id, Conflict::Skip).map_err(|e| vfs_error(&e))?;
         if back.skipped {
             return Err(AuthError::Conflict("a file is in the way"));
         }
@@ -429,6 +440,50 @@ pub(crate) async fn restore(
             libraries.request_scan(Some(library));
         }
         libraries.tell(LibraryEvent::LibrariesChanged);
+        Ok(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes something in the trash for good.
+///
+/// For administrators.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/deletions/{library}/{id}",
+    tag = "libraries",
+    operation_id = "purgeDeletion",
+    params(
+        ("library" = i64, Path, description = "Library id"),
+        ("id" = String, Path, description = "Id in the trash"),
+    ),
+    security((), ("bearer" = [])),
+    responses(
+        (status = 204, description = "Gone"),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Not an administrator, or the folder is read-only", body = ApiError),
+        (status = 404, description = "Not in the trash", body = ApiError),
+    )
+)]
+pub(crate) async fn purge(
+    ConnectInfo(PeerAddr(peer)): ConnectInfo<PeerAddr>,
+    State(auth): State<Auth>,
+    State(libraries): State<Libraries>,
+    UrlPath((library, id)): UrlPath<(i64, String)>,
+    who: Who,
+) -> Result<StatusCode, AuthError> {
+    admin(&auth, who, peer)?;
+    blocking(move || {
+        let gone = || AuthError::NotFound("no such item in the trash");
+        let fs = trash_of(&libraries, library)?;
+        let item = files::list_trash(fs.as_ref())
+            .map_err(|e| vfs_error(&e))?
+            .into_iter()
+            .find(|i| i.id == id)
+            .ok_or_else(gone)?;
+        let folder = item.path.parent().ok_or_else(gone)?;
+        files::delete_permanently(fs.as_ref(), &folder).map_err(|e| vfs_error(&e))?;
         Ok(())
     })
     .await?;

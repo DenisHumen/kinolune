@@ -70,6 +70,7 @@ enum Command {
     Qr(String),
     CanLock,
     Closed(PathBuf),
+    KeepFiles(u32),
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
@@ -86,6 +87,10 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String>
             }
             "rotate-token-key" => rotate = true,
             "can-lock" => return Ok(Command::CanLock),
+            "keep-files" => {
+                let uid = args.next().and_then(|n| n.parse().ok());
+                return Ok(Command::KeepFiles(uid.ok_or("keep-files needs a number")?));
+            }
             "closed" => {
                 return Ok(Command::Closed(
                     args.next().ok_or("closed needs a path")?.into(),
@@ -138,6 +143,13 @@ fn main() -> ExitCode {
             }
             return ExitCode::SUCCESS;
         }
+        #[cfg(target_os = "linux")]
+        Ok(Command::KeepFiles(uid)) => {
+            let _ = logging::init(&pa_server::config::LogConfig::default());
+            pa_server::keeper::run(uid)
+        }
+        #[cfg(not(target_os = "linux"))]
+        Ok(Command::KeepFiles(_)) => return ExitCode::FAILURE,
         Ok(Command::CanLock) => {
             return match pa_server::landlock::works() {
                 Ok(()) => ExitCode::SUCCESS,
@@ -152,6 +164,18 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // SRV-030: the image starts as root only for this.
+    #[cfg(target_os = "linux")]
+    if let Some(uid) = std::env::var("ALPHA_MEDIA_RUN_AS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+    {
+        let dir = std::env::var_os("ALPHA_MEDIA_DATA_DIR").map_or_else(PathBuf::new, PathBuf::from);
+        if let Err(e) = pa_server::keeper::split(uid, &dir) {
+            eprintln!("alpha-media: cannot give up the rights of root: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
     let config = match Config::load(config_path.as_deref()) {
         Ok(config) => config,
         Err(e) => {

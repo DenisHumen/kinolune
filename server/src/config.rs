@@ -1056,7 +1056,8 @@ impl Config {
         );
         out.extend(self.storage.targets.iter().map(|t| t.path.clone()));
         out.extend(self.twitch.recordings_dir.clone());
-        if !self.folders.keep_files {
+        // SRV-030: with a keeper the server itself changes nothing there.
+        if !self.folders.keep_files && std::env::var_os("ALPHA_MEDIA_KEEPER").is_none() {
             out.extend(self.folders.roots.iter().cloned());
             out.extend(self.libraries.iter().map(|l| l.path.clone()));
         }
