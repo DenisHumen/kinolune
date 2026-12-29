@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MPL-2.0
+# То же, но второй сезон скачан не весь и списка Anime-Lists нет (BUG-414):
+# первая запись базы аниме — 12 серий, значит S02E01 — тринадцатая.
+title = "Один сезон TMDB, вторая папка неполная, без списка"
+source = "BUG-414"
+files = [
+  "No Guns Life/season 1/No Guns Life S01E{01..12}.mp4",
+  "No Guns Life/season 2/No Guns Life S02E{01..05}.mp4",
+]
+
+[[tmdb.tv]]
+id = 91270
+name = "Жизнь без оружия"
+original = "ノー・ガンズ・ライフ"
+year = 2019
+aka = ["No Guns Life"]
+seasons = { 1 = 24 }
+season_years = { 1 = 2019 }
+
+[[offline]]
+anidb = 14759
+mal = 39539
+type = "TV"
+episodes = 12
+year = 2019
+title = "No Guns Life"
+
+[[expect]]
+work = "tv:91270"
+seasons = { 1 = "1-17" }
+state = "auto"
