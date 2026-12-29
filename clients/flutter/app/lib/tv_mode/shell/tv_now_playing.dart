@@ -98,7 +98,13 @@ class TvThread extends CustomPainter {
     // The lower half of the circle, minus a little at both ends.
     const from = 2.88, sweep = -2.62;
     canvas
-      ..drawArc(box, from, sweep, false, pen..color = const Color(0x8C000000))
+      ..drawArc(
+        box,
+        from,
+        sweep,
+        false,
+        pen..color = TvColours.room.withValues(alpha: .55),
+      )
       ..drawArc(box, from, sweep * share, false, pen..color = TvColours.text);
   }
 
