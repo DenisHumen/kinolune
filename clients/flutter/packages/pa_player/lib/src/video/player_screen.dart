@@ -365,6 +365,14 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The height of the bar with the space under it, once laid out.
   final barHeight = ValueNotifier<double?>(null);
 
+  /// The same of the sheet of a TV (DSN-068), which stands in its place.
+  final sheetHeight = ValueNotifier<double?>(null);
+
+  /// What the lower edge of the picture is covered by.
+  double? get coveredHeight => _tvPanel && osd.panel != OsdPanel.none
+      ? sheetHeight.value ?? barHeight.value
+      : barHeight.value;
+
   /// What is playing now: [PlayerScreen.request] or an Up Next item.
   late PlayRequest request;
   late ProgressCallback _onProgress;
@@ -1228,6 +1236,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Where panels open on this screen (UI-014).
   OsdPanelPlacement panelPlacement(Size size) {
+    if (_tvPanel) return OsdPanelPlacement.sheet;
     if (widget.tvLayout) return OsdPanelPlacement.corner;
     return size.shortestSide < 600
         ? OsdPanelPlacement.bottom
@@ -1838,6 +1847,7 @@ class PlayerScreenState extends State<PlayerScreen>
     feedback.dispose();
     holding.dispose();
     barHeight.dispose();
+    sheetHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
     _upNextFocus.dispose();
@@ -2346,6 +2356,14 @@ class PlayerScreenState extends State<PlayerScreen>
   );
 
   void closePanel() {
+    if (_tvPanel) {
+      _tvLast = switch (osd.panel) {
+        OsdPanel.audio || OsdPanel.chapters => osd.panel,
+        _ when osd.panel.isSettingsPage => OsdPanel.settings,
+        OsdPanel.settings || OsdPanel.video => OsdPanel.settings,
+        _ => OsdPanel.subtitles,
+      };
+    }
     osd.closePanel();
     _scrubberFocus.requestFocus();
   }
@@ -2358,7 +2376,8 @@ class PlayerScreenState extends State<PlayerScreen>
       osd.openPanel(OsdPanel.subtitles);
       return;
     }
-    if (osd.panel.isSettingsPage && osd.fromSettings) {
+    if ((osd.panel.isSettingsPage && osd.fromSettings) ||
+        (_tvPanel && osd.panel == OsdPanel.video)) {
       osd.openPanel(OsdPanel.settings);
       return;
     }
@@ -3184,7 +3203,12 @@ class _AboveBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([state.osd, state.barHeight, ?state.thread]),
+    listenable: Listenable.merge([
+      state.osd,
+      state.barHeight,
+      state.sheetHeight,
+      ?state.thread,
+    ]),
     builder: (context, _) {
       final thread = state.thread;
       final line = thread == null || !enabled
@@ -3194,7 +3218,7 @@ class _AboveBar extends StatelessWidget {
               pictures: state.request.trickplay != null,
             );
       final bar = MediaQuery.sizeOf(context) == window
-          ? state.barHeight.value
+          ? state.coveredHeight
           : null;
       return TweenAnimationBuilder<double>(
         tween: Tween(
@@ -3282,10 +3306,14 @@ class _PromptPlace extends StatelessWidget {
   Widget build(BuildContext context) {
     final compact = _isCompactOsd(MediaQuery.sizeOf(context).width);
     return ListenableBuilder(
-      listenable: Listenable.merge([state.osd, state.barHeight]),
+      listenable: Listenable.merge([
+        state.osd,
+        state.barHeight,
+        state.sheetHeight,
+      ]),
       builder: (context, _) {
         final up = state.osd.visible || stays;
-        final bar = state.barHeight.value ?? (compact ? 168.0 : 132.0);
+        final bar = state.coveredHeight ?? (compact ? 168.0 : 132.0);
         return SafeArea(
           child: AnimatedPadding(
             duration: PaMotion.of(context).duration(PaTokens.osdFade),
@@ -3688,7 +3716,9 @@ class _Osd extends StatelessWidget {
         // Over the shade, under the controls: their first lines were dimmed
         // together with the picture. A panel of a TV stands in their place.
         if (statsOn &&
-            (placement != OsdPanelPlacement.corner || panel == OsdPanel.none))
+            ((placement != OsdPanelPlacement.corner &&
+                    placement != OsdPanelPlacement.sheet) ||
+                panel == OsdPanel.none))
           StatsOverlay(
             engine: engine,
             zoom: state.zoom,
@@ -3814,7 +3844,11 @@ class _Osd extends StatelessWidget {
                         state: state,
                         engine: engine,
                         layout: layout,
-                        visible: visible,
+                        // Glass is not laid on glass: the sheet stands
+                        // in the place of the panel.
+                        visible:
+                            visible &&
+                            !(state._tvPanel && panel != OsdPanel.none),
                       ),
                     ),
                   ),
@@ -3832,50 +3866,56 @@ class _Osd extends StatelessWidget {
                   OsdPanelPlacement.side => Alignment.bottomRight,
                   OsdPanelPlacement.bottom => Alignment.bottomCenter,
                   OsdPanelPlacement.corner => Alignment.bottomLeft,
+                  OsdPanelPlacement.sheet => Alignment.bottomCenter,
                 },
-                child: OsdSidePanel(
-                  panel: panel,
-                  placement: placement,
-                  onSelectVideo: engine is VideoTrackEngine
-                      ? state.selectVideo
+                child: _SheetHeight(
+                  height: placement == OsdPanelPlacement.sheet
+                      ? state.sheetHeight
                       : null,
-                  onSelectAngle: state.selectAngle,
-                  subtitleSettings: state.widget.subtitleSettings,
-                  onSubtitleSettings: state.widget.subtitleSettings == null
-                      ? null
-                      : state.widget.onSubtitleSettings,
-                  engine: engine,
-                  request: req,
-                  osd: state.osd,
-                  onClose: state.closePanel,
-                  onSelectSubtitle: state.selectSubtitle,
-                  onSubtitleFile: state.addSubtitleFile,
-                  onSubtitleDelay: state.setSubtitleDelay,
-                  onSubtitleDownloaded: state.addDownloadedSubtitle,
-                  subtitleLanguages: state.subtitlePreferences.languages,
-                  onSelectAudio: state.selectAudio,
-                  onAudioDelay: engine is AudioProcessingEngine
-                      ? state.setAudioDelay
-                      : null,
-                  audioProcessing: state.widget.onAudioProcessing == null
-                      ? null
-                      : state.widget.audioProcessing,
-                  onAudioProcessing: state.changeAudioProcessing,
-                  zoom: state.zoom,
-                  onZoom: state.setZoom,
-                  pinchScale: state.pinchScale,
-                  onResetPinch: () => state.pinchScale.value = 1.0,
-                  chapters: state.chaptersOf(engine.state.value),
-                  onSeek: state.seekTo,
-                  statsVisible: state.statsVisible,
-                  onStats: state.setStatsVisible,
-                  onExportStats: PlayerScreen.statsExporter == null
-                      ? null
-                      : state.exportStats,
-                  speeds: state.widget.speeds,
-                  sleepTimer: state.sleepTimer,
-                  sleepEndOfItem: state.sleepEndOfItem,
-                  sleepStillWatching: state._loadNext != null && !state._live,
+                  child: OsdSidePanel(
+                    panel: panel,
+                    placement: placement,
+                    onSelectVideo: engine is VideoTrackEngine
+                        ? state.selectVideo
+                        : null,
+                    onSelectAngle: state.selectAngle,
+                    subtitleSettings: state.widget.subtitleSettings,
+                    onSubtitleSettings: state.widget.subtitleSettings == null
+                        ? null
+                        : state.widget.onSubtitleSettings,
+                    engine: engine,
+                    request: req,
+                    osd: state.osd,
+                    onClose: state.closePanel,
+                    onSelectSubtitle: state.selectSubtitle,
+                    onSubtitleFile: state.addSubtitleFile,
+                    onSubtitleDelay: state.setSubtitleDelay,
+                    onSubtitleDownloaded: state.addDownloadedSubtitle,
+                    subtitleLanguages: state.subtitlePreferences.languages,
+                    onSelectAudio: state.selectAudio,
+                    onAudioDelay: engine is AudioProcessingEngine
+                        ? state.setAudioDelay
+                        : null,
+                    audioProcessing: state.widget.onAudioProcessing == null
+                        ? null
+                        : state.widget.audioProcessing,
+                    onAudioProcessing: state.changeAudioProcessing,
+                    zoom: state.zoom,
+                    onZoom: state.setZoom,
+                    pinchScale: state.pinchScale,
+                    onResetPinch: () => state.pinchScale.value = 1.0,
+                    chapters: state.chaptersOf(engine.state.value),
+                    onSeek: state.seekTo,
+                    statsVisible: state.statsVisible,
+                    onStats: state.setStatsVisible,
+                    onExportStats: PlayerScreen.statsExporter == null
+                        ? null
+                        : state.exportStats,
+                    speeds: state.widget.speeds,
+                    sleepTimer: state.sleepTimer,
+                    sleepEndOfItem: state.sleepEndOfItem,
+                    sleepStillWatching: state._loadNext != null && !state._live,
+                  ),
                 ),
               ),
             ),
@@ -3883,6 +3923,20 @@ class _Osd extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Measures the sheet of a TV; other panels are left as they are.
+class _SheetHeight extends StatelessWidget {
+  const _SheetHeight({required this.height, required this.child});
+
+  final ValueNotifier<double?>? height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (height) {
+    final height? => PlayerBarHeight(height: height, child: child),
+    null => child,
+  };
 }
 
 /// Words straight on the picture stand on a soft dark of their own.

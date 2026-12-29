@@ -27,6 +27,7 @@ import 'sleep_timer.dart';
 import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
 import 'track_panel_strings.dart';
+import 'tv/tv_sheet.dart';
 
 /// Playback speeds offered in the speed panel.
 const List<double> kPlaybackSpeeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -206,12 +207,30 @@ class OsdSidePanel extends StatelessWidget {
       size: 40,
       onPressed: onClose,
     );
-    final header = panel.isTrackTab
+    final sheet = placement == OsdPanelPlacement.sheet;
+    final tabs = sheet
+        ? {
+            OsdPanel.subtitles: tl.tabSubtitles,
+            OsdPanel.audio: tl.tabAudio,
+            if (chapters.length > 1) OsdPanel.chapters: l.chapters,
+            OsdPanel.settings: PlayerBarStrings.of(context).more,
+          }
+        : {
+            OsdPanel.audio: tl.tabAudio,
+            OsdPanel.subtitles: tl.tabSubtitles,
+            OsdPanel.video: tl.tabVideo,
+          };
+    final page =
+        panel.isSubtitlePage ||
+        panel.isSettingsPage ||
+        (sheet && panel == OsdPanel.video);
+    final header = tabs.containsKey(panel)
         ? Row(
             children: [
               Expanded(
                 child: _TrackTabs(
                   current: panel,
+                  labels: tabs,
                   strings: tl,
                   onSelect: osd.openPanel,
                 ),
@@ -221,23 +240,21 @@ class OsdSidePanel extends StatelessWidget {
           )
         : Row(
             children: [
-              if (panel.isSubtitlePage || panel.isSettingsPage)
+              if (page)
                 FocusIconButton(
                   key: const ValueKey('panel-back'),
                   icon: Icons.arrow_back_rounded,
                   tooltip: l.back,
                   size: 40,
                   onPressed: () => osd.openPanel(
-                    panel.isSettingsPage
-                        ? OsdPanel.settings
-                        : OsdPanel.subtitles,
+                    panel.isSubtitlePage
+                        ? OsdPanel.subtitles
+                        : OsdPanel.settings,
                   ),
                 ),
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.only(
-                    left: panel.isSubtitlePage || panel.isSettingsPage ? 6 : 14,
-                  ),
+                  padding: EdgeInsets.only(left: page ? 6 : 14),
                   child: Text(
                     title,
                     maxLines: 2,
@@ -259,66 +276,68 @@ class OsdSidePanel extends StatelessWidget {
           ? _MoreBelow(child: _subtitleSearch())
           : ValueListenableBuilder<EngineState>(
               valueListenable: engine.state,
-              builder: (context, s, _) => _MoreBelow(
-                child: ListView(
-                  // As tall as its rows, up to the room there is.
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero,
-                  children: switch (panel) {
-                    OsdPanel.settings => _settings(context, s, l),
-                    OsdPanel.audio => _audio(s, l),
-                    OsdPanel.subtitles => _subtitles(s, l, tl),
-                    OsdPanel.video => _video(s, l, tl),
-                    OsdPanel.speed => _speed(s, l),
-                    OsdPanel.zoom => _zoom(l),
-                    OsdPanel.chapters => _chapters(s, l),
-                    OsdPanel.info => [
-                      if (statsVisible != null && onStats != null)
-                        ValueListenableBuilder<bool>(
-                          valueListenable: statsVisible!,
-                          builder: (context, on, _) => FocusListRow(
-                            key: const ValueKey('info-stats'),
-                            title: l.showStatistics,
-                            leading: const Icon(Icons.query_stats_rounded),
-                            toggled: on,
-                            autofocus: true,
-                            onPressed: () => onStats!(!on),
+              builder: (context, s, _) =>
+                  (sheet ? _sheet(context, s, l, tl) : null) ??
+                  _MoreBelow(
+                    child: ListView(
+                      // As tall as its rows, up to the room there is.
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      children: switch (panel) {
+                        OsdPanel.settings => _settings(context, s, l),
+                        OsdPanel.audio => _audio(s, l),
+                        OsdPanel.subtitles => _subtitles(context, s, l, tl),
+                        OsdPanel.video => _video(s, l, tl),
+                        OsdPanel.speed => _speed(s, l),
+                        OsdPanel.zoom => _zoom(l),
+                        OsdPanel.chapters => _chapters(s, l),
+                        OsdPanel.info => [
+                          if (statsVisible != null && onStats != null)
+                            ValueListenableBuilder<bool>(
+                              valueListenable: statsVisible!,
+                              builder: (context, on, _) => FocusListRow(
+                                key: const ValueKey('info-stats'),
+                                title: l.showStatistics,
+                                leading: const Icon(Icons.query_stats_rounded),
+                                toggled: on,
+                                autofocus: true,
+                                onPressed: () => onStats!(!on),
+                              ),
+                            ),
+                          if (onExportStats != null)
+                            FocusListRow(
+                              key: const ValueKey('info-stats-export'),
+                              title: l.exportStats,
+                              leading: const Icon(Icons.save_alt_rounded),
+                              onPressed: onExportStats!,
+                            ),
+                          ..._info(s, l),
+                        ],
+                        OsdPanel.subtitleFile => [
+                          SubtitleFileBrowser(
+                            startDir: localFolderOf(request.uri),
+                            onPicked: (path) {
+                              final add = onSubtitleFile;
+                              add != null
+                                  ? add(path)
+                                  : engine.addExternalSubtitle(path);
+                              onClose();
+                            },
                           ),
-                        ),
-                      if (onExportStats != null)
-                        FocusListRow(
-                          key: const ValueKey('info-stats-export'),
-                          title: l.exportStats,
-                          leading: const Icon(Icons.save_alt_rounded),
-                          onPressed: onExportStats!,
-                        ),
-                      ..._info(s, l),
-                    ],
-                    OsdPanel.subtitleFile => [
-                      SubtitleFileBrowser(
-                        startDir: localFolderOf(request.uri),
-                        onPicked: (path) {
-                          final add = onSubtitleFile;
-                          add != null
-                              ? add(path)
-                              : engine.addExternalSubtitle(path);
-                          onClose();
-                        },
-                      ),
-                    ],
-                    OsdPanel.sleepTimer => [
-                      if (sleepTimer != null)
-                        SleepTimerMenu(
-                          controller: sleepTimer!,
-                          endOfItem: sleepEndOfItem,
-                          stillWatching: sleepStillWatching,
-                          onPicked: onClose,
-                        ),
-                    ],
-                    OsdPanel.subtitleSearch || OsdPanel.none => const [],
-                  },
-                ),
-              ),
+                        ],
+                        OsdPanel.sleepTimer => [
+                          if (sleepTimer != null)
+                            SleepTimerMenu(
+                              controller: sleepTimer!,
+                              endOfItem: sleepEndOfItem,
+                              stillWatching: sleepStillWatching,
+                              onPicked: onClose,
+                            ),
+                        ],
+                        OsdPanel.subtitleSearch || OsdPanel.none => const [],
+                      },
+                    ),
+                  ),
             ),
     );
     final still = MediaQuery.of(context).disableAnimations;
@@ -400,6 +419,21 @@ class OsdSidePanel extends StatelessWidget {
           ),
         ),
       ),
+      // DSN-068: along the lower edge of a TV, in the place of the panel.
+      OsdPanelPlacement.sheet => Container(
+        key: const ValueKey('osd-panel'),
+        width: size.width * (1760 / 1920),
+        margin: EdgeInsets.only(bottom: size.height * (60 / 1080)),
+        constraints: BoxConstraints(maxHeight: size.height * .62),
+        child: _OutOf(
+          child: PaGlass(
+            level: PaGlassLevel.thick,
+            borderRadius: BorderRadius.circular(16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            child: content,
+          ),
+        ),
+      ),
       // A TV: low above the bar, over the buttons that open it; the middle
       // of the picture, where the faces are, stays free.
       OsdPanelPlacement.corner => Container(
@@ -424,16 +458,126 @@ class OsdSidePanel extends StatelessWidget {
     };
   }
 
+  /// What the sheet of a TV shows (DSN-068): the choices in a row of tiles,
+  /// under them what to adjust while the film goes on. Null: a page of its
+  /// own (a file, the search, the timer, the details), a list as elsewhere.
+  Widget? _sheet(
+    BuildContext context,
+    EngineState s,
+    PaPlayerStrings l,
+    TrackPanelStrings tl,
+  ) {
+    Widget sheet(List<FocusListRow> rows, [List<Widget> adjust = const []]) =>
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (rows.isNotEmpty) TvSheetTiles(rows: rows),
+            if (adjust.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              TvSheetControls(children: adjust),
+            ],
+          ],
+        );
+    switch (panel) {
+      case OsdPanel.subtitles:
+        final style = subtitleSettings;
+        final change = onSubtitleSettings;
+        final delay = _Stepper(
+          lessKey: const ValueKey('sub-delay-earlier'),
+          valueKey: const ValueKey('sub-delay-value'),
+          moreKey: const ValueKey('sub-delay-later'),
+          label: l.subtitleDelay,
+          value: l.delayLabel(s.subtitleDelay),
+          lessTooltip: l.subtitlesEarlier,
+          moreTooltip: l.subtitlesLater,
+          onLess: () => _setDelay(s.subtitleDelay - delayStep),
+          onMore: () => _setDelay(s.subtitleDelay + delayStep),
+        );
+        final more = _subtitleSources(context, l);
+        final rows = _subtitleChoices(s, l);
+        if (style == null || change == null) {
+          return sheet(rows, [delay, ...more]);
+        }
+        return ValueListenableBuilder<SubtitleSettings>(
+          valueListenable: style,
+          builder: (context, st, _) {
+            // The caption of the section is for a list.
+            final [_, size, ...rest] = _subtitleStyle(st, change, tl);
+            return sheet(rows, [size, delay, ...more, ...rest]);
+          },
+        );
+      case OsdPanel.audio:
+        final set = onAudioDelay;
+        final processing = audioProcessing;
+        final change = onAudioProcessing;
+        final rows = _audioChoices(s, l);
+        final delay = [
+          if (rows.isEmpty) _Empty(l.noAudioTracks),
+          if (set != null)
+            _Stepper(
+              lessKey: const ValueKey('audio-delay-earlier'),
+              valueKey: const ValueKey('audio-delay-value'),
+              moreKey: const ValueKey('audio-delay-later'),
+              label: l.audioDelay,
+              value: l.audioDelayLabel(s.audioDelay),
+              lessTooltip: l.soundEarlier,
+              moreTooltip: l.soundLater,
+              onLess: () => set(s.audioDelay - audioDelayStep),
+              onMore: () => set(s.audioDelay + audioDelayStep),
+            ),
+        ];
+        if (processing == null || change == null) return sheet(rows, delay);
+        return ValueListenableBuilder<AudioProcessing>(
+          valueListenable: processing,
+          builder: (context, a, _) => sheet(rows, [
+            ...delay,
+            _Stepper(
+              lessKey: const ValueKey('audio-boost-less'),
+              valueKey: const ValueKey('audio-boost-value'),
+              moreKey: const ValueKey('audio-boost-more'),
+              label: l.volumeBoost,
+              value: l.percent(a.clampedBoost),
+              lessTooltip: l.volumeBoostLess,
+              moreTooltip: l.volumeBoostMore,
+              onLess: a.clampedBoost <= AudioProcessing.minBoost
+                  ? null
+                  : () => change(a.copyWith(boost: a.stepBoost(up: false))),
+              onMore: a.clampedBoost >= AudioProcessing.maxBoost
+                  ? null
+                  : () => change(a.copyWith(boost: a.stepBoost(up: true))),
+            ),
+            ..._audioToggles(a, change, l).whereType<FocusListRow>(),
+          ]),
+        );
+      case OsdPanel.chapters:
+        return sheet(_chapters(s, l));
+      case OsdPanel.speed:
+        return sheet(_speed(s, l));
+      case OsdPanel.zoom when zoom != null:
+        return ValueListenableBuilder<VideoZoom>(
+          valueListenable: zoom!,
+          builder: (context, now, _) => sheet(_zoomChoices(now, l)),
+        );
+      case OsdPanel.settings:
+        return sheet(_settings(context, s, l));
+      default:
+        return null;
+    }
+  }
+
   /// What the gear of the bar opens (DSN-047): a row for each page, with
   /// what is set now, so nobody has to open a page to read it.
-  List<Widget> _settings(
+  List<FocusListRow> _settings(
     BuildContext context,
     EngineState s,
     PaPlayerStrings l,
   ) {
     final sleep = sleepTimer;
     final left = sleep?.remaining;
-    Widget row(
+    // The sheet of a TV has the sound among its tabs, but not the picture.
+    final sheet = placement == OsdPanelPlacement.sheet;
+    FocusListRow row(
       Key key,
       IconData icon,
       String title,
@@ -450,21 +594,31 @@ class OsdSidePanel extends StatelessWidget {
       onPressed: () => osd.openPanel(page),
     );
     return [
-      row(
-        const ValueKey('osd-audio'),
-        Icons.graphic_eq_rounded,
-        l.audio,
-        s.audioTrack == null ? null : l.trackLabel(s.audioTrack!),
-        OsdPanel.audio,
-        autofocus: true,
-      ),
+      if (!sheet)
+        row(
+          const ValueKey('osd-audio'),
+          Icons.graphic_eq_rounded,
+          l.audio,
+          s.audioTrack == null ? null : l.trackLabel(s.audioTrack!),
+          OsdPanel.audio,
+          autofocus: true,
+        ),
       row(
         const ValueKey('osd-speed'),
         Icons.speed_rounded,
         l.playbackSpeed,
         formatRate(s.rate),
         OsdPanel.speed,
+        autofocus: sheet,
       ),
+      if (sheet && (s.videoTracks.length > 1 || request.angles.length > 1))
+        row(
+          const ValueKey('osd-video'),
+          Icons.movie_outlined,
+          TrackPanelStrings.of(context).tabVideo,
+          null,
+          OsdPanel.video,
+        ),
       row(
         const ValueKey('osd-zoom'),
         Icons.aspect_ratio_rounded,
@@ -501,24 +655,28 @@ class OsdSidePanel extends StatelessWidget {
     return tags.isEmpty ? null : tags.join(' · ');
   }
 
+  List<FocusListRow> _audioChoices(EngineState s, PaPlayerStrings l) => [
+    for (final t in s.audioTracks)
+      FocusListRow(
+        key: ValueKey('audio-${t.id}'),
+        title: l.trackLabel(t),
+        subtitle: _audioTags(t, l),
+        selected: t == s.audioTrack,
+        autofocus: t == s.audioTrack,
+        onPressed: () {
+          final select = onSelectAudio;
+          select != null ? select(t) : engine.setAudioTrack(t);
+          onClose();
+        },
+      ),
+  ];
+
   List<Widget> _audio(EngineState s, PaPlayerStrings l) {
     final processing = audioProcessing;
     final change = onAudioProcessing;
     return [
       if (s.audioTracks.isEmpty) _Empty(l.noAudioTracks),
-      for (final t in s.audioTracks)
-        FocusListRow(
-          key: ValueKey('audio-${t.id}'),
-          title: l.trackLabel(t),
-          subtitle: _audioTags(t, l),
-          selected: t == s.audioTrack,
-          autofocus: t == s.audioTrack,
-          onPressed: () {
-            final select = onSelectAudio;
-            select != null ? select(t) : engine.setAudioTrack(t);
-            onClose();
-          },
-        ),
+      ..._audioChoices(s, l),
       if (onAudioDelay != null) ..._audioDelay(s.audioDelay, l),
       if (processing != null && change != null)
         ValueListenableBuilder<AudioProcessing>(
@@ -664,13 +822,8 @@ class OsdSidePanel extends StatelessWidget {
     return tags.isEmpty ? null : tags.join(' · ');
   }
 
-  List<Widget> _subtitles(
-    EngineState s,
-    PaPlayerStrings l,
-    TrackPanelStrings tl,
-  ) {
+  List<FocusListRow> _subtitleChoices(EngineState s, PaPlayerStrings l) {
     final off = s.subtitleTrack == null || s.subtitleTrack!.isOff;
-    final delay = s.subtitleDelay;
     return [
       FocusListRow(
         key: const ValueKey('sub-off'),
@@ -694,6 +847,38 @@ class OsdSidePanel extends StatelessWidget {
             onClose();
           },
         ),
+    ];
+  }
+
+  /// Subtitles from elsewhere.
+  List<FocusListRow> _subtitleSources(
+    BuildContext context,
+    PaPlayerStrings l,
+  ) => [
+    if (request.subtitleSearch != null)
+      FocusListRow(
+        key: const ValueKey('sub-search'),
+        title: SubtitleSearchStrings.of(context).findSubtitles,
+        leading: const Icon(Icons.travel_explore_rounded),
+        onPressed: () => osd.openPanel(OsdPanel.subtitleSearch),
+      ),
+    FocusListRow(
+      key: const ValueKey('sub-file'),
+      title: l.loadFromFile,
+      leading: const Icon(Icons.folder_open_rounded),
+      onPressed: () => osd.openPanel(OsdPanel.subtitleFile),
+    ),
+  ];
+
+  List<Widget> _subtitles(
+    BuildContext context,
+    EngineState s,
+    PaPlayerStrings l,
+    TrackPanelStrings tl,
+  ) {
+    final delay = s.subtitleDelay;
+    return [
+      ..._subtitleChoices(s, l),
       _Caption(l.subtitleDelay),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -731,21 +916,7 @@ class OsdSidePanel extends StatelessWidget {
           leading: const Icon(Icons.restart_alt_rounded),
           onPressed: () => _setDelay(Duration.zero),
         ),
-      if (request.subtitleSearch != null)
-        Builder(
-          builder: (context) => FocusListRow(
-            key: const ValueKey('sub-search'),
-            title: SubtitleSearchStrings.of(context).findSubtitles,
-            leading: const Icon(Icons.travel_explore_rounded),
-            onPressed: () => osd.openPanel(OsdPanel.subtitleSearch),
-          ),
-        ),
-      FocusListRow(
-        key: const ValueKey('sub-file'),
-        title: l.loadFromFile,
-        leading: const Icon(Icons.folder_open_rounded),
-        onPressed: () => osd.openPanel(OsdPanel.subtitleFile),
-      ),
+      ..._subtitleSources(context, l),
       if (subtitleSettings != null && onSubtitleSettings != null)
         ValueListenableBuilder<SubtitleSettings>(
           valueListenable: subtitleSettings!,
@@ -902,7 +1073,7 @@ class OsdSidePanel extends StatelessWidget {
     );
   }
 
-  List<Widget> _speed(EngineState s, PaPlayerStrings l) => [
+  List<FocusListRow> _speed(EngineState s, PaPlayerStrings l) => [
     for (final r in speeds)
       FocusListRow(
         key: ValueKey('speed-$r'),
@@ -920,6 +1091,24 @@ class OsdSidePanel extends StatelessWidget {
   static String zoomLabel(VideoZoom z, PaPlayerStrings l) =>
       OsdSidePanelLabels.zoom(z, l);
 
+  List<FocusListRow> _zoomChoices(
+    VideoZoom current,
+    PaPlayerStrings l, {
+    bool autofocus = true,
+  }) => [
+    for (final z in VideoZoom.values)
+      FocusListRow(
+        key: ValueKey('zoom-${z.name}'),
+        title: zoomLabel(z, l),
+        selected: z == current,
+        autofocus: autofocus && z == current,
+        onPressed: () {
+          onZoom?.call(z);
+          onClose();
+        },
+      ),
+  ];
+
   List<Widget> _zoom(PaPlayerStrings l, {bool autofocus = true}) {
     final zoom = this.zoom;
     if (zoom == null) return const [];
@@ -928,19 +1117,7 @@ class OsdSidePanel extends StatelessWidget {
         valueListenable: zoom,
         builder: (context, current, _) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final z in VideoZoom.values)
-              FocusListRow(
-                key: ValueKey('zoom-${z.name}'),
-                title: zoomLabel(z, l),
-                selected: z == current,
-                autofocus: autofocus && z == current,
-                onPressed: () {
-                  onZoom?.call(z);
-                  onClose();
-                },
-              ),
-          ],
+          children: [..._zoomChoices(current, l, autofocus: autofocus)],
         ),
       ),
       if (pinchScale != null)
@@ -961,7 +1138,7 @@ class OsdSidePanel extends StatelessWidget {
     ];
   }
 
-  List<Widget> _chapters(EngineState s, PaPlayerStrings l) {
+  List<FocusListRow> _chapters(EngineState s, PaPlayerStrings l) {
     final current = chapterIndexAt(chapters, s.position);
     return [
       for (var i = 0; i < chapters.length; i++)
@@ -1422,6 +1599,7 @@ class _Stepper extends StatelessWidget {
 class _TrackTabs extends StatefulWidget {
   const _TrackTabs({
     required this.current,
+    required this.labels,
     required this.strings,
     required this.onSelect,
   });
@@ -1430,7 +1608,10 @@ class _TrackTabs extends StatefulWidget {
   final TrackPanelStrings strings;
   final ValueChanged<OsdPanel> onSelect;
 
-  static const order = [OsdPanel.audio, OsdPanel.subtitles, OsdPanel.video];
+  /// The tabs in their order.
+  final Map<OsdPanel, String> labels;
+
+  List<OsdPanel> get order => labels.keys.toList();
 
   @override
   State<_TrackTabs> createState() => _TrackTabsState();
@@ -1448,7 +1629,7 @@ class _TrackTabsState extends State<_TrackTabs> {
         ? -1
         : 0;
     if (step == 0) return KeyEventResult.ignored;
-    const order = _TrackTabs.order;
+    final order = widget.order;
     final next = order.indexOf(widget.current) + step;
     // Past the ends the normal traversal goes on (the close button).
     if (next < 0 || next >= order.length) return KeyEventResult.ignored;
@@ -1459,11 +1640,7 @@ class _TrackTabsState extends State<_TrackTabs> {
   @override
   Widget build(BuildContext context) {
     final s = widget.strings;
-    final labels = {
-      OsdPanel.audio: s.tabAudio,
-      OsdPanel.subtitles: s.tabSubtitles,
-      OsdPanel.video: s.tabVideo,
-    };
+    final labels = widget.labels;
     return Semantics(
       container: true,
       label: s.tracks,
@@ -1489,7 +1666,7 @@ class _TrackTabsState extends State<_TrackTabs> {
     final asked = MediaQuery.textScalerOf(context).scale(17) / 17;
     // As wide as the bold words, chosen or not: nothing moves with the lens.
     List<double> measure(double scale) => [
-      for (final tab in _TrackTabs.order)
+      for (final tab in widget.order)
         () {
           final p = TextPainter(
             text: TextSpan(text: labels[tab], style: base),
@@ -1504,8 +1681,8 @@ class _TrackTabsState extends State<_TrackTabs> {
     ];
     final free =
         room -
-        _TrackTabs.order.length * 2 * _pad -
-        (_TrackTabs.order.length - 1) * _gap;
+        widget.order.length * 2 * _pad -
+        (widget.order.length - 1) * _gap;
     var scale = asked;
     var words = measure(scale);
     final wide = words.fold(0.0, (a, b) => a + b);
@@ -1513,7 +1690,7 @@ class _TrackTabsState extends State<_TrackTabs> {
       scale = (asked * (free - 4) / wide).clamp(1.0, asked);
       words = measure(scale);
     }
-    final at = _TrackTabs.order.indexOf(widget.current);
+    final at = widget.order.indexOf(widget.current);
     final starts = <double>[];
     var x = 0.0;
     for (final w in words) {
@@ -1541,7 +1718,7 @@ class _TrackTabsState extends State<_TrackTabs> {
             ),
           Row(
             children: [
-              for (final (i, tab) in _TrackTabs.order.indexed) ...[
+              for (final (i, tab) in widget.order.indexed) ...[
                 if (i > 0) const SizedBox(width: _gap),
                 _Tab(
                   key: ValueKey('tab-${tab.name}'),
