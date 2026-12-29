@@ -112,7 +112,7 @@ async fn a_film_corrected_on_one_device_is_right_on_every_device() {
         let trust = pa_remote::Trust::Pinned(p.parse().unwrap());
         pa_remote::Client::new(&pa_remote::Config::new(&a, trust).unwrap())
             .unwrap()
-            .setup("Admin", "correct horse battery")
+            .setup("Admin", "correct horse battery", None)
             .unwrap();
         let phone = Device::new(&dir, "phone", &a, &p);
         let tv = Device::new(&dir, "tv", &a, &p);
@@ -124,7 +124,7 @@ async fn a_film_corrected_on_one_device_is_right_on_every_device() {
             .unwrap();
         phone
             .cat
-            .fix_match(wrong.item, Some("The Right One"), Some(1984), Some(RIGHT))
+            .fix_match(wrong.id, Some("The Right One"), Some(1984), Some(RIGHT))
             .unwrap();
         assert!(phone.odd().is_some());
         phone.cat.sync_folder_rules().unwrap();
