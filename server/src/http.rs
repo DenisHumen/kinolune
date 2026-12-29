@@ -269,6 +269,12 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(libraries::scan_all))
         .routes(routes!(libraries::roots))
         .routes(routes!(libraries::folders))
+        .routes(routes!(crate::deletion::plan_deletion))
+        .routes(routes!(
+            crate::deletion::trash,
+            crate::deletion::delete_items
+        ))
+        .routes(routes!(crate::deletion::restore))
         .routes(routes!(media::library_files))
         .routes(routes!(media::items))
         .routes(routes!(media::item))

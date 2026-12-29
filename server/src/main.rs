@@ -45,6 +45,7 @@ Environment (overrides the file):
   ALPHA_MEDIA_WHOLE_COMPUTER  on: these folders are the whole computer, mounted
                           into a container one by one; shown as /
   ALPHA_MEDIA_HOME        home folder of the person: picking folders starts there
+  ALPHA_MEDIA_KEEP_FILES  on: films cannot be deleted from the app
   ALPHA_MEDIA_READ_ONLY   on: change files only in the server's own folders and
                           those its configuration names (Linux 6.2 or newer)
   ALPHA_MEDIA_FFMPEG      ffmpeg program for transcoding (ffprobe next to it)

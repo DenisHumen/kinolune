@@ -139,6 +139,8 @@ pub const ENV_CONTAINER: &str = "ALPHA_MEDIA_CONTAINER";
 pub const ENV_MOVED: &str = "ALPHA_MEDIA_MOVED";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::read_only`].
 pub const ENV_READ_ONLY: &str = "ALPHA_MEDIA_READ_ONLY";
+/// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::keep_files`].
+pub const ENV_KEEP_FILES: &str = "ALPHA_MEDIA_KEEP_FILES";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`MetadataConfig::enabled`].
 pub const ENV_METADATA: &str = "ALPHA_MEDIA_METADATA";
 /// See [`ENV_LISTEN`]: [`MetadataConfig::tmdb_api_key`].
@@ -609,6 +611,10 @@ pub struct FoldersConfig {
     /// recordings_dir` and the temporary folders ([`crate::landlock`]).
     /// Set by the installer.
     pub read_only: bool,
+    /// The owner deletes films of the libraries from the app without setting
+    /// anything up (SRV-030, [`crate::deletion`]). `true` forbids it: the
+    /// server then changes no file of the libraries.
+    pub keep_files: bool,
     /// A folder whose place changed for the server, not for the person: the
     /// container had it as `/media`, now it has its real path (SRV-033).
     /// Libraries follow it ([`crate::libraries::Libraries::start`]).
@@ -957,6 +963,9 @@ impl Config {
         if let Some(value) = var(ENV_READ_ONLY) {
             self.folders.read_only = parse_switch(ENV_READ_ONLY, &value)?;
         }
+        if let Some(value) = var(ENV_KEEP_FILES) {
+            self.folders.keep_files = parse_switch(ENV_KEEP_FILES, &value)?;
+        }
         if let Some(value) = var(ENV_METADATA) {
             self.metadata.enabled = parse_switch(ENV_METADATA, &value)?;
         }
@@ -1047,6 +1056,10 @@ impl Config {
         );
         out.extend(self.storage.targets.iter().map(|t| t.path.clone()));
         out.extend(self.twitch.recordings_dir.clone());
+        if !self.folders.keep_files {
+            out.extend(self.folders.roots.iter().cloned());
+            out.extend(self.libraries.iter().map(|l| l.path.clone()));
+        }
         Ok(out)
     }
 }

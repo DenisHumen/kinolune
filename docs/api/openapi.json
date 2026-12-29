@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.20"
+    "version": "1.21"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -850,6 +850,293 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/deletions": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The trash of the libraries, what was deleted last first.",
+        "description": "For administrators.",
+        "operationId": "listDeletions",
+        "responses": {
+          "200": {
+            "description": "The trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrashedItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Moves films, shows or episodes to the trash.",
+        "description": "With their subtitles and pictures; their history stays. All of them or\nnone: a folder the server cannot change refuses the whole request.\nFor administrators.",
+        "operationId": "deleteItems",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "In the trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad item ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, switched off, or the folder is read-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/deletions/plan": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Tells what deleting some items takes.",
+        "description": "The files with their subtitles and pictures, and whether the server may\ndelete them. Changes nothing. For administrators.",
+        "operationId": "planDeletion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What goes, or why it cannot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad item ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/deletions/{library}/{id}/restore": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Brings something back from the trash.",
+        "description": "To the place it was at; a file already there is not overwritten (409).\nFor administrators.",
+        "operationId": "restoreDeletion",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id in the trash",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is back"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or the folder is read-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in the trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A file is in the way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/api/v1/devices": {
@@ -7022,6 +7309,21 @@
           }
         }
       },
+      "Deleted": {
+        "type": "object",
+        "description": "What went to the trash.",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files and folders.",
+            "minimum": 0
+          }
+        }
+      },
       "Deletion": {
         "type": "object",
         "description": "A file the next cleanup moves to the trash.",
@@ -7039,6 +7341,110 @@
             "description": "`keep_last`, `max_age` or `watched`."
           }
         }
+      },
+      "DeletionBlock": {
+        "type": "string",
+        "description": "Why the server does not delete here.",
+        "enum": [
+          "off",
+          "read_only"
+        ]
+      },
+      "DeletionEntry": {
+        "type": "object",
+        "description": "A file or folder that goes to the trash.",
+        "required": [
+          "library_id",
+          "path",
+          "folder",
+          "size"
+        ],
+        "properties": {
+          "folder": {
+            "type": "boolean",
+            "description": "A folder that keeps nothing else."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library id."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path inside the library."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "DeletionPlan": {
+        "type": "object",
+        "description": "What a deletion takes, before anything goes.",
+        "required": [
+          "entries",
+          "size",
+          "trash_days"
+        ],
+        "properties": {
+          "blocked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeletionBlock",
+                "description": "Why it cannot be done; absent when it can."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blocked_folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder [`blocked`](Self::blocked) is about."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeletionEntry"
+            },
+            "description": "The files and folders."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of all of them.",
+            "minimum": 0
+          },
+          "trash_days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days it can be brought back.",
+            "minimum": 0
+          }
+        }
+      },
+      "DeletionRequest": {
+        "type": "object",
+        "description": "What to delete.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Item ids: movies, shows, episodes (`m12`, `s3`, `e40`)."
+          }
+        },
+        "additionalProperties": false
       },
       "DeviceInfo": {
         "type": "object",
@@ -10993,6 +11399,47 @@
           "opencl",
           "zscale"
         ]
+      },
+      "TrashedItem": {
+        "type": "object",
+        "description": "Something in the trash of a library.",
+        "required": [
+          "library_id",
+          "id",
+          "path",
+          "folder",
+          "deleted_ms",
+          "expires_ms"
+        ],
+        "properties": {
+          "deleted_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was deleted, Unix ms."
+          },
+          "expires_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it leaves for good, Unix ms."
+          },
+          "folder": {
+            "type": "boolean",
+            "description": "A folder."
+          },
+          "id": {
+            "type": "string",
+            "description": "Id inside that library's trash."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library id."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where it was, inside the library."
+          }
+        }
       },
       "TrickplayInfo": {
         "type": "object",

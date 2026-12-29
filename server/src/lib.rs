@@ -31,6 +31,7 @@ pub mod auth;
 pub mod compat;
 pub mod config;
 pub mod conns;
+pub mod deletion;
 pub mod events;
 pub mod family;
 pub mod family_admin;
@@ -861,6 +862,7 @@ impl Server {
                 .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
         };
         let storage_cleanup = self.storage.schedule_cleanup(self.jobs.clone());
+        let trash_purge = deletion::schedule_purge(self.libraries.clone());
         let playback = self.events.forward_playback(&self.hub);
         // Scans of the libraries manager (SRV-005) show on the event
         // stream as `scan.progress` and `library.updated` (SRV-011).
@@ -1024,8 +1026,8 @@ impl Server {
         playback.abort();
         library_events.abort();
         previews_after_scans.abort();
-        if let Some(cleanup) = storage_cleanup {
-            cleanup.abort();
+        for task in [storage_cleanup, trash_purge].into_iter().flatten() {
+            task.abort();
         }
         let _ = tokio::task::spawn_blocking(move || drop(storage_monitor)).await;
         {

@@ -279,6 +279,8 @@ struct Inner {
     container: bool,
     closed: places::Closed,
     chosen: crate::media::Roots,
+    /// [`Libraries::keeps_files`].
+    keep_files: bool,
     /// [`FoldersConfig::moved`](crate::config::FoldersConfig::moved).
     moved: Option<(PathBuf, PathBuf)>,
     config_paths: Vec<PathBuf>,
@@ -443,6 +445,7 @@ impl Libraries {
                 mounts: mounts.unwrap_or_default(),
                 closed: media.closed().clone(),
                 chosen: media.chosen(),
+                keep_files: folders.keep_files,
                 moved: folders.moved.clone(),
                 config_paths: config.libraries.iter().map(|l| l.path.clone()).collect(),
                 metadata: config.metadata.clone(),
@@ -687,6 +690,17 @@ impl Libraries {
     /// Events of scans, metadata runs and library changes.
     pub fn subscribe(&self) -> broadcast::Receiver<LibraryEvent> {
         self.inner.events.subscribe()
+    }
+
+    /// Nothing is deleted from the libraries (SRV-030):
+    /// [`FoldersConfig::keep_files`](crate::config::FoldersConfig::keep_files).
+    pub fn keeps_files(&self) -> bool {
+        self.inner.keep_files
+    }
+
+    /// [`emit`](Self::emit) for what changes the libraries from outside.
+    pub(crate) fn tell(&self, event: LibraryEvent) {
+        self.emit(event);
     }
 
     fn emit(&self, event: LibraryEvent) {
