@@ -28,7 +28,14 @@ const kLongSelect = Duration(milliseconds: 500);
 const kNoRelease = Duration(milliseconds: 1100);
 
 class KeyHold {
-  KeyHold({required this.onPress, required this.onHold});
+  KeyHold({
+    required this.onPress,
+    required this.onHold,
+    this.after = kLongSelect,
+  });
+
+  /// How long a hold is.
+  final Duration after;
 
   final void Function() onPress;
   final void Function() onHold;
@@ -53,9 +60,9 @@ class KeyHold {
           return;
         }
         _long = _repeated = false;
-        _timer = Timer(kLongSelect, () {
+        _timer = Timer(after, () {
           _long = true;
-          _timer = Timer(kNoRelease - kLongSelect, () => _lost(device));
+          _timer = Timer(kNoRelease - after, () => _lost(device));
           _holdIfHeld();
         });
       case KeyRepeatEvent():

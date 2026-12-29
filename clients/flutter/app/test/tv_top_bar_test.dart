@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/features/music/music_queue_store.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/key_press.dart' show sendKeyEvent;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/parts/tv_parts.dart';
@@ -22,6 +23,26 @@ import 'package:pa_player/pa_player.dart' show NowPlayingBar, NowPlayingScreen;
 import 'support/test_app.dart' hide pressKey;
 
 AppShellState _shell(WidgetTester t) => t.state(find.byType(AppShell));
+
+/// The simulated keyboard of the tests has no «Back» of a remote.
+void _send<T extends KeyEvent>(LogicalKeyboardKey key) {
+  const at = Duration.zero;
+  final physical = PhysicalKeyboardKey(key.keyId);
+  sendKeyEvent(switch (T) {
+    const (KeyDownEvent) => KeyDownEvent(
+      logicalKey: key,
+      physicalKey: physical,
+      timeStamp: at,
+    ),
+    const (KeyRepeatEvent) => KeyRepeatEvent(
+      logicalKey: key,
+      physicalKey: physical,
+      timeStamp: at,
+    ),
+    _ => KeyUpEvent(logicalKey: key, physicalKey: physical, timeStamp: at),
+  });
+}
+
 Finder _tab(Section s) => find.byKey(ValueKey('tv-tab-${s.name}'));
 FocusNode get _focus => FocusManager.instance.primaryFocus!;
 
@@ -187,6 +208,68 @@ void main() {
     await settle(t);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
+  });
+
+  for (final key in [
+    LogicalKeyboardKey.escape,
+    LogicalKeyboardKey.goBack,
+    LogicalKeyboardKey.gameButtonB,
+  ]) {
+    testWidgets('${key.keyLabel}: held it is the quick menu, a press goes '
+        'back', (t) async {
+      await open(t);
+      final shell = _shell(t)..select(Section.movies);
+      shell.menuFocus[Section.movies]!.requestFocus();
+      await settle(t);
+      final menu = find.byKey(const ValueKey('tv-quick-menu'));
+
+      _send<KeyDownEvent>(key);
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(milliseconds: 110));
+        _send<KeyRepeatEvent>(key);
+      }
+      await t.pump();
+      expect(menu, findsNothing, reason: 'not yet 0.6 s');
+      expect(shell.section, Section.movies, reason: 'a step on the way');
+      await t.pump(const Duration(milliseconds: 60));
+      await settle(t, 4);
+      expect(menu, findsOneWidget);
+      // What is left of the hold does not close it.
+      _send<KeyRepeatEvent>(key);
+      _send<KeyUpEvent>(key);
+      await settle(t, 4);
+      expect(menu, findsOneWidget);
+      expect(shell.section, Section.movies);
+
+      _send<KeyDownEvent>(key);
+      _send<KeyUpEvent>(key);
+      await settle(t);
+      expect(menu, findsNothing);
+      expect(shell.menuFocus[Section.movies]!.hasFocus, isTrue);
+      _send<KeyDownEvent>(key);
+      _send<KeyUpEvent>(key);
+      await settle(t);
+      expect(shell.section, Section.home);
+    });
+  }
+
+  testWidgets('«Back» of the system on Home leaves the app of a TV box', (
+    t,
+  ) async {
+    final asked = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        asked.add(call.method);
+        return null;
+      },
+    );
+    await open(t);
+    asked.clear();
+    _send<KeyDownEvent>(LogicalKeyboardKey.goBack);
+    _send<KeyUpEvent>(LogicalKeyboardKey.goBack);
+    await settle(t);
+    expect(asked, contains('SystemNavigator.pop'));
   });
 
   testWidgets('leaving the bar before the time opens nothing', (t) async {
