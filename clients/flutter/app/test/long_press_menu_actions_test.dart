@@ -114,6 +114,7 @@ class _SlowTrailers extends FakeLibrary {
     required String uiLanguage,
     required bool internet,
     String? serverUrl,
+    String? language,
   }) async {
     lookups++;
     await gate.future;
@@ -122,6 +123,7 @@ class _SlowTrailers extends FakeLibrary {
       uiLanguage: uiLanguage,
       internet: internet,
       serverUrl: serverUrl,
+      language: language,
     );
   }
 }

@@ -152,6 +152,18 @@ pub fn preferred_languages(ui_language: &str, original_language: Option<&str>) -
     out
 }
 
+/// `languages` with the one the user chose for this title in front
+/// (DSN-019). A choice that is no language changes nothing.
+pub fn chosen_first(languages: &[String], chosen: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = chosen.and_then(primary).into_iter().collect();
+    for l in languages {
+        if !out.contains(l) {
+            out.push(l.clone());
+        }
+    }
+    out
+}
+
 /// TMDB `include_video_language`: the preferred languages and videos
 /// without a language (`null`).
 pub fn include_video_language(languages: &[String]) -> String {
@@ -258,6 +270,34 @@ pub fn pick_online(videos: &[TmdbVideo], languages: &[String]) -> Option<OnlineT
         })
 }
 
+/// The languages [`pick_online`] can play a trailer in when one of them is
+/// put first ([`chosen_first`]): what a page offers to choose from
+/// (DSN-019), in the order of `languages`, then the rest by code. A scene
+/// ([`VideoType::Clip`]) counts only when there is nothing better, as in the
+/// pick itself; a video without a language is nobody's choice.
+pub fn online_languages(videos: &[TmdbVideo], languages: &[String]) -> Vec<String> {
+    let known: Vec<(bool, Option<String>)> = videos
+        .iter()
+        .filter(|v| Site::parse(&v.site).is_some_and(|s| valid_key(s, v.key.trim())))
+        .filter_map(|v| {
+            let clip = VideoType::parse(&v.video_type)? == VideoType::Clip;
+            Some((clip, v.iso_639_1.as_deref().and_then(primary)))
+        })
+        .collect();
+    let only_clips = known.iter().all(|(clip, _)| *clip);
+    let mut out: Vec<String> = known
+        .into_iter()
+        .filter(|(clip, _)| *clip == only_clips)
+        .filter_map(|(_, l)| l)
+        .collect();
+    out.sort_by_key(|l| {
+        let rank = languages.iter().position(|p| p == l);
+        (rank.unwrap_or(languages.len()), l.clone())
+    });
+    out.dedup();
+    out
+}
+
 /// The trailer among the extras of an item: the index of the first
 /// `trailer`, else of the first `teaser` (the LIB-007 extra types).
 pub fn pick_own<S: AsRef<str>>(extra_types: &[S]) -> Option<usize> {
@@ -345,6 +385,44 @@ mod tests {
         assert_eq!(got.key, "jaTrailer01");
         let got = pick_online(&v[..1], &langs("ru-RU", Some("ja"))).unwrap();
         assert_eq!(got.key, "enTrailer01");
+    }
+
+    #[test]
+    fn the_chosen_language_goes_first() {
+        let usual = langs("ru-RU", Some("ja"));
+        assert_eq!(chosen_first(&usual, Some("ja")), ["ja", "ru", "en"]);
+        assert_eq!(chosen_first(&usual, Some("uk")), ["uk", "ru", "ja", "en"]);
+        assert_eq!(chosen_first(&usual, Some("ru")), usual);
+        assert_eq!(chosen_first(&usual, None), usual);
+        assert_eq!(chosen_first(&usual, Some("?")), usual);
+    }
+
+    /// DSN-019: every language offered is one the pick then plays.
+    #[test]
+    fn offered_languages_are_the_ones_that_play() {
+        let v = [
+            video(Some("en"), "Trailer", true, "enTrailer01"),
+            video(Some("en"), "Teaser", true, "enTeaser001"),
+            video(None, "Trailer", true, "noTrailer01"),
+            video(Some("ja"), "Teaser", false, "jaTeaser001"),
+            // A scene never beats a trailer, a featurette is no trailer and
+            // a broken id does not play: none of them is offered.
+            video(Some("ru"), "Clip", true, "ruClip00001"),
+            video(Some("de"), "Featurette", true, "deFeature01"),
+            video(Some("fr"), "Trailer", true, "broken"),
+        ];
+        let usual = langs("ru-RU", Some("ja"));
+        let offered = online_languages(&v, &usual);
+        assert_eq!(offered, ["ja", "en"]);
+        // The first one is what plays without a choice.
+        assert_eq!(pick_online(&v, &usual).unwrap().language, Some("ja".into()));
+        for l in &offered {
+            let got = pick_online(&v, &chosen_first(&usual, Some(l))).unwrap();
+            assert_eq!(got.language.as_ref(), Some(l));
+        }
+        // Only scenes: they are what there is to choose from.
+        assert_eq!(online_languages(&v[4..], &usual), ["ru"]);
+        assert!(online_languages(&[], &usual).is_empty());
     }
 
     #[test]

@@ -25,6 +25,9 @@ pub struct CoreTrailerRequest {
     /// UI language (`ru`, `en-US`): the first language a video is wanted
     /// in; then the title's original language, then English.
     pub ui_language: String,
+    /// DSN-019: the language the user chose for this title's trailer
+    /// ([`CoreLibrary::trailer_languages`]); it goes before all others.
+    pub language: Option<String>,
     /// Internet trailers (TMDB, YouTube, Vimeo) are allowed.
     pub internet: bool,
     /// The media server's trailer stream URL, if it has one
@@ -118,6 +121,21 @@ impl CoreLibrary {
     }
 }
 
+/// `item` at TMDB, if it has an id there.
+fn due_of(
+    catalog: &c::Catalog,
+    item: c::ItemRef,
+    details: &c::ItemDetails,
+) -> Option<c::TrailerDue> {
+    let id = details.external_ids.iter().find(|x| x.provider == "tmdb")?;
+    Some(c::TrailerDue {
+        item,
+        tmdb_id: id.id.trim().parse().ok()?,
+        kind: id.kind.clone(),
+        original_language: catalog.original_language(item).ok().flatten(),
+    })
+}
+
 /// The TMDB video of `item`, if it has a TMDB id: the stored pick (UI-074),
 /// else TMDB's answer, which is stored.
 fn online(
@@ -126,15 +144,10 @@ fn online(
     details: &c::ItemDetails,
     request: &CoreTrailerRequest,
 ) -> Option<pa_trailers::OnlineTrailer> {
-    let id = details.external_ids.iter().find(|x| x.provider == "tmdb")?;
-    let due = c::TrailerDue {
-        item,
-        tmdb_id: id.id.trim().parse().ok()?,
-        kind: id.kind.clone(),
-        original_language: catalog.original_language(item).ok().flatten(),
-    };
-    let languages =
+    let due = due_of(catalog, item, details)?;
+    let usual =
         pa_trailers::preferred_languages(&request.ui_language, due.original_language.as_deref());
+    let languages = pa_trailers::chosen_first(&usual, request.language.as_deref());
     if let Ok(Some(known)) = catalog.trailer_choice(item, &languages.join(","), due.tmdb_id) {
         // An old pick is good enough to show: `prepare_trailers` asks again.
         if known.trailer.is_some() || known.fresh {
@@ -142,7 +155,9 @@ fn online(
         }
     }
     let client = client(request.tmdb_api_key.as_deref(), &request.cache_dir)?;
-    ask(catalog, &client, &due, &languages).ok().flatten()
+    ask(catalog, &client, &due, &usual, &languages)
+        .ok()
+        .flatten()
 }
 
 fn from_stored(t: c::StoredTrailer) -> Option<pa_trailers::OnlineTrailer> {
@@ -160,27 +175,42 @@ fn client(key: Option<&str>, cache_dir: &str) -> Option<m::tmdb::TmdbClient> {
     )
 }
 
-/// Asks TMDB for the videos of a title, picks one and stores the pick. An
-/// error (no key, offline, rate limited) stores nothing.
-fn ask(
-    catalog: &c::Catalog,
+/// The videos of a title at TMDB in the `usual` languages. The request is
+/// the same whatever language was chosen, so the provider cache answers it.
+fn videos(
     client: &m::tmdb::TmdbClient,
     due: &c::TrailerDue,
-    languages: &[String],
-) -> std::result::Result<Option<pa_trailers::OnlineTrailer>, ()> {
+    usual: &[String],
+) -> std::result::Result<Vec<pa_trailers::TmdbVideo>, ()> {
     let kind = match due.kind.as_str() {
         "movie" => m::tmdb::MediaKind::Movie,
         "tv" => m::tmdb::MediaKind::Tv,
-        _ => return Ok(None),
+        _ => return Ok(Vec::new()),
     };
     let body = client
         .videos(
             kind,
             due.tmdb_id,
-            &pa_trailers::include_video_language(languages),
+            &pa_trailers::include_video_language(usual),
         )
         .map_err(|_| ())?;
-    let videos = pa_trailers::parse_tmdb_videos(&body).map_err(|_| ())?;
+    pa_trailers::parse_tmdb_videos(&body).map_err(|_| ())
+}
+
+/// Asks TMDB for the videos of a title, picks one by `languages` (the
+/// `usual` ones, the chosen one first) and stores the pick. An error (no
+/// key, offline, rate limited) stores nothing.
+fn ask(
+    catalog: &c::Catalog,
+    client: &m::tmdb::TmdbClient,
+    due: &c::TrailerDue,
+    usual: &[String],
+    languages: &[String],
+) -> std::result::Result<Option<pa_trailers::OnlineTrailer>, ()> {
+    if !matches!(due.kind.as_str(), "movie" | "tv") {
+        return Ok(None);
+    }
+    let videos = videos(client, due, usual)?;
     let pick = pick(catalog, videos, languages);
     let stored = pick.as_ref().map(|t| c::StoredTrailer {
         site: t.site.as_str().into(),
@@ -192,6 +222,21 @@ fn ask(
     let _ =
         catalog.save_trailer_choice(due.item, &languages.join(","), due.tmdb_id, stored.as_ref());
     Ok(pick)
+}
+
+/// The languages the trailer of a title can be chosen in, without the
+/// videos their site does not play here.
+fn languages_of(
+    catalog: &c::Catalog,
+    mut videos: Vec<pa_trailers::TmdbVideo>,
+    usual: &[String],
+) -> Vec<String> {
+    videos.retain(|v| {
+        !catalog
+            .is_trailer_refused(&v.site.trim().to_ascii_lowercase(), v.key.trim())
+            .unwrap_or(false)
+    });
+    pa_trailers::online_languages(&videos, usual)
 }
 
 /// The best video that was not refused by its site (UI-036).
@@ -216,6 +261,45 @@ fn pick(
 const MAX_FAILURES: u32 = 3;
 
 impl CoreLibrary {
+    /// DSN-019: the languages (ISO 639-1) the internet trailer of movie or
+    /// show `item_id` can be chosen in ([`CoreTrailerRequest::language`]),
+    /// the one that plays without a choice first. Empty when the title has
+    /// a trailer of its own, internet trailers are off or TMDB does not
+    /// answer. Blocks on TMDB unless its answer is cached.
+    pub fn trailer_languages(
+        &self,
+        item_id: String,
+        request: CoreTrailerRequest,
+    ) -> Result<Vec<String>> {
+        if !request.internet || request.server_url.is_some() {
+            return Ok(Vec::new());
+        }
+        let item = item_ref(&item_id)?;
+        let catalog = self.catalog();
+        let details = catalog.details(item)?;
+        let types: Vec<&str> = details
+            .extras
+            .iter()
+            .map(|e| e.extra_type.as_str())
+            .collect();
+        if pa_trailers::pick_own(&types).is_some() {
+            return Ok(Vec::new());
+        }
+        let Some(due) = due_of(&catalog, item, &details) else {
+            return Ok(Vec::new());
+        };
+        let Some(client) = client(request.tmdb_api_key.as_deref(), &request.cache_dir) else {
+            return Ok(Vec::new());
+        };
+        let usual = pa_trailers::preferred_languages(
+            &request.ui_language,
+            due.original_language.as_deref(),
+        );
+        Ok(videos(&client, &due, &usual)
+            .map(|v| languages_of(&catalog, v, &usual))
+            .unwrap_or_default())
+    }
+
     /// UI-036: `source` (`youtube` or `vimeo`) does not play `video_key` in
     /// its embedded player: [`CoreLibrary::trailer`] picks the next video of
     /// the title from now on, or none.
@@ -246,12 +330,8 @@ impl CoreLibrary {
         };
         let (mut done, mut failures) = (0, 0);
         for d in due {
-            match ask(
-                &catalog,
-                &client,
-                &d,
-                &languages(d.original_language.as_deref()),
-            ) {
+            let usual = languages(d.original_language.as_deref());
+            match ask(&catalog, &client, &d, &usual, &usual) {
                 Ok(_) => {
                     done += 1;
                     failures = 0;
@@ -284,6 +364,7 @@ mod tests {
     fn request(dir: &std::path::Path, server: Option<&str>) -> CoreTrailerRequest {
         CoreTrailerRequest {
             ui_language: "ru-RU".into(),
+            language: None,
             internet: true,
             server_url: server.map(str::to_owned),
             tmdb_api_key: None,
@@ -306,10 +387,19 @@ mod tests {
         let videos = vec![video("en", "enTrailer01"), video("ru", "ruTrailer01")];
         let languages = pa_trailers::preferred_languages("ru-RU", None);
         let next = || pick(&lib.catalog(), videos.clone(), &languages).map(|t| t.key);
+        let offered = || languages_of(&lib.catalog(), videos.clone(), &languages);
         assert_eq!(next().as_deref(), Some("ruTrailer01"));
+        assert_eq!(offered(), ["ru", "en"]);
+        // DSN-019: the chosen language wins over the one of the interface.
+        let english = pa_trailers::chosen_first(&languages, Some("en"));
+        assert_eq!(
+            pick(&lib.catalog(), videos.clone(), &english).map(|t| t.key),
+            Some("enTrailer01".into())
+        );
         lib.refuse_trailer("youtube".into(), "ruTrailer01".into())
             .unwrap();
         assert_eq!(next().as_deref(), Some("enTrailer01"));
+        assert_eq!(offered(), ["en"], "a refused one is not offered");
         lib.refuse_trailer("youtube".into(), "enTrailer01".into())
             .unwrap();
         assert_eq!(next(), None);
@@ -373,5 +463,18 @@ mod tests {
             lib.trailer(id("Dune"), request(dir.path(), None)).unwrap(),
             None
         );
+        // Nothing to choose a language for (and no request either).
+        for (title, server) in [
+            ("Arrival", None),
+            ("Dune", Some("http://srv/t")),
+            ("Dune", None),
+        ] {
+            assert!(
+                lib.trailer_languages(id(title), request(dir.path(), server))
+                    .unwrap()
+                    .is_empty(),
+                "{title}"
+            );
+        }
     }
 }
