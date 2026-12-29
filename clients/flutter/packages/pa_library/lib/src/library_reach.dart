@@ -3,7 +3,8 @@
 // UI-085: which films, shows and episodes cannot be played while some
 // sources do not answer: those all of whose files are there.
 
-import 'dart:typed_data';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show Int64List;
 
 import 'library.dart';
 import 'rust_library.dart';
