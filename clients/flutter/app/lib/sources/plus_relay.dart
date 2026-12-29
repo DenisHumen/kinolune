@@ -145,7 +145,7 @@ class PlusRelayController extends ChangeNotifier {
     try {
       _had ??= await recall?.call();
     } catch (e) {
-      debugPrint('Not known whether servers were told of Kinolune+: $e');
+      debugPrint('Not known whether servers were told of the subscription: $e');
     }
   }
 
@@ -155,7 +155,7 @@ class PlusRelayController extends ChangeNotifier {
     try {
       await remember?.call(id);
     } catch (e) {
-      debugPrint('Not kept whether servers were told of Kinolune+: $e');
+      debugPrint('Not kept whether servers were told of the subscription: $e');
     }
   }
 
