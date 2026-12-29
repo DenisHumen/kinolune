@@ -48,7 +48,7 @@ curl -fsSL https://kinolune.com/install.sh | sh -s -- --service
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-KINOLUNE_MEDIA=/srv/media docker compose up -d   # путь к медиа; можно в файле .env
+docker compose up -d   # править ничего не нужно; одна папка вместо домашних — KINOLUNE_MEDIA=/volume1/video в .env
 docker compose logs -f
 ```
 
@@ -85,7 +85,7 @@ docker run -d --name kinolune-server --restart unless-stopped \
   -v kinolune-data:/var/lib/kinolune-server \
   -v /etc/kinolune-server/secrets.key:/run/secrets/kinolune-secrets-key:ro \
   -e ALPHA_MEDIA_SECRETS_KEY_FILE=/run/secrets/kinolune-secrets-key \
-  -v /srv/media:/media:ro \
+  -v /srv/films:/srv/films:ro \
   --device /dev/dri --group-add "$(stat -c %g /dev/dri/renderD128)" \
   ghcr.io/denishumen/kinolune-server:latest
 curl -k https://localhost:8487/health
@@ -94,7 +94,8 @@ curl -k https://localhost:8487/health
 - **`--network host`** нужен для mDNS: multicast не проходит через bridge-сеть Docker. Без него сервер работает (`-p 8487:8487`), но приложения не найдут его сами — адрес придётся ввести вручную.
 - **Ключ секретов** — файл вне тома данных (`ALPHA_MEDIA_SECRETS_KEY_FILE`), см. выше про Compose. Вместо своего файла можно второй том и `-e ALPHA_MEDIA_SECRETS_KEY_CREATE=on`: `-v kinolune-keys:/var/lib/kinolune-keys -e ALPHA_MEDIA_SECRETS_KEY_FILE=/var/lib/kinolune-keys/secrets.key` — сервер создаст ключ сам. Без него ключ лежит в томе рядом с секретами, а `/etc/machine-id` в контейнере нет — сервер предупредит об этом в логе.
 - **Данные** (медиатека, настройки, сертификат TLS, секреты) — в томе `/var/lib/kinolune-server`. Если вместо тома монтируете папку, отдайте её пользователю образа: `sudo chown -R 10001:10001 /путь/к/данным`.
-- **Медиа** монтируйте только на чтение (`:ro`) в `/media` (можно несколько папок: `/media/films`, `/media/series`).
+- **Медиа** монтируйте только на чтение (`:ro`) и по тому же пути, что на компьютере (`-v /srv/films:/srv/films:ro`): тогда имена папок на странице сервера настоящие. Без `ALPHA_MEDIA_ROOTS` сервер сам показывает то, что подключено к контейнеру (`/proc/self/mountinfo`, `places::mounted`); если имя другое, рядом стоит настоящее. Не подключено ничего — страница скажет, что добавить.
+- **Имя папки поменялось** (была `/media`, стала `/srv/films`): `ALPHA_MEDIA_MOVED=/media=/srv/films` — при запуске библиотеки переходят на новое место, если файлы там есть, а на старом их нет. Повторного распознавания не будет (SRV-033).
 - **Весь компьютер (SRV-028, ADR «Сервер видит весь компьютер»):** так ставит `install-server.sh`. Папки верхнего уровня монтируются по своим путям, `ALPHA_MEDIA_ROOTS` их перечисляет, `ALPHA_MEDIA_WHOLE_COMPUTER=on` показывает их как `/`, `ALPHA_MEDIA_HOME` — с чего начинать выбор. Сервер остаётся пользователем 10001; закрытую домашнюю папку открывает `setfacl -m u:10001:rx ~`; `ALPHA_MEDIA_PASS` (`sudo`, `root`, `off`) и `ALPHA_MEDIA_INSTALL_COMMAND` ставит установщик, чтобы приложение показало верную команду, `alpha-media closed ПАПКА` печатает её же. Папки подключаются через `-v`: удалённую Docker создаст пустой, с `--mount` контейнер не запустился бы. Скрытые и системные папки и данные самого сервера не показываются и библиотекой не становятся; `[folders] roots` и `--media` — слово владельца, внутри них закрыты только скрытые.
 - **Только чтение по-настоящему:** `ALPHA_MEDIA_READ_ONLY=on` — сервер и FFmpeg отказываются от права менять файлы везде, кроме своих данных, ключа, `/tmp`, `[[storage.targets]]` и `[twitch] recordings_dir` (Landlock, ядро 6.2+). Без этого диск, подключённый после запуска с `rslave`, доступен для записи, хотя папка смонтирована `:ro`. Проверка: `docker run --rm <образ> can-lock` (код 0 — работает). У службы это же пишет `kinolune-server.service.d/folders.conf`; если нужна запись в папку, заданную через API, добавьте её в `[[storage.targets]]` или `ALPHA_MEDIA_READ_ONLY=off` в `/etc/kinolune-server/env`.
 - **Аппаратное видео Intel/AMD (VA-API):** `--device /dev/dri` и группа-владелец `/dev/dri/renderD128` (`--group-add`; в compose — `RENDER_GID`/`VIDEO_GID`, узнать: `ls -ln /dev/dri`).

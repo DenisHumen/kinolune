@@ -107,8 +107,31 @@ curl -fsSL https://kinolune.com/install.sh | sh -s -- --service
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-KINOLUNE_MEDIA=/путь/к/медиа docker compose up -d
+docker compose up -d
 ```
+
+Править ничего не нужно. Сервер видит домашние папки, `/mnt`, `/media` и `/srv` под их настоящими именами и только читает их. Откройте `http://<адрес компьютера>:8487`, введите код и выберите папки с фильмами на странице. Код:
+
+```bash
+docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt
+```
+
+Всё остальное — по желанию. Строки со словом «файл» меняют в `compose.yaml`, остальные можно записать в файл `.env` рядом с ним:
+
+| Что | Как |
+|---|---|
+| Показать серверу одну папку вместо домашних | `KINOLUNE_MEDIA=/volume1/video` (так же для папок вне списка, например на NAS) |
+| Ещё одна папка | файл: строка `- /data/films:/data/films:ro` в `volumes` и `:/data/films` в конце `ALPHA_MEDIA_ROOTS` |
+| Убрать лишние | файл: удалите строки `/mnt`, `/media`, `/srv` там же |
+| Разрешить менять файлы (записи Twitch) | файл: уберите `:ro` у нужной папки и дайте к ней права пользователю 10001 |
+| База и настройки в своей папке | файл: `- ./kinolune-data:/var/lib/kinolune-server`, перед запуском `sudo chown 10001:10001 kinolune-data` |
+| Другой порт | файл: `ALPHA_MEDIA_LISTEN: 0.0.0.0:9000` |
+| Видеокарта | файл: блок `devices` (Intel, AMD) или `deploy` (NVIDIA) |
+| Другая версия сервера | `KINOLUNE_IMAGE=ghcr.io/denishumen/kinolune-server:<версия>` |
+
+- **Папка с замком** закрыта для сервера: нажмите на неё, страница покажет одну команду ([подробнее](#какие-папки-видит-сервер)). Так часто бывает с домашней папкой.
+- **Подключили новый диск?** Выполните `docker compose restart`.
+- **Файл был старый, с папкой `/media`?** Скачайте новый и выполните `docker compose up -d`. Библиотеки сами перейдут на настоящие имена папок, заново ничего не сканируется, места в фильмах сохранятся.
 
 Ключ, которым зашифрованы ключи сервера (подпись входа, ключи семьи устройств), сервер при первом запуске создаёт сам в отдельном томе `kinolune-keys`, а не в томе данных: украденная или скопированная резервная копия тома данных ничего не открывает. Сохраните копию ключа отдельно от резервных копий данных:
 
@@ -118,8 +141,6 @@ docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-
 
 Если ключ потерян, устройства придётся подключать к серверу заново. Если ваша резервная копия забирает все тома Docker разом, держите ключ отдельным файлом (Docker secret) — см. `packaging/server/README.md`.
 
-- Папку с медиа можно указать и в файле `.env` рядом с `compose.yaml`: `KINOLUNE_MEDIA=/volume1/video`.
-- Чтобы выбирать в приложении папки всего компьютера, возьмите блок «Whole computer» в `compose.yaml`: в комментариях сказано, что раскомментировать.
 - Сервер работает в сети хоста (`network_mode: host`), чтобы приложения находили его сами.
 - **Обновить:** `docker compose pull && docker compose up -d`. **Журнал:** `docker compose logs -f`.
 - **Код настройки.** При первом запуске сервер пишет в журнал (`docker compose logs kinolune-server`), что код лежит в `/var/lib/kinolune-server/setup-code.txt`. Показать код: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. Приложение спросит его, когда вы добавите сервер.

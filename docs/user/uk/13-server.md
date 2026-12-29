@@ -107,8 +107,31 @@ curl -fsSL https://kinolune.com/install.sh | sh -s -- --service
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-KINOLUNE_MEDIA=/шлях/до/медіа docker compose up -d
+docker compose up -d
 ```
+
+Правити нічого не потрібно. Сервер бачить домашні теки, `/mnt`, `/media` і `/srv` під їхніми справжніми іменами й лише читає їх. Відкрийте `http://<адреса компʼютера>:8487`, введіть код і виберіть теки з фільмами на сторінці. Код:
+
+```bash
+docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt
+```
+
+Усе інше — за бажанням. Рядки зі словом «файл» змінюють у `compose.yaml`, решту можна записати у файл `.env` поруч із ним:
+
+| Що | Як |
+|---|---|
+| Показати серверу одну теку замість домашніх | `KINOLUNE_MEDIA=/volume1/video` (так само для тек поза списком, наприклад на NAS) |
+| Ще одна тека | файл: рядок `- /data/films:/data/films:ro` у `volumes` і `:/data/films` наприкінці `ALPHA_MEDIA_ROOTS` |
+| Прибрати зайві | файл: видаліть рядки `/mnt`, `/media`, `/srv` там само |
+| Дозволити змінювати файли (записи Twitch) | файл: приберіть `:ro` біля потрібної теки й дайте до неї права користувачу 10001 |
+| База й налаштування у своїй теці | файл: `- ./kinolune-data:/var/lib/kinolune-server`, перед запуском `sudo chown 10001:10001 kinolune-data` |
+| Інший порт | файл: `ALPHA_MEDIA_LISTEN: 0.0.0.0:9000` |
+| Відеокарта | файл: блок `devices` (Intel, AMD) або `deploy` (NVIDIA) |
+| Інша версія сервера | `KINOLUNE_IMAGE=ghcr.io/denishumen/kinolune-server:<версія>` |
+
+- **Тека із замком** закрита для сервера: натисніть на неї, сторінка покаже одну команду ([докладніше](#які-теки-бачить-сервер)). Так часто буває з домашньою текою.
+- **Підключили новий диск?** Виконайте `docker compose restart`.
+- **Файл був старий, з текою `/media`?** Завантажте новий і виконайте `docker compose up -d`. Бібліотеки самі перейдуть на справжні імена тек, заново нічого не сканується, місця у фільмах збережуться.
 
 Ключ, яким зашифровано ключі сервера (підпис входу, ключі родини пристроїв), сервер під час першого запуску створює сам в окремому томі `kinolune-keys`, а не в томі даних: вкрадена чи скопійована резервна копія тому даних нічого не відкриває. Збережіть копію ключа окремо від резервних копій даних:
 
@@ -118,8 +141,6 @@ docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-
 
 Якщо ключ втрачено, пристрої доведеться під'єднувати до сервера заново. Якщо ваша резервна копія забирає всі томи Docker разом, тримайте ключ окремим файлом (Docker secret) — див. `packaging/server/README.md`.
 
-- Папку з медіа можна вказати й у файлі `.env` поруч із `compose.yaml`: `KINOLUNE_MEDIA=/volume1/video`.
-- Щоб вибирати в застосунку теки всього комп'ютера, візьміть блок «Whole computer» у `compose.yaml`: у коментарях сказано, що розкоментувати.
 - Сервер працює в мережі хоста (`network_mode: host`), щоб застосунки знаходили його самі.
 - **Оновити:** `docker compose pull && docker compose up -d`. **Журнал:** `docker compose logs -f`.
 - **Код налаштування.** Під час першого запуску сервер пише в журнал (`docker compose logs kinolune-server`), що код лежить у `/var/lib/kinolune-server/setup-code.txt`. Показати код: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. Застосунок спитає його, коли ви додасте сервер.

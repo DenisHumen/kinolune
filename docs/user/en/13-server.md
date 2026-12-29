@@ -107,8 +107,31 @@ For any Linux with Docker, NAS devices included (Synology, QNAP, Unraid, TrueNAS
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-KINOLUNE_MEDIA=/path/to/media docker compose up -d
+docker compose up -d
 ```
+
+There is nothing to edit. The server sees the home folders, `/mnt`, `/media` and `/srv` by their real names and only reads them. Open `http://<address of the computer>:8487`, enter the code and choose the folders with your films on the page. The code:
+
+```bash
+docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt
+```
+
+Everything else is optional. Rows that say "file" are changed in `compose.yaml`, the others can go into a `.env` file next to it:
+
+| What | How |
+|---|---|
+| Show the server one folder instead of the home folders | `KINOLUNE_MEDIA=/volume1/video` (also for a folder outside the list, as on a NAS) |
+| One more folder | file: a line `- /data/films:/data/films:ro` in `volumes` and `:/data/films` at the end of `ALPHA_MEDIA_ROOTS` |
+| Fewer folders | file: delete the lines `/mnt`, `/media`, `/srv` in both places |
+| Let it change files (Twitch recordings) | file: remove `:ro` from that folder and give user 10001 the rights to it |
+| Library and settings in a folder of your own | file: `- ./kinolune-data:/var/lib/kinolune-server`, and `sudo chown 10001:10001 kinolune-data` before the start |
+| Another port | file: `ALPHA_MEDIA_LISTEN: 0.0.0.0:9000` |
+| Graphics card | file: the block `devices` (Intel, AMD) or `deploy` (NVIDIA) |
+| Another version of the server | `KINOLUNE_IMAGE=ghcr.io/denishumen/kinolune-server:<version>` |
+
+- **A folder with a lock** is closed to the server: press it and the page shows one command ([more](#which-folders-the-server-sees)). This is common for a home folder.
+- **Plugged in a new disk?** Run `docker compose restart`.
+- **Was your file an older one, with the folder `/media`?** Download the new one and run `docker compose up -d`. The libraries move to the real names of the folders by themselves, nothing is scanned again, and your places in the films stay.
 
 The key that encrypts the server's keys (sign-in signing, device family keys) is made by the server on its first start in a volume of its own, `kinolune-keys`, not in the data volume: a stolen or copied backup of the data volume opens nothing. Keep a copy of the key apart from the backups of the data:
 
@@ -118,8 +141,6 @@ docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-
 
 If the key is lost, your devices have to be connected to the server again. If your backup takes all Docker volumes at once, keep the key as a file of your own (a Docker secret): see `packaging/server/README.md`.
 
-- You can also set the media folder in a `.env` file next to `compose.yaml`: `KINOLUNE_MEDIA=/volume1/video`.
-- To choose folders of the whole computer in the app, use the block "Whole computer" in `compose.yaml`: its comments say what to uncomment.
 - The server uses the host network (`network_mode: host`) so that the apps can find it by themselves.
 - **Update:** `docker compose pull && docker compose up -d`. **Log:** `docker compose logs -f`.
 - **Setup code.** On the first start the server writes to the log (`docker compose logs kinolune-server`) that the code is in `/var/lib/kinolune-server/setup-code.txt`. To show it: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. The app asks for it when you add the server.
