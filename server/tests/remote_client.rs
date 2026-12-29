@@ -517,6 +517,7 @@ impl pa_catalog::pa_metadata::http::HttpTransport for Asked {
                     "genres":[{"id":878,"name":"фантастика"}]}"#,
             ),
             "/movie/438631/credits" => (200, r#"{"id":438631,"cast":[],"crew":[]}"#),
+            "/movie/438631/release_dates" => (200, r#"{"id":438631,"results":[]}"#),
             "/movie/438631/translations" => (200, r#"{"id":438631,"translations":[]}"#),
             _ => (404, r#"{"status_message":"no such thing"}"#),
         };
