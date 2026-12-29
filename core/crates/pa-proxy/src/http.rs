@@ -177,7 +177,8 @@ pub(crate) fn content_type(resource: &str) -> &'static str {
     match ext.as_str() {
         "mkv" | "mk3d" => "video/x-matroska",
         "mka" => "audio/x-matroska",
-        "mp4" | "m4v" => "video/mp4",
+        "mp4" | "m4v" | "m4s" => "video/mp4",
+        "m3u8" => "application/vnd.apple.mpegurl",
         "m4a" | "m4b" => "audio/mp4",
         "webm" => "video/webm",
         "avi" => "video/x-msvideo",

@@ -151,6 +151,12 @@ pub trait Vfs: Send + Sync + fmt::Debug {
         ))
     }
 
+    /// How fast the source has been sending lately, kbit/s; `None` when it
+    /// is not measured or nothing was read (SRV-031).
+    fn link_kbps(&self) -> Option<u32> {
+        None
+    }
+
     /// Whether this source keeps the hashes of its files and hands them over
     /// ([`known_oshash`](Self::known_oshash)): the user's own server
     /// (LIB-034).
@@ -207,6 +213,9 @@ impl<T: Vfs + ?Sized> Vfs for Box<T> {
     fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
         (**self).prepare(path, variant, start)
     }
+    fn link_kbps(&self) -> Option<u32> {
+        (**self).link_kbps()
+    }
     fn knows_hashes(&self) -> bool {
         (**self).knows_hashes()
     }
@@ -233,6 +242,9 @@ impl<T: Vfs + ?Sized> Vfs for std::sync::Arc<T> {
     }
     fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
         (**self).prepare(path, variant, start)
+    }
+    fn link_kbps(&self) -> Option<u32> {
+        (**self).link_kbps()
     }
     fn knows_hashes(&self) -> bool {
         (**self).knows_hashes()

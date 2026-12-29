@@ -49,6 +49,7 @@ mod deletion;
 pub mod family;
 pub mod fs;
 pub mod jobs;
+pub mod live;
 pub mod model;
 mod pages;
 pub mod union;

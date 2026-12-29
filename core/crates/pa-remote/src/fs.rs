@@ -35,6 +35,7 @@ use pa_vfs::{
 };
 
 use crate::client::{Client, MAX_IMAGE};
+use crate::live::{self, Live, Meter};
 use crate::model::{File, FileWork, Sidecar, StreamLink};
 use crate::{Error, vfs_error};
 
@@ -281,6 +282,10 @@ pub struct ServerFs {
     ttl: Duration,
     read_ahead: usize,
     tree: Mutex<Option<(Instant, Arc<Tree>)>>,
+    /// Films made at a lower bit rate while they play (SRV-031).
+    live: Live,
+    /// How fast the server sends.
+    meter: Arc<Meter>,
 }
 
 impl fmt::Debug for ServerFs {
@@ -303,6 +308,8 @@ impl ServerFs {
             ttl: DEFAULT_TTL,
             read_ahead: DEFAULT_READ_AHEAD,
             tree: Mutex::new(None),
+            live: Live::default(),
+            meter: Arc::default(),
         }
     }
 
@@ -508,6 +515,13 @@ impl Vfs for ServerFs {
     }
 
     fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        if let Some(bytes) = self.live_bytes(path)? {
+            return Ok(Metadata {
+                kind: EntryKind::File,
+                size: bytes.len() as u64,
+                modified_ms: None,
+            });
+        }
         if let Some((id, kbps)) = self.optimized_path(path)? {
             let size = self.ready_size(id, kbps)?;
             return Ok(Metadata {
@@ -520,6 +534,9 @@ impl Vfs for ServerFs {
     }
 
     fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        if let Some(bytes) = self.live_bytes(path)? {
+            return Ok(Box::new(Memory(Arc::from(bytes))));
+        }
         if let Some((id, kbps)) = self.optimized_path(path)? {
             let size = self.ready_size(id, kbps)?;
             return Ok(Box::new(RemoteFile {
@@ -531,6 +548,7 @@ impl Vfs for ServerFs {
                 link: Mutex::new(None),
                 legacy: AtomicBool::new(false),
                 optimized: Some(kbps),
+                meter: Arc::clone(&self.meter),
             }));
         }
         match self.node(path)?.1 {
@@ -547,6 +565,7 @@ impl Vfs for ServerFs {
                 link: Mutex::new(None),
                 legacy: AtomicBool::new(false),
                 optimized: None,
+                meter: Arc::clone(&self.meter),
             })),
             Node::Sidecar { id, .. } => {
                 let bytes = self
@@ -610,6 +629,10 @@ impl Vfs for ServerFs {
         })
     }
 
+    fn link_kbps(&self) -> Option<u32> {
+        self.meter.kbps()
+    }
+
     fn knows_hashes(&self) -> bool {
         true
     }
@@ -637,6 +660,22 @@ fn optimized_path(path: &VfsPath, kbps: u32) -> pa_vfs::Result<VfsPath> {
 }
 
 impl ServerFs {
+    /// Bytes of a film at a lower bit rate (SRV-031); `None`: another path.
+    fn live_bytes(&self, path: &VfsPath) -> pa_vfs::Result<Option<Vec<u8>>> {
+        let Some(p) = live::parse(path)? else {
+            return Ok(None);
+        };
+        let Node::Media { id, .. } = self.node(&p.film)?.1 else {
+            return Err(VfsError::new(
+                ErrorKind::NotFound,
+                format!("{path}: not a film"),
+            ));
+        };
+        self.meter
+            .measure(|| self.live.read(&self.client, id, &p))
+            .map(Some)
+    }
+
     /// The media file id and bit rate of an optimized copy's path.
     fn optimized_path(&self, path: &VfsPath) -> pa_vfs::Result<Option<(i64, u32)>> {
         let Some(rest) = path
@@ -712,6 +751,8 @@ struct RemoteFile {
     /// The optimized copy at this bit rate (SRV-012), read with the access
     /// token, instead of the file.
     optimized: Option<u32>,
+    /// Shared by everything read from this server.
+    meter: Arc<Meter>,
 }
 
 impl fmt::Debug for RemoteFile {
@@ -737,7 +778,8 @@ impl RemoteFile {
             }
         }
         let len = size.min(self.size.saturating_sub(start));
-        let bytes: Arc<[u8]> = Arc::from(self.fetch(start, len).map_err(|e| vfs_error(&e))?);
+        let bytes = self.meter.measure(|| self.fetch(start, len));
+        let bytes: Arc<[u8]> = Arc::from(bytes.map_err(|e| vfs_error(&e))?);
         let mut cache = lock(&self.cache);
         cache.push_back((start, Arc::clone(&bytes)));
         while cache.len() > CACHE_BLOCKS {
