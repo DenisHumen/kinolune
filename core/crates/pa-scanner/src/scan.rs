@@ -47,6 +47,10 @@ pub struct ScanOptions {
     /// are sources of their own (BUG-363). Rows below them are marked
     /// missing by a full scan.
     pub skip: Vec<VfsPath>,
+    /// An empty root is what it says (BUG-431): the source is a server that
+    /// knows its own library. Else a root without a single entry, where files
+    /// were before, is a disk that is not connected, and nothing changes.
+    pub empty_is_real: bool,
 }
 
 impl Default for ScanOptions {
@@ -60,6 +64,7 @@ impl Default for ScanOptions {
             subtree: None,
             shallow: false,
             skip: Vec::new(),
+            empty_is_real: false,
         }
     }
 }
@@ -183,7 +188,8 @@ pub enum ScanError {
     /// No row with this id in `sources`.
     SourceNotFound(i64),
     /// The source root could not be listed (share offline, bad
-    /// credentials). Nothing was changed.
+    /// credentials), or nothing is in it any more: its disk is not
+    /// connected (BUG-431). Nothing was changed.
     SourceUnavailable(VfsError),
     /// A database error. Batches committed before it stay.
     Library(rusqlite::Error),
@@ -311,6 +317,7 @@ pub fn scan(
         },
         progress: ScanProgress::default(),
         shallow: false,
+        empty_is_real: options.empty_is_real,
     };
 
     let stop = Arc::new(AtomicBool::new(false));
@@ -379,6 +386,8 @@ struct Run<'c> {
     progress: ScanProgress,
     /// [`ScanOptions::shallow`].
     shallow: bool,
+    /// [`ScanOptions::empty_is_real`].
+    empty_is_real: bool,
 }
 
 /// The walk of one scan: the rules, the depth it stops at (the start folder
@@ -426,6 +435,20 @@ impl Run<'_> {
                 return Ok(());
             }
         };
+
+        // A mount point without its disk is an empty folder. A shallow look
+        // comes after a write of our own: what is gone there is gone.
+        if listed.dir.is_root()
+            && listed.empty
+            && !self.shallow
+            && !self.empty_is_real
+            && self.known.values().any(|k| k.missing_since_ms.is_none())
+        {
+            return Err(ScanError::SourceUnavailable(VfsError::new(
+                ErrorKind::Unavailable,
+                "the folder is empty; its disk may not be connected",
+            )));
+        }
 
         self.report.dirs_listed += 1;
         if self.shallow && listed.dir == self.start {
@@ -632,11 +655,13 @@ mod tests {
             report: ScanReport::default(),
             progress: ScanProgress::default(),
             shallow: false,
+            empty_is_real: false,
         };
         let listed = |dir: &str, dirs_queued| Listed {
             dir: VfsPath::parse(dir).unwrap(),
             result: Ok(Vec::new()),
             dirs: Vec::new(),
+            empty: false,
             dirs_queued,
         };
         let mut found = Vec::new();
