@@ -31,12 +31,13 @@ const _targets = <(String, FormFactor, Size)>[
 
 /// The most passes a frame of the page may take, by screen and device: what
 /// the screens take now. The design system allows three at the very most, so
-/// a number here grows only with a reason, and never over three.
+/// a number here grows only with a reason, and never over three. On a TV one
+/// more than before DSN-064: the bar is two capsules, not one strip.
 const _most = <String, Map<String, int>>{
-  'home': {'desktop': 1, 'tablet': 1, 'phone': 1, 'tv': 1},
-  'movies': {'desktop': 1, 'tablet': 1, 'phone': 2, 'tv': 1},
-  'film': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 2},
-  'show': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 2},
+  'home': {'desktop': 1, 'tablet': 1, 'phone': 1, 'tv': 2},
+  'movies': {'desktop': 1, 'tablet': 1, 'phone': 2, 'tv': 2},
+  'film': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 3},
+  'show': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 3},
   'player': {'desktop': 2, 'tablet': 2, 'phone': 3, 'tv': 2},
 };
 
