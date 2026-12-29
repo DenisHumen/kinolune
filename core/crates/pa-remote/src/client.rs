@@ -786,7 +786,7 @@ impl Client {
     ///
     /// The server cannot be asked.
     pub fn answers(&self, keys: &[String]) -> Result<Vec<crate::model::ProviderAnswer>> {
-        #[derive(Deserialize)]
+        #[derive(serde::Deserialize)]
         struct Answers {
             answers: Vec<crate::model::ProviderAnswer>,
         }
