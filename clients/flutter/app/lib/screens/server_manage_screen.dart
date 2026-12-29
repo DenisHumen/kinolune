@@ -144,10 +144,17 @@ class _NewServerNoticeSwitchState extends State<NewServerNoticeSwitch> {
 }
 
 class ServerManageScreen extends StatefulWidget {
-  const ServerManageScreen({super.key, required this.source});
+  const ServerManageScreen({
+    super.key,
+    required this.source,
+    this.more = false,
+  });
 
   /// The server as a source of this device (SRV-006).
   final ManagedSource source;
+
+  /// «Дополнительно» is open: the person came to change it (SRV-029).
+  final bool more;
 
   @override
   State<ServerManageScreen> createState() => _ServerManageScreenState();
@@ -422,13 +429,17 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     fingerprint: widget.source.tlsPin,
   );
 
-  /// SRV-013: this device reaching the server outside the home; no owner
-  /// sign-in needed.
-  Widget? _remote(BuildContext context) => switch (Services.of(context)
-      .remoteAccess) {
-    final link? => ServerRemoteSection(link: link, sourceId: widget.source.id),
-    null => null,
-  };
+  /// SRV-013, SRV-029: the way to the server outside the home, closed: it
+  /// works by itself. No owner sign-in needed.
+  Widget? _remote(BuildContext context) =>
+      switch (Services.of(context).remoteAccess) {
+        final link? => ServerMore(
+          link: link,
+          sourceId: widget.source.id,
+          open: widget.more,
+        ),
+        null => null,
+      };
 
   Widget _signInPage(BuildContext context) {
     final l = context.l10n;
@@ -480,7 +491,10 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             ),
           ),
         ),
-        if (_remote(context) case final remote?) FormOutset(child: remote),
+        if (_remote(context) case final remote?) ...[
+          const SizedBox(height: 18),
+          remote,
+        ],
       ],
     );
   }
@@ -546,7 +560,11 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
         ServerTwitchSection(session: session, revision: _revision),
       // DIST-035: only on a server with Kinolune OS.
       ServerOsSection(session: session, revision: _revision),
-      ?_remote(context),
+      if (_remote(context) case final remote?)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 18, 12, 0),
+          child: remote,
+        ),
     ];
     return WorkPage(
       title: widget.source.name,

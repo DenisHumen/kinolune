@@ -21,12 +21,17 @@ use tokio::sync::oneshot;
 
 const PASSWORD: &str = "correct horse battery";
 
+/// The route a source uses is remembered per process, and the sources of two
+/// tests have the same id.
+static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     tokio::task::spawn_blocking(f).await.unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_source_reaches_its_server_through_the_relay_away_from_home() {
+    let _alone = ONE_AT_A_TIME.lock().await;
     let tmp = tempfile::tempdir().unwrap();
     let config = Config {
         listen: "127.0.0.1:0".parse().unwrap(),
@@ -35,8 +40,8 @@ async fn a_source_reaches_its_server_through_the_relay_away_from_home() {
             ..Default::default()
         },
         remote: RemoteConfig {
-            enabled: true,
-            relay: "builtin".into(),
+            enabled: Some(true),
+            relay: Some("builtin".into()),
             direct: false,
             relay_server: Some(RelayServerConfig {
                 listen: "127.0.0.1:0".parse().unwrap(),
@@ -88,9 +93,13 @@ async fn a_source_reaches_its_server_through_the_relay_away_from_home() {
         .unwrap();
         let id = manager.create_kinolune(account, Some("Home")).unwrap().id;
 
-        // Off by default.
-        let off = manager.kinolune_remote(id).unwrap();
-        assert!(!off.options.enabled);
+        // On by default (SRV-029); switched off, only the home network.
+        let first = manager.kinolune_remote(id).unwrap();
+        assert!(first.options.effective().enabled);
+        assert_eq!(first.problem, Some(RemoteProblem::NotLearned));
+        let off = manager
+            .set_kinolune_remote(id, RemoteSettings::default())
+            .unwrap();
         assert_eq!(off.problem, Some(RemoteProblem::Off));
 
         // On with the server's relay: the node id is not known yet…
@@ -155,6 +164,7 @@ async fn a_source_reaches_its_server_through_the_relay_away_from_home() {
 /// takes that for a stolen token and ends the session.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn managers_of_one_app_share_the_session() {
+    let _alone = ONE_AT_A_TIME.lock().await;
     let tmp = tempfile::tempdir().unwrap();
     let config = Config {
         listen: "127.0.0.1:0".parse().unwrap(),

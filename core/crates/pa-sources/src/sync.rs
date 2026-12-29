@@ -26,6 +26,13 @@
 //! A local source of the same kind and address that never synced is
 //! adopted by an incoming upsert instead of being duplicated.
 //!
+//! The own Kinolune server (SRV-029, ADR-0262) goes to every device of the
+//! family by itself, always without a secret: its session token works once,
+//! and each device signs in with its own key
+//! ([`crate::device_sign_in`]). Its sync id is made of the server and the
+//! account, not at random. A device that has another account of that server
+//! does not take the source: a child's tablet does not become the parent.
+//!
 //! Personal media (UI-025, `content_type = 'personal'`) never leaves the
 //! device: it is not sent, ops of other devices do not touch it, and a
 //! source that other devices already know leaves them with a
@@ -109,6 +116,71 @@ struct Row {
     seen: Option<String>,
 }
 
+impl Row {
+    fn is_kinolune(&self) -> bool {
+        self.config.kind == SourceKind::Kinolune.as_str()
+    }
+}
+
+/// Whether no source but `except` has `sync_id`. A deletion of it that was
+/// not sent yet is forgotten: the source is back.
+pub(crate) fn free_id(conn: &Connection, sync_id: &str, except: Option<i64>) -> Result<bool> {
+    let taken = conn
+        .prepare_cached("SELECT 1 FROM sources WHERE sync_id = ?1 AND id IS NOT ?2")?
+        .exists(params![sync_id, except])?;
+    if !taken {
+        conn.execute(
+            "DELETE FROM source_sync_tombstones WHERE sync_id = ?1 AND pending = 1",
+            [sync_id],
+        )?;
+    }
+    Ok(!taken)
+}
+
+/// Gives Kinolune source `id` the sync id of its server and account
+/// (SRV-029). A source from before, with a random id, starts to sync now:
+/// nobody could choose that then. After another account or certificate it is
+/// a new source for the other devices; what they have stays theirs.
+pub(crate) fn settle_id(conn: &Connection, id: i64) -> Result<()> {
+    let row: Row = conn.query_row(
+        &format!("SELECT {ROW_COLUMNS} FROM sources WHERE id = ?1"),
+        [id],
+        read_row,
+    )?;
+    let own = crate::device_sign_in::sync_id(
+        &row.config.uri,
+        row.config.username.as_deref(),
+        &row.config.options,
+    );
+    if row.sync_id == own || !free_id(conn, &own, Some(id))? {
+        return Ok(());
+    }
+    let settled = crate::device_sign_in::is_settled(&row.sync_id);
+    let mode = if row.mode == SourceSync::Off && row.stamp.is_none() && !settled {
+        SourceSync::Settings
+    } else {
+        row.mode
+    };
+    conn.execute(
+        "UPDATE sources SET sync_id = ?2, sync_mode = ?3, sync_seen = NULL, sync_stamp = NULL
+          WHERE id = ?1",
+        params![id, own, mode.as_i64()],
+    )?;
+    Ok(())
+}
+
+/// [`settle_id`] for every Kinolune source.
+fn settle_ids(conn: &Connection) -> Result<()> {
+    let ids: Vec<i64> = conn
+        .prepare("SELECT id FROM sources WHERE kind = 'kinolune' AND sync_id IS NOT NULL")?
+        .query_map([], |r| r.get(0))?
+        .collect::<std::result::Result<_, _>>()?;
+    for id in ids {
+        settle_id(conn, id)?;
+    }
+    Ok(())
+}
+
 const ROW_COLUMNS: &str = "id, sync_id, sync_mode, kind, name, uri, username, options_json, \
      scan_into_library, auto_scan, enabled, credential_ref, sync_stamp, sync_seen";
 
@@ -151,7 +223,12 @@ fn row_by_sync_id(conn: &Connection, sync_id: &str) -> Result<Option<Row>> {
 /// the epoch it was sealed with. No secret in it.
 fn seen_of(row: &Row, seal: Option<&SealKey>) -> String {
     let config = serde_json::to_string(&row.config).unwrap_or_default();
-    let cred = row.credential_ref.as_deref().unwrap_or("");
+    // The session of the own server stays here: a new one is no news.
+    let cred = row
+        .credential_ref
+        .as_deref()
+        .filter(|_| !row.is_kinolune())
+        .unwrap_or("");
     let epoch = match (row.mode, row.credential_ref.is_some(), seal) {
         (SourceSync::WithPassword, true, Some(k)) => k.epoch().to_string(),
         _ => String::new(),
@@ -201,12 +278,15 @@ pub fn reconcile(
         record(conn, body).map_err(|e| Error::Invalid(format!("sync: {e}")))
     };
     let mut recorded = 0;
+    settle_ids(conn)?;
     for row in synced_rows(conn)? {
         let seen = seen_of(&row, seal);
         if row.seen.as_deref() == Some(seen.as_str()) {
             continue;
         }
         let secret = match (row.mode, &row.credential_ref, secrets, seal) {
+            // Never the session of the own server.
+            _ if row.is_kinolune() => None,
             (SourceSync::WithPassword, Some(cred), Some(store), Some(key)) => {
                 match store.get(&SecretKey::new(cred.clone())?)? {
                     Some(password) => Some(
@@ -273,7 +353,7 @@ pub fn reconcile(
 fn synced_rows(conn: &Connection) -> Result<Vec<Row>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {ROW_COLUMNS} FROM sources
-          WHERE sync_mode > 0 AND sync_id IS NOT NULL AND kind IN ('smb', 'webdav', 'subsonic')
+          WHERE sync_mode > 0 AND sync_id IS NOT NULL AND kind IN ('smb', 'webdav', 'subsonic', 'kinolune')
             -- UI-025: personal media never leaves the device.
             AND content_type <> 'personal'"
     ))?;
@@ -411,8 +491,52 @@ fn is_personal(conn: &Connection, sync_id: &str) -> Result<bool> {
         .exists([sync_id])?)
 }
 
+/// The source of the server of `c` on this device: its id and account.
+fn same_server(conn: &Connection, c: &SyncedConfig) -> Result<Option<(i64, Option<String>)>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {ROW_COLUMNS} FROM sources WHERE kind = 'kinolune' AND sync_id IS NOT NULL"
+    ))?;
+    for row in stmt.query_map([], read_row)? {
+        let row = row?;
+        let have = row.config;
+        let same = have.uri == c.uri
+            || (have.options.tls_pin.is_some()
+                && have.options.tls_pin.as_deref().map(str::to_lowercase)
+                    == c.options.tls_pin.as_deref().map(str::to_lowercase));
+        if same {
+            return Ok(Some((row.id, have.username)));
+        }
+    }
+    Ok(None)
+}
+
 fn newer(stamp: &Stamp, than: Option<&Stamp>) -> bool {
     than.is_none_or(|t| stamp > t)
+}
+
+/// An op older than what this device has. Only remote access of the own
+/// server takes something from it: a choice made on the other device before
+/// this one wrote something else (SRV-029). Then it goes out again.
+fn merge_older(conn: &Connection, row: &Row, config: &str) -> Result<Applied> {
+    if !row.is_kinolune() {
+        return Ok(Applied::Unchanged);
+    }
+    let (_, theirs, _) = checked(config)?;
+    let (mine, theirs) = (&row.config.options.remote, theirs.options.remote);
+    let Some(theirs) = theirs else {
+        return Ok(Applied::Unchanged);
+    };
+    let both = theirs.merge(&mine.clone().unwrap_or_default());
+    if mine.as_ref() == Some(&both) {
+        return Ok(Applied::Unchanged);
+    }
+    let mut options = row.config.options.clone();
+    options.remote = Some(both);
+    conn.execute(
+        "UPDATE sources SET options_json = ?2, sync_seen = NULL, updated_at_ms = ?3 WHERE id = ?1",
+        params![row.id, options_json(&options)?, now_ms()],
+    )?;
+    Ok(Applied::Changed)
 }
 
 fn upsert(
@@ -432,7 +556,7 @@ fn upsert(
     let mut row = row_by_sync_id(conn, sync_id)?;
     if let Some(r) = &row {
         if !newer(stamp, r.stamp.as_ref()) {
-            return Ok(Applied::Unchanged);
+            return merge_older(conn, r, config);
         }
     } else if let Some((tomb, pending)) = tombstone(conn, sync_id)? {
         // Deleted here and not sent yet: that delete is newer than anything
@@ -441,8 +565,39 @@ fn upsert(
             return Ok(Applied::Unchanged);
         }
     }
-    let (kind, c, mode) = checked(config)?;
-    if row.is_none() {
+    let (kind, mut c, mode) = checked(config)?;
+    let kinolune = kind == SourceKind::Kinolune;
+    let mut new_certificate = false;
+    if kinolune {
+        // The id names the server and the account: an op cannot move a
+        // session to another server under the old id.
+        if crate::device_sign_in::sync_id(&c.uri, c.username.as_deref(), &c.options) != sync_id {
+            return Err(Error::Invalid("a server under the id of another".into()));
+        }
+        if row.is_none() {
+            // Not in family with the other devices when it was added here.
+            settle_ids(conn)?;
+            row = row_by_sync_id(conn, sync_id)?;
+        }
+        if row.is_none()
+            && let Some((id, username)) = same_server(conn, &c)?
+        {
+            let name = |n: &Option<String>| n.as_deref().unwrap_or_default().to_lowercase();
+            if name(&username) != name(&c.username) {
+                // Another account of this server is signed in here.
+                return Ok(Applied::Unchanged);
+            }
+            // The same account, the server has a new certificate: the
+            // session was not given to that one.
+            new_certificate = true;
+            conn.execute(
+                "UPDATE sources SET sync_id = ?2 WHERE id = ?1",
+                params![id, sync_id],
+            )?;
+            row = row_by_sync_id(conn, sync_id)?;
+        }
+    }
+    if row.is_none() && !kinolune {
         let personal: bool = conn
             .prepare_cached(
                 "SELECT 1 FROM sources WHERE kind = ?1 AND uri = ?2 AND content_type = 'personal'",
@@ -471,9 +626,18 @@ fn upsert(
         }
     }
 
+    // SRV-029: remote access is merged, not replaced.
+    let mut merged = false;
+    if kinolune && let Some(mine) = row.as_ref().and_then(|r| r.config.options.remote.as_ref()) {
+        let theirs = c.options.remote.clone().unwrap_or_default();
+        let both = mine.merge(&theirs);
+        merged = both != theirs;
+        c.options.remote = Some(both);
+    }
+
     // The password, opened only on this device and stored only in its
     // secret store under a fresh key.
-    let password: Option<SecretString> = match (secret, seal) {
+    let password: Option<SecretString> = match (secret.filter(|_| !kinolune), seal) {
         (Some(sealed), Some(key)) => {
             match seal::open(key, &seal_context(sync_id), sealed) {
                 Ok(bytes) => Some(SecretString::new(
@@ -496,9 +660,14 @@ fn upsert(
     // password of its own does not take it along: the source asks for it
     // again, and the password never goes to an address the user did not
     // confirm on this device.
-    let moved = row
-        .as_ref()
-        .is_some_and(|r| r.config.uri != c.uri || r.config.username != c.username);
+    // The own server keeps its session at a new address: the certificate is
+    // the same (it is part of the id), another machine cannot take it.
+    let moved = if kinolune {
+        new_certificate
+    } else {
+        row.as_ref()
+            .is_some_and(|r| r.config.uri != c.uri || r.config.username != c.username)
+    };
     let dropped = if moved && cred.is_none() {
         old_cred.clone()
     } else {
@@ -576,9 +745,11 @@ fn upsert(
     // Mark it as seen in the form this device compares, so reconcile does
     // not send it back.
     let applied = row_by_sync_id(conn, sync_id)?.ok_or(Error::NotFound(id))?;
+    // Except what this device added: the others do not know it yet.
+    let seen = (!merged).then(|| seen_of(&applied, seal));
     conn.execute(
         "UPDATE sources SET sync_seen = ?2, sync_stamp = ?3 WHERE id = ?1",
-        params![id, seen_of(&applied, seal), stamp_json(stamp)],
+        params![id, seen, stamp_json(stamp)],
     )?;
     Ok(Applied::Changed)
 }

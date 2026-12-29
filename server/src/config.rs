@@ -62,10 +62,14 @@
 //!                           # OS from the app; nothing where it is absent
 //!
 //! [remote]                  # SRV-013: access from outside the home over
-//! enabled = false           # iroh (off by default; node id in /health)
+//! enabled = false           # iroh (node id in /health); without this line
+//!                           # the owner switches it in the app, off till then
 //! relay = "none"            # "none" (direct paths only), "builtin", the
 //!                           # URL of your own relay, or "kinolune-plus"
-//!                           # (our relay, needs Kinolune+)
+//!                           # (our relay, needs Kinolune+). Without this
+//!                           # line the owner chooses in the app; nobody
+//!                           # chose: "kinolune-plus", used only once an app
+//!                           # with Kinolune+ asked for it (SRV-029)
 //! plus_relay_url = "https://…"  # our relay; default: `pa_endpoints`
 //! port = 0                  # UDP port of direct paths; 0: any
 //!
@@ -235,19 +239,22 @@ impl Default for StatsConfig {
 }
 
 /// Access from outside the home over iroh (`[remote]`, SRV-013,
-/// ADR-NNNN). Off by default: the server stays reachable from the home
-/// network only until the owner turns it on.
+/// ADR-NNNN). What is written here (or in [`ENV_REMOTE`]) wins and cannot be
+/// changed from an app; what is not written the owner chooses in the app
+/// (SRV-029, [`crate::remote`]). Nobody chose: the server stays reachable
+/// from the home network only.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RemoteConfig {
-    pub enabled: bool,
-    /// `none` (the default: direct paths only), `builtin`
+    /// `None`: not written, the owner decides in the app.
+    pub enabled: Option<bool>,
+    /// `None`: not written. `none` (direct paths only), `builtin`
     /// ([`Self::relay_server`]), the URL of the owner's own relay, or
     /// `kinolune-plus` (our relay, [`Self::plus_relay_url`]: it lets this
     /// server in while a Kinolune+ subscriber's app has granted its node
     /// id). No third party's public relays and no third-party address
     /// lookup (ADR-NNNN).
-    pub relay: String,
+    pub relay: Option<String>,
     /// Our relay's address for `relay = "kinolune-plus"` (SUB-011); empty:
     /// none known, `kinolune-plus` runs as `none`.
     pub plus_relay_url: String,
@@ -262,8 +269,8 @@ pub struct RemoteConfig {
 impl Default for RemoteConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
-            relay: "none".to_owned(),
+            enabled: None,
+            relay: None,
             plus_relay_url: DEFAULT_PLUS_RELAY_URL.to_owned(),
             direct: true,
             port: 0,
@@ -905,7 +912,7 @@ impl Config {
             self.twitch.enabled = parse_switch(ENV_TWITCH, &value)?;
         }
         if let Some(value) = var(ENV_REMOTE) {
-            self.remote.enabled = parse_switch(ENV_REMOTE, &value)?;
+            self.remote.enabled = Some(parse_switch(ENV_REMOTE, &value)?);
         }
         if let Some(key) = var(ENV_FAMILY_KEY).filter(|k| !k.trim().is_empty()) {
             self.family.key = Some(key);

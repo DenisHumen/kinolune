@@ -40,6 +40,47 @@ Future<ServerSession?> ownerSession(
   );
 }
 
+/// SRV-029: the owner's session on a server that has no folders yet, for a
+/// person who has just signed in with [name] and [password]; null when there
+/// are folders, when the person is not its owner, or when it cannot be asked:
+/// the sign-in itself is done either way.
+Future<ServerSession?> ownerWithoutFolders(
+  AppServices services, {
+  required String address,
+  String? fingerprint,
+  required String name,
+  required String password,
+}) async {
+  final setup = services.serverSetup;
+  if (setup == null) return null;
+  ServerSession? session;
+  try {
+    session = await setup.signIn(
+      address: address,
+      fingerprint: fingerprint,
+      name: name,
+      password: password,
+    );
+    // Only an owner is told.
+    final status = await session.status();
+    services.serverSessions.keep(session);
+    return status.libraries.isEmpty ? session : null;
+  } catch (e) {
+    debugPrint('Folders of the server not asked: $e');
+    // A session of somebody who may not manage the server is of no use.
+    if (session != null) unawaited(_end(session));
+    return null;
+  }
+}
+
+Future<void> _end(ServerSession session) async {
+  try {
+    await session.signOut();
+  } catch (_) {
+    // It ends by itself.
+  }
+}
+
 class _OwnerDialog extends StatefulWidget {
   const _OwnerDialog({required this.server});
 
