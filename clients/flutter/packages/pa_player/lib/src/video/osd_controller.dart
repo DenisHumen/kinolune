@@ -69,6 +69,23 @@ class OsdController extends ChangeNotifier {
   bool _fromSettings = false;
   Timer? _timer;
 
+  /// A pause nobody has touched for [restAfter]: a TV keeps only the ring
+  /// and the time of its panel (DSN-068).
+  bool get resting => _resting;
+  bool _resting = false;
+  Timer? _rest;
+  static const restAfter = Duration(seconds: 30);
+
+  void _restartRest() {
+    _rest?.cancel();
+    _resting = false;
+    if (_playing || _panel != OsdPanel.none || _holdVisible) return;
+    _rest = Timer(restAfter, () {
+      _resting = true;
+      notifyListeners();
+    });
+  }
+
   bool get visible => _visible;
 
   /// Keeps the OSD up while a screen reader is on (UI-021): its controls
@@ -89,7 +106,7 @@ class OsdController extends ChangeNotifier {
 
   /// Shows the OSD and restarts the auto-hide timer.
   void show() {
-    final changed = !_visible;
+    final changed = !_visible || _resting;
     _visible = true;
     _restartTimer();
     if (changed) notifyListeners();
@@ -127,6 +144,7 @@ class OsdController extends ChangeNotifier {
     _panel = p;
     _visible = true;
     _timer?.cancel();
+    _restartRest();
     notifyListeners();
     if (p == OsdPanel.none) _restartTimer();
   }
@@ -135,6 +153,7 @@ class OsdController extends ChangeNotifier {
 
   void _restartTimer() {
     _timer?.cancel();
+    _restartRest();
     if (!_playing || _panel != OsdPanel.none || _holdVisible) return;
     _timer = Timer(autoHide, hide);
   }
@@ -142,6 +161,7 @@ class OsdController extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
+    _rest?.cancel();
     super.dispose();
   }
 }

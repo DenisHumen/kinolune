@@ -59,7 +59,13 @@ class TvPlayerPanel extends StatelessWidget {
     required this.facts,
     required this.actions,
     required this.line,
+    this.resting = false,
+    this.time = '',
   });
+
+  /// A long pause: the ring and [time] alone.
+  final bool resting;
+  final String time;
 
   final bool visible;
   final Widget ring;
@@ -84,7 +90,9 @@ class TvPlayerPanel extends StatelessWidget {
     child: Stack(
       key: const ValueKey('osd-bar'),
       children: [
-        Positioned.fill(child: PlayerBarSurface(radius: _px(32))),
+        Positioned.fill(
+          child: _rest(context, PlayerBarSurface(radius: _px(32))),
+        ),
         Padding(
           padding: EdgeInsets.fromLTRB(_px(36), _px(24), _px(40), under),
           child: Row(
@@ -92,54 +100,74 @@ class TvPlayerPanel extends StatelessWidget {
               ring,
               SizedBox(width: _px(36)),
               Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Stack(
+                  alignment: AlignmentDirectional.centerStart,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Padding(
-                            padding: EdgeInsets.only(top: _px(8)),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title,
-                                  key: const ValueKey('osd-title'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: _px(38),
-                                    height: 1.2,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -.2,
-                                    color: PaTokens.text,
+                    if (resting)
+                      Text(
+                        time,
+                        key: const ValueKey('tv-panel-time'),
+                        style: TextStyle(
+                          fontSize: _px(38),
+                          fontWeight: FontWeight.w700,
+                          color: PaTokens.text,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    _rest(
+                      context,
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: EdgeInsets.only(top: _px(8)),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        title,
+                                        key: const ValueKey('osd-title'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: _px(38),
+                                          height: 1.2,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: -.2,
+                                          color: PaTokens.text,
+                                        ),
+                                      ),
+                                      if (facts.isNotEmpty)
+                                        Text(
+                                          facts,
+                                          key: const ValueKey('osd-ends-at'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: _px(25),
+                                            height: 1.35,
+                                            color: PaTokens.textSecondary,
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
-                                if (facts.isNotEmpty)
-                                  Text(
-                                    facts,
-                                    key: const ValueKey('osd-ends-at'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: _px(25),
-                                      height: 1.35,
-                                      color: PaTokens.textSecondary,
-                                    ),
-                                  ),
-                              ],
-                            ),
+                              ),
+                              SizedBox(width: _px(24)),
+                              ...actions,
+                            ],
                           ),
-                        ),
-                        SizedBox(width: _px(24)),
-                        ...actions,
-                      ],
+                          SizedBox(height: _px(4)),
+                          line,
+                        ],
+                      ),
                     ),
-                    SizedBox(height: _px(4)),
-                    line,
                   ],
                 ),
               ),
@@ -148,5 +176,14 @@ class TvPlayerPanel extends StatelessWidget {
         ),
       ],
     ),
+  );
+
+  /// What a long pause does not need.
+  Widget _rest(BuildContext context, Widget child) => AnimatedOpacity(
+    opacity: resting ? 0 : 1,
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 600),
+    child: child,
   );
 }

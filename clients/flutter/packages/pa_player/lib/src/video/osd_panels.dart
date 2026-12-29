@@ -1206,7 +1206,6 @@ class OsdSidePanel extends StatelessWidget {
 /// The folder of a played local file, where «Load from file…» starts; null
 /// for a network address. BUG-143: on Windows the player gets `C:/…` or
 /// `C:\…`, and the browser opened the home folder instead.
-@visibleForTesting
 String? localFolderOf(String uri) {
   if (uri.startsWith('file://')) {
     return File(Uri.parse(uri).toFilePath()).parent.path;

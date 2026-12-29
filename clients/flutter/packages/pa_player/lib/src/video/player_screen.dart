@@ -57,6 +57,7 @@ import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
 import 'tv/tv_panel.dart';
 import 'tv/tv_thread.dart';
+import 'tv/tv_waiting.dart';
 import 'up_next.dart';
 
 part 'mini_window.dart';
@@ -2997,7 +2998,11 @@ class PlayerScreenState extends State<PlayerScreen>
                                     ),
                                   ),
                                 ),
-                                _BufferingIndicator(engine: engine),
+                                _BufferingIndicator(
+                                  engine: engine,
+                                  tv: _tvPanel,
+                                  uri: request.uri,
+                                ),
                                 // In a PiP window: the picture and subtitles only.
                                 if (!inPip || pip.overApp) ...[
                                   OsdFeedbackPill(feedback: feedback),
@@ -3657,8 +3662,12 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
 }
 
 class _BufferingIndicator extends StatelessWidget {
-  const _BufferingIndicator({required this.engine});
+  const _BufferingIndicator({required this.engine, this.tv = false, this.uri});
   final PlayerEngine engine;
+  final bool tv;
+
+  /// What plays, to say what it waits for.
+  final String? uri;
 
   @override
   Widget build(BuildContext context) {
@@ -3666,16 +3675,22 @@ class _BufferingIndicator extends StatelessWidget {
       child: ValueListenableBuilder<EngineState>(
         valueListenable: engine.state,
         // Nothing loads any more behind the error screen (BUG-316).
-        builder: (context, s, _) => s.buffering && s.error == null
-            ? Center(
+        builder: (context, s, _) => !s.buffering || s.error != null
+            ? const SizedBox.shrink()
+            : tv
+            ? TvWaiting(
+                word: uri != null && localFolderOf(uri!) == null
+                    ? PlayerBarStrings.of(context).waitingForNetwork
+                    : null,
+              )
+            : Center(
                 child: SizedBox(
                   width: 56,
                   height: 56,
                   // DSN-053: the ring of the play button, turning.
                   child: const PaMoonRing(busy: true, scale: 1.3),
                 ),
-              )
-            : const SizedBox.shrink(),
+              ),
       ),
     );
   }
@@ -3758,7 +3773,7 @@ class _Osd extends StatelessWidget {
         IgnorePointer(
           child: AnimatedOpacity(
             key: const ValueKey('osd'),
-            opacity: visible ? 1 : 0,
+            opacity: visible && !(state._tvPanel && state.osd.resting) ? 1 : 0,
             duration: fade,
             child: Stack(
               fit: StackFit.expand,
@@ -4341,6 +4356,8 @@ class _BottomBar extends StatelessWidget {
       child: TvPlayerPanel(
         key: const ValueKey('tv-panel'),
         visible: visible,
+        resting: state.osd.resting,
+        time: formatDuration(s.position),
         title: state.request.title,
         facts: [
           if (chapter >= 0) chapterTitle(chapters, chapter, l),
