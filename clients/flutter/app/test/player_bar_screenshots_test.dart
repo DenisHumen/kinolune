@@ -110,4 +110,48 @@ void main() {
     expect(sheet.height - 30, lessThanOrEqualTo(540 / 3));
     await t.pumpWidget(const SizedBox());
   });
+
+  testWidgets('DSN-068: «Skip» of a TV looks like the focus', (t) async {
+    t.view.physicalSize = const Size(1920, 1080);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: screenshotKey,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildKinoluneTheme(FormFactor.tv),
+          locale: const Locale('ru'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: kLocalizationsDelegates,
+          home: PlayerScreen(
+            request: const PlayRequest(
+              uri: '/tv/e1.mkv',
+              title: 'Эпизод 10',
+              skipSegments: [
+                SkipSegment(
+                  kind: SkipKind.intro,
+                  start: Duration.zero,
+                  end: Duration(minutes: 2),
+                ),
+              ],
+            ),
+            onProgress: (_, _) {},
+            engineFactory: ({bool video = true}) =>
+                FakePlayerEngine(loadedDuration: const Duration(minutes: 54)),
+            tvLayout: true,
+          ),
+        ),
+      ),
+    );
+    await t.pump(const Duration(seconds: 1));
+    await capture(t, 'player_skip_panel_tv');
+    await t.pump(const Duration(seconds: 4));
+    await t.pump(const Duration(seconds: 1));
+    final offer = t.getRect(find.byKey(const ValueKey('osd-skip-segment')));
+    expect(offer.right, lessThanOrEqualTo(960 * .96));
+    expect(offer.bottom, lessThanOrEqualTo(540 * .96));
+    await capture(t, 'player_skip_tv');
+    await t.pumpWidget(const SizedBox());
+  });
 }

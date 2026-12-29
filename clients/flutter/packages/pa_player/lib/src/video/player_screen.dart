@@ -3342,6 +3342,8 @@ class _SkipButtonLayer extends StatelessWidget {
         if (seg == null ||
             state.upNext.visible ||
             state.sleepTimer.asking ||
+            // «OK» puts the sleep off first.
+            (tv && state.sleepTimer.warning) ||
             state.playbackError != null) {
           return const SizedBox.shrink();
         }
@@ -3622,7 +3624,10 @@ class _PlaybackErrorLayer extends StatelessWidget {
         final l = PaPlayerStrings.of(context);
         return ColoredBox(
           key: const ValueKey('player-error'),
-          color: PaTokens.videoBlack.withValues(alpha: .86),
+          color: PaTokens.videoBlack.withValues(
+            // The last frame stays in sight on a TV (DSN-068).
+            alpha: state._tvPanel ? .7 : .86,
+          ),
           child: SafeArea(
             child: PlayerMessage(
               icon: Icons.priority_high_rounded,
