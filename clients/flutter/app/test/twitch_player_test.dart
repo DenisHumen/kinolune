@@ -24,6 +24,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/tv_mode/tv_mode.dart' show TvModeScale;
 import 'package:kinolune/twitch/twitch_archive.dart' show TwitchArchive;
 import 'package:kinolune/twitch/twitch_models.dart';
 import 'package:kinolune/twitch/twitch_native.dart';
@@ -792,8 +793,10 @@ void main() {
       expect(find.byKey(const ValueKey('twitch-player-chat')), findsNothing);
       await _tap(t, find.byKey(const ValueKey('twitch-chat-toggle')));
       final chat = t.getRect(find.byKey(const ValueKey('twitch-player-chat')));
-      // Its column, less the margin of a TV that cuts the edges.
-      expect(chat.width, closeTo(_tv.width * 0.28 - 14, 1));
+      // Its column, less the margin of a TV that cuts the edges: 14 points
+      // of the canvas (DSN-061).
+      final margin = 14 * TvModeScale.scaleOn(_tv);
+      expect(chat.width, closeTo(_tv.width * 0.28 - margin, 1));
       expect(chat.right, lessThan(_tv.width - 12));
       await _close(t);
     });

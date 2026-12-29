@@ -11916,6 +11916,138 @@
   "@traktWhatSyncs": {
     "description": "Trakt (SYNC-011)."
   },
+  "tvAddFromPhone": "Add from phone",
+  "@tvAddFromPhone": {
+    "description": "TV mode, Home without a library: adds a source with the phone."
+  },
+  "tvAllCount": "All · {count}",
+  "@tvAllCount": {
+    "description": "TV mode: last card of a row, opens all of its titles.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tvAllStarted": "All in progress · {count}",
+  "@tvAllStarted": {
+    "description": "TV mode, Home: last card of the first row, opens everything that was started.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tvAmbientAfter": "Idle screen",
+  "@tvAmbientAfter": {
+    "description": "TV mode, settings: after how long the idle screen comes."
+  },
+  "tvAskOnWake": "Ask who is watching on wake",
+  "@tvAskOnWake": {
+    "description": "TV mode, settings: asks who is watching when the TV wakes up."
+  },
+  "tvBackToWindow": "Back to window",
+  "@tvBackToWindow": {
+    "description": "TV mode of a computer, quick menu: leaves the TV mode, the app goes on in its window."
+  },
+  "tvCaptionsAfterSkip": "Subtitles after skipping back",
+  "@tvCaptionsAfterSkip": {
+    "description": "TV mode, settings: subtitles for the part that is played again after a skip back."
+  },
+  "tvEmptyTitle": "Show us where your films are",
+  "@tvEmptyTitle": {
+    "description": "TV mode, Home without a library: the title of the page."
+  },
+  "tvEndsAt": "Ends at {time}",
+  "@tvEndsAt": {
+    "description": "TV mode, player: when the film ends; time is a clock time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "tvExitApp": "Quit Kinolune",
+  "@tvExitApp": {
+    "description": "TV mode, quick menu: closes the app."
+  },
+  "tvFilterButton": "Sort and filter",
+  "@tvFilterButton": {
+    "description": "TV mode, library: button that opens sorting and filters."
+  },
+  "tvFromPhone": "From phone",
+  "@tvFromPhone": {
+    "description": "TV mode, keyboard: types with the phone."
+  },
+  "tvGlassAuto": "Automatic",
+  "@tvGlassAuto": {
+    "description": "TV mode, settings: the app chooses how the glass is drawn."
+  },
+  "tvGlassFull": "Full",
+  "@tvGlassFull": {
+    "description": "TV mode, settings: the glass with blur and light."
+  },
+  "tvGlassLevel": "Glass",
+  "@tvGlassLevel": {
+    "description": "TV mode, settings: how the glass is drawn."
+  },
+  "tvGlassQuiet": "Quiet",
+  "@tvGlassQuiet": {
+    "description": "TV mode, settings: the glass without blur, for a weak device."
+  },
+  "tvHoldBackHint": "To leave, open the menu by the clock or hold Back",
+  "@tvHoldBackHint": {
+    "description": "TV mode, shown once after entering it: how to leave."
+  },
+  "tvHoldOkHint": "Hold OK for more",
+  "@tvHoldOkHint": {
+    "description": "TV mode, a hint under a focused card: holding OK opens its menu."
+  },
+  "tvHomeDense": "More rows",
+  "@tvHomeDense": {
+    "description": "TV mode, settings: Home with more rows and a smaller picture."
+  },
+  "tvHomeLarge": "Large picture",
+  "@tvHomeLarge": {
+    "description": "TV mode, settings: Home with a large picture."
+  },
+  "tvJumpNeverWatched": "Not watched",
+  "@tvJumpNeverWatched": {
+    "description": "TV mode, library sorted by last watched: mark of the titles nobody watched."
+  },
+  "tvJumpThisWeek": "This week",
+  "@tvJumpThisWeek": {
+    "description": "TV mode, library sorted by date: mark of the titles of this week while moving fast."
+  },
+  "tvJumpTo": "Jump to…",
+  "@tvJumpTo": {
+    "description": "TV mode, sorting sheet of the library: opens the list of places to jump to."
+  },
+  "tvKeyDelete": "Delete",
+  "@tvKeyDelete": {
+    "description": "TV mode, keyboard: the key that deletes one letter."
+  },
+  "tvKeySpace": "Space",
+  "@tvKeySpace": {
+    "description": "TV mode, keyboard: the space key."
+  },
+  "tvLiveCount": "Live now · {count}",
+  "@tvLiveCount": {
+    "description": "TV mode, Home: title of the row of live channels.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tvLivingStills": "Moving previews",
+  "@tvLivingStills": {
+    "description": "TV mode, settings: the picture under the focus comes to life."
+  },
+  "tvMicDenied": "Microphone access is needed",
+  "@tvMicDenied": {
+    "description": "TV mode, voice input: the microphone is not allowed."
+  },
   "tvModeLeave": "Leave TV mode",
   "@tvModeLeave": {
     "description": "TV-005: the TV mode of a computer"
@@ -11948,6 +12080,84 @@
   "tvModeTitle": "TV mode",
   "@tvModeTitle": {
     "description": "TV-005: the TV mode of a computer"
+  },
+  "tvNoFullscreen": "Could not go full screen",
+  "@tvNoFullscreen": {
+    "description": "TV mode of a computer: message when the window did not fill the screen."
+  },
+  "tvNotHeard": "Didn’t catch that. Say it again",
+  "@tvNotHeard": {
+    "description": "TV mode, voice input: nothing was understood."
+  },
+  "tvNotices": "Notifications",
+  "@tvNotices": {
+    "description": "TV mode, quick menu: opens the list of notifications."
+  },
+  "tvOpenSettings": "Open settings",
+  "@tvOpenSettings": {
+    "description": "TV mode, voice input: opens the settings of the system to allow the microphone."
+  },
+  "tvPadLost": "Gamepad disconnected. The remote and keyboard still work",
+  "@tvPadLost": {
+    "description": "TV mode: message when the gamepad is gone."
+  },
+  "tvPadLow": "Gamepad battery is low",
+  "@tvPadLow": {
+    "description": "TV mode: message when the gamepad runs out of battery."
+  },
+  "tvPersonalTab": "Personal in the top bar",
+  "@tvPersonalTab": {
+    "description": "TV mode, settings: shows personal media as a tab of the top bar."
+  },
+  "tvPhoneLost": "Phone disconnected",
+  "@tvPhoneLost": {
+    "description": "TV mode, keyboard: the phone that typed is gone."
+  },
+  "tvPickDisplay": "Which screen?",
+  "@tvPickDisplay": {
+    "description": "TV mode of a computer with several screens: asks where to show it."
+  },
+  "tvPlayFromHere": "Play from here",
+  "@tvPlayFromHere": {
+    "description": "TV mode, player: plays from the chosen frame or chapter."
+  },
+  "tvQuickMenu": "Quick menu",
+  "@tvQuickMenu": {
+    "description": "TV mode: name of the menu with network, sound, timer and the way out."
+  },
+  "tvRaisePicture": "Move picture up",
+  "@tvRaisePicture": {
+    "description": "TV mode, menu of a film page: moves the large picture up so that a face is not behind the cards."
+  },
+  "tvResumeLeft": "Resume · {time} left",
+  "@tvResumeLeft": {
+    "description": "TV mode, main button of a started film; time is what is left, for example 42 min.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "tvSourceSilent": "“{name}” is not responding",
+  "@tvSourceSilent": {
+    "description": "TV mode, an error page; name is the source, for example a NAS.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tvSpeak": "Speak",
+  "@tvSpeak": {
+    "description": "TV mode, keyboard: starts voice input."
+  },
+  "tvVolume": "Volume",
+  "@tvVolume": {
+    "description": "TV mode, quick menu: the volume of this device."
+  },
+  "tvWaitingNetwork": "Waiting for the network",
+  "@tvWaitingNetwork": {
+    "description": "TV mode, player: the film waits for the network."
   },
   "twitchAccountRefresh": "Update name and avatar",
   "@twitchAccountRefresh": {

@@ -46,14 +46,15 @@ class TvMode extends ChangeNotifier {
 
   /// Reads the setting; [arguments] are those of the process.
   Future<void> load({List<String> arguments = const []}) async {
-    if (!supported) return;
-    onStart.value = await preferences.read(Preferences.tvModeOnStart) == 'true';
+    // A TV box has the size of the interface too (DSN-061).
     final percent = int.tryParse(
       await preferences.read(Preferences.tvModeSize) ?? '',
     );
     for (final size in TvModeScale.sizes) {
       if (_percent(size) == percent) _interfaceSize = size;
     }
+    if (!supported) return;
+    onStart.value = await preferences.read(Preferences.tvModeOnStart) == 'true';
     if (onStart.value || arguments.contains(kTvModeArgument)) set(true);
   }
 

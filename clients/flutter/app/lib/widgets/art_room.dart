@@ -11,6 +11,8 @@ import 'package:pa_design/pa_design.dart' show PaArtGlare, PaRoomField;
 
 import '../theme/kinolune_theme.dart';
 import '../theme/room.dart';
+import '../tv_mode/tv_light_controller.dart';
+import '../tv_mode/tv_root.dart';
 import 'artwork.dart';
 import 'artwork_image.dart';
 import 'hero_scrim.dart';
@@ -97,8 +99,37 @@ class _ArtRoomSourceState extends State<ArtRoomSource> {
     if (old._url != widget._url || old.seed != widget.seed) _measure();
   }
 
+  /// DSN-061: what the page asks the light of the TV mode for.
+  late final _place = _boxOnCanvas;
+
+  Rect? _boxOnCanvas() {
+    if (!mounted) return null;
+    final box = context.findRenderObject();
+    final canvas = context
+        .findAncestorStateOfType<TvRootState>()
+        ?.context
+        .findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize || canvas == null) {
+      return null;
+    }
+    return box.localToGlobal(Offset.zero, ancestor: canvas) & box.size;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TvLightSource(
+    ask: TvLightAsk(
+      art: TvLightArt(
+        backdropUrl: widget.backdropUrl,
+        posterUrl: widget.posterUrl,
+        seed: widget.seed,
+      ),
+      kind: TvLightKind.picture,
+      place: _place,
+    ),
+    child: _room(context),
+  );
+
+  Widget _room(BuildContext context) {
     final child = HeroGlare(glare: _glare, child: widget.child);
     final url = widget._url;
     final ceiling = widget.ceiling ?? roomCeiling;

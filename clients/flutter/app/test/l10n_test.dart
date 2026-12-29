@@ -296,6 +296,8 @@ void main() {
         'airing',
         // UI-064: unpaired folder sync and the server's AniDB account.
         'ui064',
+        // DSN-061: the TV mode (docs/design/tv-mode.md, appendix A).
+        'tv',
         // SUB-016: the Kinolune+ paywall and its account row.
         'plus',
         // SUB-010: the web checkout of the subscription (full builds).

@@ -83,6 +83,7 @@ import 'widgets/semantics_restart.dart';
 import 'tv_mode/gamepad_input.dart';
 import 'tv_mode/pad_actions.dart';
 import 'tv_mode/tv_mode.dart';
+import 'tv_mode/tv_root.dart';
 import 'widgets/secret_storage_text.dart';
 
 class KinoluneApp extends StatefulWidget {
@@ -128,7 +129,7 @@ class KinoluneApp extends StatefulWidget {
   State<KinoluneApp> createState() => _KinoluneAppState();
 }
 
-class _KinoluneAppState extends State<KinoluneApp> {
+class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   late AppServices _services = widget.services;
   late bool _showLibmpvWarning = widget.libmpvMissing;
 
@@ -136,6 +137,9 @@ class _KinoluneAppState extends State<KinoluneApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   // DSN-034: dialogs and menus on the root navigator hide the banner.
   final _popupWatch = PopupRouteWatch();
+
+  /// DSN-061: what stands over all pages of the TV mode.
+  final _tvRoot = GlobalKey<TvRootState>();
   final _videoOpening = VideoOpeningWatch();
   final _rootRoutes = RootRoutes();
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
@@ -207,6 +211,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
   @override
   void initState() {
     super.initState();
+    // Before the one of the navigator: what lies over the pages goes first.
+    WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
     registerAppLicenses();
     usePlayerCovers();
@@ -223,6 +229,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
     // QA-015: a tap on "X is live" opens the channel.
     NotificationTaps.instance.listen(_onNotificationTap);
   }
+
+  /// The system's «Back» (DSN-061).
+  @override
+  Future<bool> didPopRoute() async =>
+      _tvRoot.currentState?.handleBack() ?? false;
 
   /// BUG-267: taps that came under the App Lock pad or «Who is watching?».
   /// Not in [AppLinkQueue]: a "just watch" profile has no shell to take them.
@@ -385,6 +396,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     NotificationTaps.instance.unlisten(_onNotificationTap);
     _noticeFeeds.dispose();
     _sessionCover.dispose();
@@ -834,11 +846,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
       // BUG-276: under the bars on every Android, not only from 15 on.
       return AndroidSystemBars(
         enabled: !tv,
-        child: _services.tvMode.supported
+        // DSN-061: a TV box draws on the same canvas as a computer in the TV
+        // mode, and both have the frame of the mode around their pages.
+        child: tv || _services.tvMode.supported
             ? TvModeScale(
-                enabled: _services.tvMode.on,
+                enabled: tv,
                 interfaceSize: _services.tvMode.interfaceSize,
-                child: app,
+                child: TvRoot(key: _tvRoot, enabled: tv, child: app),
               )
             : app,
       );

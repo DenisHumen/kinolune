@@ -9,6 +9,7 @@ import '../platform/app_menu.dart' show AppMenuModel;
 import '../shell/app_shell.dart' show AppShellState, Section;
 import '../widgets/tv_focus.dart' show closeFocusedMenu;
 import 'gamepad_input.dart';
+import 'tv_input_signal.dart';
 import 'tv_mode.dart';
 
 /// The gamepad's buttons that act on the app itself (TV-005).
@@ -25,6 +26,9 @@ class ShellPadActions implements PadActions {
 
   bool get _locked => locked?.call() ?? false;
 
+  /// These buttons press no key: the TV mode is told of them here.
+  void _signal() => TvInputSignal.instance.report();
+
   /// The shell, unless a page or a dialog is over it: what changes there
   /// would not be seen.
   AppShellState? get _shell {
@@ -38,13 +42,22 @@ class ShellPadActions implements PadActions {
   bool get playing => PlayerScreen.anyOpen.value;
 
   @override
-  void section(int by) => _shell?.stepSection(by);
+  void section(int by) {
+    _signal();
+    _shell?.stepSection(by);
+  }
 
   @override
-  void settings() => _shell?.select(Section.settings);
+  void settings() {
+    _signal();
+    _shell?.select(Section.settings);
+  }
 
   @override
-  void search() => _shell?.openSearch();
+  void search() {
+    _signal();
+    _shell?.openSearch();
+  }
 
   @override
   void playPause() => SystemMediaSession.instance.togglePlay();
@@ -60,6 +73,7 @@ class ShellPadActions implements PadActions {
 
   @override
   void scroll(double by) {
+    _signal();
     final context = FocusManager.instance.primaryFocus?.context;
     if (context == null || !context.mounted) return;
     for (
