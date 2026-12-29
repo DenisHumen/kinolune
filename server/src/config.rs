@@ -133,6 +133,8 @@ pub const ENV_ROOTS: &str = "ALPHA_MEDIA_ROOTS";
 pub const ENV_WHOLE_COMPUTER: &str = "ALPHA_MEDIA_WHOLE_COMPUTER";
 /// See [`ENV_LISTEN`]: [`FoldersConfig::home`].
 pub const ENV_HOME: &str = "ALPHA_MEDIA_HOME";
+/// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::container`].
+pub const ENV_CONTAINER: &str = "ALPHA_MEDIA_CONTAINER";
 /// `OLD=NEW` for [`FoldersConfig::moved`].
 pub const ENV_MOVED: &str = "ALPHA_MEDIA_MOVED";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::read_only`].
@@ -612,6 +614,11 @@ pub struct FoldersConfig {
     /// Libraries follow it ([`crate::libraries::Libraries::start`]).
     #[serde(skip)]
     pub moved: Option<(PathBuf, PathBuf)>,
+    /// The server runs in our image: without `roots` it offers the folders
+    /// the container was given ([`crate::places::mounted`]) instead of the
+    /// disk of the container. Set by the image.
+    #[serde(skip)]
+    pub container: bool,
 }
 
 /// Recognition and provider metadata (`[metadata]`, SRV-005).
@@ -932,6 +939,9 @@ impl Config {
         }
         if let Some(value) = var(ENV_HOME).filter(|v| !v.is_empty()) {
             self.folders.home = Some(PathBuf::from(value));
+        }
+        if let Some(value) = var(ENV_CONTAINER) {
+            self.folders.container = parse_switch(ENV_CONTAINER, &value)?;
         }
         if let Some(value) = var(ENV_MOVED).filter(|v| !v.trim().is_empty()) {
             let pair = value

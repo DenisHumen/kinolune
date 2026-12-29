@@ -182,14 +182,8 @@ pub struct Mount {
 
 /// The folders somebody gave this container (`-v /films:/media`), without
 /// what Docker puts in itself and without `own`, the data of the server.
-/// `None` outside a container.
+/// `None` where that cannot be read.
 pub fn mounted(own: &[PathBuf]) -> Option<Vec<Mount>> {
-    let container = ["/.dockerenv", "/run/.containerenv"]
-        .iter()
-        .any(|p| Path::new(p).exists());
-    if !container {
-        return None;
-    }
     let table = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
     Some(
         mounts(&table)

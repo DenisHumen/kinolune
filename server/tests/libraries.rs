@@ -1211,9 +1211,10 @@ async fn a_library_follows_a_folder_that_got_its_real_name() {
     config.folders.moved = Some((old.clone(), new.clone()));
     let (server, mut s) = start(&config, &data).await;
     s.scans_done(Duration::from_secs(300)).await;
+    let status = server.get("/api/v1/libraries/status", &admin).await.json();
     assert_eq!(
-        server.get("/api/v1/libraries", &admin).await.json()["libraries"][0]["path"],
-        before["libraries"][0]["path"]
+        status["libraries"][0]["path"],
+        old.join("films").to_str().unwrap()
     );
     server.stop().await;
 
@@ -1225,9 +1226,11 @@ async fn a_library_follows_a_folder_that_got_its_real_name() {
     let events = s.scans_done(Duration::from_secs(300)).await;
     assert_eq!(analyzed(&events), 0, "read again: {events:?}");
     let after = server.get("/api/v1/libraries", &admin).await.json();
+    let status = server.get("/api/v1/libraries/status", &admin).await.json();
+    let path = |i: usize| status["libraries"][i]["path"].as_str().unwrap().to_owned();
+    assert_eq!(path(0), new.join("films").to_str().unwrap());
+    assert_eq!(path(1), other.to_str().unwrap());
     let (was, is) = (&before["libraries"], &after["libraries"]);
-    assert_eq!(is[0]["path"], new.join("films").to_str().unwrap());
-    assert_eq!(is[1]["path"], other.to_str().unwrap());
     for i in 0..2 {
         for same in ["id", "name", "movies", "shows"] {
             assert_eq!(was[i][same], is[i][same], "{same}: {after}");

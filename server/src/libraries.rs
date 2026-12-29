@@ -369,7 +369,11 @@ impl Libraries {
         .filter(|p| p.parent().is_some())
         .collect();
         // SRV-033: a container shows the folders it was given, not its own.
-        let mounts = places::mounted(&own);
+        let mounts = config
+            .folders
+            .container
+            .then(|| places::mounted(&own))
+            .flatten();
         let mut folders = config.folders.clone();
         let given = folders.roots.is_empty() && mounts.is_some();
         if given {
