@@ -188,6 +188,10 @@ server-manage  # page of Settings → Server (SRV-021)
 server-manage-detail  # the line under server-manage-status (DSN-054, SRC-179)
 server-manage-empty  # no folders on the server text (SRV-021)
 server-manage-error  # error text of Settings → Server (SRV-021)
+server-machine  # UI-086: section «О сервере», nothing to press
+server-machine-disk-*  # UI-086: a disk of the server, a line of facts
+server-machine-memory  # UI-086: memory of the server, a line of facts
+server-machine-system  # UI-086: system, version and address, a line of facts
 server-manage-may-change  # SRV-028: warning text, cited as SRC-748
 server-manage-status  # «Всё актуально» / «Идёт сканирование» text (SRV-021, SRC-179)
 server-remote-config  # SRV-029: note that the config file decides, cited as SET-780

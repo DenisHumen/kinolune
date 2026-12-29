@@ -278,6 +278,27 @@ class _CoreSession implements ServerSession {
   @override
   Future<void> removeAnidb() => _guard(() => _core.removeAnidb());
 
+  @override
+  Future<ServerMachine?> machine() => _guard(() async {
+    final m = await _core.machine();
+    if (m == null) return null;
+    return ServerMachine(
+      version: m.version,
+      kind: ServerMachineKind.parse(m.kind),
+      system: m.system,
+      memoryTotal: m.memoryTotal?.toInt(),
+      memoryAvailable: m.memoryAvailable?.toInt(),
+      disks: [
+        for (final d in m.disks)
+          ServerDisk(
+            path: d.path,
+            total: d.total.toInt(),
+            available: d.available.toInt(),
+          ),
+      ],
+    );
+  });
+
   static ServerTwitchLogin _twitchLogin(CoreServerTwitchLogin l) =>
       ServerTwitchLogin(
         userCode: l.userCode,

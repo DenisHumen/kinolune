@@ -89,6 +89,10 @@ class FakeSession implements ServerSession {
     '/media/Shows': <String>[],
   };
 
+  // An older server (UI-086: server_machine_test.dart).
+  @override
+  Future<ServerMachine?> machine() async => null;
+
   // Not Kinolune OS (DIST-035: server_os_test.dart).
   @override
   Future<ServerOsUpdate?> osUpdate() async => null;

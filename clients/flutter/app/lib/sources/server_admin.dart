@@ -475,6 +475,56 @@ class ServerOsUpdate {
   final int? downloadSize;
 }
 
+/// How a server was installed (UI-086).
+enum ServerMachineKind {
+  kinoluneOs,
+  container,
+  service;
+
+  static ServerMachineKind parse(String s) => switch (s) {
+    'kinolune_os' => kinoluneOs,
+    'container' => container,
+    _ => service,
+  };
+}
+
+/// A disk of the server with libraries on it, bytes.
+class ServerDisk {
+  const ServerDisk({
+    required this.path,
+    required this.total,
+    required this.available,
+  });
+
+  final String path;
+  final int total;
+  final int available;
+
+  /// 0..1.
+  double get freeShare => total <= 0 ? 1 : (available / total).clamp(0, 1);
+}
+
+/// The computer under the server; what it does not know is null.
+class ServerMachine {
+  const ServerMachine({
+    required this.version,
+    required this.kind,
+    this.system,
+    this.memoryTotal,
+    this.memoryAvailable,
+    this.disks = const [],
+  });
+
+  final String version;
+  final ServerMachineKind kind;
+  final String? system;
+  final int? memoryTotal;
+  final int? memoryAvailable;
+
+  /// The fullest first.
+  final List<ServerDisk> disks;
+}
+
 /// The owner's session on one server.
 abstract class ServerSession {
   /// `https://host:port`.
@@ -502,6 +552,9 @@ abstract class ServerSession {
 
   /// Scans library [id] again; null: every library.
   Future<void> rescan([int? id]);
+
+  /// The computer under the server (UI-086); null for an older server.
+  Future<ServerMachine?> machine();
 
   /// Updates of the server's system (DIST-035); null for a server that
   /// does not run on Kinolune OS.

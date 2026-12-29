@@ -1087,6 +1087,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerAnidbRun dco_decode_box_autoadd_core_server_anidb_run(dynamic raw);
 
   @protected
+  CoreServerMachine dco_decode_box_autoadd_core_server_machine(dynamic raw);
+
+  @protected
   CoreServerRemote dco_decode_box_autoadd_core_server_remote(dynamic raw);
 
   @protected
@@ -1917,6 +1920,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerCompat dco_decode_core_server_compat(dynamic raw);
 
   @protected
+  CoreServerDisk dco_decode_core_server_disk(dynamic raw);
+
+  @protected
   CoreServerEvent dco_decode_core_server_event(dynamic raw);
 
   @protected
@@ -1936,6 +1942,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerLibrary dco_decode_core_server_library(dynamic raw);
+
+  @protected
+  CoreServerMachine dco_decode_core_server_machine(dynamic raw);
 
   @protected
   CoreServerProbe dco_decode_core_server_probe(dynamic raw);
@@ -2617,6 +2626,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreSeasonRuntime> dco_decode_list_core_season_runtime(dynamic raw);
 
   @protected
+  List<CoreServerDisk> dco_decode_list_core_server_disk(dynamic raw);
+
+  @protected
   List<CoreServerFamilyMember> dco_decode_list_core_server_family_member(
     dynamic raw,
   );
@@ -2993,6 +3005,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerAnidbRun? dco_decode_opt_box_autoadd_core_server_anidb_run(
+    dynamic raw,
+  );
+
+  @protected
+  CoreServerMachine? dco_decode_opt_box_autoadd_core_server_machine(
     dynamic raw,
   );
 
@@ -4182,6 +4199,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerMachine sse_decode_box_autoadd_core_server_machine(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreServerRemote sse_decode_box_autoadd_core_server_remote(
     SseDeserializer deserializer,
   );
@@ -5212,6 +5234,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerCompat sse_decode_core_server_compat(SseDeserializer deserializer);
 
   @protected
+  CoreServerDisk sse_decode_core_server_disk(SseDeserializer deserializer);
+
+  @protected
   CoreServerEvent sse_decode_core_server_event(SseDeserializer deserializer);
 
   @protected
@@ -5239,6 +5264,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerLibrary sse_decode_core_server_library(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerMachine sse_decode_core_server_machine(
     SseDeserializer deserializer,
   );
 
@@ -6190,6 +6220,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreServerDisk> sse_decode_list_core_server_disk(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreServerFamilyMember> sse_decode_list_core_server_family_member(
     SseDeserializer deserializer,
   );
@@ -6724,6 +6759,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerAnidbRun? sse_decode_opt_box_autoadd_core_server_anidb_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerMachine? sse_decode_opt_box_autoadd_core_server_machine(
     SseDeserializer deserializer,
   );
 
@@ -8163,6 +8203,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_server_machine(
+    CoreServerMachine self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_server_remote(
     CoreServerRemote self,
     SseSerializer serializer,
@@ -9591,6 +9637,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_server_disk(
+    CoreServerDisk self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_server_event(
     CoreServerEvent self,
     SseSerializer serializer,
@@ -9629,6 +9681,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_server_library(
     CoreServerLibrary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_machine(
+    CoreServerMachine self,
     SseSerializer serializer,
   );
 
@@ -10872,6 +10930,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_server_disk(
+    List<CoreServerDisk> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_server_family_member(
     List<CoreServerFamilyMember> self,
     SseSerializer serializer,
@@ -11528,6 +11592,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_server_anidb_run(
     CoreServerAnidbRun? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_server_machine(
+    CoreServerMachine? self,
     SseSerializer serializer,
   );
 

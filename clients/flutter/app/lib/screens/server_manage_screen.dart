@@ -21,6 +21,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'server_anidb_section.dart';
+import 'server_machine_section.dart';
 import 'server_os_section.dart';
 import 'server_compat_notice.dart';
 import 'server_family_screen.dart';
@@ -572,6 +573,8 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             onRescan: () => _act((s) => s.rescan(lib.id)),
             onRemove: lib.editable ? () => _remove(lib) : null,
           ),
+      // UI-086: what the server runs on, what is free.
+      ServerMachineSection(session: session, revision: _revision),
       // SYNC-023: the family syncs through this server.
       ServerSyncSection(
         session: session,

@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.20"
+    "version": "1.23"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -5408,6 +5408,54 @@
         ]
       }
     },
+    "/api/v1/system/machine": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The computer under the server: system, memory, disks of the libraries.",
+        "description": "For administrators.",
+        "operationId": "machine",
+        "responses": {
+          "200": {
+            "description": "What is known",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Machine"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/network": {
       "get": {
         "tags": [
@@ -8295,6 +8343,133 @@
           }
         },
         "additionalProperties": false
+      },
+      "Machine": {
+        "type": "object",
+        "description": "The computer under the server.",
+        "required": [
+          "version",
+          "kind",
+          "processors",
+          "disks"
+        ],
+        "properties": {
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineDisk"
+            },
+            "description": "Disks with libraries, the fullest first. One that does not answer\n(a network folder that is off) is left out."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MachineKind",
+            "description": "How it was installed."
+          },
+          "memory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MachineMemory",
+                "description": "Absent when unknown."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "processors": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Processors the server may use.",
+            "minimum": 0
+          },
+          "system": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the system (`Fedora Linux 43`); absent in a container, which\ndoes not see it."
+          },
+          "uptime_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds since the computer started; absent when unknown.",
+            "minimum": 0
+          },
+          "version": {
+            "type": "string",
+            "description": "Version of the server."
+          }
+        }
+      },
+      "MachineDisk": {
+        "type": "object",
+        "description": "A disk with libraries on it.",
+        "required": [
+          "path",
+          "total",
+          "available",
+          "libraries"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Free bytes.",
+            "minimum": 0
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Libraries on it, by id."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where it is mounted."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "MachineKind": {
+        "type": "string",
+        "description": "How the server was installed.",
+        "enum": [
+          "kinolune_os",
+          "container",
+          "service"
+        ]
+      },
+      "MachineMemory": {
+        "type": "object",
+        "description": "Memory of the computer.",
+        "required": [
+          "total",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes programs can still get.",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
       },
       "Managed": {
         "type": "string",
