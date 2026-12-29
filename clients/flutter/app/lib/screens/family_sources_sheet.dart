@@ -107,7 +107,7 @@ Future<LibraryItem?> _ownItem(
           ? own.withPoster(Uri.file(poster).toString())
           : own;
     } on Object catch (e) {
-      debugPrint('${title.key} not taken from ${source.serverId}: $e');
+      debugPrint('Title not taken from ${source.serverId}: $e');
     }
   }
   return null;

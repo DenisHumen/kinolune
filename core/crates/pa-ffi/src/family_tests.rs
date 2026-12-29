@@ -631,6 +631,10 @@ impl Tv {
         // Its threads let go of the library when their round is over.
         wait("the app has ended", || library.strong_count() == 0);
         let db = self.dir.path().join("kinolune-core.db");
+        // The count is zero before the last connection is closed, and closing
+        // it writes the header again: SQLite takes the -wal away when done.
+        let wal = self.dir.path().join("kinolune-core.db-wal");
+        wait("the library is closed", || !wal.exists());
         for suffix in ["-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", db.display()));
         }
