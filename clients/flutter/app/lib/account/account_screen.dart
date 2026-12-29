@@ -32,6 +32,7 @@ import '../widgets/settings_tiles.dart';
 import '../widgets/whole_words.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
+import 'account_devices_screen.dart';
 import 'account_photo.dart';
 import 'photo_square.dart';
 import 'sign_in_page.dart';
@@ -661,6 +662,22 @@ class _AccountScreenState extends State<AccountScreen> {
             subtitleLines: 2,
             onTap: _c.busy ? null : _export,
           ),
+          // BUG-410: a lost phone is signed out from here.
+          if (_c.knowsDevices)
+            SettingsTile(
+              key: const ValueKey('account-devices'),
+              icon: Icons.devices_rounded,
+              title: l.accountDevicesTitle,
+              subtitle: l.accountDevicesHint,
+              subtitleLines: 2,
+              onTap: _c.busy
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => AccountDevicesScreen(controller: _c),
+                      ),
+                    ),
+            ),
           SettingsTile(
             key: const ValueKey('account-sign-out'),
             icon: Icons.logout,

@@ -126,7 +126,7 @@
 | Через кого вы вошли (Google или Apple), ваш номер у них, **почта**, даты первого и последнего входа | Узнать вас при следующем входе, ответить на письмо в поддержку | Пока есть аккаунт |
 | Фото аккаунта: маленький квадрат, который сервер рисует заново из фото Google или из выбранного вами файла; откуда оно и когда поставлено | Показывать его вам на ваших устройствах | Пока вы его не смените, не уберёте или не удалите аккаунт; в резервных копиях прежнее фото остаётся ещё до 31 дня. Отметка «фото убрано» хранится, чтобы фото Google не вернулось само |
 | Вход: отпечаток ключа сеанса, когда начат и до какого числа | Держать вас в аккаунте | До выхода или 30 дней без использования |
-| Устройства: открытый ключ, платформа (например, `windows`), даты | Отличать ваши устройства, чтобы чужое не выдало себя за них | Пока есть аккаунт. Выход из аккаунта эту запись не стирает |
+| Устройства: открытый ключ, платформа (например, `windows`), даты | Отличать ваши устройства, чтобы чужое не выдало себя за них | Пока есть аккаунт. Выход из аккаунта эту запись не стирает. Отключить устройство или выйти везде можно в «Настройки → Аккаунт Kinolune → Мои устройства» |
 | Kinolune+: до какого числа и откуда (подарок, магазин) | Знать, что вам доступно | Пока есть аккаунт |
 | Только с Kinolune+ и своим сервером: номера узлов (открытые ключи) вашего устройства и домашних серверов | Чтобы ретранслятор пускал только их | Около недели после последнего запроса приложения, затем стираются |
 
@@ -295,7 +295,7 @@ What the server keeps once you have signed in:
 | Who you signed in with (Google or Apple), your number there, your **email**, the dates of the first and the last sign-in | To know you the next time, to answer a support request | As long as the account exists |
 | The account photo: a small square our server redraws from your Google photo or from a file you choose; where it came from and when it was set | To show it to you on your devices | Until you change it, remove it or delete the account; backups keep the earlier photo for up to 31 more days. A note that you removed it stays, so that the Google photo does not come back by itself |
 | The sign-in: a fingerprint of the session key, when it began and when it ends | To keep you signed in | Until you sign out, or 30 days without use |
-| Devices: a public key, the platform (for example `windows`), dates | To tell your devices from someone else's | As long as the account exists. Signing out does not erase this record |
+| Devices: a public key, the platform (for example `windows`), dates | To tell your devices from someone else's | As long as the account exists. Signing out does not erase this record. Sign one out, or everything at once, in “Settings → Kinolune account → My devices” |
 | Kinolune+: until when and where from (a gift, a store) | To know what you may use | As long as the account exists |
 | Only with Kinolune+ and a server of your own: the node ids (public keys) of your device and your home servers | So that the relay lets in only them | About a week after the last request of the app, then erased |
 
