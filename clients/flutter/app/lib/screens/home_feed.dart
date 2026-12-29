@@ -365,6 +365,17 @@ class HomeFeed {
     _ => Stream.value(const <LibraryItem>[]),
   };
 
+  /// Every favourite film and show, whatever is pinned to Home.
+  Stream<List<LibraryItem>> allFavorites() => switch (library) {
+    final LibraryLists l => l.favorites().map(
+      (items) => [
+        for (final i in items)
+          if (i.kind == ItemKind.movie || i.kind == ItemKind.show) i,
+      ],
+    ),
+    _ => Stream.value(const <LibraryItem>[]),
+  };
+
   /// Far enough for the Continue row.
   static bool _started(Progress p) => p.durationMs > 0
       ? p.positionMs / p.durationMs >= continueWatchingMin

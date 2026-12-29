@@ -37,7 +37,7 @@ import '../sync/own_devices_cards.dart';
 import '../theme/kinolune_theme.dart';
 import '../tv_mode/home/tv_first_cards.dart';
 import '../tv_mode/home/tv_first_row.dart';
-import '../tv_mode/home/tv_started_page.dart';
+import '../tv_mode/home/tv_wall_page.dart';
 import '../tv_mode/home/tv_turn.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -127,6 +127,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Null until they are read.
   final _recent = ValueNotifier<List<HomeShelf>?>(null);
   final _shelves = ValueNotifier<List<HomeShelf>?>(null);
+
+  /// All of the favourites, for the wall behind their shelf (DSN-065).
+  final _starred = ValueNotifier<List<LibraryItem>?>(null);
   final _debounce = Debouncer(const Duration(milliseconds: 200));
 
   /// The library changed: rows of this screen were read again.
@@ -139,6 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<List<ContinueEntry>>? _continueSub;
   StreamSubscription<List<UpNextEntry>>? _nextSub;
   StreamSubscription<List<HomeShelf>>? _recentSub, _shelvesSub;
+  StreamSubscription<List<LibraryItem>>? _starredSub;
   Library? _lib;
   late HomeFeed _feed;
   Stream<LibraryPage>? _movies, _shows;
@@ -185,6 +189,8 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(_recentSub?.cancel());
       _recentSub = _follow(_feed.recentShelves(), _recent);
       _shelvesSub = _follow(_feed.moreShelves(), _shelves);
+      unawaited(_starredSub?.cancel());
+      _starredSub = _follow(_feed.allFavorites(), _starred);
     }
   }
 
@@ -194,12 +200,14 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(_recentSub?.cancel());
     unawaited(_nextSub?.cancel());
     unawaited(_shelvesSub?.cancel());
+    unawaited(_starredSub?.cancel());
     _debounce.dispose();
     _featured.dispose();
     _continue.dispose();
     _recent.dispose();
     _next.dispose();
     _shelves.dispose();
+    _starred.dispose();
     _mainAction.dispose();
     super.dispose();
   }
@@ -472,11 +480,19 @@ class _HomeScreenState extends State<HomeScreen> {
           create: feed.favorites,
           builder: (context, items) => (items == null || items.isEmpty)
               ? const SizedBox.shrink()
-              : _PosterShelf(
-                  key: const ValueKey('home-shelf-favorites'),
-                  title: l.homeFavorites,
-                  items: items,
-                  onFocus: _featureItem,
+              : ValueListenableBuilder<List<LibraryItem>?>(
+                  valueListenable: _starred,
+                  builder: (context, all, _) => _PosterShelf(
+                    key: const ValueKey('home-shelf-favorites'),
+                    title: l.homeFavorites,
+                    items: items,
+                    onFocus: _featureItem,
+                    // Elsewhere the library has the filter at hand.
+                    onSeeAll: d.isTv && (all?.isNotEmpty ?? false)
+                        ? _openStarred
+                        : null,
+                    total: all?.length,
+                  ),
                 ),
         ),
         // UI-083: the user's playlists and those of a media server.
@@ -592,11 +608,25 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Object> _tvEntries({bool all = false}) =>
       tvFirstEntries(_continue.value, _next.value ?? const [], all: all);
 
+  void _openStarred() => Navigator.of(context)
+      .push(
+        MaterialPageRoute<void>(
+          builder: (_) => TvWallPage(
+            title: (context, n) => '${context.l10n.homeFavorites} · $n',
+            changes: _starred,
+            cards: (context) =>
+                tvTitleCards(context, _starred.value ?? const []),
+          ),
+        ),
+      )
+      .ignore();
+
   /// DSN-065: what the first row had no place for is there too.
   void _openStarted() => Navigator.of(context)
       .push(
         MaterialPageRoute<void>(
-          builder: (_) => TvStartedPage(
+          builder: (_) => TvWallPage(
+            title: (context, n) => context.l10n.tvAllStarted(n),
             changes: Listenable.merge([_continue, _next]),
             cards: (context) =>
                 tvFirstCards(context, _tvEntries(all: true), const []),

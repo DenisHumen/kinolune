@@ -272,9 +272,9 @@ void main() {
 
     await _press(t, LogicalKeyboardKey.select);
     await settle(t, 20);
-    expect(_text(t, 'tv-started-title'), 'Все начатые · 34');
-    expect(_text(t, 'tv-started-name'), 'Film 0');
-    expect(_focus.debugLabel, 'tv-started-m0');
+    expect(_text(t, 'tv-wall-title'), 'Все начатые · 34');
+    expect(_text(t, 'tv-wall-name'), 'Film 0');
+    expect(_focus.debugLabel, 'tv-wall-m0');
     await capture(t, 'dsn-065-all-started');
     // Down the wall and to the next column: always whole, with its words.
     for (final key in [
@@ -286,25 +286,25 @@ void main() {
       await _press(t, key);
       await settle(t, 12);
       final screen = Offset.zero & const Size(960, 540);
-      final words = t.getRect(_key('tv-started-name'));
+      final words = t.getRect(_key('tv-wall-name'));
       expect(screen.contains(words.bottomLeft), isTrue, reason: '$words');
       final card = _focus.rect;
       expect(card.top, greaterThanOrEqualTo(0));
     }
-    final id = _focus.debugLabel!.replaceFirst('tv-started-m', '');
+    final id = _focus.debugLabel!.replaceFirst('tv-wall-m', '');
     final film = int.parse(id);
     expect(film, greaterThan(12));
-    expect(_text(t, 'tv-started-name'), 'Film $film');
+    expect(_text(t, 'tv-wall-name'), 'Film $film');
 
     // Watched to the end elsewhere: its neighbour has the focus.
     await s.library.saveProgress(at(film, 6000000));
     await settle(t, 12);
-    expect(_focus.debugLabel, 'tv-started-m${film + 1}');
+    expect(_focus.debugLabel, 'tv-wall-m${film + 1}');
     for (var i = 0; i < 5; i++) {
       await _press(t, LogicalKeyboardKey.arrowUp);
       await settle(t, 12);
     }
-    expect(_text(t, 'tv-started-title'), 'Все начатые · 33');
+    expect(_text(t, 'tv-wall-title'), 'Все начатые · 33');
 
     // «Back» is the same card of Home.
     await _press(t, LogicalKeyboardKey.escape);
@@ -346,6 +346,71 @@ void main() {
     final size = t.getSize(tile);
     expect(size.width / size.height, closeTo(2 / 3, .01));
     await capture(t, 'dsn-065-all-of-shelf');
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('the favourites: «All» opens a wall of films and shows; one '
+      'that is no longer a favourite leaves it', (t) async {
+    final s = await open(t);
+    final lists = s.library as FakeLibrary;
+    final films = await s.library.movies().first;
+    final shows = await s.library.shows().first;
+    for (final i in (await lists.favorites().first)) {
+      await lists.setFavorite(i.id, false);
+    }
+    for (final i in [...films.take(8), shows.first]) {
+      await lists.setFavorite(i.id, true);
+    }
+    // Not all of them are on Home.
+    await lists.setFavoritePinned(films.first.id, false);
+    await settle(t, 6);
+    final row = _key('home-shelf-favorites');
+    await t.scrollUntilVisible(
+      row,
+      400,
+      scrollable: find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
+    await t.ensureVisible(row);
+    await settle(t, 6);
+    final tile = find.descendant(of: row, matching: _key('row-see-all-tile'));
+    await t.scrollUntilVisible(
+      tile,
+      400,
+      scrollable: find
+          .descendant(of: row, matching: find.byType(Scrollable))
+          .first,
+    );
+    await settle(t, 6);
+    expect(
+      find.descendant(of: tile, matching: find.text('Все · 9')),
+      findsOneWidget,
+    );
+    await t.tap(tile);
+    await settle(t, 20);
+    expect(_text(t, 'tv-wall-title'), 'Избранное · 9');
+    await capture(t, 'dsn-065-favourites');
+    final first = _focus.debugLabel!;
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    final second = _focus.debugLabel!;
+    expect(second, isNot(first));
+
+    // Its page is open: the wall behind it does not take the focus.
+    await _press(t, LogicalKeyboardKey.select);
+    await settle(t, 20);
+    final page = _focus;
+    await lists.setFavorite(second.replaceFirst('tv-wall-', ''), false);
+    await settle(t, 10);
+    expect(_focus, same(page));
+    await _press(t, LogicalKeyboardKey.escape);
+    await settle(t, 20);
+    expect(_text(t, 'tv-wall-title'), 'Избранное · 8');
+    expect(_focus.debugLabel, startsWith('tv-wall-'));
+    expect(_focus.debugLabel, isNot(second));
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

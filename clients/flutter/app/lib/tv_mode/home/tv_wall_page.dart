@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// «Все начатые» (DSN-065, docs/design/tv-mode.md 10.1): everything that was
-// started, films, episodes and recordings together, when the first row of
-// Home could not take it all. The same wall as the library's (10.2): posters,
-// the words only under the one in focus. «OK» plays, as in the row.
+// Everything a row of Home could not take (DSN-065, docs/design/tv-mode.md
+// 10.1): «Все начатые» — films, episodes and recordings together — and the
+// favourites, films and shows together. The same wall as the library's
+// (10.2): posters, the words only under the one in focus. «OK» does what it
+// does in the row.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -12,7 +13,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../../integration/library.dart' show Progress;
-import '../../l10n/l10n.dart';
 import '../../sync/live_progress.dart';
 import '../../theme/kinolune_theme.dart' show KDensity, KMotion;
 import '../../widgets/focusable.dart' show PlacedByPage;
@@ -20,18 +20,26 @@ import '../parts/tv_parts.dart';
 import '../shell/tv_top_bar.dart';
 import 'tv_first_row.dart';
 
-class TvStartedPage extends StatefulWidget {
-  const TvStartedPage({super.key, required this.changes, required this.cards});
+class TvWallPage extends StatefulWidget {
+  const TvWallPage({
+    super.key,
+    required this.title,
+    required this.changes,
+    required this.cards,
+  });
+
+  /// The heading for so many cards.
+  final String Function(BuildContext context, int count) title;
 
   /// Tells that [cards] are others now.
   final Listenable changes;
   final List<TvFirstCard> Function(BuildContext context) cards;
 
   @override
-  State<TvStartedPage> createState() => _TvStartedPageState();
+  State<TvWallPage> createState() => _TvWallPageState();
 }
 
-class _TvStartedPageState extends State<TvStartedPage> {
+class _TvWallPageState extends State<TvWallPage> {
   final _nodes = <String, FocusNode>{};
 
   /// The card with the words, by its id and its place: a film that was
@@ -84,7 +92,7 @@ class _TvStartedPageState extends State<TvStartedPage> {
   }
 
   FocusNode _nodeOf(String id) =>
-      _nodes[id] ??= FocusNode(debugLabel: 'tv-started-$id');
+      _nodes[id] ??= FocusNode(debugLabel: 'tv-wall-$id');
 
   void _changed() {
     if (!mounted) return;
@@ -152,8 +160,8 @@ class _TvStartedPageState extends State<TvStartedPage> {
                   child: Semantics(
                     header: true,
                     child: Text(
-                      context.l10n.tvAllStarted(_cards.length),
-                      key: const ValueKey('tv-started-title'),
+                      widget.title(context, _cards.length),
+                      key: const ValueKey('tv-wall-title'),
                       style: TextStyle(
                         fontSize: tvPx(46),
                         height: 1.24,
@@ -177,7 +185,7 @@ class _TvStartedPageState extends State<TvStartedPage> {
                     childCount: _cards.length,
                     findChildIndexCallback: (key) {
                       final i = _cards.indexWhere(
-                        (c) => key == ValueKey('tv-started-${c.id}'),
+                        (c) => key == ValueKey('tv-wall-${c.id}'),
                       );
                       return i < 0 ? null : i;
                     },
@@ -193,7 +201,7 @@ class _TvStartedPageState extends State<TvStartedPage> {
   }
 
   Widget _tile(TvFirstCard c, int i, double width) => PlacedByPage(
-    key: ValueKey('tv-started-${c.id}'),
+    key: ValueKey('tv-wall-${c.id}'),
     child: Builder(
       builder: (tile) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,7 +242,7 @@ class _Words extends StatelessWidget {
         children: [
           Text(
             card.title,
-            key: const ValueKey('tv-started-name'),
+            key: const ValueKey('tv-wall-name'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

@@ -89,6 +89,10 @@ TvFirstCard tvAllStartedCard(
   onPlay: open,
 );
 
+/// Films and shows as they are, each opening its page.
+List<TvFirstCard> tvTitleCards(BuildContext context, List<LibraryItem> items) =>
+    [for (final i in items) _added(context, i)];
+
 String _line(Iterable<String?> parts) =>
     [for (final p in parts) ?(p == null || p.isEmpty ? null : p)].join(' · ');
 
