@@ -2315,6 +2315,11 @@ class PlayerScreenState extends State<PlayerScreen>
         run: nextChapter,
       );
     }
+    return nextTitleAction(context);
+  }
+
+  /// The episode or the title after this one, chapters aside.
+  ({String tooltip, VoidCallback run})? nextTitleAction(BuildContext context) {
     final next = _next;
     if (next == null) return null;
     return (
@@ -3684,7 +3689,11 @@ class _Osd extends StatelessWidget {
         // together with the picture. A panel of a TV stands in their place.
         if (statsOn &&
             (placement != OsdPanelPlacement.corner || panel == OsdPanel.none))
-          StatsOverlay(engine: engine, zoom: state.zoom),
+          StatsOverlay(
+            engine: engine,
+            zoom: state.zoom,
+            titled: !state._tvPanel,
+          ),
         // A tall TV panel reaches the title bar. The low panel of a TV names
         // the film itself.
         if (!state._tvPanel &&
@@ -4092,7 +4101,7 @@ class _BottomBar extends StatelessWidget {
           onPressed: () => state.osd.openPanel(OsdPanel.settings),
         );
         if (state._tvPanel) {
-          return _tvPanel(context, s, l, bar, chapters, next, subtitles);
+          return _tvPanel(context, s, l, bar, chapters);
         }
         final desktop = layout == PlayerBarLayout.desktop;
         final more = _MoreButtons(state: state, layout: layout);
@@ -4188,11 +4197,8 @@ class _BottomBar extends StatelessWidget {
     PaPlayerStrings l,
     PlayerBarStrings bar,
     List<PlaybackChapter> chapters,
-    ({String tooltip, VoidCallback run})? next,
-    Widget subtitles,
   ) {
-    final left = remainingOf(s) * (1 / (s.rate <= 0 ? 1 : s.rate));
-    final ends = TimeOfDay.fromDateTime(DateTime.now().add(left));
+    final next = state.nextTitleAction(context);
     final chapter = chapterIndexAt(chapters, s.position);
     TvPanelAction choose(
       String key,
@@ -4226,14 +4232,7 @@ class _BottomBar extends StatelessWidget {
         facts: [
           if (chapter >= 0) chapterTitle(chapters, chapter, l),
           if (s.duration > Duration.zero)
-            bar.endsAt(
-              MaterialLocalizations.of(context).formatTimeOfDay(
-                ends,
-                alwaysUse24HourFormat:
-                    MediaQuery.alwaysUse24HourFormatOf(context) ||
-                    bar.languageCode != 'en',
-              ),
-            ),
+            bar.endsAt(endsAtLabel(state.now.value, s)),
         ].join(' · '),
         ring: transportButton(
           layout,
@@ -4292,6 +4291,14 @@ class _BottomBar extends StatelessWidget {
           duration: s.duration,
           buffer: s.buffer,
           onSeek: state.seekTo,
+          // A mouse on a computer in the TV mode.
+          trickplay: state.request.trickplay,
+          previewBottom: state.barHeight.value == null
+              ? null
+              : state.barHeight.value! -
+                    layout.margin(MediaQuery.sizeOf(context)).bottom -
+                    TvPlayerPanel.under +
+                    8,
           chapters: chapters,
           chapterName: (i) => chapterTitle(chapters, i, l),
         ),

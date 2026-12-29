@@ -157,6 +157,52 @@ void main() {
     await close(t);
   });
 
+  testWidgets('the panel: «OK» pauses, «Right» goes to what to choose, '
+      '«Down» to the line and to the choices', (t) async {
+    final state = await open(t);
+    Finder key(String k) => find.byKey(ValueKey(k));
+    bool on(String k) {
+      final ctx = FocusManager.instance.primaryFocus?.context;
+      var found = false;
+      ctx?.visitAncestorElements((e) {
+        found = e.widget.key == ValueKey(k);
+        return !found;
+      });
+      return found;
+    }
+
+    Future<void> press(LogicalKeyboardKey k) async {
+      await t.sendKeyEvent(k);
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    await press(LogicalKeyboardKey.arrowUp);
+    expect(state.osd.visible, isTrue);
+    expect(engine.calls, isNot(contains('pause')), reason: '«Up» only looks');
+    expect(key('tv-panel'), findsOneWidget);
+    // What a remote has keys for is not there.
+    for (final k in ['osd-back10', 'osd-fwd10', 'osd-fullscreen']) {
+      expect(key(k), findsNothing);
+    }
+    final panel = t.getRect(key('osd-bar'));
+    expect(panel.height, lessThan(540 * .3));
+    expect(on('osd-play'), isTrue);
+    await press(LogicalKeyboardKey.arrowRight);
+    expect(on('osd-subtitles'), isTrue);
+    await press(LogicalKeyboardKey.arrowRight);
+    expect(on('osd-audio'), isTrue);
+    await press(LogicalKeyboardKey.arrowLeft);
+    await press(LogicalKeyboardKey.arrowLeft);
+    expect(on('osd-play'), isTrue);
+    await press(LogicalKeyboardKey.select);
+    expect(engine.calls, contains('pause'));
+    await press(LogicalKeyboardKey.arrowDown);
+    expect(on('osd-scrubber'), isTrue);
+    await press(LogicalKeyboardKey.arrowDown);
+    expect(state.osd.panel, OsdPanel.subtitles);
+    await close(t);
+  });
+
   testWidgets('elsewhere the arrows do what they did', (t) async {
     final state = await open(t, tv: false);
     expect(state.thread, isNull);

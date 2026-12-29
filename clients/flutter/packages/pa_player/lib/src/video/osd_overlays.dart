@@ -191,7 +191,15 @@ String skipLabel(SkipKind kind, PaPlayerStrings l, {bool anime = false}) =>
 /// input: it is switched by S, or by «Показывать статистику» in the info
 /// panel (remote: Info, or the OSD info button).
 class StatsOverlay extends StatelessWidget {
-  const StatsOverlay({super.key, required this.engine, required this.zoom});
+  const StatsOverlay({
+    super.key,
+    required this.engine,
+    required this.zoom,
+    this.titled = true,
+  });
+
+  /// The title of the film stands at the top of the screen.
+  final bool titled;
 
   final PlayerEngine engine;
   final ValueListenable<VideoZoom> zoom;
@@ -215,7 +223,7 @@ class StatsOverlay extends StatelessWidget {
             key: const ValueKey('osd-stats'),
             margin: EdgeInsets.fromLTRB(
               compact ? 12 : 32,
-              short ? 64 : 84,
+              !titled ? 32 : (short ? 64 : 84),
               12,
               12,
             ),

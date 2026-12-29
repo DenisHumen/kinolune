@@ -283,13 +283,11 @@ void main() {
           )
           .first,
     );
-    expect(
-      stats.bottom,
-      lessThanOrEqualTo(
-        t.getRect(find.byKey(const ValueKey('osd-settings'))).top,
-      ),
-    );
-    expect(stats.top, greaterThanOrEqualTo(t.getRect(find.text('E1')).bottom));
+    // The film is named on the panel below (DSN-068).
+    final panel = t.getRect(find.byKey(const ValueKey('osd-bar')));
+    expect(stats.bottom, lessThanOrEqualTo(panel.top));
+    expect(t.getRect(find.text('E1')).top, greaterThan(panel.top));
+    expect(stats.top, greaterThanOrEqualTo(0));
     await t.pumpWidget(const SizedBox());
   });
 

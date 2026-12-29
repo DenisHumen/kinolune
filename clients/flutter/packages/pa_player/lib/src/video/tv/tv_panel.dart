@@ -24,8 +24,9 @@ class TvPanelAction extends StatelessWidget {
   final String word;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(minWidth: _px(120), maxWidth: _px(200)),
+  Widget build(BuildContext context) => Container(
+    constraints: BoxConstraints(minWidth: _px(120), maxWidth: _px(220)),
+    padding: EdgeInsets.symmetric(horizontal: _px(12)),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -68,6 +69,9 @@ class TvPlayerPanel extends StatelessWidget {
   /// [TvPanelAction]s; the app's own buttons after them.
   final List<Widget> actions;
 
+  /// Room under [line], for what stands over the panel.
+  static double get under => _px(20);
+
   /// The line of time with its times.
   final Widget line;
 
@@ -78,10 +82,11 @@ class TvPlayerPanel extends StatelessWidget {
         ? Duration.zero
         : PaTokens.osdFade,
     child: Stack(
+      key: const ValueKey('osd-bar'),
       children: [
         Positioned.fill(child: PlayerBarSurface(radius: _px(32))),
         Padding(
-          padding: EdgeInsets.fromLTRB(_px(36), _px(24), _px(40), _px(20)),
+          padding: EdgeInsets.fromLTRB(_px(36), _px(24), _px(40), under),
           child: Row(
             children: [
               ring,
@@ -116,7 +121,7 @@ class TvPlayerPanel extends StatelessWidget {
                                 if (facts.isNotEmpty)
                                   Text(
                                     facts,
-                                    key: const ValueKey('tv-panel-facts'),
+                                    key: const ValueKey('osd-ends-at'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
