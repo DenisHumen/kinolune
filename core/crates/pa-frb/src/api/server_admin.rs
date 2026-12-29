@@ -31,7 +31,9 @@ pub struct CoreServerAdminError {
     /// ended), `forbidden` (wrong setup code, not the owner, outside the
     /// roots), `not_found`, `locked` (too many attempts), `conflict` (the
     /// server has an owner already, the folder is in a library), `invalid`
-    /// (the server refused a value: a short password), `other`.
+    /// (the server refused a value: a short password), `answer_lost` (the
+    /// setup went out to the proven server and no answer came: the owner may
+    /// exist), `other`.
     pub code: String,
     /// What the server or the network said (no secrets).
     pub message: String,
@@ -626,7 +628,14 @@ impl CoreServerAdmin {
         setup_code: Option<String>,
     ) -> AdminResult<CoreServerAdmin> {
         let client = client(&address, fingerprint.as_deref())?;
-        client.setup(name.trim(), &password, setup_code.as_deref())?;
+        if let Err(e) = client.setup(name.trim(), &password, setup_code.as_deref()) {
+            let lost = client.setup_proved() && matches!(e, pa_remote::Error::Network(_));
+            let mut error = CoreServerAdminError::from(e);
+            if lost {
+                error.code = "answer_lost".into();
+            }
+            return Err(error);
+        }
         Ok(Self {
             client: Arc::new(client),
             user: name.trim().to_owned(),

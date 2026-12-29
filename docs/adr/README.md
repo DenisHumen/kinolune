@@ -252,12 +252,14 @@
 | [0259](0259-windows-hdr-window-under-the-app.md) | HDR и Dolby Vision 5 на Windows: окно видео под прозрачным окном приложения, OSD остаётся во Flutter | Принят | PLAY-DSK-003 |
 | [0260](0260-nfs-own-client.md) | NFS-бэкенд: свой клиент NFSv3 и v4.0 на Rust вместо libnfs | Предложен | NET-005 |
 | [0261](0261-ios-background-downloads.md) | Фоновые загрузки на iOS: процесс держит `BGContinuedProcessingTask` (iOS 26), остаток докачивает `BGProcessingTask`; фонового `URLSession` нет | Предложен | NET-022 |
+| [0262](0262-server-on-one-page-and-away-by-default.md) | Свой сервер: одна страница настройки, источник на всех устройствах без передачи секретов, доступ вне дома включён, но без подписки к нам не обращается; уточняет ADR-0225, ADR-0247, ADR-0136, ADR-0074 | Предложен | SRV-029 |
 | [0263](0263-devices-of-one-person-find-each-other.md) | Устройства одного человека находят друг друга после входа в аккаунт: метка аккаунта в mDNS, вне дома — ящик Kinolune+, впускает нажатие на старом устройстве, четыре рисунка вместо кода, удаления входят в состояние | Предложен | SUB-043 |
 | [NNNN](NNNN-kinolune-os-desktop-edition.md) | Издание Desktop: общая база с Server, один сеанс-пусковик, KWin в режиме ТВ с запасным cage; уточняет ADR-0178 и ADR-0258 | Предложен | DIST-042, DIST-028 |
 | [NNNN](NNNN-os-recovery-login.md) | В режим восстановления Kinolune OS входит администратор своим паролем: без пароля по умолчанию, проверяет `su`; запасной путь — флешка | Предложен | BUG-381 |
 | [NNNN](NNNN-store-demo-library.md) | Демо-медиатека играет встроенный ролик CC BY, который `tools/demo/clips.py` готовит перед сборкой для стора | Предложен | PKG-013 |
 | [NNNN](NNNN-trailer-end-refused-and-press.md) | Трейлер закрывается сам, недоступный ролик сменяется следующим, ссылки — только по нажатию | Принят | UI-036 |
 | [NNNN](NNNN-title-translator-own-inference.md) | Переводчик названий ru/uk → en: свой вывод модели на Rust (`pa-translate`), модели Firefox Translations с CDN Mozilla с закреплённым SHA-256; уточняет ADR-0238 | Принят | META-041 |
+| [NNNN](NNNN-ways-to-one-file.md) | Один файл в двух источниках — одна версия: равные размер и OSHash, путь выбирает ядро, сервер отдаёт готовые хэши | Предложен | LIB-034 |
 | [NNNN](NNNN-server-from-nothing-and-safe-update.md) | Сервер с нуля одной командой: Docker из его репозитория, копия данных до обновления и возврат прежнего сервера; уточняет ADR-0190 и ADR-0248 | Предложено | SRV-027 |
 | [NNNN](NNNN-watch-remote-through-the-phone.md) | Пульт на Apple Watch — через iPhone (WatchConnectivity) в сессию `remote`; команды `next` и `take`; часы встраиваются отдельным шагом; visionOS — с iPad-приложения | Принят | EXT-001, EXT-002 |
 | [NNNN](NNNN-watch-library.md) | Медиатека на Apple Watch — страницами с iPhone; фильм на другом устройстве открывается по ключу тайтла (`open`, `answer`); с App Lock или PIN часы ничего не хранят | Предложен | EXT-005 |

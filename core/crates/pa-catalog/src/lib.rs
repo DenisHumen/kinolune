@@ -116,6 +116,7 @@ pub mod anidb;
 pub mod anime_db;
 pub mod anime_order;
 pub mod anime_signals;
+mod any_way;
 mod audiobooks;
 pub mod book_metadata;
 mod book_names;
@@ -196,6 +197,7 @@ mod ui_settings;
 pub mod uri;
 pub mod video_frames;
 pub mod watch;
+mod ways;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
@@ -286,6 +288,7 @@ pub use subtitles::Sidecar;
 pub use title_models::{TitleModels, TitleTranslator};
 pub use trailer_choice::{StoredTrailer, TrailerChoice, TrailerDue};
 pub use twitch_source::{Reach, Route, TwitchResume, TwitchSource};
+pub use ways::Way;
 
 /// Device id written with local progress changes until profiles and
 /// device identity reach the app (SYNC-*).

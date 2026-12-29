@@ -1158,7 +1158,9 @@ pub(crate) fn run(
         for ((file_id, path), plan) in batch.iter().zip(plans) {
             // A folder rule the user taught decides first (META-017).
             let rule = rules.decide(path, plan.as_ref());
-            if recognize_file(&tx, &mut index, *file_id, path, plan, rule)? {
+            let found = recognize_file(&tx, &mut index, *file_id, path, plan, rule)?;
+            // LIB-034: the user has said what this very file is already.
+            if crate::ways::follow_decision(&tx, *file_id)? || found {
                 matched += 1;
             }
         }

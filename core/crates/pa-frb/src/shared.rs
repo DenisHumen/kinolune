@@ -166,3 +166,28 @@ pub(crate) fn leave_source(db: &Path, id: i64) {
         service.flush();
     }
 }
+
+/// Lets the sources of the own server in the library at `db` sign in with
+/// the key of this device (SRV-029), as long as `service` lives.
+pub(crate) fn sign_in_with_device_key(db: &Path, service: &std::sync::Arc<SyncService>) {
+    use pa_sources::pa_remote::away::DeviceProof;
+    let service = std::sync::Arc::downgrade(service);
+    pa_sources::set_device_prover(
+        db,
+        Some(std::sync::Arc::new(move |ask| {
+            let proof = service.upgrade()?.server_proof(
+                ask.server_id,
+                ask.challenge,
+                ask.server_sig,
+                ask.fingerprint,
+                ask.user,
+            )?;
+            Some(DeviceProof {
+                device_id: proof.device_id,
+                nonce: proof.nonce,
+                sig: proof.sig,
+                family: proof.family,
+            })
+        })),
+    );
+}

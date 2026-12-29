@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'remote_access.dart';
 
-// These functions are ignored because they are not marked as `pub`: `invalid`, `key_of`, `logged`, `smb_login`
+// These functions are ignored because they are not marked as `pub`: `invalid`, `key_of`, `logged`, `settle_kinolune`, `smb_login`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `try_from`
 
 /// Whether SFTP sources accept RSA host and user keys (NET-006; the app's
@@ -50,13 +50,37 @@ abstract class CoreSources implements RustOpaqueInterface {
   /// at home (remembering its node id and relay), then tries the ways.
   Future<CoreKinoluneRemote> kinoluneCheckRemote({required PlatformInt64 id});
 
+  /// Whether they may; null: the server is not in the family yet or too
+  /// old. After a sign-in with the password the app asks when they may
+  /// not: a new password on the server takes the permission back.
+  Future<CoreFamilyDevices?> kinoluneFamilyDevices({required PlatformInt64 id});
+
+  /// Takes it back: the other devices are signed out of the server.
+  Future<bool> kinoluneKeepFamilyOut({required PlatformInt64 id});
+
+  /// Lets the other devices of this family use the server without the
+  /// password (SRV-029): they sign in with their device keys, watch, and
+  /// manage nothing. False: the server is not in the family yet
+  /// (`CoreSync::connect_server` first) or too old. The setup calls it
+  /// after connecting the server; anywhere else the person is asked first.
+  Future<bool> kinoluneLetFamilyIn({required PlatformInt64 id});
+
+  /// This account has no Kinolune+ any more: the servers within reach
+  /// leave our relay, unless another user of the server keeps it. Call it
+  /// when the subscription ended, not on every start.
+  Future<CorePlusRelayTold> kinolunePlusRelayEnd();
+
   /// Our relay (SUB-011, Kinolune+): grants this device's relay node and
   /// the own servers that use our relay (`relay = "kinolune-plus"`,
   /// learned at home) for about a week, with a `relay` service token of
   /// `account_id` from `base_url` (the account backend). Without such a
   /// server nothing is sent. The app calls it at start, on coming to the
-  /// front at most twice a day and after a server was checked; the
-  /// server gets online at our relay within a minute of the grant.
+  /// front at most twice a day and after a server was checked. A granted
+  /// server is told so ([`CorePlusRelayGrant::told`], SRV-029): one that
+  /// waited connects to our relay from then on. A server out of reach is
+  /// told next time, so the first time must be at home.
+  ///
+  /// `relay_not_ready`: we run no relay yet; nothing is wrong at home.
   ///
   /// A relay that is used up is an answer ([`CorePlusRelayGrant::refused`],
   /// BUG-349): it is left alone until the date the backend gave, only
@@ -76,10 +100,38 @@ abstract class CoreSources implements RustOpaqueInterface {
   /// Remote access of Kinolune source `id` now. No network.
   Future<CoreKinoluneRemote> kinoluneRemote({required PlatformInt64 id});
 
+  /// Makes the server follow the default (SRV-029): switches access from
+  /// outside the home on there when it is on here and nobody ever chose
+  /// it on the server. Never against the owner or the config file, and
+  /// only from the owner's app. True if it was switched on now.
+  /// [`CoreSources::kinolune_add`] does it; for a server added earlier the
+  /// app calls it when it comes to the front at home.
+  Future<bool> kinoluneRemoteFollow({required PlatformInt64 id});
+
+  /// The person saw the line of [`CoreKinoluneRemote::tell_default`]; the
+  /// other devices do not show it again. No network.
+  Future<void> kinoluneRemoteTold({required PlatformInt64 id});
+
+  /// Access from outside the home as server `id` itself has it (SRV-029);
+  /// `None`: the server must be updated first. For its owner, signed in
+  /// with the password; `forbidden` for anybody else.
+  Future<CoreServerRemote?> kinoluneServerRemote({required PlatformInt64 id});
+
   /// Changes the settings of remote access of Kinolune source `id`.
   Future<CoreKinoluneRemote> kinoluneSetRemote({
     required PlatformInt64 id,
     required CoreKinoluneRemoteSettings settings,
+  });
+
+  /// Switches it on the server, without a restart; null stays as it is.
+  /// `relay`: `none`, `builtin`, `kinolune-plus`, the URL of the owner's
+  /// relay, or `auto`. `invalid`: the server cannot use it, or its config
+  /// file says otherwise ([`CoreServerRemote::enabled_from`]). What is
+  /// switched off here stays off.
+  Future<CoreServerRemote?> kinoluneSetServerRemote({
+    required PlatformInt64 id,
+    bool? enabled,
+    String? relay,
   });
 
   /// Signs Kinolune source `id` in again (a new password, address or

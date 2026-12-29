@@ -646,6 +646,19 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What [`SyncService::server_proof`] gives the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerProof {
+    pub device_id: String,
+    /// This device's fresh nonce, hex.
+    pub nonce: String,
+    /// Signature over the server's challenge, its certificate and the
+    /// account, hex.
+    pub sig: String,
+    /// The signed device list of the family, JSON.
+    pub family: String,
+}
+
 /// Device kind in the roster for a device class.
 pub fn kind_of(class: DeviceClass) -> DeviceKind {
     match class {
@@ -1007,6 +1020,55 @@ impl SyncService {
             .family
             .as_ref()
             .map(pa_pairing::opsig::OpSigner::new)
+    }
+
+    /// Proof for the own server `server_id` that this device is in its
+    /// family, over the server's `challenge` (SRV-029): the server signs the
+    /// device in as `user` without a password. `None` when that server is not
+    /// an active member of this device's family, or `server_sig` does not
+    /// prove that the certificate `fingerprint` this device sees is its own
+    /// (another server passes the challenge on): nothing is signed for
+    /// others, and they do not get the device list.
+    pub fn server_proof(
+        &self,
+        server_id: &str,
+        challenge: &str,
+        server_sig: &str,
+        fingerprint: &str,
+        user: &str,
+    ) -> Option<ServerProof> {
+        let roster = {
+            let state = lock(&self.inner.state);
+            let family = state.family.as_ref()?;
+            let server = pa_pairing::auth::verify_challenge(
+                family.roster(),
+                server_id,
+                challenge,
+                fingerprint,
+                server_sig,
+            )
+            .ok()?;
+            if server.kind != DeviceKind::Server {
+                return None;
+            }
+            family.roster().to_json()
+        };
+        let nonce = pa_pairing::auth::nonce().ok()?;
+        let identity = &self.inner.identity;
+        Some(ServerProof {
+            device_id: identity.device_id().to_owned(),
+            sig: pa_pairing::auth::AccountSignIn {
+                device_id: identity.device_id(),
+                server_id,
+                nonce: &nonce,
+                challenge,
+                fingerprint,
+                user,
+            }
+            .sign(identity),
+            nonce,
+            family: roster,
+        })
     }
 
     /// Whether this device has other active devices in its family.

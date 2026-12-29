@@ -514,8 +514,14 @@ impl Catalog {
             .optional()?
             .ok_or_else(|| Error::NotFound(format!("work {work}")))?;
         let files: u32 = conn.query_row(
-            "SELECT count(DISTINCT m.file_id) FROM matches m JOIN files f ON f.id = m.file_id
-             WHERE m.work_id = ?1 AND m.state <> 'rejected' AND f.missing_since_ms IS NULL",
+            concat!(
+                "SELECT count(DISTINCT ",
+                crate::ways::file_key!(),
+                " || ",
+                crate::ways::file_name!("f"),
+                ") FROM matches m JOIN files f ON f.id = m.file_id
+                 WHERE m.work_id = ?1 AND m.state <> 'rejected' AND f.missing_since_ms IS NULL"
+            ),
             [work],
             |r| r.get(0),
         )?;

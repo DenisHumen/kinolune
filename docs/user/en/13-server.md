@@ -27,7 +27,9 @@ Not sure which one? Take the first. If Docker is missing, it installs that too, 
 3. On the page: create your name and password, choose the folders with films, point your phone at the QR code.
 4. On a TV or computer open Kinolune: it finds the server by itself. Sign in with the same name and password.
 
-The server only reads your films, and only your home network can connect to it (on a Mac with Docker Desktop see [below](#windows-and-macos)). On a computer with an address on the internet, such as a rented server, the script tells you how to open the page.
+You do not need the browser page: the app does the same. Open Kinolune in the same network and press “Set up” at the server it found. On one page enter the code, a name and a password, choose the folder with your films and press “Save”. There is nothing else to set up.
+
+The server only reads your films, and only your home network can connect to it directly; with Kinolune+ your devices also reach it through our relay, which [you can switch off](#when-you-are-away-from-home) (on a Mac with Docker Desktop see [below](#windows-and-macos)). On a computer with an address on the internet, such as a rented server, the script tells you how to open the page.
 
 Run the command in a script, with nobody to answer? End it with ` --yes`, otherwise a first install stops at the question.
 
@@ -42,6 +44,18 @@ Run the command in a script, with nobody to answer? End it with ` --yes`, otherw
 If something is wrong, the script says what: Docker is not running, the port is taken, a folder is missing. If a folder cannot be read, the page shows the command that allows it.
 
 The rest of this page is for those who want the details.
+
+## When you are away from home
+
+- **At home** the app talks to the server directly. Our servers take no part in it.
+- **Away with Kinolune+** the app goes through our relay by itself, there is nothing to set up. Open Kinolune at home once, near the server: that is how the server learns of the subscription. We have not switched the relay on for everybody yet; until it runs, the app works at home as usual.
+- **Without Kinolune+** neither the app nor the server contacts our relay. When Kinolune+ ends, the app tells the server as soon as it is near it; if the app is not opened there, the server may keep its connection to the relay for up to 30 days. At home it asks nothing. When you want to watch a film from the server away from home, it says what that needs. The free ways stay: an address of your own (port forwarding, DDNS) or a relay of your own, in “Settings → Server → your server → More options”. For an address of your own the server must be told to accept connections from outside the home network: the line `clients = "any"` in its settings file.
+- **Switch it off** in the same “More options”. On the server itself, for everybody, access goes off when the app where the owner signed in with the password is near it; until then “More options” says that the server can still be reached. What is off does not come back by itself, not after an update either. What the server's settings file (section `[remote]`) or `ALPHA_MEDIA_REMOTE` says goes before the app.
+- The film travels encrypted: we do not see what you watch. We count the amount of traffic and, like any server, see the IP address.
+
+On your other devices of the same device family the server appears by itself. They sign in with their own key, without the password, as your account: they see the whole library but cannot manage the server. That includes a child's tablet; if it should not show everything, make a separate account on the server and sign in with it on the tablet. Whether devices get in without the password is up to you: when you set the server up, when you sign in with the password, and in “More options”.
+
+**Lost a device?** First remove it in “Devices”, then change the password of the server. A new password shuts every device out, and the app asks whether to let them in again.
 
 ## Docker
 
@@ -60,7 +74,7 @@ The script installs what it needs and creates the system user `kinolune-server`,
 
 - **Setup code.** While the server has no owner, the script prints a one-time code like `ABCD-EFGH-JKLM-NPQR`. The app asks for it when you add the server; the first account becomes the owner. To show it again: `sudo cat /var/lib/kinolune-server/setup-code.txt`.
 - **Access to your films.** The server needs to read your media folders, for example: `sudo setfacl -R -m u:kinolune-server:rX /srv/media`.
-- **Home network only.** The server accepts connections only from your home network (addresses like 192.168.x.x or 10.x.x.x). If firewalld or ufw is on, the script opens port 8487 and mDNS for the home network only. The server cannot be reached from the internet.
+- **Home network only.** The server accepts connections only from your home network (addresses like 192.168.x.x or 10.x.x.x). If firewalld or ufw is on, the script opens port 8487 and mDNS for the home network only. The server cannot be reached directly from the internet; with Kinolune+ your devices reach it through our relay.
 - **Update:** run the same command again. Your library and settings are kept. If the power went out during an update, run the command once more: it keeps what the server has saved since then.
 - **After a failed update** the files of the version that did not start stay in the data folder, in `.failed-update-<date>`: the last two or three. You can delete them.
 - **Remove:** the same command, ending with ` --uninstall`. Your library and settings stay in `/var/lib/kinolune-server` and `/etc/kinolune-server`. If you install the server again, they come back. To delete them as well, end the command with ` --uninstall --purge`. If a disk or another folder is connected inside these folders, nothing is deleted: the script names it.

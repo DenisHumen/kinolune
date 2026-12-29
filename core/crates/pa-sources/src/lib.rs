@@ -65,6 +65,7 @@ pub mod availability;
 mod cloud;
 mod connect;
 pub mod device_key;
+mod device_sign_in;
 mod jellyfin;
 mod kinolune;
 mod manager;
@@ -92,6 +93,7 @@ pub fn normalize_address(kind: SourceKind, address: &str) -> Result<String> {
 }
 pub use cloud::{CloudEndpoints, CloudSecret, CloudSignIn};
 pub use connect::{SpeedReport, SpeedTestOptions};
+pub use device_sign_in::set_device_prover;
 pub use jellyfin::{JellyfinAccount, JellyfinPlayback, QuickConnect, ReportEvent};
 pub use kinolune::{KinoluneAccount, kinolune_probe, kinolune_sign_in};
 pub use manager::SourceManager;
