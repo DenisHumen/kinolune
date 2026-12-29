@@ -124,7 +124,9 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -o pipefail
-          git -c core.quotepath=off diff --no-renames --name-only "$BASE...$HEAD" | python3 -I tools/l10n/weblate_scope.py
+          # The rule of the base branch: a PR does not get to change its own limit.
+          git show "$BASE:tools/l10n/weblate_scope.py" > "$RUNNER_TEMP/weblate_scope.py"
+          git -c core.quotepath=off diff --no-renames --name-only "$BASE...$HEAD" | python3 -I "$RUNNER_TEMP/weblate_scope.py"
       - name: No older open PR holds the task
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         env:
