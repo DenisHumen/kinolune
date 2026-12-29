@@ -117,6 +117,8 @@ struct Inner {
     /// Grows with every change of [`Inner::family`]: links of the old key
     /// close.
     family_epoch: watch::Sender<u64>,
+    /// Counts the fixes of recognition devices sent (SRV-032).
+    fixes: watch::Sender<u64>,
     /// The servers of the family and what each holds (SYNC-019). Never
     /// locked together with the journal.
     cluster: Mutex<Cluster>,
@@ -192,6 +194,7 @@ impl Hub {
                 require_pairing: config.require_pairing,
                 family: std::sync::RwLock::new(None),
                 family_epoch: watch::channel(0).0,
+                fixes: watch::channel(0).0,
                 cluster: Mutex::new(cluster),
                 name: std::sync::Mutex::default(),
                 compact_every: Duration::from_secs(config.compact_secs),
@@ -768,6 +771,46 @@ impl Hub {
         tokio::task::spawn_blocking(move || f(&mut hub.journal()))
             .await
             .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+    }
+
+    /// Follows the fixes of recognition that devices send.
+    pub(crate) fn fixes(&self) -> watch::Receiver<u64> {
+        self.inner.fixes.subscribe()
+    }
+
+    /// The newest fixes devices made in a source that is the server with the
+    /// certificate `pin`: other sources of the person are none of this
+    /// server's libraries. Blocking.
+    pub(crate) fn fixes_of(&self, pin: &str) -> Vec<Op> {
+        let j = self.journal();
+        let nodes = j.nodes();
+        let won = |r: &str| nodes.winning_op(r).map(|op| (r.to_owned(), op));
+        let all: Vec<(String, Op)> = nodes
+            .winners()
+            .filter(|(r, _)| r.starts_with("folder_rule\u{1f}") || r.starts_with("source\u{1f}"))
+            .filter_map(|(r, _)| won(r))
+            .collect();
+        let mine: std::collections::HashSet<&str> = all
+            .iter()
+            .filter_map(|(_, op)| match &op.body {
+                pa_sync::OpBody::SourceUpsert { source, config, .. } => {
+                    let c: serde_json::Value = serde_json::from_str(config).ok()?;
+                    let its = c["options"]["tls_pin"].as_str()?;
+                    (c["kind"] == "kinolune" && its.eq_ignore_ascii_case(pin))
+                        .then_some(source.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        all.iter()
+            .filter(|(_, op)| match &op.body {
+                pa_sync::OpBody::FolderRule { rule_key, .. } => rule_key
+                    .split_once(':')
+                    .is_some_and(|(source, _)| mine.contains(source)),
+                _ => false,
+            })
+            .map(|(_, op)| op.clone())
+            .collect()
     }
 
     fn head(&self) -> proto::Cursor {

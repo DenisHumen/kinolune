@@ -907,6 +907,38 @@ impl Server {
         // Scans of the libraries manager (SRV-005) show on the event
         // stream as `scan.progress` and `library.updated` (SRV-011).
         let library_events = self.events.forward_libraries(&self.libraries);
+        // SRV-032: what a person fixed in an app is taken here too: at the
+        // start, when it comes, and after a scan that found its folder.
+        let fixes = self.fingerprint().map(|pin| {
+            let (hub, libraries) = (self.hub.clone(), self.libraries.clone());
+            let mut scans = self.libraries.subscribe();
+            let pin = pin.to_string();
+            tokio::spawn(async move {
+                let mut news = hub.fixes();
+                loop {
+                    news.mark_unchanged();
+                    let (h, l, pin) = (hub.clone(), libraries.clone(), pin.clone());
+                    let _ =
+                        tokio::task::spawn_blocking(move || l.take_fixes(&h.fixes_of(&pin))).await;
+                    loop {
+                        tokio::select! {
+                            more = news.changed() => {
+                                if more.is_err() {
+                                    return;
+                                }
+                                break;
+                            }
+                            scan = scans.recv() => match scan {
+                                Ok(libraries::LibraryEvent::ScanDone { error: None, .. })
+                                | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => break,
+                                Ok(_) => {}
+                                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                            }
+                        }
+                    }
+                }
+            })
+        });
         // SRV-024: after every scan, previews for the new video files.
         let previews_after_scans = {
             let mut scans = self.libraries.subscribe();
@@ -1068,8 +1100,16 @@ impl Server {
         playback.abort();
         library_events.abort();
         previews_after_scans.abort();
+<<<<<<< HEAD
         for task in [storage_cleanup, trash_purge].into_iter().flatten() {
             task.abort();
+=======
+        if let Some(fixes) = fixes {
+            fixes.abort();
+        }
+        if let Some(cleanup) = storage_cleanup {
+            cleanup.abort();
+>>>>>>> origin/feat/SRV-032-a-fix-wins
         }
         let _ = tokio::task::spawn_blocking(move || drop(storage_monitor)).await;
         {
