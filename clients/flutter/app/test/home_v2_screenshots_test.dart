@@ -34,7 +34,12 @@ void main() {
       setSurface(t, size, dpr: dpr);
       await t.pumpWidget(testApp(await demoServices(), formFactor: ff));
       await settle(t, 20);
-      expect(find.byKey(const ValueKey('home-hero')), findsOneWidget);
+      expect(
+        find.byKey(
+          ValueKey(ff == FormFactor.tv ? 'tv-home-first' : 'home-hero'),
+        ),
+        findsOneWidget,
+      );
       // TV: Down from the menu lands on the main action.
       if (ff == FormFactor.tv) await pressKey(t, LogicalKeyboardKey.arrowDown);
       await capture(t, 'after-home-$name');

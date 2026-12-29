@@ -248,7 +248,12 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
   List<String> _order = const [];
 
   void _open(LibraryItem item) {
-    _opened = (id: item.id, index: _order.indexOf(item.id));
+    // Not [_order]: a row that has not changed yet has none.
+    final items = _forYou?.row.items ?? const [];
+    _opened = (
+      id: item.id,
+      index: items.indexWhere((i) => i.item.id == item.id),
+    );
     openItem(context, item);
   }
 
