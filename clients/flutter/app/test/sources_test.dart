@@ -249,6 +249,25 @@ void main() {
       expect(tlsPin('abc')!.error, SourceFormError.tlsPin);
     });
 
+    // BUG-425: after a power cut, say, and not «wrong password».
+    test('an ended sign-in asks to sign in again', () {
+      for (final raw in const [
+        'source 3: authentication failed: sign-in needed: '
+            'refresh token reused; session revoked',
+        'authentication failed: not signed in to the Kinolune server; '
+            'sign in again',
+        'authentication failed: sign-in needed: unknown refresh token',
+      ]) {
+        expect(classifySourceMessage(raw), SourceErrorCode.signedOut);
+      }
+      expect(
+        classifySourceMessage(
+          'authentication failed: sign-in needed: wrong name or password',
+        ),
+        SourceErrorCode.authFailed,
+      );
+    });
+
     // SRV-029: a server that was set up anew, at home and away from home.
     test('another certificate is said as such, never as "switched off"', () {
       for (final raw in const [

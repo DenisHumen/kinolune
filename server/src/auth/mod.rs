@@ -265,6 +265,10 @@ struct Claims {
     amr: Method,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     dev: Option<String>,
+    /// SHA-256 of the refresh token given together with it: using this one
+    /// proves that the device has both (BUG-425).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    with: Option<String>,
 }
 
 struct Inner {
@@ -276,6 +280,8 @@ struct Inner {
     pairing: Pairing,
     limiter: Limiter,
     challenges: Mutex<HashMap<String, Instant>>,
+    /// Session id → the refresh token the device was last seen to have.
+    seen: Mutex<HashMap<String, String>>,
     trust_loopback: bool,
     has_admin: AtomicBool,
     setup_code: Mutex<Option<String>>,
@@ -498,6 +504,7 @@ impl Auth {
                 pairing,
                 limiter: Limiter::new(),
                 challenges: Mutex::new(HashMap::new()),
+                seen: Mutex::new(HashMap::new()),
                 trust_loopback: config.trust_loopback,
                 has_admin: AtomicBool::new(has_admin),
                 setup_code: Mutex::new(None),
@@ -607,7 +614,7 @@ impl Auth {
 
     // --- tokens ---------------------------------------------------------------
 
-    fn access_token(&self, session: &Session, now: i64) -> String {
+    fn access_token(&self, session: &Session, with: &str, now: i64) -> String {
         let claims = Claims {
             iss: self.inner.issuer.clone(),
             sub: session
@@ -622,6 +629,7 @@ impl Auth {
             scope: session.scope,
             amr: session.method,
             dev: session.device_id.clone(),
+            with: Some(with.to_owned()),
         };
         let message = serde_json::to_vec(&claims).expect("claims serialize");
         paseto::sign(&self.inner.key, &message, &self.inner.footer, b"")
@@ -629,9 +637,10 @@ impl Auth {
 
     fn issue(&self, store: &Store, session: &Session, now: i64) -> Result<Tokens, AuthError> {
         let refresh = URL_SAFE_NO_PAD.encode(random::<32>());
-        store.insert_refresh(&sha256_hex(&refresh), &session.id, now + ms(REFRESH_TTL))?;
+        let hash = sha256_hex(&refresh);
+        store.insert_refresh(&hash, &session.id, now + ms(REFRESH_TTL))?;
         Ok(Tokens {
-            access_token: self.access_token(session, now),
+            access_token: self.access_token(session, &hash, now),
             token_type: "Bearer".to_owned(),
             expires_in: ACCESS_TTL.as_secs(),
             refresh_token: refresh,
@@ -697,6 +706,13 @@ impl Auth {
             return Err(AuthError::Unauthorized("session revoked"));
         }
         self.check_device(&store, &session, now)?;
+        if let Some(with) = claims.with {
+            let mut seen = lock(&self.inner.seen);
+            if seen.get(&session.id) != Some(&with) {
+                store.saw_refresh(&with, now)?;
+                seen.insert(session.id.clone(), with);
+            }
+        }
         Ok(Principal {
             session_id: session.id,
             user_id: session.user_id,
@@ -947,7 +963,7 @@ impl Auth {
         let hash = sha256_hex(token);
         let now = now_ms();
         let store = self.store();
-        let (session_id, expires_ms) = match store.refresh(&hash)? {
+        let (session_id, expires_ms, lost) = match store.refresh(&hash)? {
             Refresh::Unknown => return Err(AuthError::Unauthorized("unknown refresh token")),
             Refresh::Used { session_id } => {
                 store.revoke_session(&session_id, "refresh token reuse", now)?;
@@ -959,7 +975,11 @@ impl Auth {
             Refresh::Fresh {
                 session_id,
                 expires_ms,
-            } => (session_id, expires_ms),
+            } => (session_id, expires_ms, false),
+            Refresh::Lost {
+                session_id,
+                expires_ms,
+            } => (session_id, expires_ms, true),
         };
         if expires_ms <= now {
             return Err(AuthError::Unauthorized("refresh token expired"));
@@ -977,7 +997,10 @@ impl Auth {
             store.revoke_session(&session.id, "user deleted", now)?;
             return Err(AuthError::Unauthorized("session ended"));
         }
-        if !store.use_refresh(&hash, now)? {
+        if lost {
+            tracing::info!(session = %session.id, "auth: the last answer was lost, renewed again");
+            store.give_up_later(&hash, now)?;
+        } else if !store.use_refresh(&hash, now)? {
             store.revoke_session(&session.id, "refresh token reuse", now)?;
             return Err(AuthError::Unauthorized(
                 "refresh token reused; session revoked",
@@ -993,7 +1016,9 @@ impl Auth {
             let store = this.store();
             match store.refresh(&sha256_hex(&token))? {
                 Refresh::Unknown => {}
-                Refresh::Used { session_id } | Refresh::Fresh { session_id, .. } => {
+                Refresh::Used { session_id }
+                | Refresh::Lost { session_id, .. }
+                | Refresh::Fresh { session_id, .. } => {
                     store.revoke_session(&session_id, "logout", now_ms())?;
                 }
             }
