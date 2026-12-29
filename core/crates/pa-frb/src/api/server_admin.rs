@@ -682,8 +682,11 @@ impl CoreServerAdmin {
             }
             return Err(error);
         }
+        let client = Arc::new(client);
+        // «Удалить» of a film at this server goes through it (SRV-030).
+        pa_remote::keep_owner(&client);
         Ok(Self {
-            client: Arc::new(client),
+            client,
             user: name.trim().to_owned(),
             borrowed: false,
         })
@@ -698,8 +701,11 @@ impl CoreServerAdmin {
     ) -> AdminResult<CoreServerAdmin> {
         let client = client(&address, fingerprint.as_deref())?;
         client.login(name.trim(), &password)?;
+        let client = Arc::new(client);
+        // «Удалить» of a film at this server goes through it (SRV-030).
+        pa_remote::keep_owner(&client);
         Ok(Self {
-            client: Arc::new(client),
+            client,
             user: name.trim().to_owned(),
             borrowed: false,
         })

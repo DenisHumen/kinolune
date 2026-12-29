@@ -4368,6 +4368,14 @@
   "@libraryDeleteNothing": {
     "description": "LIB-029: an empty delete plan."
   },
+  "libraryDeleteOutdated": "This server is too old to delete files. Update it and try again.",
+  "@libraryDeleteOutdated": {
+    "description": "SRV-030: the user's own server has no deletion yet."
+  },
+  "libraryDeleteOwnerOnly": "Only the owner of the server can delete from it.",
+  "@libraryDeleteOwnerOnly": {
+    "description": "SRV-030: signed in at the server, but not as its owner."
+  },
   "libraryDeletePermanent": "Delete permanently",
   "@libraryDeletePermanent": {
     "description": "LIB-029: the delete without trash."

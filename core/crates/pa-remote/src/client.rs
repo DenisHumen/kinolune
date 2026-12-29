@@ -779,6 +779,20 @@ impl Client {
             .map_err(|e| network(&e))
     }
 
+    pub(crate) fn post_json<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> Result<T> {
+        let url = self.url(path);
+        let body = body.to_string();
+        read_json(self.send(&|h| {
+            h.post(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
+    }
+
     pub(crate) fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         let url = self.url(path);
         read_json(self.send(&|h| h.get(&url))?)

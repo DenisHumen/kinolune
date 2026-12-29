@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use pa_catalog::Catalog;
 use pa_remote::model::{ImageKind, ItemQuery, ListKind, ProgressUpdate};
 use pa_remote::{Client, Config as ClientConfig, Error, ServerFs, Trust};
 use pa_scanner::CancelToken;
@@ -473,4 +474,123 @@ fn reqwest_like(
         let json = text.split_once("\r\n\r\n").unwrap().1;
         serde_json::from_str(json).unwrap_or(serde_json::Value::Null)
     }
+}
+
+/// SRV-030: «Удалить» in the app on films of the server. Nobody but the
+/// owner; a device without the password goes through the owner's session.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_app_deletes_films_at_the_server() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    media(&root, "Dune (2021)/Dune.2021.mkv", 1);
+    std::fs::write(root.join("Dune (2021)/Dune.2021.ru.srt"), "1").unwrap();
+    media(&root, "Heat (1995)/Heat.1995.mkv", 2);
+    media(&root, "Ronin (1998)/Ronin.1998.mkv", 3);
+    std::fs::write(root.join("diary.txt"), "mine").unwrap();
+    let data = tmp.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let config = Config {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        metadata: pa_server::config::MetadataConfig {
+            enabled: false,
+            ..Default::default()
+        },
+        ..Config::default()
+    };
+    let server = Server::bind(&config, &data).await.unwrap();
+    let pin = server.fingerprint().unwrap();
+    let catalog = server.media().catalog().clone();
+    let films = root.clone();
+    blocking(move || {
+        catalog
+            .add_source(None, "local", "Films", films.to_str().unwrap(), None)
+            .unwrap();
+        catalog
+            .scan(None, &CancelToken::new(), &mut |_| {})
+            .unwrap();
+    })
+    .await;
+    let addr = server.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+    setup_accounts(addr, pin).await;
+
+    let apps = tmp.path().join("apps");
+    blocking(move || {
+        let address = format!("https://{addr}");
+        let config = ClientConfig::new(&address, Trust::Pinned(pin)).unwrap();
+        let sign_in = |name: &str, password: &str| {
+            let c = Client::new(&config).unwrap();
+            c.login(name, password).unwrap();
+            Arc::new(c)
+        };
+        // An app of its own, with the server added as a person adds it.
+        let app = |name: &str, password: &str, dir: &str| {
+            let db = apps.join(dir).join("library.db");
+            std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+            let app = Catalog::open(&db).unwrap();
+            let secrets = Arc::new(pa_secrets::MemoryStore::new());
+            let manager = Arc::new(pa_sources::SourceManager::open(&db, secrets).unwrap());
+            app.set_connector(Arc::new(pa_catalog::SourcesConnector::new(Arc::clone(
+                &manager,
+            ))));
+            let password = pa_secrets::SecretString::new(password);
+            let account =
+                pa_sources::kinolune_sign_in(&address, Some(&pin.to_string()), name, &password)
+                    .unwrap();
+            manager.create_kinolune(account, Some("Home")).unwrap();
+            app.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+            app
+        };
+        let film = |app: &Catalog, title: &str| {
+            let all = app.movies().unwrap();
+            all.into_iter().find(|m| m.title == title).map(|m| m.id)
+        };
+
+        // A member: refused, and nothing is touched.
+        let kira = app("Kira", "kira's own password", "kira");
+        let dune = film(&kira, "Dune").unwrap();
+        assert!(kira.delete_sources(dune).unwrap().is_empty());
+        for e in [
+            kira.plan_delete(&[dune]).map(|_| ()).unwrap_err(),
+            kira.delete_items(&[dune], true).map(|_| ()).unwrap_err(),
+        ] {
+            assert!(matches!(e, pa_catalog::Error::Denied(_)), "{e}");
+        }
+        assert!(root.join("Dune (2021)/Dune.2021.mkv").exists());
+
+        // The owner typed the password on this device: to the trash.
+        let owner = sign_in("Admin", "correct horse battery");
+        pa_remote::keep_owner(&owner);
+        let plan = kira.plan_delete(&[dune]).unwrap();
+        assert_eq!(plan[0].plan.entries[0].path.as_str(), "/Films/Dune (2021)");
+        assert!(plan[0].plan.size() > 0);
+        assert!(root.join("Dune (2021)/Dune.2021.mkv").exists());
+        let done = kira.delete_items(&[dune], false).unwrap();
+        assert_eq!(done.removed, 1);
+        assert!(!root.join("Dune (2021)").exists());
+        assert!(root.join(".kinolune-trash").exists());
+        assert_eq!(film(&kira, "Dune"), None);
+        assert!(film(&kira, "Heat").is_some());
+
+        // The session is over: refused again.
+        drop(owner);
+        let heat = film(&kira, "Heat").unwrap();
+        assert!(kira.delete_items(&[heat], true).is_err());
+
+        // The source itself is signed in as the owner: at once and for good.
+        let own = app("Admin", "correct horse battery", "own");
+        let heat = film(&own, "Heat").unwrap();
+        own.delete_items(&[heat], true).unwrap();
+        assert!(!root.join("Heat (1995)").exists());
+        let trash = std::fs::read_dir(root.join(".kinolune-trash")).unwrap();
+        assert_eq!(trash.count(), 1, "only Dune");
+        assert!(root.join("Ronin (1998)/Ronin.1998.mkv").exists());
+        assert_eq!(std::fs::read(root.join("diary.txt")).unwrap(), b"mine");
+    })
+    .await;
+    let _ = stop.send(());
+    task.await.unwrap().unwrap();
 }

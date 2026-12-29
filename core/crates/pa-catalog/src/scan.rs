@@ -655,6 +655,12 @@ impl Catalog {
         Ok(pa_vfs::files::writability(vfs.as_ref())?)
     }
 
+    /// Whether the source deletes its media itself when its owner asks
+    /// (SRV-030, [`pa_vfs::MediaDeleter`]). Asks no network.
+    pub fn source_deletes(&self, source_id: i64) -> Result<bool, Error> {
+        Ok(self.connect(source_id)?.as_media_deleter().is_some())
+    }
+
     /// Rescan of `(folder, recursive)` pairs; a damaged database is
     /// repaired and the rescan runs once more (BUG-076, as in
     /// [`scan`](Self::scan)).

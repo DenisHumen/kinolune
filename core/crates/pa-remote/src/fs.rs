@@ -392,6 +392,24 @@ impl ServerFs {
         })
     }
 
+    /// Where `path` of library `library_id` is in this tree, whether it is
+    /// listed or not (a subtitle the server does not show).
+    pub(crate) fn place(&self, library_id: i64, path: &str) -> pa_vfs::Result<Option<VfsPath>> {
+        let tree = self.tree()?;
+        let Some(root) = tree.roots.get(&library_id) else {
+            return Ok(None);
+        };
+        VfsPath::parse(&format!("/{root}/{}", path.trim_matches('/'))).map(Some)
+    }
+
+    /// Id at the server of the media file at `path`.
+    pub(crate) fn media_id(&self, path: &VfsPath) -> pa_vfs::Result<Option<i64>> {
+        Ok(match self.node(path)?.1 {
+            Node::Media { id, .. } => Some(id),
+            _ => None,
+        })
+    }
+
     fn node_path(
         &self,
         library_id: i64,
@@ -484,6 +502,10 @@ fn metadata(node: &Node) -> Metadata {
 }
 
 impl Vfs for ServerFs {
+    fn as_media_deleter(&self) -> Option<&dyn pa_vfs::MediaDeleter> {
+        Some(self)
+    }
+
     fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
         let (tree, node) = self.node(dir)?;
         let Node::Dir(children) = node else {

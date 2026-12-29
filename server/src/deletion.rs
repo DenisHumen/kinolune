@@ -17,8 +17,9 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Extension, Path as UrlPath, State};
 use axum::http::StatusCode;
-use pa_catalog::{Catalog, ItemRef, Source};
+use pa_catalog::{Catalog, DeleteTargets, ItemRef, Source};
 use pa_vfs::files::{self, Conflict, TRASH_KEEP, TrashItem};
+use pa_vfs::media_delete::Reason;
 use pa_vfs::{Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -49,7 +50,12 @@ pub enum DeletionBlock {
 #[serde(deny_unknown_fields)]
 pub struct DeletionRequest {
     /// Item ids: movies, shows, episodes (`m12`, `s3`, `e40`).
+    #[serde(default)]
     pub items: Vec<String>,
+    /// Media files by their id, as the list of files of a library gives
+    /// them: one copy of a film that has several.
+    #[serde(default)]
+    pub files: Vec<i64>,
     /// At once and for good, past the trash.
     #[serde(default)]
     pub permanent: bool,
@@ -66,6 +72,20 @@ pub struct DeletionEntry {
     pub folder: bool,
     /// Bytes.
     pub size: u64,
+    /// Why it goes.
+    pub reason: DeletionReason,
+}
+
+/// Why something goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DeletionReason {
+    /// Asked for.
+    Media,
+    /// Subtitles, a cover or an info file of it.
+    Satellite,
+    /// A folder it leaves empty.
+    Folder,
 }
 
 /// What a deletion takes, before anything goes.
@@ -123,8 +143,11 @@ fn block(
 }
 
 fn parse_items(request: &DeletionRequest) -> Result<Vec<ItemRef>, AuthError> {
-    if request.items.is_empty() || request.items.len() > MAX_ITEMS {
-        return Err(AuthError::Invalid(format!("1 to {MAX_ITEMS} items")));
+    let n = request.items.len() + request.files.len();
+    if n == 0 || n > MAX_ITEMS {
+        return Err(AuthError::Invalid(format!(
+            "1 to {MAX_ITEMS} items or files"
+        )));
     }
     request
         .items
@@ -138,7 +161,11 @@ fn parse_items(request: &DeletionRequest) -> Result<Vec<ItemRef>, AuthError> {
         .collect()
 }
 
-fn plan(catalog: &Catalog, keep_files: bool, items: &[ItemRef]) -> Result<DeletionPlan, AuthError> {
+fn plan(
+    catalog: &Catalog,
+    keep_files: bool,
+    targets: DeleteTargets<'_>,
+) -> Result<DeletionPlan, AuthError> {
     let mut out = DeletionPlan {
         entries: Vec::new(),
         size: 0,
@@ -147,7 +174,7 @@ fn plan(catalog: &Catalog, keep_files: bool, items: &[ItemRef]) -> Result<Deleti
         trash_days: TRASH_KEEP.as_secs() / 86_400,
     };
     let sources = catalog.sources().map_err(catalog_error)?;
-    for part in catalog.plan_delete(items).map_err(catalog_error)? {
+    for part in catalog.plan_delete(targets).map_err(catalog_error)? {
         out.size += part.plan.size();
         out.entries
             .extend(part.plan.entries.iter().map(|e| DeletionEntry {
@@ -155,6 +182,11 @@ fn plan(catalog: &Catalog, keep_files: bool, items: &[ItemRef]) -> Result<Deleti
                 path: e.path.as_str().trim_start_matches('/').to_owned(),
                 folder: e.is_dir,
                 size: e.size,
+                reason: match e.reason {
+                    Reason::Media => DeletionReason::Media,
+                    Reason::Satellite => DeletionReason::Satellite,
+                    Reason::EmptyFolder => DeletionReason::Folder,
+                },
             }));
         let Some(source) = sources.iter().find(|s| s.id == part.source_id) else {
             continue;
@@ -268,10 +300,30 @@ fn admin(auth: &Auth, who: Who, peer: std::net::SocketAddr) -> Result<(), AuthEr
     auth.require_admin(who.map(|Extension(p)| p).as_ref(), peer.ip())
 }
 
-fn parse(body: &Bytes) -> Result<(Vec<ItemRef>, bool), AuthError> {
+/// A checked [`DeletionRequest`].
+struct Wanted {
+    items: Vec<ItemRef>,
+    files: Vec<i64>,
+    permanent: bool,
+}
+
+impl Wanted {
+    fn targets(&self) -> DeleteTargets<'_> {
+        DeleteTargets {
+            items: &self.items,
+            files: &self.files,
+        }
+    }
+}
+
+fn parse(body: &Bytes) -> Result<Wanted, AuthError> {
     let request: DeletionRequest = serde_json::from_slice(body)
         .map_err(|e| AuthError::Invalid(format!("request body: {e}")))?;
-    Ok((parse_items(&request)?, request.permanent))
+    Ok(Wanted {
+        items: parse_items(&request)?,
+        files: request.files,
+        permanent: request.permanent,
+    })
 }
 
 /// Tells what deleting some items takes.
@@ -301,8 +353,15 @@ pub(crate) async fn plan_deletion(
     body: Bytes,
 ) -> Result<Json<DeletionPlan>, AuthError> {
     admin(&auth, who, peer)?;
-    let (items, _) = parse(&body)?;
-    let out = blocking(move || plan(libraries.catalog(), libraries.keeps_files(), &items)).await?;
+    let wanted = parse(&body)?;
+    let out = blocking(move || {
+        plan(
+            libraries.catalog(),
+            libraries.keeps_files(),
+            wanted.targets(),
+        )
+    })
+    .await?;
     Ok(Json(out))
 }
 
@@ -334,9 +393,13 @@ pub(crate) async fn delete_items(
     body: Bytes,
 ) -> Result<Json<Deleted>, AuthError> {
     admin(&auth, who, peer)?;
-    let (items, permanent) = parse(&body)?;
+    let wanted = parse(&body)?;
     let entries = blocking(move || {
-        let what = plan(libraries.catalog(), libraries.keeps_files(), &items)?;
+        let what = plan(
+            libraries.catalog(),
+            libraries.keeps_files(),
+            wanted.targets(),
+        )?;
         match what.blocked {
             Some(DeletionBlock::Off) => return Err(AuthError::Forbidden(OFF)),
             Some(DeletionBlock::ReadOnly) => return Err(AuthError::Forbidden(READ_ONLY)),
@@ -344,11 +407,11 @@ pub(crate) async fn delete_items(
         }
         let done = libraries
             .catalog()
-            .delete_items(&items, permanent)
+            .delete_items(wanted.targets(), wanted.permanent)
             .map_err(catalog_error)?;
         tracing::info!(
             entries = done.entries,
-            permanent,
+            permanent = wanted.permanent,
             "deleted from the libraries"
         );
         libraries.tell(LibraryEvent::LibrariesChanged);

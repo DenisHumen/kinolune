@@ -92,6 +92,9 @@ enum MediaDeleteError {
   /// The file stays open somewhere (another program on the server, another
   /// device), so the server refuses to delete it now (BUG-204).
   inUse,
+
+  /// The source is too old to delete: it has to be updated (SRV-030).
+  outdated,
   other,
 }
 
@@ -107,6 +110,7 @@ class MediaDeleteException implements Exception {
         'read_only' => MediaDeleteError.readOnly,
         'denied' => MediaDeleteError.denied,
         'file_in_use' => MediaDeleteError.inUse,
+        'outdated' => MediaDeleteError.outdated,
         'unavailable' || 'unreachable' => MediaDeleteError.unavailable,
         _ => MediaDeleteError.other,
       }, message);

@@ -906,7 +906,7 @@
         "tags": [
           "libraries"
         ],
-        "summary": "Moves films, shows or episodes to the trash.",
+        "summary": "Deletes films, shows or episodes, to the trash or for good.",
         "description": "With their subtitles and pictures; their history stays. All of them or\nnone: a folder the server cannot change refuses the whole request.\nFor administrators.",
         "operationId": "deleteItems",
         "requestBody": {
@@ -921,7 +921,7 @@
         },
         "responses": {
           "200": {
-            "description": "In the trash",
+            "description": "Deleted",
             "content": {
               "application/json": {
                 "schema": {
@@ -1040,6 +1040,78 @@
           },
           "404": {
             "description": "No such items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/deletions/{library}/{id}": {
+      "delete": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Deletes something in the trash for good.",
+        "description": "For administrators.",
+        "operationId": "purgeDeletion",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id in the trash",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or the folder is read-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in the trash",
             "content": {
               "application/json": {
                 "schema": {
@@ -7311,7 +7383,7 @@
       },
       "Deleted": {
         "type": "object",
-        "description": "What went to the trash.",
+        "description": "What was deleted.",
         "required": [
           "entries"
         ],
@@ -7357,7 +7429,8 @@
           "library_id",
           "path",
           "folder",
-          "size"
+          "size",
+          "reason"
         ],
         "properties": {
           "folder": {
@@ -7372,6 +7445,10 @@
           "path": {
             "type": "string",
             "description": "Path inside the library."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/DeletionReason",
+            "description": "Why it goes."
           },
           "size": {
             "type": "integer",
@@ -7429,19 +7506,37 @@
           }
         }
       },
+      "DeletionReason": {
+        "type": "string",
+        "description": "Why something goes.",
+        "enum": [
+          "media",
+          "satellite",
+          "folder"
+        ]
+      },
       "DeletionRequest": {
         "type": "object",
         "description": "What to delete.",
-        "required": [
-          "items"
-        ],
         "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Media files by their id, as the list of files of a library gives\nthem: one copy of a film that has several."
+          },
           "items": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "Item ids: movies, shows, episodes (`m12`, `s3`, `e40`)."
+          },
+          "permanent": {
+            "type": "boolean",
+            "description": "At once and for good, past the trash."
           }
         },
         "additionalProperties": false

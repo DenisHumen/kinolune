@@ -1026,6 +1026,8 @@
   "libraryDeleteMedia": "Медиафайлы",
   "libraryDeleteMore": "и ещё {count}",
   "libraryDeleteNothing": "Файлов на источнике уже нет: их удалили с другого устройства или вручную. Можно убрать запись из медиатеки.",
+  "libraryDeleteOutdated": "Сервер старой версии и ещё не умеет удалять. Обновите его и повторите.",
+  "libraryDeleteOwnerOnly": "Удалять с сервера может только его владелец.",
   "libraryDeletePermanent": "Удалить насовсем",
   "libraryDeleteReadOnly": "Источник только для чтения — удалить нельзя",
   "libraryDeleteReadOnlyNote": "только чтение",

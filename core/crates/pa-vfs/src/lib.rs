@@ -59,5 +59,5 @@ pub use error::{ErrorKind, Result, VfsError};
 pub use local::LocalFs;
 pub use path::VfsPath;
 pub use source::{ByteSource, SourceReader};
-pub use vfs::{DirEntry, EntryKind, Metadata, Prepared, Variant, Vfs};
+pub use vfs::{DirEntry, EntryKind, MediaDeleter, Metadata, Prepared, Variant, Vfs};
 pub use write::VfsWrite;

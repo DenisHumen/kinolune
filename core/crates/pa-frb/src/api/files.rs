@@ -64,6 +64,8 @@ fn catalog_error(e: c::Error) -> LibraryError {
         c::Error::NotFound(m) => error("not_found", m),
         c::Error::Invalid(m) => error("invalid", m),
         c::Error::Denied(m) => error("denied", m),
+        c::Error::ReadOnly(m) => error("read_only", m),
+        c::Error::Outdated(m) => error("outdated", m),
         c::Error::FileInUse(m) => error("file_in_use", m),
         e => error("unavailable", e),
     }
@@ -902,6 +904,10 @@ impl CoreLibrary {
         let items = item_refs(&item_ids)?;
         let catalog = self.catalog();
         for s in catalog.plan_delete(&items).map_err(catalog_error)? {
+            // The own server deletes itself and said so in the plan.
+            if catalog.source_deletes(s.source_id).map_err(catalog_error)? {
+                continue;
+            }
             if !catalog
                 .source_writable(s.source_id)
                 .map_err(catalog_error)?
