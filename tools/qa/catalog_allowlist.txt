@@ -142,6 +142,8 @@ osd-ends-at  # time the film ends, under the title (DSN-047)
 osd-panel  # container of the OSD panel (side, bottom sheet or TV top panel); its controls cited as PLAY-83 – PLAY-90
 osd-transport  # layout row of the OSD transport buttons on a narrow screen
 osd-volume  # row of the volume: the button and the line are cited
+out-of-reach-mark  # sign on a card whose server is off, cited in the row of UI-085
+out-of-reach-notice  # text on the page of such a title, not interactive
 own-video-frame-*  # preview frame image of an own clip
 own-video-frame-box-*  # frame container of an own clip
 own-videos-grid  # grid container of «Мои видео»
