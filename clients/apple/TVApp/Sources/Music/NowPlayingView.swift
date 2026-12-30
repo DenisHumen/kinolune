@@ -122,7 +122,7 @@ struct NowPlayingView: View {
     private func main(_ track: MusicTrackInfo) -> some View {
         let size: CGFloat = idle && !showsSide ? 680 : 540
         return VStack(spacing: 0) {
-            CoverArt(reference: track.artwork, seed: track.albumKey)
+            CoverArt(reference: track.artwork)
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .shadow(color: .black.opacity(0.45), radius: 50, y: 24)
@@ -470,7 +470,7 @@ private struct QueueLine: View {
     var body: some View {
         let p = V2.palette
         HStack(spacing: 22) {
-            CoverArt(reference: track.artwork, seed: track.albumKey)
+            CoverArt(reference: track.artwork)
                 .frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {

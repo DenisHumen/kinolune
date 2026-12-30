@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // DSN-030: building blocks of the v2 redesign on tvOS (docs/design/palette-v2.md,
 // vision-v2.md). Every colour is a role of RedesignPalette (palette №12 is one
-// file); the system focus engine keeps lift, shadow and parallax of the cards.
+// file). The cards themselves are in Lamp.swift (DSN-055).
 //  - AmbientBackground: the screen background, an even `bg`; on Detail one
 //    wash of the poster's colour from the top (UI-073).
 //  - ArtworkTint: a muted colour of a poster for the light of Detail.
-//  - PlaceholderArt: a calm gradient card when an item has no artwork.
-//  - FocusDwell + `dimmedUnlessFocused`: after 3 s on one card its neighbours
-//    lose some colour (ease-in, 0.5 s), as the card rule of palette-v2 says.
+//  - PlaceholderArt: an even card with the name when there is no artwork.
 //  - SelectionPlaque: the glass plaque about the focused item.
 import CoreImage
 import SwiftUI
@@ -15,12 +13,6 @@ import UIKit
 
 enum V2 {
     static let palette = RedesignPalette.current
-
-    /// Card rule of palette-v2: dwell before the neighbours dim, and how much.
-    static let dwellDelay: Duration = .seconds(3)
-    static let dimSaturation = 0.6
-    static let dimBrightness = -0.12
-    static let dimDuration = 0.5
 
     /// Corner radius of panels and plaques (one per role, palette-v2 «Требование 2»).
     static let panelRadius = Look.panelRadius
@@ -155,30 +147,24 @@ extension TVItem {
 
 // MARK: - Placeholder art
 
-/// Art of an item without a poster or still: a dark surface with the light
-/// of the item's tint from one corner and its title set large and quiet.
+/// Art of an item without a poster or still: an even matte card with its
+/// title (DSN-055: no light from a corner).
 struct PlaceholderArt: View {
     let title: String?
-    let tint: Color
     let icon: PaIcon
 
     private var p: RedesignPalette { V2.palette }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            p.surface
-            LinearGradient(
-                colors: [tint.opacity(0.55), tint.opacity(0.12), .clear],
-                startPoint: .topTrailing, endPoint: .bottomLeading
-            )
-            LinearGradient(colors: [.clear, p.bg.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+            p.surfaceRaised
             if let title, !title.isEmpty {
                 Text(title)
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(p.text.opacity(0.85))
+                    .font(.system(size: 29, weight: .semibold))
+                    .foregroundStyle(p.text)
                     .lineLimit(3)
-                    .minimumScaleFactor(0.6)
-                    .padding(18)
+                    .minimumScaleFactor(0.8)
+                    .padding(20)
             } else {
                 icon.image()
                     .resizable()
@@ -187,67 +173,9 @@ struct PlaceholderArt: View {
                     .foregroundStyle(p.textFaint)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            Rectangle().strokeBorder(p.edge, lineWidth: 1)
         }
     }
-}
-
-// MARK: - Focus dwell
-
-/// Which card has the focus and whether it has kept it for `V2.dwellDelay`.
-/// The last focused item stays as `shown` when the focus leaves the cards
-/// (the tab bar), so the plaque does not jump back.
-@MainActor
-final class FocusDwell: ObservableObject {
-    @Published private(set) var focusedID: String?
-    @Published private(set) var shown: TVItem?
-    @Published private(set) var dwelling = false
-    private var timer: Task<Void, Never>?
-
-    func changed(_ item: TVItem, focused: Bool) {
-        if focused {
-            focusedID = item.id
-            shown = item
-            restart()
-        } else if focusedID == item.id {
-            focusedID = nil
-            timer?.cancel()
-            dwelling = false
-        }
-    }
-
-    func isDimmed(_ id: String) -> Bool { dwelling && focusedID != nil && focusedID != id }
-
-    private func restart() {
-        timer?.cancel()
-        dwelling = false
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: V2.dwellDelay)
-            guard !Task.isCancelled else { return }
-            self?.dwelling = true
-        }
-    }
-}
-
-private struct DimModifier: ViewModifier {
-    let dimmed: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .saturation(dimmed ? V2.dimSaturation : 1)
-            .brightness(dimmed ? V2.dimBrightness : 0)
-            .animation(
-                dimmed
-                    ? .timingCurve(0.4, 0, 1, 1, duration: reduceMotion ? 0.15 : V2.dimDuration)
-                    : .easeOut(duration: reduceMotion ? 0.15 : 0.3),
-                value: dimmed
-            )
-    }
-}
-
-extension View {
-    /// Neighbours of a card that has kept the focus for 3 s lose some colour.
-    func dimmed(_ dimmed: Bool) -> some View { modifier(DimModifier(dimmed: dimmed)) }
 }
 
 // MARK: - Selection plaque

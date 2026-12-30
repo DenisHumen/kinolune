@@ -35,7 +35,6 @@ struct SetupView: View {
                 }
                 .focusSection()
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -222,7 +221,6 @@ struct AddSourceView: View {
                 form.frame(width: 900, alignment: .leading).focusSection()
                 side.frame(maxWidth: .infinity, alignment: .leading).focusSection()
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
         }
         .v2Background()

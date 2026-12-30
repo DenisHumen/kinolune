@@ -33,7 +33,6 @@ struct AccountView: View {
                 case .signedIn: signedIn
                 }
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }

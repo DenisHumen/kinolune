@@ -56,8 +56,5 @@ final class NextEpisodeTests: XCTestCase {
         XCTAssertEqual(ProfileAvatar.picture(for: photo)?.absoluteString, "https://example.invalid/a.png")
         XCTAssertNil(ProfileAvatar.picture(for: "color:4"))
         XCTAssertNil(ProfileAvatar.picture(for: nil))
-        XCTAssertEqual(ProfileAvatar.color(for: "color:1"), ProfileAvatar.palette[1])
-        XCTAssertEqual(ProfileAvatar.color(for: photo), ProfileAvatar.palette[2])
-        XCTAssertEqual(ProfileAvatar.color(for: "3"), ProfileAvatar.palette[3])
     }
 }

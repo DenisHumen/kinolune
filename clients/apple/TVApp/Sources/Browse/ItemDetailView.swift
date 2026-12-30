@@ -44,6 +44,7 @@ struct ItemDetailView: View {
     /// season stays selected and the focus returns to that card.
     @State private var openedEpisode: String?
     @State private var refocusEpisode: String?
+    @StateObject private var dwell = FocusDwell()
 
     var body: some View {
         ScrollView(.vertical) {
@@ -61,7 +62,6 @@ struct ItemDetailView: View {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 400)
                 }
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.top, compact ? 12 : Theme.safeVertical)
             .padding(.bottom, compact ? 0 : Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,7 +154,7 @@ struct ItemDetailView: View {
         HStack(alignment: .bottom, spacing: 56) {
             if item.kind != .episode {
                 ArtworkImage(url: item.posterURL, placeholderIcon: item.placeholderIcon,
-                             title: item.title, tint: item.paletteTint)
+                             title: item.title)
                     .frame(width: compact ? 270 : 320, height: compact ? 405 : 480)
                     .clipShape(RoundedRectangle(cornerRadius: V2.artRadius, style: .continuous))
                     .overlay {
@@ -342,7 +342,11 @@ struct ItemDetailView: View {
                         items: current.episodes,
                         start: current.episodes.contains { $0.id == next?.id } ? next?.id : nil
                     ) { episode in
-                        WideCard(item: episode, inShow: true, refocus: refocusEpisode == episode.id) {
+                        WideCard(
+                            item: episode, inShow: true,
+                            focus: .from(dwell, row: "episodes", around: dwell.lit ? CardLight.neighbour : 0),
+                            refocus: refocusEpisode == episode.id
+                        ) {
                             openedEpisode = episode.id
                             router.open(.item(id: episode.id))
                         }

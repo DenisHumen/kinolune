@@ -32,7 +32,6 @@ struct MusicView: View {
                 header
                 content
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }

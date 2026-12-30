@@ -21,6 +21,7 @@ struct LibraryGridView: View {
     )
 
     var body: some View {
+        let focus = CardFocus.from(dwell, row: "grid", around: dwell.lit ? CardLight.wall : 0)
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(alignment: .firstTextBaseline, spacing: 20) {
@@ -57,13 +58,12 @@ struct LibraryGridView: View {
                 } else {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 48) {
                         ForEach(items) { item in
-                            PosterCard(item: item, focus: .from(dwell)) { router.open(.item(id: item.id)) }
+                            PosterCard(item: item, focus: focus) { router.open(.item(id: item.id)) }
                         }
                     }
                     .padding(.vertical, 30)
                 }
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }

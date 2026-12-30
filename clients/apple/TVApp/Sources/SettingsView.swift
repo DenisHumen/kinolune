@@ -45,7 +45,6 @@ struct SettingsView: View {
                 list
             }
         }
-        .padding(.horizontal, Theme.safeHorizontal)
         .padding(.vertical, Theme.safeVertical)
         .v2Background()
         // BUG-090: the sizes as they are now, not as they were at launch.

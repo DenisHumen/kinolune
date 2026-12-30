@@ -22,7 +22,6 @@ struct HomeView: View {
                 header
                 content
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.bottom, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -86,20 +85,19 @@ struct HomeView: View {
     @ViewBuilder
     private var rows: some View {
         let home = browse.home
-        let focus = CardFocus.from(dwell)
         if !home.continueWatching.isEmpty {
             CardRow(title: String(localized: "Continue Watching"), id: "row-continue", items: home.continueWatching) { item in
-                WideCard(item: item, focus: focus) { open(item) }
+                WideCard(item: item, focus: focus("continue")) { open(item) }
             }
         }
         if !home.recentMovies.isEmpty {
             CardRow(title: String(localized: "Recently Added Movies"), id: "row-recent-movies", items: home.recentMovies) { item in
-                PosterCard(item: item, focus: focus) { open(item) }
+                PosterCard(item: item, focus: focus("movies")) { open(item) }
             }
         }
         if !home.recentShows.isEmpty {
             CardRow(title: String(localized: "Recently Added Shows"), id: "row-recent-shows", items: home.recentShows) { item in
-                PosterCard(item: item, focus: focus) { open(item) }
+                PosterCard(item: item, focus: focus("shows")) { open(item) }
             }
         }
         if browse.demo != nil { demoLine }
@@ -117,6 +115,10 @@ struct HomeView: View {
                 .accessibilityIdentifier("demo-leave")
         }
         .focusSection()
+    }
+
+    private func focus(_ row: String) -> CardFocus {
+        .from(dwell, row: row, around: CardLight.neighbour)
     }
 
     private func reload() {
