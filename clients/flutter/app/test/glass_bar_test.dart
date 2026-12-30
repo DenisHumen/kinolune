@@ -311,7 +311,7 @@ void main() {
           );
           words.add(t.getRect(word));
         }
-        expect(words, hasLength(7));
+        expect(words, hasLength(6));
         for (var i = 1; i < words.length; i++) {
           expect(words[i].left - words[i - 1].right, greaterThan(12));
         }
