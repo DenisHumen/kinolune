@@ -49,13 +49,14 @@ FROM ${BASE_IMAGE}
 # What the live system needs:
 #  - ISO tooling image-builder runs from this container (generic-iso contract): shim/grub
 #    cdboot EFI binaries, dracut-live (dmsquash-live), xorriso, squashfs-tools, isomd5sum;
-#  - alpha-installer at run time: sfdisk/wipefs (util-linux), mkfs.*, btrfs, podman, smartctl.
+#  - alpha-installer at run time: sfdisk/wipefs (util-linux), mkfs.*, btrfs, podman, smartctl;
+#  - avahi: the page of the installer is at kinolune-setup.local (live/etc/hostname, DIST-021).
 # hadolint ignore=DL3041
 RUN set -eux; \
     dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
         grub2-efi-x64-cdboot grub2-pc-modules shim-x64 dracut-live \
         xorriso squashfs-tools isomd5sum python3 \
-        util-linux dosfstools e2fsprogs btrfs-progs podman smartmontools kbd kbd-misc nano; \
+        util-linux dosfstools e2fsprogs btrfs-progs podman smartmontools kbd kbd-misc nano avahi; \
     # Firmware the installer never needs (GPU, NPU, audio, WWAN). The installed OS keeps
     # its own firmware: this only trims the live system.
     rpm -e --nodeps nvidia-gpu-firmware amd-gpu-firmware intel-gpu-firmware intel-npu-firmware \
@@ -90,7 +91,8 @@ RUN set -eux; \
     printf 'KEYMAP=us\nFONT=LatArCyrHeb-16\n' > /etc/vconsole.conf; \
     # Our installer owns tty1 (and the serial console when it is the kernel console);
     # no login prompts there. Other VTs keep getty: Alt+F2 gives a root shell for experts.
-    systemctl enable alpha-live-installer@tty1.service alpha-live-installer@ttyS0.service; \
+    systemctl enable alpha-live-installer@tty1.service alpha-live-installer@ttyS0.service \
+        alpha-live-web.service avahi-daemon.service; \
     # Fedora 45 draws the VTs with kmscon (kmsconvt@ttyN), which takes over the screen of
     # tty1 with its own login; the installer needs the plain kernel VT there.
     systemctl mask getty@tty1.service serial-getty@ttyS0.service kmsconvt@tty1.service; \

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+# The installer for a phone or a laptop on the same network (DIST-021): a page behind the
+# PIN that the installer screens show. It shares the lock of the consoles, so two
+# installations never run at once.
+[Unit]
+Description=Kinolune OS installer in a browser
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/installer
+After=NetworkManager.service
+
+[Service]
+ExecStart=/usr/bin/alpha-installer web
+Environment=HOME=/root
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
