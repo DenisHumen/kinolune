@@ -395,7 +395,7 @@ Future<void> _playVideo(
             display.wrap(
               passthrough.wrap(
                 guest
-                    ? services.filmEngineFactory
+                    ? services.filmEngineFactory ?? MediaKitEngine.create
                     : handoff.engineFactory(services.filmEngineFactory),
               ),
             ),

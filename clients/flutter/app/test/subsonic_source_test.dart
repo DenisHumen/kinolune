@@ -160,6 +160,16 @@ void main() {
       durationMs: seconds * 1000,
     );
 
+    test('a guest listens: nothing is told (DSN-073)', () async {
+      scrobbler.dispose();
+      scrobbler = MusicScrobbler(player: player, link: link, quiet: () => true)
+        ..start();
+      await player.play([track('t1', 100)]);
+      engine.emit((s) => s.copyWith(duration: const Duration(seconds: 100)));
+      play(const Duration(seconds: 90));
+      expect(scrobbler.sent, isEmpty);
+    });
+
     test('now playing at the start, played after half the track', () async {
       await player.play([track('t1', 100), track('t2', 600)]);
       engine.emit((s) => s.copyWith(duration: const Duration(seconds: 100)));
