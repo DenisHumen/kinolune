@@ -4,13 +4,12 @@
 // season tabs and the episodes of the selected season.
 // TV-009: Play/Resume opens the player (PlayerView) over the app. BUG-133: a
 // show plays the episode it goes on with, the button names it.
-// DSN-030 (v2): the light of the screen is the colour of the poster
-// (ArtworkTint), the poster beside the title, facts as glass chips, Play as
-// the main pill, season tabs as chips (the player's style).
 // TV-019 (owner 2026-12-08): a short overview with «More», the ratings and
 // the age rating on the one line of facts (DetailFacts.swift); a show has a
 // compact hero, so the season tabs and the first episodes are on the first
 // screen.
+// DSN-055: the picture of the film is the page, the words stand at its lower
+// left; the ring on Play starts it. A poster only where there is no picture.
 import SwiftUI
 
 /// An item the player is open for (`fullScreenCover(item:)`).
@@ -45,12 +44,15 @@ struct ItemDetailView: View {
     @State private var openedEpisode: String?
     @State private var refocusEpisode: String?
     @StateObject private var dwell = FocusDwell()
+    @State private var top: CGFloat = 158
+    @State private var topIsRead = false
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 28) {
                 if let item {
                     summary(item)
+                        .frame(minHeight: compact ? nil : max(0, 960 - top), alignment: .bottomLeading)
                     if item.kind == .show { seasonSection }
                 } else if loaded {
                     EmptyLibraryNote(
@@ -62,13 +64,13 @@ struct ItemDetailView: View {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 400)
                 }
             }
-            .padding(.top, compact ? 12 : Theme.safeVertical)
-            .padding(.bottom, compact ? 0 : Theme.safeVertical)
+            .padding(.top, item == nil ? Theme.safeVertical : (compact ? 12 : 0))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .pageTop($top, read: $topIsRead)
         .scrollClipDisabled()
         .defaultFocus($playFocused, true, priority: .userInitiated)
-        .background(LampBackground(item: lit, art: lit.flatMap(browse.light), page: .show))
+        .background(LampBackground(item: lit, art: lit.flatMap(browse.light), page: lit?.kind == .show ? .show : .film))
         .task(id: id) { await load() }
         .fullScreenCover(item: $playing, onDismiss: {
             // The player saved the position: new Resume, Continue Watching.
@@ -155,58 +157,52 @@ struct ItemDetailView: View {
 
     private func summary(_ item: TVItem) -> some View {
         HStack(alignment: .bottom, spacing: 56) {
-            if item.kind != .episode {
+            if item.kind != .episode, browse.light(item)?.sharp == nil {
                 ArtworkImage(url: item.posterURL, placeholderIcon: item.placeholderIcon,
                              title: item.title)
-                    .frame(width: compact ? 270 : 320, height: compact ? 405 : 480)
-                    .clipShape(RoundedRectangle(cornerRadius: V2.artRadius, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: V2.artRadius, style: .continuous)
-                            .strokeBorder(V2.palette.edge, lineWidth: 1)
-                    }
-                    .shadow(color: .black.opacity(0.5), radius: 40, y: 20)
+                    .frame(width: compact ? 240 : 320, height: compact ? 360 : 480)
+                    .clipShape(RoundedRectangle(cornerRadius: Look.cardRadius, style: .continuous))
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: compact ? 16 : 22) {
+            VStack(alignment: .leading, spacing: compact ? 16 : 20) {
                 if let label = item.episodeLabel {
                     Text([item.showTitle, label].compactMap { $0 }.joined(separator: " · "))
-                        .font(.headline)
+                        .font(.system(size: 29, weight: .medium))
                         .foregroundStyle(V2.palette.accent2)
+                        .lineLimit(1)
                 }
                 title(item)
-                if let original = item.originalTitle, original != item.title {
+                if !compact, let original = item.originalTitle, original != item.title {
                     Text(original)
-                        .font(compact ? .callout : .title3)
-                        .foregroundStyle(V2.palette.textMuted)
+                        .font(.system(size: 29))
+                        .foregroundStyle(V2.palette.accent2)
                         .lineLimit(1)
                 }
                 DetailFactsRow(facts: facts(item), details: details, genres: genres)
+                    .frame(maxWidth: DetailOverview.width, alignment: .leading)
                 if let overview = item.overview, !overview.isEmpty {
-                    DetailOverview(title: item.title, text: overview)
+                    DetailOverview(title: item.title, text: overview, lines: compact ? 2 : 3)
+                        .padding(.top, compact ? 4 : 12)
                 }
                 actions(item)
             }
+            // Outside of what measures the title: a long one would leave the
+            // dark part of the picture.
+            .frame(maxWidth: 980, alignment: .leading)
         }
-        .padding(.top, item.kind == .episode ? 260 : (compact ? 0 : 120))
     }
 
-    /// Two large lines; on a show one line, or two smaller ones when the
-    /// title is long, so the episodes below stay on the screen.
-    @ViewBuilder
+    /// One large line, or two smaller ones when the title is long.
     private func title(_ item: TVItem) -> some View {
-        if compact {
-            ViewThatFits(in: .horizontal) {
-                titleText(item, size: 60).lineLimit(1).fixedSize()
-                titleText(item, size: 38).lineLimit(2)
-            }
-        } else {
-            titleText(item, size: 72).lineLimit(2).minimumScaleFactor(0.7)
+        ViewThatFits(in: .horizontal) {
+            titleText(item, size: 76).lineLimit(1).fixedSize()
+            titleText(item, size: compact ? 48 : 57).lineLimit(2).minimumScaleFactor(0.7)
         }
     }
 
     private func titleText(_ item: TVItem, size: CGFloat) -> some View {
         Text(item.title)
-            .font(.system(size: size, weight: .bold))
+            .font(.system(size: size, weight: .semibold))
             .foregroundStyle(V2.palette.text)
             .accessibilityIdentifier("detail-title")
     }
@@ -229,19 +225,19 @@ struct ItemDetailView: View {
     }
 
     private func actions(_ item: TVItem) -> some View {
-        HStack(spacing: 30) {
+        // A show starts its next episode: the ring is of that one.
+        let played = item.kind == .show ? next : item
+        let progress = played.flatMap { live.progress(of: $0.id, stored: $0.progress) }
+        return HStack(spacing: 30) {
             Button {
                 play(item)
             } label: {
-                HStack(spacing: 14) {
-                    PaIcon.play.image()
-                        .resizable()
-                        .frame(width: 30, height: 30)
-                    Text(LocalizedStringKey(playTitle(item)))
-                }
+                RingLabel(title: playTitle(item), progress: progress, compact: compact)
             }
-            .buttonStyle(PillButtonStyle(kind: .primary))
+            .buttonStyle(RingButtonStyle())
             .accessibilityIdentifier("detail-play")
+            .accessibilityLabel(playTitle(item))
+            .accessibilityValue(TVItem.left(progress: progress, durationMs: nil) ?? "")
             .focused($playFocused)
             .onAppear(perform: openOnPlay)
             if item.kind == .episode, let showID = item.showID {
@@ -251,20 +247,16 @@ struct ItemDetailView: View {
                 .buttonStyle(PillButtonStyle(kind: .secondary))
                 .accessibilityIdentifier("detail-go-to-show")
             }
-            if let progress = live.progress(of: item.id, stored: item.progress), progress > 0 {
-                HStack(spacing: 14) {
-                    ProgressBar(progress: progress)
-                        .frame(width: 180)
-                        .clipShape(Capsule())
-                    Text("\(Int(progress * 100))% watched")
-                        .monospacedDigit()
-                        .accessibilityIdentifier("detail-progress")
-                        .font(.callout)
-                        .foregroundStyle(V2.palette.textMuted)
-                }
+            if let left = TVItem.left(progress: progress, durationMs: played?.durationMs) {
+                Text(left)
+                    .font(.system(size: 29))
+                    .monospacedDigit()
+                    .foregroundStyle(V2.palette.accent2)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("detail-progress")
             }
         }
-        .padding(.top, compact ? 6 : 14)
+        .padding(.top, compact ? 24 : 16)
     }
 
     /// «More» above Play and the season tabs take the focus too, and the
@@ -316,8 +308,8 @@ struct ItemDetailView: View {
                         // episodes come right under the tabs.
                         if let current {
                             Text(verbatim: current.title + " · " + String(localized: "\(current.episodes.count) episodes"))
-                                .font(.system(size: 26, weight: .medium))
-                                .foregroundStyle(V2.palette.textMuted)
+                                .font(.system(size: 25))
+                                .foregroundStyle(V2.palette.accent2)
                                 .accessibilityIdentifier("season-episodes")
                                 .padding(.leading, 12)
                         }
@@ -342,6 +334,7 @@ struct ItemDetailView: View {
 
                 if let current {
                     CardRow(
+                        under: 0,
                         items: current.episodes,
                         start: current.episodes.contains { $0.id == next?.id } ? next?.id : nil
                     ) { episode in

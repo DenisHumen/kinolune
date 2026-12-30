@@ -54,3 +54,19 @@ final class HomeCardsTests: XCTestCase {
         XCTAssertTrue(HomeContent().lead.isEmpty)
     }
 }
+
+final class LightRingTests: XCTestCase {
+    func testTheArcIsTheShareWatched() {
+        XCTAssertNil(LightRing.share(nil))
+        XCTAssertNil(LightRing.share(0))
+        XCTAssertEqual(LightRing.share(0.46), 0.46)
+        XCTAssertEqual(LightRing.share(0.001), 0.02, "a film just started shows something")
+        XCTAssertEqual(LightRing.share(1.2), 1)
+    }
+
+    func testTheRingFitsItsButton() {
+        for compact in [true, false] {
+            XCTAssertLessThan(RingButtonStyle.ring(compact: compact), RingButtonStyle.height(compact: compact))
+        }
+    }
+}

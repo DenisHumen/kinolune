@@ -311,7 +311,12 @@ struct LampBackground: View {
                     if let sharp {
                         Image(uiImage: sharp).resizable().opacity(sharpOn ? 1 : 0)
                     }
-                    if art != nil { LampShadeView(page: page) }
+                    if let art {
+                        LampShadeView(page: page)
+                        // Without a picture the words stand beside a poster,
+                        // further right than the shade is dark.
+                        if art.sharp == nil, page != .home { V2.palette.bg.opacity(0.5) }
+                    }
                 }
                 .transition(.opacity)
             }
