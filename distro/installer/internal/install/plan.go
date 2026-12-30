@@ -49,6 +49,9 @@ func (in *Installer) WritePlan(w io.Writer) error {
 		fmt.Fprintf(tw, "  %d\t%s\t%s\t%s\t%s\t%s\n", p.Number, p.Device, p.Label, size, p.FS, mount)
 	}
 	tw.Flush()
+	if a.Disk.Encrypt {
+		fmt.Fprintln(w, "  root and data are encrypted (LUKS2): the TPM opens them, the recovery key is shown at the end")
+	}
 
 	img := a.Image
 	fmt.Fprintf(w, "\nImage:    %s\n", img.Source)
@@ -94,7 +97,7 @@ func (in *Installer) WritePlan(w io.Writer) error {
 	for _, c := range in.DiskCommands() {
 		fmt.Fprintf(w, "  %s\n", indent(c.String()))
 	}
-	fmt.Fprintf(w, "  (mount %s at %s with /boot and /boot/efi)\n", in.Layout.Parts[2].Device, in.Root)
+	fmt.Fprintf(w, "  (mount %s at %s with /boot and /boot/efi)\n", in.Layout.Parts[2].FSDevice(), in.Root)
 	fmt.Fprintf(w, "  %s\n", in.BootcCommand())
 	fmt.Fprintf(w, "  (btrfs subvolume %s for /var, /etc/fstab, /etc/hostname, user, network, %s, SELinux labels)\n",
 		VarSubvolume, InstallInfoPath)

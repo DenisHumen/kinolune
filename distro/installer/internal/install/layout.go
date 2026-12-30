@@ -69,6 +69,15 @@ type Part struct {
 	FS         string // vfat, ext4, btrfs
 	Mountpoint string // in the installed system
 	Device     string // /dev/nvme0n1p3
+	Crypt      string // name of the encrypted volume on it, "" when it is not encrypted
+}
+
+// FSDevice is where the file system is: the partition or the opened volume on it.
+func (p Part) FSDevice() string {
+	if p.Crypt != "" {
+		return "/dev/mapper/" + p.Crypt
+	}
+	return p.Device
 }
 
 // Layout is the partition plan for one disk.
@@ -120,6 +129,10 @@ func planLayout(disk string, diskSize uint64, d answers.Disk, goarch string) (La
 	}
 	for i := range l.Parts {
 		l.Parts[i].Device = PartitionPath(disk, l.Parts[i].Number)
+		// The boot loader reads the ESP and /boot: they stay open.
+		if d.Encrypt {
+			l.Parts[i].Crypt = map[string]string{LabelRoot: CryptRoot, LabelData: CryptData}[l.Parts[i].Label]
+		}
 	}
 	return l, nil
 }

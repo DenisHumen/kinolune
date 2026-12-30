@@ -12,6 +12,7 @@ require (
 	github.com/charmbracelet/x/exp/teatest v0.0.0-20261126095604-0c8f306be07e
 	github.com/muesli/termenv v0.16.0
 	golang.org/x/sys v0.38.0
+	rsc.io/qr v0.2.0
 )
 
 require (
