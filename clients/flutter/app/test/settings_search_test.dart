@@ -205,7 +205,7 @@ void main() {
     final s = await _open(t, ff: FormFactor.tv, size: const Size(960, 540));
     await t.tap(find.byKey(const ValueKey('settings-group-playback')));
     await settle(t, 20);
-    final about = find.text(_ru.settingsMonitorFrameRateSubtitle);
+    final about = find.text(_ru.settingsContinuousPlaybackSubtitle);
     expect(about, findsOneWidget);
     for (var i = 0; i < 6 && about.evaluate().length < 2; i++) {
       await pressKey(t, LogicalKeyboardKey.arrowDown);
