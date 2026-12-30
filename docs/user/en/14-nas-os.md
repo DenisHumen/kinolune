@@ -68,6 +68,20 @@ Give the machine 4 GB of memory and a disk of 20 GB or more, and attach the ISO 
 5. Afterwards you can save the answer file to the stick: the next installation (on a second computer, say) fills in the screens by itself.
 6. Remove the stick and choose "Restart".
 
+### From a phone, without a keyboard
+
+Connect the computer with a cable to the same router as your phone or laptop.
+
+1. Start the computer from the stick, as in step 1 above.
+2. The first screen shows an address like `https://192.168.1.57` and a 6-digit PIN under the languages. Open the address on the phone. `https://kinolune-setup.local` works too.
+3. The browser warns about the certificate. This is expected: the installer made it itself. Choose "Advanced" → "Proceed".
+4. Enter the PIN and go through four steps: disk, name and administrator, network, check. Before installing, type the name of the disk that will be erased.
+5. You can lock the phone: the installation runs on the computer. When it is done, remove the stick and choose "Restart".
+
+**No monitor at all.** Take a second USB stick (FAT32 or exFAT) and create a file `kinolune-pin.txt` on it with a PIN you make up: 6 to 12 digits. Plug both sticks in before turning the computer on. Its address is `https://kinolune-setup.local`, or in your router's device list.
+
+After 5 wrong PINs the page locks for a minute. On a network you don't trust, such as a dormitory, install with a keyboard.
+
 ## First sign-in
 
 After it starts, the computer's screen shows a sign-in prompt. You don't need the monitor any more.
@@ -179,6 +193,7 @@ If you don't remember the password, or the system does not see its disk, start t
 | The computer doesn't see the stick | write the ISO again (Rufus in DD mode); allow booting from USB in the UEFI settings |
 | The installer says the computer is in the old BIOS mode | the disks are untouched. Power off, turn off CSM (Legacy) in the BIOS settings and start from the stick marked UEFI. For a virtual machine, see "Virtual machine" above |
 | The installer doesn't offer the disk you want | the Disk screen says at the bottom why a disk isn't offered: too small, it's the boot stick, it's mounted |
+| The installer page doesn't open | wait 2 minutes after power-on; use the IP address instead of the name; check the cable and that the phone is not on the guest network |
 | `kinolune.local` doesn't open | use the IP address from your router's device list; check that the phone or computer is on the same network, not the guest one |
 | Shared folders don't open | check the name and password; in the admin page → Network and access, SMB must be open |
 | The app doesn't see the server | open `https://kinolune.local:8487`: if the page opens, add the server by that address in Kinolune on the device |

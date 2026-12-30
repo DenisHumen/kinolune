@@ -37,6 +37,30 @@ var texts = map[string][3]string{
 		"Этот мастер установит Kinolune OS на один диск этого компьютера.",
 	},
 
+	// DIST-021: the same from a phone.
+	"web.title": {"Або з телефона чи ноутбука в тій самій мережі:", "Or from a phone or a laptop on the same network:", "Или с телефона либо ноутбука в той же сети:"},
+	"web.pin":   {"PIN-код: %s", "PIN: %s", "PIN-код: %s"},
+	"web.warn": {
+		"Браузер попередить про сертифікат: його створив сам інсталятор, продовжуйте.",
+		"The browser warns about the certificate: the installer made it itself, go on.",
+		"Браузер предупредит о сертификате: его создал сам установщик, продолжайте.",
+	},
+	"web.nonet": {
+		"Щоб встановити з телефона, підключіть мережевий кабель.",
+		"To install from a phone, plug in a network cable.",
+		"Чтобы установить с телефона, подключите сетевой кабель.",
+	},
+	"web.installing": {
+		"Йде встановлення з телефона чи ноутбука. Не вимикайте комп'ютер.",
+		"The system is being installed from a phone or a laptop. Do not power off.",
+		"Идёт установка с телефона или ноутбука. Не выключайте компьютер.",
+	},
+	"web.done": {
+		"Систему встановлено з телефона чи ноутбука: вийміть флешку й перезавантажте.",
+		"Installed from a phone or a laptop: remove the USB stick and reboot.",
+		"Система установлена с телефона или ноутбука: выньте флешку и перезагрузите.",
+	},
+
 	// BUG-426: the computer was started without UEFI.
 	"bios.title": {
 		"Комп'ютер запущено в старому режимі BIOS",
