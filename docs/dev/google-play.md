@@ -22,7 +22,8 @@ packaging/app/android/play-bundle.sh <версия> <номер сборки> <�
 | `KINOLUNE_REVENUECAT_GOOGLE_KEY` | подписку не купить: экран её не предлагает |
 | `KINOLUNE_ACCOUNT_URL`, `KINOLUNE_PLUS_MODE`, `KINOLUNE_PLUS_TOKEN_KEYS` | нет аккаунтов Kinolune и Kinolune+ |
 | `KINOLUNE_FCM_API_KEY`, `…_APP_ID`, `…_PROJECT_ID`, `…_SENDER_ID` | нет мгновенных уведомлений через Google |
-| `KINOLUNE_TWITCH_CLIENT_ID`, `CARGO_PA_*` | человек вводит свои ключи TMDB, Twitch и других служб |
+| `CARGO_PA_TMDB_API_KEY` | полный бандл не собирается: без ключа в приложении не было бы постеров |
+| `KINOLUNE_TWITCH_CLIENT_ID`, остальные `CARGO_PA_*` | человек вводит свои ключи Twitch и других служб |
 | `PLAY_KEYSTORE_FILE`, `PLAY_KEY_ALIAS`, `PLAY_KEYSTORE_PASSWORD` | подпись отладочная, Google такую сборку не примет |
 
 Где лежат ключи и как их хранить — [secrets.md](secrets.md).

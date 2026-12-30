@@ -9,11 +9,13 @@
 # Writes <out>/kinolune-<version>-play.aab. Needs the Android SDK, JDK, Rust,
 # Flutter, and the native libraries in place:
 #   clients/flutter/app/tool/native_libs.sh fetch
-# From the environment, all optional (docs/dev/google-play.md):
+# From the environment (docs/dev/google-play.md):
+#   CARGO_PA_TMDB_API_KEY            required: without it there are no posters
+#   CARGO_PA_*                       other project keys of the core
+# and, all optional:
 #   KINOLUNE_REVENUECAT_GOOGLE_KEY   public SDK key; without it nothing is sold
 #   KINOLUNE_ACCOUNT_URL, KINOLUNE_PLUS_MODE, KINOLUNE_PLUS_TOKEN_KEYS,
 #   KINOLUNE_TWITCH_CLIENT_ID, KINOLUNE_FCM_*   as in release-app.yml
-#   CARGO_PA_*                       project keys of the core
 #   PLAY_KEYSTORE_FILE, PLAY_KEY_ALIAS, PLAY_KEYSTORE_PASSWORD, PLAY_KEY_PASSWORD
 #                                    the upload key; without it the bundle has
 #                                    the debug signature and Google refuses it
@@ -21,13 +23,14 @@
 #                                    <out>/kinolune-<version>-play.apk (every
 #                                    ABI, debug signature) to try it on a device
 #                                    and runs the licence gate on it
-#   PLAY_ABIS                        android-arm,android-arm64,android-x64
+#   PLAY_ABIS                        only these, such as android-x64: a quick
+#                                    build for an emulator, never for Google
 set -euo pipefail
 
 die() { printf 'play-bundle.sh: error: %s\n' "$*" >&2; exit 1; }
 log() { printf 'play-bundle.sh: %s\n' "$*" >&2; }
 
-[ $# -ge 2 ] || { sed -n '4,26p' "$0" >&2; exit 2; }
+[ $# -ge 2 ] || { sed -n '4,28p' "$0" >&2; exit 2; }
 version="$1" code="$2"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 out="${3:-$root/dist}"
@@ -37,6 +40,11 @@ overrides="$app/pubspec_overrides.yaml"
 [ ! -e "$overrides" ] || die "$overrides is there already: a store build writes its own"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [ -d "$sdk/build-tools" ] || die "ANDROID_HOME is not an Android SDK"
+if [ -z "${CARGO_PA_TMDB_API_KEY:-}" ]; then
+    # DEC-008: the key is in the core, and nothing else tells that it is not.
+    [ -n "${PLAY_ABIS:-}" ] || die "no CARGO_PA_TMDB_API_KEY: this app would find no posters"
+    log "no CARGO_PA_TMDB_API_KEY: this app finds no posters"
+fi
 python3 "$root/tools/demo/clips.py" check --require || die "run: python3 tools/demo/clips.py fetch"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
@@ -61,13 +69,27 @@ done
 
 cd "$app"
 export KINOLUNE_FLAVOR=store CARGO_KINOLUNE_FLAVOR=store
+# Flutter and Gradle do not see that a project key changed and take the core of the last build. Cargo sees it,
+# so only what they remember goes away.
+rm -rf .dart_tool/flutter_build .dart_tool/hooks_runner/pa_core build/app/intermediates/flutter
 flutter pub get
 flutter build appbundle --release --build-name "$version" --build-number "$code" \
     --target-platform "${PLAY_ABIS:-android-arm,android-arm64,android-x64}" "${defines[@]}"
 aab="$out/kinolune-$version-play.aab"
 cp build/app/outputs/bundle/release/app-release.aab "$aab"
 
-"$root/packaging/app/android/check-play-bundle.sh" "$aab"
+if [ -n "${CARGO_PA_TMDB_API_KEY:-}" ]; then
+    while read -r lib; do
+        unzip -p "$aab" "$lib" > "$work/core.so"
+        grep -aqF -f <(printf '%s' "$CARGO_PA_TMDB_API_KEY") "$work/core.so" || die "$lib is without the TMDB key"
+    done < <(unzip -Z1 "$aab" 'base/lib/*/libpa_frb.so')
+fi
+
+if [ -n "${PLAY_ABIS:-}" ]; then
+    log "only for $PLAY_ABIS: not a bundle for Google Play"
+else
+    "$root/packaging/app/android/check-play-bundle.sh" "$aab"
+fi
 
 if [ -n "${BUNDLETOOL:-}" ]; then
     aapt2="$(find "$sdk/build-tools" -mindepth 2 -maxdepth 2 -name aapt2 | sort -V | tail -n1)"
@@ -77,7 +99,7 @@ if [ -n "${BUNDLETOOL:-}" ]; then
     "$root/packaging/app/android/check-native-licences.sh" "$out/native-licences.md" "$out/kinolune-$version-play.apk"
 fi
 
-if [ -n "${PLAY_KEYSTORE_FILE:-}" ]; then
+if [ -n "${PLAY_KEYSTORE_FILE:-}" ] && [ -z "${PLAY_ABIS:-}" ]; then
     : "${PLAY_KEY_ALIAS:?}" "${PLAY_KEYSTORE_PASSWORD:?}"
     export PLAY_KEYSTORE_PASSWORD PLAY_KEY_PASSWORD="${PLAY_KEY_PASSWORD:-$PLAY_KEYSTORE_PASSWORD}"
     # The debug signature goes, or Play sees two signers.
@@ -87,6 +109,6 @@ if [ -n "${PLAY_KEYSTORE_FILE:-}" ]; then
     grep -q 'jar verified' <<< "$(jarsigner -verify "$aab")" || die "the bundle is not signed"
     log "signed with the upload key"
 else
-    log "no PLAY_KEYSTORE_FILE: a build to look at, Google Play does not take it"
+    log "the signature is a debug one: a build to look at, Google Play does not take it"
 fi
 ls -l "$out" >&2
