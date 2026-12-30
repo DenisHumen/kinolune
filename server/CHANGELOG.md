@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.0-alpha.5](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.4...server-v0.1.0-alpha.5) (2026-12-29)
+
+
+### Новое · Features
+
+* **lib:** one file found two ways is one version, the own server first [LIB-034] ([#1428](https://github.com/DenisHumen/kinolune/issues/1428)) ([e5da9c4](https://github.com/DenisHumen/kinolune/commit/e5da9c4e1cc18e30bf91aace0077bbc1cd20da0c))
+* **play:** away from home the quality follows the connection by itself [SRV-031] ([#1463](https://github.com/DenisHumen/kinolune/issues/1463)) ([111dfee](https://github.com/DenisHumen/kinolune/commit/111dfee70aa62059e059361083fa7e3ca2f81564))
+* **srv:** a new device gets the ready library from the server and asks the providers nothing [SRV-032] ([#1464](https://github.com/DenisHumen/kinolune/issues/1464)) ([674fac7](https://github.com/DenisHumen/kinolune/commit/674fac7158e8127518adfad974c1bc6057f42d78))
+* **srv:** films are deleted from the app, the server has a card, the library travels in changes [SRV-030] [SRV-031] [SRV-032] [UI-085] [UI-086] ([#1474](https://github.com/DenisHumen/kinolune/issues/1474)) ([1ca3bc0](https://github.com/DenisHumen/kinolune/commit/1ca3bc017733a9673c2f4c6c8ff0be6daa5f1a22))
+* **srv:** the own server on one page, on every device, away from home by default [SRV-029] ([#1439](https://github.com/DenisHumen/kinolune/issues/1439)) ([7d20ca8](https://github.com/DenisHumen/kinolune/commit/7d20ca84836898721e1e7e22bde68aee481929f0))
+* **srv:** the server sees the folders of the computer by their real names [SRV-028] [SRV-033] ([#1443](https://github.com/DenisHumen/kinolune/issues/1443)) ([b731491](https://github.com/DenisHumen/kinolune/commit/b731491207bcc260094cc7b187b8953c3f2daa64))
+* **sync:** the devices of one person find each other after signing in [SUB-043] ([#1445](https://github.com/DenisHumen/kinolune/issues/1445)) ([c8e2686](https://github.com/DenisHumen/kinolune/commit/c8e268620d948b6f9906309102d800f6fd136ba9))
+
+
+### Исправления · Bug Fixes
+
+* **lib,srv:** a disk that is not connected does not empty the library, the server says how many watch [BUG-431] [UI-086] ([#1485](https://github.com/DenisHumen/kinolune/issues/1485)) ([d8cdd41](https://github.com/DenisHumen/kinolune/commit/d8cdd41fd6a324060e96c5a83f1515823c5e221d))
+* **lib:** a write waits for its turn instead of failing at once [BUG-412] ([#1418](https://github.com/DenisHumen/kinolune/issues/1418)) ([cb3a984](https://github.com/DenisHumen/kinolune/commit/cb3a9845eb5b5b3dc189510f6f2058c7d11077b7))
+* **srv:** a power cut no longer signs people out of their server [BUG-425] ([#1444](https://github.com/DenisHumen/kinolune/issues/1444)) ([703438b](https://github.com/DenisHumen/kinolune/commit/703438b6d50eaed96381ed2a53fd2ed3fb5955a3))
+* **sync:** a failed journal write and a corrected source leave no old state [BUG-419] [BUG-422] ([#1468](https://github.com/DenisHumen/kinolune/issues/1468)) ([59f3a77](https://github.com/DenisHumen/kinolune/commit/59f3a773b97f2441bec96e665da3bc1c6896fc1d))
+
 ## [0.1.0-alpha.4](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.3...server-v0.1.0-alpha.4) (2026-12-26)
 
 
