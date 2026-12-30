@@ -1133,6 +1133,194 @@ async fn the_lower_quality_keeps_the_subtitles() {
     server.stop().await;
 }
 
+/// Blu-ray subtitles (PGS): `lines` are `(from, to)` in ms, each a white bar
+/// at the bottom of a 160×120 picture, taller than the film.
+fn pgs(lines: &[(u32, u32)]) -> Vec<u8> {
+    let (w, h, y) = (160u16, 20u16, 100u16);
+    let mut out = Vec::new();
+    let mut segment = |kind: u8, ms: u32, body: &[u8]| {
+        out.extend_from_slice(b"PG");
+        out.extend_from_slice(&(ms * 90).to_be_bytes());
+        out.extend_from_slice(&[0; 4]);
+        out.push(kind);
+        out.extend_from_slice(&(body.len() as u16).to_be_bytes());
+        out.extend_from_slice(body);
+    };
+    let screen = |number: u16, state: u8, objects: u8| {
+        let mut b = [160u16.to_be_bytes(), 120u16.to_be_bytes()].concat();
+        b.push(0x10);
+        b.extend_from_slice(&number.to_be_bytes());
+        b.extend_from_slice(&[state, 0, 0, objects]);
+        b
+    };
+    segment(0x16, 0, &screen(0, 0x80, 0));
+    segment(0x17, 0, &[0]);
+    segment(0x80, 0, &[]);
+    let mut window = vec![1, 0, 0, 0];
+    for v in [y, w, h] {
+        window.extend_from_slice(&v.to_be_bytes());
+    }
+    // Rows of one colour: 160 pixels of palette entry 1.
+    let row = [0u8, 0xC0, 160, 1, 0, 0];
+    let pixels = row.repeat(usize::from(h));
+    for (k, (from, to)) in lines.iter().enumerate() {
+        let number = k as u16 * 2 + 1;
+        let mut b = screen(number, 0x80, 1);
+        b.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+        b.extend_from_slice(&y.to_be_bytes());
+        segment(0x16, *from, &b);
+        segment(0x17, *from, &window);
+        segment(0x14, *from, &[0, 0, 1, 235, 128, 128, 255]);
+        let mut object = vec![0, 0, 0, 0xC0];
+        object.extend_from_slice(&(pixels.len() as u32 + 4).to_be_bytes()[1..]);
+        object.extend_from_slice(&w.to_be_bytes());
+        object.extend_from_slice(&h.to_be_bytes());
+        object.extend_from_slice(&pixels);
+        segment(0x15, *from, &object);
+        segment(0x80, *from, &[]);
+        segment(0x16, *to, &screen(number + 1, 0, 0));
+        segment(0x17, *to, &window);
+        segment(0x80, *to, &[]);
+    }
+    out
+}
+
+/// SRV-031: subtitles that are pictures are a part of the video, also the
+/// line that was on the screen where the lower quality began.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_lower_quality_draws_subtitles_that_are_pictures() {
+    let Some(ff) = Ffmpeg::find() else {
+        eprintln!("SKIPPED: no FFmpeg with an H.264 encoder (set KINOLUNE_TEST_FFMPEG)");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    let (plain, sup) = (tmp.path().join("plain.mkv"), tmp.path().join("s.sup"));
+    ff.film(&plain);
+    std::fs::write(
+        &sup,
+        pgs(&[(1_000, 3_000), (9_500, 14_000), (17_000, 18_000)]),
+    )
+    .unwrap();
+    let made = ff
+        .cmd(&ff.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(&plain)
+        .arg("-i")
+        .arg(&sup)
+        .args(["-map", "0", "-map", "1", "-c", "copy"])
+        .arg(root.join("Movies/Test Film (2020).mkv"))
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&made.stderr);
+    assert!(made.status.success(), "{err}");
+    let server = start(&tmp.path().join("data"), &root, with_ffmpeg(&ff)).await;
+    let token = admin(&server).await;
+    let id = file_id(&server, &token).await;
+    let url = format!("/api/v1/files/{id}/playback");
+    let ask = |draw: bool| {
+        json!({
+            "profile": small_screen(), "subtitle_stream": 0, "start_ms": 12_000,
+            "draw_subtitles": draw,
+        })
+    };
+    // Not allowed (an app that knows nothing of it): not promised.
+    let r = server
+        .call("POST", &url, Some(&token), Some(ask(false)))
+        .await;
+    assert!(r.json()["drawn_subtitle_stream"].is_null(), "{}", r.json());
+    assert!(r.json()["subtitle_stream"].is_null(), "{}", r.json());
+
+    let r = server
+        .call("POST", &url, Some(&token), Some(ask(true)))
+        .await;
+    assert_eq!(r.status, 200, "{}", r.json());
+    let playback = r.json();
+    assert_eq!(playback["drawn_subtitle_stream"], 0);
+    assert!(playback["subtitle_stream"].is_null(), "{playback}");
+    let base = playback["url"].as_str().unwrap();
+    let base = base.strip_suffix("index.m3u8").unwrap();
+    let dir = tmp.path().join("got");
+    std::fs::create_dir_all(&dir).unwrap();
+    // From 12 s on, then the start: two runs of FFmpeg.
+    for name in [
+        "index.m3u8",
+        "init.mp4",
+        "3.m4s",
+        "4.m4s",
+        "5.m4s",
+        "0.m4s",
+        "1.m4s",
+        "2.m4s",
+    ] {
+        let r = server
+            .call("GET", &format!("{base}{name}"), None, None)
+            .await;
+        assert_eq!(r.status, 200, "{name}");
+        std::fs::write(dir.join(name), &r.body).unwrap();
+    }
+    // The darkest point where the bar is: the film has dark ones there.
+    let seen = dir.join("seen.txt");
+    let out = ff
+        .cmd(&ff.ffmpeg)
+        .current_dir(&dir)
+        .args(["-v", "error", "-i", "index.m3u8", "-an", "-vf"])
+        .arg(
+            "crop=iw*0.7:ih*0.08:iw*0.15:ih*0.86,signalstats,\
+             metadata=print:key=lavfi.signalstats.YMIN:file=seen.txt",
+        )
+        .args(["-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-f", "null", "-"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    let mut changes: Vec<(f64, bool)> = Vec::new();
+    let mut at = 0.0;
+    let mut frames = 0;
+    for line in std::fs::read_to_string(&seen).unwrap().lines() {
+        if let Some((_, t)) = line.split_once("pts_time:") {
+            at = t.trim().parse().unwrap();
+        } else if let Some((_, v)) = line.split_once("YMIN=") {
+            frames += 1;
+            let bar = v.trim().parse::<f64>().unwrap() > 150.0;
+            if changes.last().is_none_or(|(_, before)| *before != bar) {
+                changes.push((at, bar));
+            }
+        }
+    }
+    assert_eq!(frames, FILM_SECS as usize * 24, "every frame, once");
+    let expected = [
+        (0.0, false),
+        (1.0, true),
+        (3.0, false),
+        (9.5, true),
+        (14.0, false),
+        (17.0, true),
+        (18.0, false),
+    ];
+    assert_eq!(changes.len(), expected.len(), "{changes:?}");
+    for ((at, bar), (wanted, is)) in changes.iter().zip(expected) {
+        assert_eq!(*bar, is, "{changes:?}");
+        assert!((0.0..0.2).contains(&(at - wanted)), "{changes:?}");
+    }
+
+    // The app asks for them the same way.
+    let address = format!("http://{}", server.addr);
+    let drawn = tokio::task::spawn_blocking(move || {
+        let config = pa_remote::Config::new(&address, pa_remote::Trust::System).unwrap();
+        let client = pa_remote::Client::new(&config).unwrap();
+        client.login("Admin", ADMIN_PASSWORD).unwrap();
+        let mut profile = pa_remote::model::ClientProfile::libmpv();
+        profile.max_bitrate_kbps = Some(60);
+        client.playback(id, &profile, None, Some(0), None).unwrap()
+    })
+    .await
+    .unwrap();
+    assert_eq!(drawn.drawn_subtitle_stream, Some(0));
+    server.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn remuxes_for_avplayer_and_transcodes_only_the_audio() {
     let Some(ff) = Ffmpeg::find() else {

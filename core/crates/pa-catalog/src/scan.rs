@@ -439,6 +439,7 @@ impl Catalog {
                 // NFO, local art) into `pa_library::groups`. A failure is
                 // reported and the pipeline goes on.
                 on_update(ScanUpdate::new(ScanPhase::Analyzing, Some(src.id), *found));
+                let named = crate::recognize::nfo_ids(&conn, src.id)?;
                 if let Err(e) = pa_scanner::analyze_folders(
                     &mut conn,
                     src.id,
@@ -454,6 +455,7 @@ impl Catalog {
                     u.fail("io", format!("{}: folder analysis: {e}", src.name));
                     on_update(u);
                 }
+                crate::recognize::replan_named(&mut conn, src.id, &named)?;
                 // BUG-415: what the user's own server has recognized is in
                 // the library before the first file is opened over the
                 // network.
@@ -761,13 +763,15 @@ impl Catalog {
                 &mut |_| {},
             )?;
         }
+        let named = crate::recognize::nfo_ids(&conn, source_id)?;
         // Sidecars, NFO and art can change without a media file.
         for (folder, recursive) in &folders {
             if *recursive || !folder.is_root() {
                 analyze_subtree(&mut conn, source_id, vfs, folder, &skip, cancel);
             }
         }
-        if out.has_changes() {
+        let renamed = crate::recognize::replan_named(&mut conn, source_id, &named)?;
+        if out.has_changes() || renamed > 0 {
             // BUG-415: as in a scan, before any file is opened.
             if vfs.knows_hashes() {
                 crate::recognize::run_known(&mut conn, source_id)?;

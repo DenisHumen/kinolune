@@ -583,6 +583,15 @@ impl Catalog {
         Ok(out)
     }
 
+    /// Whether there is a work with this id.
+    pub fn has_work(&self, work: i64) -> Result<bool, Error> {
+        Ok(self.lock().query_row(
+            "SELECT EXISTS (SELECT 1 FROM works WHERE id = ?1)",
+            [work],
+            |r| r.get(0),
+        )?)
+    }
+
     /// The inbox entry of the work of `item` (an episode: its show), if
     /// the work is in the inbox.
     pub fn review_item(&self, item: ItemRef) -> Result<Option<ReviewItem>, Error> {

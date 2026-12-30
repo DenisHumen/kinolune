@@ -194,6 +194,36 @@ impl SqliteCache {
         })
     }
 
+    /// The entries whose key begins with `start`, by key, at most `limit`.
+    pub fn beginning_with(
+        &self,
+        start: &str,
+        limit: usize,
+    ) -> Result<Vec<(String, CacheEntry)>, CacheError> {
+        let conn = self.lock();
+        // The key itself is the index: from `start` on, while it fits.
+        let mut rows = conn.prepare_cached(
+            "SELECT key, body, fetched_at, expires_at FROM provider_cache
+             WHERE key >= ?1 ORDER BY key LIMIT ?2",
+        )?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let mut rows = rows.query(params![start, limit])?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            let key: String = row.get(0)?;
+            if !key.starts_with(start) {
+                break;
+            }
+            let entry = CacheEntry {
+                body: row.get(1)?,
+                fetched_at: from_sql(row.get(2)?),
+                expires_at: from_sql(row.get(3)?),
+            };
+            out.push((key, entry));
+        }
+        Ok(out)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }

@@ -37,6 +37,39 @@ var texts = map[string][3]string{
 		"Этот мастер установит Kinolune OS на один диск этого компьютера.",
 	},
 
+	// BUG-426: the computer was started without UEFI.
+	"bios.title": {
+		"Комп'ютер запущено в старому режимі BIOS",
+		"This computer was started in the old BIOS mode",
+		"Компьютер запущен в старом режиме BIOS",
+	},
+	"bios.why": {
+		"Kinolune OS працює лише з UEFI. Встановлення не почнеться, диски не змінено.",
+		"Kinolune OS works only with UEFI. It will not be installed, the disks are untouched.",
+		"Kinolune OS работает только с UEFI. Установка не начнётся, диски не тронуты.",
+	},
+	"bios.do": {
+		"Вимкніть комп'ютер, увімкніть UEFI і запустіть інсталятор ще раз:",
+		"Power off, turn UEFI on and start the installer again:",
+		"Выключите компьютер, включите UEFI и запустите установщик ещё раз:",
+	},
+	"bios.pc": {
+		"Комп'ютер: у налаштуваннях BIOS (Del або F2) вимкніть CSM (Legacy), у меню завантаження виберіть флешку з позначкою UEFI.",
+		"Computer: turn off CSM (Legacy) in the BIOS settings (Del or F2), then choose the USB stick marked UEFI in the boot menu.",
+		"Компьютер: в настройках BIOS (Del или F2) выключите CSM (Legacy), в меню загрузки выберите флешку с пометкой UEFI.",
+	},
+	"bios.proxmox": {
+		"Proxmox: Hardware, BIOS: OVMF (UEFI), потім Add, EFI Disk.",
+		"Proxmox: Hardware, BIOS: OVMF (UEFI), then Add, EFI Disk.",
+		"Proxmox: Hardware, BIOS: OVMF (UEFI), затем Add, EFI Disk.",
+	},
+	"bios.virtualbox": {
+		"VirtualBox: Settings, System, Enable EFI.",
+		"VirtualBox: Settings, System, Enable EFI.",
+		"VirtualBox: Settings, System, Enable EFI.",
+	},
+	"keys.bios": {"Вгору/Вниз: мова  Enter: вимкнути або перезавантажити", "Up/Down: language  Enter: power off or reboot", "Вверх/Вниз: язык  Enter: выключить или перезагрузить"},
+
 	"keys.list":    {"Вгору/Вниз: вибір  Enter: далі  Esc: назад  Ctrl+C: вихід", "Up/Down: select  Enter: next  Esc: back  Ctrl+C: exit", "Вверх/Вниз: выбор  Enter: далее  Esc: назад  Ctrl+C: выход"},
 	"keys.disk":    {"Вгору/Вниз: диск  Enter: вибрати  R: оновити  Esc: назад  Ctrl+C: вихід", "Up/Down: disk  Enter: choose  R: rescan  Esc: back  Ctrl+C: exit", "Вверх/Вниз: диск  Enter: выбрать  R: обновить  Esc: назад  Ctrl+C: выход"},
 	"keys.form":    {"Tab/Вниз: наступне поле  Пробіл: перемкнути  Enter: далі  Esc: назад", "Tab/Down: next field  Space: toggle  Enter: next  Esc: back", "Tab/Вниз: следующее поле  Пробел: переключить  Enter: далее  Esc: назад"},

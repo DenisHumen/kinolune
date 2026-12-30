@@ -3998,6 +3998,17 @@
         "summary": "What the metadata providers told this server about works.",
         "description": "For the apps of the household, so that they need not ask the providers\nthemselves. Asks no provider.",
         "operationId": "metadataAnswers",
+        "parameters": [
+          {
+            "name": "along",
+            "in": "query",
+            "description": "Also what a device asks next about the same titles: with a search the\ncards of its first results, with a card its people, seasons and\ntranslations. Left out: no.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4721,6 +4732,345 @@
           }
         },
         "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/review": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "What the server did not recognize or is not sure about.",
+        "description": "For administrators.",
+        "operationId": "review",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Works at most: 100, or up to 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What waits for a person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/review/poster": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The poster of a choice, through the image cache of the server.",
+        "description": "For administrators: the web page loads nothing from other sites.",
+        "operationId": "reviewPoster",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "description": "`poster_url` of a choice.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "description": "Width it is shown at, in pixels.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image (JPEG, PNG, WebP, GIF or AVIF)",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "400": {
+            "description": "Not a poster of a provider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider could not be reached and nothing is cached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/review/{work}": {
+      "put": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Decides what a work is. Final: scans and providers keep it, and devices\ntake the chosen film with the list of files.",
+        "description": "For administrators.",
+        "operationId": "reviewDecide",
+        "parameters": [
+          {
+            "name": "work",
+            "in": "path",
+            "description": "`work` of the entry",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Decided"
+          },
+          "400": {
+            "description": "Not a decision for this work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/review/{work}/search": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Looks for what a work could be, by a title or a link.",
+        "description": "Changes nothing. For administrators.",
+        "operationId": "reviewSearch",
+        "parameters": [
+          {
+            "name": "work",
+            "in": "path",
+            "description": "`work` of the entry",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewSearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What it could be",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewFound"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nothing to look for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server asks no provider, or none answers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
           {
             "bearer": []
           }
@@ -5827,6 +6177,67 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/log": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The newest lines of the server's log, to read and to save.",
+        "description": "Without passwords, keys, tokens, names of people's folders and names of\nfiles. For administrators.",
+        "operationId": "systemLog",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Only lines after this `id`: what is new since the last answer.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerLog"
                 }
               }
             }
@@ -7316,7 +7727,7 @@
             "items": {
               "$ref": "#/components/schemas/Answer"
             },
-            "description": "Without the questions it cannot answer."
+            "description": "Without the questions it cannot answer; with `along` also answers to\nquestions that were not asked yet."
           }
         }
       },
@@ -9052,6 +9463,48 @@
           }
         }
       },
+      "LogLevel": {
+        "type": "string",
+        "description": "How serious a line is.",
+        "enum": [
+          "error",
+          "warn",
+          "info",
+          "debug"
+        ]
+      },
+      "LogLine": {
+        "type": "object",
+        "description": "A line of the log.",
+        "required": [
+          "id",
+          "at_ms",
+          "level",
+          "text"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, Unix milliseconds.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Grows by one with every line since the server started.",
+            "minimum": 0
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel",
+            "description": "How serious."
+          },
+          "text": {
+            "type": "string",
+            "description": "The line: the part of the server, the message, `key=value` fields."
+          }
+        }
+      },
       "LoginRequest": {
         "type": "object",
         "description": "Name and password.",
@@ -10496,6 +10949,15 @@
             "$ref": "#/components/schemas/Method",
             "description": "What the profile decided before the server's limits: a `remux`\nis served as `transcode` when the file has no keyframe index or\nits video codec does not fit fMP4."
           },
+          "drawn_subtitle_stream": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The subtitle stream that is drawn into the video, when the request\nallowed it (`draw_subtitles`) and it is pictures.",
+            "minimum": 0
+          },
           "duration_ms": {
             "type": [
               "integer",
@@ -10561,6 +11023,11 @@
             "default": null,
             "minimum": 0
           },
+          "draw_subtitles": {
+            "type": "boolean",
+            "description": "`subtitle_stream` may be drawn into the video when it is pictures\n(PGS, DVD): the player then cannot turn it off.",
+            "default": false
+          },
           "profile": {
             "$ref": "#/components/schemas/ClientProfile",
             "description": "The player's capabilities.",
@@ -10588,7 +11055,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Subtitle stream to keep in a transcode or remux (position among the\nsubtitle streams, API 1.25); only text can be kept.",
+            "description": "Subtitle stream to keep in a transcode or remux (position among the\nsubtitle streams, API 1.25): text as a track of its own, pictures only with\n`draw_subtitles`.",
             "default": null,
             "minimum": 0
           }
@@ -10931,6 +11398,268 @@
             "format": "int32",
             "description": "Delete watched files Y days after they were watched.",
             "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "Review": {
+        "type": "object",
+        "description": "What waits for a person.",
+        "required": [
+          "check",
+          "manual",
+          "items"
+        ],
+        "properties": {
+          "check": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Works with a result the server is not sure about.",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEntry"
+            },
+            "description": "Those to check first, then the unknown ones by title."
+          },
+          "manual": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Works nobody knows.",
+            "minimum": 0
+          }
+        }
+      },
+      "ReviewChoice": {
+        "type": "object",
+        "description": "A film or a show a provider knows.",
+        "required": [
+          "provider",
+          "kind",
+          "id",
+          "title",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "boolean",
+            "description": "The library shows this one now."
+          },
+          "id": {
+            "type": "string",
+            "description": "Id at the provider."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`movie` or `tv` of TMDB; empty for other providers."
+          },
+          "original_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent when unknown."
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent when unknown."
+          },
+          "poster_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Poster at the provider; `GET /api/v1/review/poster` serves it."
+          },
+          "provider": {
+            "type": "string",
+            "description": "`tmdb` or `anilist`."
+          },
+          "title": {
+            "type": "string",
+            "description": "In the language of the server."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Absent when unknown."
+          }
+        }
+      },
+      "ReviewDecision": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "What the library shows is right.",
+            "required": [
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "confirm"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It is this one.",
+            "required": [
+              "provider",
+              "kind",
+              "id",
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "choose"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "description": "`id` of the choice."
+              },
+              "kind": {
+                "type": "string",
+                "description": "`kind` of the choice."
+              },
+              "provider": {
+                "type": "string",
+                "description": "`provider` of the choice."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Not a film and not a show: it keeps its own name and no provider is\nasked about it again.",
+            "required": [
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "own_video"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a person decided."
+      },
+      "ReviewEntry": {
+        "type": "object",
+        "description": "Something the server wants a person to look at.",
+        "required": [
+          "work",
+          "item_id",
+          "kind",
+          "state",
+          "title",
+          "local_title",
+          "files",
+          "sample_path",
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewChoice"
+            },
+            "description": "What it could be, the best first."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Video files of it.",
+            "minimum": 0
+          },
+          "item_id": {
+            "type": "string",
+            "description": "The item in `/api/v1/items`."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`movie`, `show` or `anime`."
+          },
+          "local_title": {
+            "type": "string",
+            "description": "The title the files are named by."
+          },
+          "sample_path": {
+            "type": "string",
+            "description": "One of them, below the folder of its library."
+          },
+          "state": {
+            "type": "string",
+            "description": "`check`: a result is shown, but the server is not sure; `manual`:\nnobody knows it."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title shown now."
+          },
+          "work": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What a decision names."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Absent when unknown."
+          }
+        }
+      },
+      "ReviewFound": {
+        "type": "object",
+        "description": "What it could be.",
+        "required": [
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewChoice"
+            },
+            "description": "The best first; empty: nothing found."
+          }
+        }
+      },
+      "ReviewSearch": {
+        "type": "object",
+        "description": "What to look for.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "A title, or a link to the film at TMDB, IMDb, TheTVDB, AniDB,\nAniList, MyAnimeList or Shikimori."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Year of the film, for a title."
           }
         },
         "additionalProperties": false
@@ -11375,6 +12104,27 @@
           }
         ],
         "description": "One frame of the event stream, tagged by `type`."
+      },
+      "ServerLog": {
+        "type": "object",
+        "description": "The newest lines of the log since the server started.",
+        "required": [
+          "lines",
+          "gap"
+        ],
+        "properties": {
+          "gap": {
+            "type": "boolean",
+            "description": "Lines between `after` and the first one here are gone already."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogLine"
+            },
+            "description": "Oldest first; without secrets and names of files."
+          }
+        }
       },
       "ServerNameBody": {
         "type": "object",

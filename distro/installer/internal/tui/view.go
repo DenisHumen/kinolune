@@ -26,6 +26,9 @@ func (m *Model) View() string {
 		body, keys = m.viewQuit(cw), tr(m.lang, "keys.menu")
 	case m.scr == scrLang:
 		body, keys = m.viewLang(cw), tr(m.lang, "keys.list")
+		if m.opt.BIOS {
+			keys = tr(m.langIdx, "keys.bios")
+		}
 	case m.scr == scrDisk:
 		body, keys = m.viewDisk(cw), tr(m.lang, "keys.disk")
 	case m.scr == scrLayout || m.scr == scrHost || m.scr == scrUser || m.scr == scrNet:
@@ -48,7 +51,7 @@ func (m *Model) View() string {
 
 	left := " Kinolune OS " + m.opt.Version + " - " + tr(m.lang, "app")
 	right := ""
-	if m.scr <= scrSummary && !m.quitOpen {
+	if m.scr <= scrSummary && !m.quitOpen && !m.opt.BIOS {
 		right = tr(m.lang, "step", int(m.scr)+1, wizardSteps) + " "
 	}
 	lines := []string{kit.Header.Render(kit.Fit(left, right, m.w)), ""}
@@ -94,6 +97,18 @@ func (m *Model) viewLang(cw int) []string {
 		out = append(out, row)
 	}
 	out = append(out, "")
+	if m.opt.BIOS {
+		out = append(out, kit.Warn.Render(tr(m.langIdx, "bios.title")))
+		out = append(out, kit.Wrap(tr(m.langIdx, "bios.why"), cw)...)
+		out = append(out, "")
+		out = append(out, kit.Wrap(tr(m.langIdx, "bios.do"), cw)...)
+		for _, k := range []string{"bios.pc", "bios.proxmox", "bios.virtualbox"} {
+			for i, l := range kit.Wrap(tr(m.langIdx, k), cw-2) {
+				out = append(out, []string{"- ", "  "}[min(i, 1)]+l)
+			}
+		}
+		return out
+	}
 	out = append(out, kit.Wrap(tr(m.langIdx, "lang.intro"), cw)...)
 	if m.opt.DryRun {
 		out = append(out, "", kit.OK.Render(tr(m.langIdx, "sum.dryrun")))
@@ -536,7 +551,7 @@ func quote(s string) string {
 
 func (m *Model) viewQuit(int) []string {
 	out := []string{kit.Title.Render(tr(m.lang, "quit.title")), ""}
-	for i, a := range quitMenu {
+	for i, a := range m.quitItems() {
 		row := kit.Marker(i == m.quitIdx) + tr(m.lang, "act."+a)
 		if i == m.quitIdx {
 			row = kit.Sel.Render(row)
