@@ -5,7 +5,8 @@
 // the disk or the server, plays over it, without sound, once. An online one
 // needs a frame of its site that nothing covers, and there is no room for one
 // here: such a film keeps its picture. When it may play is up to the rules of
-// every trailer (Settings, saving power, Reduce Motion).
+// every trailer (Settings, saving power, Reduce Motion); «Оживающие кадры» of
+// the TV mode turns only this one off.
 
 import 'dart:async';
 
@@ -94,7 +95,9 @@ class _TvAliveState extends State<TvAlive> {
 
   void _start() {
     // Somebody listens to music: the screen stays quiet too.
-    if (!mounted || Services.read(context).music.playing) return;
+    if (!mounted) return;
+    final services = Services.read(context);
+    if (services.music.playing || !services.tvMode.livingStills.value) return;
     final c = TrailerController(item: widget.item!, loop: false)
       ..setReduceMotion(MediaQuery.disableAnimationsOf(context))
       // No frame of an online trailer here.

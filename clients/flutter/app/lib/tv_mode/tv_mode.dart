@@ -60,6 +60,14 @@ class TvMode extends ChangeNotifier {
   double get interfaceSize => _interfaceSize;
   double _interfaceSize = 1;
 
+  /// «Оживающие кадры»: the large picture of Home comes alive.
+  final ValueNotifier<bool> livingStills = ValueNotifier(true);
+
+  Future<void> setLivingStills(bool on) {
+    livingStills.value = on;
+    return preferences.write(Preferences.tvLivingStills, on ? null : 'false');
+  }
+
   /// DSN-067: the step to which the picture of a title was raised, by its id.
   final ValueNotifier<Map<String, int>> raised = ValueNotifier(const {});
 
@@ -102,6 +110,8 @@ class TvMode extends ChangeNotifier {
     for (final size in TvModeScale.sizes) {
       if (_percent(size) == percent) _interfaceSize = size;
     }
+    livingStills.value =
+        await preferences.read(Preferences.tvLivingStills) != 'false';
     await _loadRaised();
     if (!supported) return;
     final ambient = int.tryParse(
@@ -155,6 +165,7 @@ class TvMode extends ChangeNotifier {
   void dispose() {
     onStart.dispose();
     raised.dispose();
+    livingStills.dispose();
     super.dispose();
   }
 }
