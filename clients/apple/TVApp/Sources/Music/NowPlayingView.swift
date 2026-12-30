@@ -266,7 +266,7 @@ private struct MusicScrubber: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(p.progressTrack)
-                        Capsule().fill(focused ? p.focusFill : p.accent)
+                        Capsule().fill(p.text)
                             .frame(width: max(8, geo.size.width * clock.progress))
                     }
                 }

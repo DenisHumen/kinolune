@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-009: the full-screen player of the tvOS app in the v2 redesign style
-// (docs/design/vision-v2.md, palette-v2.md): «жидкое стекло» panels over
-// the picture, the app palette («Оникс»), soft motion (motion/osd:
-// fade and an 8 pt slide in 0.25 s, auto-hide after 4 s).
+// TV-009: the full-screen player of the tvOS app.
 //
-// Layout (01 §2.2, Player OSD; DSN-048): the title and «ends at», under them
-// the bar — elapsed, the line with a preview over the scrub head, remaining; Skip Intro and the Next Up card at the bottom right; Down
-// opens the panel Info · Subtitles · Audio · Video at the top. The remote
-// logic is in PlayerModel; this view only routes the commands of the focus
+// DSN-055 (docs/design/tvos-glass-light.md, section 4.5): one glass panel at
+// the bottom — the ring, the title and «ends at», the line with the times
+// under it, a preview over the scrub head; Skip Intro and the next episode
+// above it at the right; Down opens the sheet Info · Subtitles · Audio ·
+// Video in the same place. The remote logic is in PlayerModel; this view only routes the commands of the focus
 // engine to it.
 import PACore
 import SwiftUI
@@ -80,7 +78,7 @@ struct PlayerView: View {
             // Darkening under the controls; deeper while paused (01 §2.2).
             LinearGradient(
                 colors: [.clear, .black.opacity(model.playing ? 0.55 : 0.7)],
-                startPoint: .center, endPoint: .bottom
+                startPoint: UnitPoint(x: 0.5, y: 0.6), endPoint: .bottom
             )
             .ignoresSafeArea()
             .opacity(model.osdVisible || !model.playing ? 1 : 0)
@@ -89,10 +87,6 @@ struct PlayerView: View {
             remoteCatcher
 
             VStack(spacing: 0) {
-                if let panel = model.panel {
-                    PlayerPanel(model: model, panel: panel, palette: palette)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
                 Spacer(minLength: 0)
                 HStack(alignment: .bottom) {
                     Spacer()
@@ -100,12 +94,16 @@ struct PlayerView: View {
                         UpNextCard(next: next, seconds: model.upNextSeconds, palette: palette)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     } else if let skip = model.activeSkip {
-                        SkipButton(kind: skip.kind, palette: palette)
+                        SkipButton(skip: skip, palette: palette)
+                            .id(skip.startMs)
                             .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
                 }
-                .padding(.bottom, 28)
-                if model.osdVisible, model.panel == nil {
+                .padding(.bottom, model.panel != nil || model.osdVisible ? 28 : 0)
+                if let panel = model.panel {
+                    PlayerPanel(model: model, panel: panel, palette: palette)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                } else if model.osdVisible {
                     BottomBar(model: model, palette: palette)
                         .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 8)))
                 }
@@ -113,7 +111,13 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
+            // The margins are counted from the edges of the screen.
+            .ignoresSafeArea()
             .animation(.easeOut(duration: 0.25), value: model.osdVisible)
+            .animation(
+                model.panel == nil ? .easeOut(duration: 0.2) : .spring(response: 0.34, dampingFraction: 0.95),
+                value: model.panel == nil
+            )
             .animation(.easeOut(duration: 0.25), value: model.activeSkip?.startMs)
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.upNextVisible)
 
@@ -180,65 +184,77 @@ private struct VideoSurface: UIViewRepresentable {
 
 // MARK: - Bottom bar
 
-/// The bar of the player (DSN-048), the same as on the other devices: one
-/// nearly black panel with the time, the line and what is left. The remote
-/// plays, pauses and seeks by itself, so there are no buttons to aim at;
-/// the sign on the left says what it does now.
+/// The panel of the player. The remote plays, pauses and seeks by itself, so
+/// there are no buttons to aim at: the ring says what the film does now and
+/// how much of it is behind.
 private struct BottomBar: View {
+    static let size = CGSize(width: 1600, height: 208)
+
     @ObservedObject var model: PlayerModel
     let palette: RedesignPalette
 
+    private var share: Double {
+        model.durationMs > 0 ? Double(model.positionMs) / Double(model.durationMs) : 0
+    }
+
     var body: some View {
         let at = model.scrubMs ?? model.positionMs
-        VStack(alignment: .leading, spacing: 26) {
-            HStack(alignment: .lastTextBaseline, spacing: 24) {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let sub = model.subheading {
-                        Text(sub)
-                            .font(.system(size: 26, weight: .semibold))
-                            .foregroundStyle(palette.textMuted)
-                            .accessibilityIdentifier("player-subheading")
+        HStack(spacing: 40) {
+            LightRing(size: 120, progress: max(share, 0.001), icon: model.playing ? .play : .pause, glyph: 44)
+                .overlay {
+                    Color.clear
+                        .accessibilityElement()
+                        .accessibilityLabel(model.playing ? Text("Playing") : Text("Paused"))
+                        .accessibilityIdentifier(model.playing ? "player-playing" : "player-paused")
+                }
+            VStack(spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.heading)
+                            .font(.system(size: 38, weight: .semibold))
+                            .foregroundStyle(palette.text)
+                            .lineLimit(1)
+                            .accessibilityIdentifier("player-title")
+                        if let sub = model.subheading {
+                            Text(sub)
+                                .font(.system(size: 25))
+                                .foregroundStyle(palette.accent2)
+                                .lineLimit(1)
+                                .accessibilityIdentifier("player-subheading")
+                        }
                     }
-                    Text(model.heading)
-                        .font(.system(size: 44, weight: .bold))
-                        .foregroundStyle(palette.text)
-                        .lineLimit(1)
-                        .accessibilityIdentifier("player-title")
+                    Spacer()
+                    if let ends = model.endsAt {
+                        Text("Ends at \(ends.formatted(date: .omitted, time: .shortened))")
+                            .font(.system(size: 25).monospacedDigit())
+                            .foregroundStyle(palette.accent2)
+                            .fixedSize()
+                            .accessibilityIdentifier("player-ends-at")
+                    }
                 }
-                Spacer()
-                if let ends = model.endsAt {
-                    Text("Ends at \(ends.formatted(date: .omitted, time: .shortened))")
-                        .font(.system(size: 26, weight: .medium).monospacedDigit())
-                        .foregroundStyle(palette.text.opacity(0.85))
-                        .accessibilityIdentifier("player-ends-at")
-                }
-            }
-            .padding(.horizontal, 12)
-            .shadow(color: .black.opacity(0.5), radius: 12)
-
-            HStack(spacing: 28) {
-                Image(systemName: model.playing ? "play.fill" : "pause.fill")
-                    .font(.system(size: 34, weight: .bold))
-                    .frame(width: 44)
-                    .contentTransition(.opacity)
-                    .accessibilityLabel(model.playing ? Text("Playing") : Text("Paused"))
-                    .accessibilityIdentifier(model.playing ? "player-playing" : "player-paused")
-                TimeLabel(text: TimeText.clock(at), widest: model.durationMs, alignment: .leading)
-                    .accessibilityIdentifier("player-elapsed")
+                .padding(.bottom, 14)
+                .frame(height: 116, alignment: .bottom)
                 Scrubber(model: model, palette: palette)
-                TimeLabel(
-                    text: "−" + TimeText.clock(model.durationMs > at ? model.durationMs - at : 0),
-                    widest: model.durationMs,
-                    alignment: .trailing
-                )
-                .accessibilityIdentifier("player-remaining")
+                HStack {
+                    TimeLabel(text: TimeText.clock(at), widest: model.durationMs, alignment: .leading)
+                        .accessibilityIdentifier("player-elapsed")
+                    Spacer()
+                    TimeLabel(
+                        text: "−" + TimeText.clock(model.durationMs > at ? model.durationMs - at : 0),
+                        widest: model.durationMs,
+                        alignment: .trailing
+                    )
+                    .accessibilityIdentifier("player-remaining")
+                }
+                .foregroundStyle(palette.text)
+                .padding(.top, 2)
             }
-            .foregroundStyle(palette.text)
-            .padding(.horizontal, 36)
-            .padding(.vertical, 30)
-            .glass()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 36)
+        .padding(.trailing, 40)
+        .padding(.top, 22)
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+        .glass(cornerRadius: Look.panelRadius)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player-osd")
     }
@@ -255,7 +271,7 @@ private struct TimeLabel: View {
         Text("−" + TimeText.clock(widest))
             .hidden()
             .overlay(alignment: alignment) { Text(text).fixedSize() }
-            .font(.system(size: 30, weight: .semibold).monospacedDigit())
+            .font(.system(size: 23, weight: .medium).monospacedDigit())
             .accessibilityElement()
             .accessibilityLabel(Text(text))
             .accessibilityAddTraits(.isStaticText)
@@ -266,108 +282,137 @@ private struct Scrubber: View {
     @ObservedObject var model: PlayerModel
     let palette: RedesignPalette
 
-    private static let line: CGFloat = 14
-    private static let pill = CGSize(width: 40, height: 28)
+    static let height: CGFloat = 28
+    private static let head: CGFloat = 24
+    /// From the top of the line's frame to the lower edge of the preview,
+    /// clear of the panel.
+    private static let previewGap: CGFloat = 162
 
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
             let total = Double(max(model.durationMs, 1))
             let at = { (ms: UInt64) in CGFloat(min(1, Double(ms) / total)) * width }
-            let head = model.scrubMs.map(at)
-            // The pill leads: it follows the remote while scrubbing, and the
+            let scrub = model.scrubMs.map(at)
+            // The head leads: it follows the remote while scrubbing, and the
             // place that plays stays marked by the end of the white line.
-            let pill = head ?? at(model.positionMs)
+            let head = scrub ?? at(model.positionMs)
             ZStack(alignment: .leading) {
-                Capsule().fill(palette.text.opacity(0.2)).frame(height: Self.line)
-                Capsule().fill(palette.text.opacity(0.22))
-                    .frame(width: at(max(model.bufferedMs, model.positionMs)), height: Self.line)
-                Capsule().fill(palette.text)
-                    .frame(width: at(model.positionMs), height: Self.line)
-                // Skip segments as soft marks under the line.
+                line(palette.text.opacity(0.2), to: width)
+                line(palette.text.opacity(0.25), to: at(max(model.bufferedMs, model.positionMs)))
+                line(palette.text, to: at(model.positionMs))
+                // Skip segments are gaps in the line.
                 ForEach(Array((model.target?.skipSegments ?? []).enumerated()), id: \.offset) { _, s in
-                    Capsule().fill(palette.accent2.opacity(0.5))
-                        .frame(width: max(4, at(s.endMs) - at(s.startMs)), height: 4)
-                        .offset(x: at(s.startMs), y: 15)
+                    Rectangle().fill(palette.bg.opacity(0.55))
+                        .frame(width: max(4, at(s.endMs) - at(s.startMs)), height: thickness)
+                        .offset(x: at(s.startMs))
                 }
-                Capsule()
+                Circle()
                     .fill(palette.text)
-                    .overlay(Capsule().strokeBorder(palette.bg.opacity(0.4), lineWidth: head == nil ? 0 : 2))
-                    .frame(width: Self.pill.width, height: Self.pill.height)
-                    .scaleEffect(head == nil ? 0.86 : 1)
+                    .frame(width: Self.head, height: Self.head)
                     .shadow(color: .black.opacity(0.4), radius: 6)
-                    .offset(x: min(max(pill - Self.pill.width / 2, 0), max(0, width - Self.pill.width)))
-                if let head {
-                    // Above the bar, clear of the title row; kept on screen
-                    // at both ends of the timeline.
-                    let hasImage = model.scrubPreview != nil
-                    let height: CGFloat = hasImage ? 240 : 56
+                    .offset(x: min(max(head - Self.head / 2, 0), max(0, width - Self.head)))
+                if let scrub {
+                    // Kept on the panel at both ends of the timeline.
+                    let half = ScrubHead.picture.width / 2
                     ScrubHead(model: model, palette: palette)
-                        .frame(width: 320, height: height, alignment: .bottom)
-                        .position(x: min(max(head, 160), max(160, width - 160)), y: -height / 2 - 130)
+                        .position(
+                            x: model.scrubPreview == nil ? scrub : min(max(scrub, half), max(half, width - half)),
+                            y: -Self.previewGap - (model.scrubPreview == nil ? 0 : ScrubHead.picture.height / 2)
+                        )
                 }
             }
-            .frame(height: Self.pill.height)
+            .frame(height: Self.height)
         }
-        .frame(height: Self.pill.height)
+        .frame(height: Self.height)
+        .animation(.easeOut(duration: 0.15), value: model.scrubMs == nil)
         .accessibilityElement()
         .accessibilityIdentifier("player-scrubber")
         .accessibilityValue(TimeText.clock(model.scrubMs ?? model.positionMs))
     }
+
+    private var thickness: CGFloat { model.scrubMs == nil ? 8 : 12 }
+
+    private func line(_ colour: Color, to width: CGFloat) -> some View {
+        Capsule().fill(colour).frame(width: width, height: thickness)
+    }
 }
 
 /// The scrub head: a preview frame when the core has previews of the
-/// file (PLAY-009), and the time under it.
+/// file (PLAY-009), and the time on its lower edge.
 private struct ScrubHead: View {
+    static let picture = CGSize(width: 416, height: 234)
+
     @ObservedObject var model: PlayerModel
     let palette: RedesignPalette
 
     var body: some View {
-        let at = model.scrubMs ?? model.positionMs
-        VStack(spacing: 10) {
-            if let image = model.scrubPreview {
-                Image(decorative: image, scale: 1)
-                    .resizable()
-                    .aspectRatio(16 / 9, contentMode: .fill)
-                    .frame(width: 320, height: 180)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(palette.edgeStrong))
-            }
-            Text(TimeText.clock(at))
-                .font(.system(size: 28, weight: .bold).monospacedDigit())
-                .foregroundStyle(palette.focusLabel)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 8)
-                .background(Capsule().fill(palette.focusFill))
-                .accessibilityIdentifier("player-scrub-time")
+        if let image = model.scrubPreview {
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .aspectRatio(16 / 9, contentMode: .fill)
+                .frame(width: Self.picture.width, height: Self.picture.height)
+                .clipShape(RoundedRectangle(cornerRadius: Look.cardRadius, style: .continuous))
+                .overlay { LampRim(radius: Look.cardRadius) }
+                .overlay(alignment: .bottom) { time.alignmentGuide(.bottom) { $0[VerticalAlignment.center] } }
+        } else {
+            time
         }
+    }
+
+    private var time: some View {
+        Text(TimeText.clock(model.scrubMs ?? model.positionMs))
+            .font(.system(size: 28, weight: .semibold).monospacedDigit())
+            .foregroundStyle(palette.focusLabel)
+            .fixedSize()
+            .padding(.horizontal, 18)
+            .frame(height: 46)
+            .background(Capsule().fill(palette.focusFill))
+            .accessibilityIdentifier("player-scrub-time")
     }
 }
 
 // MARK: - Skip and Next Up
 
+/// White for a while, then matte in the same place: OK skips all the time.
 private struct SkipButton: View {
-    let kind: PlaySkipKind
+    static let bright: Duration = .seconds(6)
+
+    let skip: PlaySkipSegment
     let palette: RedesignPalette
+    @State private var fresh = true
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let white = fresh || voiceOver || contrast == .increased
         HStack(spacing: 14) {
             Image(systemName: "forward.end.fill")
             Text(title)
         }
-        .font(.system(size: 28, weight: .semibold))
-        .foregroundStyle(palette.onAccent)
-        .padding(.horizontal, 34)
-        .padding(.vertical, 18)
-        .background(Capsule().fill(palette.accent))
-        .overlay(Capsule().strokeBorder(palette.text.opacity(0.25)))
-        .shadow(color: .black.opacity(0.35), radius: 20, y: 8)
+        .font(.system(size: 31, weight: .medium))
+        .foregroundStyle(white ? palette.focusLabel : palette.text)
+        .padding(.horizontal, 36)
+        .frame(height: 72)
+        .background {
+            Capsule()
+                .fill(white ? palette.focusFill : palette.surface.opacity(Look.flatVeil))
+                .overlay { Capsule().strokeBorder(palette.edge, lineWidth: 1).opacity(white ? 0 : 1) }
+                .shadow(color: .black.opacity(0.35), radius: 20, y: 8)
+        }
+        .overlay { LampRim(radius: 36, corners: .circular).opacity(white ? 1 : 0) }
+        .animation(.easeOut(duration: 0.4), value: white)
+        .task(id: skip.startMs) {
+            fresh = true
+            try? await Task.sleep(for: Self.bright)
+            if !Task.isCancelled { fresh = false }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("player-skip")
     }
 
     private var title: LocalizedStringKey {
-        switch kind {
+        switch skip.kind {
         case .intro: "Skip Intro"
         case .recap: "Skip Recap"
         case .credits: "Skip Credits"
@@ -376,42 +421,39 @@ private struct SkipButton: View {
     }
 }
 
+/// The next episode: OK plays it now, the ring runs out and it plays itself.
 private struct UpNextCard: View {
     let next: PlayNext
     let seconds: Int
     let palette: RedesignPalette
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    private var episode: String? {
+        guard let s = next.season, let e = next.episode else { return nil }
+        return "S\(Int(s)) · E\(Int(e))"
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Up Next")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(palette.accent2)
-                .textCase(.uppercase)
-            if let s = next.season, let e = next.episode {
-                Text("S\(Int(s)) · E\(Int(e))")
-                    .font(.system(size: 24, weight: .medium))
-                    .foregroundStyle(palette.textMuted)
+        HStack(spacing: 28) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text([String(localized: "Up Next"), episode].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 25))
+                    .foregroundStyle(palette.accent2)
+                    .lineLimit(1)
+                Text(next.title)
+                    .font(.system(size: 31, weight: .semibold))
+                    .foregroundStyle(palette.text)
+                    .lineLimit(2)
             }
-            Text(next.title)
-                .font(.system(size: 32, weight: .bold))
-                .foregroundStyle(palette.text)
-                .lineLimit(2)
-            HStack(spacing: 12) {
-                Image(systemName: "play.fill")
-                Text("Starts in \(seconds) s")
-            }
-            .font(.system(size: 24, weight: .semibold))
-            .foregroundStyle(palette.onAccent)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 10)
-            .background(Capsule().fill(palette.accent))
-            ProgressView(value: Double(PlayerModel.upNextCountdown - seconds), total: Double(PlayerModel.upNextCountdown))
-                .tint(palette.accent)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            LightRing(size: 72, progress: max(0.02, Double(seconds) / Double(PlayerModel.upNextCountdown)))
+                .animation(.linear(duration: 1), value: seconds)
         }
-        .padding(30)
-        .frame(width: 520, alignment: .leading)
-        .glass()
+        .padding(.horizontal, 32)
+        .frame(width: 560, height: 160)
+        .glass(cornerRadius: Look.panelRadius)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(voiceOver ? Text(verbatim: "") : Text("Starts in \(seconds) s"))
         .accessibilityIdentifier("player-up-next")
     }
 }
@@ -433,8 +475,6 @@ private struct PreparingCard: View {
                     .foregroundStyle(palette.text)
             }
         }
-        .padding(60)
-        .glass()
         // Focusable so Menu reaches it: leaving while the source answers
         // closes the player (the model then opens nothing).
         .focusable()
@@ -451,24 +491,23 @@ private struct FailureCard: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(spacing: 28) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(palette.danger)
+        VStack(spacing: 24) {
             Text("This title can't be played")
-                .font(.system(size: 38, weight: .bold))
+                .font(.system(size: 48, weight: .semibold))
                 .foregroundStyle(palette.text)
             Text(message)
-                .font(.system(size: 26))
-                .foregroundStyle(palette.textMuted)
+                .font(.system(size: 29))
+                .foregroundStyle(palette.accent2)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 1000)
                 .accessibilityIdentifier("player-error")
             Button("Back", action: onClose)
+                .buttonStyle(PillButtonStyle(kind: .primary))
                 .accessibilityIdentifier("player-error-back")
+                .padding(.top, 20)
         }
-        .padding(60)
-        .glass(.thick)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { Color.black.opacity(0.7).ignoresSafeArea() }
         .onExitCommand(perform: onClose)
     }
 }

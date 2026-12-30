@@ -89,7 +89,8 @@ private struct MusicGone: View {
             .foregroundStyle(V2.palette.textMuted)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .focusable()
-            .v2Background()
+            .lampPage()
+        .v2Background()
     }
 }
 

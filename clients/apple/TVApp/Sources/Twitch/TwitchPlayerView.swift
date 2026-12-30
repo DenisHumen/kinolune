@@ -196,7 +196,7 @@ struct TwitchPlayerView: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(p.progressTrack)
-                    Capsule().fill(p.accent).frame(width: geo.size.width * min(1, Double(model.positionMs) / total))
+                    Capsule().fill(p.text).frame(width: geo.size.width * min(1, Double(model.positionMs) / total))
                     ForEach(model.chapters.dropFirst(), id: \.startMs) { chapter in
                         Rectangle().fill(p.bg).frame(width: 4)
                             .offset(x: geo.size.width * min(1, Double(chapter.startMs) / total))

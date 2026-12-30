@@ -48,6 +48,7 @@ struct MusicCard: View {
     private var art: some View {
         CoverArt(reference: artwork, title: round ? nil : title, icon: icon)
             .frame(width: Self.width, height: Self.width)
+            .lampNeighbour(focused: focused)
     }
 }
 

@@ -21,6 +21,7 @@ struct TwitchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollClipDisabled()
+        .lampPage()
         .v2Background()
         .task { await twitch.follow() }
         .fullScreenCover(isPresented: $signsIn) { TwitchLoginView().environmentObject(twitch) }
@@ -144,6 +145,7 @@ struct LiveCard: View {
                             .padding(16)
                     }
                 }
+                .lampNeighbour(focused: focused)
             }
             .buttonStyle(LampCardStyle())
             .focused($focused)
@@ -207,6 +209,7 @@ struct TwitchSearchPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollClipDisabled()
+        .lampPage()
         .v2Background()
         .task(id: query) {
             let asked = query.trimmingCharacters(in: .whitespaces)
@@ -257,6 +260,7 @@ struct TwitchChannelPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollClipDisabled()
+        .lampPage()
         .v2Background()
         .defaultFocus($watchFocused, true)
         .task { await load() }
@@ -354,6 +358,7 @@ private struct VideoCard: View {
                 )
                 .frame(width: WideCard.width, height: WideCard.width * 9 / 16)
                 .watchedArtwork(video.watched, focused: focused)
+                .lampNeighbour(focused: focused)
                 .overlay(alignment: .bottom) {
                     ProgressBar(progress: video.durationMs > 0 ? Double(video.positionMs) / Double(video.durationMs) : nil)
                 }
@@ -410,6 +415,7 @@ struct TwitchLoginView: View {
                 .accessibilityIdentifier("twitch-login-cancel")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .lampPage()
         .v2Background()
         .onAppear { twitch.startLogin() }
         .onDisappear { if twitch.login != .idle { twitch.cancelLogin() } }

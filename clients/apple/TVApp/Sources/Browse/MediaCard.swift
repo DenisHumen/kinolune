@@ -222,7 +222,7 @@ struct ProgressBar: View {
                 ZStack(alignment: .leading) {
                     Rectangle().fill(V2.palette.progressTrack)
                     Rectangle()
-                        .fill(V2.palette.accent)
+                        .fill(V2.palette.text)
                         .frame(width: geo.size.width * min(1, progress))
                 }
             }

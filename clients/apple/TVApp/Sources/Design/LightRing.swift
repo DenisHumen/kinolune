@@ -11,6 +11,8 @@ struct LightRing: View {
     let size: CGFloat
     /// The share watched; nil or 0 is a film not started.
     var progress: Double?
+    var icon = PaIcon.play
+    var glyph = LightRing.glyph
 
     @Environment(\.isFocused) private var focused
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -41,9 +43,9 @@ struct LightRing: View {
             } else {
                 colours.mask { Circle().strokeBorder(lineWidth: Self.whole) }
             }
-            PaIcon.play.image()
+            icon.image()
                 .resizable()
-                .frame(width: Self.glyph, height: Self.glyph)
+                .frame(width: glyph, height: glyph)
                 .foregroundStyle(p.text)
         }
         .frame(width: size, height: size)

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-// Settings, a classic tvOS list (01 §2.2): rows on the right; on the left a
-// glass plaque with who is watching and what this Apple TV holds, and under
-// it the words about the row in focus (BUG-241).
+// Settings, a classic tvOS list (01 §2.2): rows on the right; on the left who
+// is watching and what this Apple TV holds, and under it the words about the row in focus (BUG-241).
 // Settings of a supervised profile are a parent-PIN pad until the PIN is
 // entered (TV-011, ADR-0059).
 import SwiftUI
@@ -20,12 +19,12 @@ struct SettingsView: View {
     @FocusState private var focus: SettingsHelp?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 80) {
-            VStack(alignment: .leading, spacing: 36) {
+        HStack(alignment: .top, spacing: 160) {
+            VStack(alignment: .leading, spacing: 48) {
                 summary
                 explanation
             }
-            .frame(maxWidth: .infinity, alignment: .top)
+            .frame(width: 640, alignment: .topLeading)
             if let pad = profiles.settingsPad {
                 PinPadView(
                     request: pad,
@@ -152,23 +151,25 @@ struct SettingsView: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(profiles.active?.displayName ?? String(localized: "Settings"))
-                        .font(.system(size: 44, weight: .bold))
+                        .font(.system(size: 48, weight: .semibold))
                         .foregroundStyle(V2.palette.text)
                         .lineLimit(1)
-                    Text(profiles.active?.isKid == true ? String(localized: "Kid profile") : String(localized: "Profile"))
-                        .font(.callout)
-                        .foregroundStyle(V2.palette.accent2)
+                    if profiles.active?.isKid == true {
+                        Text("Kid profile")
+                            .font(.system(size: 25))
+                            .foregroundStyle(V2.palette.accent2)
+                    }
                 }
             }
-            VStack(alignment: .leading, spacing: 14) {
-                fact(.library, libraryText)
-                fact(.hardDrive, String(localized: "\(bytes(library.databaseBytes + library.cacheBytes)) on this Apple TV"))
-                fact(.info, "Kinolune " + Self.appVersion)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(libraryText)
+                Text("\(bytes(library.databaseBytes + library.cacheBytes)) on this Apple TV")
             }
+            .font(.system(size: 25))
+            .foregroundStyle(V2.palette.accent2)
+            .lineLimit(1)
         }
-        .padding(48)
-        .frame(maxWidth: 640, alignment: .leading)
-        .matte()
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("settings-summary")
     }
@@ -178,24 +179,10 @@ struct SettingsView: View {
     private var explanation: some View {
         Text(focus?.text ?? "")
             .font(.system(size: 29))
-            .foregroundStyle(V2.palette.textMuted)
-            .frame(maxWidth: 640, alignment: .leading)
-            .padding(.horizontal, 48)
+            .foregroundStyle(V2.palette.text)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .animation(.easeOut(duration: 0.2), value: focus)
             .accessibilityHidden(true)
-    }
-
-    private func fact(_ icon: PaIcon, _ text: String) -> some View {
-        HStack(spacing: 16) {
-            icon.image()
-                .resizable()
-                .frame(width: 30, height: 30)
-                .foregroundStyle(V2.palette.textMuted)
-            Text(text)
-                .font(.callout)
-                .foregroundStyle(V2.palette.text.opacity(0.85))
-                .lineLimit(1)
-        }
     }
 
     private var accountText: String {

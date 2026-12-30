@@ -180,3 +180,63 @@ struct CardFocus {
         CardFocus(changed: { dwell.changed($0, row: row, focused: $1) }, around: around)
     }
 }
+
+// MARK: - Pages without a FocusDwell
+
+private struct LampLitKey: EnvironmentKey { static let defaultValue = false }
+private struct LampReportKey: EnvironmentKey {
+    static let defaultValue: @MainActor (Bool) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    /// A card of the page has the focus: the others are darker.
+    fileprivate var lampLit: Bool {
+        get { self[LampLitKey.self] }
+        set { self[LampLitKey.self] = newValue }
+    }
+
+    fileprivate var lampReport: @MainActor (Bool) -> Void {
+        get { self[LampReportKey.self] }
+        set { self[LampReportKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// The cards of this page (Music, streams) darken around the one in focus.
+    func lampPage() -> some View { modifier(LampPage()) }
+
+    /// The picture of such a card.
+    func lampNeighbour(focused: Bool) -> some View { modifier(LampNeighbour(focused: focused)) }
+}
+
+private struct LampPage: ViewModifier {
+    @State private var lit = false
+    @State private var leaving: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.lampLit, lit)
+            .environment(\.lampReport) { focused in
+                leaving?.cancel()
+                if focused { return lit = true }
+                // Between two cards the light does not go on and off.
+                leaving = Task {
+                    try? await Task.sleep(for: FocusDwell.handover)
+                    if !Task.isCancelled { lit = false }
+                }
+            }
+    }
+}
+
+private struct LampNeighbour: ViewModifier {
+    let focused: Bool
+    @Environment(\.lampLit) private var lit
+    @Environment(\.lampReport) private var report
+
+    func body(content: Content) -> some View {
+        content
+            .overlay { Color.black.opacity(CardLight.veil(lit ? CardLight.neighbour : 0, focused: focused)) }
+            .animation(.easeOut(duration: 0.2), value: lit)
+            .onChange(of: focused) { _, now in report(now) }
+    }
+}

@@ -39,12 +39,12 @@ struct ProfilePickerView: View {
     @FocusState private var focused: Int64?
 
     var body: some View {
-        VStack(spacing: 70) {
+        VStack(spacing: 92) {
             Text("Who's Watching?")
-                .font(.system(size: 64, weight: .bold))
+                .font(.system(size: 57, weight: .semibold))
                 .foregroundStyle(V2.palette.text)
                 .accessibilityIdentifier("profile-picker")
-            HStack(spacing: 60) {
+            HStack(alignment: .top, spacing: 64) {
                 ForEach(profiles.profiles) { profile in
                     ProfileButton(profile: profile, active: profile.id == profiles.active?.id, focus: $focused) {
                         Task { await profiles.choose(profile) }
@@ -62,7 +62,9 @@ struct ProfilePickerView: View {
                 if focused == nil { focused = profiles.active?.id ?? profiles.profiles.first?.id }
             }
         }
-        .padding(Theme.safeHorizontal)
+        // The question stands at 220 points from the top of the screen.
+        .padding(.top, 220 - Theme.safeVertical)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onExitCommand(perform: cancelAction)
     }
 
@@ -85,12 +87,12 @@ private struct ProfileButton: View {
     var body: some View {
         VStack(spacing: 26) {
             Button(action: action) {
-                ProfileAvatar(profile: profile, size: 220)
+                ProfileAvatar(profile: profile, size: 240)
                     .overlay {
                         Circle().fill(.black.opacity(CardLight.veil(CardLight.neighbour, focused: focused)))
                     }
             }
-            .buttonStyle(LampCardStyle.round(size: 220))
+            .buttonStyle(LampCardStyle.round(size: 240))
             .focused(focus, equals: profile.id)
             .accessibilityIdentifier("profile-\(profile.id)")
             .accessibilityLabel(profile.displayName)
@@ -102,18 +104,20 @@ private struct ProfileButton: View {
                             .frame(width: 26, height: 26)
                     }
                     Text(profile.displayName)
-                        .font(.system(size: 32, weight: .semibold))
+                        .font(.system(size: 38, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
-                .foregroundStyle(focused ? V2.palette.text : V2.palette.text.opacity(0.75))
+                .foregroundStyle(focused ? V2.palette.text : V2.palette.accent2)
                 Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(active ? V2.palette.accent2 : V2.palette.textMuted)
+                    .font(.system(size: 25))
+                    .foregroundStyle(V2.palette.accent2)
             }
             .offset(y: focused ? 14 : 0)
             .animation(.easeOut(duration: 0.2), value: focused)
             .accessibilityHidden(true)
         }
-        .frame(width: 260)
+        .frame(width: 240)
     }
 
     private var caption: String {

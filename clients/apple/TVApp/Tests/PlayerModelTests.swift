@@ -426,6 +426,28 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(m.upNextSeconds, PlayerModel.upNextCountdown)
     }
 
+    /// DSN-055: with VoiceOver the next episode waits for the user.
+    func testNextUpDoesNotCountDownWithVoiceOver() async throws {
+        for goesOn in [true, false] {
+            let m = await started("e1")
+            m.autoAdvance = { goesOn }
+            backend.emit(.position(positionMs: 2_975_000, bufferedMs: 2_975_000))
+            await settle()
+            XCTAssertTrue(m.upNextVisible)
+            try await Task.sleep(for: .milliseconds(1500))
+            if goesOn {
+                XCTAssertLessThan(m.upNextSeconds, PlayerModel.upNextCountdown)
+            } else {
+                XCTAssertEqual(m.upNextSeconds, PlayerModel.upNextCountdown)
+            }
+            m.stop()
+        }
+    }
+
+    func testTheSheetHasRoomForItsContent() {
+        XCTAssertGreaterThanOrEqual(PlayerPanel.contentHeight, 112)
+    }
+
     func testSelectJumpsWhileScrubbingUnderNextUp() async {
         let m = await started("e1")
         backend.emit(.position(positionMs: 2_975_000, bufferedMs: 2_975_000))

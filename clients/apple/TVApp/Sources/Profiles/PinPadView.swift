@@ -30,7 +30,7 @@ struct PinPadView: View {
         VStack(spacing: 36) {
             VStack(spacing: 12) {
                 Text(request.title)
-                    .font(.system(size: 48, weight: .bold))
+                    .font(.system(size: 48, weight: .semibold))
                     .foregroundStyle(V2.palette.text)
                     .accessibilityIdentifier("pin-title")
                 if let subtitle = request.subtitle {
@@ -119,7 +119,7 @@ struct PinPadView: View {
             default: Text(key)
             }
         }
-        .font(.title2.weight(.medium))
+        .font(.system(size: 38, weight: .medium))
         .frame(width: 150, height: 90)
     }
 

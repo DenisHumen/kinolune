@@ -195,12 +195,12 @@ struct EmptyLibraryNote: View {
             // TV-008: files may be on their way.
             if openSources != nil { FillCard() }
             Text(title)
-                .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(Theme.Color.textPrimary)
+                .font(.system(size: 48, weight: .semibold))
+                .foregroundStyle(V2.palette.text)
                 .accessibilityIdentifier(id)
             Text(detail)
-                .font(.body)
-                .foregroundStyle(Theme.Color.textSecondary)
+                .font(.system(size: 29))
+                .foregroundStyle(V2.palette.accent2)
                 .frame(maxWidth: 1000, alignment: .leading)
             HStack(spacing: 24) {
                 if let openSources {
