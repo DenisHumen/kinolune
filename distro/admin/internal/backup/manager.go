@@ -39,8 +39,11 @@ const (
 
 // Manager keeps the targets and runs the jobs.
 type Manager struct {
-	Run       storage.Runner
-	Restic    Restic
+	Run    storage.Runner
+	Restic Restic
+	SSH    SSH
+	// Askpass: the program that hands ssh a password, once.
+	Askpass   string
 	Snapshots *snapshots.Manager
 	Notices   snapshots.Notices
 	// Dir: settings and keys, root only. RunDir: mounts, locks, progress.
@@ -60,7 +63,7 @@ type Manager struct {
 
 // New manager for the real system.
 func New(run storage.Runner, s *snapshots.Manager, n snapshots.Notices, log *slog.Logger) *Manager {
-	return &Manager{Run: run, Restic: ExecRestic, Snapshots: s, Notices: n, Dir: snapshots.DefaultDir, RunDir: DefaultRunDir,
+	return &Manager{Run: run, Restic: ExecRestic, SSH: ExecSSH, Askpass: defaultAskpass, Snapshots: s, Notices: n, Dir: snapshots.DefaultDir, RunDir: DefaultRunDir,
 		Cache: DefaultCache, RuntimeUnits: "/run/systemd/system", Users: samba.UsersDir,
 		Passwd: []string{"/etc/passwd", "/usr/lib/passwd"}, Group: []string{"/etc/group", "/usr/lib/group"},
 		Hostname: os.Hostname, Log: log}
@@ -374,6 +377,9 @@ func (m *Manager) Create(ctx context.Context, s Spec, sec Secret) (View, string,
 	if s.Kind == KindUSB && s.Folder == "" {
 		s.Folder = m.NASName()
 	}
+	if s.Kind == KindSFTP && s.Path == "" {
+		s.Path = "kinolune/" + m.NASName()
+	}
 	t, err := m.prepare(ctx, s, sec)
 	if err != nil {
 		return View{}, "", err
@@ -382,10 +388,8 @@ func (m *Manager) Create(ctx context.Context, s Spec, sec Secret) (View, string,
 	keyFile := m.file("keys", t.ID)
 	err = m.locked(ctx, t.ID, func() error {
 		return m.withDisk(ctx, t, func(ctx context.Context) error {
-			if t.Kind == KindS3 {
-				if t.Warnings, err = m.s3probe(ctx, t, sec); err != nil {
-					return err
-				}
+			if t.Warnings, err = m.probe(ctx, t, sec); err != nil {
+				return err
 			}
 			if err := writeSecret(keyFile, newMachineKey()); err != nil {
 				return err
@@ -446,10 +450,8 @@ func (m *Manager) Connect(ctx context.Context, s Spec, sec Secret, recovery stri
 	keyFile := m.file("keys", t.ID)
 	err = m.locked(ctx, t.ID, func() error {
 		return m.withDisk(ctx, t, func(ctx context.Context) error {
-			if t.Kind == KindS3 {
-				if t.Warnings, err = m.s3probe(ctx, t, sec); err != nil {
-					return err
-				}
+			if t.Warnings, err = m.probe(ctx, t, sec); err != nil {
+				return err
 			}
 			return m.withFile(key, func(p string) error {
 				env, err := m.env(ctx, t, sec, p)
@@ -504,10 +506,21 @@ func (m *Manager) prepare(ctx context.Context, s Spec, sec Secret) (Target, erro
 			return Target{}, ErrExists
 		}
 	}
-	if s.Kind == KindS3 {
-		return t, sec.check()
+	if s.Kind == KindUSB {
+		return t, m.checkDisk(ctx, s.Disk)
 	}
-	return t, m.checkDisk(ctx, s.Disk)
+	return t, sec.check(s.Kind)
+}
+
+// probe the place before the first use; the warnings are for the owner.
+func (m *Manager) probe(ctx context.Context, t Target, sec Secret) ([]string, error) {
+	switch t.Kind {
+	case KindS3:
+		return m.s3probe(ctx, t, sec)
+	case KindSFTP:
+		return m.sftpEnter(ctx, t, sec)
+	}
+	return nil, nil
 }
 
 func (m *Manager) samePlace(a, b Target) bool {
@@ -533,7 +546,7 @@ func (m *Manager) secret(t Target) (Secret, error) {
 }
 
 func (m *Manager) forgetTarget(id string) {
-	for _, f := range []string{m.file("targets", id+".json"), m.file("keys", id), m.file("secrets", id+".json"), m.file("state", id+".json")} {
+	for _, f := range []string{m.file("targets", id+".json"), m.file("keys", id), m.file("secrets", id+".json"), m.file("state", id+".json"), m.file("ssh", "known-"+id)} {
 		_ = os.Remove(f)
 	}
 	_ = os.RemoveAll(filepath.Join(m.Cache, id))
@@ -699,10 +712,14 @@ func (m *Manager) open(ctx context.Context, t Target, f func(ctx context.Context
 	if err != nil {
 		return err
 	}
-	if t.Kind == KindS3 {
-		if err := m.s3reach(ctx, t, sec); err != nil {
-			return err
-		}
+	switch t.Kind {
+	case KindS3:
+		err = m.s3reach(ctx, t, sec)
+	case KindSFTP:
+		err = m.sftpReach(ctx, t)
+	}
+	if err != nil {
+		return err
 	}
 	return m.withDisk(ctx, t, func(ctx context.Context) error {
 		env, err := m.env(ctx, t, sec, m.file("keys", t.ID))

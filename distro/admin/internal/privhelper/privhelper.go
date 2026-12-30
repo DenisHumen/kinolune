@@ -175,6 +175,7 @@ type Response struct {
 	Backup      *backup.View          `json:"backup,omitempty"`
 	RecoveryKey string                `json:"recovery_key,omitempty"`
 	Folders     []string              `json:"folders,omitempty"`
+	Host        *backup.OtherHost     `json:"host,omitempty"`
 	Inspection  *backup.Inspection    `json:"inspection,omitempty"`
 	Restore     *backup.Restore       `json:"restore,omitempty"`
 }

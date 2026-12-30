@@ -41,6 +41,7 @@ const (
 	OpBackupRun     = "backup_run"
 	OpBackupStop    = "backup_stop"
 	OpBackupScan    = "backup_scan"
+	OpBackupHost    = "backup_host"
 	OpBackupInspect = "backup_inspect"
 )
 
@@ -52,7 +53,7 @@ var SnapshotOps = []string{OpSnapshots, OpSnapshotCreate, OpSnapshotDelete, OpSn
 // BackupOps are done by the backup helper: it has the network and may not
 // open disks.
 var BackupOps = []string{OpBackups, OpBackupCreate, OpBackupConnect, OpBackupChange, OpBackupDelete, OpBackupRenew,
-	OpBackupRestore, OpBackupConfirm, OpBackupRun, OpBackupStop, OpBackupScan, OpBackupInspect}
+	OpBackupRestore, OpBackupConfirm, OpBackupRun, OpBackupStop, OpBackupScan, OpBackupHost, OpBackupInspect}
 
 // needPassword of the acting administrator, checked here with PAM.
 func needPassword(req Request) bool {
@@ -84,6 +85,8 @@ type BackupRequest struct {
 	// Key: the recovery key (connect) or its last group (confirm).
 	Key     string          `json:"key,omitempty"`
 	Disk    string          `json:"disk,omitempty"`
+	Host    string          `json:"host,omitempty"`
+	Port    int             `json:"port,omitempty"`
 	Copy    string          `json:"copy,omitempty"`
 	Restore *backup.Restore `json:"restore,omitempty"`
 }
@@ -268,6 +271,11 @@ func (h *Helper) backupOp(ctx context.Context, req Request) (resp Response, err 
 		err = m.Stop(ctx, b.ID)
 	case OpBackupScan:
 		resp.Folders, err = m.Scan(ctx, b.Disk)
+	case OpBackupHost:
+		var o backup.OtherHost
+		if o, err = m.LookAt(ctx, b.Host, b.Port); err == nil {
+			resp.Host = &o
+		}
 	case OpBackupInspect:
 		var in backup.Inspection
 		if in, err = m.Inspect(ctx, b.ID, b.Copy); err == nil {

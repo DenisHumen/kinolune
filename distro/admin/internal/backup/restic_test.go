@@ -45,6 +45,7 @@ func newNAS(t *testing.T, passwd, group string) *nas {
 	n.Manager = New(l, s, no, nil)
 	n.Dir, n.Cache, n.RuntimeUnits, n.Users = l.Dir+"/state", l.Dir+"/cache", l.Paths.Units, l.Dir+"/users"
 	n.Passwd, n.Group = []string{l.Dir + "/passwd"}, []string{l.Dir + "/group"}
+	n.Askpass, _ = filepath.Abs("../../../rootfs/usr/libexec/alpha/alpha-ssh-askpass")
 	n.Hostname = func() (string, error) { return "homenas.local", nil }
 	n.Present = func(uuid string) bool { _, ok := l.Disks[uuid]; return ok }
 	n.Now = func() time.Time { return n.now }
@@ -319,7 +320,7 @@ func TestS3Life(t *testing.T) {
 	lifeOf(t, func(*nas) (Spec, Secret) {
 		s := s3()
 		s.Endpoint, s.Bucket, s.Prefix = f[0], f[1], "test-"+newID()
-		return s, Secret{f[2], f[3]}
+		return s, Secret{AccessKey: f[2], SecretKey: f[3]}
 	})
 }
 

@@ -201,6 +201,9 @@ func (m *Manager) copyAndCheck(ctx context.Context, t Target, env []string, st *
 	if t.Kind == KindS3 {
 		// Reading back costs traffic: the whole copy once a year.
 		parts, part = 52, st.DataPart%52+1
+	} else if t.Kind == KindSFTP {
+		// It may be in another house: the whole copy in half a year.
+		parts, part = 26, st.DataPart%26+1
 	}
 	data := now.Sub(st.DataChecked) >= dataEvery
 	if data {
