@@ -795,7 +795,8 @@ impl Client {
     }
 
     /// What the server knows of the providers' answers to `keys` (SRV-032);
-    /// nothing from a server before API 1.22.
+    /// nothing from a server before API 1.22. Since API 1.27 more comes
+    /// along: what is asked next about the same titles.
     ///
     /// # Errors
     ///
@@ -805,7 +806,7 @@ impl Client {
         struct Answers {
             answers: Vec<crate::model::ProviderAnswer>,
         }
-        let url = self.url("/api/v1/metadata/answers");
+        let url = self.url("/api/v1/metadata/answers?along=true");
         let body = serde_json::json!({ "keys": keys }).to_string();
         let response = self.send(&|h| {
             h.post(&url)

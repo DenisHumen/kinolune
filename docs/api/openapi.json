@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.26"
+    "version": "1.27"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -3998,6 +3998,17 @@
         "summary": "What the metadata providers told this server about works.",
         "description": "For the apps of the household, so that they need not ask the providers\nthemselves. Asks no provider.",
         "operationId": "metadataAnswers",
+        "parameters": [
+          {
+            "name": "along",
+            "in": "query",
+            "description": "Also what a device asks next about the same titles: with a search the\ncards of its first results, with a card its people, seasons and\ntranslations. Left out: no.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -7316,7 +7327,7 @@
             "items": {
               "$ref": "#/components/schemas/Answer"
             },
-            "description": "Without the questions it cannot answer."
+            "description": "Without the questions it cannot answer; with `along` also answers to\nquestions that were not asked yet."
           }
         }
       },

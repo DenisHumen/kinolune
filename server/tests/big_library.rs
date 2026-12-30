@@ -64,7 +64,8 @@ struct Asked(Arc<Tmdb>);
 
 impl HttpTransport for Asked {
     fn get(&self, r: &HttpRequest) -> Result<HttpResponse, TransportError> {
-        self.0.asked.lock().unwrap().push(r.path.clone());
+        let question = format!("{} {:?}", r.path, r.query);
+        self.0.asked.lock().unwrap().push(question);
         if self.0.silent {
             return Err(TransportError("not to be asked".into()));
         }
@@ -269,6 +270,7 @@ async fn five_thousand_files_reach_a_new_device() {
 
     let server = Server::bind(&config, &data).await.unwrap();
     let catalog = server.media().catalog().clone();
+    let (at_server, late) = (catalog.clone(), root.clone());
     let (films, kept) = (root.clone(), data.join("cache/metadata"));
     let begun = Instant::now();
     let asked = blocking(move || {
@@ -314,18 +316,33 @@ async fn five_thousand_files_reach_a_new_device() {
             pa_sources::kinolune_sign_in(&format!("http://{near}"), None, "Admin", &password)
                 .unwrap();
         manager.create_kinolune(account, Some("Home")).unwrap();
+        // How many questions went to the server.
         let part = |name: &str, begun: Instant| {
+            let questions = line.questions.swap(0, Ordering::SeqCst);
             println!(
-                "{name}: {:?}, {} questions, {} of them for answers, {} KiB",
+                "{name}: {:?}, {questions} questions, {} of them for answers, {} KiB",
                 begun.elapsed(),
-                line.questions.swap(0, Ordering::SeqCst),
                 line.answers.swap(0, Ordering::SeqCst),
                 line.bytes.swap(0, Ordering::SeqCst) / 1024,
             );
+            questions
         };
+        // A film comes to the server while the list is on its way.
+        let on_the_way = Arc::clone(&line);
+        let film = std::thread::spawn(move || {
+            while on_the_way.questions.load(Ordering::SeqCst) < 3 {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let t = title(FILMS + SHOWS);
+            put(&late, &format!("Films/{t} (2001)/{t}.2001.mkv"), 1);
+            at_server
+                .scan(None, &CancelToken::new(), &mut |_| {})
+                .unwrap();
+        });
         let begun = Instant::now();
         app.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
-        part("files", begun);
+        let questions = part("files", begun);
+        assert!(questions < 40, "{questions}");
 
         let fake = Arc::new(Tmdb {
             silent: true,
@@ -334,16 +351,28 @@ async fn five_thousand_files_reach_a_new_device() {
         let own = Arc::new(MemoryCache::default());
         let begun = Instant::now();
         let report = look(&app, &providers(&fake, app.shared_answers(own), now));
-        part("titles", begun);
-        assert_eq!(*fake.asked.lock().unwrap(), Vec::<String>::new());
+        let questions = part("titles", begun);
+        // Of the late film, if it made it into the first list, the server
+        // has not learned anything itself.
+        let late = title(FILMS + SHOWS);
+        let mut asked = fake.asked.lock().unwrap().clone();
+        asked.retain(|q| !q.contains(&late));
+        assert_eq!(asked, Vec::<String>::new());
         assert_eq!(report.matched, FILMS + SHOWS, "{report:?}");
-        assert_eq!(app.movies().unwrap().len(), FILMS);
+        assert!(app.movies().unwrap().len() >= FILMS);
         assert_eq!(app.shows().unwrap().len(), SHOWS);
 
-        // Nothing is new.
+        // One for a title, and a few more for its seasons.
+        let titles = (FILMS + SHOWS) as u64;
+        assert!(questions < titles * 5 / 4, "{questions}");
+
+        // Now the film is there too, and only its page came again.
+        film.join().unwrap();
         let begun = Instant::now();
         app.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
-        part("again", begun);
+        let questions = part("again", begun);
+        assert!(questions < 40, "{questions}");
+        assert_eq!(app.movies().unwrap().len(), FILMS + 1);
     })
     .await;
     let _ = stop.send(());
