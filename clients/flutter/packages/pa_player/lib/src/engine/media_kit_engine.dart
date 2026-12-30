@@ -1807,6 +1807,12 @@ class MediaKitEngine
     if (_disposed || p is! mk.NativePlayer) return false;
     try {
       final vid = await p.getProperty('vid');
+      final item = await p.getProperty('playlist-pos');
+      final at = await p.getProperty('time-pos');
+      final silent =
+          (await p.getProperty('current-tracks/audio/id')).isEmpty ||
+          (await p.getProperty('current-ao')).isEmpty;
+      final opens = _opens;
       _windowTrial.begin();
       await p.setProperty('wid', '${target.handle}');
       if (Platform.isMacOS) {
@@ -1833,6 +1839,7 @@ class MediaKitEngine
         await _textureOutput(p);
         // mpv drops the video track when it cannot open the output.
         await p.setProperty('vid', vid);
+        if (silent) await _playAgain(p, opens, item, at);
         return false;
       }
       _windowTrial.succeeded();
@@ -1843,6 +1850,32 @@ class MediaKitEngine
       debugPrint('pa_player: HDR output failed: $e');
       return false;
     }
+  }
+
+  /// Without sound the video was all there was: mpv has closed the file, and
+  /// it is opened once more where it was.
+  Future<void> _playAgain(
+    mk.NativePlayer p,
+    int opens,
+    String item,
+    String at,
+  ) async {
+    bool gone() => _disposed || opens != _opens;
+    Future<bool> until(String property, bool Function(String) ok) async {
+      for (var i = 0; i < 100; i++) {
+        if (gone()) return false;
+        if (ok(await p.getProperty(property))) return true;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      return false;
+    }
+
+    if (item.isEmpty || at.isEmpty) return;
+    if (!await until('idle-active', (v) => v == 'yes')) return;
+    await p.setProperty('start', at);
+    await p.command(['playlist-play-index', item]);
+    await until('time-pos', (v) => v.isNotEmpty);
+    await p.setProperty('start', 'none');
   }
 
   @override
