@@ -46,6 +46,7 @@ mod conn;
 mod state;
 
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
@@ -64,6 +65,7 @@ use crate::skew::ClusterTime;
 use crate::twitch_watch::TwitchWatchFrame;
 use crate::upload::UploadFrame;
 use crate::{Error, Op, OpId};
+use conn::Served;
 use election::Hub;
 use server::ServerAddress;
 use state::{Shared, Source};
@@ -111,6 +113,12 @@ pub struct LanConfig {
     /// When the library of this device last lost user data (Unix ms,
     /// LIB-030), 0: never. Told to the peers in `hello`.
     pub restored: u64,
+    /// Ways to the user's servers when none of their addresses answers
+    /// (away from home); `None`: only the addresses.
+    pub routes: Option<server::ServerRoutes>,
+    /// The longest delay between two questions to `routes`: each may open a
+    /// tunnel, and a phone away from home has a battery.
+    pub routes_retry: Duration,
 }
 
 impl LanConfig {
@@ -133,6 +141,8 @@ impl LanConfig {
             measure: Duration::from_millis(crate::skew::MEASURE_INTERVAL_MS),
             time: ClusterTime::global().clone(),
             restored: 0,
+            routes: None,
+            routes_retry: Duration::from_secs(120),
         }
     }
 }
@@ -262,9 +272,21 @@ impl LanNode {
 
     /// Where the user's server `device_id`, a member of the family, is
     /// (SYNC-023): the node keeps a link to it at the first address that
-    /// answers. An empty list ends that.
+    /// answers, or else by a way of [`LanConfig::routes`]. No address:
+    /// only the latter.
     pub fn set_server(&self, device_id: &str, addresses: Vec<ServerAddress>) {
         self.shared.lock().set_server(device_id, addresses);
+    }
+
+    /// `device_id` is no server of the family any more.
+    pub fn forget_server(&self, device_id: &str) {
+        self.shared.lock().forget_server(device_id);
+    }
+
+    /// This device is in another network now: the servers are looked for
+    /// anew, at home first.
+    pub fn network_changed(&self) {
+        self.shared.network.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Feeds `_alpha-sync._tcp` results of a `pa_discovery::Discovery`
@@ -537,13 +559,20 @@ async fn supervise(weak: Weak<Shared>) {
 /// Keeps a link to every server of the family (SYNC-023). A server that
 /// does not answer is tried again after [`LanConfig::dead_retry`], then
 /// twice as long each time, at most [`LanConfig::dead_cooldown`]; at once
-/// when its address changes.
+/// when its address changes. [`LanConfig::routes`] are asked less often
+/// ([`LanConfig::routes_retry`]).
 async fn supervise_servers(weak: Weak<Shared>) {
     struct Kept {
         addresses: Vec<ServerAddress>,
-        link: Option<JoinHandle<bool>>,
+        link: Option<JoinHandle<Served>>,
         failures: u32,
         retry_at: Instant,
+        /// The last link went by a way of `routes`: they come first.
+        away: bool,
+        /// The running dial may ask for `routes`.
+        asked: bool,
+        no_routes: u32,
+        routes_at: Instant,
     }
     impl Drop for Kept {
         fn drop(&mut self) {
@@ -553,12 +582,24 @@ async fn supervise_servers(weak: Weak<Shared>) {
         }
     }
     let mut kept: std::collections::HashMap<String, Kept> = std::collections::HashMap::new();
+    let mut network = 0;
     loop {
         let Some(shared) = weak.upgrade() else { return };
+        let current = shared.network.load(Ordering::Relaxed);
+        if current != network {
+            network = current;
+            // The old links lead through a network that is gone, or through
+            // a relay although the server is next door now.
+            kept.clear();
+        }
         let (tick, now) = (shared.config.tick, Instant::now());
         let backoff = election::Backoff {
             first: shared.config.dead_retry,
             max: shared.config.dead_cooldown,
+        };
+        let routes_backoff = election::Backoff {
+            first: shared.config.dead_retry,
+            max: shared.config.routes_retry,
         };
         let (want, linked) = {
             let state = shared.lock();
@@ -571,12 +612,25 @@ async fn supervise_servers(weak: Weak<Shared>) {
                 link: None,
                 failures: 0,
                 retry_at: now,
+                away: false,
+                asked: false,
+                no_routes: 0,
+                routes_at: now,
             });
             if let Some(link) = k.link.take_if(|l| l.is_finished()) {
-                k.failures = match link.await {
-                    Ok(true) => 1,
-                    _ => k.failures.saturating_add(1),
-                };
+                let served = link.await.unwrap_or(Served::No);
+                k.away = served == Served::Away;
+                if served == Served::No {
+                    k.failures = k.failures.saturating_add(1);
+                    if k.asked {
+                        k.no_routes = k.no_routes.saturating_add(1);
+                        k.routes_at = now + routes_backoff.delay(k.no_routes);
+                    }
+                } else {
+                    k.failures = 1;
+                    k.no_routes = 0;
+                    k.routes_at = now;
+                }
                 k.retry_at = now + backoff.delay(k.failures);
             }
             if k.addresses != addresses {
@@ -591,7 +645,17 @@ async fn supervise_servers(weak: Weak<Shared>) {
                 }
             }
             if k.link.is_none() && k.retry_at <= now {
-                let dial = conn::dial_server(Arc::clone(&shared), id, addresses);
+                let routes = shared
+                    .config
+                    .routes
+                    .clone()
+                    .filter(|_| k.routes_at <= now);
+                k.asked = routes.is_some();
+                if addresses.is_empty() && !k.asked {
+                    continue;
+                }
+                let first = std::mem::take(&mut k.away);
+                let dial = conn::dial_server(Arc::clone(&shared), id, addresses, routes, first);
                 k.link = Some(tokio::spawn(dial));
             }
         }

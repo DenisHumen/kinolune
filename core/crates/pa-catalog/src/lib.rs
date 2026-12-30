@@ -185,6 +185,7 @@ mod sequels;
 mod server_playlists;
 mod server_state;
 mod server_title;
+pub mod server_ways;
 mod shikimori_fallback;
 mod shot;
 mod source_leave;
