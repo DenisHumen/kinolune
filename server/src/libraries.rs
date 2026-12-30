@@ -1097,6 +1097,21 @@ impl Libraries {
         }
     }
 
+    /// A person decided what something is (SRV-034): devices hear of it, and
+    /// the metadata worker reads the film they chose.
+    pub(crate) fn recognition_changed(&self) {
+        self.emit(LibraryEvent::LibrariesChanged);
+        self.kick_metadata();
+    }
+
+    /// The providers for a search of a person (SRV-034). Blocking.
+    pub(crate) fn search_providers(&self) -> Result<MetadataProviders, AuthError> {
+        if !self.inner.metadata.enabled {
+            return Err(AuthError::Conflict("metadata is off in the settings"));
+        }
+        self.providers().map_err(AuthError::Internal)
+    }
+
     /// Asks the metadata worker for a run.
     pub fn kick_metadata(&self) {
         if let Some(tx) = lock(&self.inner.kick).as_ref() {

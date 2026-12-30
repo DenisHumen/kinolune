@@ -4653,6 +4653,7 @@ dependencies = [
  "pa-iroh",
  "pa-jobs",
  "pa-library",
+ "pa-log",
  "pa-metadata",
  "pa-model",
  "pa-offline",
