@@ -39,6 +39,7 @@ import '../tv_mode/home/tv_dense.dart';
 import '../tv_mode/home/tv_first_cards.dart';
 import '../tv_mode/home/tv_first_row.dart';
 import '../tv_mode/home/tv_wall_page.dart';
+import '../tv_mode/home/tv_found_sources.dart';
 import '../tv_mode/home/tv_turn.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -59,7 +60,7 @@ import 'home_feed.dart';
 import 'home_for_you.dart';
 import 'home_live_shelf.dart';
 import 'library_item_menu.dart';
-import 'onboarding_screen.dart' show FoundNearbyButton;
+import 'onboarding_screen.dart' show FoundNearbyButton, openOnboarding;
 import 'own_videos.dart';
 import 'playback.dart';
 import 'routes.dart';
@@ -334,6 +335,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       : CrossAxisAlignment.center,
                   children: [
                     const ServerFoundBanner(),
+                    if (d.isTv) const TvFoundSources(),
                     Wrap(
                       alignment: d.isTv
                           ? WrapAlignment.start
@@ -349,9 +351,21 @@ class _HomeScreenState extends State<HomeScreen> {
                           focusNode: _mainAction,
                           onPressed: () => showAddSourceDialog(context),
                         ),
-                        const FoundNearbyButton(
-                          key: ValueKey('home-find-sources'),
-                        ),
+                        if (!d.isTv)
+                          const FoundNearbyButton(
+                            key: ValueKey('home-find-sources'),
+                          )
+                        // The code for a phone of the user, which brings its
+                        // sources with their passwords (UI-046).
+                        else if (Services.of(context).sync.available &&
+                            !Services.of(context).sync.paired)
+                          KButton(
+                            key: const ValueKey('home-from-phone'),
+                            label: l.tvAddFromPhone,
+                            icon: Icons.smartphone_rounded,
+                            tall: true,
+                            onPressed: () => unawaited(openOnboarding(context)),
+                          ),
                       ],
                     ),
                   ],
