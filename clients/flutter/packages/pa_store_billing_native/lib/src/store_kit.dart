@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
+import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
 import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
 
 /// How the purchase sheet was closed.
@@ -106,8 +107,14 @@ class PluginStoreKit implements StoreKit {
   @override
   Future<bool> canPay() => AppStore().canMakePayments();
 
-  /// The plugin registers itself when the app starts.
+  /// Flutter registers the plugin only for an app with `in_app_purchase`,
+  /// which this one does not have. Once: registering again makes another
+  /// stream, and the first listener would hear nothing more.
+  static final InAppPurchasePlatform _plugin = () {
+    InAppPurchaseStoreKitPlatform.registerPlatform();
+    return InAppPurchasePlatform.instance;
+  }();
+
   @override
-  Stream<void> get updates =>
-      InAppPurchasePlatform.instance.purchaseStream.map((_) {});
+  Stream<void> get updates => _plugin.purchaseStream.map((_) {});
 }

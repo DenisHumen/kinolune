@@ -511,6 +511,25 @@ void main() {
       },
     );
 
+    testWidgets('the prices stay when the page is built again (SUB-016)', (
+      t,
+    ) async {
+      if (AppFlavor.isFull) return;
+      debugKinolunePlusLaunched = true;
+      debugPlusBillingFactory = FakePurchaseBackend.new;
+      await pumpSlot(t);
+      await t.tap(_key('kinolune-plus-open'));
+      await t.pumpAndSettle();
+      expect(_key('plus-paywall-plan-annual'), findsOneWidget);
+      // Turning the phone or another theme builds every route anew.
+      await pumpSlot(t);
+      expect(_key('plus-paywall-plan-annual'), findsOneWidget);
+      await t.ensureVisible(_key('plus-paywall-buy'));
+      await t.tap(_key('plus-paywall-buy'));
+      await t.pumpAndSettle();
+      expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallPurchased);
+    });
+
     test('from the start the store status feeds the entitlements', () async {
       addTearDown(debugResetPlusStore);
       final until = DateTime.now().add(const Duration(days: 30));
