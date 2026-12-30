@@ -114,6 +114,10 @@ cargo-c в `build/rust` (свой `~/.cargo` не нужен, Docker-образ�
 python3 tools/mpv/tests/dovi/check_dovi.py --lib tools/mpv/out/linux-x86_64/lib/libmpv.so.2
 ```
 
+**Точный вывод на USB-ЦАП, Android (MUS-009).** Патч `patches/mpv/0009-…` добавляет опцию `aaudio-pcm-format`
+(`auto`, `s16`, `s24`, `s32`). Без неё mpv просит у AAudio только s16 или s32, а многие ЦАП объявляют 24 бита в трёх
+байтах, и Android отдаёт их мимо микшера, лишь если формат потока совпал. s24 и s32 есть с API 31, ниже опция ничего не меняет.
+
 GPL-части mpv (`x11`, `dvdnav`, `cdda`, `dvbin`, `jack`, `oss-audio`, `caca`, `direct3d`,
 `rubberband`) при `-Dgpl=false` выключены. Поэтому на Linux **нет X11-окна mpv**: libmpv
 работает только через render API (media_kit, ADR-0009). Собственное окно для HDR на Linux

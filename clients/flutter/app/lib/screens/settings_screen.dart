@@ -2279,7 +2279,9 @@ class _MusicSection extends StatelessWidget {
             key: const ValueKey('settings-music-exclusive'),
             icon: Icons.high_quality_outlined,
             title: l.settingsMusicExclusive,
-            subtitle: l.settingsMusicExclusiveSubtitle,
+            subtitle: defaultTargetPlatform == TargetPlatform.android
+                ? l.settingsMusicExclusiveUsbSubtitle
+                : l.settingsMusicExclusiveSubtitle,
             value: profile.exclusive,
             onChanged: (v) => services.setMusicAudio(exclusive: v),
           ),

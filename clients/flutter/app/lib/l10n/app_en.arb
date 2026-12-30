@@ -9790,11 +9790,15 @@
   },
   "settingsMusicExclusive": "Exclusive output (bit-perfect)",
   "@settingsMusicExclusive": {
-    "description": "Music settings on Windows and Linux: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."
+    "description": "Music settings on the desktops and Android 14: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."
   },
   "settingsMusicExclusiveSubtitle": "Other apps go silent. Turn the amplifier down first",
   "@settingsMusicExclusiveSubtitle": {
     "description": "Under the switch of exclusive output (MUS-009)."
+  },
+  "settingsMusicExclusiveUsbSubtitle": "For a USB DAC. Turn the amplifier down first",
+  "@settingsMusicExclusiveUsbSubtitle": {
+    "description": "Under the switch of exclusive output on Android 14 (MUS-009), where it works only with a DAC on USB."
   },
   "settingsMusicGapless": "Gapless playback",
   "settingsMusicGaplessSubtitle": "The next track starts without a pause, as on the album.",

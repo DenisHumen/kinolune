@@ -2504,6 +2504,7 @@
   "settingsMonitorFrameRateSubtitle": "На весь екран рух рівніший. Під час перемикання екран гасне на секунду",
   "settingsMusicExclusive": "Монопольний вивід (bit-perfect)",
   "settingsMusicExclusiveSubtitle": "Інші програми замовкнуть. Зменште гучність підсилювача заздалегідь",
+  "settingsMusicExclusiveUsbSubtitle": "Для USB-ЦАП. Зменште гучність підсилювача заздалегідь",
   "settingsMusicGapless": "Без пауз між треками",
   "settingsMusicGaplessSubtitle": "Наступний трек починається без паузи, як на альбомі.",
   "settingsMusicLyricsOnline": "Шукати тексти пісень в інтернеті",
