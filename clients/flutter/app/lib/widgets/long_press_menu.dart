@@ -1035,7 +1035,7 @@ class _Panel<T> extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Material(
         type: MaterialType.transparency,
-        child: AnimatedSize(
+        child: PaAnimatedSize(
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
               : const Duration(milliseconds: 220),

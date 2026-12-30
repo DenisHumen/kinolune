@@ -4,7 +4,7 @@
 /// icons (`PaIcon`, `PaIconView`), source and service icons (`PaSourceIcon`,
 /// `PaSourceBadge`), the liquid-glass material (`PaGlass`, `PaGlassScheme`),
 /// motion (`PaMotion`, `PaMotionTokens`, `PaAnimatedSwap`, `PaSpringScale`,
-/// `PaHero`), the card with hover preview (`PaCard`, `PaCardRow`,
+/// `PaHero`, `PaAnimatedSize`), the card with hover preview (`PaCard`, `PaCardRow`,
 /// `PaCardStyle`, `PaDim`, `PaCardHover`), the dynamic accent (`PaAccent`, `PaContrast`,
 /// `PaDynamicAccent`, `PaArtAccent`), ambient light (`PaAmbientLight`), the
 /// optical glass of DSN-053: drops (`PaGlassDrops`), the spectral edge and the
@@ -17,6 +17,7 @@ library;
 
 export 'src/accent.dart';
 export 'src/ambient.dart';
+export 'src/animated_size.dart';
 export 'src/card.dart';
 export 'src/card_row.dart';
 export 'src/crescent.dart';

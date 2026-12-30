@@ -40,6 +40,7 @@ import 'playback_skip.dart';
 import 'playback_trickplay.dart';
 import 'routes.dart' show openItem;
 import 'video_opening.dart';
+import '../tv_mode/tv_input_signal.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/reach_art.dart';
@@ -1224,6 +1225,7 @@ void openNowPlaying(
       (context) => NowPlayingScreen(
         controller: services.music,
         tv: d.isTv,
+        activity: TvInputSignal.instance,
         onSaveQueue: saveQueueAsPlaylist,
         // MUS-006: tags, .lrc next to the track, then LRCLIB.
         lyrics: services.lyrics.load,

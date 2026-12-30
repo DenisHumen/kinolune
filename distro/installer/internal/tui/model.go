@@ -57,6 +57,9 @@ const (
 type Options struct {
 	Version string
 	DryRun  bool
+	// BIOS: the computer was started without UEFI. The first screen says what
+	// to turn on, and no other screen can be reached (BUG-426).
+	BIOS bool
 	// Lang preselects the language ("uk", "en", "ru"); default uk.
 	Lang string
 	// Base pre-fills the answers (a saved answer file for a repeat install)
@@ -232,6 +235,9 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.msg = tr(m.lang, "prog.busy")
 			return m, nil
 		}
+		if m.opt.BIOS {
+			m.lang = m.langIdx
+		}
 		m.quitOpen, m.quitIdx = true, 0
 		return m, nil
 	}
@@ -270,6 +276,10 @@ func (m *Model) langKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "enter":
 		m.lang = m.langIdx
+		if m.opt.BIOS {
+			m.quitOpen, m.quitIdx = true, 0
+			return m, nil
+		}
 		m.buildForms() // labels of choices follow the language
 		m.loadDisks()
 		m.scr = scrDisk
@@ -749,18 +759,28 @@ func (m *Model) saveKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 var quitMenu = []string{"continue", ActionMenu, ActionReboot, ActionPowerOff}
 
+// biosMenu has no way on: UEFI is turned on while the computer is off.
+var biosMenu = []string{ActionPowerOff, ActionReboot, ActionMenu}
+
+func (m *Model) quitItems() []string {
+	if m.opt.BIOS {
+		return biosMenu
+	}
+	return quitMenu
+}
+
 func (m *Model) quitKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "esc":
 		m.quitOpen = false
 	case "enter":
 		m.quitOpen = false
-		if a := quitMenu[m.quitIdx]; a != "continue" {
+		if a := m.quitItems()[m.quitIdx]; a != "continue" {
 			m.action = a
 			return m, tea.Quit
 		}
 	default:
-		m.quitIdx = kit.Move(m.quitIdx, len(quitMenu), k.String())
+		m.quitIdx = kit.Move(m.quitIdx, len(m.quitItems()), k.String())
 	}
 	return m, nil
 }

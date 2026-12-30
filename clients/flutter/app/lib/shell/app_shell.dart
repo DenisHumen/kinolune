@@ -263,12 +263,43 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     Section.movies,
     Section.shows,
     if (_showTwitch) Section.twitch,
-    if (_showMusic) Section.music,
-    if (_showBooks) Section.audiobooks,
+    if (_showMusic && !_booksAlone) Section.music,
+    if (_showBooks && !_booksWithMusic) Section.audiobooks,
     if (showPersonal) Section.personal,
     Section.search,
     Section.settings,
   ];
+
+  /// DSN-071 (docs/design/tv-mode.md 9): on a TV the books are a shelf of
+  /// «Music»; with books and no music the tab is «Books».
+  bool get _booksWithMusic =>
+      KDensity.of(context).isTv && _showMusic && _showBooks && _hasMusic;
+  bool get _booksAlone => KDensity.of(context).isTv && _showBooks && !_hasMusic;
+
+  static bool booksInMusic(BuildContext context) =>
+      context.findAncestorStateOfType<AppShellState>()?._booksWithMusic ??
+      false;
+
+  /// The tab the open section belongs to.
+  Section get tab => _section == Section.audiobooks && _booksWithMusic
+      ? Section.music
+      : _section;
+
+  /// Until the library says otherwise.
+  bool _hasMusic = true;
+  StreamSubscription<bool>? _musicSub;
+
+  void _watchMusic(AppServices services) {
+    unawaited(_musicSub?.cancel());
+    _musicSub = services.library
+        .tracks()
+        .map((t) => t.isNotEmpty)
+        .distinct()
+        .listen((has) {
+          if (!mounted || has == _hasMusic) return;
+          setState(() => _hasMusic = has);
+        }, onError: (_) {});
+  }
 
   void toggleTvMode() => _services?.tvMode.toggle();
 
@@ -474,10 +505,20 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     if (_section != from) _openBars();
   }
 
+  /// The library [_watchMusic] listens to; only a TV asks.
+  AppServices? _musicOf;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final services = Services.of(context);
+    if (KDensity.of(context).isTv && !identical(_musicOf, services)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || identical(_musicOf, services)) return;
+        _musicOf = services;
+        _watchMusic(services);
+      });
+    }
     if (!identical(services, _services)) {
       _services?.twitchShown.removeListener(_onShowTwitch);
       _services?.profileControl.removeListener(_onShowTwitch);
@@ -488,6 +529,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       // UI-076: «Аудиокниги» is in the menu from the first frame.
       unawaited(services.audiobooks.known.then((_) => partRead()));
       _services = services..twitchShown.addListener(_onShowTwitch);
+      _musicOf = null;
       services.profileControl.addListener(_onShowTwitch);
       services.profileControl.addListener(_onLock);
       _showTwitch = services.twitchVisible;
@@ -607,6 +649,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     _services?.profileControl.removeListener(_onShowTwitch);
     _services?.profileControl.removeListener(_onLock);
     _services?.audiobooks.shown.removeListener(_onShowBooks);
+    unawaited(_musicSub?.cancel());
     _tv?.dispose();
     _share?.dispose();
     _links?.dispose();

@@ -10,7 +10,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaAnimatedSize, PaMotion;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
@@ -257,7 +257,7 @@ class StagePage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // While something is typed the page is the question.
-                        AnimatedSize(
+                        PaAnimatedSize(
                           duration: motion.normal,
                           curve: motion.emphasized,
                           alignment: Alignment.topCenter,

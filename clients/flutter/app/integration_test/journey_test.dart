@@ -44,6 +44,11 @@ void main() {
     // The app sets its own (error_boundary.dart).
     final errorBuilder = ErrorWidget.builder;
     addTearDown(() => ErrorWidget.builder = errorBuilder);
+    // The keyboard of the system stays out of it (BUG-432): GTK answers a
+    // field that has just opened with its own empty text, now and then after
+    // the text of the test is in.
+    t.testTextInput.register();
+    addTearDown(t.testTextInput.unregister);
 
     // What the app knows about its sources, for a failure in CI.
     var state = () => '';
