@@ -645,11 +645,7 @@ async fn supervise_servers(weak: Weak<Shared>) {
                 }
             }
             if k.link.is_none() && k.retry_at <= now {
-                let routes = shared
-                    .config
-                    .routes
-                    .clone()
-                    .filter(|_| k.routes_at <= now);
+                let routes = shared.config.routes.clone().filter(|_| k.routes_at <= now);
                 k.asked = routes.is_some();
                 if addresses.is_empty() && !k.asked {
                     continue;
