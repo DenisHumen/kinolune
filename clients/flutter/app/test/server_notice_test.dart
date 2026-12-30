@@ -251,6 +251,27 @@ void main() {
     expect(started, hasLength(1));
   });
 
+  test(
+    'BUG-435: notifications are asked for once, not during the setup',
+    () async {
+      final prefs = MemoryPreferences();
+      var asked = 0;
+      ServerNotices notices() => ServerNotices(
+        seen: ServerNoticeSeen.inDir(dir.path),
+        preferences: prefs,
+        background: _Background(),
+        askPermission: () async => asked++,
+      );
+      // The first start shows the setup.
+      await notices().start();
+      expect(asked, 0);
+      await prefs.write(Preferences.onboardingDone, 'true');
+      await notices().start();
+      await notices().start();
+      expect(asked, 1);
+    },
+  );
+
   test('Exec quoting of the autostart entry', () {
     final agent = LinuxNoticeAgent(
       executable: r'/x/a"b$c\d',
@@ -264,4 +285,12 @@ void main() {
       ),
     );
   });
+}
+
+class _Background implements NoticeBackground {
+  @override
+  bool get supported => true;
+
+  @override
+  Future<void> apply({required bool on}) async {}
 }

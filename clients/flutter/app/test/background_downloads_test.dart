@@ -152,6 +152,28 @@ void main() {
       expect(updates.last['active'], 0);
     });
 
+    test('BUG-435: the first download asks for notifications, once, and only '
+        'while the app is on the screen', () async {
+      var asked = 0;
+      binding = BackgroundDownloads(
+        offline,
+        preferences: prefs,
+        progressInterval: Duration.zero,
+        askPermission: () async => asked++,
+      );
+      await binding.start();
+      await pumpEventQueue();
+      expect(asked, 0);
+      TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      );
+      backend.advance(0.2);
+      await pumpEventQueue();
+      backend.advance(0.2);
+      await pumpEventQueue();
+      expect(asked, 1);
+    });
+
     test('BUG-267: a PIN takes the film out of the notification', () async {
       final profiles = ProfileController(
         store: FakeProfiles(),

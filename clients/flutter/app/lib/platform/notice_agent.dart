@@ -19,9 +19,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../config.dart';
 import '../services/preferences.dart';
 import '../sources/server_notice.dart';
 import 'app_image.dart';
+import 'form_factor.dart';
 
 /// File name of the XDG Autostart entry.
 const kNoticeAgentAutostart = 'app.kinolune.notice-agent.desktop';
@@ -172,6 +174,26 @@ class AndroidServerChecks implements NoticeBackground {
   }
 }
 
+/// Asks Android 13+ for notifications, once for the whole app (BUG-435): not
+/// over the first page of the setup, where nobody knows yet what they would be
+/// about, but when there is a library, or with the first download.
+Future<void> askForNotificationsOnce(
+  Preferences preferences,
+  Future<void> Function() ask,
+) async {
+  const asked = Preferences.serverNoticePermissionAsked;
+  if (await preferences.read(asked) != null) return;
+  await preferences.write(asked, 'true');
+  await ask();
+}
+
+/// Whether this app asks for notifications by itself: an Android phone or
+/// tablet (Android TV does not show them).
+Future<void> Function()? notificationRequestFor(FormFactor form) =>
+    Platform.isAndroid && form != FormFactor.tv && AppConfig.askNotifications
+    ? requestNotificationPermission
+    : null;
+
 /// Asks Android 13+ for notifications (flutter_local_notifications).
 Future<void> requestNotificationPermission() async {
   try {
@@ -239,12 +261,11 @@ class ServerNotices {
     final on = await enabled();
     await background.apply(on: on);
     final ask = askPermission;
+    // BUG-435: the first start is the setup; the next one asks.
     if (on &&
         ask != null &&
-        await preferences.read(Preferences.serverNoticePermissionAsked) ==
-            null) {
-      await preferences.write(Preferences.serverNoticePermissionAsked, 'true');
-      await ask();
+        await preferences.read(Preferences.onboardingDone) == 'true') {
+      await askForNotificationsOnce(preferences, ask);
     }
   }
 }

@@ -222,6 +222,30 @@ void main() {
     });
   });
 
+  testWidgets('BUG-436: another row in the same place starts closed', (
+    t,
+  ) async {
+    Widget page(String key, {required bool open}) => MaterialApp(
+      home: Material(
+        child: ListView(
+          children: [
+            FormMore(
+              rowKey: ValueKey(key),
+              title: key,
+              open: open,
+              children: [Text('inside $key')],
+            ),
+          ],
+        ),
+      ),
+    );
+    await t.pumpWidget(page('help', open: true));
+    expect(find.text('inside help'), findsOneWidget);
+    await t.pumpWidget(page('advanced', open: false));
+    await t.pumpAndSettle();
+    expect(find.text('inside advanced'), findsNothing);
+  });
+
   group('what takes away for good', () {
     double contrast(Color a, Color b) {
       final (x, y) = (a.computeLuminance(), b.computeLuminance());
