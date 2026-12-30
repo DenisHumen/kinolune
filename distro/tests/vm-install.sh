@@ -126,16 +126,22 @@ vm_start() {
     log "Starting ${name} VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_PORT}"
     local extra=()
     if [[ "${VM_TPM:-0}" == 1 ]]; then
-        # One TPM state for both boots, as one machine has one TPM.
+        # One TPM state for both boots, as one machine has one TPM. Each start has its own socket: the swtpm
+        # of a machine that just lost its power takes the old one away a moment later.
+        TPM_STARTS=$(( ${TPM_STARTS:-0} + 1 ))
+        local _ sock="${W}/swtpm-${TPM_STARTS}.sock"
         "${QEMU_EXEC_ARR[@]}" mkdir -p "${W}/tpm"
-        "${QEMU_EXEC_ARR[@]}" swtpm socket --tpm2 --tpmstate "dir=${W}/tpm" \
-            --ctrl "type=unixio,path=${W}/swtpm.sock" --terminate --daemon
-        local _
         for _ in $(seq 1 20); do
-            "${QEMU_EXEC_ARR[@]}" test -S "${W}/swtpm.sock" && break
+            "${QEMU_EXEC_ARR[@]}" pgrep -f "[s]wtpm socket.*${W}/tpm" >/dev/null || break
             sleep 0.5
         done
-        extra+=(-chardev "socket,id=chrtpm,path=${W}/swtpm.sock"
+        "${QEMU_EXEC_ARR[@]}" swtpm socket --tpm2 --tpmstate "dir=${W}/tpm" \
+            --ctrl "type=unixio,path=${sock}" --terminate --daemon
+        for _ in $(seq 1 20); do
+            "${QEMU_EXEC_ARR[@]}" test -S "${sock}" && break
+            sleep 0.5
+        done
+        extra+=(-chardev "socket,id=chrtpm,path=${sock}"
                 -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0)
     fi
     if (( HDDS > 0 )); then
@@ -206,7 +212,7 @@ truncate -s "${TARGET_SIZE}" "${W}/target.raw"
 # The disks of the mirror (step 11) are larger than the system disk: btrfs would not refuse
 # by their size to replace that one (BUG-396).
 for i in $(seq 1 "${HDDS}"); do truncate -s "$( ((i < 5)) && echo 8G || echo 30G)" "${W}/hdd${i}.raw"; done
-"${QEMU_EXEC_ARR[@]}" rm -rf "${W}/tpm" "${W}/swtpm.sock"
+"${QEMU_EXEC_ARR[@]}" rm -rf "${W}/tpm" "${W}"/swtpm*.sock
 "${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"
 
 VM_MEM_MB="${VM_MEM_MB_INSTALL:-4096}"
