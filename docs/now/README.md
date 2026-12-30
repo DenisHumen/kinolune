@@ -6,7 +6,7 @@
 | Компьютер | Страница |
 |---|---|
 | Windows-ПК | [windows.md](windows.md) |
-| MacBook | пишет в [STATUS.md](../STATUS.md); может завести `macbook.md` |
+| MacBook | [macbook.md](macbook.md) |
 | Linux-ПК и сервер сборки | [linux.md](linux.md) |
 
 ## Правила
