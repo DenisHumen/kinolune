@@ -92,6 +92,8 @@ enum CardLight {
     /// The wall of posters: enough to see where the light is, and a watched
     /// poster still differs from the others (TV-020).
     static let wall = 0.12
+    /// A row the focus has left, or that nobody has moved along for a while.
+    static let far = 0.65
 
     /// `watchedDim` is the brightness a watched card already has (1: none):
     /// the two make one darkness, not the sum of both.
@@ -114,27 +116,55 @@ final class FocusDwell: ObservableObject {
     /// Moving on, a card may lose the focus before the next one gets it.
     static let handover: Duration = .milliseconds(80)
 
+    /// The rest of the page is dark after the focus has stood for so long.
+    static let rest: Duration = .seconds(PaTokens.focusIdleDimDelay)
+
     @Published private(set) var place: CardPlace?
+    /// Where the focus was last, also when it has left the cards.
+    @Published private(set) var last: CardPlace?
     @Published private(set) var shown: TVItem?
     /// The focus is on a card of this page.
     @Published private(set) var lit = false
+    /// The focus has not moved for ``rest``.
+    @Published private(set) var resting = false
+    /// The last item of each row that had the focus.
+    private(set) var lastInRow: [String: String] = [:]
     private var fading: Task<Void, Never>?
+    private var waiting: Task<Void, Never>?
+
+    /// The row with the focus.
+    var litRow: String? { lit ? last?.row : nil }
 
     func changed(_ item: TVItem, row: String, focused: Bool) {
         let here = CardPlace(row: row, id: item.id)
         if focused {
             fading?.cancel()
+            lastInRow[row] = item.id
             place = here
+            last = here
             shown = item
             lit = true
+            startRest()
         } else if place == here {
             place = nil
+            waiting?.cancel()
+            resting = false
             fading?.cancel()
             fading = Task { [weak self] in
                 try? await Task.sleep(for: Self.handover)
                 guard !Task.isCancelled else { return }
                 self?.lit = false
             }
+        }
+    }
+
+    private func startRest() {
+        waiting?.cancel()
+        if resting { resting = false }
+        waiting = Task { [weak self] in
+            try? await Task.sleep(for: Self.rest)
+            guard !Task.isCancelled else { return }
+            self?.resting = true
         }
     }
 }

@@ -6,7 +6,6 @@
 //    the poster's colour (UI-073, DSN-055).
 //  - ArtworkTint: a muted colour of a poster for the light of Detail.
 //  - PlaceholderArt: an even card with the name when there is no artwork.
-//  - SelectionPlaque: the glass plaque about the focused item.
 import CoreImage
 import SwiftUI
 import UIKit
@@ -154,75 +153,5 @@ struct PlaceholderArt: View {
             }
             Rectangle().strokeBorder(p.edge, lineWidth: 1)
         }
-    }
-}
-
-// MARK: - Selection plaque
-
-/// The plaque about the focused item (the «poster wall with an info plaque»
-/// mood): kind and facts, title, a few lines of overview, progress.
-struct SelectionPlaque: View {
-    let item: TVItem
-    var compact = false
-
-    private var p: RedesignPalette { V2.palette }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 10 : 16) {
-            Text(facts)
-                .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(p.accent2)
-                .lineLimit(1)
-            Text(item.cardTitle)
-                .font(.system(size: compact ? 40 : 56, weight: .bold))
-                .foregroundStyle(p.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            if let subtitle = item.kind == .episode ? item.cardSubtitle : nil {
-                Text(subtitle)
-                    .font(.system(size: 28, weight: .medium))
-                    .foregroundStyle(p.textMuted)
-                    .lineLimit(1)
-            }
-            if let overview = item.overview, !overview.isEmpty {
-                Text(overview)
-                    .font(.system(size: 26))
-                    .foregroundStyle(p.text.opacity(0.82))
-                    .lineLimit(compact ? 2 : 3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let progress = item.progress, progress > 0, !item.watched {
-                HStack(spacing: 16) {
-                    ProgressBar(progress: progress)
-                        .frame(width: 240)
-                        .clipShape(Capsule())
-                    Text("\(Int(progress * 100))% watched")
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(p.textMuted)
-                }
-            }
-        }
-        .padding(.horizontal, 44)
-        .padding(.vertical, compact ? 26 : 36)
-        .frame(maxWidth: compact ? 1300 : 980, alignment: .leading)
-        .glass()
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("selection-plaque")
-    }
-
-    private var facts: String {
-        var parts: [String] = []
-        switch item.kind {
-        case .movie: parts.append(String(localized: "Movie"))
-        case .show: parts.append(String(localized: "Show"))
-        // The line under the title has the code of the episode (BUG-133).
-        case .episode: parts.append(String(localized: "Episode"))
-        case .track: break
-        }
-        if let year = item.year { parts.append(String(year)) }
-        if let minutes = item.minutes { parts.append(String(localized: "\(minutes) min")) }
-        if item.upNext { parts.append(String(localized: "Up Next")) }
-        if item.watched { parts.append(String(localized: "Watched")) }
-        return parts.joined(separator: " · ")
     }
 }

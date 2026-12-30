@@ -69,10 +69,10 @@ struct MusicRow<Item: Identifiable, Card: View>: View {
     @ViewBuilder let card: (Item) -> Card
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(V2.palette.text.opacity(0.9))
+                .font(.system(size: 31, weight: .semibold))
+                .foregroundStyle(V2.palette.accent2)
                 .accessibilityIdentifier(id)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Theme.rowSpacing) {
