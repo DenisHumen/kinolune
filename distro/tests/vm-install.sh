@@ -181,8 +181,8 @@ log "Building the installer binary"
 if command -v go >/dev/null 2>&1; then
     (cd "${DISTRO_DIR}/installer" && CGO_ENABLED=0 go build -trimpath -o "${W}/alpha-installer" ./cmd/alpha-installer)
 else
-    "${ENGINE}" run --rm --name "${CONTAINER_PREFIX}-go" -v "${DISTRO_DIR}/installer:/src:ro" -v "${W}:/out" \
-        -w /src -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false -e GOCACHE=/tmp/gocache \
+    "${ENGINE}" run --rm --name "${CONTAINER_PREFIX}-go" -v "${DISTRO_DIR}:/src:ro" -v "${W}:/out" \
+        -w /src/installer -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false -e GOCACHE=/tmp/gocache \
         "${GO_IMAGE:-docker.io/library/golang:1.24}" go build -trimpath -o /out/alpha-installer ./cmd/alpha-installer
 fi
 
