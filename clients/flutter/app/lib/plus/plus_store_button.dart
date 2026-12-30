@@ -9,11 +9,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
 
-import '../branding.dart' show kPlusName;
 import '../l10n/l10n.dart';
 import '../store_payments.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../branding.dart' show kPlusName;
 import 'account_bound_billing.dart';
 import 'plus_paywall.dart';
 import 'plus_store.dart';
