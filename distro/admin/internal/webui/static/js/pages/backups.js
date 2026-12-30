@@ -26,7 +26,7 @@ const at = (x) => (x ? dateTime(x) : '—');
 export function sourceWord(src) {
   if (src === 'users') return t('bk.src_users');
   const [pool, sv] = String(src).split('/');
-  return ({ media: t('bk.src_media', { pool }), photos: t('bk.src_photos', { pool }) })[sv] || src;
+  return ({ media: t('bk.src_media', { pool }), photos: t('bk.src_photos', { pool }), shares: t('bk.src_shares', { pool }) })[sv] || src;
 }
 const folderWord = (s) => sourceWord(`${s.pool}/${s.subvolume}`);
 

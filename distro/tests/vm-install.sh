@@ -392,6 +392,27 @@ except ValueError:
 print(max((n["last"] for n in listed if n["code"] == sys.argv[2]), default=""))' "$1" "$2"
 }
 
+FOLDER_ON=/var/srv/pools
+# folder_smb COMMANDS [USER%PASSWORD]: smbclient in the shared folder of step 5b. It ends
+# with 0 after some refused commands, so its words count too.
+folder_smb() {
+    local out
+    out="$("${smb_exec[@]}" -p "${VM_SMB_PORT}" -m SMB3 -U "${2:-admin%kinolune-test-pw}" '//127.0.0.1/Наші документи' -c "$1" 2>&1)" &&
+        [[ "${out}" != *NT_STATUS* ]] || { echo "${out}" >&2; return 1; }
+}
+
+folder_reader() { # olena may only read
+    folder_smb 'get a/one.txt /dev/null' 'olena%Olena-pass-1' || die "FAILED: olena cannot read the shared folder"
+    ! folder_smb 'put /etc/hostname evil.txt' 'olena%Olena-pass-1' 2>/dev/null || die "FAILED: olena wrote into the shared folder"
+    log "OK the second user reads the shared folder and cannot write"
+}
+# folder_id NAME
+folder_id() {
+    admin GET /api/v1/sharing | python3 -c '
+import json, sys
+print(next((x["folder"]["id"] for x in json.load(sys.stdin)["shares"] if x["name"] == sys.argv[1]), ""))' "$1"
+}
+
 # --- 5b. a data pool through the admin API (DIST-015) ---------------------------------------
 # RAID 5 from the three empty SATA disks ("balanced"), built by the storage
 # helper; it survives a restart, and the media server's library sees it.
@@ -428,14 +449,33 @@ POOL
     check "the pool reports RAID 5" grep -q 'mdadm raid5' "${W}/pool.txt"
     check "md array: RAID 5 on 3 disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Raid Level : //p;s/ *Raid Devices : //p' | tr '\n' ' '")" = "raid5 3 "
     check "pool mounted" test "$(vm findmnt -no FSTYPE /var/srv/pools/media)" = btrfs
-    check "pool subvolumes" test "$(vm "btrfs subvolume list /var/srv/pools/media | awk '{print \$NF}' | sort | tr '\n' ' '")" = "backups media photos "
+    check "pool subvolumes" test "$(vm "btrfs subvolume list /var/srv/pools/media | awk '{print \$NF}' | sort | tr '\n' ' '")" = "backups media photos shares "
     check "media subvolume in the media folder" grep -q 'subvol=/media' <<< "$(vm findmnt -no OPTIONS /var/srv/media/media)"
     vm "echo pool-ok > /var/srv/media/media/from-the-pool.txt"
+    # DIST-047: a folder on the pool. SELinux: smbd reads what the helper made, its trash and versions.
+    admin POST /api/v1/users '{"username":"olena","password":"Olena-pass-1","admin":false,"admin_password":"kinolune-test-pw"}' \
+        >> "${W}/admin.log" || die "FAILED: a second user (see ${W}/admin.log)"
+    admin POST /api/v1/sharing/folders \
+        '{"name":"Наші документи","pool":"media","everyone":"none","people":{"admin":"write","olena":"read"},"trash":true,"versions":true}' \
+        | tee -a "${W}/admin.log" || die "FAILED: a shared folder (see ${W}/admin.log)"
+    check "testparm takes the shared folder" vm "testparm -s /etc/samba/smb.conf >/dev/null 2>&1"
+    check "SELinux label of the shared folder" grep -q samba_share_t <<< "$(vm "ls -Zd '${FOLDER_ON}/media/shares/Наші документи'")"
+    if [[ -n "${VM_SMB_PORT:-}" ]]; then
+        folder_smb 'mkdir a; put /etc/hostname a/one.txt; put /etc/hostname two.txt; del two.txt; get .trash/admin/two.txt /dev/null' \
+            || die "FAILED: files in the shared folder"
+        version="$(vm "/usr/libexec/alpha/alpha-admin-priv snapshots >/dev/null 2>&1; ls ${FOLDER_ON}/media/snapshots/shares | tail -1")"
+        gmt="@GMT-${version:0:4}.${version:4:2}.${version:6:2}-${version:9:2}.${version:11:2}.${version:13:2}"
+        folder_smb "del a/one.txt; get ${gmt}/a/one.txt /dev/null; put /etc/hostname a/one.txt" \
+            || die "FAILED: the version ${version} of a file in the shared folder"
+        log "OK files, trash and previous versions of the shared folder"
+        folder_reader
+    fi
     vm systemctl reboot || true
     sleep 15
     wait_ssh
     vm systemctl is-system-running --wait >/dev/null || true
     check "pool mounted after a restart" test "$(vm findmnt -no FSTYPE /var/srv/media/media)" = btrfs
+    [[ -z "${VM_SMB_PORT:-}" ]] || check "the shared folder is there after a restart" folder_smb 'get a/one.txt /dev/null'
     check "file kept on the pool" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
     # The media server runs as a dynamic user in alpha-users: the same here.
     check "the media server's user reads the pool" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users cat /var/srv/media/media/from-the-pool.txt")" = pool-ok
@@ -652,6 +692,23 @@ if (( HDDS >= 7 )); then
     admin GET /api/v1/storage > "${W}/storage-mirror.json"
     check "mirror is btrfs raid1" grep -q 'btrfs raid1/raid1' "${W}/storage-mirror.json"
     check "the mirror's disks are not offered for a new pool" sh -c "! grep -q 'kinolunehdd6' '${W}/storage-mirror.json'"
+    # DIST-047: the shared folder moves to the mirror and stays there through the rounds below.
+    moved="$(folder_id "Наші документи")"
+    admin POST "/api/v1/sharing/folders/${moved}/move" '{"pool":"mirror"}' | tee -a "${W}/admin.log" \
+        || die "FAILED: moving the shared folder (see ${W}/admin.log)"
+    check "the shared folder moved to the mirror" vm "for n in \$(seq 1 60); do test -e '${FOLDER_ON}/mirror/shares/Наші документи/a/one.txt' \
+        && ! systemctl is-active -q 'kinolune-folder-*' && exit 0; sleep 1; done; exit 1"
+    [[ -z "${VM_SMB_PORT:-}" ]] || { check "the moved folder opens and takes files" folder_smb 'get a/one.txt /dev/null; put /etc/hostname three.txt'
+        folder_reader; }
+    for erase in false true; do # removed with its files kept, then with them erased
+        admin POST /api/v1/sharing/folders '{"name":"Short","pool":"mirror","everyone":"read","adopt":true}' >> "${W}/admin.log" \
+            || die "FAILED: one more shared folder (see ${W}/admin.log)"
+        vm "echo kept > ${FOLDER_ON}/mirror/shares/Short/file.txt"
+        admin DELETE "/api/v1/sharing/folders/$(folder_id Short)" "{\"erase_files\":${erase},\"admin_password\":\"kinolune-test-pw\"}" \
+            >> "${W}/admin.log" || die "FAILED: removing a shared folder (see ${W}/admin.log)"
+        check "a folder is removed, files erased = ${erase}" vm "for n in \$(seq 1 20); do \
+            [ \"\$(cat ${FOLDER_ON}/mirror/shares/Short/file.txt 2>/dev/null)\" = '$([[ "${erase}" == true ]] || echo kept)' ] && exit 0; sleep 1; done; exit 1"
+    done
     vm "head -c 300M /dev/urandom > /var/srv/media/mirror/big.bin && sync && cd /var/srv/media/mirror && sha256sum big.bin > /root/mirror.sha"
     # BUG-396: five times in a row, each time files are written while a disk is missing. The
     # disk that is taken out comes back empty and is the new one two rounds later.

@@ -19,7 +19,7 @@ const SOURCES = {
   storage: { path: '/api/v1/storage', every: 10000 },
   network: { path: '/api/v1/network', every: (d) => (d && d.address_change && ['applying', 'waiting'].includes(d.address_change.state) ? 2000 : 10000) },
   connections: { path: '/api/v1/network/connections', every: 10000 },
-  sharing: { path: '/api/v1/sharing', every: 10000, feature: 'sharing' },
+  sharing: { path: '/api/v1/sharing', every: (d) => (d && (d.shares || []).some((x) => x.folder && x.folder.move_to) ? 3000 : 10000), feature: 'sharing' },
   backups: { path: '/api/v1/backups', every: (d) => (d && ((d.targets || []).some((b) => b.status.running) || (d.restores || []).some((r) => r.state === 'running' || r.state === 'queued')) ? 3000 : 15000), feature: 'backups' },
   snapshots: { path: '/api/v1/snapshots', every: 30000, feature: 'backups' },
   update: { path: '/api/v1/system/update', every: (d) => (d && d.operation ? 2000 : 10000) },
