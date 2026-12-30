@@ -53,6 +53,9 @@ import 'media_delete_ui.dart';
 import 'playback.dart';
 import 'season_art.dart' show DetailArt;
 
+/// PLAY-018: «Меню диска» of a Blu-ray in the «•••» menu.
+const detailDiscMenuKey = ValueKey('detail-disc-menu');
+
 /// Key of the Play/Resume button (tests: initial focus).
 const detailPlayKey = ValueKey('detail-play');
 
@@ -92,6 +95,7 @@ class _MovieDetailState extends State<_MovieDetail> {
 
   /// Other titles of a Blu-ray or DVD (PLAY-017), after the extras.
   List<MediaExtra> _discExtras = const [];
+  bool _discMenu = false;
   List<MediaVersion> _versions = const [];
   bool? _favorite;
 
@@ -191,6 +195,7 @@ class _MovieDetailState extends State<_MovieDetail> {
     setState(() {
       _details = details;
       _discExtras = disc?.extraCards ?? const [];
+      _discMenu = (disc?.menu ?? false) && library is LibraryDiscMenu;
       _versions = versions;
       _favorite = favorite;
       _collection = collection;
@@ -320,6 +325,14 @@ class _MovieDetailState extends State<_MovieDetail> {
             icon: Icons.replay,
             label: l.detailFromBeginning,
             onPick: () => playVideo(context, item, fromStart: true),
+          ),
+        // PLAY-018: also with «Straight to the film» in the settings.
+        if (_discMenu)
+          DetailMenuEntry(
+            key: detailDiscMenuKey,
+            icon: Icons.album_outlined,
+            label: l.discMenuTitle,
+            onPick: () => playVideo(context, item, discMenu: true),
           ),
         ?trailerLanguageEntry(
           context,

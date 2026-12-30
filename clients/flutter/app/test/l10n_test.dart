@@ -204,6 +204,8 @@ void main() {
         'music',
         'search',
         'detail',
+        // PLAY-018.
+        'discMenu',
         'show',
         'format',
         // DSN-054.

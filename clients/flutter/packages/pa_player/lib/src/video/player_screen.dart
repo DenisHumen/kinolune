@@ -1061,13 +1061,29 @@ class PlayerScreenState extends State<PlayerScreen>
     original: request.originalLanguage,
   );
 
+  /// The track of the stream chosen in the menu of the disc (PLAY-018).
+  static MediaTrack? _streamOf(List<MediaTrack> tracks, int? stream) =>
+      stream == null
+      ? null
+      : tracks.where((t) => t.sourceId == stream).firstOrNull;
+
   /// Picks the audio track of the file just opened, once: the series'
   /// choice, else the policy. An automatic pick is not remembered.
   Future<void> _autoSelectAudio() async {
     if (!_audioSelectPending) return;
     final s = engine.state.value;
     if (s.audioTracks.isEmpty) return;
+    // libmpv tells which stream a track is a moment after the track.
+    if (request.audioStream != null &&
+        engine is StreamLanguageEngine &&
+        s.audioTracks.every((t) => t.sourceId == null)) {
+      return;
+    }
     _audioSelectPending = false;
+    if (_streamOf(s.audioTracks, request.audioStream) case final chosen?) {
+      if (chosen != s.audioTrack) await engine.setAudioTrack(chosen);
+      return;
+    }
     final pick = pickAudio(
       s.audioTracks,
       languages: audioLanguages,
@@ -1361,6 +1377,10 @@ class PlayerScreenState extends State<PlayerScreen>
     await _autoSelectAudio();
     if (!mounted || _closing || generation != _subtitleGeneration) return;
     final s = engine.state.value;
+    final chosen = request.subtitleStream == 0
+        ? MediaTrack.off
+        : _streamOf(s.subtitleTracks, request.subtitleStream);
+    if (chosen != null) return engine.setSubtitleTrack(chosen);
     final pick = pickSubtitle(
       s.subtitleTracks,
       preferences: subtitlePreferences,

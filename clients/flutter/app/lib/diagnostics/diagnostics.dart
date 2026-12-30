@@ -140,6 +140,7 @@ const diagnosticsConfigKeys = [
   Preferences.continuousPlayback,
   Preferences.skipSeconds,
   Preferences.skipMode,
+  Preferences.discMenus,
   Preferences.stillWatchingAfter,
   Preferences.trickplayGenerate,
   Preferences.displayMatch,
