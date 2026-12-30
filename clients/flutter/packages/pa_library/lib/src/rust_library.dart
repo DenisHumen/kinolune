@@ -84,6 +84,7 @@ class RustLibrary
         LibraryMusic,
         LibraryParts,
         LibraryDisc,
+        LibraryDiscMenu,
         LibraryRemoteAccess,
         LibraryEpisodes,
         LibraryTrickplay,
@@ -2877,8 +2878,20 @@ class RustLibrary
     final (sourceId, relPath) = file;
     final p = await _core.discPlayback(sourceId: sourceId, relPath: relPath);
     if (p == null) return null;
+    DiscTitle title(CoreDiscTitle t) => _discTitle(sourceId, t);
+    return DiscPlayback(
+      bluRay: p.kind == 'bluray',
+      protection: p.protection,
+      volumeId: p.volumeId,
+      main: p.main == null ? null : title(p.main!),
+      extras: [for (final e in p.extras) title(e)],
+      menu: p.menu,
+    );
+  }
+
+  DiscTitle _discTitle(int sourceId, CoreDiscTitle t) {
     final base = _streamBase;
-    DiscTitle title(CoreDiscTitle t) => DiscTitle(
+    return DiscTitle(
       id: t.id,
       durationMs: t.durationMs,
       angles: [
@@ -2902,13 +2915,28 @@ class RustLibrary
       uhd: t.uhd,
       is3d: t.is3D,
     );
-    return DiscPlayback(
-      bluRay: p.kind == 'bluray',
-      protection: p.protection,
-      volumeId: p.volumeId,
-      main: p.main == null ? null : title(p.main!),
-      extras: [for (final e in p.extras) title(e)],
+  }
+
+  @override
+  Future<DiscMenuSession?> discMenu(
+    LibraryItem item, {
+    String audio = '',
+    String subtitle = '',
+    String menu = '',
+  }) async {
+    final file = fileOf(item.playbackUri);
+    if (file == null) return null;
+    final (sourceId, relPath) = file;
+    final open = await _core.discMenu(
+      sourceId: sourceId,
+      relPath: relPath,
+      audio: audio,
+      subtitle: subtitle,
+      menu: menu,
     );
+    return open == null
+        ? null
+        : _RustDiscMenu(open, (t) => _discTitle(sourceId, t));
   }
 
   /// The parts of a file the player can open: local ones, and network ones
@@ -3848,4 +3876,72 @@ class _RustLiveQuality implements LiveQuality {
     );
     return path == null ? null : RustLibrary.streamUrl(_base, _sourceId, path);
   }
+}
+
+/// PLAY-018: the menu of a disc in the core.
+class _RustDiscMenu implements DiscMenuSession {
+  _RustDiscMenu(this._menu, this._title);
+
+  final CoreDiscMenu _menu;
+  final DiscTitle Function(CoreDiscTitle t) _title;
+
+  DiscMenuStep _step(CoreMenuStep s) => DiscMenuStep(
+    DiscMenuDo.values.asNameMap()[s.kind] ?? DiscMenuDo.finished,
+    title: s.title == null ? null : _title(s.title!),
+    startMs: s.startMs,
+    holdSeconds: s.holdSeconds,
+    buttons: s.menu,
+    again: s.again,
+    film: s.film,
+    audio: s.audio,
+    subtitle: s.subtitle,
+    angle: s.angle,
+    picture: switch (s.picture) {
+      null => null,
+      final p => DiscMenuPicture(
+        width: p.width,
+        height: p.height,
+        pieces: [
+          for (final i in p.pieces)
+            DiscMenuPiece(
+              image: i.image,
+              x: i.x,
+              y: i.y,
+              width: i.width,
+              height: i.height,
+            ),
+        ],
+      ),
+    },
+  );
+
+  @override
+  Future<DiscMenuStep> start() async => _step(await _menu.start());
+
+  @override
+  Future<DiscMenuStep> topMenu(int positionMs) async =>
+      _step(await _menu.topMenu(positionMs: positionMs));
+
+  @override
+  Future<DiscMenuStep> ended() async => _step(await _menu.ended());
+
+  @override
+  Future<DiscMenuStep> tick({
+    required int clockMs,
+    required int positionMs,
+  }) async => _step(await _menu.tick(clockMs: clockMs, positionMs: positionMs));
+
+  @override
+  Future<DiscMenuStep> press(DiscMenuKey key) async =>
+      _step(await _menu.press(key: key.name));
+
+  @override
+  Future<DiscMenuStep> point(int x, int y, {required bool click}) async =>
+      _step(await _menu.point(x: x, y: y, click: click));
+
+  @override
+  Future<Uint8List?> image(int image) => _menu.image(image: image);
+
+  @override
+  void close() => _menu.dispose();
 }

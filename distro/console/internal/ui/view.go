@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/DenisHumen/kinolune/distro/console/internal/client"
 	"github.com/DenisHumen/kinolune/distro/console/kit"
 )
 
@@ -63,7 +64,7 @@ func (m *Model) View() string {
 func (m *Model) frame(content []string, keys string) []string {
 	_, h := m.size()
 	out := make([]string, 0, h)
-	name := m.a("Kinolune OS " + m.info.OSVersion + "  " + m.info.Hostname)
+	name := m.a("Kinolune OS " + client.Release(m.info.OSVersion) + "  " + m.info.Hostname)
 	if addr := m.o.Addr(); addr != "" {
 		name += m.a(" · ") + addr
 	}

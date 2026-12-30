@@ -142,8 +142,28 @@ export function relTime(s) {
   return date(d);
 }
 
-/** The build date of an image version "45.20261218.1" → Date, or null. */
+/**
+ * The two parts of an image version (distro/scripts/os-version.sh):
+ * "0.1.0-alpha.1+45.20261218.1" → what people call it and the build. Images made
+ * before BUG-428 and test images have one word for both.
+ */
+export function osVersion(version) {
+  const v = String(version || '');
+  const i = v.indexOf('+');
+  return i > 0 ? { release: v.slice(0, i), build: v.slice(i + 1) } : { release: '', build: v };
+}
+
+/** Short name for a header: the version, the build when there is no version. */
+export const osName = (version) => osVersion(version).release || osVersion(version).build;
+
+/** Name inside a sentence about one of several builds: "0.1.0-alpha.1 (45.20261218.1)". */
+export function osFullName(version) {
+  const { release, build } = osVersion(version);
+  return release ? `${release} (${build})` : build;
+}
+
+/** The build date of an image version → Date, or null. */
 export function buildDate(version) {
-  const m = /^\d+\.(\d{4})(\d{2})(\d{2})\.\d+$/.exec(String(version || ''));
+  const m = /^\d+\.(\d{4})(\d{2})(\d{2})\.\w+$/.exec(osVersion(version).build);
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
 }

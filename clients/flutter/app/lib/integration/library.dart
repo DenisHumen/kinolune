@@ -210,6 +210,14 @@ export 'package:pa_library/pa_library.dart'
         DiscStream,
         DiscTitle,
         LibraryDisc,
+        // PLAY-018 the menus of Blu-ray discs
+        DiscMenuDo,
+        DiscMenuKey,
+        DiscMenuPicture,
+        DiscMenuPiece,
+        DiscMenuSession,
+        DiscMenuStep,
+        LibraryDiscMenu,
         discUri,
         // SRV-013 the own server outside the home
         LibraryRemoteAccess,

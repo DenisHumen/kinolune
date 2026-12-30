@@ -304,6 +304,7 @@ jobs:
       packages: write
     outputs:
       version: ${{ steps.meta.outputs.version }}
+      full: ${{ steps.meta.outputs.full }}
       digest: ${{ steps.push.outputs.digest }}
     env:
       HAS_SIGNING_KEY: ${{ secrets.COSIGN_PRIVATE_KEY != '' }}
@@ -315,11 +316,12 @@ jobs:
       - name: Version and signing mode
         id: meta
         run: |
-          major="$(sed -n 's|^ARG BASE_IMAGE=.*fedora-bootc:\([0-9]*\)@.*|\1|p' distro/Containerfile)"
+          # full: what the image says about itself, <version>+<build>. version: its tag.
+          full="$(distro/scripts/os-version.sh "$GITHUB_RUN_NUMBER")"
+          version="${full#*+}"
           if [[ "$GITHUB_REF" == refs/tags/os-v* ]]; then
             version="${GITHUB_REF#refs/tags/os-v}"
-          else
-            version="${major}.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}"
+            [[ "$version" == "${full%%+*}" ]] || { echo "::error::the tag says $version, distro/version.txt says ${full%%+*}"; exit 1; }
           fi
           [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._-]{0,100}$ ]] || { echo "::error::bad version $version"; exit 1; }
           if [[ -s distro/keys/alpha-os.pub ]]; then
@@ -332,8 +334,8 @@ jobs:
             echo "::warning::distro/keys/alpha-os.pub is not committed yet: the image keeps the stock signature policy (see distro/README.md, owner steps)"
           fi
           [[ "$HAS_SIGNING_KEY" == true ]] || echo "::warning::COSIGN_PRIVATE_KEY secret is not set: the image is pushed unsigned"
-          { echo "version=$version"; echo "policy=$policy"; } >> "$GITHUB_OUTPUT"
-          echo "version=$version policy=$policy"
+          { echo "version=$version"; echo "full=$full"; echo "policy=$policy"; } >> "$GITHUB_OUTPUT"
+          echo "version=$version full=$full policy=$policy"
 
       - name: Free disk space
         run: |
@@ -353,7 +355,7 @@ jobs:
 
       - name: Build, rechunk, lint
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
+          VERSION: ${{ steps.meta.outputs.full }}
           ALPHA_SIGNATURE_POLICY: ${{ steps.meta.outputs.policy }}
           ALPHA_IMAGE_REPO: ${{ env.IMAGE_REPO }}
         run: |
@@ -429,7 +431,7 @@ jobs:
 
       - name: Move the tag by digest, never back
         env:
-          VERSION: ${{ needs.publish.outputs.version }}
+          VERSION: ${{ needs.publish.outputs.full }}
           DIGEST: ${{ needs.publish.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -7,8 +7,41 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'subtitles.dart';
 
-// These functions are ignored because they are not marked as `pub`: `main_parts`, `ms`, `part`, `title`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `main_parts`, `ms`, `part`, `run`, `title`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreDiscMenu>>
+abstract class CoreDiscMenu implements RustOpaqueInterface {
+  /// The clip or the title ended.
+  Future<CoreMenuStep> ended();
+
+  /// The pixels of a picture: RGBA, not premultiplied.
+  Future<Uint8List?> image({required PlatformInt64 image});
+
+  /// The pointer at a point of the menu's picture; `click`: pressed.
+  Future<CoreMenuStep> point({
+    required int x,
+    required int y,
+    required bool click,
+  });
+
+  /// `up`, `down`, `left`, `right` or `enter`.
+  Future<CoreMenuStep> press({required String key});
+
+  /// Starts the disc: the first step is the clip of its menu, or
+  /// `finished` when there is none.
+  Future<CoreMenuStep> start();
+
+  /// Time goes on: `clock_ms` since the menu opened, `position_ms` of
+  /// the clip.
+  Future<CoreMenuStep> tick({
+    required PlatformInt64 clockMs,
+    required PlatformInt64 positionMs,
+  });
+
+  /// The menu called while a title plays at `position_ms`.
+  Future<CoreMenuStep> topMenu({required PlatformInt64 positionMs});
+}
 
 /// What a disc item plays.
 class CoreDiscPlayback {
@@ -27,12 +60,16 @@ class CoreDiscPlayback {
   /// Other titles longer than about two minutes, longest first.
   final List<CoreDiscTitle> extras;
 
+  /// The disc has a menu to show ([`CoreLibrary::disc_menu`]).
+  final bool menu;
+
   const CoreDiscPlayback({
     required this.kind,
     this.protection,
     required this.volumeId,
     this.main,
     required this.extras,
+    required this.menu,
   });
 
   @override
@@ -41,7 +78,8 @@ class CoreDiscPlayback {
       protection.hashCode ^
       volumeId.hashCode ^
       main.hashCode ^
-      extras.hashCode;
+      extras.hashCode ^
+      menu.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -52,7 +90,8 @@ class CoreDiscPlayback {
           protection == other.protection &&
           volumeId == other.volumeId &&
           main == other.main &&
-          extras == other.extras;
+          extras == other.extras &&
+          menu == other.menu;
 }
 
 /// An audio or subtitle stream of a disc title.
@@ -143,4 +182,149 @@ class CoreDiscTitle {
           streams == other.streams &&
           uhd == other.uhd &&
           is3D == other.is3D;
+}
+
+/// The buttons drawn over the clip.
+class CoreMenuPicture {
+  final int width;
+  final int height;
+  final List<CoreMenuPiece> pieces;
+
+  const CoreMenuPicture({
+    required this.width,
+    required this.height,
+    required this.pieces,
+  });
+
+  @override
+  int get hashCode => width.hashCode ^ height.hashCode ^ pieces.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreMenuPicture &&
+          runtimeType == other.runtimeType &&
+          width == other.width &&
+          height == other.height &&
+          pieces == other.pieces;
+}
+
+/// A picture of a button over the clip, in the pixels of the menu.
+class CoreMenuPiece {
+  /// For [`CoreDiscMenu::image`]; the same picture keeps its number.
+  final PlatformInt64 image;
+  final int x;
+  final int y;
+  final int width;
+  final int height;
+
+  const CoreMenuPiece({
+    required this.image,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+  });
+
+  @override
+  int get hashCode =>
+      image.hashCode ^
+      x.hashCode ^
+      y.hashCode ^
+      width.hashCode ^
+      height.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreMenuPiece &&
+          runtimeType == other.runtimeType &&
+          image == other.image &&
+          x == other.x &&
+          y == other.y &&
+          width == other.width &&
+          height == other.height;
+}
+
+/// What the player does next (PLAY-018).
+class CoreMenuStep {
+  /// `stay`, `play` (a clip of the menu), `seek` (in that clip), `title`
+  /// (the viewer chose what to watch) or `finished` (no more menu).
+  final String kind;
+
+  /// What to play, for `play` and `title`.
+  final CoreDiscTitle? title;
+
+  /// Where it starts, for `play`, `seek` and `title`.
+  final PlatformInt64 startMs;
+
+  /// `play`: after the clip its last picture stays this many seconds;
+  /// `-1`: until the viewer chooses.
+  final int holdSeconds;
+
+  /// `play`: the clip has buttons; without them a key goes past it.
+  final bool menu;
+
+  /// `play`: the clip that just ended, again from its start.
+  final bool again;
+
+  /// `title`: the film of the disc, not an extra.
+  final bool film;
+
+  /// `title`: the audio stream chosen in the menu.
+  final int? audio;
+
+  /// `title`: the subtitle stream chosen there; `0`: none.
+  final int? subtitle;
+
+  /// `title`: counted from 0.
+  final int angle;
+
+  /// The buttons, if they changed.
+  final CoreMenuPicture? picture;
+
+  const CoreMenuStep({
+    required this.kind,
+    this.title,
+    required this.startMs,
+    required this.holdSeconds,
+    required this.menu,
+    required this.again,
+    required this.film,
+    this.audio,
+    this.subtitle,
+    required this.angle,
+    this.picture,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      title.hashCode ^
+      startMs.hashCode ^
+      holdSeconds.hashCode ^
+      menu.hashCode ^
+      again.hashCode ^
+      film.hashCode ^
+      audio.hashCode ^
+      subtitle.hashCode ^
+      angle.hashCode ^
+      picture.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreMenuStep &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          title == other.title &&
+          startMs == other.startMs &&
+          holdSeconds == other.holdSeconds &&
+          menu == other.menu &&
+          again == other.again &&
+          film == other.film &&
+          audio == other.audio &&
+          subtitle == other.subtitle &&
+          angle == other.angle &&
+          picture == other.picture;
 }

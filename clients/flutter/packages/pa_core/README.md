@@ -51,7 +51,8 @@ on LibraryError catch (e) { text(e.code); } // у каждой ошибки яд
 
 ```bash
 cd clients/flutter/packages/pa_core
-dart pub get && dart analyze && dart test     # тесты вызывают настоящее ядро
+dart pub get && dart analyze
+for f in test/*_test.dart; do dart test "$f"; done   # тесты вызывают настоящее ядро; по одному процессу на файл (BUG-433)
 cd example && flutter build linux --debug      # smoke-приложение: версия ядра и Stream
 cd example && flutter build apk --debug
 cd example && flutter test integration_test -d linux

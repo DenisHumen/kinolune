@@ -139,9 +139,11 @@ fn on_the_way(root: &Path, path: &VfsPath) -> Result<bool, VfsError> {
     let Some(name) = parts.pop() else {
         return Err(denied("the library itself stays"));
     };
-    let in_trash = parts.first().is_some_and(|p| *p == TRASH_DIR);
-    let plain = |parts: &[&str]| parts.iter().all(|p| !p.starts_with('.'));
-    if !plain(if in_trash { &parts[1..] } else { &parts }) {
+    // A disk mounted in the library has a trash of its own.
+    let trash = parts.iter().position(|p| *p == TRASH_DIR);
+    let in_trash = trash.is_some();
+    let hidden = |(i, p): (usize, &&str)| p.starts_with('.') && Some(i) != trash;
+    if parts.iter().enumerate().any(hidden) {
         return Err(denied(format!("{path}: in a hidden folder")));
     }
     let own = in_trash || name == TRASH_DIR || name.starts_with(PROBE);
@@ -265,15 +267,17 @@ fn serve(stream: UnixStream) -> std::io::Result<()> {
     out.write_all(&line)
 }
 
-/// Serves `uid` on `listener` until the process ends.
+/// Serves the account `server` tells on `listener` until the process ends.
 #[cfg(target_os = "linux")]
-pub fn keep(listener: &UnixListener, uid: libc::uid_t) -> ! {
+pub fn keep(listener: &UnixListener, server: impl Fn() -> Option<libc::uid_t>) -> ! {
     loop {
         let Ok((stream, _)) = listener.accept() else {
             std::thread::sleep(Duration::from_millis(100));
             continue;
         };
-        if caller(&stream).ok() != Some(uid) {
+        let who = caller(&stream).ok();
+        if who.is_none() || who != server() {
+            tracing::warn!(uid = who, "keeper: somebody else asked");
             continue;
         }
         std::thread::spawn(move || {
@@ -347,34 +351,30 @@ pub fn split(uid: libc::uid_t, dir: &Path) -> std::io::Result<()> {
 }
 
 /// The keeper as a service of its own: `user` (a name or a number) may ask at
-/// `socket`.
+/// `socket`. The name is looked up for every caller: on Kinolune OS the
+/// account of the server is there only while the server runs, and may get
+/// another number (`DynamicUser=`).
 ///
 /// # Errors
 ///
-/// No such account, or the socket could not be made.
+/// The socket could not be made.
 #[cfg(target_os = "linux")]
 pub fn run_at(user: &str, socket: &Path) -> std::io::Result<std::convert::Infallible> {
     use std::os::unix::fs::PermissionsExt;
-    let uid = match user.parse() {
-        Ok(n) => n,
-        Err(_) => {
-            let name = std::ffi::CString::new(user)?;
+    let number = user.parse().ok();
+    let name = std::ffi::CString::new(user)?;
+    let server = || {
+        number.or_else(|| {
             // SAFETY: `name` is a C string; the entry is read before any
-            // other call could change it.
-            unsafe {
-                let entry = libc::getpwnam(name.as_ptr());
-                if entry.is_null() {
-                    return Err(std::io::Error::other(format!("no account {user:?}")));
-                }
-                (*entry).pw_uid
-            }
-        }
+            // other call could change it, and only this thread asks.
+            unsafe { libc::getpwnam(name.as_ptr()).as_ref() }.map(|entry| entry.pw_uid)
+        })
     };
     let _ = std::fs::remove_file(socket);
     let listener = UnixListener::bind(socket)?;
     // Everybody may knock; `keep` hears only `uid`.
     std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o666))?;
-    keep(&listener, uid)
+    keep(&listener, server)
 }
 
 /// The keeper of a container (`keep-files UID`): the socket comes as its
@@ -388,7 +388,7 @@ pub fn run(uid: libc::uid_t) -> ! {
         libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
         UnixListener::from_raw_fd(0)
     };
-    keep(&listener, uid)
+    keep(&listener, || Some(uid))
 }
 
 // --- the server's side --------------------------------------------------------
@@ -452,6 +452,9 @@ impl Vfs for KeptFs {
     }
     fn as_write(&self) -> Option<&dyn VfsWrite> {
         Some(self)
+    }
+    fn mounts(&self) -> Vec<VfsPath> {
+        self.fs.mounts()
     }
 }
 
@@ -532,7 +535,7 @@ mod tests {
         let listener = UnixListener::bind(&socket).unwrap();
         // SAFETY: only returns a number.
         let me = unsafe { libc::getuid() };
-        std::thread::spawn(move || keep(&listener, me));
+        std::thread::spawn(move || keep(&listener, move || Some(me)));
         let fs = KeptFs::new(&root, &socket).unwrap();
         (tmp, root, fs)
     }
@@ -554,6 +557,17 @@ mod tests {
 
         files::delete_permanently(&fs, &p("/Dune (2021)")).unwrap();
         assert!(!root.join("Dune (2021)").exists());
+        // The trash of a disk mounted in the library.
+        for folder in ["/Taxes/.kinolune-trash", "/Taxes/.kinolune-trash/1-a"] {
+            fs.create_dir(&p(folder)).unwrap();
+        }
+        let (film, there) = (
+            p("/Taxes/clip.mkv"),
+            p("/Taxes/.kinolune-trash/1-a/clip.mkv"),
+        );
+        fs.rename(&film, &there).unwrap();
+        fs.rename(&there, &film).unwrap();
+
         files::trash(&fs, &p("/Taxes/clip.mkv")).unwrap();
         assert_eq!(files::empty_trash(&fs).unwrap(), 1);
         assert!(files::list_trash(&fs).unwrap().is_empty());
@@ -573,6 +587,10 @@ mod tests {
         };
         refused("a document", fs.remove_file(&p("/Taxes/2026.xlsx")));
         refused("a key", fs.remove_file(&p("/.ssh/id.mkv")));
+        refused(
+            "a trash in a hidden folder",
+            fs.create_dir(&p("/.ssh/.kinolune-trash")),
+        );
         refused("behind a link", fs.remove_file(&p("/link/film.mkv")));
         refused(
             "a folder with papers",
@@ -612,7 +630,7 @@ mod tests {
         // Another account is not even heard.
         let socket = tmp.path().join("other.sock");
         let listener = UnixListener::bind(&socket).unwrap();
-        std::thread::spawn(move || keep(&listener, 54_321));
+        std::thread::spawn(move || keep(&listener, || Some(54_321)));
         let other = KeptFs::new(&root, &socket).unwrap();
         other.remove_file(&p("/Taxes/clip.mkv")).unwrap_err();
         assert!(root.join("Taxes/clip.mkv").exists());

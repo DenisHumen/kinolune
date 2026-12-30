@@ -2,9 +2,11 @@
 
 package client
 
-import "cmp"
-
-import "time"
+import (
+	"cmp"
+	"strings"
+	"time"
+)
 
 // The parts of the API answers the screens show. The names are checked
 // against answers recorded from the real server (testdata/api, written by
@@ -402,6 +404,22 @@ type Update struct {
 	NextWindow *time.Time     `json:"next_window"`
 }
 
+// Release is the version for people, the part of "0.1.0-alpha.1+45.20261230.1700"
+// before "+"; what follows is the build (distro/scripts/os-version.sh). An older
+// image has the build alone: then it is the name.
+func Release(v string) string {
+	release, _, _ := strings.Cut(v, "+")
+	return release
+}
+
+// ShowVersion names one of several builds: "0.1.0-alpha.1 (45.20261230.1700)".
+func ShowVersion(v string) string {
+	if release, build, ok := strings.Cut(v, "+"); ok {
+		return release + " (" + build + ")"
+	}
+	return v
+}
+
 // Deployment is a version of the system.
 type Deployment struct {
 	Version string `json:"version"`
@@ -414,7 +432,7 @@ func (d *Deployment) Name() string {
 	case d == nil:
 		return ""
 	case d.Version != "":
-		return d.Version
+		return ShowVersion(d.Version)
 	case len(d.Digest) > 19:
 		return d.Digest[:19]
 	}

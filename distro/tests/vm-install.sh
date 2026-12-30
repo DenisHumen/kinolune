@@ -314,6 +314,9 @@ check "admin's share folders" test "$(vm stat -c '%U:%a' /var/srv/users/admin)" 
 check "SSH on (keys were given), keys only" test "$(vm systemctl is-enabled sshd.service)" = enabled
 # DIST-008: services answer on their health endpoints.
 check "media server answers (/health)" vm "curl -fsSk https://127.0.0.1:8487/health"
+# UI-086: the name given to the installer is the one the apps show.
+check "the media server has the name of the installer" python3 -c 'import json,sys; assert json.load(sys.stdin)["name"]=="kinolune-test"' \
+    <<< "$(vm "curl -fsSk https://127.0.0.1:8487/api/v1/web/info")"
 check "admin answers (/healthz)" vm "curl -fsSk https://127.0.0.1/healthz"
 if [[ "${VM_SECURE_BOOT:-0}" == 1 ]]; then
     # SecureBoot EFI variable: 4 attribute bytes, then 1 = on.
@@ -479,6 +482,16 @@ POOL
     check "file kept on the pool" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
     # The media server runs as a dynamic user in alpha-users: the same here.
     check "the media server's user reads the pool" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users cat /var/srv/media/media/from-the-pool.txt")" = pool-ok
+    # SRV-030: the owner deletes a film of the pool from the app; under SELinux here,
+    # everything else about it is film-keeper.sh.
+    vm "mkdir -p '/var/srv/media/media/Solaris (1972)' && head -c 90000 /dev/urandom > '/var/srv/media/media/Solaris (1972)/Solaris.1972.mkv'"
+    vm "cat > /root/film_api.py" < "${DISTRO_DIR}/tests/film_api.py"
+    vm "python3 -I /root/film_api.py add" > "${W}/film.txt" || true
+    check "a film of the pool goes to the trash of the pool" \
+        vm "python3 -I /root/film_api.py delete Solaris false | grep ^200 && ls /var/srv/media/media/.kinolune-trash/*/Solaris*/Solaris.1972.mkv && test ! -e /var/srv/media/.kinolune-trash"
+    check "the keeper of films runs, the server cannot change them" \
+        vm "systemctl is-active alpha-media-keeper && journalctl -b -u alpha-media | grep 'changes files only in its own folders'"
+    vm "rm -rf /var/srv/media/media/.kinolune-trash"
     # The first sync goes on over the restart: when it ends, nothing may be left to say
     # about the pool (the steps below restart the machine three more times).
     vm "mdadm --wait /dev/md/media" || true

@@ -102,7 +102,7 @@ class _OsUpdateNoticeHostState extends State<OsUpdateNoticeHost> {
                   ? const SizedBox.shrink()
                   : _Notice(
                       key: ValueKey('os-update-notice-$v'),
-                      version: v,
+                      version: _c?.state?.availableName ?? v,
                       onOpen: () {
                         _hide?.cancel();
                         setState(() => _shown = null);
@@ -164,7 +164,7 @@ class OsUpdateButton extends StatelessWidget {
       builder: (context, _) {
         if (!c.hasUpdate) return const SizedBox.shrink();
         final l = context.l10n;
-        final label = l.osUpdateNotice(c.state?.availableVersion ?? '');
+        final label = l.osUpdateNotice(c.state?.availableName ?? '');
         final icon = Tooltip(
           message: label,
           excludeFromSemantics: true,
@@ -304,7 +304,7 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
       color: KColors.textSecondary,
     );
     final os = c.state;
-    final next = os?.availableVersion ?? '';
+    final next = os?.availableName ?? '';
     final working = c.restarting || c.sending || os?.operation != null;
     final parts = (os?.window ?? '').split('-');
     final (from, to) = (parts.first, parts.last);
@@ -343,7 +343,7 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
     final tv = KDensity.of(context).isTv;
     final quietly = !working && !ready && state != ServerOsState.available;
     final previous = !working && state != ServerOsState.rollbackQueued
-        ? os?.previousVersion
+        ? os?.previousName
         : null;
     return FormWindow(
       key: const ValueKey('os-update-menu'),
@@ -415,7 +415,7 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
           ),
         ),
         const SizedBox(height: 6),
-        if (os?.version case final v?)
+        if (os?.versionName case final v?)
           Text(
             l.osUpdateCurrent(v),
             textAlign: TextAlign.center,

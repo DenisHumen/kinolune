@@ -32,9 +32,9 @@ class FakeOsAgent implements OsUpdateAgent {
 
   ServerOsUpdate s = const ServerOsUpdate(
     state: ServerOsState.available,
-    version: '45.20261201.1',
-    availableVersion: '45.20261218.1',
-    previousVersion: '45.20261120.1',
+    version: '0.1.0-alpha.1+45.20261201.1',
+    availableVersion: '0.1.0-alpha.1+45.20261218.1',
+    previousVersion: '0.1.0-alpha.0+45.20261120.1',
     window: '03:00-05:00',
     auto: 'download',
     notes: {
@@ -112,15 +112,34 @@ Future<void> _done(WidgetTester tester, OsUpdateController c) async {
 void main() {
   setUpAll(loadAppFonts);
 
+  test('BUG-428: the version for people, the build only to tell two apart', () {
+    ServerOsUpdate os(String now, String next, [String? before]) =>
+        ServerOsUpdate(
+          state: ServerOsState.available,
+          version: now,
+          availableVersion: next,
+          previousVersion: before,
+        );
+    var s = os('0.1.0+45.20261201.1', '0.2.0+45.20261218.2', '0.1.0+45.1.1');
+    expect((s.versionName, s.availableName), ('0.1.0', '0.2.0'));
+    expect(s.previousName, '0.1.0 (45.1.1)');
+    // From an image that had only the build, and one more without any.
+    s = os('45.20261201.1', '0.1.0+45.20261218.2');
+    expect((s.versionName, s.availableName), ('45.20261201.1', '0.1.0'));
+    expect(s.previousName, isNull);
+  });
+
   testWidgets('desktop: notice for 4 s, the menu, update, later, restart', (
     tester,
   ) async {
     final agent = FakeOsAgent();
     final c = await _pump(tester, agent);
-    final notice = _key('os-update-notice-45.20261218.1');
+    final notice = _key('os-update-notice-0.1.0-alpha.1+45.20261218.1');
     expect(notice, findsOneWidget);
     expect(
-      find.text('Доступно обновление Kinolune OS 45.20261218.1'),
+      find.text(
+        'Доступно обновление Kinolune OS 0.1.0-alpha.1 (45.20261218.1)',
+      ),
       findsWidgets,
     );
     expect(_key('os-update-icon'), findsOneWidget);
@@ -141,7 +160,7 @@ void main() {
     await tester.tap(_key('os-update-icon'));
     await settle(tester);
     expect(_key('os-update-menu'), findsOneWidget);
-    expect(find.text('Сейчас установлена 45.20261201.1'), findsOneWidget);
+    expect(find.text('Сейчас установлена 0.1.0-alpha.1'), findsOneWidget);
     expect(find.textContaining('734'), findsOneWidget);
     expect(
       find.text('Быстрее сканирование медиатеки. Исправлен звук по HDMI.'),
@@ -153,7 +172,10 @@ void main() {
     await tester.tap(_key('os-update-do'));
     await settle(tester);
     expect(agent.actions, [ServerOsAction.download]);
-    expect(find.text('Обновление 45.20261218.1 скачано'), findsOneWidget);
+    expect(
+      find.text('Обновление 0.1.0-alpha.1 (45.20261218.1) скачано'),
+      findsOneWidget,
+    );
     expect(_key('os-update-reboot'), findsOneWidget);
     await capture(tester, 'desktop-ready-ru');
 
@@ -161,7 +183,9 @@ void main() {
     await settle(tester);
     expect(agent.actions.last, ServerOsAction.installLater);
     expect(
-      find.text('Обновление 45.20261218.1 установится с 03:00 до 05:00'),
+      find.text(
+        'Обновление 0.1.0-alpha.1 (45.20261218.1) установится с 03:00 до 05:00',
+      ),
       findsOneWidget,
     );
     expect(_key('os-update-cancel'), findsOneWidget);
@@ -178,7 +202,7 @@ void main() {
   testWidgets('desktop: the notice opens the menu; going back', (tester) async {
     final agent = FakeOsAgent();
     final c = await _pump(tester, agent, lang: 'en');
-    await tester.tap(_key('os-update-notice-45.20261218.1'));
+    await tester.tap(_key('os-update-notice-0.1.0-alpha.1+45.20261218.1'));
     await settle(tester);
     expect(_key('os-update-menu'), findsOneWidget);
     expect(
@@ -256,7 +280,10 @@ void main() {
       formFactor: FormFactor.tv,
       size: const Size(1920, 1080),
     );
-    expect(_key('os-update-notice-45.20261218.1'), findsOneWidget);
+    expect(
+      _key('os-update-notice-0.1.0-alpha.1+45.20261218.1'),
+      findsOneWidget,
+    );
     await capture(tester, 'tv-notice-ru');
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 600));

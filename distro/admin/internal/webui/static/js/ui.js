@@ -6,9 +6,9 @@
 
 import { ApiError, activity } from './api.js';
 import { buildLens } from './glass.js';
-import { currentLang, percent, t } from './i18n.js';
+import { currentLang, osFullName, percent, t } from './i18n.js';
 
-export { bytes, buildDate, currentLang, date, dateTime, duration, has, num, percent, rate, relTime, t, time, tn, when } from './i18n.js';
+export { bytes, buildDate, currentLang, date, dateTime, duration, has, num, osFullName, osName, osVersion, percent, rate, relTime, t, time, tn, when } from './i18n.js';
 
 // --- basics ---------------------------------------------------------------------------------
 
@@ -26,7 +26,7 @@ export function errText(e) {
 /** last_error of the update agent: what it says by a code is said in the person's language. */
 export function updErrText(e) {
   const key = `upd.err.${e.code}`;
-  return e.code && has(key) ? t(key, { v: e.version || '' }) : e.message || '';
+  return e.code && has(key) ? t(key, { v: osFullName(e.version) }) : e.message || '';
 }
 
 /** Shows an error toast (it stays until dismissed); a 401 is left to the shell. */

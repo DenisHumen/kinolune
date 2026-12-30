@@ -1,12 +1,12 @@
 {
   "booted": {
-    "digest": "sha256:45.20261201.1",
-    "version": "45.20261201.1"
+    "digest": "sha256:0.1.0-alpha.1+45.20261201.1",
+    "version": "0.1.0-alpha.1+45.20261201.1"
   },
-  "os_version": "45.20261201.1",
+  "os_version": "0.1.0-alpha.1+45.20261201.1",
   "rollback": {
-    "digest": "sha256:45.20261120.1",
-    "version": "45.20261120.1"
+    "digest": "sha256:0.1.0-alpha.0+45.20261120.1",
+    "version": "0.1.0-alpha.0+45.20261120.1"
   },
   "rollback_queued": false,
   "settings": {
@@ -17,10 +17,10 @@
   "tracking": "ghcr.io/denishumen/alpha-os:stable",
   "update": {
     "available": {
-      "digest": "sha256:45.20261218.1",
-      "version": "45.20261218.1"
+      "digest": "sha256:0.1.0-alpha.1+45.20261218.1",
+      "version": "0.1.0-alpha.1+45.20261218.1"
     },
-    "current_version": "45.20261201.1",
+    "current_version": "0.1.0-alpha.1+45.20261201.1",
     "last_check": "2026-12-20T10:00:00Z",
     "operation": null,
     "pending_apply": false,

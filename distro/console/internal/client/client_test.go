@@ -277,3 +277,16 @@ func TestLogoutAtTheEnd(t *testing.T) {
 		t.Error("the second Logout did not wait for the first")
 	}
 }
+
+// BUG-428: the version for people, the build only as a detail.
+func TestVersionForPeople(t *testing.T) {
+	for v, want := range map[string][2]string{
+		"0.1.0-alpha.1+45.20261230.1700": {"0.1.0-alpha.1", "0.1.0-alpha.1 (45.20261230.1700)"},
+		"45.20261225.1644":               {"45.20261225.1644", "45.20261225.1644"},
+		"":                               {"", ""},
+	} {
+		if got := [2]string{client.Release(v), client.ShowVersion(v)}; got != want {
+			t.Errorf("%q: %q, want %q", v, got, want)
+		}
+	}
+}

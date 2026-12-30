@@ -93,7 +93,7 @@ class Nightly(unittest.TestCase):
 
     def test_gets_version_and_digest_of_this_run(self):
         self.assertEqual(JOBS["publish"]["outputs"], {
-            "version": "${{ steps.meta.outputs.version }}", "digest": "${{ steps.push.outputs.digest }}"})
+            "version": "${{ steps.meta.outputs.version }}", "full": "${{ steps.meta.outputs.full }}", "digest": "${{ steps.push.outputs.digest }}"})
         ids = {s.get("id") for s in JOBS["publish"]["steps"]}
         self.assertLessEqual({"meta", "push"}, ids)
 

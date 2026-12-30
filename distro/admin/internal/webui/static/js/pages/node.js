@@ -9,7 +9,7 @@ import { levels, store } from '../store.js';
 import {
   alert, button, buildDate, bytes, caption, chart, confirmDialog, copyButton, currentLang, date, dateTime, dialog,
   duration, empty, errText, errorBox, field, formDialog, h, icon, kv, lamp, linkButton, menuButton, meter, num,
-  objectHeader, panel, percent, rate, select, settingRow, skeleton, spinner, status, t, table, tabs, tag,
+  objectHeader, osFullName, osName, osVersion, panel, percent, rate, select, settingRow, skeleton, spinner, status, t, table, tabs, tag,
   tasks, tn, toast, when, driveName, driveWord, has, isPhone, poolWord, updErrText,
 } from '../ui.js';
 
@@ -85,7 +85,7 @@ function driveByDevice(disks, dev) {
     .some((x) => x && stripDev(x) === k)) || null;
 }
 
-/** "build 18 Dec 2026" from an image version "45.20261218.1", or ''. */
+/** "build 18 Dec 2026" from an image version, or ''. */
 function buildText(v) {
   const d = buildDate(v);
   return d ? t('node.build_of', { date: date(d) }) : '';
@@ -121,7 +121,7 @@ export async function view(main, ctx) {
 /** Fact of the node header: "Kinolune OS 0.1.0 · running for 3 d 4 h". */
 function nodeFact(sys) {
   return [
-    sys.os_version ? `Kinolune OS ${sys.os_version}` : null,
+    sys.os_version ? `Kinolune OS ${osName(sys.os_version)}` : null,
     sys.uptime_seconds ? t('node.up_for', { d: duration(sys.uptime_seconds) }) : null,
   ].filter(Boolean).join(' · ');
 }
@@ -436,8 +436,8 @@ function statusPanel(ctx) {
       kv([
         [t('node.uptime'), sys.uptime_seconds ? duration(sys.uptime_seconds) : '—'],
         [t('node.kernel'), sys.kernel, { mono: true }],
-        [t('node.os'), sys.os_version],
-        cur ? [t('node.image'), h('span', buildText(cur) ? h('span.nowrap', buildText(cur)) : null, buildText(cur) ? ' ' : null, h('span.mono.faint.nowrap', cur))] : null,
+        [t('node.os'), osName(sys.os_version)],
+        cur ? [t('node.image'), h('span', buildText(cur) ? h('span.nowrap', buildText(cur)) : null, buildText(cur) ? ' ' : null, h('span.mono.faint.nowrap', osVersion(cur).build))] : null,
         inst.update_channel ? [t('upd.channel'), channelWord(inst.update_channel)] : null,
         inst.installed_at ? [t('node.installed'), h('span.nowrap', date(inst.installed_at))] : null,
         fp ? [t('node.tls'), h('span.row', h('span.mono', { title: fp }, fp.length > 20 ? `${fp.slice(0, 11)}…${fp.slice(-5)}` : fp), copy)] : null,
@@ -695,6 +695,8 @@ function loadPanel(ctx) {
 // --- Updates (§4.3) ---------------------------------------------------------------------------
 
 const rawVersion = (d) => (d ? d.version || (d.digest || '').slice(0, 19) : '');
+/** The same inside a sentence. */
+const shownVersion = (d) => (d && d.version ? osFullName(d.version) : rawVersion(d));
 const refreshUpdate = () => store.refresh(['update', 'updateStatus']);
 
 const UPD_LEVEL = { 'up-to-date': 'ok', available: 'warn', downloaded: 'warn', staged: 'warn', 'rollback-queued': 'warn' };
@@ -784,7 +786,7 @@ function updatePanels(ctx, main, s, error, guard) {
   const op = u.operation;
   const state = u.state || 'unknown';
   const canInstall = ['available', 'downloaded', 'staged'].includes(state);
-  const target = rawVersion(u.available) || rawVersion(s.staged);
+  const target = shownVersion(u.available) || shownVersion(s.staged);
   // A running operation, or our own request still on its way to becoming one.
   const busyOp = Boolean(op) || guard.busy();
 
@@ -817,7 +819,7 @@ function updatePanels(ctx, main, s, error, guard) {
     await refreshUpdate();
   };
   const rollback = async () => {
-    const to = rawVersion(s.rollback) || '—';
+    const to = shownVersion(s.rollback) || '—';
     const ok = await confirmedPost(ctx, '/api/v1/system/update/rollback', { reboot: true }, (first) => confirmDialog({
       title: t('node.rollback_q', { v: to }), text: t('upd.rollback_text', { v: to }), ok: t('upd.rollback_ok'), danger: true,
       extra: updateInhibitors(first.inhibitors), testid: 'confirm-rollback',
@@ -887,17 +889,17 @@ function updatePanels(ctx, main, s, error, guard) {
   const opBar = op && frac !== null
     ? meter({ value: frac, warnAt: 2, badAt: 2, label: opRunning(op.kind), valuetext: percent(frac) }) : null;
 
-  /** Visible: the readable build ("build 18 Dec 2026"); beside it the raw image id in mono. */
-  const version = (rawV, testid, lead) => {
-    const bt = buildText(rawV);
-    const text = lead ? (bt ? `${lead} (${bt})` : lead) : bt;
-    return h('span', text || null, text ? ' ' : null, h('span.mono.faint', { 'data-testid': testid, title: t('node.image') }, rawV || '—'));
+  /** Visible: "0.1.0-alpha.1 · build 18 Dec 2026"; beside it the build id in mono. */
+  const version = (rawV, testid) => {
+    const { release, build } = osVersion(rawV);
+    const text = [release, buildText(rawV)].filter(Boolean).join(' · ');
+    return h('span', text || null, text ? ' ' : null, h('span.mono.faint', { 'data-testid': testid, title: t('node.image') }, build || '—'));
   };
   const cur = (s.booted && s.booted.version) || u.current_version || s.os_version || '';
   const la = s.last_apply;
 
   const facts = kv([
-    [t('upd.current'), version(cur, 'upd-current', s.os_version && s.os_version !== cur ? s.os_version : '')],
+    [t('upd.current'), version(cur, 'upd-current')],
     u.available ? [t('upd.available'), version(rawVersion(u.available), 'upd-available')] : null,
     s.staged && rawVersion(s.staged) !== rawVersion(u.available) ? [t('upd.staged'), version(rawVersion(s.staged), 'upd-staged')] : null,
     s.rollback ? [t('upd.previous'), h('span.row', version(rawVersion(s.rollback), 'upd-previous'),
@@ -906,7 +908,7 @@ function updatePanels(ctx, main, s, error, guard) {
     [t('upd.last_check'), h('span.row', h('span', dateTime(u.last_check)),
       phone ? null : button({ label: t('node.check_now'), icon: 'refresh', small: true, testid: 'upd-check', onClick: checkG, ...hold('check') }))],
     s.next_window ? [t('upd.next_window'), dateTime(s.next_window)] : null,
-    la ? [t('upd.last_apply'), [rawVersion(la), dateTime(la.at), resultWord(la.result)].filter(Boolean).join(' · ')] : null,
+    la ? [t('upd.last_apply'), [shownVersion(la), dateTime(la.at), resultWord(la.result)].filter(Boolean).join(' · ')] : null,
   ]);
 
   const errAlert = u.last_error ? alert('bad', `${opName(u.last_error.op)}: ${updErrText(u.last_error)}`) : null;
@@ -915,7 +917,7 @@ function updatePanels(ctx, main, s, error, guard) {
   const notes = (u.rollout && u.rollout.notes) || {};
   const noteText = notes[currentLang()] || notes.en || Object.values(notes)[0] || '';
   const whatsNew = u.available && noteText
-    ? panel({ title: t('upd.whats_new', { v: rawVersion(u.available) }), tools: releasesLink(), testid: 'upd-whats-new' },
+    ? panel({ title: t('upd.whats_new', { v: shownVersion(u.available) }), tools: releasesLink(), testid: 'upd-whats-new' },
       h('p', { 'data-testid': 'upd-notes' }, noteText),
       u.rollout.size ? caption(t('upd.size', { size: bytes(u.rollout.size) })) : null)
     : null;
@@ -929,8 +931,8 @@ function updatePanels(ctx, main, s, error, guard) {
     errAlert,
     s.bootc_error ? alert('warn', s.bootc_error) : null,
     state === 'rollback-queued' ? alert('warn', t('upd.rollback_queued')) : null,
-    u.failed && u.available ? alert('warn', t('upd.failed', { v: rawVersion(u.available) })) : null,
-    u.older ? caption(t('upd.older', { v: rawVersion(u.older) })) : null,
+    u.failed && u.available ? alert('warn', t('upd.failed', { v: shownVersion(u.available) })) : null,
+    u.older ? caption(t('upd.older', { v: shownVersion(u.older) })) : null,
     caption(t('upd.about_text')));
   return [statusPanel, whatsNew];
 }

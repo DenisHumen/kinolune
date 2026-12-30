@@ -27,7 +27,7 @@ import 'fakes/fake_review_inbox.dart';
 import 'features/updates/update_controller.dart' show UpdateController;
 import 'features/updates/update_section.dart';
 import 'flavor.dart';
-import 'integration/library.dart' show UntitledEpisode;
+import 'integration/library.dart' show LibraryItem, UntitledEpisode;
 import 'integration/player.dart' show PlayerScreen;
 import 'l10n/l10n.dart';
 import 'licenses.dart';
@@ -56,6 +56,7 @@ import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
 import 'screens/music/player_covers.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/routes.dart' show openItem;
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
 import 'screens/video_opening.dart';
@@ -80,6 +81,7 @@ import 'widgets/focusable.dart';
 import 'widgets/k_message.dart';
 import 'widgets/popup_route_watch.dart';
 import 'widgets/semantics_restart.dart';
+import 'tv_mode/ambient/tv_ambient.dart';
 import 'tv_mode/gamepad_input.dart';
 import 'tv_mode/pad_actions.dart';
 import 'tv_mode/tv_mode.dart';
@@ -539,8 +541,35 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   Widget _notices(Widget child, {Widget? standing}) => TvIdleWatcher(
     // TV-003: idle dim on a TV after a few seconds without the remote.
     enabled: _formFactor == FormFactor.tv,
-    child: _noticesInner(child, standing),
+    // DSN-074: the idle screen of a computer in the TV mode.
+    child: TvAmbientHost(
+      enabled: _services.tvMode.on,
+      busy: _tvBusy,
+      open: _openFromAmbient,
+      child: _noticesInner(child, standing),
+    ),
   );
+
+  /// Whether something is watched, asked or typed: a page over the shell (a
+  /// player, «Now Playing», a form), the first start, the choice of a
+  /// profile, the lock.
+  bool _tvBusy() {
+    final profiles = _services.profileControl;
+    return !_services.loaded ||
+        _services.onboardingPending ||
+        profiles.locked ||
+        profiles.pickerPending ||
+        profiles.justWatchActive ||
+        PlayerScreen.anyOpen.value ||
+        (_navigatorKey.currentState?.canPop() ?? false);
+  }
+
+  void _openFromAmbient(LibraryItem item) {
+    final home = _navigatorKey.currentContext;
+    final shell = home == null ? null : _shellBelow(home);
+    final page = shell?.navigatorOf(shell.section)?.context;
+    if (page != null) openItem(page, item);
+  }
 
   Widget _noticesInner(Widget child, Widget? standing) => PersonalPrivacy(
     child: RemoteInputHost(
