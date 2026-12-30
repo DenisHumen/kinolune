@@ -10,6 +10,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show CoverColour, PlayingLevel;
 
@@ -1293,32 +1294,25 @@ class MusicPage extends StatelessWidget {
       final side = d.pageInsets.left;
       return Scaffold(
         body: DetailPageBody(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(side, top + 8, 0, side * .6),
-                child: SizedBox(
-                  width: math.min(280, page.width * .3),
-                  child: FocusTraversalGroup(child: header._asAside()),
-                ),
+          child: _Beside(
+            aside: Padding(
+              padding: EdgeInsets.fromLTRB(side, top + 8, 0, side * .6),
+              child: SizedBox(
+                width: math.min(280, page.width * .3),
+                child: header._asAside(),
               ),
-              Expanded(
-                child: FocusTraversalGroup(
-                  child: CustomScrollView(
-                    // Not under the cover, nor over it.
-                    clipBehavior: Clip.hardEdge,
-                    slivers: [
-                      SliverToBoxAdapter(child: SizedBox(height: top)),
-                      for (final s in slivers) FilmWords.sliver(sliver: s),
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: d.bottomOf(context) + 40),
-                      ),
-                    ],
-                  ),
+            ),
+            list: CustomScrollView(
+              // Not under the cover, nor over it.
+              clipBehavior: Clip.hardEdge,
+              slivers: [
+                SliverToBoxAdapter(child: SizedBox(height: top)),
+                for (final s in slivers) FilmWords.sliver(sliver: s),
+                SliverToBoxAdapter(
+                  child: SizedBox(height: d.bottomOf(context) + 40),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -1341,6 +1335,61 @@ class MusicPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The page of a list on a TV: [aside] stands still, [list] goes by beside it.
+/// The buttons are at the foot of the left column, so «Down» has nothing
+/// under it there and goes to the list, as «Right» does.
+class _Beside extends StatefulWidget {
+  const _Beside({required this.aside, required this.list});
+
+  final Widget aside, list;
+
+  @override
+  State<_Beside> createState() => _BesideState();
+}
+
+class _BesideState extends State<_Beside> {
+  final _list = FocusNode(
+    debugLabel: 'music-list',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowDown) {
+      return KeyEventResult.ignored;
+    }
+    final first = _list.traversalDescendants.firstOrNull;
+    if (first == null) return KeyEventResult.ignored;
+    first.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: FocusTraversalGroup(child: widget.aside),
+      ),
+      Expanded(
+        child: Focus(
+          focusNode: _list,
+          child: FocusTraversalGroup(child: widget.list),
+        ),
+      ),
+    ],
+  );
 }
 
 /// Horizontal page padding for slivers.
