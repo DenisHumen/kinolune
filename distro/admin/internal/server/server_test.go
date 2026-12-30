@@ -685,7 +685,8 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/ssh:",
 		"/api/v1/storage/pools/{name}:", "/api/v1/storage/pools/{name}/contents:", "/api/v1/storage/pools/{name}/plan:",
 		"/api/v1/storage/pools/{name}/change:", "/api/v1/storage/pools/{name}/change/cancel:", "/api/v1/storage/pools/{name}/change/retry:",
-		"/api/v1/storage/pools/{name}/detach:", "/api/v1/storage/found:", "/api/v1/storage/attach:",
+		"/api/v1/storage/pools/{name}/detach:", "/api/v1/storage/found:", "/api/v1/storage/archives/found:", "/api/v1/storage/archives/attach:", "/api/v1/storage/archives/{name}:",
+		"/api/v1/storage/archives/{name}/add:", "/api/v1/storage/archives/{name}/replace:", "/api/v1/storage/archives/{name}/sync:", "/api/v1/storage/archives/{name}/detach:", "/api/v1/storage/attach:",
 	} {
 		if !strings.Contains(doc, "\n  "+p+"\n") {
 			t.Errorf("openapi.yaml lacks %s", p)

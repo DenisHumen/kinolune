@@ -104,7 +104,7 @@ func TestDown(t *testing.T) {
 	a.has("Новое хранилище", "[x] sdc") // what was chosen stays
 }
 
-func wizardTo3(t *testing.T) *app {
+func wizardTo2(t *testing.T) *app {
 	a := home(t, fake.New(t).Home())
 	a.open(secStorage)
 	a.press1("create")
@@ -124,6 +124,11 @@ func wizardTo3(t *testing.T) *app {
 	})
 	a.press1("next")
 	a.has("2 из 3", "(*) ", "нужно хотя бы 3 диска", "4,0 ТБ")
+	return a
+}
+
+func wizardTo3(t *testing.T) *app {
+	a := wizardTo2(t)
 	a.choose("safe")
 	a.keys("space")
 	a.press1("next")
@@ -773,4 +778,46 @@ func TestChoiceKeys(t *testing.T) {
 	a.has("Канал < Бета >")
 	a.keys("left")
 	a.has("Канал < Стабильный >")
+}
+
+func editArchive(a *app, more map[string]any) {
+	x := map[string]any{"name": "films", "title": "Фильмы", "state": "ok", "size": 8e12, "free": 2e12, "progress": -1,
+		"disks": []any{
+			map[string]any{"slot": "parity", "uuid": "u0", "size": 4e12, "state": "ok", "device": "/dev/sdc"},
+			map[string]any{"slot": "d1", "uuid": "u1", "size": 4e12, "state": "ok", "device": "/dev/sdd"},
+		},
+		"last": map[string]any{"last_sync": "2026-12-01T03:10:00Z"}}
+	for k, v := range more {
+		x[k] = v
+	}
+	a.api.Edit("storage", func(d map[string]any) { d["archives"] = []any{x} })
+}
+
+// The wizard makes a media archive and opens its page; a lost disk, a held
+// protection and a restore are told in words (DIST-023).
+func TestArchive(t *testing.T) {
+	a := wizardTo2(t)
+	a.choose("archive")
+	a.keys("space")
+	a.has("(*) Медиа-архив", "Диски разного размера")
+	a.press1("next")
+	a.typed("name", "films")
+	a.typed("disks", "sdc sdd")
+	a.typed("password", fake.Password)
+	editArchive(a, nil)
+	a.press1("go")
+	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"goal":"archive","name":"films"}`)
+	a.has("Хранилище / Фильмы", "Защищён", "Диск защиты", "Файлы", "веб-управлении")
+	for _, x := range []struct {
+		more map[string]any
+		want []string
+	}{
+		{map[string]any{"state": "held", "last": map[string]any{"held": 90}}, []string{"Ждёт вашего решения", "пропало много файлов: 90"}},
+		{map[string]any{"state": "rebuilding", "job": "restore", "progress": 0.42, "last": map[string]any{"restore": "d1"}}, []string{"Восстанавливается, 42", "возвращаются"}},
+		{map[string]any{"state": "degraded", "disks": []any{map[string]any{"slot": "parity", "size": 4e12, "state": "missing"}}}, []string{"Не хватает диска", "Нет диска защиты"}},
+	} {
+		editArchive(a, x.more)
+		a.run(a.refresh(true))
+		a.has(x.want...)
+	}
 }

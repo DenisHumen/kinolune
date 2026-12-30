@@ -6,6 +6,7 @@
 
 import * as node from './node.js';
 import * as storage from './storage.js';
+import * as archives from './archives.js';
 import * as shares from './shares.js';
 import * as services from './services.js';
 import * as network from './network.js';
@@ -15,6 +16,7 @@ export const ROUTES = [
   { path: 'node/:tab?', page: 'node', view: node.view },
   { path: 'storage/drives', page: 'storage', view: storage.drives },
   { path: 'storage/pool/:name/:tab?', page: 'storage', view: storage.pool },
+  { path: 'storage/archive/:name', page: 'storage', view: archives.view },
   { path: 'storage/drive/:id/:tab?', page: 'storage', view: storage.drive },
   { path: 'storage', page: 'storage', view: storage.group },
   { path: 'shares/:name/:tab?', page: 'shares', feature: 'sharing', view: shares.share },

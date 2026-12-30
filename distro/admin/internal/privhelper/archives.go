@@ -42,6 +42,12 @@ func (h *Helper) archives() *archive.Manager {
 	return &archive.Manager{Run: h.Run, Paths: p, Chown: h.lchown}
 }
 
+// isArchive: a pool of this name would be the same folder of the media.
+func (h *Helper) isArchive(name string) bool {
+	_, ok := archive.Get(h.archives().Paths, name)
+	return ok
+}
+
 func (h *Helper) archiveStates(ctx context.Context) []archive.Status {
 	m := h.archives()
 	out := []archive.Status{}

@@ -394,6 +394,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		st, err := h.ssh(ctx)
 		return Response{SSH: &st}, err
 	case OpPoolCreate:
+		if h.isArchive(req.Pool) {
+			return Response{}, fail(CodeConflict, "name_taken")
+		}
 		var plan storage.Plan
 		err := h.storageLocked(func() (err error) { plan, err = h.createPool(ctx, req); return err })
 		if err != nil {

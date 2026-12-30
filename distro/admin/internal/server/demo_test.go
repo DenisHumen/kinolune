@@ -51,6 +51,7 @@ func TestDemoServer(t *testing.T) {
 		Params: map[string]string{"pool": "media", "percent": "91"}})
 	_, _, _ = store.Add(notify.Notice{Key: "key:b2b2b2b2b2", Code: notify.CodeBackupKeyWaits, Level: notify.Warning,
 		Params: map[string]string{"name": "B2", "id": "b2b2b2b2b2"}})
+	demoArchives(e)
 	// Shorter than a minute for container-e2e.sh.
 	if ttl, err := time.ParseDuration(os.Getenv("ALPHA_ADMIN_DEMO_ADDRESS_TTL")); err == nil {
 		e.srv.Network.(*system.NetworkManager).AddressTTL = ttl
@@ -246,6 +247,7 @@ type demoStorage struct {
 	mu   sync.Mutex
 	subs []snapshots.Subvolume
 	bk   privhelper.BackupState
+	arch *fakeArchives // only with demoArchives
 }
 
 func newDemoStorage() *demoStorage {
@@ -294,6 +296,9 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 	var r privhelper.Response
 	if req.ActorPassword == "wrong" {
 		return r, privhelper.ErrDenied
+	}
+	if d.arch != nil && strings.HasPrefix(req.Op, "archive") {
+		return d.arch.Do(req)
 	}
 	switch req.Op {
 	case privhelper.OpPoolStatus:

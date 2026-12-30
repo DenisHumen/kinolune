@@ -105,6 +105,15 @@ func (m *Model) problems() []problem {
 			out = append(out, problem{lv, m.t("tui.pool_problem", "name", p.Label(), "what", m.poolTrouble(p)),
 				func() tea.Cmd { return m.goTo(secStorage, m.poolPage(p.Name)) }, secStorage})
 		}
+		for _, a := range st.Archives {
+			lv := archiveLevel(a)
+			if lv != warn && lv != bad {
+				continue
+			}
+			pools[a.Name] = true
+			out = append(out, problem{lv, m.t("tui.archive_problem", "name", a.Label(), "what", m.archiveWord(a)),
+				func() tea.Cmd { return m.goTo(secStorage, m.archivePage(a.Name)) }, secStorage})
+		}
 	}
 	if ds := data[client.Disks](m, "disks"); ds != nil {
 		for _, d := range ds.Drives {
@@ -261,6 +270,11 @@ func (m *Model) overviewPage() *page {
 		}
 		if st := data[client.Storage](m, "storage"); st != nil {
 			for _, x := range st.Pools {
+				if x.Size > 0 {
+					gauge(x.Label(), float64(x.Size-min(x.Free, x.Size)), float64(x.Size), m.t("tui.free", "v", m.bytes(x.Free)))
+				}
+			}
+			for _, x := range st.Archives {
 				if x.Size > 0 {
 					gauge(x.Label(), float64(x.Size-min(x.Free, x.Size)), float64(x.Size), m.t("tui.free", "v", m.bytes(x.Free)))
 				}

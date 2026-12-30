@@ -10,7 +10,7 @@ import {
   alert, button, buildDate, bytes, caption, chart, confirmDialog, copyButton, currentLang, date, dateTime, dialog,
   duration, empty, errText, errorBox, field, formDialog, h, icon, kv, lamp, linkButton, menuButton, meter, num,
   objectHeader, panel, percent, rate, select, settingRow, skeleton, spinner, status, t, table, tabs, tag,
-  tasks, tn, toast, when, driveName, driveWord, has, isPhone, poolWord, updErrText,
+  tasks, tn, toast, when, driveName, driveWord, has, isPhone, archiveWord, poolWord, updErrText,
 } from '../ui.js';
 
 const RELEASES_URL = 'https://github.com/DenisHumen/kinolune/releases';
@@ -616,6 +616,15 @@ function storagePanel(ctx) {
         level: levels.pool(p), word: poolWord(p),
         used: p.size ? meter({ value: frac, label: t('node.used_of', { name: p.name }), valuetext: t('node.used_text', { p: percent(frac), free: bytes(p.free, { zero: true }) }) }) : '—',
         free: p.size ? bytes(p.free, { zero: true }) : '—', temp: '—',
+      });
+    }
+    for (const a of ((sg.data && sg.data.archives) || [])) {
+      const frac = a.size ? 1 - (a.free || 0) / a.size : 0;
+      rows.push({
+        key: `archive:${a.name}`, href: `#/storage/archive/${encodeURIComponent(a.name)}`, name: a.title || a.name, tag: t('archive.title_one'),
+        level: levels.archive(a), word: archiveWord(a),
+        used: a.size ? meter({ value: frac, label: t('node.used_of', { name: a.name }), valuetext: t('node.used_text', { p: percent(frac), free: bytes(a.free, { zero: true }) }) }) : '—',
+        free: a.size ? bytes(a.free, { zero: true }) : '—', temp: '—',
       });
     }
     for (const d of ((dk.data && dk.data.drives) || [])) {

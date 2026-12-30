@@ -192,6 +192,15 @@ export function poolWord(p) {
   return done >= 0 ? `${w} · ${percent(done)}` : w;
 }
 
+/** The one word for the state of a media archive (DIST-023). */
+export function archiveWord(a) {
+  const w = ({
+    ok: t('archive.state_ok'), protecting: t('archive.state_protecting'), checking: t('pool.health_checking'), held: t('archive.state_held'), failed: a && a.last && a.last.restore ? t('archive.state_restore_waits') : t('archive.state_failed'),
+    degraded: t('pool.health_degraded'), rebuilding: t('pool.health_rebuilding'), down: t('pool.not_mounted'),
+  })[a && a.state] || t('pool.health_unknown');
+  return a && a.job && a.progress >= 0 ? `${w} · ${percent(a.progress)}` : w;
+}
+
 /** Levels of a lamp: ok | warn | bad | off | unknown. */
 export const LEVELS = ['ok', 'warn', 'bad', 'off', 'unknown'];
 
