@@ -1290,6 +1290,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
           l.tvModeOnStart,
           l.tvModeSize,
+          l.tvAmbientAfter,
         ],
         words: [l.tvModeSubtitle, 'Big Picture'],
       ),
@@ -2131,6 +2132,22 @@ class _PlaybackSection extends StatelessWidget {
             onChanged: services.setSkipMode,
           ),
         ),
+        // PLAY-018: the menus of Blu-ray discs.
+        if (services.library is LibraryDiscMenu)
+          ValueListenableBuilder<bool>(
+            valueListenable: services.discMenus,
+            builder: (context, on, _) => SettingsChoiceTile<bool>(
+              key: const ValueKey('settings-disc-menus'),
+              icon: Icons.album_outlined,
+              title: l.discMenuTitle,
+              hint: l.settingsDiscMenuHint,
+              value: on,
+              options: const [true, false],
+              label: (show) =>
+                  show ? l.settingsDiscMenuShow : l.settingsDiscMenuSkip,
+              onChanged: services.setDiscMenus,
+            ),
+          ),
         if (services.library is LibraryTrickplay)
           ValueListenableBuilder<bool>(
             valueListenable: services.trickplayGenerate,
@@ -2279,7 +2296,9 @@ class _MusicSection extends StatelessWidget {
             key: const ValueKey('settings-music-exclusive'),
             icon: Icons.high_quality_outlined,
             title: l.settingsMusicExclusive,
-            subtitle: l.settingsMusicExclusiveSubtitle,
+            subtitle: defaultTargetPlatform == TargetPlatform.android
+                ? l.settingsMusicExclusiveUsbSubtitle
+                : l.settingsMusicExclusiveSubtitle,
             value: profile.exclusive,
             onChanged: (v) => services.setMusicAudio(exclusive: v),
           ),

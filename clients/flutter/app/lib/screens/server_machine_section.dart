@@ -13,11 +13,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../files/files_dialogs.dart' show askFileName;
 import '../l10n/l10n.dart';
+import '../offline/offline_ui.dart' show formatOfflineSize;
 import '../sources/server_admin.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart' show KProgressBar;
 import '../widgets/thing_row.dart';
-import 'detail_sections.dart' show formatSize;
 
 /// A disk with less than this share free is told in words and colour.
 const _tight = .05;
@@ -116,7 +116,7 @@ class _ServerMachineSectionState extends State<ServerMachineSection> {
     if (m == null) return const SizedBox.shrink();
     final l = context.l10n;
     final locale = Localizations.localeOf(context);
-    String size(int bytes) => formatSize(l, locale, bytes);
+    String size(int bytes) => formatOfflineSize(l, locale, bytes);
     final memory = m.memoryTotal;
     return Column(
       key: const ValueKey('server-machine'),

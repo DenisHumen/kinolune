@@ -193,6 +193,10 @@ abstract class Preferences {
   /// absent = 100.
   static const tvModeSize = 'tv_mode_size';
 
+  /// DSN-074: the idle screen of the TV mode comes after so many minutes,
+  /// '0' never; absent = 5.
+  static const tvAmbientAfter = 'tv_ambient_after';
+
   /// DSN-067: how high the large pictures of titles were raised on a TV,
   /// JSON `{id: step}`; absent = none.
   static const tvRaisedPictures = 'tv_raised_pictures';
@@ -214,6 +218,10 @@ abstract class Preferences {
   /// Seconds the player's skip buttons, arrow keys and double tap jump
   /// (UI-013); absent = 10.
   static const skipSeconds = 'playback_skip_seconds';
+
+  /// PLAY-018: 'false' — a Blu-ray plays its film at once, without the menu
+  /// of the disc.
+  static const discMenus = 'playback_disc_menus';
 
   /// PLAY-DSK-005: 'true' — the other monitors go dark while a film fills
   /// one of them.

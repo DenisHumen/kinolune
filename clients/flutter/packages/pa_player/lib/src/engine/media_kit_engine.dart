@@ -131,7 +131,9 @@ class MediaKitEngine
     bool video = true,
     this.mpvOptions = const {},
     @visibleForTesting bool videoTexture = true,
+    @visibleForTesting ExclusiveDevice? device,
   }) : _isVideo = video,
+       _device = device ?? ExclusiveDevice.forThisSystem(),
        _player = _newPlayer() {
     if (video && videoTexture) {
       _controller = mkv.VideoController(
@@ -592,6 +594,10 @@ class MediaKitEngine
       unawaited(setAudioPassthrough(''));
     }
     if (refused.about) return;
+    if (_windowTrial.covers(prefix: log.prefix, text: log.text)) {
+      debugPrint('pa_player: HDR output: ${log.prefix}: ${log.text.trim()}');
+      return;
+    }
     final s = _state.value;
     final tracks = _tracks;
     // MUS-009: the device is not to be had for this player alone.
@@ -671,6 +677,7 @@ class MediaKitEngine
       audioDescription:
           (f?.visualImpaired ?? false) || byTitle.audioDescription,
       channels: f?.channels ?? t.channelscount ?? t.audiochannels,
+      sourceId: f?.sourceId,
     );
   }
 
@@ -701,6 +708,7 @@ class MediaKitEngine
       isDefault: f?.isDefault ?? t.isDefault ?? false,
       commentary:
           (f?.commentary ?? false) || audioFlagsFromTitle(t.title).commentary,
+      sourceId: f?.sourceId,
     );
   }
 
@@ -1283,8 +1291,13 @@ class MediaKitEngine
 
   /// MUS-009: whether the audio device is this player's alone.
   final ExclusiveOutput _exclusive = ExclusiveOutput();
-  final ExclusiveDevice _device = ExclusiveDevice.forThisSystem();
+  final ExclusiveDevice _device;
   bool _exclusiveSet = false;
+
+  /// What the device was last asked for, where it is taken for one format
+  /// ([ExclusiveDevice.perFormat]), and whether it packs 24 bits.
+  AudioShape? _shape;
+  bool _packed = false;
   bool _watchesOutput = false;
   bool _unchanged = false;
   int _exactBits = 32;
@@ -1331,8 +1344,9 @@ class MediaKitEngine
   Future<void> _applyExclusiveNow() async {
     final p = _player.platform;
     if (_disposed || _iosSession || p is! mk.NativePlayer) return;
-    if (_exclusive.active == _exclusiveSet) return;
     if (_device.shared.keys.any(mpvOptions.containsKey)) return;
+    if (_device.perFormat) return _applyPerFormat(p);
+    if (_exclusive.active == _exclusiveSet) return;
     try {
       if (_exclusiveSet) {
         _exclusiveSet = _unchanged = false;
@@ -1363,12 +1377,7 @@ class MediaKitEngine
       }
       if (_disposed) return await _device.give();
       _exclusiveSet = true;
-      if (!_watchesOutput) {
-        _watchesOutput = true;
-        for (final name in ExclusiveOutput.properties) {
-          await p.observeProperty(name, (_) => _readOutput(p));
-        }
-      }
+      await _watchOutput(p);
       if (_exclusive.passthrough) {
         _spdifSet = true;
         _passthrough.codecs = _receiver;
@@ -1378,6 +1387,59 @@ class MediaKitEngine
     } catch (e) {
       debugPrint('pa_player: exclusive audio output failed: $e');
     }
+  }
+
+  Future<void> _watchOutput(mk.NativePlayer p) async {
+    if (_watchesOutput) return;
+    _watchesOutput = true;
+    for (final name in ExclusiveOutput.properties) {
+      // Not awaited: media_kit hands out no event before the listener is
+      // done, and taking the DAC waits for the answer to a command.
+      await p.observeProperty(name, (_) async => unawaited(_readOutput(p)));
+    }
+  }
+
+  /// Android: the DAC is taken anew for every format. A track it does not
+  /// take, or an MP3, plays the shared way; the next one may fit again.
+  Future<void> _applyPerFormat(mk.NativePlayer p) async {
+    try {
+      final active = _exclusive.wanted && _exclusive.active;
+      if (active) await _watchOutput(p);
+      final shape = active ? await _decoded(p) : null;
+      // Between two tracks nothing is decoded: the next one tells.
+      if (_disposed || active && shape == null || shape == _shape) return;
+      _shape = shape;
+      _unchanged = false;
+      final own = shape == null
+          ? null
+          : await _device.take(onLost: _onDeviceLost, shape: shape);
+      if (shape == null) await _device.give();
+      if (_disposed) return await _device.give();
+      if (own == null && !_exclusiveSet) return;
+      _exclusiveSet = own != null;
+      _packed = own?['aaudio-pcm-format'] == 's24';
+      await _setOutput(p, own ?? _device.shared);
+      // The stream has to be opened after the DAC was given its format, even
+      // where the properties are the same as before.
+      await p.command(const ['ao-reload']);
+      // To the same place: what was buffered is heard after all. Without it
+      // libmpv stands still when it is reloaded twice in a row (a new track,
+      // then a pause).
+      await p.command(const ['seek', '0', 'relative+exact']);
+      // The same format as before the reload may come without an event.
+      await _checkOutput(p);
+    } catch (e) {
+      debugPrint('pa_player: exclusive audio output failed: $e');
+    }
+  }
+
+  /// The samples of the track that plays, or null while there are none.
+  static Future<AudioShape?> _decoded(mk.NativePlayer p) async {
+    final rate = int.tryParse(await p.getProperty('audio-params/samplerate'));
+    final channels = await p.getProperty('audio-params/channels');
+    final format = await p.getProperty('audio-params/format');
+    if (rate == null || channels.isEmpty || format.isEmpty) return null;
+    return AudioShape(sampleRate: rate, channels: channels, format: format);
   }
 
   static Future<void> _setOutput(
@@ -1417,6 +1479,12 @@ class MediaKitEngine
   }
 
   Future<void> _readOutput(mk.NativePlayer p) async {
+    if (_disposed) return;
+    if (_device.perFormat) await _applyExclusive();
+    await _checkOutput(p);
+  }
+
+  Future<void> _checkOutput(mk.NativePlayer p) async {
     if (_disposed || !_exclusiveSet) return;
     try {
       final output = {
@@ -1425,6 +1493,7 @@ class MediaKitEngine
       };
       _exactBits = ExclusiveOutput.exactBits(
         output['audio-out-params/format'] ?? '',
+        packed: _packed,
       );
       _unchanged = ExclusiveOutput.unchanged(output);
     } catch (e) {
@@ -1485,7 +1554,8 @@ class MediaKitEngine
     // Diagnostics overrides (mpvOptions) win.
     if (_disposed || p is! mk.NativePlayer) return;
     if (mpvOptions.containsKey('audio-spdif')) return;
-    if (_device is! MpvExclusiveDevice) {
+    // Android's own output opens the receiver by itself.
+    if (_device is! MpvExclusiveDevice && !_device.perFormat) {
       _receiver = codecs;
       _exclusive.retry();
       // First of all: [open] waits for the device.
@@ -1792,6 +1862,7 @@ class MediaKitEngine
   );
   final ValueNotifier<NativeVideoTarget?> _window = ValueNotifier(null);
   BoxFit? _windowFit;
+  final _windowTrial = WindowTrial();
 
   @override
   ValueListenable<VideoWindowUse> get windowUse => _windowUse;
@@ -1802,11 +1873,26 @@ class MediaKitEngine
     if (_disposed || p is! mk.NativePlayer) return false;
     try {
       final vid = await p.getProperty('vid');
+      final item = await p.getProperty('playlist-pos');
+      final at = await p.getProperty('time-pos');
+      final silent =
+          (await p.getProperty('current-tracks/audio/id')).isEmpty ||
+          (await p.getProperty('current-ao')).isEmpty;
+      final opens = _opens;
+      _windowTrial.begin();
       await p.setProperty('wid', '${target.handle}');
       if (Platform.isMacOS) {
         // The Metal layer, through MoltenVK.
         await p.setProperty('gpu-api', 'vulkan');
         await p.setProperty('gpu-context', 'moltenvk');
+      } else if (Platform.isLinux) {
+        // The app's Wayland surface (tools/mpv, patch 0009).
+        await p.setProperty('gpu-api', 'vulkan');
+        await p.setProperty('gpu-context', 'waylandembed');
+        // Live checks on a server without a graphics card (tools/qa/linux).
+        if (Platform.environment['PA_VULKAN_SOFTWARE'] == '1') {
+          await p.setProperty('gpu-sw', 'yes');
+        }
       } else {
         await p.setProperty('gpu-api', 'd3d11');
       }
@@ -1819,8 +1905,10 @@ class MediaKitEngine
         await _textureOutput(p);
         // mpv drops the video track when it cannot open the output.
         await p.setProperty('vid', vid);
+        if (silent) await _playAgain(p, opens, item, at);
         return false;
       }
+      _windowTrial.succeeded();
       _windowFit = null;
       _window.value = target;
       return true;
@@ -1828,6 +1916,32 @@ class MediaKitEngine
       debugPrint('pa_player: HDR output failed: $e');
       return false;
     }
+  }
+
+  /// Without sound the video was all there was: mpv has closed the file, and
+  /// it is opened once more where it was.
+  Future<void> _playAgain(
+    mk.NativePlayer p,
+    int opens,
+    String item,
+    String at,
+  ) async {
+    bool gone() => _disposed || opens != _opens;
+    Future<bool> until(String property, bool Function(String) ok) async {
+      for (var i = 0; i < 100; i++) {
+        if (gone()) return false;
+        if (ok(await p.getProperty(property))) return true;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      return false;
+    }
+
+    if (item.isEmpty || at.isEmpty) return;
+    if (!await until('idle-active', (v) => v == 'yes')) return;
+    await p.setProperty('start', at);
+    await p.command(['playlist-play-index', item]);
+    await until('time-pos', (v) => v.isNotEmpty);
+    await p.setProperty('start', 'none');
   }
 
   @override

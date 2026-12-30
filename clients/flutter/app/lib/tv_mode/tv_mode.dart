@@ -39,6 +39,24 @@ class TvMode extends ChangeNotifier {
 
   /// «Размер интерфейса»: how much larger than drawn, one of
   /// [TvModeScale.sizes].
+  /// After how many minutes without the remote the idle screen comes; 0:
+  /// never (DSN-074).
+  int get ambientMinutes => _ambientMinutes;
+  int _ambientMinutes = ambientDefault;
+  static const ambientDefault = 5;
+  static const ambientChoices = [2, 5, 10, 0];
+
+  Future<void> setAmbientMinutes(int minutes) {
+    if (minutes != _ambientMinutes) {
+      _ambientMinutes = minutes;
+      notifyListeners();
+    }
+    return preferences.write(
+      Preferences.tvAmbientAfter,
+      minutes == ambientDefault ? null : '$minutes',
+    );
+  }
+
   double get interfaceSize => _interfaceSize;
   double _interfaceSize = 1;
 
@@ -86,6 +104,10 @@ class TvMode extends ChangeNotifier {
     }
     await _loadRaised();
     if (!supported) return;
+    final ambient = int.tryParse(
+      await preferences.read(Preferences.tvAmbientAfter) ?? '',
+    );
+    if (ambientChoices.contains(ambient)) _ambientMinutes = ambient!;
     onStart.value = await preferences.read(Preferences.tvModeOnStart) == 'true';
     if (onStart.value || arguments.contains(kTvModeArgument)) set(true);
   }

@@ -338,10 +338,12 @@ def publish(kind="small"):
     """The next version under the tag the machine follows. kind: small, big (300 MB), broken."""
     global N
     N += 1
-    v = f"0.9.{N}-{kind}"
+    # One version, another build: as every image from main between two releases (BUG-428).
+    v = f"0.9.0+45.20270101.{N}-{kind}"
     d = f"{OUT}/ctx"
     os.makedirs(d, exist_ok=True)
-    lines = [f"FROM {A.image}", f"RUN sed -i 's/^ALPHA_OS_VERSION=.*/ALPHA_OS_VERSION={v}/' /usr/share/alpha/version"]
+    lines = [f"FROM {A.image}", f"RUN sed -i 's/^ALPHA_OS_VERSION=.*/ALPHA_OS_VERSION={v}/' /usr/share/alpha/version",
+             f"RUN /usr/libexec/alpha/alpha-branding {v}"]
     if kind == "big":
         lines.append(f"RUN head -c 300M /dev/urandom > /usr/share/alpha/ballast-{N}")
     if kind == "broken":
@@ -354,6 +356,17 @@ def publish(kind="small"):
     sh(["docker", "push", "-q", f"{REPO}:stable"])
     log(f"published {v}")
     return v
+
+
+def boot_menu():
+    """Two builds of one version can be told apart, and nothing is said twice (BUG-428)."""
+    titles = ssh("grep -h ^title /boot/loader/entries/*.conf").splitlines()
+    v = version()
+    kargs = [w for w in ssh("cat /proc/cmdline").split() if w.startswith("kinolune.build=")]
+    record("one build among the kernel arguments, the running one", kargs == [f"kinolune.build={v}"], kargs)
+    record("the boot menu names every system once and tells them apart",
+           len(titles) == 2 and any(t.count(v) == 1 for t in titles) and len({t.split(" (ostree")[0] for t in titles}) == 2
+           and all(t.count("0.9.0") < 2 for t in titles), titles)
 
 
 def apply_and_wait():
@@ -582,6 +595,7 @@ def normal():
     record("BUG-380: the newest is installed", v == c, f"booted {v}, newest {c}, healthy {h}")
     if v != c:
         update_to(c, "the newest one at the next try")
+    boot_menu()
 
 
 def start_download():

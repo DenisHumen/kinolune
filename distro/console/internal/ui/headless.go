@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/DenisHumen/kinolune/distro/console/internal/client"
 	"github.com/DenisHumen/kinolune/distro/console/kit"
 )
 
@@ -24,7 +25,7 @@ func (m *Model) Text(key string, kv ...any) string { return m.t(key, kv...) }
 
 // Header is the version, the name and the address of the server.
 func (m *Model) Header() string {
-	parts := []string{strings.TrimSpace("Kinolune OS " + m.info.OSVersion)}
+	parts := []string{strings.TrimSpace("Kinolune OS " + client.Release(m.info.OSVersion))}
 	for _, s := range []string{m.info.Hostname, m.o.Addr()} {
 		if s != "" {
 			parts = append(parts, s)

@@ -31,6 +31,16 @@ class TvModeSettingsSection extends StatelessWidget {
           ),
           // BUG-257: for a television far away.
           const InterfaceSizeTile(),
+          // DSN-074.
+          SettingsChoiceTile<int>(
+            key: const ValueKey('settings-tv-ambient'),
+            icon: Icons.nightlight_outlined,
+            title: l.tvAmbientAfter,
+            value: tv.ambientMinutes,
+            options: TvMode.ambientChoices,
+            label: (m) => m == 0 ? l.settingsTrailersNever : l.formatMinutes(m),
+            onChanged: tv.setAmbientMinutes,
+          ),
           SettingsSwitchTile(
             key: const ValueKey('settings-tv-mode-on-start'),
             icon: Icons.power_settings_new_rounded,

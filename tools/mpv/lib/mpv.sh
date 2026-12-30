@@ -36,9 +36,11 @@ mpv_target_flags() {
     case "$T_OS" in
         linux)
             # Render API (media_kit, ADR-0009 texture path) over EGL, VA-API
-            # interop, PulseAudio and ALSA. X11 is GPL in mpv and stays off;
-            # Wayland windows (PLAY-DSK-003) are not needed for the render API.
-            echo "-Diconv=enabled -Degl=enabled -Ddrm=enabled \
+            # interop, PulseAudio and ALSA. X11 is GPL in mpv and stays off.
+            # Vulkan draws HDR films into a Wayland surface of the app
+            # (gpu-context=waylandembed, our patch 0009, PLAY-DSK-003); mpv's
+            # own Wayland window is not needed for that.
+            echo "-Dvulkan=enabled -Diconv=enabled -Degl=enabled -Ddrm=enabled \
 -Dvaapi=enabled -Dvaapi-drm=enabled -Dpulse=enabled -Dalsa=enabled" ;;
         android)
             # media_kit draws into an Android Surface: EGL + MediaCodec.
@@ -157,6 +159,12 @@ build_libplacebo() {
         MPV_MACHINE_EXTRA="$BUILD_DIR/libplacebo-deps.ini"
         write_deps_search_file "$MPV_MACHINE_EXTRA"
     fi
+    # Linux (PLAY-DSK-003): the same, with vulkan_dlopen.c for the loader.
+    if [ "$T_OS" = linux ]; then
+        vk="-Dvulkan=enabled -Dvk-proc-addr=enabled -Dglslang=enabled -Dvulkan-sdk=$DEPS_PREFIX"
+        MPV_MACHINE_EXTRA="$BUILD_DIR/libplacebo-deps.ini"
+        write_deps_search_file "$MPV_MACHINE_EXTRA"
+    fi
     local d3d="-Dd3d11=disabled -Dshaderc=disabled"
     [ "$T_OS" = windows ] && d3d="-Dd3d11=enabled -Dshaderc=enabled"
     # shellcheck disable=SC2086 # $vk and $d3d are flag lists
@@ -165,9 +173,20 @@ build_libplacebo() {
         -Ddovi=enabled -Dlibdovi=enabled -Dunwind=disabled -Dxxhash=disabled \
         -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false
     MPV_MACHINE_EXTRA=""
+    # libplacebo's .pc does not name the static glslang inside it; the linker
+    # wants it after libplacebo.
+    if [ "$T_OS" = linux ]; then
+        sed -i "s|^Libs:.*|& -L$DEPS_PREFIX/lib -lglslang -lSPIRV -lglslang-default-resource-limits|" \
+            "$DEPS_PREFIX/lib/pkgconfig/libplacebo.pc"
+    fi
     case " $(libplacebo_features) " in
         *" libdovi "*) ;;
         *) die "libplacebo was configured without libdovi" ;;
+    esac
+    # libplacebo only warns about it, and then no Vulkan device opens.
+    case "$T_OS: $(libplacebo_features) " in
+        linux:*" glslang "* | darwin:*" glslang "*) ;;
+        linux:* | darwin:*) die "libplacebo was configured without glslang" ;;
     esac
 }
 
@@ -255,25 +274,54 @@ build_apple_vulkan() {
     build_glslang
 }
 
+# Linux: the Vulkan headers and a stand-in for the loader that opens
+# libvulkan.so.1 on first use (vulkan_dlopen.c, PLAY-DSK-003), and glslang.
+build_linux_vulkan() {
+    [ "$T_OS" = linux ] || return 0
+    local hdr ver
+    hdr="$(mpv_unpack vulkan_headers "$SRC_DIR")"
+    mkdir -p "$DEPS_PREFIX/include" "$DEPS_PREFIX/lib/pkgconfig"
+    cp -R "$hdr/include/." "$DEPS_PREFIX/include/"
+    ver="$(sed -n 's/^#define VK_HEADER_VERSION \([0-9][0-9]*\)$/\1/p' "$hdr/include/vulkan/vulkan_core.h")"
+    [ -n "$ver" ] || die "no VK_HEADER_VERSION in Vulkan-Headers"
+    # shellcheck disable=SC2086 # flag list
+    "${CC:-cc}" $T_CFLAGS -O2 -fPIC -Wall -Werror -I"$DEPS_PREFIX/include" \
+        -c "$PA_MPV_ROOT/vulkan_dlopen.c" -o "$BUILD_DIR/vulkan_dlopen.o" >&2 \
+        || die "vulkan_dlopen.c did not compile"
+    "${AR:-ar}" rcs "$DEPS_PREFIX/lib/libvulkan_dlopen.a" "$BUILD_DIR/vulkan_dlopen.o"
+    # shellcheck disable=SC2016 # ${prefix} and friends are pkg-config variables
+    {
+        printf 'prefix=%s\nlibdir=${prefix}/lib\nincludedir=${prefix}/include\n\n' "$DEPS_PREFIX"
+        printf 'Name: Vulkan-Loader\nDescription: opens libvulkan.so.1 on first use\n'
+        printf 'Version: 1.4.%s\nLibs: -L${libdir} -lvulkan_dlopen -ldl\n' "$ver"
+        printf 'Cflags: -I${includedir}\n'
+    } > "$DEPS_PREFIX/lib/pkgconfig/vulkan.pc"
+    build_glslang
+}
+
 build_glslang() {
-    local src bdir="$BUILD_DIR/glslang" sysroot
+    local src bdir="$BUILD_DIR/glslang" sysroot apple=()
     src="$(mpv_unpack glslang "$SRC_DIR")"
-    sysroot="$(apple_sysroot)"
     rm -rf "$bdir"
     log "cmake: glslang"
     # Target, SDK and minimum OS come from T_CFLAGS (-target ... -isysroot);
     # CMake would add the host -arch: name the target one (same as -target).
-    SDKROOT="$sysroot" cmake -S "$src" -B "$bdir" -G Ninja \
+    if [ "$T_OS" = darwin ]; then
+        sysroot="$(apple_sysroot)"
+        export SDKROOT="$sysroot"
+        apple=(-DCMAKE_AR="$AR" -DCMAKE_RANLIB="$RANLIB"
+            -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="$T_CPU" -DCMAKE_OSX_DEPLOYMENT_TARGET="")
+    fi
+    cmake -S "$src" -B "$bdir" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$DEPS_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
-        -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
-        -DCMAKE_AR="$AR" -DCMAKE_RANLIB="$RANLIB" \
+        -DCMAKE_C_COMPILER="${CC:-cc}" -DCMAKE_CXX_COMPILER="${CXX:-c++}" \
         -DCMAKE_C_FLAGS="$T_CFLAGS" -DCMAKE_CXX_FLAGS="$T_CFLAGS" \
-        -DCMAKE_EXE_LINKER_FLAGS="$T_LDFLAGS" \
-        -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="$T_CPU" -DCMAKE_OSX_DEPLOYMENT_TARGET="" \
+        -DCMAKE_EXE_LINKER_FLAGS="$T_LDFLAGS" ${apple[@]+"${apple[@]}"} \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF \
         -DENABLE_OPT=OFF -DENABLE_HLSL=OFF -DENABLE_GLSLANG_BINARIES=OFF -DENABLE_PCH=OFF \
         -DGLSLANG_TESTS=OFF -DBUILD_EXTERNAL=OFF -DGLSLANG_ENABLE_INSTALL=ON >&2 \
         || die "cmake configure failed for glslang"
+    unset SDKROOT
     cmake --build "$bdir" -j "$(jobs)" >&2 || die "build failed for glslang"
     cmake --install "$bdir" >&2 || die "install failed for glslang"
 }

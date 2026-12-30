@@ -114,6 +114,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloudPtr;
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_CoreDiscMenuPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenuPtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CoreDiscoveryPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscoveryPtr;
 
@@ -249,6 +253,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreCloud
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloud(
+    dynamic raw,
+  );
+
+  @protected
+  CoreDiscMenu
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
     dynamic raw,
   );
 
@@ -435,6 +445,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreCloud
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloud(
+    dynamic raw,
+  );
+
+  @protected
+  CoreDiscMenu
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
     dynamic raw,
   );
 
@@ -643,6 +659,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreCloud
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloud(
+    dynamic raw,
+  );
+
+  @protected
+  CoreDiscMenu
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
     dynamic raw,
   );
 
@@ -870,6 +892,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  CoreDiscMenu
+  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    dynamic raw,
+  );
+
+  @protected
   AirDate dco_decode_box_autoadd_air_date(dynamic raw);
 
   @protected
@@ -995,6 +1023,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreMatchSignals dco_decode_box_autoadd_core_match_signals(dynamic raw);
+
+  @protected
+  CoreMenuPicture dco_decode_box_autoadd_core_menu_picture(dynamic raw);
 
   @protected
   CoreMetadataSettings dco_decode_box_autoadd_core_metadata_settings(
@@ -1636,6 +1667,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreMatchSignals dco_decode_core_match_signals(dynamic raw);
+
+  @protected
+  CoreMenuPicture dco_decode_core_menu_picture(dynamic raw);
+
+  @protected
+  CoreMenuPiece dco_decode_core_menu_piece(dynamic raw);
+
+  @protected
+  CoreMenuStep dco_decode_core_menu_step(dynamic raw);
 
   @protected
   CoreMetadataSettings dco_decode_core_metadata_settings(dynamic raw);
@@ -2524,6 +2564,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreMatchNotice> dco_decode_list_core_match_notice(dynamic raw);
 
   @protected
+  List<CoreMenuPiece> dco_decode_list_core_menu_piece(dynamic raw);
+
+  @protected
   List<CoreMusicArtistInfo> dco_decode_list_core_music_artist_info(dynamic raw);
 
   @protected
@@ -2851,6 +2894,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  CoreDiscMenu?
+  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    dynamic raw,
+  );
+
+  @protected
   AirDate? dco_decode_opt_box_autoadd_air_date(dynamic raw);
 
   @protected
@@ -2955,6 +3004,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreMatchSignals? dco_decode_opt_box_autoadd_core_match_signals(dynamic raw);
+
+  @protected
+  CoreMenuPicture? dco_decode_opt_box_autoadd_core_menu_picture(dynamic raw);
 
   @protected
   CoreNextcloudAccount? dco_decode_opt_box_autoadd_core_nextcloud_account(
@@ -3279,6 +3331,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreDiscMenu
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreDiscovery
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscovery(
     SseDeserializer deserializer,
@@ -3461,6 +3519,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreCloud
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloud(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreDiscMenu
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
     SseDeserializer deserializer,
   );
 
@@ -3655,6 +3719,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreCloud
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloud(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreDiscMenu
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
     SseDeserializer deserializer,
   );
 
@@ -3892,6 +3962,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  CoreDiscMenu
+  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AirDate sse_decode_box_autoadd_air_date(SseDeserializer deserializer);
 
   @protected
@@ -4087,6 +4163,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreMatchSignals sse_decode_box_autoadd_core_match_signals(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreMenuPicture sse_decode_box_autoadd_core_menu_picture(
     SseDeserializer deserializer,
   );
 
@@ -4892,6 +4973,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreMatchSignals sse_decode_core_match_signals(SseDeserializer deserializer);
+
+  @protected
+  CoreMenuPicture sse_decode_core_menu_picture(SseDeserializer deserializer);
+
+  @protected
+  CoreMenuPiece sse_decode_core_menu_piece(SseDeserializer deserializer);
+
+  @protected
+  CoreMenuStep sse_decode_core_menu_step(SseDeserializer deserializer);
 
   @protected
   CoreMetadataSettings sse_decode_core_metadata_settings(
@@ -6068,6 +6158,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreMenuPiece> sse_decode_list_core_menu_piece(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreMusicArtistInfo> sse_decode_list_core_music_artist_info(
     SseDeserializer deserializer,
   );
@@ -6567,6 +6662,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  CoreDiscMenu?
+  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AirDate? sse_decode_opt_box_autoadd_air_date(SseDeserializer deserializer);
 
   @protected
@@ -6713,6 +6814,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreMatchSignals? sse_decode_opt_box_autoadd_core_match_signals(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreMenuPicture? sse_decode_opt_box_autoadd_core_menu_picture(
     SseDeserializer deserializer,
   );
 
@@ -7115,6 +7221,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    CoreDiscMenu self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscovery(
     CoreDiscovery self,
     SseSerializer serializer,
@@ -7327,6 +7440,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloud(
     CoreCloud self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    CoreDiscMenu self,
     SseSerializer serializer,
   );
 
@@ -7573,6 +7693,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloud(
     CoreCloud self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    CoreDiscMenu self,
     SseSerializer serializer,
   );
 
@@ -7851,6 +7978,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void
+  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    CoreDiscMenu self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_air_date(AirDate self, SseSerializer serializer);
 
   @protected
@@ -8087,6 +8221,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_core_match_signals(
     CoreMatchSignals self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_menu_picture(
+    CoreMenuPicture self,
     SseSerializer serializer,
   );
 
@@ -9190,6 +9330,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CoreMatchSignals self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_core_menu_picture(
+    CoreMenuPicture self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_menu_piece(CoreMenuPiece self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_menu_step(CoreMenuStep self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_metadata_settings(
@@ -10764,6 +10916,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_menu_piece(
+    List<CoreMenuPiece> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_music_artist_info(
     List<CoreMusicArtistInfo> self,
     SseSerializer serializer,
@@ -11379,6 +11537,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void
+  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    CoreDiscMenu? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_air_date(
     AirDate? self,
     SseSerializer serializer,
@@ -11558,6 +11723,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_match_signals(
     CoreMatchSignals? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_menu_picture(
+    CoreMenuPicture? self,
     SseSerializer serializer,
   );
 
@@ -12204,6 +12375,40 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloud =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloudPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenuPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenuPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenuPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenu =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreDiscMenuPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

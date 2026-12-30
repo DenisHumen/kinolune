@@ -253,6 +253,7 @@
 | [0259](0259-windows-hdr-window-under-the-app.md) | HDR и Dolby Vision 5 на Windows: окно видео под прозрачным окном приложения, OSD остаётся во Flutter | Принят | PLAY-DSK-003 |
 | [0260](0260-nfs-own-client.md) | NFS-бэкенд: свой клиент NFSv3 и v4.0 на Rust вместо libnfs | Предложен | NET-005 |
 | [0261](0261-ios-background-downloads.md) | Фоновые загрузки на iOS: процесс держит `BGContinuedProcessingTask` (iOS 26), остаток докачивает `BGProcessingTask`; фонового `URLSession` нет | Предложен | NET-022 |
+| [NNNN](NNNN-own-hdmv-menus.md) | Меню Blu-ray (HDMV) читает и выполняет наше ядро, без libbluray; экран меню — в приложении, фильм играет обычный плеер; меняет пункт 2 ADR-0140 | Принят | PLAY-018 |
 | [NNNN](NNNN-library-list-only-what-changed.md) | Список файлов своего сервера: страницы с отпечатком, повторно идут только изменившиеся, сжатыми; вместо журнала изменений | Предложен | SRV-032 |
 | [NNNN](NNNN-server-reads-the-whole-computer.md) | Сервер видит весь компьютер, но читает его отдельным пользователем: одна запись ACL на домашнюю папку, запись запрещает Landlock; уточняет ADR-0248 | Предложен | SRV-028 |
 | [0262](0262-server-on-one-page-and-away-by-default.md) | Свой сервер: одна страница настройки, источник на всех устройствах без передачи секретов, доступ вне дома включён, но без подписки к нам не обращается; уточняет ADR-0225, ADR-0247, ADR-0136, ADR-0074 | Предложен | SRV-029 |
@@ -291,6 +292,7 @@
 | [NNNN](NNNN-console-tui-over-local-api.md) | Терминал управляет сервером через тот же API по локальному сокету: вход и подтверждения общие с веб-управлением | Предложен | DIST-039 |
 | [NNNN](NNNN-app-on-apple-engine.md) | Приложение для Mac и iPhone играет через свой движок Apple под тем же экраном плеера — по переключателю, media_kit остаётся запасным | Предложен | PLAY-APL-014 |
 | [NNNN](NNNN-macos-hdr-layer-under-flutter.md) | HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне; HDR слоя включается с главного потока | Принят | PLAY-DSK-003 |
+| [NNNN](NNNN-linux-hdr-surface-under-flutter.md) | HDR и Dolby Vision 5 на Linux: поверхность Wayland под прозрачным Flutter, libmpv рисует через Vulkan; X11 остаётся с текстурой | Принят | PLAY-DSK-003 |
 | [NNNN](NNNN-iphone-duo-fold-in-media-query.md) | Сгиб iPhone Duo читает нативная часть и кладёт в `MediaQuery.displayFeatures`; содержимое по одну сторону сгиба, управление по другую | Предложен | UI-080 |
 | [NNNN](NNNN-ipad-menu-bar.md) | Меню iPad: описание одно с Mac, рисует его наш код в Runner через `UIMenuBuilder` | Предложен | UI-081 |
 | [NNNN](NNNN-apple-signing-in-its-own-job.md) | Сборки Apple подписываются в отдельной задаче без чужого кода, права — без исключений hardened runtime; профили TestFlight заданы явно | Предложен | PKG-008, PKG-012 |

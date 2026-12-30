@@ -32,6 +32,7 @@ class MediaTrack {
     this.width,
     this.height,
     this.fps,
+    this.sourceId,
   });
 
   /// Engine-specific id. `'no'` means "off" (subtitles).
@@ -67,6 +68,10 @@ class MediaTrack {
   final int? width;
   final int? height;
   final double? fps;
+
+  /// Id of the stream in the container (libmpv's `src-id`: the PID of an
+  /// MPEG-TS stream); null: not known.
+  final int? sourceId;
 
   static const off = MediaTrack(id: 'no', title: 'Off');
 

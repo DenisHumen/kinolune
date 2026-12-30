@@ -217,7 +217,8 @@ fn look(
         kind,
         system: (!container)
             .then(|| os_release(&read("/etc/os-release"), "PRETTY_NAME"))
-            .flatten(),
+            .flatten()
+            .map(without_build),
         memory: memory(&read("/proc/meminfo")),
         processors: std::thread::available_parallelism()
             .map_or(1, |n| u32::try_from(n.get()).unwrap_or(u32::MAX)),
@@ -227,6 +228,15 @@ fn look(
             .and_then(|s| s.parse().ok()),
         watching,
         disks: disks(folders, &mount_points(&read("/proc/self/mountinfo"))),
+    }
+}
+
+/// Kinolune OS puts the build into its long name for the boot menu
+/// (`Kinolune OS 0.1.0+45.20261230.1700`); here the version is enough.
+fn without_build(name: String) -> String {
+    match name.split_once('+') {
+        Some((version, _)) if name.starts_with("Kinolune OS ") => version.to_owned(),
+        _ => name,
     }
 }
 
@@ -285,6 +295,19 @@ mod tests {
         );
         assert_eq!(os_release(os, "ID").as_deref(), Some("fedora"));
         assert_eq!(os_release(os, "NOTHING"), None);
+        for (name, shown) in [
+            (
+                "Kinolune OS 0.1.0-alpha.1+45.20261230.1700",
+                "Kinolune OS 0.1.0-alpha.1",
+            ),
+            (
+                "Kinolune OS 45.20261225.1644",
+                "Kinolune OS 45.20261225.1644",
+            ),
+            ("Some Linux 1+2", "Some Linux 1+2"),
+        ] {
+            assert_eq!(without_build(name.to_owned()), shown);
+        }
         let mem = "MemTotal:       16384000 kB\nMemFree: 1 kB\nMemAvailable:    8192000 kB\n";
         assert_eq!(
             memory(mem),

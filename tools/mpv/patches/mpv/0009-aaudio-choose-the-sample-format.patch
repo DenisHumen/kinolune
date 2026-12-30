@@ -1,0 +1,91 @@
+From: Kinolune contributors
+Subject: [PATCH] ao_aaudio: let the user choose the sample format
+
+From Android 14 on a USB DAC can take a stream unchanged, but only if the
+stream has exactly the format the system was asked to give the DAC
+(AudioManager.setPreferredMixerAttributes). Many DACs take 24 bits packed in
+three bytes and nothing wider, a format mpv does not have. --aaudio-pcm-format
+names the format of the stream; for s24 the samples are packed on their way
+out. Not sent upstream yet.
+
+--- a/audio/out/ao_aaudio.c
++++ b/audio/out/ao_aaudio.c
+@@ -41,6 +41,8 @@
+     aaudio_session_id_t session_id;
+     int32_t buffer_capacity;
+     aaudio_performance_mode_t performance_mode;
++    int pcm_format;
++    int32_t *unpacked; // s24: what is read before it is packed
+ 
+     int64_t presented;
+     int64_t discarded;
+@@ -216,6 +218,17 @@
+     return true;
+ }
+ 
++// Little-endian, as every Android ABI: the three high bytes of each sample.
++static void pack_s24(uint8_t *dst, const int32_t *src, int samples)
++{
++    for (int i = 0; i < samples; i++) {
++        uint32_t v = src[i];
++        dst[i * 3 + 0] = v >> 8;
++        dst[i * 3 + 1] = v >> 16;
++        dst[i * 3 + 2] = v >> 24;
++    }
++}
++
+ static void error_callback(AAudioStream *stream, void *context, aaudio_result_t error)
+ {
+     struct ao *ao = context;
+@@ -247,7 +260,14 @@
+     end_time += MP_TIME_S_TO_NS(nframes) / ao->samplerate;
+     end_time += MP_TIME_S_TO_NS(written - (presented + p->discarded)) / ao->samplerate;
+ 
+-    ao_read_data(ao, &data, nframes, end_time, NULL, true, true);
++    if (p->pcm_format == AAUDIO_FORMAT_PCM_I24_PACKED) {
++        int samples = nframes * ao->channels.num;
++        MP_TARRAY_GROW(p, p->unpacked, samples);
++        ao_read_data(ao, (void **)&p->unpacked, nframes, end_time, NULL, true, true);
++        pack_s24(data, p->unpacked, samples);
++    } else {
++        ao_read_data(ao, &data, nframes, end_time, NULL, true, true);
++    }
+ 
+     return AAUDIO_CALLBACK_RESULT_CONTINUE;
+ }
+@@ -285,8 +305,16 @@
+ 
+     aaudio_format_t format;
+ 
++    // The wider formats came with API 31.
++    if (p->device_api < 31 || af_fmt_is_spdif(ao->format))
++        p->pcm_format = AAUDIO_FORMAT_UNSPECIFIED;
++
+     if (p->device_api >= 34 && af_fmt_is_spdif(ao->format)) {
+         format = AAUDIO_FORMAT_IEC61937;
++    } else if (p->pcm_format != AAUDIO_FORMAT_UNSPECIFIED) {
++        ao->format = p->pcm_format == AAUDIO_FORMAT_PCM_I16 ? AF_FORMAT_S16
++                                                            : AF_FORMAT_S32;
++        format = p->pcm_format;
+     } else if (af_fmt_is_float(ao->format)) {
+         ao->format = AF_FORMAT_FLOAT;
+         format = AAUDIO_FORMAT_PCM_FLOAT;
+@@ -484,6 +512,7 @@
+         .session_id = AAUDIO_SESSION_ID_NONE,
+         .buffer_capacity = AAUDIO_UNSPECIFIED,
+         .performance_mode = AAUDIO_PERFORMANCE_MODE_NONE,
++        .pcm_format = AAUDIO_FORMAT_UNSPECIFIED,
+         .presented = 0,
+         .discarded = 0,
+         .stream = NULL,
+@@ -505,5 +534,10 @@
+                 {"none", AAUDIO_PERFORMANCE_MODE_NONE},
+                 {"low-latency", AAUDIO_PERFORMANCE_MODE_LOW_LATENCY},
+                 {"power-saving", AAUDIO_PERFORMANCE_MODE_POWER_SAVING})},
++            {"pcm-format", OPT_CHOICE(pcm_format,
++                {"auto", AAUDIO_FORMAT_UNSPECIFIED},
++                {"s16", AAUDIO_FORMAT_PCM_I16},
++                {"s24", AAUDIO_FORMAT_PCM_I24_PACKED},
++                {"s32", AAUDIO_FORMAT_PCM_I32})},
+             {0}},
+ };
