@@ -4,6 +4,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,6 +46,8 @@ func (m *Model) View() string {
 		}
 	case m.scr == scrDone:
 		body, keys = m.viewDone(cw), tr(m.lang, "keys.menu")
+	case m.scr == scrKey:
+		body, keys = m.viewKey(cw), tr(m.lang, "keys.key")
 	case m.scr == scrSave:
 		body, keys = m.viewSave(cw), tr(m.lang, "keys.save")
 	}
@@ -257,7 +260,13 @@ func (m *Model) viewForm(cw int) []string {
 	switch m.scr {
 	case scrLayout:
 		out = append(out, m.layoutText())
-		out = append(out, kit.Muted.Render(tr(m.lang, "layout.luks")))
+		if m.tpm {
+			out = append(out, kit.Wrap(tr(m.lang, "layout.crypt_help"), cw)...)
+		} else {
+			for _, l := range kit.Wrap(tr(m.lang, "layout.notpm"), cw) {
+				out = append(out, kit.Muted.Render(l))
+			}
+		}
 	case scrUser:
 		if m.base().User.PasswordHash != "" {
 			out = append(out, kit.Wrap(tr(m.lang, "user.keep"), cw)...)
@@ -304,6 +313,9 @@ func (m *Model) viewSummary(cw int) []string {
 		{"sum.net", m.netText(a)},
 		{"sum.updates", tr(m.lang, "sum.channel", a.Image.Channel, a.Image.Target)},
 		{"sum.lang", Languages[m.lang].Name},
+	}
+	if a.Disk.Encrypt {
+		rows = slices.Insert(rows, 2, [2]string{"sum.crypt", tr(m.lang, "sum.crypt_on")})
 	}
 	labelW := 0
 	for _, r := range rows {

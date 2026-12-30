@@ -66,6 +66,10 @@ type Disk struct {
 	RootSizeGiB   int  `json:"root_size_gib,omitempty"`
 	// DataPool names the data partition; it is mounted at /var/srv/data/<pool>.
 	DataPool string `json:"data_pool,omitempty"`
+	// Encrypt puts the root and the data partition on LUKS2 (DIST-022). The
+	// TPM 2.0 of the computer opens them at the start; without one the
+	// installer refuses. The recovery key is shown once, at the end.
+	Encrypt bool `json:"encrypt,omitempty"`
 }
 
 // User is the first (admin) account. It joins the wheel group.

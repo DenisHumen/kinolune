@@ -620,6 +620,15 @@ class Workflows(unittest.TestCase):
     def test_testflight_is_started_only_by_hand(self) -> None:
         self.assertEqual(set(self.load("testflight.yml")[True]), {"workflow_dispatch"})
 
+    def test_store_builds_have_the_clip_of_the_demo(self) -> None:
+        # BUG-434: without it a reviewer has nothing to play.
+        jobs = self.load("testflight.yml")["jobs"]
+        for name, build in (("ios", "flutter build ipa"), ("tvos", "xcodegen\" generate")):
+            self.assertIn("demo", jobs[name]["needs"])
+            runs = [s.get("run", "") for s in jobs[name]["steps"]]
+            check = next(i for i, run in enumerate(runs) if "clips.py check --require" in run)
+            self.assertLess(check, next(i for i, run in enumerate(runs) if build in run), name)
+
     def test_builds_of_testflight_do_not_see_the_keys(self) -> None:
         apple = set().union(*signing.GROUPS.values())
         for name, job in self.load("testflight.yml")["jobs"].items():

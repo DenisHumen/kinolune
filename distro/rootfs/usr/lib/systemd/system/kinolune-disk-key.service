@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-022: after an update of the firmware the TPM does not open the system disk any more;
+# the start asked for the recovery key, and this binds the TPM anew.
+[Unit]
+Description=Kinolune OS: the TPM opens the encrypted system disk
+ConditionPathExists=/etc/cryptsetup-keys.d/kinolune-root.key
+ConditionSecurity=tpm2
+RequiresMountsFor=/var
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/kinolune-disk-key renew
+
+[Install]
+WantedBy=multi-user.target

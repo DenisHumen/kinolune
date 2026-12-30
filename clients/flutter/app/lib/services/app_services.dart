@@ -252,7 +252,11 @@ class AppServices extends ChangeNotifier {
   void _followLinks() {
     // NET-016: what the music player plays reaches Subsonic servers.
     if (subsonic case final link?) {
-      scrobbler ??= MusicScrobbler(player: music, link: link)..start();
+      scrobbler ??= MusicScrobbler(
+        player: music,
+        link: link,
+        quiet: () => watchesAsGuest,
+      )..start();
     }
     // SYNC-011: watched marks and ratings with Trakt, now and every 6 h.
     if (trakt case final link?) traktSync ??= TraktAutoSync(link)..start();
@@ -674,6 +678,7 @@ class AppServices extends ChangeNotifier {
     player: music,
     secureStore: secureStore,
     profileId: _activeSyncId,
+    quiet: () => watchesAsGuest,
   );
 
   /// The poster and backdrop cache (LIB-013) for Settings → Storage; null
@@ -701,6 +706,7 @@ class AppServices extends ChangeNotifier {
     music: music,
     preferences: preferences,
     engineFactory: playerEngineFactory,
+    quiet: () => watchesAsGuest,
   );
   AudiobookService? _audiobooks;
 
@@ -1346,6 +1352,14 @@ class AppServices extends ChangeNotifier {
 
   /// Profiles other than the library's own (the demo, tests).
   final LibraryProfiles? profileStore;
+
+  /// Nothing that is played is written down ([ProfileController.guest]).
+  bool get watchesAsGuest => profileControl.guest;
+
+  /// Where a player that opens now keeps the place of what it plays: nowhere
+  /// for a guest, to its end.
+  Future<void> Function(Progress) get keepsPlace =>
+      watchesAsGuest ? (_) async {} : library.saveProgress;
 
   /// Profiles and parental control in the app (UI-015): the picker, PINs,
   /// App Lock, Search Lock, sections hidden for restricted profiles.

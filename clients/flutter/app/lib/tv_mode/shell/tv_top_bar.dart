@@ -37,6 +37,18 @@ import 'tv_now_playing.dart';
 class TvTopBar extends StatefulWidget {
   const TvTopBar({super.key, required this.shell});
 
+  /// Where the person who watches stands, global: the circle picked in «Кто
+  /// смотрит?» flies there. Null: the bar is not laid out, or nobody is there.
+  static Rect? get who {
+    final box = _WhoState._latest?.context.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize
+        ? Rect.fromPoints(
+            box.localToGlobal(Offset.zero),
+            box.localToGlobal(box.size.bottomRight(Offset.zero)),
+          )
+        : null;
+  }
+
   final AppShellState shell;
 
   /// The top edge and the height of the capsules, points of the canvas.
@@ -179,7 +191,8 @@ class _TvTopBarState extends State<TvTopBar> {
       for (final s in _shell.menuSections)
         if (_opensByItself(s)) s,
     ];
-    final active = Services.of(context).profileControl.active;
+    final people = Services.of(context).profileControl;
+    final active = people.active;
     final bar = SizedBox(
       height: TvTopBar.height,
       child: FocusTraversalGroup(
@@ -188,7 +201,8 @@ class _TvTopBarState extends State<TvTopBar> {
           children: [
             LayoutId(
               id: _Place.start,
-              child: active == null
+              // A guest is nobody (DSN-073).
+              child: active == null || people.guest
                   ? const Center(
                       widthFactor: 1,
                       child: KinoluneLogo(size: 22, onPicture: true),
@@ -375,11 +389,30 @@ class TvMattePlace extends StatelessWidget {
 }
 
 /// The profile; «OK» asks who watches.
-class _Who extends StatelessWidget {
+class _Who extends StatefulWidget {
   const _Who({required this.name, required this.picture});
 
   final String name;
   final Widget picture;
+
+  @override
+  State<_Who> createState() => _WhoState();
+}
+
+class _WhoState extends State<_Who> {
+  static _WhoState? _latest;
+
+  @override
+  void initState() {
+    super.initState();
+    _latest = this;
+  }
+
+  @override
+  void dispose() {
+    if (identical(_latest, this)) _latest = null;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => KFocusable(
@@ -394,13 +427,13 @@ class _Who extends StatelessWidget {
     frame: false,
     // The rim is outside of the picture.
     clip: false,
-    semanticLabel: '${context.l10n.profilesWhoIsWatching} $name',
+    semanticLabel: '${context.l10n.profilesWhoIsWatching} ${widget.name}',
     builder: (context, focused) => TvRim(
       focused: focused,
       radius: TvTopBar.height / 2,
       child: SizedBox.square(
         dimension: TvTopBar.height,
-        child: Center(child: picture),
+        child: Center(child: widget.picture),
       ),
     ),
   );

@@ -212,7 +212,13 @@ function drawDisk() {
       layout.append(field(t('layout.root'), 'root_gib', { type: 'number', inputMode: 'numeric', min: 16 }, 'layout'), field(t('layout.pool'), 'pool', {}, 'layout'));
       layout.addEventListener('input', tell);
     }
-    layout.append(rest, errorOf('layout') || '');
+    if (machine.tpm || form.encrypt) {
+      const lock = el('input', { type: 'checkbox', checked: form.encrypt, onchange: () => { form.encrypt = lock.checked; keep(); } });
+      layout.append(rest, el('label', { className: 'check' }, lock, el('span', {}, t('layout.crypt'))));
+    } else {
+      layout.append(rest);
+    }
+    layout.append(el('p', { className: 'soft small' }, t(machine.tpm ? 'layout.crypt_help' : 'layout.notpm')), errorOf('layout') || '');
   };
   drawLayout();
   page(t('disk.title'), t('disk.intro'),
@@ -280,6 +286,7 @@ function drawSummary() {
     el('dl', {},
       row('sum.disk', [d.model, d.size, d.name, d.serial ? `S/N ${d.serial}` : ''].filter(Boolean).join(', ')),
       row('sum.layout', form.data ? t('layout.split', form.root_gib, size(left), form.pool) : t('layout.whole', d.size)),
+      form.encrypt ? row('sum.crypt', t('sum.crypt_on')) : null,
       row('sum.host', form.hostname),
       row('sum.user', form.full_name ? `${form.user} (${form.full_name})` : form.user),
       row('sum.net', `${net}; ${form.port ? t('sum.on', form.port) : t('net.any')}`)),
@@ -390,6 +397,7 @@ function drawDone(s) {
     show(t('done.dry'), el('h1', {}, t('done.dry')), el('p', {}, t('web.dry')), el('pre', {}, (s.log || []).join('\n')));
     return;
   }
+  if (s.recovery_key && !keyKept) { drawKey(s); return; }
   // With DHCP the router usually gives the same address again.
   const urls = [s.url, `https://${s.address || location.hostname}`];
   show(t('done.title'),
@@ -403,6 +411,35 @@ function drawDone(s) {
       powerButton('poweroff'),
       el('a', { className: 'button', href: '/api/answers', download: '' }, t('web.save')),
       el('p', { className: 'soft small' }, t('web.save_help'))));
+}
+
+let keyKept = false; // the person has written the recovery key down
+
+/** The recovery key of the encrypted disk: shown once, its end is typed back. */
+function drawKey(s, message = '') {
+  const groups = s.recovery_key.split('-');
+  const input = el('input', {
+    type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, maxLength: 12,
+    'aria-invalid': message ? 'true' : null, 'aria-describedby': message ? 'err-key' : null,
+  });
+  show(t('key.title'),
+    el('h1', {}, t('key.title')),
+    el('p', {}, t('web.key_why')),
+    el('p', { className: 'key' }, groups.map((g, i) => el('span', {}, i < groups.length - 1 ? `${g}-` : g))),
+    el('img', { className: 'qr', src: '/api/key.png', alt: t('web.key_qr') }),
+    el('p', {}, el('a', { className: 'button', href: '/api/key.txt', download: '' }, t('web.key_file'))),
+    el('form', {
+      noValidate: true,
+      onsubmit: (ev) => {
+        ev.preventDefault();
+        if (input.value.trim().toLowerCase() !== groups.at(-1)) { drawKey(s, t('key.wrong')); document.querySelector('form input').focus(); return; }
+        keyKept = true;
+        drawDone(s);
+      },
+    },
+    el('label', { className: 'field' }, el('span', {}, t('key.ask')), input),
+    message ? el('p', { className: 'bad', role: 'alert', id: 'err-key' }, message) : null,
+    el('div', { className: 'actions' }, el('button', { className: 'main' }, t('web.next')))));
 }
 
 function drawFailed(s) {

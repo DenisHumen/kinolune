@@ -160,6 +160,46 @@ class ProfileController extends ChangeNotifier {
   /// "Who is watching?" when the app starts (with two or more profiles).
   bool get pickerOnStart => _pickerOnStart;
 
+  /// A TV that nobody touched for long asks again (DSN-073).
+  bool get asksOnWake => _asksOnWake;
+  bool _asksOnWake = true;
+
+  Future<void> setAsksOnWake(bool on) async {
+    _asksOnWake = on;
+    notifyListeners();
+    await _prefs.write(Preferences.profilesAskOnWake, on ? null : 'false');
+  }
+
+  /// Asks who is watching, as at the start: with two people or more.
+  void askOnWake() {
+    if (!_asksOnWake || _locked || _pickerPending || _all.length < 2) return;
+    _pickerPending = true;
+    notifyListeners();
+  }
+
+  /// «Просто посмотреть» (DSN-073): someone watches on a TV without being
+  /// anyone. The library, its filters and its locks stay those of [active],
+  /// so a child under limits stays under them; nothing that is played is
+  /// written down. Until the next [switchTo], and never kept.
+  bool get guest => _guest;
+  bool _guest = false;
+
+  /// Without a PIN nobody gets into a profile that has its own.
+  bool get canBeGuest => switch (_active) {
+    final a? => !asksOwnPin(a),
+    null => false,
+  };
+
+  void watchAsGuest() {
+    if (!canBeGuest) return;
+    _guest = true;
+    _pickerPending = false;
+    _settingsUnlocked = false;
+    _searchUnlocked = false;
+    _endElevation();
+    notifyListeners();
+  }
+
   /// PIN when the app starts or comes back from the background.
   bool get appLock => _appLock;
 
@@ -227,6 +267,7 @@ class ProfileController extends ChangeNotifier {
     if (store == null) return;
     _pickerOnStart =
         await _prefs.read(Preferences.profilesPickerOnStart) != 'false';
+    _asksOnWake = await _prefs.read(Preferences.profilesAskOnWake) != 'false';
     _appLock = await _prefs.read(Preferences.profilesAppLock) == 'true';
     _searchLock = await _prefs.read(Preferences.profilesSearchLock) == 'true';
     // The backoff lives in the core now; an older app kept it here.
@@ -464,6 +505,7 @@ class ProfileController extends ChangeNotifier {
       return PinCheck.wrong;
     }
     onLeft?.call();
+    _guest = false;
     _settingsUnlocked = false;
     _searchUnlocked = false;
     _pickerPending = false;

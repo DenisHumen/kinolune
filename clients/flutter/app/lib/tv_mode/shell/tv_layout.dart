@@ -11,6 +11,7 @@ import '../../shell/app_shell.dart';
 import '../../shell/mini_player_space.dart';
 import '../../integration/player.dart';
 import 'tv_back.dart';
+import 'tv_hold_hint.dart';
 import 'tv_top_bar.dart';
 
 class TvLayout extends StatelessWidget {
@@ -43,10 +44,12 @@ class TvLayout extends StatelessWidget {
                   canRequestFocus: false,
                   skipTraversal: true,
                   onKeyEvent: shell.tvPageKey,
-                  child: ClearOfMiniPlayer(
-                    height: shell.miniHeight,
-                    gap: 24,
-                    child: content,
+                  child: TvHoldHint(
+                    child: ClearOfMiniPlayer(
+                      height: shell.miniHeight,
+                      gap: 24,
+                      child: content,
+                    ),
                   ),
                 ),
               ),

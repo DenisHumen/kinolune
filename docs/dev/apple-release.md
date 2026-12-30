@@ -23,7 +23,7 @@
 GitHub → репозиторий → Settings → Environments → `release`:
 
 - **Required reviewers** — добавьте себя;
-- **Deployment branches and tags** → Selected → тег `app-v*`.
+- **Deployment branches and tags** → Selected → тег `app-v*` и ветка `main`: из `main` через это же окружение продвигаются версии Kinolune OS (`distro.yml`, задача `promote`).
 
 Без первого пункта релиз с ключами Apple остановится с понятной ошибкой: иначе ключи мог бы взять любой workflow в репозитории.
 

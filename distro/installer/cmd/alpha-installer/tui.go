@@ -50,6 +50,8 @@ func (t *tuiEnv) Disks() ([]disks.Disk, error) {
 
 func (t *tuiEnv) Interfaces() []tui.Iface { return tui.ReadInterfaces(t.sysRoot) }
 
+func (t *tuiEnv) TPM() bool { return install.TPM2(t.sysRoot) }
+
 func (t *tuiEnv) Install(ctx context.Context, a *answers.Answers, ui io.Writer) (string, error) {
 	log := ui
 	if t.logPath != "" {
@@ -114,6 +116,9 @@ func (t *tuiEnv) Install(ctx context.Context, a *answers.Answers, ui io.Writer) 
 	defer unlock()
 	if err := in.Run(ctx); err != nil {
 		return "", err
+	}
+	if k, ok := ui.(tui.KeySink); ok && in.RecoveryKey != "" {
+		k.RecoveryKey(in.RecoveryKey)
 	}
 	return in.PasswordHash, nil
 }

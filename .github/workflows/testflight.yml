@@ -11,6 +11,7 @@
 #
 #   switch    is there an environment `store`, and does it ask the owner;
 #   preflight all secrets or none; certificate, API key and profiles fit;
+#   demo      the freely licensed clip of the demo library;
 #   ios, tvos unsigned archives, built WITHOUT the environment: packages of
 #             others and build scripts never run next to the Apple keys;
 #   upload    signs, exports, reads back what was signed, uploads.
@@ -175,9 +176,33 @@ jobs:
     with:
       apple_only: true
 
+  demo:
+    # PKG-013: a reviewer of the App Store has no media of their own, the demo
+    # library must play. The clip is never in git: made once here for both apps.
+    name: Clip of the demo library
+    needs: preflight
+    if: needs.preflight.outputs.mode == 'signed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch by SHA-256 and encode
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+          python3 -B tools/demo/clips.py fetch
+          python3 -B tools/demo/clips.py check --require
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-clips
+          path: clients/flutter/app/assets/demo-clips/*.mp4
+          if-no-files-found: error
+          retention-days: 3
+
   ios:
     name: iOS archive (unsigned)
-    needs: [switch, preflight, libmpv]
+    needs: [switch, preflight, libmpv, demo]
     if: inputs.platform != 'tvos'
     # Xcode 26: the App Store takes only builds with the iOS 26 SDK.
     runs-on: macos-26
@@ -222,6 +247,12 @@ jobs:
           tools/anime-mappings/build.sh "$RUNNER_TEMP/anime-db"
           install -m 644 "$RUNNER_TEMP/anime-db/anime-offline-ids.jsonl.zst" \
             "$RUNNER_TEMP/anime-db/LICENSE.anime-offline-database" "$APP_DIR/assets/anime-db/"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: demo-clips
+          path: clients/flutter/app/assets/demo-clips
+      - name: The demo has its clip
+        run: python3 -B tools/demo/clips.py check --require
       - name: flutter build ipa --no-codesign
         working-directory: ${{ env.APP_DIR }}
         env:
@@ -297,7 +328,7 @@ jobs:
 
   tvos:
     name: tvOS archive (unsigned)
-    needs: [switch, preflight, libmpv]
+    needs: [switch, preflight, libmpv, demo]
     if: inputs.platform != 'ios'
     runs-on: macos-26
     timeout-minutes: 90
@@ -359,6 +390,12 @@ jobs:
             "$d"/libmpv-ios-sim-arm64 "$d"/libmpv-tvos-arm64 "$d"/libmpv-tvos-sim-arm64
           command -v ninja >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ninja
           tools/libsmb2/build.sh tvos-arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: demo-clips
+          path: clients/flutter/app/assets/demo-clips
+      - name: The demo has its clip
+        run: python3 -B tools/demo/clips.py check --require
       - name: XcodeGen (pinned SHA-256) and the project
         run: |
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/xcodegen.zip" \
