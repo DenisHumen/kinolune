@@ -141,6 +141,8 @@ void main() {
       library: library,
       preferences: MemoryPreferences()..values.addAll(prefs),
     );
+    // As at the start of the app.
+    await s.tvMode.load();
     await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
     await settle(t, 10);
     for (
