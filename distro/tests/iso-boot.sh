@@ -283,6 +283,7 @@ send("echo O\"\"SR=$(. /etc/os-release; echo \"$NAME|$VARIANT\"); "
      "echo PAY\"\"LOAD=$(podman images --format '{{.Repository}}:{{.Tag}}' | tr '\\n' ' '); "
      "echo DI\"\"SKS=$(alpha-installer disks --all | tr -s ' ' | tr '\\n' ' '); "
      "echo TT\"\"Y1=$(systemctl is-active alpha-live-installer@tty1.service)/$(systemctl is-active kmsconvt@tty1.service); "
+     "echo MD\"\"NS=$(busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetHostNameFqdn 2>&1); "
      "printf 'SMOKE-%s\\n' done\r")
 m = wait(r"OSR=(.*)\r?\n", 60, "os-release read in the live shell")
 osr = m.group(1)
@@ -292,6 +293,9 @@ m = wait(r"DISKS=(.*)\r?\n", 120, "disks listed")
 disks = m.group(1)
 m = wait(r"TTY1=(\S*)\r?\n", 30, "tty1 owner read")
 tty1 = m.group(1)
+m = wait(r"MDNS=(.*)\r?\n", 60, "name of the page read")
+if '"kinolune-setup.local"' not in m.group(1):
+    sys.exit(f"FAILED: kinolune-setup.local is not told to the network: {m.group(1)}")
 wait(r"SMOKE-done", 30, "shell commands finished")
 # The monitor console: our installer owns tty1, kmscon (Fedora's VT login) must not.
 if tty1 != "active/inactive":
