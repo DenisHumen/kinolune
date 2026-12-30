@@ -26,12 +26,14 @@ type member struct {
 	Devid int    // 0: the target of a replacement that has not ended
 	Gen   uint64 // grows with every commit: the disk with the highest one is up to date
 	Total int    // disks the pool has
+	Log   bool   // a mount writes: it plays back what a power cut left
 }
 
 // history is what the up to date disk remembers of the others.
 type history struct {
 	Errors      map[int]bool // devids that had errors: such a disk dropped out
 	ReplaceFrom int          // the disk an unfinished replacement was to replace; 0: none
+	Alone       uint64       // the pool wrote without a disk since this generation; 0: no
 }
 
 // verdict on a pool that is not mounted.
@@ -41,6 +43,11 @@ type verdict struct {
 	Check   bool     // a disk holds older data: compare both copies afterwards
 	Cancel  bool     // an unfinished replacement whose new disk cannot be used
 	Old     []string // disks that were replaced earlier and are still in the machine
+	// One (with ProblemMissing): only one disk is not there and the others are
+	// clear: from Mount the pool opens for reading (BUG-421).
+	One   bool
+	Gen   uint64 // the generation of Mount
+	Write bool   // even a mount for reading writes (member.Log)
 }
 
 // judge decides whether a pool may be mounted, and from which disk. It only
@@ -79,7 +86,7 @@ func judge(disks []member, h history) verdict {
 		}
 		switch behind := newest.Gen - same[0].Gen; {
 		case behind == 0:
-		case behind == 1, h.Errors[id], h.ReplaceFrom == id:
+		case behind == 1, h.Errors[id], h.ReplaceFrom == id, h.Alone != 0 && same[0].Gen+1 >= h.Alone:
 			// One commit is what a power cut leaves; more needs a reason.
 			v.Check = true
 		default:
@@ -87,9 +94,13 @@ func judge(disks []member, h history) verdict {
 		}
 	}
 	if len(ids) != newest.Total {
-		return verdict{Problem: ProblemMissing, Old: v.Old}
+		missing := verdict{Problem: ProblemMissing, Old: v.Old}
+		if newest.Total-len(ids) == 1 && !target && h.ReplaceFrom == 0 && !v.Check {
+			missing.One, missing.Mount, missing.Gen, missing.Write = true, newest.Dev, newest.Gen, newest.Log
+		}
+		return missing
 	}
-	v.Mount = newest.Dev
+	v.Mount, v.Gen = newest.Dev, newest.Gen
 	if h.ReplaceFrom != 0 {
 		// With its new disk btrfs goes on by itself.
 		v.Cancel = !target
@@ -99,7 +110,7 @@ func judge(disks []member, h history) verdict {
 }
 
 var (
-	superRE   = regexp.MustCompile(`(?m)^(fsid|generation|num_devices|dev_item\.devid)\s+(\S+)`)
+	superRE   = regexp.MustCompile(`(?m)^(fsid|generation|log_root|num_devices|dev_item\.devid)\s+(\S+)`)
 	devStatRE = regexp.MustCompile(`key \(DEV_STATS PERSISTENT_ITEM (\d+)\)[^\n]*\n[^\n]*\n[^\n]*\n\s*write_errs (\d+) read_errs (\d+) flush_errs (\d+) corruption_errs (\d+)`)
 	devReplRE = regexp.MustCompile(`key \(0 DEV_REPLACE 0\)[^\n]*\n\s*src devid (\d+)[^\n]*\n\s*state (\w+)`)
 )
@@ -113,7 +124,7 @@ func parseSuper(dev, uuid, out string) (member, bool) {
 	gen, err1 := strconv.ParseUint(f["generation"], 10, 64)
 	id, err2 := strconv.Atoi(f["dev_item.devid"])
 	total, err3 := strconv.Atoi(f["num_devices"])
-	return member{Dev: dev, Devid: id, Gen: gen, Total: total}, f["fsid"] == uuid && err1 == nil && err2 == nil && err3 == nil
+	return member{Dev: dev, Devid: id, Gen: gen, Total: total, Log: f["log_root"] != "" && f["log_root"] != "0"}, f["fsid"] == uuid && err1 == nil && err2 == nil && err3 == nil
 }
 
 // parseHistory reads `btrfs inspect-internal dump-tree -t dev` of a disk.
@@ -132,7 +143,7 @@ func parseHistory(out string) history {
 
 // look reads what all disks with the filesystem uuid say. Nothing is mounted
 // and nothing is written.
-func look(ctx context.Context, run Runner, uuid string) verdict {
+func look(ctx context.Context, run Runner, p Paths, uuid string) verdict {
 	out, _ := run.Run(ctx, "", "blkid", "-c", "/dev/null", "-t", "UUID="+uuid, "-o", "device")
 	var disks []member
 	var newest member
@@ -154,5 +165,7 @@ func look(ctx context.Context, run Runner, uuid string) verdict {
 	if err != nil {
 		return verdict{Problem: ProblemRefused}
 	}
-	return judge(disks, parseHistory(tree))
+	h := parseHistory(tree)
+	h.Alone = p.alone(uuid)
+	return judge(disks, h)
 }

@@ -65,6 +65,9 @@ type Health struct {
 	OneCopy bool `json:"one_copy,omitempty"`
 	// FolderAway: the pool is mounted, its folder with the media is not.
 	FolderAway bool `json:"folder_away,omitempty"`
+	// ReadOnly: a disk was missing when the pool was mounted: its files can be
+	// read, nothing can be written until the disk is replaced (BUG-421).
+	ReadOnly bool `json:"read_only,omitempty"`
 	// Problem: why the pool is not mounted, or its check failed.
 	Problem string `json:"problem,omitempty"`
 	// Old: disks that were replaced and are still in the machine.
@@ -274,13 +277,20 @@ func Status(ctx context.Context, run Runner, p Paths, pool string, exists func(s
 	_, _, mounted := Usage(filepath.Join(p.Pools, pool))
 	_, _, media := Usage(filepath.Join(p.Media, pool))
 	h.FolderAway = mounted && !media
+	h.ReadOnly = mounted && ReadOnly(filepath.Join(p.Pools, pool))
 	x := info(p, pool)
 	switch {
+	case h.ReadOnly:
+		// All disks may be there again: KeepMounted opens it as soon as nobody
+		// has a file open.
+		if h.State == HealthOK || h.OneCopy {
+			h.State, h.OneCopy = HealthDegraded, false
+		}
 	case !mounted && h.State == HealthOK:
 		// All disks are there, and yet nobody can open a file.
 		h.State = HealthDown
 		if layoutRE.MatchString(x.Layout) {
-			if h.Problem = look(ctx, run, x.UUID).Problem; h.Problem == "" {
+			if h.Problem = look(ctx, run, p, x.UUID).Problem; h.Problem == "" {
 				h.Problem = ProblemRefused
 			}
 		}
@@ -399,7 +409,7 @@ func poolUUID(p Paths, pool string) string { return info(p, pool).UUID }
 // pool: `mdadm --add` after removing what failed, or `btrfs replace` of
 // the missing device. The rebuild runs on in the background; Status shows
 // its progress.
-func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
+func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) (err error) {
 	if err := ValidName(pool); err != nil {
 		return err
 	}
@@ -466,6 +476,17 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 	if devid == 0 {
 		return errors.New("no failed or missing disk to replace in this pool")
 	}
+	if h.ReadOnly {
+		if err := makeWritable(ctx, c.Run, c.Paths, info(c.Paths, pool)); err != nil {
+			return err
+		}
+		defer func() {
+			if err != nil {
+				// The pool goes back to what it was. With a file open for writing it stays so.
+				_, _ = outside{c.Run}.Run(context.WithoutCancel(ctx), "", "mount", "-o", "remount,ro", mnt)
+			}
+		}()
+	}
 	if _, err := run("wipefs", "-a", disk.Path); err != nil {
 		return err
 	}
@@ -506,10 +527,11 @@ func (c *Creator) startReplace(ctx context.Context, pool string, devid int, disk
 		return out
 	}
 	before := status()
+	x := info(c.Paths, pool)
 	// Left over from a replacement that failed; systemd-run refuses its name.
 	_, _ = c.Run.Run(ctx, "", "systemctl", "reset-failed", unit)
 	args := append([]string{"--unit=" + unit, "--service-type=exec", "--expand-environment=no", "--description=Kinolune OS: a new disk for the pool " + pool},
-		poolCommand(info(c.Paths, pool), mnt, strconv.Itoa(devid), disk)...)
+		poolCommand(x, mnt, strconv.Itoa(devid), disk, "", c.Paths.checkMark(x.UUID))...)
 	if out, err := c.Run.Run(ctx, "", "systemd-run", args...); err != nil {
 		return fmt.Errorf("the replacement was not started: %w: %s", err, strings.TrimSpace(out))
 	}
@@ -554,9 +576,10 @@ var ErrPoolFull = errors.New("btrfs has too little free space in the pool to rep
 //
 // Arguments: folder, UUID, data and metadata profile ("" keeps them), and for
 // a replacement the devid and the new disk; for a check both empty and the mark
-// that it takes away.
+// that it takes away. The last one, for a replacement, is the note that the pool
+// was without the disk (markAlone): with the new disk in its place it goes.
 const poolScript = `set -u
-mnt=$1 uuid=$2 data=$3 meta=$4 devid=${5:-} disk=${6:-} mark=${7:-}
+mnt=$1 uuid=$2 data=$3 meta=$4 devid=${5:-} disk=${6:-} mark=${7:-} note=${8:-}
 refuse() { echo "refused, nothing was changed: $1" >&2; exit 1; }
 fsid() { btrfs filesystem show "$1" 2>/dev/null | sed -n 's/.* uuid: //p'; }
 [ -n "$uuid" ] || refuse "the filesystem of the pool is unknown"
@@ -598,6 +621,7 @@ if [ -n "$devid" ]; then
     btrfs filesystem sync . || true
     sleep 1
   done
+  case $(cat -- "$note" 2>/dev/null) in "alone "*) rm -f -- "$note" ;; esac
   # The pool goes by the name of another disk now (BUG-398).
   [ ! -x /usr/libexec/alpha/alpha-notify ] || /usr/libexec/alpha/alpha-notify mounts || true
 fi

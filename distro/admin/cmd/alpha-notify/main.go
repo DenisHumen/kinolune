@@ -38,6 +38,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -216,6 +217,9 @@ func health(ctx context.Context, store *notify.Store) error {
 			_ = store.Resolve(key)
 			continue
 		}
+		if h.ReadOnly && !slices.ContainsFunc(h.Members, func(m storage.Member) bool { return m.State != storage.MemberOK }) {
+			continue // the disk is back: the pool opens for writing in a moment
+		}
 		if h.OneCopy {
 			// No disk to replace: the system makes the second copy itself.
 			if h.State == storage.HealthDegraded {
@@ -275,6 +279,9 @@ func scrub(ctx context.Context, store *notify.Store) error {
 			continue
 		}
 		dir := storage.DefaultPaths.Pools + "/" + p.Name
+		if storage.ReadOnly(dir) {
+			continue // a disk is missing: nothing to compare with, nothing may be put right
+		}
 		out, err := exec.CommandContext(ctx, "btrfs", "scrub", "start", "-B", "-R", dir).CombinedOutput()
 		errs, fixed := 0, 0
 		uncorrectable := 0

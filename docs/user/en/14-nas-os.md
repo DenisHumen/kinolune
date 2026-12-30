@@ -124,6 +124,8 @@ The chosen disks are **erased**. Films on the pool appear in the `Media` share, 
 
 **If a disk fails.** The pool on the Disks page shows "a disk is missing" and a Replace disk button. Connect a new disk at least as big as the old one, press the button, choose it and enter the administrator's password. The files move onto the new disk by themselves, with the progress on the same page; the pool can be used all the while. Take the failed disk out once the pool is "all good" again.
 
+If the server started without one disk of a mirror, files can be watched and copied but not saved or deleted. Replace the disk or, if only its cable was loose, connect it: saving comes back by itself within five minutes.
+
 ### Notices
 
 The system watches its disks by itself: it checks their health (SMART) every week, verifies all data of the pools once a month and looks at the free space every hour. When a pool disk fails or goes missing, space nearly runs out or a check finds errors, a notice appears on the admin home page (for a missing disk, within a couple of minutes).

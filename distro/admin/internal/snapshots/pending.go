@@ -68,7 +68,7 @@ func (m *Manager) mend(ctx context.Context) error {
 		if err == nil {
 			err = json.Unmarshal(b, &p)
 		}
-		if err != nil || m.check(p.Pool, p.Sub) != nil {
+		if err != nil || m.check(p.Pool, p.Sub) != nil || m.writable(p.Pool) != nil {
 			if err != nil {
 				errs = append(errs, err)
 			}

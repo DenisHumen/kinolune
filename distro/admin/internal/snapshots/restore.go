@@ -135,6 +135,11 @@ func (m *Manager) Restore(ctx context.Context, pool, sv, id, p string, replace b
 	if err != nil {
 		return "", "", err
 	}
+	if err := m.writable(pool); err != nil {
+		snap.Close()
+		live.Close()
+		return "", "", err
+	}
 	defer snap.Close()
 	defer live.Close()
 	fi, err := snap.Lstat(p)
@@ -219,6 +224,9 @@ var services = []string{"smb.service", "alpha-media.service"}
 // becomes a snapshot first (its id is returned), so nothing is lost.
 func (m *Manager) Rollback(ctx context.Context, pool, sv, id string) (saved string, err error) {
 	if err := m.checkID(pool, sv, id); err != nil {
+		return "", err
+	}
+	if err := m.writable(pool); err != nil {
 		return "", err
 	}
 	top := m.pool(pool)

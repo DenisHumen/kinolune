@@ -38,6 +38,7 @@
 #                            installer must leave alone;
 #      ONLY_MIRROR=1         after the installation only step 11, without 6-10 (to repeat it often);
 #      MIRROR_ROUNDS=N       replacements in a row in step 11 (5);
+#      LATE_DISKS=N          times a disk of the mirror comes after the pool was mounted, step 11 (3);
 #      LOST_STARTS=N         starts without a disk of the mirror in step 11 (1);
 #      VM_SMB_PORT, SMB_EXEC also log in to the installed system's Samba share
 #                            with the installer's password from outside the VM
@@ -712,6 +713,23 @@ if (( HDDS >= 7 )); then
         present=("${present[1]}" "${spare}") spare="${out}"
     done
 
+    # BUG-421: one disk is not there when the pool is mounted, as at a start, and comes later.
+    for late in $(seq 1 "${LATE_DISKS:-3}"); do
+        out="${present[$((late % 2))]}"
+        vm "systemctl stop var-srv-media-mirror.mount var-srv-pools-mirror.mount && ! mountpoint -q /var/srv/pools/mirror
+            echo 1 > /sys/block/\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}')/device/delete
+            btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block
+            systemctl start var-srv-pools-mirror.mount; systemctl start kinolune-pool-mounts.service" || true
+        check "late disk ${late}: open for reading without it" in_place
+        check "late disk ${late}: the files can be read" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+        check "late disk ${late}: nothing can be written" vm "! touch /var/srv/media/mirror/new 2>/dev/null && ! touch /var/srv/pools/mirror/new 2>/dev/null"
+        vm "for h in /sys/class/scsi_host/host*/scan; do echo '- - -' > \$h; done; udevadm settle; systemctl start alpha-pool-health.service"
+        wait_pool mirror ok 120
+        check "late disk ${late}: whole again, with the media folder and its versions" in_place
+        check "late disk ${late}: files can be written" vm "touch /var/srv/media/mirror/new && rm /var/srv/media/mirror/new"
+        check "late disk ${late}: not tied to a disk" test -z "$(tied)"
+    done
+
     for start in $(seq 1 "${LOST_STARTS:-1}"); do
     log "Step 11, start ${start} of ${LOST_STARTS:-1}: the machine is switched off, starts without one disk of the mirror, gets a new one"
     out="${present[0]}"
@@ -729,8 +747,15 @@ if (( HDDS >= 7 )); then
     check "the disk is really not there" vm "! lsblk -dno SERIAL | grep -q kinolunehdd${out}"
     check "started without a disk: the other pool is not tied to a disk after the start" test -z "$(tied)"
     check "started without a disk: nothing can be written past the pool" vm "mountpoint -q /var/srv/media/mirror || ! touch /var/srv/media/mirror/past 2>/dev/null"
-    log "NOTE after the start without the disk: pool $(vm "mountpoint -q /var/srv/pools/mirror && echo mounted || echo not mounted"), system $(vm systemctl is-system-running || true)"
     wait_pool mirror degraded 180
+    # BUG-421: the files are there without the disk, and nothing changes them.
+    check "started without a disk: the pool is open with the media folder and its versions" in_place
+    check "started without a disk: every file can be read" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+    check "started without a disk: Samba and the media server read them" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users head -c 4 /var/srv/media/mirror/big.bin | wc -c")" = 4
+    check "started without a disk: nothing can be written" vm "! touch /var/srv/media/mirror/new 2>/dev/null && ! touch /var/srv/pools/mirror/new 2>/dev/null"
+    admin GET /api/v1/storage > "${W}/storage-lost.json"
+    check "started without a disk: the state says so" grep -q '"read_only":true' "${W}/storage-lost.json"
+    check "started without a disk: the hourly versions make no trouble" vm "systemctl start alpha-snapshots.service"
     admin POST /api/v1/storage/pools/mirror/replace \
         "{\"disk\":\"QEMU-HARDDISK-kinolunehdd${spare}\",\"admin_password\":\"kinolune-test-pw\"}" | tee -a "${W}/admin.log" \
         || die "FAILED: replace after a start without the disk (see ${W}/admin.log)"

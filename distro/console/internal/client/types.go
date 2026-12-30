@@ -82,6 +82,8 @@ type PoolHealth struct {
 	OneCopy bool `json:"one_copy"`
 	// FolderAway: the pool is mounted, its media folder is not (BUG-396).
 	FolderAway bool `json:"folder_away"`
+	// ReadOnly: a disk is missing, files can only be read (BUG-421).
+	ReadOnly bool `json:"read_only"`
 	// Problem: why the pool is not mounted, or its check failed (BUG-396).
 	Problem string `json:"problem"`
 	// Old: replaced disks that are still in the machine (BUG-396).

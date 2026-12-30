@@ -30,7 +30,7 @@ func TestReplaceOnRealBtrfs(t *testing.T) {
 	if len(env) != 3 {
 		t.Skip("ALPHA_REPLACE_TEST is not set")
 	}
-	p := Paths{Pools: env[0] + "/pools", Media: env[0] + "/media", Units: env[0] + "/units"}
+	p := Paths{Pools: env[0] + "/pools", Media: env[0] + "/media", Units: env[0] + "/units", Checks: env[0] + "/checks"}
 	c := &Creator{Run: realRun{}, Paths: p}
 	addPool(t, p, "mirror", env[1])
 	addFolders(t, p, "mirror", env[1])
@@ -52,10 +52,11 @@ func TestStatusOnRealBtrfs(t *testing.T) {
 	if len(env) != 3 {
 		t.Skip("ALPHA_REPLACE_TEST is not set")
 	}
-	p := Paths{Pools: env[0] + "/pools", Media: env[0] + "/media", Units: env[0] + "/units"}
+	p := Paths{Pools: env[0] + "/pools", Media: env[0] + "/media", Units: env[0] + "/units", Checks: env[0] + "/checks"}
 	h := Status(context.Background(), realRun{}, p, "mirror", nil)
 	t.Logf("%+v", h)
 	t.Logf("STATE=%s INTERRUPTED=%v MEMBERS=%d", h.State, h.Interrupted, len(h.Members))
+	t.Logf("READONLY=%v", h.ReadOnly)
 }
 
 // TestPoolScriptRefuses runs the script of the unit on wrong pools; nothing may
@@ -95,7 +96,7 @@ func TestKeepMountedOnRealSystemd(t *testing.T) {
 	if env == "" {
 		t.Skip("ALPHA_MOUNTS_TEST is not set")
 	}
-	p := Paths{Pools: env + "/pools", Media: env + "/media", Units: "/run/systemd/system"}
+	p := Paths{Pools: env + "/pools", Media: env + "/media", Units: "/run/systemd/system", Checks: env + "/checks"}
 	if err := KeepMounted(context.Background(), realRun{}, p, true); err != nil {
 		t.Fatal(err)
 	}

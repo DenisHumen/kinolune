@@ -160,6 +160,14 @@ func (m *Manager) check(pool, sv string) error {
 	return nil
 }
 
+// writable: nothing is made or deleted in a pool that lacks a disk (BUG-421).
+func (m *Manager) writable(pool string) error {
+	if storage.ReadOnly(m.pool(pool)) {
+		return fmt.Errorf("%w: pool %q lacks a disk and is open for reading only", ErrBusy, pool)
+	}
+	return nil
+}
+
 func (m *Manager) checkID(pool, sv, id string) error {
 	if err := m.check(pool, sv); err != nil {
 		return err
@@ -369,6 +377,9 @@ func (m *Manager) Create(ctx context.Context, pool, sv string, force bool) (stri
 	if err := m.check(pool, sv); err != nil {
 		return "", err
 	}
+	if err := m.writable(pool); err != nil {
+		return "", err
+	}
 	return m.create(ctx, pool, sv, filepath.Join(m.pool(pool), sv), force)
 }
 
@@ -430,6 +441,9 @@ func (m *Manager) Delete(ctx context.Context, pool, sv, id string) error {
 	if err := m.checkID(pool, sv, id); err != nil {
 		return err
 	}
+	if err := m.writable(pool); err != nil {
+		return err
+	}
 	if _, err := m.run(ctx, "btrfs", "subvolume", "delete", m.PathOf(pool, sv, id)); err != nil {
 		return err
 	}
@@ -455,7 +469,7 @@ func (m *Manager) Tick(ctx context.Context) error {
 	trusted := m.ClockOK(ctx)
 	errs := []error{Flock(ctx, m.lockFile(), Forever, func() error { return m.mend(ctx) })}
 	for _, p := range storage.List(m.Paths) {
-		if _, _, mounted := m.usage(m.pool(p.Name)); !mounted {
+		if _, _, mounted := m.usage(m.pool(p.Name)); !mounted || m.writable(p.Name) != nil {
 			continue
 		}
 		key := "snapshot:" + p.Name
