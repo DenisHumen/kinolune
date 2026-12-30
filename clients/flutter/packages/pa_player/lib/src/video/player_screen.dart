@@ -4487,7 +4487,7 @@ class _BottomBar extends StatelessWidget {
         facts: [
           if (chapter >= 0) chapterTitle(chapters, chapter, l),
           if (s.duration > Duration.zero)
-            bar.endsAt(endsAtLabel(state.now.value, s)),
+            bar.endsAt(endsAtLabel(context, state.now.value, s)),
         ].join(' · '),
         ring: transportButton(
           layout,
@@ -4581,15 +4581,20 @@ Duration remainingOf(EngineState s) {
   return left.isNegative ? Duration.zero : left;
 }
 
-/// "21:40": when the video ends at the current speed, from [now].
-String endsAtLabel(DateTime now, EngineState s) {
+/// When the video ends at the current speed, from [now].
+DateTime endsAt(DateTime now, EngineState s) {
   final rate = s.rate <= 0 ? 1.0 : s.rate;
-  final endsAt = now.add(
+  return now.add(
     Duration(milliseconds: (remainingOf(s).inMilliseconds / rate).round()),
   );
-  return '${endsAt.hour.toString().padLeft(2, '0')}:'
-      '${endsAt.minute.toString().padLeft(2, '0')}';
 }
+
+/// "21:40", or "9:40 PM" where the device shows the time so (BUG-437).
+String endsAtLabel(BuildContext context, DateTime now, EngineState s) =>
+    MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(endsAt(now, s)),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
 
 /// Under the title: the chapter playing now and when the film ends.
 class _ChapterLine extends StatelessWidget {
@@ -4626,7 +4631,7 @@ class _ChapterLine extends StatelessWidget {
               Text(
                 PlayerBarStrings.of(
                   context,
-                ).endsAt(endsAtLabel(state.now.value, s)),
+                ).endsAt(endsAtLabel(context, state.now.value, s)),
                 key: const ValueKey('osd-ends-at'),
                 style: style,
               ),

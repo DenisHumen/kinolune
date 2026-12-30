@@ -153,8 +153,8 @@ void main() {
         duration: Duration(minutes: 70),
       );
       final now = DateTime(2026, 11, 14, 20, 0);
-      expect(endsAtLabel(now, s), '21:00');
-      expect(endsAtLabel(now, s.copyWith(rate: 2)), '20:30');
+      expect(endsAt(now, s), DateTime(2026, 11, 14, 21));
+      expect(endsAt(now, s.copyWith(rate: 2)), DateTime(2026, 11, 14, 20, 30));
       expect(
         remainingOf(s.copyWith(position: const Duration(hours: 2))),
         Duration.zero,
@@ -170,10 +170,27 @@ void main() {
     await t.pump();
     // 20 min left at 1× from 20:00.
     expect(find.text('-20:00'), findsOneWidget);
-    expect(find.text('Ends at 20:20'), findsOneWidget);
+    expect(find.text('Ends at 8:20 PM'), findsOneWidget);
     await h.engine.setRate(2);
     await t.pump();
-    expect(find.text('Ends at 20:10'), findsOneWidget);
+    expect(find.text('Ends at 8:10 PM'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('BUG-437: the end as the device shows the time', (t) async {
+    final h = _Harness();
+    await t.pumpWidget(
+      MediaQuery(
+        data: MediaQueryData.fromView(
+          t.view,
+        ).copyWith(alwaysUse24HourFormat: true),
+        child: h.screen(_movie),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 300));
+    await h.engine.seek(const Duration(minutes: 10));
+    await t.pump();
+    expect(find.text('Ends at 20:20'), findsOneWidget);
     await _close(t);
   });
 
