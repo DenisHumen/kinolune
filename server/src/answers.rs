@@ -7,11 +7,11 @@
 
 use axum::Extension;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::response::Json;
 use pa_catalog::pa_metadata::shared::MAX_KEYS;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::api::ApiError;
 use crate::auth::{AuthError, Principal};
@@ -25,6 +25,17 @@ pub struct AnswersRequest {
     /// Questions to the providers as the app's own cache names them, at
     /// most 100.
     pub keys: Vec<String>,
+}
+
+/// How much of an answer.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct AnswersQuery {
+    /// Also what a device asks next about the same titles: with a search the
+    /// cards of its first results, with a card its people, seasons and
+    /// translations. Left out: no.
+    #[serde(default)]
+    along: bool,
 }
 
 /// One answer.
@@ -43,7 +54,8 @@ pub struct Answer {
 /// The answers this server has.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Answers {
-    /// Without the questions it cannot answer.
+    /// Without the questions it cannot answer; with `along` also answers to
+    /// questions that were not asked yet.
     pub answers: Vec<Answer>,
 }
 
@@ -56,6 +68,7 @@ pub struct Answers {
     path = "/api/v1/metadata/answers",
     tag = "media",
     operation_id = "metadataAnswers",
+    params(AnswersQuery),
     request_body = AnswersRequest,
     security(("bearer" = [])),
     responses(
@@ -68,6 +81,7 @@ pub struct Answers {
 pub(crate) async fn answers(
     State(libraries): State<Libraries>,
     who: Option<Extension<Principal>>,
+    Query(query): Query<AnswersQuery>,
     body: Bytes,
 ) -> Result<Json<Answers>, AuthError> {
     user(who)?;
@@ -76,7 +90,7 @@ pub(crate) async fn answers(
     if request.keys.len() > MAX_KEYS {
         return Err(AuthError::Invalid(format!("at most {MAX_KEYS} keys")));
     }
-    let answers = tokio::task::spawn_blocking(move || libraries.answers(request.keys))
+    let answers = tokio::task::spawn_blocking(move || libraries.answers(request.keys, query.along))
         .await
         .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
     Ok(Json(Answers { answers }))
