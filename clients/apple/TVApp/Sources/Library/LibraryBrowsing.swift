@@ -82,6 +82,11 @@ struct HomeContent: Equatable, Sendable {
         return candidates.first { $0.backdropURL != nil } ?? candidates.first
     }
 
+    /// The first row of Home: what is being watched, else what is new.
+    var lead: [TVItem] {
+        [continueWatching, recentMovies, recentShows].first { !$0.isEmpty } ?? []
+    }
+
     /// Item of the plaque and the backdrop: the focused card as the rows
     /// have it now, else the hero.
     func shown(focused: TVItem?) -> TVItem? {

@@ -180,7 +180,7 @@ struct GlassBackground: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         #if compiler(>=6.2)
-        if #available(tvOS 26.0, *), !solid {
+        if #available(tvOS 26.0, *), Look.canGlass, !solid {
             content
                 .background(shape.fill(palette.bg.opacity(level.veil)))
                 .glassEffect(.regular, in: shape)

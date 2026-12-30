@@ -132,7 +132,7 @@ struct TrackListPage: View {
         .padding(.trailing, -24)
         .v2Background(tint: tint)
         .task(id: artwork) {
-            tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(artwork))?.color ?? musicTint(seed)
+            tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(artwork))?.color
         }
         .defaultFocus($playFocused, true)
     }
@@ -250,9 +250,10 @@ struct ArtistPage: View {
                 .padding(.vertical, Theme.safeVertical)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollClipDisabled()
             .v2Background(tint: tint)
             .task(id: artist.artwork) {
-                tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(artist.artwork))?.color ?? musicTint(artist.key)
+                tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(artist.artwork))?.color
             }
         } else {
             MusicGone()

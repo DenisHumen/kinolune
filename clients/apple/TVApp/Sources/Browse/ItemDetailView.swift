@@ -66,9 +66,9 @@ struct ItemDetailView: View {
             .padding(.bottom, compact ? 0 : Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollClipDisabled()
         .defaultFocus($playFocused, true, priority: .userInitiated)
-        .background(alignment: .top) { HeroBackdrop(item: item, height: 900) }
-        .background(ItemAmbientBackground(item: item))
+        .background(LampBackground(item: lit, art: lit.flatMap(browse.light), page: .show))
         .task(id: id) { await load() }
         .fullScreenCover(item: $playing, onDismiss: {
             // The player saved the position: new Resume, Continue Watching.
@@ -94,6 +94,9 @@ struct ItemDetailView: View {
             Button("OK", role: .cancel) {}
         }
     }
+
+    /// What lights the page: the card it was opened from while it loads.
+    private var lit: TVItem? { item ?? (loaded ? nil : browse.known(id)) }
 
     /// A show: everything above its episodes is compact.
     private var compact: Bool { item?.kind == .show }

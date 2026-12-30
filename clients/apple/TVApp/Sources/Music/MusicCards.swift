@@ -5,13 +5,6 @@
 import PACore
 import SwiftUI
 
-/// A stable warm colour for art that is not there.
-func musicTint(_ seed: String) -> Color {
-    let p = V2.palette
-    let roles = [p.accent, p.accent2, p.accentPressed, p.textMuted]
-    return roles[seed.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % roles.count]
-}
-
 struct CoverArt: View {
     let reference: String?
     /// Set on the placeholder; nil shows the note.

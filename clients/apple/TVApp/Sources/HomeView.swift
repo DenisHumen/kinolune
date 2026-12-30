@@ -2,8 +2,8 @@
 // TV-001: Home skeleton. TV-007: real rows from the core's library
 // (Continue Watching with Up Next, recently added movies and shows) under a
 // hero with the backdrop of the first item, darkened toward the rows.
-// DSN-030 (v2): ambient background, a glass plaque about the focused card
-// over its backdrop (poster wall + plaque), neighbours dim after 3 s.
+// DSN-030 (v2): a glass plaque about the focused card over its picture.
+// DSN-055: the light of the page is the picture of the focused film.
 import SwiftUI
 
 struct HomeView: View {
@@ -25,16 +25,12 @@ struct HomeView: View {
             .padding(.bottom, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollClipDisabled()
         .scrollTargetBehavior(TopOfPageBehavior())
-        .background(alignment: .top) {
-            ZStack {
-                HeroBackdrop(item: shown)
-                    .id(shown?.backdropURL)
-                    .transition(.opacity)
-            }
-            .animation(.easeInOut(duration: 0.6), value: shown?.backdropURL)
+        .background(LampBackground(item: shown, art: shown.flatMap(browse.light), page: .home))
+        .task(id: browse.home.lead.map(\.id)) {
+            await LightStore.shared.warm(browse.home.lead.prefix(12).compactMap(browse.light))
         }
-        .background(ItemAmbientBackground(item: shown))
     }
 
     /// Locked settings (a kid's profile) show their PIN pad first.
@@ -152,51 +148,6 @@ struct HomeView: View {
         .padding(.top, Theme.safeVertical)
         // An empty library has no picture to make room for (DSN-045).
         .frame(height: (isEmpty ? 70 : 420) + Theme.safeVertical, alignment: .topLeading)
-    }
-}
-
-/// Full-width backdrop behind the top of a screen, darkened toward the
-/// content so text and focused cards stay readable.
-struct HeroBackdrop: View {
-    let item: TVItem?
-    var height: CGFloat = 760
-
-    var body: some View {
-        if let url = item?.backdropURL {
-            ArtworkImage(url: url, placeholderIcon: item?.placeholderIcon ?? .movie)
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: Theme.Color.bgBase.opacity(0.35), location: 0),
-                            .init(color: Theme.Color.bgBase.opacity(0.75), location: 0.55),
-                            .init(color: Theme.Color.bgBase.opacity(0.85), location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-                .overlay {
-                    LinearGradient(
-                        colors: [Theme.Color.bgBase.opacity(0.8), .clear],
-                        startPoint: .leading, endPoint: .center
-                    )
-                }
-                // BUG-133: the picture itself fades out into whatever is
-                // behind it (the wash of the poster's colour): no seam.
-                .mask {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.5),
-                            .init(color: .clear, location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
-        }
     }
 }
 

@@ -35,6 +35,7 @@ struct MusicView: View {
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollClipDisabled()
         .v2Background()
         // What was played meanwhile is in the rows.
         .task { await music.reload() }

@@ -20,6 +20,7 @@ struct TwitchView: View {
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollClipDisabled()
         .v2Background()
         .task { await twitch.follow() }
         .fullScreenCover(isPresented: $signsIn) { TwitchLoginView().environmentObject(twitch) }
@@ -205,6 +206,7 @@ struct TwitchSearchPage: View {
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollClipDisabled()
         .v2Background()
         .task(id: query) {
             let asked = query.trimmingCharacters(in: .whitespaces)
@@ -254,7 +256,8 @@ struct TwitchChannelPage: View {
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .v2Background(tint: musicTint(channel.login))
+        .scrollClipDisabled()
+        .v2Background()
         .defaultFocus($watchFocused, true)
         .task { await load() }
         .fullScreenCover(item: $twitch.playing, onDismiss: { Task { await load() } }) { target in

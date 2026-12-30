@@ -76,7 +76,6 @@ struct NowPlayingView: View {
         .task(id: player.current?.artwork) {
             let track = player.current
             tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(track?.artwork))?.color
-                ?? musicTint(track?.albumKey ?? "")
         }
         .defaultFocus($focus, .play)
         .onAppear { keepAwake(player.playing) }

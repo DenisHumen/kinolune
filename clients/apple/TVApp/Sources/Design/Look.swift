@@ -3,6 +3,7 @@
 // (docs/design/tvos-glass-light.md, section 3.1). Points of tvOS are the
 // pixels of docs/design/tv-mode.md. Focus, spring and spectral values are
 // design tokens (PaTokens); a screen has no numbers of its own for these.
+import Metal
 import SwiftUI
 
 /// The word of an error with its sign: colour alone does not say it.
@@ -34,6 +35,17 @@ enum Look {
     static let thickVeil = 0.78
     /// Where the system has no glass, or for the player on an old box.
     static let flatVeil = 0.94
+
+    /// tvOS 26 also runs on Apple TV HD and the first 4K: panels are even
+    /// there, glass over a film is too much for them (A12 and later draw it).
+    static let canGlass: Bool = {
+        if ProcessInfo.processInfo.arguments.contains("-flat-panels") { return false }
+        #if targetEnvironment(simulator)
+            return true
+        #else
+            return MTLCreateSystemDefaultDevice()?.supportsFamily(.apple5) ?? false
+        #endif
+    }()
 
     /// A chosen thing that has no focus.
     static let selectedFill = 0.16

@@ -2,8 +2,8 @@
 // DSN-030: building blocks of the v2 redesign on tvOS (docs/design/palette-v2.md,
 // vision-v2.md). Every colour is a role of RedesignPalette (palette №12 is one
 // file). The cards themselves are in Lamp.swift (DSN-055).
-//  - AmbientBackground: the screen background, an even `bg`; on Detail one
-//    wash of the poster's colour from the top (UI-073).
+//  - AmbientBackground: the screen background, an even `bg` with a little of
+//    the poster's colour (UI-073, DSN-055).
 //  - ArtworkTint: a muted colour of a poster for the light of Detail.
 //  - PlaceholderArt: an even card with the name when there is no artwork.
 //  - SelectionPlaque: the glass plaque about the focused item.
@@ -22,35 +22,29 @@ enum V2 {
 // MARK: - Ambient background
 
 /// UI-073: an even `bg`; colour comes from the content, not from spots of
-/// light behind it. `tint` (Detail, the focused card) washes the top of the
-/// screen with the colour of the poster and fades out by the middle.
+/// light behind it. `tint` (the poster of the page) warms the whole room a
+/// little, everywhere the same (DSN-055).
 struct AmbientBackground: View {
     var tint: Color?
+    static let tone = 0.10
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var p: RedesignPalette { V2.palette }
 
     var body: some View {
         ZStack {
             p.bg
-            LinearGradient(
-                stops: [
-                    .init(color: (tint ?? p.bg).opacity(0.30), location: 0),
-                    .init(color: (tint ?? p.bg).opacity(0.12), location: 0.35),
-                    .init(color: (tint ?? p.bg).opacity(0), location: 0.7)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            (tint ?? p.bg).opacity(tint == nil || reduceTransparency ? 0 : Self.tone)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .animation(.easeInOut(duration: 0.8), value: tint)
+        .animation(.easeInOut(duration: 0.26), value: tint)
     }
 }
 
 /// The ambient background lit with the colour of an item's poster (Detail,
-/// the focused card on Home); the palette's accent until it is known.
+/// the focused card on Home); the bare room until it is known.
 struct ItemAmbientBackground: View {
     let item: TVItem?
     @State private var tint: Color?
@@ -61,18 +55,14 @@ struct ItemAmbientBackground: View {
         AmbientBackground(tint: tint)
             // The poster may arrive after the item (BUG-261).
             .task(id: [item?.id, artwork?.absoluteString]) {
-                guard let item else {
+                guard item != nil else {
                     tint = nil
                     return
                 }
                 let rgb = await ArtworkTint.shared.tint(for: artwork)
                 // A slow poster must not colour the item after it.
                 guard !Task.isCancelled else { return }
-                if let rgb {
-                    tint = rgb.color
-                } else {
-                    tint = item.paletteTint
-                }
+                tint = rgb?.color
             }
     }
 }
@@ -87,7 +77,7 @@ extension View {
 // MARK: - Poster tint
 
 /// A muted average colour of an image, for the light of Detail. Cached per
-/// URL; nil when the image cannot be read (then the palette's accent is used).
+/// URL; nil when the image cannot be read (then the room is bare).
 actor ArtworkTint {
     static let shared = ArtworkTint()
 
@@ -131,17 +121,6 @@ actor ArtworkTint {
         let peak = max(r, g, b, 0.001)
         let scale = min(1, 0.75 / peak)
         return RGB(r: r * scale, g: g * scale, b: b * scale)
-    }
-}
-
-extension TVItem {
-    /// One of the palette's warm roles, stable per item: the colour of its
-    /// placeholder art and the light of its Detail when it has no poster.
-    var paletteTint: Color {
-        let p = V2.palette
-        let roles = [p.accent, p.accent2, p.accentPressed, p.textMuted]
-        let hash = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
-        return roles[hash % roles.count]
     }
 }
 

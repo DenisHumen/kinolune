@@ -290,11 +290,7 @@ struct OverviewSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                p.bg.opacity(0.6)
-            }
-            .ignoresSafeArea()
+            p.bg.opacity(0.6).ignoresSafeArea()
         }
     }
 

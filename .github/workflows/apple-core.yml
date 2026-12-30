@@ -448,6 +448,58 @@ jobs:
           name: TVApp-xcresult
           path: ${{ runner.temp }}/TVApp.xcresult.zip
           retention-days: 7
+
+  # DSN-055: the code of the system glass (tvOS 26) is under
+  # `#if compiler(>=6.2)`. The job above has Xcode 16.4 and never sees it,
+  # while testflight.yml archives on macos-26: this one only compiles.
+  tvapp-sdk26:
+    if: ${{ !cancelled() && needs.mpv-xcframeworks.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.tvapp != 'false'))) }}
+    name: TVApp compiles with the tvOS 26 SDK
+    needs: [plan, mpv-xcframeworks]
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      XCODEGEN_VERSION: "2.45.4"
+      XCODEGEN_SHA256: 090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: |
+          rustup toolchain install && rustup show active-toolchain
+          xcodebuild -version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build PACoreFFI.xcframework (tvOS simulator slice)
+        run: tools/bindings/build-xcframework.sh --debug tvos-sim
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MPVLGPL-xcframeworks
+          path: ${{ runner.temp }}/mpvlgpl
+      - name: Install MPVLGPL xcframeworks (TV-009 player)
+        run: ditto -x -k "$RUNNER_TEMP/mpvlgpl/MPVLGPL-Frameworks.zip" clients/apple/MPVLGPL && ls clients/apple/MPVLGPL/Frameworks
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Generate TVApp.xcodeproj
+        working-directory: clients/apple/TVApp
+        run: xcodegen --version && xcodegen generate
+      - name: Compile for the simulator
+        run: |
+          # An older compiler would skip the code this job is for.
+          major=$(xcrun --sdk appletvsimulator --show-sdk-version | cut -d. -f1)
+          [ "$major" -ge 26 ] || { echo "::error::tvOS SDK $major, need 26"; exit 1; }
+          xcodebuild build \
+            -project clients/apple/TVApp/TVApp.xcodeproj -scheme TVApp \
+            -destination 'generic/platform=tvOS Simulator' ARCHS=arm64 \
+            -derivedDataPath "$RUNNER_TEMP/dd" -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO
           if-no-files-found: ignore
 
   # PLAY-APL-013: LGPL-2.1 libmpv + FFmpeg for macOS, iOS, tvOS and the

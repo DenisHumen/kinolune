@@ -37,6 +37,7 @@ struct SearchView: View {
             .padding(.vertical, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollClipDisabled()
         .searchable(text: $text, prompt: Text("Movies, shows and episodes"))
         .accessibilityIdentifier(AppTab.search.screenID)
         .background(ItemAmbientBackground(item: dwell.shown))
