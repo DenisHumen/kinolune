@@ -907,7 +907,7 @@ sys.exit(0 if eval(sys.argv[1], {"p": p}) else 1)' "$3"
     disk2="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd2/ {print \$1}'")"
     [[ -n "${disk2}" ]] || die "the second SATA disk is not there"
     vm "wipefs -aq /dev/${disk2}; udevadm settle; head -c 400M /dev/urandom > /var/srv/media/media/grow.bin && sync &&
-        cd /var/srv/media/media && sha256sum grow.bin from-the-pool.txt > /root/media.sha"
+        cd /var/srv/media/media && sha256sum grow.bin from-the-pool.txt > /root/media.sha && sync"
     before="$(pool_size media)"
     grow='{"goal":"balanced","disks":["QEMU-HARDDISK-kinolunehdd2"],"remove":[]'
     check "the plan of the fourth disk: more room, one disk may still fail" \
@@ -942,7 +942,7 @@ sys.exit(0 if eval(sys.argv[1], {"p": p}) else 1)' "$3"
     settled mirror
     check "the mirror has three copies" mirror_is 3 RAID1C3
     check "the files are intact with three copies" mirror_files mirror
-    vm "cd /var/srv/media/mirror && head -c 3G /dev/urandom > shrink.bin && sync && sha256sum shrink.bin >> /root/mirror.sha"
+    vm "cd /var/srv/media/mirror && head -c 3G /dev/urandom > shrink.bin && sync && sha256sum shrink.bin >> /root/mirror.sha && sync"
     leaves="$(vm "btrfs filesystem show /var/srv/pools/mirror | awk '/devid/ {print \$2}' | sort -n | tail -1")"
     out_node="$(vm "btrfs filesystem show /var/srv/pools/mirror | awk '/devid *${leaves} / {print \$NF}'")"
     out_serial="$(vm "lsblk -dno SERIAL ${out_node}")"
