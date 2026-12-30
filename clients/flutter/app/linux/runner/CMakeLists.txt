@@ -13,6 +13,7 @@ add_executable(${BINARY_NAME}
   "mini_window.cc"
   "my_application.cc"
   "twitch_webview.cc"
+  "video_window.cc"
   "window_presence.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
@@ -29,5 +30,22 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 # TWI-029: WebKitGTK is opened at run time (twitch_webview.cc).
 target_link_libraries(${BINARY_NAME} PRIVATE ${CMAKE_DL_LIBS})
+
+# PLAY-DSK-003: Wayland for video_window.cc. wayland-scanner comes with the
+# Wayland headers GTK needs; the protocols are MIT (wayland-protocols).
+enable_language(C)
+foreach(PROTOCOL color-management-v1 viewporter)
+  set(XML "${CMAKE_CURRENT_SOURCE_DIR}/protocols/${PROTOCOL}.xml")
+  set(HEADER "${CMAKE_CURRENT_BINARY_DIR}/${PROTOCOL}-client-protocol.h")
+  set(CODE "${CMAKE_CURRENT_BINARY_DIR}/${PROTOCOL}-protocol.c")
+  add_custom_command(
+    OUTPUT "${HEADER}" "${CODE}"
+    COMMAND "${WAYLAND_SCANNER}" client-header "${XML}" "${HEADER}"
+    COMMAND "${WAYLAND_SCANNER}" private-code "${XML}" "${CODE}"
+    DEPENDS "${XML}" VERBATIM)
+  target_sources(${BINARY_NAME} PRIVATE "${HEADER}" "${CODE}")
+endforeach()
+target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::WAYLAND)
 
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")

@@ -49,7 +49,7 @@ FFmpeg и его зависимости (dav1d, libass, fribidi, harfbuzz, freet
 
 | Таргет | Видео | Аудио | hwdec |
 |---|---|---|---|
-| `linux-x86_64` | EGL + render API | PulseAudio, ALSA | VA-API (libva, libdrm) |
+| `linux-x86_64` | EGL + render API; Vulkan (`gpu-next`, `--wid`) для HDR под Wayland | PulseAudio, ALSA | VA-API (libva, libdrm) |
 | `android-*` (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | EGL (Android Surface) | AudioTrack, AAudio, OpenSL ES | MediaCodec |
 | `windows-x86_64` | WGL + render API; Direct3D 11 (`gpu-next`, `--wid`) для HDR | WASAPI | D3D11VA, DXVA2 |
 | `macos-arm64`, `macos-x86_64` | render API; Vulkan (MoltenVK) в `CAMetalLayer` | CoreAudio | VideoToolbox (`videotoolbox-gl`, `videotoolbox-pl`) |
@@ -70,10 +70,15 @@ Apple-цели (PLAY-APL-013, [ADR-0183](../../docs/adr/0183-apple-lgpl21-libmpv
 Патч `patches/mpv/0006-…` (PLAY-DSK-011, macOS): `videotoolbox-gl` без Cocoa. Кадр декодера попадает в OpenGL-текстуру
 приложения без копии через память; коду нужен только текущий контекст CGL, а в апстриме он собирается лишь с окном Cocoa.
 
-libplacebo собирается статически и вшивается в libmpv. На Linux и Android — только OpenGL, без
+libplacebo собирается статически и вшивается в libmpv. На Android — только OpenGL, без
 Vulkan, D3D11 и shaderc/glslang. На Windows — ещё Direct3D 11 (PLAY-DSK-003,
 [ADR-0259](../../docs/adr/0259-windows-hdr-window-under-the-app.md)): shaderc (с glslang и SPIRV-Tools)
 и SPIRV-Cross собираются из исходников через CMake и тоже вшиваются статически; Dolby Vision (reshaping RPU) — встроенной реализацией libplacebo (`-Ddovi`).
+
+**Linux под Wayland (PLAY-DSK-003, [ADR](../../docs/adr/NNNN-linux-hdr-surface-under-flutter.md)).** libplacebo собирается с Vulkan и glslang.
+Контекст `waylandembed` — наш патч `patches/mpv/0009-…`: libmpv рисует в поверхность приложения, а `--wid` указывает на
+структуру `mp_wayland_embed`. Зависимости от `libvulkan` нет: `vulkan_dlopen.c` открывает `libvulkan.so.1` во время
+работы. Проверочные полосы профиля 5 делает `tests/dovi/make_bars.py`.
 
 **Кадр из декодера прямо в текстуру Flutter (Windows, PLAY-DSK-010).** `-Degl-angle=enabled` включает в mpv
 `d3d11-egl`: кадр D3D11VA попадает в OpenGL ES приложения (ANGLE, `libEGL.dll` грузится во время работы), минуя
@@ -116,13 +121,12 @@ python3 tools/mpv/tests/dovi/check_dovi.py --lib tools/mpv/out/linux-x86_64/lib/
 
 GPL-части mpv (`x11`, `dvdnav`, `cdda`, `dvbin`, `jack`, `oss-audio`, `caca`, `direct3d`,
 `rubberband`) при `-Dgpl=false` выключены. Поэтому на Linux **нет X11-окна mpv**: libmpv
-работает только через render API (media_kit, ADR-0009). Собственное окно для HDR на Linux
-(PLAY-DSK-003) потребует Wayland (MIT) и Vulkan — это отдельная задача.
+работает через render API (media_kit, ADR-0009), а HDR под Wayland — в поверхности приложения.
 
 Лицензии компонентов: mpv, libplacebo, FFmpeg, fribidi — LGPL-2.1+; libass — ISC; dav1d — BSD-2;
 libdovi и её Rust-крейты — MIT/Apache-2.0/Zlib/Unicode-3.0 (список — `libdovi-crates.txt`);
 MoltenVK — Apache-2.0 и glslang — BSD/MIT/Apache-2.0 плюс сгенерированный Bison парсер под GPL-3.0 с
-исключением Bison (Apple-цели и Windows); shaderc, SPIRV-Tools и SPIRV-Cross — Apache-2.0,
+исключением Bison (Apple-цели, Windows и Linux); shaderc, SPIRV-Tools и SPIRV-Cross — Apache-2.0,
 SPIRV-Headers — MIT (только Windows); заголовки EGL — Apache-2.0 и MIT, `eglext_angle.h` — BSD-3-Clause (только
 объявления, только Windows);
 harfbuzz — MIT; freetype — FTL; fast_float — MIT/Apache-2.0/BSL-1.0; Vulkan-Headers — Apache-2.0 или MIT (только объявления для заглушек Vulkan); glad — MIT (генератор),
