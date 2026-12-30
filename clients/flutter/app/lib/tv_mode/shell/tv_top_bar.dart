@@ -179,7 +179,8 @@ class _TvTopBarState extends State<TvTopBar> {
       for (final s in _shell.menuSections)
         if (_opensByItself(s)) s,
     ];
-    final active = Services.of(context).profileControl.active;
+    final people = Services.of(context).profileControl;
+    final active = people.active;
     final bar = SizedBox(
       height: TvTopBar.height,
       child: FocusTraversalGroup(
@@ -188,7 +189,8 @@ class _TvTopBarState extends State<TvTopBar> {
           children: [
             LayoutId(
               id: _Place.start,
-              child: active == null
+              // A guest is nobody (DSN-073).
+              child: active == null || people.guest
                   ? const Center(
                       widthFactor: 1,
                       child: KinoluneLogo(size: 22, onPicture: true),

@@ -177,6 +177,29 @@ class ProfileController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// «Просто посмотреть» (DSN-073): someone watches on a TV without being
+  /// anyone. The library, its filters and its locks stay those of [active],
+  /// so a child under limits stays under them; nothing that is played is
+  /// written down. Until the next [switchTo], and never kept.
+  bool get guest => _guest;
+  bool _guest = false;
+
+  /// Without a PIN nobody gets into a profile that has its own.
+  bool get canBeGuest => switch (_active) {
+    final a? => !asksOwnPin(a),
+    null => false,
+  };
+
+  void watchAsGuest() {
+    if (!canBeGuest) return;
+    _guest = true;
+    _pickerPending = false;
+    _settingsUnlocked = false;
+    _searchUnlocked = false;
+    _endElevation();
+    notifyListeners();
+  }
+
   /// PIN when the app starts or comes back from the background.
   bool get appLock => _appLock;
 
@@ -482,6 +505,7 @@ class ProfileController extends ChangeNotifier {
       return PinCheck.wrong;
     }
     onLeft?.call();
+    _guest = false;
     _settingsUnlocked = false;
     _searchUnlocked = false;
     _pickerPending = false;

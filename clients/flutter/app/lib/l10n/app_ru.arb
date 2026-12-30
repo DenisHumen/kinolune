@@ -1769,6 +1769,8 @@
   "profilesFoldersFromKid": "В профиле с ограничениями видны только его папки. Чтобы выбрать другие, переключитесь на профиль родителя.",
   "profilesGateSearch": "Поиск заблокирован",
   "profilesGateSettings": "В этом профиле настройки закрыты",
+  "profilesGuest": "Просто посмотреть",
+  "profilesGuestAbout": "Просмотр не сохранится",
   "profilesHasPin": "PIN",
   "profilesHideArtwork": "Скрывать обложки",
   "profilesHideArtworkSubtitle": "Без постеров, фонов и кадров",
