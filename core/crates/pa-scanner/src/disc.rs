@@ -23,6 +23,8 @@
 //! - **Protection:** `AACS/` (AACS), `BDSVM/` (BD+) or scrambled VOB packs
 //!   (CSS) make the disc protected; it is not played (ADR-0139).
 
+pub mod menu;
+
 use std::collections::{BTreeMap, HashSet};
 
 use pa_vfs::{ByteSource, EntryKind, Result, Vfs, VfsPath};
@@ -122,10 +124,12 @@ pub struct DiscPlan {
     pub main: Option<DiscTitle>,
     /// Blu-ray extras, longest first.
     pub extras: Vec<DiscTitle>,
+    /// The disc has a menu that [`menu::DiscMenu`] can show.
+    pub menu: bool,
 }
 
 /// Children of `dir` by upper-cased name.
-fn children(vfs: &dyn Vfs, dir: &VfsPath) -> BTreeMap<String, (VfsPath, EntryKind, u64)> {
+fn children(vfs: &dyn Vfs, dir: &VfsPath) -> Listing {
     vfs.list(dir)
         .map(|entries| {
             entries
@@ -190,11 +194,7 @@ pub fn plan(vfs: &dyn Vfs, root: &VfsPath) -> Result<Option<DiscPlan>> {
 // Blu-ray
 
 /// Presentation start and end (45 kHz) of a clip, from its `.clpi`.
-fn clip_times(
-    vfs: &dyn Vfs,
-    clipinf: &BTreeMap<String, (VfsPath, EntryKind, u64)>,
-    clip: &str,
-) -> Option<(u32, u32)> {
+fn clip_times(vfs: &dyn Vfs, clipinf: &Listing, clip: &str) -> Option<(u32, u32)> {
     let (path, _, _) = clipinf.get(&format!("{clip}.CLPI"))?;
     parse_clpi(&read(vfs, path, MAX_PLAYLIST_BYTES)?)
 }
@@ -250,76 +250,110 @@ fn ticks_ms(t: u32) -> u64 {
     u64::from(t) * 1000 / TICKS_PER_SECOND
 }
 
-fn blu_ray(vfs: &dyn Vfs, bdmv: &VfsPath, protection: Option<Protection>) -> DiscPlan {
-    let sub = children(vfs, bdmv);
-    let dir = |name: &str| {
-        sub.get(name)
-            .filter(|(_, k, _)| *k == EntryKind::Dir)
-            .map(|(p, _, _)| p.clone())
-    };
-    let streams = dir("STREAM").map(|d| children(vfs, &d)).unwrap_or_default();
-    let clipinf = dir("CLIPINF")
-        .map(|d| children(vfs, &d))
-        .unwrap_or_default();
-    let has_ssif = streams
-        .get("SSIF")
-        .is_some_and(|(_, k, _)| *k == EntryKind::Dir);
-    let clip_file = |clip: &str| {
-        streams
-            .get(&format!("{clip}.M2TS"))
-            .or_else(|| streams.get(&format!("{clip}.MTS")))
-            .filter(|(_, k, _)| *k == EntryKind::File)
-    };
+type Listing = BTreeMap<String, (VfsPath, EntryKind, u64)>;
 
-    let mut playlists: Vec<(String, Playlist)> = Vec::new();
-    if let Some(pdir) = dir("PLAYLIST") {
-        for (name, (path, kind, _)) in children(vfs, &pdir) {
-            if playlists.len() >= MAX_PLAYLISTS {
-                break;
-            }
-            let Some(stem) = name
-                .strip_suffix(".MPLS")
-                .or_else(|| name.strip_suffix(".MPL"))
-            else {
-                continue;
-            };
-            if kind != EntryKind::File {
-                continue;
-            }
-            let Some(pl) = read(vfs, &path, MAX_PLAYLIST_BYTES).and_then(|b| mpls::parse(&b).ok())
-            else {
-                continue;
-            };
-            let usable = !pl.items.is_empty()
-                && pl.items.iter().all(|it| {
-                    std::iter::once(&it.clip_id)
-                        .chain(&it.angles)
-                        .all(|c| clip_file(c).is_some())
-                });
-            if usable && pl.duration_ms() > 0 {
-                playlists.push((stem.to_owned(), pl));
-            }
+/// The files of a `BDMV` folder, listed once.
+#[derive(Debug, Clone, Default)]
+pub struct BluRay {
+    bdmv: Listing,
+    streams: Listing,
+    clipinf: Listing,
+    playlists: Listing,
+    has_ssif: bool,
+}
+
+impl BluRay {
+    /// Lists the disc folder `root` (holding `BDMV`).
+    #[must_use]
+    pub fn open(vfs: &dyn Vfs, root: &VfsPath) -> Option<Self> {
+        let (bdmv, kind, _) = children(vfs, root).remove("BDMV")?;
+        (kind == EntryKind::Dir).then(|| Self::list(vfs, &bdmv))
+    }
+
+    fn list(vfs: &dyn Vfs, bdmv: &VfsPath) -> Self {
+        let bdmv = children(vfs, bdmv);
+        let dir = |name: &str| {
+            bdmv.get(name)
+                .filter(|(_, k, _)| *k == EntryKind::Dir)
+                .map(|(p, _, _)| children(vfs, p))
+                .unwrap_or_default()
+        };
+        let streams = dir("STREAM");
+        Self {
+            has_ssif: streams
+                .get("SSIF")
+                .is_some_and(|(_, k, _)| *k == EntryKind::Dir),
+            streams,
+            clipinf: dir("CLIPINF"),
+            playlists: dir("PLAYLIST"),
+            bdmv,
         }
     }
-    // Longest first; equal lengths by name.
-    playlists.sort_by(|a, b| {
-        b.1.duration_ms()
-            .cmp(&a.1.duration_ms())
-            .then(a.0.cmp(&b.0))
-    });
 
-    let mut times = BTreeMap::new();
-    let mut title = |id: &str, pl: &Playlist| -> DiscTitle {
+    /// A navigation file of `BDMV` (`index.bdmv`), at most `limit` bytes.
+    #[must_use]
+    pub fn navigation(&self, vfs: &dyn Vfs, name: &str, limit: usize) -> Option<Vec<u8>> {
+        let (path, _, _) = self.bdmv.get(&name.to_ascii_uppercase())?;
+        read(vfs, path, limit)
+    }
+
+    /// The stream file of a clip and its size.
+    #[must_use]
+    pub fn clip(&self, clip: &str) -> Option<(&VfsPath, u64)> {
+        self.streams
+            .get(&format!("{clip}.M2TS"))
+            .or_else(|| self.streams.get(&format!("{clip}.MTS")))
+            .filter(|(_, k, _)| *k == EntryKind::File)
+            .map(|(p, _, size)| (p, *size))
+    }
+
+    /// The playlist `id` (`00800`), if all its clips are on the disc.
+    #[must_use]
+    pub fn playlist(&self, vfs: &dyn Vfs, id: &str) -> Option<Playlist> {
+        let (path, kind, _) = self
+            .playlists
+            .get(&format!("{id}.MPLS"))
+            .or_else(|| self.playlists.get(&format!("{id}.MPL")))?;
+        if *kind != EntryKind::File {
+            return None;
+        }
+        let pl = mpls::parse(&read(vfs, path, MAX_PLAYLIST_BYTES)?).ok()?;
+        let usable = !pl.items.is_empty()
+            && pl.items.iter().all(|it| {
+                std::iter::once(&it.clip_id)
+                    .chain(&it.angles)
+                    .all(|c| self.clip(c).is_some())
+            });
+        (usable && pl.duration_ms() > 0).then_some(pl)
+    }
+
+    /// The names of the playlists.
+    fn playlist_ids(&self) -> Vec<&str> {
+        let stem = |name: &'_ str| -> Option<usize> {
+            name.strip_suffix(".MPLS")
+                .or_else(|| name.strip_suffix(".MPL"))
+                .map(str::len)
+        };
+        self.playlists
+            .keys()
+            .filter_map(|name| Some(&name[..stem(name)?]))
+            .collect()
+    }
+
+    /// What the playlist `id` plays: its files, streams and chapters.
+    #[must_use]
+    pub fn title(&self, vfs: &dyn Vfs, id: &str, pl: &Playlist) -> DiscTitle {
+        let mut times = BTreeMap::new();
         let angles = (0..pl.angle_count())
             .map(|angle| {
                 pl.items
                     .iter()
                     .filter_map(|it| {
                         let clip = it.clip_for_angle(angle);
-                        let (path, _, size) = clip_file(clip)?;
+                        let (path, size) = self.clip(clip)?;
                         let range = *times
                             .entry(clip.to_owned())
-                            .or_insert_with(|| clip_times(vfs, &clipinf, clip));
+                            .or_insert_with(|| clip_times(vfs, &self.clipinf, clip));
                         // A part of the clip: from the item's in time,
                         // counted from the clip's first timestamp.
                         let whole = range.is_none_or(|(s, e)| {
@@ -335,7 +369,7 @@ fn blu_ray(vfs: &dyn Vfs, bdmv: &VfsPath, protection: Option<Protection>) -> Dis
                         };
                         Some(DiscSegment {
                             path: path.clone(),
-                            size: *size,
+                            size,
                             start_ms,
                             length_ms,
                         })
@@ -360,9 +394,38 @@ fn blu_ray(vfs: &dyn Vfs, bdmv: &VfsPath, protection: Option<Protection>) -> Dis
                 })
                 .collect(),
             uhd: video.is_some_and(|v| v.coding == 0x24),
-            is_3d: has_ssif || pl.streams.iter().any(|s| s.coding == 0x20),
+            is_3d: self.has_ssif || pl.streams.iter().any(|s| s.coding == 0x20),
         }
-    };
+    }
+
+    /// The usable playlists, the longest first; equal lengths by name.
+    fn by_length(&self, vfs: &dyn Vfs) -> Vec<(String, Playlist)> {
+        let mut out: Vec<(String, Playlist)> = self
+            .playlist_ids()
+            .into_iter()
+            .take(MAX_PLAYLISTS)
+            .filter_map(|id| Some((id.to_owned(), self.playlist(vfs, id)?)))
+            .collect();
+        out.sort_by(|a, b| {
+            b.1.duration_ms()
+                .cmp(&a.1.duration_ms())
+                .then(a.0.cmp(&b.0))
+        });
+        out
+    }
+
+    /// The main film of the disc: the playlist and its length.
+    #[must_use]
+    pub fn main(&self, vfs: &dyn Vfs) -> Option<(String, u64)> {
+        let (id, pl) = self.by_length(vfs).into_iter().next()?;
+        Some((id, pl.duration_ms()))
+    }
+}
+
+fn blu_ray(vfs: &dyn Vfs, bdmv: &VfsPath, protection: Option<Protection>) -> DiscPlan {
+    let disc = BluRay::list(vfs, bdmv);
+    let playlists = disc.by_length(vfs);
+    let title = |id: &str, pl: &Playlist| disc.title(vfs, id, pl);
 
     let Some((main_id, main_pl)) = playlists.first() else {
         return DiscPlan {
@@ -370,6 +433,7 @@ fn blu_ray(vfs: &dyn Vfs, bdmv: &VfsPath, protection: Option<Protection>) -> Dis
             protection,
             main: None,
             extras: Vec::new(),
+            menu: false,
         };
     };
     let main = title(main_id, main_pl);
@@ -393,6 +457,9 @@ fn blu_ray(vfs: &dyn Vfs, bdmv: &VfsPath, protection: Option<Protection>) -> Dis
         protection,
         main: Some(main),
         extras,
+        menu: protection.is_none()
+            && playlists.iter().any(|(_, pl)| !pl.menus.is_empty())
+            && menu::has_menu(vfs, &disc),
     }
 }
 
@@ -432,6 +499,7 @@ fn dvd(vfs: &dyn Vfs, video_ts: &VfsPath) -> DiscPlan {
             protection: None,
             main: None,
             extras: Vec::new(),
+            menu: false,
         };
     };
     vobs.sort();
@@ -468,6 +536,7 @@ fn dvd(vfs: &dyn Vfs, video_ts: &VfsPath) -> DiscPlan {
             is_3d: false,
         }),
         extras: Vec::new(),
+        menu: false,
     }
 }
 

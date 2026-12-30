@@ -59,6 +59,7 @@ fn blu_ray(clips: &Path, one_clip: bool) -> Result<Files, Box<dyn Error>> {
             stream(StreamKind::Subtitle, 0x1201, 0x90, "rus"),
         ],
         marks: vec![mark(0, 0), mark(0, 60), mark(0, 120)],
+        ..Playlist::default()
     };
     let mut names = vec![("00010", "film"), ("00020", "extra")];
     if !one_clip {
