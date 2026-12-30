@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/android_player.dart';
-import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/screens/playback.dart';
