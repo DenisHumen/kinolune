@@ -217,13 +217,18 @@ components:
       required: [name, kind, sources, every, at, enabled]
       properties:
         name: {type: string, maxLength: 40}
-        kind: {type: string, enum: [usb, s3]}
+        kind: {type: string, enum: [usb, sftp, s3]}
         disk: {type: string, description: "usb: filesystem UUID from GET /api/v1/backups/disks"}
         folder: {type: string, description: "usb: the NAS's folder on the disk; the host name by default"}
         endpoint: {type: string, example: "https://s3.eu-central-003.backblazeb2.com"}
         bucket: {type: string}
         prefix: {type: string, description: Folder in the bucket}
         region: {type: string}
+        host: {type: string, description: "sftp: another NAS"}
+        port: {type: integer, description: "22 by default"}
+        user: {type: string}
+        path: {type: string, description: "sftp: folder from the user's home, or from the root with a slash"}
+        host_key: {type: string, description: "sftp: from POST /api/v1/backups/host, after the owner compared the fingerprint"}
         sources: {type: array, items: {type: string}, description: "`users`, `<pool>/photos`, `<pool>/media`, `<pool>/shares`"}
         every: {type: string, enum: [daily, weekly]}
         at: {type: string, example: "03:00"}
@@ -236,6 +241,7 @@ components:
           properties:
             access_key: {type: string, description: "s3; never returned"}
             secret_key: {type: string, format: password}
+            password: {type: string, format: password, description: "sftp: used once to add our key there; never stored"}
             admin_password: {type: string, format: password}
     BackupCopy:
       type: object
@@ -261,7 +267,7 @@ components:
                 id: {type: string}
                 since: {type: string, format: date-time}
             retired_keys: {type: array, items: {type: string}, description: Replaced keys that still work; removed with the next copy}
-            warnings: {type: array, items: {type: string, enum: [http, unversioned, can_delete_versions]}}
+            warnings: {type: array, items: {type: string, enum: [http, unversioned, can_delete_versions, can_delete_copies]}}
             status:
               type: object
               properties:
@@ -270,7 +276,7 @@ components:
                 percent: {type: number}
                 started: {type: string, format: date-time}
                 success: {type: string, format: date-time, description: The last good copy}
-                error: {type: string, enum: [full, auth, network, disk, key, missing, partial, stopped, canceled, damaged, mismatch, other]}
+                error: {type: string, enum: [full, auth, network, disk, key, missing, partial, stopped, canceled, damaged, mismatch, host_key, no_shell, other]}
                 details: {type: string}
                 checked: {type: string, format: date-time}
                 data_checked: {type: string, format: date-time}
@@ -1877,6 +1883,24 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/host:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "The key of another NAS, to be compared by the owner, and ours to put there"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [host], properties: {host: {type: string}, port: {type: integer}}}
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {host_key: {type: string}, fingerprint: {type: string, example: "SHA256:..."}, public_key: {type: string}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "502": {$ref: "#/components/responses/Error"}
   /api/v1/backups/connect:
     post:
       security: [{session: [], csrf: []}]

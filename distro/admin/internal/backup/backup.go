@@ -42,7 +42,8 @@ const (
 	Weekly = "weekly"
 )
 
-// SourceUsers are the personal folders; the others are "<pool>/<subvolume>".
+// SourceUsers are the personal folders, SourceServer the media server; the
+// others are "<pool>/<subvolume>".
 const SourceUsers = "users"
 
 // Folder on a disk that holds the repositories of each NAS.
@@ -266,7 +267,7 @@ func checkSources(src []string) error {
 }
 
 func checkSource(s string) error {
-	if s == SourceUsers {
+	if s == SourceUsers || s == SourceServer {
 		return nil
 	}
 	pool, sv, ok := strings.Cut(s, "/")

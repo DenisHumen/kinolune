@@ -591,6 +591,7 @@ input[type=checkbox]:not([role=switch]), input[type=radio] { width: 16px; height
 .kv .nowrap { white-space: nowrap; }
 .kv .addr { flex-wrap: nowrap; }
 .kv .addr > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.wrap-any { min-width: 0; overflow-wrap: anywhere; }
 @container (max-width: 359px) {
   .kv-row { grid-template-columns: minmax(0, 1fr); gap: 0; padding: var(--s1) 0; }
   .kv dt { font-size: var(--t-sm); line-height: 16px; }

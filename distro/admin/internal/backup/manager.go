@@ -42,6 +42,7 @@ type Manager struct {
 	Run    storage.Runner
 	Restic Restic
 	SSH    SSH
+	Server MediaServer
 	// Askpass: the program that hands ssh a password, once.
 	Askpass   string
 	Snapshots *snapshots.Manager
@@ -63,7 +64,7 @@ type Manager struct {
 
 // New manager for the real system.
 func New(run storage.Runner, s *snapshots.Manager, n snapshots.Notices, log *slog.Logger) *Manager {
-	return &Manager{Run: run, Restic: ExecRestic, SSH: ExecSSH, Askpass: defaultAskpass, Snapshots: s, Notices: n, Dir: snapshots.DefaultDir, RunDir: DefaultRunDir,
+	return &Manager{Run: run, Restic: ExecRestic, SSH: ExecSSH, Server: DefaultMediaServer(), Askpass: defaultAskpass, Snapshots: s, Notices: n, Dir: snapshots.DefaultDir, RunDir: DefaultRunDir,
 		Cache: DefaultCache, RuntimeUnits: "/run/systemd/system", Users: samba.UsersDir,
 		Passwd: []string{"/etc/passwd", "/usr/lib/passwd"}, Group: []string{"/etc/group", "/usr/lib/group"},
 		Hostname: os.Hostname, Log: log}
@@ -550,6 +551,7 @@ func (m *Manager) forgetTarget(id string) {
 		_ = os.Remove(f)
 	}
 	_ = os.RemoveAll(filepath.Join(m.Cache, id))
+	_ = os.RemoveAll(m.mediaStage(id))
 	m.dropLock(id)
 }
 
@@ -900,6 +902,9 @@ func (m *Manager) copyOf(t Target, copyID string) (Copy, error) {
 // Sources this NAS can copy now.
 func (m *Manager) Sources() []string {
 	out := []string{SourceUsers}
+	if m.Server.exists() {
+		out = append(out, SourceServer)
+	}
 	for _, s := range m.Snapshots.List() {
 		out = append(out, s.Pool+"/"+s.Subvolume)
 	}
@@ -957,6 +962,11 @@ func (m *Manager) StartRestore(ctx context.Context, r Restore) (Restore, error) 
 	if r.Source == SourceUsers {
 		if len(in.Missing) > 0 {
 			return r, fmt.Errorf("%w: create the users first: %s", ErrBusy, names(in.Missing))
+		}
+		r.Pool, r.Subvolume = "", ""
+	} else if r.Source == SourceServer {
+		if !m.Server.exists() {
+			return r, invalid("there is no media server here")
 		}
 		r.Pool, r.Subvolume = "", ""
 	} else if !slices.Contains(m.Sources(), r.Pool+"/"+r.Subvolume) {

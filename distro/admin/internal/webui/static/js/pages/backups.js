@@ -35,6 +35,7 @@ function reasonWord(code) {
   return ({
     full: t('bk.err_full'), auth: t('bk.err_auth'), network: t('bk.err_network'), disk: t('bk.err_disk'), key: t('bk.err_key'),
     missing: t('bk.err_missing'), partial: t('bk.err_partial'), stopped: t('bk.err_stopped'), canceled: t('bk.err_canceled'), damaged: t('bk.err_damaged'), mismatch: t('bk.err_mismatch'),
+    host_key: t('bk.err_host_key'), no_shell: t('bk.err_no_shell'),
   })[code] || t('bk.err_other');
 }
 
@@ -55,7 +56,15 @@ function targetWord(b) {
 }
 
 const whenWord = (b) => (b.every === 'weekly' ? t('bk.weekly_at', { at: b.at }) : t('bk.daily_at', { at: b.at }));
-const kindWord = (b) => (b.kind === 's3' ? t('bk.kind_s3') : t('bk.kind_usb'));
+const kindWord = (b) => ({ s3: t('bk.kind_s3'), sftp: t('bk.kind_sftp') })[b.kind] || t('bk.kind_usb');
+/** Where in the place the copies are. */
+const placeWord = (b) => (b.kind === 's3' ? `${b.bucket}/${b.prefix}` : b.kind === 'sftp' ? b.path : `Kinolune Backup/${b.folder}`);
+/** The address as restic takes it. */
+function repoWord(b) {
+  if (b.kind === 's3') return `s3:${b.endpoint.replace(/\/$/, '')}/${b.bucket}/${b.prefix}`;
+  if (b.kind === 'sftp') return `sftp://${b.user}@${b.host.includes(':') ? `[${b.host}]` : b.host}:${b.port || 22}/${b.path}`;
+  return `Kinolune Backup/${b.folder}`;
+}
 
 /** Errors of a request to a place: "backup_auth" → words. */
 function placeError(e) {
@@ -74,7 +83,7 @@ function conflictWord(m) {
 // --- the recovery key ------------------------------------------------------------------------
 
 function recoveryFile(b, key) {
-  const repo = b.kind === 's3' ? `s3:${b.endpoint.replace(/\/$/, '')}/${b.bucket}/${b.prefix}` : `Kinolune Backup/${b.folder}`;
+  const repo = repoWord(b);
   return [t('bk.file_title', { name: b.name }), '', t('bk.file_key', { key }), t('bk.file_place', { place: repo }), '',
     t('bk.file_kinolune'), '', t('bk.file_restic'), `restic -r "${repo}" snapshots`, `restic -r "${repo}" restore latest --target restored`, ''].join('\r\n');
 }
@@ -181,6 +190,8 @@ async function placeWizard(connect) {
     endpoint: text('s3-endpoint', '', { placeholder: 'https://s3.example.com', type: 'url' }),
     bucket: text('s3-bucket', ''), prefix: text('s3-prefix', connect ? '' : `kinolune/${bk.nas || 'nas'}`),
     region: text('s3-region', ''), access_key: text('s3-access', ''), secret_key: text('s3-secret', '', { type: 'password', autocomplete: 'new-password' }),
+    host: text('sftp-host', '', { placeholder: '192.168.1.20', inputmode: 'url' }), port: text('sftp-port', '22', { inputmode: 'numeric', maxlength: 5 }),
+    user: text('sftp-user', ''), path: text('sftp-path', connect ? '' : `kinolune/${bk.nas || 'nas'}`),
     key: text('connect-key', '', { autocapitalize: 'characters', class: 'mono' }),
   };
   const w = {
@@ -189,6 +200,9 @@ async function placeWizard(connect) {
     bucket: field({ label: t('bk.s3_bucket'), control: f.bucket }), prefix: field({ label: t('bk.s3_prefix'), control: f.prefix }),
     region: field({ label: t('bk.s3_region'), control: f.region, hint: t('bk.s3_region_hint') }),
     access_key: field({ label: t('bk.s3_access'), control: f.access_key }), secret_key: field({ label: t('bk.s3_hidden'), control: f.secret_key }),
+    host: field({ label: t('bk.sftp_host'), control: f.host }), port: field({ label: t('bk.sftp_port'), control: f.port }),
+    user: field({ label: t('bk.sftp_user'), control: f.user, hint: t('bk.sftp_user_hint') }),
+    path: field({ label: t('bk.folder'), control: f.path, hint: t('bk.sftp_path_hint') }),
     key: field({ label: t('bk.key_field'), control: f.key, hint: t('bk.key_field_hint') }),
   };
   const group = uid('disk');
@@ -204,8 +218,9 @@ async function placeWizard(connect) {
     })),
     disks.length || (free.length && !connect) ? null : caption(t('bk.no_disks')));
   const s3Box = h('div.stack', w.endpoint, h('div.form-row', w.bucket, w.prefix), w.region, h('div.form-row', w.access_key, w.secret_key), connect ? null : caption(t('bk.s3_advice')));
+  const sftpBox = h('div.stack', h('div.form-row', w.host, w.port), w.user, w.path, connect ? null : caption(t('bk.sftp_advice')));
   const kindName = uid('kind');
-  const show = () => { usbBox.hidden = kind !== 'usb'; s3Box.hidden = kind !== 's3'; };
+  const show = () => { usbBox.hidden = kind !== 'usb'; s3Box.hidden = kind !== 's3'; sftpBox.hidden = kind !== 'sftp'; };
   show();
   const sch = scheduleFields('daily', '03:00');
   const body = h('div.stack',
@@ -214,15 +229,17 @@ async function placeWizard(connect) {
     h('div.stack.tight', { role: 'radiogroup', 'aria-label': t('bk.where') },
       h('h3', t('bk.where')),
       choice({ type: 'radio', name: kindName, value: 'usb', checked: kind === 'usb', label: t('bk.kind_usb'), hint: connect ? null : t('bk.kind_usb_hint'), testid: 'kind-usb', onChange: () => { kind = 'usb'; show(); } }),
+      choice({ type: 'radio', name: kindName, value: 'sftp', checked: kind === 'sftp', label: t('bk.kind_sftp'), hint: connect ? null : t('bk.kind_sftp_hint'), testid: 'kind-sftp', onChange: () => { kind = 'sftp'; show(); } }),
       choice({ type: 'radio', name: kindName, value: 's3', checked: kind === 's3', label: t('bk.kind_s3'), hint: connect ? null : t('bk.kind_s3_hint'), testid: 'kind-s3', onChange: () => { kind = 's3'; show(); } })),
-    usbBox, s3Box,
+    usbBox, sftpBox, s3Box,
     connect ? w.key : [sourcesList(bk.sources || [], picked), sch.el], err);
   const check = () => {
     for (const x of Object.values(w)) x.setError('');
     err.hidden = true;
-    const need = ['name', ...(kind === 's3' ? ['endpoint', 'bucket', 'prefix', 'access_key', 'secret_key'] : []), ...(connect ? ['key'] : [])];
+    const need = ['name', ...(kind === 's3' ? ['endpoint', 'bucket', 'prefix', 'access_key', 'secret_key'] : kind === 'sftp' ? ['host', 'user', 'path'] : []), ...(connect ? ['key'] : [])];
     const bad = need.filter((k) => !f[k].value.trim());
     for (const k of bad) w[k].setError(t('common.required'));
+    if (kind === 'sftp' && !(Number(f.port.value || 22) >= 1 && Number(f.port.value || 22) <= 65535)) { bad.push('port'); w.port.setError(t('bk.number_range', { min: 1, max: 65535 })); }
     const msg = kind === 'usb' && !disk && !format ? t('bk.pick_disk') : !connect && !picked.size ? t('bk.pick_source') : '';
     if (msg) { err.textContent = msg; err.hidden = false; }
     return !bad.length && !msg;
@@ -246,9 +263,14 @@ async function placeWizard(connect) {
     }
   }
   let made = null;
+  let sftp = null;
+  if (kind === 'sftp') {
+    sftp = { host: v.host, port: Number(v.port || 22), user: v.user, path: v.path.replace(/\/+$/, '') };
+    try { sftp.seen = await post('/api/v1/backups/host', { host: sftp.host, port: sftp.port }, { label: t('bk.task_host', { host: sftp.host }), timeout: SLOW }); } catch (e) { toast(placeError(e), 'bad'); return null; }
+  }
   const copies = format ? await askCopies([format]) : {};
   if (!copies) return null;
-  await withAdminPassword({
+  const make = () => withAdminPassword({
     intro: format ? t('bk.format_confirm', { model: format.model || format.id }) : connect ? t('bk.connect_confirm') : t('bk.add_confirm', { name: v.name }),
     submit: format ? t('bk.format_and_add') : connect ? t('bk.connect_do') : t('bk.add_do'),
     run: async (pw) => {
@@ -257,15 +279,45 @@ async function placeWizard(connect) {
           disk = (await post('/api/v1/backups/disks/format', { disk: format.id, ...copies, admin_password: pw }, { label: t('bk.task_format'), timeout: SLOW })).uuid;
           format = null;
         }
-        const place = kind === 's3' ? { endpoint: v.endpoint, bucket: v.bucket, prefix: v.prefix, region: v.region, access_key: v.access_key, secret_key: v.secret_key } : { disk, folder };
+        const place = kind === 's3' ? { endpoint: v.endpoint, bucket: v.bucket, prefix: v.prefix, region: v.region, access_key: v.access_key, secret_key: v.secret_key }
+          : kind === 'sftp' ? { host: sftp.host, port: sftp.port, user: sftp.user, path: sftp.path, host_key: sftp.seen.host_key, password: sftp.password } : { disk, folder };
         const req = { name: v.name, kind, ...place, sources: [...picked], every: sch.ev.value, at: sch.tm.value || '03:00', enabled: !connect, admin_password: pw };
         if (connect) req.recovery_key = v.key;
         made = await post(connect ? '/api/v1/backups/connect' : '/api/v1/backups', req, { label: connect ? t('bk.task_connect', { name: v.name }) : t('bk.task_add', { name: v.name }), timeout: SLOW });
       } catch (e) { rethrow(e); }
     },
   });
+  // After a refusal the owner comes back to the password of the other NAS, not to an empty form.
+  for (;;) {
+    if (kind === 'sftp') {
+      sftp.password = await askOtherHost(sftp);
+      if (sftp.password === null) return null;
+    }
+    await make();
+    if (made || kind !== 'sftp') break;
+  }
   await store.refresh(['backups']);
   return made;
+}
+
+/**
+ * The other NAS before it is trusted: its fingerprint, and how it lets us in.
+ * Resolves the password ('' when our key is already there) or null.
+ */
+async function askOtherHost(o) {
+  const pass = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 256, 'data-testid': 'sftp-password' });
+  const ok = await dialog({
+    title: t('bk.sftp_check', { host: o.host }), testid: 'sftp-check', wide: true,
+    body: h('div.stack',
+      h('p', t('bk.sftp_finger')),
+      h('p.mono.wrap-any', { 'data-testid': 'sftp-fingerprint' }, o.seen.fingerprint),
+      field({ label: t('bk.sftp_password', { user: o.user }), control: pass, hint: t('bk.sftp_password_hint') }),
+      h('details', h('summary', t('bk.sftp_by_hand')),
+        h('div.stack.tight', h('p', t('bk.sftp_by_hand_text', { user: o.user })),
+          h('div.row', h('code.mono.wrap-any', { 'data-testid': 'sftp-key' }, `restrict ${o.seen.public_key}`), copyButton(`restrict ${o.seen.public_key}`, t('bk.sftp_our_key')))))),
+    buttons: [{ label: t('common.cancel'), value: null }, { label: t('bk.sftp_trust'), kind: 'primary', testid: 'confirm', value: true }],
+  });
+  return ok ? pass.value : null;
 }
 
 async function addBackup(ctx) {
@@ -491,7 +543,7 @@ async function forgetBackup(b, ctx) {
 }
 
 function warningWord(w) {
-  return ({ http: t('bk.warn_http'), unversioned: t('bk.warn_unversioned'), can_delete_versions: t('bk.warn_can_delete') })[w] || w;
+  return ({ http: t('bk.warn_http'), unversioned: t('bk.warn_unversioned'), can_delete_versions: t('bk.warn_can_delete'), can_delete_copies: t('bk.warn_can_delete_copies') })[w] || w;
 }
 
 function targetSummary(b) {
@@ -511,8 +563,9 @@ function targetSummary(b) {
       [t('bk.trial'), at(st.trial)],
       [t('bk.contents'), b.sources.map(sourceWord).join(', ')],
       [t('bk.when'), b.enabled ? whenWord(b) : t('bk.off')],
-      [t('bk.place'), b.kind === 's3' ? `${b.bucket}/${b.prefix}` : `Kinolune Backup/${b.folder}`, { mono: true }],
+      [t('bk.place'), placeWord(b), { mono: true }],
       b.kind === 's3' ? [t('bk.s3_endpoint'), b.endpoint, { mono: true }] : null,
+      b.kind === 'sftp' ? [t('bk.sftp_host'), `${b.user}@${b.host}${b.port && b.port !== 22 ? `:${b.port}` : ''}`, { mono: true }] : null,
     ].filter(Boolean), { testid: 'backup-kv' })));
 }
 
