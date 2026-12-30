@@ -55,6 +55,8 @@ type InstallInfoDisk struct {
 	Model string `json:"model"`
 	Size  uint64 `json:"size"`
 	Path  string `json:"path"`
+	// Encrypted: LUKS2, opened by the TPM (DIST-022).
+	Encrypted bool `json:"encrypted,omitempty"`
 }
 
 // InstallInfoPool is the optional data partition.
@@ -105,7 +107,7 @@ func (in *Installer) configure(ctx context.Context) (err error) {
 
 	uuids := map[string]string{}
 	for _, p := range in.Layout.Parts {
-		u, err := in.blkUUID(ctx, p.Device)
+		u, err := in.blkUUID(ctx, p.FSDevice())
 		if err != nil {
 			return err
 		}
@@ -152,6 +154,13 @@ func (in *Installer) configure(ctx context.Context) (err error) {
 	}
 
 	relabel := []string{filepath.Join(etc, "hostname"), filepath.Join(etc, "fstab")}
+	if a.Disk.Encrypt {
+		files, err := in.writeKeys(deploy)
+		if err != nil {
+			return err
+		}
+		relabel = append(relabel, files...)
+	}
 	if nm := NMConnection(a.Network, in.NewUUID()); nm != "" {
 		in.step("Network: %s", a.Network.Mode)
 		dir := filepath.Join(etc, "NetworkManager", "system-connections")
@@ -177,7 +186,7 @@ func (in *Installer) configure(ctx context.Context) (err error) {
 		InstallerVersion: in.Version, Hostname: a.Hostname, Language: a.Language, AdminUser: a.User.Name,
 		UpdateChannel: a.Image.Channel,
 		Image:         InstallInfoImage{Source: a.Image.Source, Target: a.Image.Target, SignaturePolicyEnforce: a.Image.Enforce()},
-		Disk:          InstallInfoDisk{Model: in.Disk.Model, Size: in.Disk.Size, Path: in.Disk.Path},
+		Disk:          InstallInfoDisk{Model: in.Disk.Model, Size: in.Disk.Size, Path: in.Disk.Path, Encrypted: a.Disk.Encrypt},
 		FileSystems:   uuids, DataPool: pool, Network: a.Network.Mode, FirstBoot: true,
 	}
 	data, err := json.MarshalIndent(info, "", "  ")

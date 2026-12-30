@@ -226,5 +226,14 @@ func runInstall(ctx context.Context, args []string, stdin io.Reader, stdout, std
 			return errors.New("cancelled, nothing was written")
 		}
 	}
-	return in.Run(ctx)
+	if a.Disk.Encrypt && !install.TPM2("/") {
+		return install.ErrNoTPM // before anything is written
+	}
+	if err := in.Run(ctx); err != nil {
+		return err
+	}
+	if in.RecoveryKey != "" {
+		fmt.Fprintf(stdout, "\nRecovery key of the disk, write it down, it is not shown again:\n\n    %s\n\n", in.RecoveryKey)
+	}
+	return nil
 }

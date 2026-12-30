@@ -46,6 +46,7 @@ alpha-installer install --answers answers.json --dry-run --from DIR   # план
    | 4 | `kinolune-data` (если `data_partition`) | остаток | btrfs | `/var/srv/data/<data_pool>` |
 
 3. **`bootc install to-filesystem`** из `containers-storage` (офлайн-образ ISO) с `--target-imgref` на реестр, `--enforce-container-sigpolicy` и `--skip-finalize`. По умолчанию bootc запускается в привилегированном контейнере самого образа (`podman run --pull=never …`), `runner: "host"` вызывает `bootc` живой системы с `--source-imgref`.
+   С `disk.encrypt` (DIST-022, [ADR](../../docs/adr/NNNN-system-disk-encryption.md)) разделы 3 и 4 — тома LUKS2 `kinolune-root` и `kinolune-data`, файловые системы на них. Ключи: TPM (PCR 7), запасной ключ (показывается один раз: на экране, на странице или в конце `install --answers`) и файл в `/etc/cryptsetup-keys.d` на самом корне. Аргументы ядра — `rd.luks.name` и `rd.luks.options=…=tpm2-device=auto,tries=0`, раздел данных — в `/etc/crypttab`. В установленной системе ключами занимается `/usr/libexec/alpha/kinolune-disk-key`.
 4. **Настройка:** сабволюм `@var` с содержимым `/var` и строка в `/etc/fstab`; `/etc/hostname`; пользователь в группе `wheel` с паролем yescrypt и домашним каталогом `/var/home/<имя>`; NetworkManager-подключение `kinolune-lan`; `/var/lib/alpha/install.json`; метки SELinux (`setfiles`).
 
 ### Файл ответов (схема версии 1)
@@ -58,6 +59,7 @@ JSON, неизвестные поля — ошибка, все ошибки по
 | `disk.path` | да | — | весь диск: `/dev/disk/by-id/…` или `/dev/nvme0n1` |
 | `disk.data_partition` | | `false` | оставить остаток диска под данные |
 | `disk.root_size_gib` | | `64` (только с `data_partition`) | размер корня, не меньше 16 |
+| `disk.encrypt` | | `false` | зашифровать корень и раздел данных (LUKS2), нужен TPM 2.0 |
 | `disk.data_pool` | | `media` (только с `data_partition`) | имя пула: `/var/srv/data/<имя>` |
 | `hostname` | | `kinolune` | имя хоста (a-z, 0-9, `-`) |
 | `user.name` | да | — | администратор (a-z, 0-9, `-`, `_`; не `root`) |

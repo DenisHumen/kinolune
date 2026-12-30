@@ -1,0 +1,61 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Keys of the encrypted system disk (DIST-022, made by the installer, internal/install/crypt.go).
+#
+#   kinolune-disk-key status     is the disk encrypted, does the TPM open it
+#   kinolune-disk-key renew      give the TPM its key again if it does not open the disk
+#                                (kinolune-disk-key.service does it at every start)
+#   kinolune-disk-key recovery   make a new recovery key and show it once; the old one stops working
+#
+# The TPM gives its key out only while PCR 7 (Secure Boot: on or off, whose signatures are
+# trusted) is as it was. An update of the firmware changes it: then the start asks for the
+# recovery key, once, and "renew" binds the TPM to the new state.
+set -euo pipefail
+
+root=kinolune-root data=kinolune-data
+key_of() { echo "/etc/cryptsetup-keys.d/$1.key"; }
+# "|| true": cryptsetup fails for a volume that is not there.
+partition_of() { { cryptsetup status "$1" 2>/dev/null || true; } | awk '$1 == "device:" { print $2 }'; }
+tpm_opens() { cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "$1" </dev/null >/dev/null 2>&1; }
+has_tpm() { [[ "$(cat /sys/class/tpm/tpm0/tpm_version_major 2>/dev/null)" == 2 ]]; }
+
+[[ "${EUID}" == 0 ]] || { echo "kinolune-disk-key: run it with sudo" >&2; exit 1; }
+part="$(partition_of "${root}")"
+key="$(key_of "${root}")"
+
+case "${1:-status}" in
+    status)
+        [[ -n "${part}" ]] || { echo "The system disk is not encrypted."; exit 0; }
+        if tpm_opens "${part}"; then
+            echo "The system disk (${part}) is encrypted. The TPM of this computer opens it at the start."
+        else
+            echo "The system disk (${part}) is encrypted. The TPM does not open it: the next start asks for the recovery key."
+        fi
+        ;;
+    renew)
+        if [[ -z "${part}" ]] || ! has_tpm || tpm_opens "${part}"; then exit 0; fi
+        # Wiped first, on its own: systemd compares only the PCRs, and with those unchanged it
+        # takes the key of another TPM for this one's and does nothing.
+        systemd-cryptenroll --wipe-slot=tpm2 "${part}"
+        systemd-cryptenroll --unlock-key-file="${key}" --tpm2-device=auto --tpm2-pcrs=7 "${part}"
+        tpm_opens "${part}" || { echo "kinolune-disk-key: the TPM still does not open the disk" >&2; exit 1; }
+        echo "The TPM has a new key for the system disk: the next start does not ask."
+        ;;
+    recovery)
+        [[ -n "${part}" ]] || { echo "The system disk is not encrypted." >&2; exit 1; }
+        new="$(systemd-cryptenroll --unlock-key-file="${key}" --wipe-slot=recovery --recovery-key "${part}" 2>/dev/null)"
+        [[ "${new}" =~ ^([cbdefghijklnrtuv]{8}-){7}[cbdefghijklnrtuv]{8}$ ]] || { echo "no new key was made" >&2; exit 1; }
+        # The same key opens the data partition: slot 1 there (recoverySlot in crypt.go).
+        extra="$(partition_of "${data}")"
+        if [[ -n "${extra}" ]]; then
+            cryptsetup luksKillSlot --batch-mode --key-file "$(key_of "${data}")" "${extra}" 1 || true
+            printf '%s' "${new}" | cryptsetup luksAddKey --batch-mode --pbkdf pbkdf2 --pbkdf-force-iterations 1000 \
+                --key-file "$(key_of "${data}")" --new-key-slot 1 "${extra}" -
+        fi
+        printf '\n    %s\n\nWrite it down: it is not shown again. The old recovery key does not work any more.\n' "${new}"
+        ;;
+    *)
+        sed -n 's/^#   //p' "$0" >&2
+        exit 2
+        ;;
+esac
