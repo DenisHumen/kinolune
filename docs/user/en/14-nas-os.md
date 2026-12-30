@@ -210,3 +210,7 @@ If you don't remember the password, or the system does not see its disk, start t
 | The app doesn't see the server | open `https://kinolune.local:8487`: if the page opens, add the server by that address in Kinolune on the device |
 
 For the rest see [Troubleshooting](12-troubleshooting.md).
+
+## What the system is based on
+
+Kinolune OS is based on Fedora® Linux: the packages come from there, the rest is ours. The Fedora Project neither provides nor supports this system; ask us. The unmodified Fedora Linux is at [fedoraproject.org](https://fedoraproject.org/). Fedora is a registered trademark of Red Hat, Inc., or its subsidiaries in the United States and other countries.
