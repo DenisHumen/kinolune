@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Windows-ПК: что в работе
 
-Обновлено: 2026-12-30, 14:38 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md): собираются сами после каждого слияния.
+Обновлено: 2026-12-30, 15:13 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md): собираются сами после каждого слияния.
 
 ## Сегодня, 30 декабря
 
@@ -9,7 +9,9 @@
 
 | Что изменится | Задача | PR | Состояние |
 |---|---|---|---|
-| Музыка и книги в режиме ТВ | DSN-071 | [#1507](https://github.com/DenisHumen/kinolune/pull/1507) | В работе с 14:40 |
+| Музыка и книги в режиме ТВ | DSN-071 | [#1507](https://github.com/DenisHumen/kinolune/pull/1507) | Готово, ждёт проверок. На настоящем телевизоре не проверено |
+| Экран покоя в режиме ТВ: кадр фильма и часы через 5 минут | DSN-074, первая часть | [#1510](https://github.com/DenisHumen/kinolune/pull/1510) | Готово, ждёт проверок. На настоящем телевизоре не проверено |
+| Телевизор, который проснулся, спрашивает, кто смотрит | DSN-073, первая часть | [#1511](https://github.com/DenisHumen/kinolune/pull/1511) | В работе |
 | Выпуск приложения `0.1.0-alpha.32` и сервера `0.1.0-alpha.5` | — | [пробная сборка](https://github.com/DenisHumen/kinolune/actions/runs/52751545097) | Собирается на всех платформах; публикация ждёт слова владельца |
 | Две уязвимости zbus на Linux закрыты | — | [#1493](https://github.com/DenisHumen/kinolune/pull/1493) | Влито |
 | Сборка выпуска для Linux: проверка бандла | PKG-002 | [#1494](https://github.com/DenisHumen/kinolune/pull/1494) | Влито |
