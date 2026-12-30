@@ -5,6 +5,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +35,7 @@ func testEnv(t *testing.T, root, tty bool) env {
 		resolve: func(p string) (string, error) { return p, nil },
 		isTTY:   func() bool { return tty },
 		isRoot:  func() bool { return root },
+		uefi:    func() bool { return true },
 		live:    disks.Dir(fixtures + "04-qemu-ci"),
 	}
 }
@@ -90,6 +93,26 @@ func TestInstallRefusals(t *testing.T) {
 				t.Fatalf("got %v, want %q\n%s", err, c.want, out.String())
 			}
 		})
+	}
+}
+
+// BUG-426: with the old BIOS nothing about the disk may even begin.
+func TestBIOSRefused(t *testing.T) {
+	e := testEnv(t, true, true)
+	e.uefi = func() bool { return false }
+	ans := writeAnswers(t, nvme)
+	var out bytes.Buffer
+	err := runInstall(context.Background(), []string{"--answers", ans, "--yes"}, nil, &out, &out, e)
+	if !errors.Is(err, install.ErrBIOS) || out.Len() != 0 {
+		t.Fatalf("got %v\n%s", err, out.String())
+	}
+	err = runInstall(context.Background(), []string{"--answers", ans, "--dry-run"}, nil, &out, &out, e)
+	if err != nil || !strings.Contains(out.String(), "would be refused") {
+		t.Fatalf("dry run: %v\n%s", err, out.String())
+	}
+	te := &tuiEnv{e: e, src: e.live, resolve: e.resolve}
+	if _, err := te.Install(context.Background(), mustAnswers(t, nvme), io.Discard); !errors.Is(err, install.ErrBIOS) {
+		t.Fatalf("screens: %v", err)
 	}
 }
 
