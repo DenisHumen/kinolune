@@ -44,12 +44,6 @@ Future<void> _open(WidgetTester t, AppServices s, [FormFactor? ff]) async {
   await settle(t);
 }
 
-/// The profile without a PIN of its own.
-LibraryProfile _openProfile(AppServices s) => s.profileControl.all.firstWhere(
-  (p) => !p.hasPin && !ProfileController.isRestricted(p),
-  orElse: () => s.profileControl.all.firstWhere((p) => p.isKid),
-);
-
 void main() {
   setUpAll(loadAppFonts);
 
@@ -133,7 +127,17 @@ void main() {
     final (s, _, _) = await _services(kid: true);
     final ctl = s.profileControl..watchAsGuest();
     expect(ctl.guest, isTrue);
-    expect(await ctl.switchTo(_openProfile(s)), PinCheck.ok);
+    expect(await ctl.switchTo(ctl.active!), PinCheck.ok);
+    expect(ctl.guest, isFalse);
+
+    ctl.watchAsGuest();
+    // The limits of the child hold: the way to a grown-up asks for the PIN.
+    final sam = ctl.all.firstWhere((p) => p.name == 'Sam');
+    expect(ctl.needsFor(sam).parentPin, isTrue);
+    expect(await ctl.switchTo(sam), PinCheck.wrong);
+    expect(ctl.guest, isTrue);
+    expect(await ctl.verifyParent('1234'), PinCheck.ok);
+    expect(await ctl.switchTo(sam), PinCheck.ok);
     expect(ctl.guest, isFalse);
   });
 

@@ -6984,7 +6984,7 @@
   "profilesFoldersFromKid": "In a restricted profile only its own folders are listed. Switch to a parent profile to choose others.",
   "profilesGateSearch": "Search is locked",
   "profilesGateSettings": "Settings are locked in this profile",
-  "profilesGuest": "Just watch, no profile",
+  "profilesGuest": "Just watching",
   "@profilesGuest": {
     "description": "Last circle of the profile picker on a TV: watch without choosing a person; nothing watched is saved."
   },
