@@ -127,7 +127,7 @@ class _Hint extends StatelessWidget {
           padding: EdgeInsets.only(top: tvPx(156), right: tvPx(80)),
           child: TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),
-            duration: PaMotion.of(context).medium,
+            duration: PaMotion.of(context).fast,
             builder: (_, t, child) => Opacity(opacity: t, child: child),
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: tvPx(520)),
