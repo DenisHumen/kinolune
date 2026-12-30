@@ -631,6 +631,8 @@ class _Volume extends StatelessWidget {
           builder: (context, level, _) => Semantics(
             slider: true,
             value: '${level.round()} %',
+            increasedValue: '${(level + step).clamp(0, 100).round()} %',
+            decreasedValue: '${(level - step).clamp(0, 100).round()} %',
             onIncrease: () => loudness.step(step),
             onDecrease: () => loudness.step(-step),
             child: _Line(
