@@ -229,8 +229,14 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
 
   /// On a TV a message is only read: what it offers is in «Уведомления» of
   /// the quick menu (docs/design/tv-mode.md 10.12).
-  bool get _hasCard =>
-      _notices.current != null && !_held && !KDensity.of(context).isTv;
+  bool get _hasCard => switch (_notices.current) {
+    final n? => !_held && !_onlyRead(n),
+    null => false,
+  };
+
+  /// The phone that types in a field here keeps its card and its «Отмена».
+  bool _onlyRead(InAppNotice n) =>
+      KDensity.of(context).isTv && n.kind != InAppNoticeKind.remoteInput;
 
   /// The first thing to press on the capsule that stays, if one is shown.
   FocusNode? get _standingFirst => _standing.context == null
@@ -401,7 +407,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
           ? const SizedBox.shrink(key: ValueKey(-1))
           : KeyedSubtree(
               key: ValueKey(serial),
-              child: tv
+              child: _onlyRead(n)
                   ? TvMessage(notice: n)
                   : FloatingCard(
                       child: _NoticeCard(

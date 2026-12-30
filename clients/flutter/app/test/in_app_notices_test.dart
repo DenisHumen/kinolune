@@ -23,9 +23,11 @@ import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/tv_mode/quick_menu/quick_menu.dart';
+import 'package:kinolune/tv_mode/tv_root.dart';
 import 'package:kinolune/widgets/artwork.dart';
-import 'package:kinolune/widgets/notice_capsule.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -51,6 +53,7 @@ InAppNotice _n(
 );
 
 final _card = find.byKey(const ValueKey('in-app-notice'));
+final _message = find.byKey(const ValueKey('tv-message'));
 final _action = find.byKey(const ValueKey('notice-action'));
 final _dismiss = find.byKey(const ValueKey('notice-dismiss'));
 
@@ -216,16 +219,19 @@ void main() {
         ..post(_n('First', body: 'body one'))
         ..post(_n('Second'));
       await settle(t, 4);
-      expect(_card, findsOneWidget);
+      expect(_message, findsOneWidget);
       expect(find.text('First'), findsOneWidget);
       expect(find.text('Second'), findsNothing);
-      // The next one shows its edge, in words for a screen reader (DSN-054).
-      expect(t.widget<NoticeStackEdge>(find.byType(NoticeStackEdge)).more, 1);
+      // Read and gone (DSN-074): nothing to press, nowhere for the remote.
+      expect(_action, findsNothing);
+      expect(_dismiss, findsNothing);
+      await pressKey(t, LogicalKeyboardKey.f6);
       expect(FocusManager.instance.primaryFocus, same(before));
       // Top right on TV, whose canvas is half of this screen (DSN-061).
-      final box = t.getRect(_card);
+      final box = t.getRect(_message);
       expect(box.right, greaterThan(1920 - 120));
-      expect(box.top, lessThan(120 * 2));
+      expect(box.top, closeTo(156, 2));
+      expect(box.width, closeTo(520, 2));
 
       await t.pump(InAppNotice.defaultDuration);
       await settle(t, 4);
@@ -233,8 +239,46 @@ void main() {
       expect(find.text('Second'), findsOneWidget);
       await t.pump(InAppNotice.defaultDuration);
       await settle(t, 4);
-      expect(_card, findsNothing);
+      expect(_message, findsNothing);
       expect(FocusManager.instance.primaryFocus, same(before));
+    });
+
+    testWidgets('a TV keeps what came in «Уведомления» of the quick menu', (
+      t,
+    ) async {
+      final s = await _app(t, ff: FormFactor.tv, size: const Size(960, 540));
+      final opened = <String>[];
+      s.notices
+        ..post(_n('First', body: 'one', onAction: (_) => opened.add('First')))
+        ..post(_n('Second', onAction: (_) => opened.add('Second')))
+        ..post(_n('Typing', kind: InAppNoticeKind.remoteInput));
+      expect(s.notices.kept.map((n) => n.id), ['Second', 'First']);
+      s.notices
+        ..expire()
+        ..expire()
+        ..remove('Typing');
+      await settle(t, 4);
+      expect(
+        toggleTvQuickMenu(TvRoot.maybeOf(t.element(find.byType(AppShell)))),
+        isTrue,
+      );
+      await settle(t, 6);
+      final tile = find.byKey(const ValueKey('tv-quick-notices'));
+      expect(find.descendant(of: tile, matching: find.text('2')), findsOne);
+      await t.tap(tile);
+      await settle(t, 6);
+      await capture(t, 'dsn-074-notices');
+      expect(find.text('First'), findsOneWidget);
+      // The newest has the remote.
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await pressKey(t, LogicalKeyboardKey.enter);
+      await settle(t, 8);
+      expect(opened, ['First']);
+      expect(s.notices.kept.map((n) => n.id), ['Second']);
+      expect(find.byKey(const ValueKey('tv-quick-menu')), findsNothing);
+      // Another person sees nothing of it.
+      s.notices.clear();
+      expect(s.notices.kept, isEmpty);
     });
 
     testWidgets('remote: Up at the top reaches the card, Down returns, '
@@ -244,6 +288,8 @@ void main() {
       s.notices.post(
         _n(
           'Severance',
+          // The one card with buttons on a TV (DSN-074).
+          kind: InAppNoticeKind.remoteInput,
           body: 'New episode',
           onAction: (_) {},
           onDismiss: () => dismissed++,
@@ -293,7 +339,14 @@ void main() {
       'a remote on the page goes up the page first, not to the card',
       (t) async {
         final s = await _app(t, ff: FormFactor.tv, size: const Size(960, 540));
-        s.notices.post(_n('a', body: 'b', onAction: (_) {}));
+        s.notices.post(
+          _n(
+            'a',
+            kind: InAppNoticeKind.remoteInput,
+            body: 'b',
+            onAction: (_) {},
+          ),
+        );
         await settle(t, 4);
         for (var i = 0; i < 3; i++) {
           await pressKey(t, LogicalKeyboardKey.arrowDown);
@@ -318,6 +371,9 @@ void main() {
         s.notices.post(
           _n(
             'A stream with quite a long name is on air now',
+            kind: ff == FormFactor.tv
+                ? InAppNoticeKind.remoteInput
+                : InAppNoticeKind.live,
             body: 'And a second line that says what goes on there',
             onAction: (_) {},
           ),
@@ -679,7 +735,7 @@ void main() {
         ),
       );
       await settle(t, 6);
-      expect(_card, findsOneWidget);
+      expect(_message, findsOneWidget);
       await capture(t, '04-tv-live');
     });
   });
