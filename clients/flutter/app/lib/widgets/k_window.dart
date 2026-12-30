@@ -119,8 +119,12 @@ class _KWindowState extends State<KWindow> {
                   Text(
                     m,
                     style: d.isTv
-                        ? settingsLeadStyle(context)
-                              ?.copyWith(fontSize: 14.5, height: 38 / 29)
+                        ? settingsLeadStyle(context)?.copyWith(
+                            fontSize: 14.5,
+                            height: 38 / 29,
+                            // Read from a sofa.
+                            color: KColors.textPrimary.withValues(alpha: .8),
+                          )
                         : settingsLeadStyle(context),
                   ),
                 ],
