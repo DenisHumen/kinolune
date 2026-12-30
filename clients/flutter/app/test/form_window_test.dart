@@ -222,7 +222,7 @@ void main() {
     });
   });
 
-  testWidgets('BUG-436: another row in the same place starts closed', (
+  testWidgets('BUG-444: another row in the same place starts closed', (
     t,
   ) async {
     Widget page(String key, {required bool open}) => MaterialApp(

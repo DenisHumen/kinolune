@@ -174,7 +174,7 @@ class AndroidServerChecks implements NoticeBackground {
   }
 }
 
-/// Asks Android 13+ for notifications, once for the whole app (BUG-435): not
+/// Asks Android 13+ for notifications, once for the whole app (BUG-443): not
 /// over the first page of the setup, where nobody knows yet what they would be
 /// about, but when there is a library, or with the first download.
 Future<void> askForNotificationsOnce(
@@ -261,7 +261,7 @@ class ServerNotices {
     final on = await enabled();
     await background.apply(on: on);
     final ask = askPermission;
-    // BUG-435: the first start is the setup; the next one asks.
+    // BUG-443: the first start is the setup; the next one asks.
     if (on &&
         ask != null &&
         await preferences.read(Preferences.onboardingDone) == 'true') {
