@@ -96,6 +96,7 @@ for round in $(seq 1 "${ROUNDS}"); do
         exec 7< media/mirror/film
         attach "$lost"; keep; open_for_reading # somebody watches the film
         exec 7<&-
+        mount --bind -o ro pools/mirror/snapshots/media media/mirror/.snapshots # systemd mounted it at the same moment
         keep
     fi
     is "STATE=ok INTERRUPTED=false MEMBERS=2 READONLY=false"

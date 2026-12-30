@@ -206,12 +206,16 @@ func reopen(ctx context.Context, run Runner, p Paths, x Pool) error {
 		return nil
 	}
 	for _, dir := range []string{filepath.Join(media, ".snapshots"), media, mnt} {
-		if _, _, mounted := Usage(dir); !mounted {
-			continue
-		}
-		if _, err := run.Run(ctx, "", "umount", dir); err != nil {
-			mountFolders(ctx, run, p, x.Name) // what was taken down already
-			return nil
+		// systemd and this program may have mounted the same folder at the same
+		// moment: it lies there twice then.
+		for range 8 {
+			if _, _, mounted := Usage(dir); !mounted {
+				break
+			}
+			if _, err := run.Run(ctx, "", "umount", dir); err != nil {
+				mountFolders(ctx, run, p, x.Name) // what was taken down already
+				return nil
+			}
 		}
 	}
 	_, err := bringUp(ctx, run, p, x)
