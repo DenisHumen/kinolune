@@ -193,6 +193,9 @@ abstract class Preferences {
   /// absent = 100.
   static const tvModeSize = 'tv_mode_size';
 
+  /// When «Удерживайте ОК» was shown last on this TV (DSN-073).
+  static const tvHoldHintAt = 'tv_hold_hint_at';
+
   /// DSN-067: how high the large pictures of titles were raised on a TV,
   /// JSON `{id: step}`; absent = none.
   static const tvRaisedPictures = 'tv_raised_pictures';

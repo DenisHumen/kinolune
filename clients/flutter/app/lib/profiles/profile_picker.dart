@@ -16,7 +16,9 @@ import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../theme/tv_colours.dart';
 import '../screens/detail_sections.dart' show heroTitleStyle;
+import '../tv_mode/shell/tv_top_bar.dart' show TvTopBar;
 import '../widgets/focusable.dart';
+import '../widgets/k_overlays.dart' show onCanvas;
 import 'profile_avatar.dart';
 import 'profile_flows.dart';
 
@@ -118,8 +120,15 @@ class _ProfileGridState extends State<ProfileGrid> {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     final still = PaMotion.of(context).reduceMotion;
     final box = tile.findRenderObject();
+    // On the canvas: the TV mode of a computer draws it larger.
     final from = box is RenderBox && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
+        ? Rect.fromPoints(
+            onCanvas(context, box.localToGlobal(Offset.zero)),
+            onCanvas(
+              context,
+              box.localToGlobal(box.size.bottomRight(Offset.zero)),
+            ),
+          )
         : null;
     setState(() => _asked = p.id);
     final bool switched;
@@ -398,6 +407,27 @@ class _OpeningState extends State<_Opening>
         builder: (context, child) {
           final t = Curves.easeOutCubic.transform(_t.value);
           final from = widget.from;
+          // A TV has a place for the one who watches: the circle flies there
+          // (docs/design/tv-mode.md 10.9) and is it at the end.
+          if (KDensity.of(context).isTv) {
+            if (TvTopBar.who case final who?) {
+              final to = Rect.fromPoints(
+                onCanvas(context, who.topLeft),
+                onCanvas(context, who.bottomRight),
+              );
+              return Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: Rect.lerp(from, to, t)!,
+                    child: KeyedSubtree(
+                      key: const ValueKey('profile-flight'),
+                      child: child!,
+                    ),
+                  ),
+                ],
+              );
+            }
+          }
           return Stack(
             children: [
               Positioned.fromRect(
