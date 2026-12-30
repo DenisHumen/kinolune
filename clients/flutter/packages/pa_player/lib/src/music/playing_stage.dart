@@ -8,6 +8,7 @@
 // corner to make room for them. One spring drives that, so a second touch
 // in the middle turns it round.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -68,7 +69,19 @@ class PlayingStage extends StatefulWidget {
     this.tv = false,
     this.lamp,
     this.landing,
+    this.below,
+    this.activity,
   });
+
+  /// A TV: a strip along the lower edge, what plays next (DSN-071).
+  final Widget? below;
+
+  /// Tells of input that is no key of a keyboard: a gamepad, a phone. A TV
+  /// left alone keeps only the cover, the name and the line.
+  final Listenable? activity;
+
+  /// How long a TV is left alone before that.
+  static const restAfter = Duration(seconds: 30);
 
   static List<Widget> _none(PlayerBarLayout _) => const [];
 
@@ -146,6 +159,11 @@ class _PlayingStageState extends State<PlayingStage>
     super.initState();
     _panel = widget.panel;
     _open.addListener(_settled);
+    if (widget.tv) {
+      HardwareKeyboard.instance.addHandler(_onKey);
+      widget.activity?.addListener(_wake);
+      _wake();
+    }
     // A page that opens at once has no frame of its animation to tell.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _arrive();
@@ -167,6 +185,10 @@ class _PlayingStageState extends State<PlayingStage>
   void didUpdateWidget(PlayingStage old) {
     super.didUpdateWidget(old);
     if (widget.panel != null) _panel = widget.panel;
+    if (widget.tv && widget.activity != old.activity) {
+      old.activity?.removeListener(_wake);
+      widget.activity?.addListener(_wake);
+    }
     if ((old.panel == null) == (widget.panel == null)) return;
     final to = widget.panel == null ? 0.0 : 1.0;
     if (PaMotion.of(context).reduceMotion) {
@@ -193,6 +215,32 @@ class _PlayingStageState extends State<PlayingStage>
     }
   }
 
+  // ------------------------------------------------- a TV that is left alone
+
+  bool _resting = false;
+  Timer? _rest;
+
+  bool _onKey(KeyEvent _) {
+    _wake();
+    return false; // Never takes the key.
+  }
+
+  void _wake() {
+    _rest?.cancel();
+    _rest = Timer(PlayingStage.restAfter, () {
+      // Somebody reads the lyrics or the queue.
+      if (mounted && widget.panel == null) setState(() => _resting = true);
+    });
+    if (_resting && mounted) setState(() => _resting = false);
+  }
+
+  /// What a TV left alone does not show.
+  Widget _awake(Widget child) => AnimatedOpacity(
+    opacity: _resting ? 0 : 1,
+    duration: PaMotion.of(context).duration(const Duration(milliseconds: 600)),
+    child: child,
+  );
+
   /// The words and the controls come when the cover is nearly in its place
   /// and leave before it does.
   bool _here = true;
@@ -217,6 +265,9 @@ class _PlayingStageState extends State<PlayingStage>
   @override
   void dispose() {
     _route?.removeListener(_arrive);
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    widget.activity?.removeListener(_wake);
+    _rest?.cancel();
     _open.dispose();
     super.dispose();
   }
@@ -275,6 +326,7 @@ class _PlayingStageState extends State<PlayingStage>
                 animation: _open,
                 builder: (context, _) {
                   final t = _open.value;
+                  if (widget.tv) return _sofa(t);
                   if (book) return _side(t, fold: strip);
                   return switch (layout) {
                     PlayingLayout.tall => _tall(t, fold: strip),
@@ -728,6 +780,118 @@ class _PlayingStageState extends State<PlayingStage>
               ),
             ),
           ),
+        ],
+      );
+    },
+  );
+
+  // --------------------------------------------------------------------- TV
+
+  /// DSN-071 (docs/design/tv-mode.md 10.7): the cover on the left, the words,
+  /// the controls and the line beside it, what plays next along the lower
+  /// edge. A panel takes the place of the words, and these go under the
+  /// cover, which gets smaller.
+  Widget _sofa(double t) => LayoutBuilder(
+    builder: (context, c) {
+      // A large interface makes the canvas smaller.
+      final k = (c.maxHeight / 540).clamp(.6, 1.2);
+      final open = t.clamp(0.0, 1.0);
+      double mix(double from, double to) => (from + (to - from) * open) * k;
+      final side = c.maxWidth * (40 / 960);
+      final cover = mix(320, 230);
+      final right = side + 360 * k;
+      final wide = c.maxWidth - right - side;
+      const layout = PlayerBarLayout.tv;
+      final controls = 132 * k;
+      final gap = SizedBox(width: 10 * k);
+      final beside = _phase(1 - open, .35, .95);
+      return Stack(
+        children: [
+          Positioned(
+            left: side,
+            top: mix(90, 56),
+            width: cover,
+            height: cover,
+            child: _cover(cover, pause: .96),
+          ),
+          Positioned(
+            left: side + (right - side) * (1 - open),
+            top: mix(90, 304),
+            width: wide + (320 * k - wide) * open,
+            height: mix(178, 170),
+            child: Align(
+              alignment: AlignmentDirectional(-1, -open),
+              // Large text gives way before it runs into the controls.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: SizedBox(
+                  width: wide + (320 * k - wide) * open,
+                  child: _words(_title(centred: false, size: mix(28.5, 21))),
+                ),
+              ),
+            ),
+          ),
+          if (_panel != null)
+            Positioned(
+              left: right,
+              width: wide,
+              top: 40 * k,
+              bottom: controls + 44 * k,
+              child: Transform.translate(
+                offset: Offset(36 * (1 - open), 0),
+                child: _panelBox(t),
+              ),
+            ),
+          Positioned(
+            left: right,
+            width: wide,
+            bottom: mix(130, 32),
+            height: controls,
+            child: _words(
+              Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Flexible(
+                    child: _awake(
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FocusTraversalGroup(
+                          child: Row(
+                            children: [
+                              ...widget.transport(layout),
+                              gap,
+                              gap,
+                              ...widget.modes(layout),
+                              ...widget.tools(layout),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 6 * k),
+                  widget.line,
+                ],
+              ),
+            ),
+          ),
+          if (widget.below case final below? when beside > 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 12 * k,
+              height: 104 * k,
+              child: IgnorePointer(
+                ignoring: widget.panel != null,
+                child: ExcludeFocus(
+                  excluding: widget.panel != null,
+                  child: Opacity(opacity: beside, child: _words(_awake(below))),
+                ),
+              ),
+            ),
         ],
       );
     },
