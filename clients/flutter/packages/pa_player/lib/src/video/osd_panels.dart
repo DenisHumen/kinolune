@@ -69,6 +69,7 @@ class OsdSidePanel extends StatelessWidget {
     required this.osd,
     required this.onClose,
     this.onSelectSubtitle,
+    this.drawnSubtitle,
     this.onSubtitleFile,
     this.onSubtitleDelay,
     this.onSubtitleDownloaded,
@@ -128,6 +129,10 @@ class OsdSidePanel extends StatelessWidget {
   /// Picks a subtitle track (PlayerScreen remembers it for the series);
   /// default: straight to the engine.
   final Future<void> Function(MediaTrack track)? onSelectSubtitle;
+
+  /// Subtitles that are a part of the video in a lower quality (SRV-031):
+  /// shown as the chosen track, though the engine has none.
+  final MediaTrack? drawnSubtitle;
 
   /// Loads a subtitle file picked in the browser.
   final Future<void> Function(String path)? onSubtitleFile;
@@ -831,7 +836,8 @@ class OsdSidePanel extends StatelessWidget {
   }
 
   List<FocusListRow> _subtitleChoices(EngineState s, PaPlayerStrings l) {
-    final off = s.subtitleTrack == null || s.subtitleTrack!.isOff;
+    final chosen = drawnSubtitle ?? s.subtitleTrack;
+    final off = chosen == null || chosen.isOff;
     return [
       FocusListRow(
         key: const ValueKey('sub-off'),
@@ -843,13 +849,13 @@ class OsdSidePanel extends StatelessWidget {
           onClose();
         },
       ),
-      for (final t in s.subtitleTracks)
+      for (final t in [?drawnSubtitle, ...s.subtitleTracks])
         FocusListRow(
           key: ValueKey('sub-${t.id}'),
           title: l.trackLabel(t),
           subtitle: _tags(t, l),
-          selected: t == s.subtitleTrack,
-          autofocus: t == s.subtitleTrack,
+          selected: t == chosen,
+          autofocus: t == chosen,
           onPressed: () {
             _selectSubtitle(t);
             onClose();

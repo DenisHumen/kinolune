@@ -73,6 +73,11 @@ jobs:
           iso="$(ls "$ISO_DIR"/*.iso)"
           distro/tests/iso-boot.sh "$iso" "$ISO_DIR/serial.log"
 
+      - name: Boot it without UEFI (the installer refuses and leaves the disk alone, BUG-426)
+        run: |
+          iso="$(ls "$ISO_DIR"/*.iso)"
+          FIRMWARE=bios distro/tests/iso-boot.sh "$iso" "$ISO_DIR/serial-bios.log"
+
       - name: Summary
         if: always()
         run: |
@@ -84,7 +89,7 @@ jobs:
           name: iso-logs-${{ github.run_number }}
           path: |
             ${{ env.ISO_DIR }}/iso-info.txt
-            ${{ env.ISO_DIR }}/serial.log
+            ${{ env.ISO_DIR }}/serial*.log
           retention-days: 14
           if-no-files-found: ignore
 

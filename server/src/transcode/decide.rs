@@ -305,6 +305,24 @@ pub fn executable(mut decision: Decision, info: &MediaInfo, keyframes: bool) -> 
     decision
 }
 
+/// `decision` with the video re-encoded, so that something can be drawn into
+/// it, within the bit rate of `profile`.
+#[must_use]
+pub fn drawable(mut decision: Decision, info: &MediaInfo, profile: &ClientProfile) -> Decision {
+    if decision.video != Some(VideoPlan::Copy) {
+        return decision;
+    }
+    decision = executable(decision, info, false);
+    if let (Some(VideoPlan::H264 { bitrate_kbps, .. }), Some(max)) =
+        (&mut decision.video, profile.max_bitrate_kbps)
+    {
+        let audio = decision.audio.and_then(AudioPlan::bitrate_kbps);
+        let audio = audio.unwrap_or(AAC_STEREO_KBPS);
+        *bitrate_kbps = (*bitrate_kbps).min(max.saturating_sub(audio).max(300));
+    }
+    decision
+}
+
 /// Whether `decision` copies the video (a remux timeline).
 #[must_use]
 pub fn copies_video(decision: &Decision) -> bool {
@@ -554,5 +572,32 @@ mod tests {
                 bitrate_kbps: 4_000
             })
         ));
+    }
+
+    #[test]
+    fn copied_video_is_re_encoded_to_draw_into_it() {
+        let mut info = remux_4k();
+        info.container = "ts".into();
+        info.bitrate_kbps = Some(3_000);
+        let profile = ClientProfile {
+            containers: names(&["mp4"]),
+            max_bitrate_kbps: Some(4_000),
+            ..everything()
+        };
+        let copied = decide(&info, &profile, None);
+        assert_eq!(copied.video, Some(VideoPlan::Copy));
+        let drawn = drawable(copied, &info, &profile);
+        assert_eq!(drawn.method, Method::Transcode);
+        let Some(VideoPlan::H264 {
+            height,
+            bitrate_kbps,
+        }) = drawn.video
+        else {
+            panic!("{drawn:?}");
+        };
+        assert_eq!(height, 1080);
+        assert!(bitrate_kbps < 4_000, "{bitrate_kbps}");
+        // Re-encoded anyway: as it was.
+        assert_eq!(drawable(drawn.clone(), &info, &profile), drawn);
     }
 }
