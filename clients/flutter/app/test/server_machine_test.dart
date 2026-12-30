@@ -113,7 +113,12 @@ void main() {
       expect(find.text(l.serverMachineMemory), findsOneWidget);
       expect(find.text(l.serverMachineWatching(2)), findsOneWidget);
       expect(find.text('/mnt/films'), findsOneWidget);
-      expect(find.textContaining(l.serverMachineTight), findsOneWidget);
+      expect(
+        find.text(
+          '${l.serverMachineFree('90 GB', '8 TB')} · ${l.serverMachineTight}',
+        ),
+        findsOneWidget,
+      );
       await close(t);
     });
   }

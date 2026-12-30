@@ -20,11 +20,14 @@ import '../widgets/thing_row.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/long_press_menu.dart';
 
-/// `700 MB`, `4.2 GB`: decimal units, as on the film's page and in «Files»
+/// `700 MB`, `4.2 GB`, `8 TB`: decimal units, as on the film's page and in «Files»
 /// (BUG-184: one file was 743 MB there and 708 MB here).
 String formatOfflineSize(AppLocalizations l, Locale locale, int bytes) {
   final tag = locale.toLanguageTag();
   const gb = 1000 * 1000 * 1000;
+  if (bytes >= 1000 * gb) {
+    return l.detailSizeTb(NumberFormat('0.#', tag).format(bytes / gb / 1000));
+  }
   if (bytes >= gb) {
     return l.detailSizeGb(NumberFormat('0.#', tag).format(bytes / gb));
   }

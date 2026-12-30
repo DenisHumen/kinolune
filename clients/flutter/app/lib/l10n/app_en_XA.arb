@@ -452,6 +452,7 @@
   "detailResumeSourceDevice": "[Šţóþþéð áţ···· {time} óñ· {device} · {ago}]",
   "detailSizeGb": "[{value} ĜƁ·]",
   "detailSizeMb": "[{value} ṀƁ·]",
+  "detailSizeTb": "[{value} ŢƁ·]",
   "detailTechAudio": "[Åúðíó··]",
   "detailTechBitDepth": "[{bits}-ƀíţ··]",
   "detailTechContainer": "[Çóñţáíñéŕ····]",

@@ -1871,6 +1871,14 @@
       }
     }
   },
+  "detailSizeTb": "{value} TB",
+  "@detailSizeTb": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "detailTechAudio": "Audio",
   "detailTechBitDepth": "{bits}-bit",
   "@detailTechBitDepth": {

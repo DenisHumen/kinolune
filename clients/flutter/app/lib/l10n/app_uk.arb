@@ -452,6 +452,7 @@
   "detailResumeSourceDevice": "Зупинилися на {time} на пристрої {device} · {ago}",
   "detailSizeGb": "{value} ГБ",
   "detailSizeMb": "{value} МБ",
+  "detailSizeTb": "{value} ТБ",
   "detailTechAudio": "Аудіо",
   "detailTechBitDepth": "{bits} біт",
   "detailTechContainer": "Контейнер",
