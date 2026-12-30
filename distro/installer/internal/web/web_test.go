@@ -29,6 +29,7 @@ const hash = "$y$j9T$7nVyZ3WBHdkfQ8WaD9Xgd.$Dn3Cl9mI6/ybf8z7FNnUW2ePrCVc6kB8BDu7
 type fakeEnv struct {
 	tui.Env
 	fixture string
+	noTPM   bool
 	mutate  func([]disks.Disk) []disks.Disk
 	install func(a *answers.Answers, w io.Writer) (string, error)
 }
@@ -40,6 +41,8 @@ func (f *fakeEnv) Disks() ([]disks.Disk, error) {
 	}
 	return list, err
 }
+
+func (f *fakeEnv) TPM() bool { return !f.noTPM }
 
 func (f *fakeEnv) Interfaces() []tui.Iface {
 	return []tui.Iface{{Name: "enp1s0", MAC: "52:54:00:12:34:56", Carrier: true}, {Name: "enp2s0", MAC: "52:54:00:12:34:57"}}
@@ -432,5 +435,59 @@ func TestPINFromStick(t *testing.T) {
 	}
 	if p := NewPIN(); len(p) != 6 || digits(p) != p {
 		t.Errorf("random PIN %q", p)
+	}
+}
+
+func TestRecoveryKey(t *testing.T) {
+	const key = "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-vutrnlkj"
+	state := filepath.Join(t.TempDir(), "web.json")
+	env := &fakeEnv{fixture: "05-windows-desktop"}
+	release := make(chan bool)
+	env.install = func(a *answers.Answers, w io.Writer) (string, error) {
+		if !a.Disk.Encrypt {
+			t.Error("encrypt is lost")
+		}
+		w.(tui.KeySink).RecoveryKey(key)
+		<-release
+		return hash, nil
+	}
+	s := New(env, Options{PIN: "123456", StateFile: state})
+	c := &client{t: t, h: s.Handler()}
+	code, out := c.do("POST", "/api/login", map[string]string{"pin": "123456"})
+	ok(t, "login", code, 200, out)
+	f := form(t, c, "nvme0n1")
+	f["encrypt"] = true
+
+	env.noTPM = true
+	code, out = c.do("POST", "/api/install", f)
+	if errs, _ := out["errors"].(map[string]any); code != 422 || errs["layout"] == nil {
+		t.Errorf("without a TPM: %d %v", code, out)
+	}
+	env.noTPM = false
+	code, out = c.do("POST", "/api/install", f)
+	ok(t, "install", code, 202, out)
+
+	// Not before the end, and never without the PIN.
+	if st := c.wait(PhaseInstalling); st["recovery_key"] != nil {
+		t.Error("the key is told too early")
+	}
+	if code, _ := c.do("GET", "/api/key.txt", nil); code != 409 {
+		t.Errorf("key.txt while installing: %d", code)
+	}
+	close(release)
+	if st := c.wait(PhaseDone); st["recovery_key"] != key {
+		t.Errorf("status %v", st)
+	}
+	stranger := &client{t: t, h: s.Handler()}
+	for _, p := range []string{"/api/key.txt", "/api/key.png", "/api/status"} {
+		if code, _ := stranger.do("GET", p, nil); code != 401 {
+			t.Errorf("%s without the PIN: %d", p, code)
+		}
+		if code, _ := c.do("GET", p, nil); code != 200 {
+			t.Errorf("%s: %d", p, code)
+		}
+	}
+	if b, _ := os.ReadFile(state); bytes.Contains(b, []byte(key)) {
+		t.Error("the key is in the state file")
 	}
 }

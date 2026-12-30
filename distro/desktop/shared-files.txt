@@ -19,6 +19,7 @@ usr/lib/systemd/system/emergency.service.d/50-kinolune.conf
 usr/lib/systemd/system/greenboot-healthcheck.service.d/20-kinolune-unfinalized.conf
 usr/lib/systemd/system/rescue.service.d/50-kinolune.conf
 usr/lib/systemd/system/kinolune-boot-progress.service
+usr/lib/systemd/system/kinolune-disk-key.service
 usr/lib/systemd/system/kinolune-update-screen.service
 usr/lib/sysusers.d/alpha.conf
 usr/lib/sysusers.d/kinolune.conf
@@ -29,6 +30,7 @@ usr/libexec/alpha/alpha-image-finish
 usr/libexec/alpha/alpha-rescue-login
 usr/libexec/alpha/alpha-signature-policy
 usr/libexec/alpha/alpha-ssh-firstboot
+usr/libexec/alpha/kinolune-disk-key
 usr/libexec/alpha/kinolune-update-screen
 usr/share/alpha/containers
 usr/share/alpha/selinux/kinolune-rescue.cil

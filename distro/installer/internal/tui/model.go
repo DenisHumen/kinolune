@@ -38,6 +38,7 @@ const (
 	scrProgress
 	scrDone
 	scrSave
+	scrKey
 )
 
 // wizardSteps is the number of question screens (language .. summary).
@@ -118,6 +119,8 @@ type Model struct {
 	now      time.Time
 	err      error
 	hash     string
+	recovery string // key of the encrypted disk, until it is written down
+	tpm      bool
 
 	web *WebState
 
@@ -164,7 +167,7 @@ func New(env Env, opt Options) *Model {
 		m.lang = langIndex(opt.Base.Language)
 	}
 	m.langIdx = m.lang
-	m.ifaces = env.Interfaces()
+	m.ifaces, m.tpm = env.Interfaces(), env.TPM()
 	m.buildForms()
 	m.confirm = kit.NewInput("", false)
 	if opt.Web != nil {
@@ -227,6 +230,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.tasks.Apply(install.Event(msg))
 		m.now = m.opt.Now()
 		return m, m.waitLog()
+	case keyMsg:
+		m.recovery = string(msg)
+		return m, m.waitLog()
 	case doneMsg:
 		m.finish(msg)
 		return m, nil
@@ -286,6 +292,8 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.doneKey(k)
 	case scrSave:
 		return m.saveKey(k)
+	case scrKey:
+		return m.keyKey(k)
 	}
 	return m, nil
 }
@@ -390,6 +398,7 @@ func (m *Model) buildForms() {
 		{ID: "data", Label: "layout.data", Kind: kit.Toggle, On: b.Disk.DataPartition},
 		text(scrLayout, "root", "layout.root", root, false, dataOn),
 		text(scrLayout, "pool", "layout.pool", pool, false, dataOn),
+		{ID: "crypt", Label: "layout.crypt", Kind: kit.Toggle, On: b.Disk.Encrypt, Show: func() bool { return m.tpm || b.Disk.Encrypt }},
 	}}
 	host := b.Hostname
 	if host == "" {
@@ -432,6 +441,7 @@ func (m *Model) buildForms() {
 	}}
 	if old != nil {
 		layout.Get("data").On = old[scrLayout].Get("data").On
+		layout.Get("crypt").On = old[scrLayout].Get("crypt").On
 		netF.Get("mode").Sel = old[scrNet].Get("mode").Sel
 		netF.Get("iface").Sel = old[scrNet].Get("iface").Sel
 	}
@@ -499,6 +509,7 @@ func (m *Model) buildAnswers() *answers.Answers {
 		a.Disk.RootSizeGiB = n
 		a.Disk.DataPool = m.val(scrLayout, "pool")
 	}
+	a.Disk.Encrypt = l.Get("crypt").On
 	a.Hostname = m.val(scrHost, "hostname")
 	a.User.Name = m.val(scrUser, "name")
 	a.User.FullName = m.val(scrUser, "full")
@@ -539,6 +550,9 @@ func (m *Model) checkScreen(s screen) string {
 		if msg := passwordError(m.lang, a, m.forms[s].Get("pw").In.Value(), m.forms[s].Get("pw2").In.Value()); msg != "" {
 			return msg
 		}
+	}
+	if s == scrLayout && a.Disk.Encrypt && !m.tpm {
+		return tr(m.lang, "layout.notpm")
 	}
 	return checkAnswers(m.lang, s, a, m.target)
 }
@@ -588,7 +602,7 @@ func (m *Model) summaryKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m *Model) startInstall() tea.Cmd {
 	m.scr = scrProgress
-	m.logLines, m.stepLine, m.err, m.hash = nil, "", nil, ""
+	m.logLines, m.stepLine, m.err, m.hash, m.recovery = nil, "", nil, "", ""
 	m.tasks, m.showLog = install.NewTracker(), false
 	m.started = m.opt.Now()
 	m.now = m.started
@@ -645,6 +659,12 @@ func (m *Model) finish(d doneMsg) {
 		m.menu = []string{"save", ActionMenu, ActionReboot, ActionPowerOff}
 	default:
 		m.menu = []string{ActionReboot, "save", ActionPowerOff, ActionMenu}
+		if m.recovery != "" {
+			m.scr = scrKey
+			m.confirm = kit.NewInput("", false)
+			m.confirm.Width = 12
+			m.confirm.Focus()
+		}
 	}
 }
 
