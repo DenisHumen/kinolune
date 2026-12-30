@@ -35,6 +35,7 @@ import 'achievements/achievement_window.dart';
 import 'achievements/foreign_player.dart';
 import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
+import 'notices/tv_message.dart' show showTvWords;
 import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/app_links.dart'
     show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
@@ -84,6 +85,7 @@ import 'widgets/k_message.dart';
 import 'widgets/popup_route_watch.dart';
 import 'widgets/semantics_restart.dart';
 import 'tv_mode/ambient/tv_ambient.dart';
+import 'tv_mode/entry/tv_curtain.dart';
 import 'tv_mode/gamepad_input.dart';
 import 'tv_mode/pad_actions.dart';
 import 'tv_mode/tv_mode.dart';
@@ -200,6 +202,13 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   );
 
   /// TV-005: a computer in «Режим ТВ» is a TV.
+  /// DSN-063: the TV mode stands in the window then, and says why.
+  void _noFullscreen() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final root = _tvRoot.currentState;
+    if (root == null || !_services.tvMode.on) return;
+    showTvWords(root, 'no-fullscreen', (l) => l.tvNoFullscreen);
+  });
+
   FormFactor get _formFactor => _services.tvMode.formFactor(widget.formFactor);
 
   late final GamepadInput? _gamepad = _services.tvMode.supported
@@ -219,6 +228,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     // Before the one of the navigator: what lies over the pages goes first.
     WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
+    _services.tvMode.onNoFullscreen = _noFullscreen;
     registerAppLicenses();
     usePlayerCovers();
     _lifecycle;
@@ -888,15 +898,18 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
         // DSN-061: a TV box draws on the same canvas as a computer in the TV
         // mode, and both have the frame of the mode around their pages.
         child: tv || _services.tvMode.supported
-            ? TvModeScale(
-                enabled: tv,
-                interfaceSize: _services.tvMode.interfaceSize,
-                child: TvRoot(
-                  key: _tvRoot,
+            ? TvCurtain(
+                mode: _services.tvMode,
+                child: TvModeScale(
                   enabled: tv,
-                  keys: _services.tvMode.on,
-                  locked: _services.loaded && _services.profileControl.locked,
-                  child: app,
+                  interfaceSize: _services.tvMode.interfaceSize,
+                  child: TvRoot(
+                    key: _tvRoot,
+                    enabled: tv,
+                    keys: _services.tvMode.on,
+                    locked: _services.loaded && _services.profileControl.locked,
+                    child: app,
+                  ),
                 ),
               )
             : app,

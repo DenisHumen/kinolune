@@ -131,7 +131,18 @@ class TvMode extends ChangeNotifier {
     if (onStart.value || arguments.contains(kTvModeArgument)) set(true);
   }
 
-  void set(bool on) {
+  /// Hides the change of the window and of the layout (DSN-063): runs what it
+  /// is given when nothing can be seen. Null: the change is seen.
+  Future<void> Function(Future<void> Function() change)? curtain;
+  bool _changing = false;
+
+  /// The window did not go full screen; the mode is there all the same.
+  VoidCallback? onNoFullscreen;
+
+  /// At once, with nothing to hide it: the start of the app.
+  void set(bool on) => unawaited(_set(on));
+
+  Future<void> _set(bool on) async {
     if (!supported || on == _on) return;
     _on = on;
     // The focus is always seen, as on a TV; here, before anything builds.
@@ -139,15 +150,23 @@ class TvMode extends ChangeNotifier {
         ? FocusHighlightStrategy.alwaysTraditional
         : FocusHighlightStrategy.automatic;
     notifyListeners();
-    final change = _fullscreen?.call(on);
-    if (change != null) {
-      unawaited(
-        change.catchError((Object e) => debugPrint('TV mode: window: $e')),
-      );
+    try {
+      await _fullscreen?.call(on);
+    } catch (e) {
+      debugPrint('TV mode: window: $e');
+      if (on && _on) onNoFullscreen?.call();
     }
   }
 
-  void toggle() => set(!_on);
+  /// In or out; a press while it changes is not a second one.
+  void toggle() {
+    final hide = curtain;
+    if (hide == null) return set(!_on);
+    if (_changing || !supported) return;
+    _changing = true;
+    final to = !_on;
+    unawaited(hide(() => _set(to)).whenComplete(() => _changing = false));
+  }
 
   Future<void> setOnStart(bool value) {
     onStart.value = value;

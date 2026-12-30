@@ -90,6 +90,7 @@ void main() {
     await t.tap(_key('nav-tv-clock'));
     await settle(t, 8);
     await _press(t, LogicalKeyboardKey.enter);
+    await throughCurtain(t);
     expect(s.tvMode.on, isFalse);
     expect(_menu, findsNothing);
   });
