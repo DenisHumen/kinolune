@@ -1773,6 +1773,8 @@
   "profilesFoldersFromKid": "У профілі з обмеженнями видно лише його папки. Щоб вибрати інші, перейдіть на профіль батьків.",
   "profilesGateSearch": "Пошук заблоковано",
   "profilesGateSettings": "У цьому профілі налаштування закрито",
+  "profilesGuest": "Просто подивитися",
+  "profilesGuestAbout": "Перегляд не збережеться",
   "profilesHasPin": "PIN",
   "profilesHideArtwork": "Приховувати обкладинки",
   "profilesHideArtworkSubtitle": "Без постерів, фонів і кадрів",
