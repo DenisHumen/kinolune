@@ -716,8 +716,13 @@ if (( HDDS >= 7 )); then
     # BUG-421: one disk is not there when the pool is mounted, as at a start, and comes later.
     for late in $(seq 1 "${LATE_DISKS:-3}"); do
         out="${present[$((late % 2))]}"
-        vm "systemctl stop var-srv-media-mirror.mount var-srv-pools-mirror.mount && ! mountpoint -q /var/srv/pools/mirror
-            echo 1 > /sys/block/\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}')/device/delete
+        # systemd learns of a mount made past it a moment later (it slows down reading many
+        # changes): until then "stop" does nothing, and the disk would leave an open pool.
+        vm "for i in \$(seq 30); do
+                systemctl stop var-srv-media-mirror.mount var-srv-pools-mirror.mount
+                mountpoint -q /var/srv/pools/mirror || break; sleep 1
+            done; ! mountpoint -q /var/srv/pools/mirror" || die "FAILED: late disk ${late}: the pool stays mounted"
+        vm "echo 1 > /sys/block/\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}')/device/delete
             btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block
             systemctl start var-srv-pools-mirror.mount; systemctl start kinolune-pool-mounts.service" || true
         check "late disk ${late}: open for reading without it" in_place
