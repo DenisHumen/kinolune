@@ -59,9 +59,14 @@ class _KWindowState extends State<KWindow> {
 
   void _startSafe() {
     if (!mounted || !KDensity.of(context).isTv) return;
-    final risky = widget.actions.any((a) => a is KButton && a.destructive);
-    final taken = FocusScope.of(context).focusedChild != null;
-    if (!risky && (taken || widget.child != null)) return;
+    final buttons = widget.actions.whereType<KButton>();
+    // A field takes the focus itself, and so does the button that asks for
+    // it («Повторить»): its autofocus is not applied yet, so it is not in
+    // the scope to be seen.
+    if (!buttons.any((b) => b.destructive) &&
+        (widget.child != null || buttons.any((b) => b.autofocus))) {
+      return;
+    }
     _wayOut.traversalDescendants.firstOrNull?.requestFocus();
   }
 

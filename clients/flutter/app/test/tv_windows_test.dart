@@ -132,6 +132,34 @@ void main() {
     expect(_focusedKey(), 'no');
   });
 
+  testWidgets('a harmless action that asks for the first focus gets it', (
+    t,
+  ) async {
+    await _pump(
+      t,
+      _opener(
+        (c) => showKDialog<void>(
+          context: c,
+          builder: (_) => KWindow(
+            title: 'q',
+            actions: [
+              KButton(label: 'cancel', onPressed: () {}),
+              KButton(
+                key: const ValueKey('again'),
+                autofocus: true,
+                label: 'again',
+                onPressed: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(t, 8);
+    expect(_focusedKey(), 'again');
+  });
+
   for (final (side, at) in [
     ('left', Alignment.centerLeft),
     ('right', Alignment.centerRight),
