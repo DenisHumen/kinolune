@@ -35,6 +35,7 @@ path = [
   "packaging/linux/kinolune-repo-public.asc",
   # DIST-042: the name of the machine, one word.
   "distro/desktop/rootfs/etc/hostname",
+  "distro/installer/live/etc/hostname",
   "**/*.arb",
   # SUB-016: StoreKit configuration for local Xcode testing (JSON).
   "**/*.storekit",
