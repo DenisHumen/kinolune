@@ -60,6 +60,14 @@ class TvMode extends ChangeNotifier {
   double get interfaceSize => _interfaceSize;
   double _interfaceSize = 1;
 
+  /// «Главная»: more shelves instead of the large picture.
+  final ValueNotifier<bool> denseHome = ValueNotifier(false);
+
+  Future<void> setDenseHome(bool on) {
+    denseHome.value = on;
+    return preferences.write(Preferences.tvHomeDense, on ? 'true' : null);
+  }
+
   /// «Оживающие кадры»: the large picture of Home comes alive.
   final ValueNotifier<bool> livingStills = ValueNotifier(true);
 
@@ -110,6 +118,7 @@ class TvMode extends ChangeNotifier {
     for (final size in TvModeScale.sizes) {
       if (_percent(size) == percent) _interfaceSize = size;
     }
+    denseHome.value = await preferences.read(Preferences.tvHomeDense) == 'true';
     livingStills.value =
         await preferences.read(Preferences.tvLivingStills) != 'false';
     await _loadRaised();
@@ -166,6 +175,7 @@ class TvMode extends ChangeNotifier {
     onStart.dispose();
     raised.dispose();
     livingStills.dispose();
+    denseHome.dispose();
     super.dispose();
   }
 }

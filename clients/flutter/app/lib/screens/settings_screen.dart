@@ -1331,10 +1331,13 @@ List<_Entry> _settingsEntries(BuildContext context) {
           ],
           l.tvModeSize,
           l.tvAmbientAfter,
+          l.navHome,
           l.tvLivingStills,
           if (KDensity.of(context).isTv) l.tvGlassLevel,
         ],
         hints: [
+          l.tvHomeLarge,
+          l.tvHomeDense,
           if (KDensity.of(context).isTv) ...[
             l.tvGlassAuto,
             l.tvGlassFull,

@@ -27,6 +27,7 @@ class TvModeSettingsSection extends StatelessWidget {
         tv,
         tv.onStart,
         tv.livingStills,
+        tv.denseHome,
         services.reduceTransparencyMode,
       ]),
       builder: (context, _) => SettingsSection(
@@ -52,6 +53,15 @@ class TvModeSettingsSection extends StatelessWidget {
             options: TvMode.ambientChoices,
             label: (m) => m == 0 ? l.settingsTrailersNever : l.formatMinutes(m),
             onChanged: tv.setAmbientMinutes,
+          ),
+          SettingsChoiceTile<bool>(
+            key: const ValueKey('settings-tv-home'),
+            icon: Icons.view_agenda_outlined,
+            title: l.navHome,
+            value: tv.denseHome.value,
+            options: const [false, true],
+            label: (dense) => dense ? l.tvHomeDense : l.tvHomeLarge,
+            onChanged: tv.setDenseHome,
           ),
           SettingsSwitchTile(
             key: const ValueKey('settings-tv-living-stills'),

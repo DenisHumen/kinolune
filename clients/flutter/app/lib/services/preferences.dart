@@ -200,6 +200,10 @@ abstract class Preferences {
   /// '0' never; absent = 5.
   static const tvAmbientAfter = 'tv_ambient_after';
 
+  /// DSN-073: 'true': Home of a TV has more shelves and no large picture
+  /// («Больше полок»); absent = the large picture.
+  static const tvHomeDense = 'tv_home_dense';
+
   /// DSN-073: 'false': the large picture of a TV's Home stays a picture
   /// («Оживающие кадры»); absent = it comes alive.
   static const tvLivingStills = 'tv_living_stills';

@@ -28,6 +28,7 @@ import '../parts/tv_aside.dart';
 import '../parts/tv_parts.dart';
 import '../title/tv_raise.dart';
 import 'tv_alive.dart';
+import 'tv_dense.dart';
 
 /// A card of the row.
 @immutable
@@ -88,12 +89,15 @@ class TvFirstCard {
 /// and leaves the picture its window.
 @immutable
 class TvFirstPlan {
-  const TvFirstPlan(this.size, {this.allWide = false});
+  const TvFirstPlan(this.size, {this.allWide = false, this.dense = false});
 
   final Size size;
 
   /// Streams: every card is wide, its name under it.
   final bool allWide;
+
+  /// «Больше полок» ([TvDense]): no picture, the first card is a poster too.
+  final bool dense;
 
   /// The name of the next shelf and the edge of its cards.
   static final next = tvPx(96);
@@ -102,22 +106,30 @@ class TvFirstPlan {
   /// From the lower edge of the row to that of the screen.
   static final _below = tvPx(262);
 
-  double get height => size.height - next;
-  double get rowHeight =>
-      math.min(tvPx(306), tvPx(306) - (tvPx(1080) - size.height) * .34);
-  double get rowTop => size.height - _below - rowHeight;
+  /// The words under the row and the air before the next shelf.
+  static final _words = tvPx(154);
+
+  double get height => dense ? rowTop + rowHeight + _words : size.height - next;
+  double get rowHeight => dense
+      ? TvDense.posterHeight(size.height)
+      : math.min(tvPx(306), tvPx(306) - (tvPx(1080) - size.height) * .34);
+  double get rowTop =>
+      dense ? TvDense.rowTop : size.height - _below - rowHeight;
   double get wide => rowHeight * 540 / 306;
   double get poster => rowHeight * 204 / 306;
-  double get captionTop => rowTop + rowHeight + tvPx(26);
+  double get captionTop => rowTop + rowHeight + tvPx(dense ? 28 : 26);
   double get detailsTop => rowTop - tvPx(94);
 
   /// The left edge of card [i] in the row, without the margin of the page.
   double left(int i) => allWide
       ? i * (wide + gap)
+      : dense
+      ? i * (poster + gap)
       : i == 0
       ? 0
       : wide + gap + (i - 1) * (poster + gap);
-  double width(int i) => allWide || i == 0 ? wide : poster;
+  bool isWide(int i) => allWide || (i == 0 && !dense);
+  double width(int i) => isWide(i) ? wide : poster;
 
   /// How far the row has to be scrolled for card [i]: it stands while the
   /// card and one neighbour are whole, then it goes under the focus.
@@ -136,9 +148,13 @@ class TvFirstRow extends StatefulWidget {
     required this.cards,
     required this.label,
     this.allWide = false,
+    this.dense = false,
   });
 
   final List<TvFirstCard> cards;
+
+  /// «Больше полок».
+  final bool dense;
 
   /// What the row is, for a screen reader: nothing is written over it.
   final String label;
@@ -277,8 +293,11 @@ class _TvFirstRowState extends State<TvFirstRow>
     _reveal(_index(card.id));
   }
 
-  TvFirstPlan get _plan =>
-      TvFirstPlan(MediaQuery.sizeOf(context), allWide: widget.allWide);
+  TvFirstPlan get _plan => TvFirstPlan(
+    MediaQuery.sizeOf(context),
+    allWide: widget.allWide,
+    dense: widget.dense,
+  );
 
   /// The row goes only as far as card [i] needs.
   void _reveal(int i) {
@@ -336,23 +355,24 @@ class _TvFirstRowState extends State<TvFirstRow>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              right: 0,
-              height: size.height,
-              // The film lights the page below it.
-              child: ArtRoomSource(
-                backdropUrl: picture.wideUrl,
-                posterUrl: picture.posterUrl,
-                seed: picture.seed,
-                child: _Picture(
-                  card: picture,
-                  plan: plan,
-                  stands: _moved && _inRow && picture.id == _at,
+            if (!widget.dense)
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                height: size.height,
+                // The film lights the page below it.
+                child: ArtRoomSource(
+                  backdropUrl: picture.wideUrl,
+                  posterUrl: picture.posterUrl,
+                  seed: picture.seed,
+                  child: _Picture(
+                    card: picture,
+                    plan: plan,
+                    stands: _moved && _inRow && picture.id == _at,
+                  ),
                 ),
               ),
-            ),
             Positioned(
               left: 0,
               right: 0,
@@ -381,7 +401,7 @@ class _TvFirstRowState extends State<TvFirstRow>
                           height: plan.rowHeight,
                           child: TvFilmCard(
                             card: c,
-                            wide: widget.allWide || i == 0,
+                            wide: plan.isWide(i),
                             node: _nodeOf(c.id),
                             name: widget.allWide,
                             onFocus: (f) => _focused(c, f),
@@ -411,7 +431,8 @@ class _TvFirstRowState extends State<TvFirstRow>
                         child: child,
                       ),
                     ),
-                    if (card.onDetails case final open?)
+                    // Its place is the bar's there: held «OK» has it.
+                    if (card.onDetails case final open? when !widget.dense)
                       Positioned(
                         left: x,
                         top: plan.detailsTop,
@@ -434,7 +455,11 @@ class _TvFirstRowState extends State<TvFirstRow>
                 child: _Caption(
                   card: card,
                   named: !widget.allWide,
-                  more: card.ring && card.onDetails != null && !_onDetails,
+                  more:
+                      !widget.dense &&
+                      card.ring &&
+                      card.onDetails != null &&
+                      !_onDetails,
                 ),
               ),
             ),

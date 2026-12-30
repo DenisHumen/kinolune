@@ -16,6 +16,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/home/tv_first_cards.dart';
 import 'package:kinolune/tv_mode/home/tv_first_row.dart';
+import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -91,6 +92,45 @@ void main() {
         expect(r.right, lessThanOrEqualTo(1920));
       }
       await capture(t, 'dsn-065-home-$percent-end');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  }
+
+  for (final size in [1.0, 1.15, 1.3]) {
+    final percent = (size * 100).round();
+    testWidgets('more shelves: two are whole at $percent %', (t) async {
+      final s = await open(t, size: size);
+      // Changed in the settings, Home is there already.
+      await s.tvMode.setDenseHome(true);
+      await settle(t, 10);
+      await _press(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 6);
+      expect(t.takeException(), isNull);
+      expect(find.byKey(const ValueKey('tv-first-details')), findsNothing);
+      await capture(t, 'dsn-073-dense-$percent');
+      final cards = t.widget<TvFirstRow>(_key('tv-home-first')).cards;
+      Rect card(int i) => t.getRect(_key('tv-first-${cards[i].id}'));
+      // Posters, all as large, seven beside each other.
+      expect(card(0).width, closeTo(card(1).width, .5));
+      expect(card(0).height / card(0).width, closeTo(1.5, .01));
+      expect(card(0).width * 7 + 6 * 40 * size, lessThan(1920 - 120 * size));
+      expect(card(0).top, closeTo(172 * size, 2));
+
+      // One «Down»: that shelf and the next one, whole.
+      await _press(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 10);
+      await capture(t, 'dsn-073-dense-$percent-shelves');
+      final whole = {
+        for (final e in find.byType(PosterCard).evaluate())
+          if (t.getRect(find.byWidget(e.widget)) case final r
+              when r.top >= 0 &&
+                  r.top + (r.width * 1.5) <= 1080 &&
+                  r.left >= 0 &&
+                  r.left < 1920)
+            r.top.round(),
+      };
+      expect(whole.length, greaterThanOrEqualTo(2), reason: '$whole');
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });

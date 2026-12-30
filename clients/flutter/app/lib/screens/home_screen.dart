@@ -35,6 +35,7 @@ import '../start/start_trace.dart';
 import '../sync/live_progress.dart';
 import '../sync/own_devices_cards.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/home/tv_dense.dart';
 import '../tv_mode/home/tv_first_cards.dart';
 import '../tv_mode/home/tv_first_row.dart';
 import '../tv_mode/home/tv_wall_page.dart';
@@ -370,6 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // DSN-065: on a TV one low row under the picture of the film.
     final first = d.isTv && initial != null;
     final services = Services.of(context);
+    final dense = first && services.tvMode.denseHome.value;
     final live = first && services.twitchShown.value
         ? HomeLiveController.of(services)
         : null;
@@ -383,7 +385,7 @@ class _HomeScreenState extends State<HomeScreen> {
             listenable: Listenable.merge([_continue, _next, _recent, ?live]),
             builder: (context, _) => _HomePart(
               read: _next.value != null && _recent.value != null,
-              child: _tvFirst(context, initial, live),
+              child: _tvFirst(context, initial, live, dense: dense),
             ),
           )
         else if (initial != null)
@@ -610,7 +612,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return NavLayout.of(context) == NavLayout.tabs
         ? _PhoneTopFade(child: list)
         : first
-        ? TvTurns(child: list)
+        ? TvTurns(child: dense ? TvDense(child: list) : list)
         : list;
   }
 
@@ -647,8 +649,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _tvFirst(
     BuildContext context,
     LibraryItem initial,
-    HomeLiveController? live,
-  ) {
+    HomeLiveController? live, {
+    required bool dense,
+  }) {
     final l = context.l10n;
     final entries = _tvEntries();
     final streams = entries.isEmpty && live != null
@@ -660,6 +663,7 @@ class _HomeScreenState extends State<HomeScreen> {
         cards: streams,
         label: l.twitchLiveNow,
         allWide: true,
+        dense: dense,
       );
     }
     final recent = homeRecentlyAdded(_recent.value ?? const []);
@@ -671,6 +675,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (all > entries.length) tvAllStartedCard(context, all, _openStarted),
       ],
       label: entries.isEmpty ? l.homeRecentlyAdded : l.homeContinueWatching,
+      dense: dense,
     );
   }
 
@@ -1082,23 +1087,24 @@ class _PosterShelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    final width = TvDense.posterWidth(context);
     return Padding(
       padding: EdgeInsets.only(bottom: d.rowGap),
       child: MediaRow(
         title: title,
         itemCount: items.length,
         height:
-            d.posterWidth * 1.5 +
+            width * 1.5 +
             cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
             (d.isTv ? 12 : 6),
         onSeeAll: onSeeAll,
         // TV: «Все» ends the row (no header link there).
-        seeAllTileWidth: d.posterWidth,
+        seeAllTileWidth: width,
         seeAllAspect: 2 / 3,
         total: total,
         itemBuilder: (context, i) => PosterCard(
           item: items[i],
-          width: d.posterWidth,
+          width: width,
           onFocus: (f) => onFocus(items[i], f),
           // BUG-203: the pointer chooses for the banner too; no window
           // beside the poster. UI-081: also the pointer of an iPad.
