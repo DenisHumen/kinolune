@@ -10,7 +10,8 @@
 //! own in the init segment, a `moof` and `mdat` of its own in each segment,
 //! as long as the segment, so a line ends when it should and a player that
 //! seeks into it still shows it. The files on disk stay as FFmpeg made them.
-//! Pictures of text (PGS, DVD) are no text and are not carried.
+//! Pictures of text (PGS, DVD) are no text: they are drawn into the video
+//! ([`super::hwaccel::VideoSetup::filter_with_pictures`]).
 
 use std::collections::BTreeSet;
 
@@ -26,6 +27,15 @@ pub fn is_text(codec: &str) -> bool {
     matches!(
         codec,
         "subrip" | "srt" | "ass" | "ssa" | "webvtt" | "mov_text" | "text"
+    )
+}
+
+/// Whether subtitles of `codec` are pictures FFmpeg can draw into the video.
+#[must_use]
+pub fn is_picture(codec: &str) -> bool {
+    matches!(
+        codec,
+        "hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle" | "xsub"
     )
 }
 

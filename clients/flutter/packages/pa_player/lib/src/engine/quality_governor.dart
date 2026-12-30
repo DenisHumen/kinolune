@@ -37,6 +37,7 @@ abstract interface class QualitySource {
   /// What to open for [kbps] with the audio track at [audio] among the audio
   /// tracks of the file and the subtitles at [subtitle] among those inside
   /// it; null: this quality cannot be had now, or not with these subtitles.
+  /// Subtitles that are pictures become a part of the video.
   Future<String?> uriAt(int kbps, {int? audio, int? subtitle});
 }
 

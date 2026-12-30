@@ -142,9 +142,10 @@ impl Live {
                 "the file needs no other quality, or the server makes none".into(),
             ));
         }
-        if quality.2.is_some() && playback.subtitle_stream != quality.2 {
-            // An older server, or pictures of text: better the file than a
-            // film without the lines the person reads.
+        let carried = playback.subtitle_stream.or(playback.drawn_subtitle_stream);
+        if quality.2.is_some() && carried != quality.2 {
+            // An older server: better the file than a film without the
+            // lines the person reads.
             let _ = client.close_playback(&playback);
             return Err(Error::NotFound(
                 "the server cannot keep these subtitles in another quality".into(),
