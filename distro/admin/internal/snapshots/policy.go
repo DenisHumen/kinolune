@@ -13,13 +13,16 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 )
 
 // Layout of a snapshot's name: UTC, as `shadow:format` in samba.Render.
 const Layout = "20060102T150405Z"
 
 // Subvolumes that get snapshots. "backups" holds other machines' copies.
-var Subvolumes = []string{"media", "photos"}
+// "shares" has the shared folders people made (DIST-047).
+var Subvolumes = []string{"media", "photos", samba.FoldersDir}
 
 // Policy is how often a subvolume is snapshotted and what is kept.
 type Policy struct {

@@ -1,0 +1,685 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package privhelper
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+)
+
+// Operations on the shared folders people make (DIST-047).
+const (
+	OpFolderCreate = "folder_create"
+	// OpFolderSet changes the name, the access, the trash and the versions.
+	OpFolderSet = "folder_set"
+	// OpFolderMove starts moving the files to another pool.
+	OpFolderMove = "folder_move"
+	// OpFolderDelete takes the folder off the network; with Erase its files
+	// go too, which needs an administrator's password.
+	OpFolderDelete = "folder_delete"
+)
+
+// FolderOps are done by the storage helper: they need the pools and more time
+// than a change of the settings.
+var FolderOps = []string{OpFolderCreate, OpFolderSet, OpFolderMove, OpFolderDelete}
+
+const (
+	erasePrefix  = ".erase-"  // files on their way out, no longer shared
+	movingPrefix = ".moving-" // the copy that a move is making, by folder id
+	trashAge     = 30 * 24 * time.Hour
+	moveSpare    = 1 << 30 // must be left on the pool after a move
+	maxFolders   = 100
+)
+
+// FolderState is what the settings do not tell about a folder.
+type FolderState struct {
+	// Away: the pool is not mounted, or the files are not on it.
+	Away bool `json:"away,omitempty"`
+	// Moved: share of a running move done, 0–1.
+	Moved float64 `json:"moved,omitempty"`
+}
+
+// eraseName is new every time: the same folder may be moved again soon.
+func eraseName() string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return erasePrefix + hex.EncodeToString(b[:])
+}
+
+func folderUnit(id string) string { return "kinolune-folder-" + id + ".service" }
+
+func (h *Helper) sharesDir(pool string) string {
+	return filepath.Join(h.Storage.Pools, pool, samba.FoldersDir)
+}
+
+func (h *Helper) progressFile(id string) string {
+	return filepath.Join(filepath.Dir(h.Paths.Lock), "folder-"+id+".json")
+}
+
+func (h *Helper) usage(dir string) (size, free uint64, mounted bool) {
+	if h.Usage != nil {
+		return h.Usage(dir)
+	}
+	return storage.Usage(dir)
+}
+
+// folderStates by id.
+func (h *Helper) folderStates(s samba.Settings) map[string]FolderState {
+	out := map[string]FolderState{}
+	for _, f := range s.Folders {
+		var st FolderState
+		_, _, mounted := h.usage(filepath.Join(h.Storage.Pools, f.Pool))
+		if fi, err := os.Lstat(f.Path(h.Storage.Pools)); !mounted || err != nil || !fi.IsDir() {
+			st.Away = true
+		}
+		if f.MoveTo != "" {
+			if b, err := os.ReadFile(h.progressFile(f.ID)); err == nil {
+				_ = json.Unmarshal(b, &st)
+			}
+		}
+		out[f.ID] = st
+	}
+	return out
+}
+
+// folderOp does one of the operations above and returns the new settings.
+func (h *Helper) folderOp(ctx context.Context, req Request) (Response, error) {
+	if req.Folder == nil {
+		return Response{}, fail(CodeBadRequest, "folder missing")
+	}
+	if req.Op == OpFolderCreate || req.Op == OpFolderMove {
+		// Before the lock of the users: it may wait for the versions.
+		if err := h.poolReady(ctx, req.Folder.Pool); err != nil {
+			return Response{}, err
+		}
+	}
+	var s samba.Settings
+	err := h.locked(func() (err error) {
+		if s, err = samba.LoadSettings(h.Paths.Settings); err != nil {
+			return err
+		}
+		if req.Op == OpFolderCreate {
+			return h.createFolder(ctx, &s, *req.Folder, req.Adopt)
+		}
+		i := slices.IndexFunc(s.Folders, func(f samba.Folder) bool { return f.ID == req.Folder.ID })
+		if i < 0 {
+			return fail(CodeNotFound, "no such folder")
+		}
+		if s.Folders[i].MoveTo != "" {
+			return fail(CodeConflict, "moving")
+		}
+		switch req.Op {
+		case OpFolderSet:
+			return h.setFolder(ctx, &s, i, *req.Folder)
+		case OpFolderMove:
+			return h.moveFolder(ctx, &s, i, req.Folder.Pool)
+		}
+		return h.deleteFolder(ctx, &s, i, req.Erase)
+	})
+	if err != nil {
+		return Response{}, err
+	}
+	return Response{Settings: &s, FolderStates: h.folderStates(s)}, nil
+}
+
+func (h *Helper) checkFolder(s samba.Settings, f samba.Folder) error {
+	accts, members, err := h.humans()
+	if err != nil {
+		return err
+	}
+	if err := f.Check(func(name string) bool {
+		return inAny(members, samba.NASGroups, name) && slices.ContainsFunc(accts, func(a account) bool { return a.name == name })
+	}); err != nil {
+		if errors.Is(err, samba.ErrName) {
+			return fail(CodeBadRequest, "name")
+		}
+		return fail(CodeBadRequest, "%v", err)
+	}
+	for _, x := range s.Folders {
+		if x.ID != f.ID && strings.EqualFold(x.Name, f.Name) {
+			return fail(CodeConflict, "name_taken")
+		}
+	}
+	return nil
+}
+
+// poolReady: a known pool, mounted, with the subvolume of the folders.
+func (h *Helper) poolReady(ctx context.Context, pool string) error {
+	if !slices.ContainsFunc(storage.List(h.Storage), func(p storage.Pool) bool { return p.Name == pool }) {
+		return fail(CodeNotFound, "no pool %q", pool)
+	}
+	if _, _, mounted := h.usage(filepath.Join(h.Storage.Pools, pool)); !mounted {
+		return fail(CodeConflict, "pool_away")
+	}
+	if _, err := os.Lstat(h.sharesDir(pool)); err == nil {
+		return nil
+	}
+	// A pool of an earlier version.
+	m := h.SnapshotManager(ctx)
+	return m.Locked(ctx, func() error { return m.Ensure(ctx, pool) })
+}
+
+// freeDir is the first free name for the files in shares, beginning with name.
+func freeDir(s samba.Settings, root *os.Root, pool, name string, adopt bool) (dir string, exists bool, err error) {
+	for n := 1; n < 1000; n++ {
+		dir = name
+		if n > 1 {
+			dir = fmt.Sprintf("%s-%d", name, n)
+		}
+		if slices.ContainsFunc(s.Folders, func(f samba.Folder) bool { return f.Pool == pool && strings.EqualFold(f.Dir, dir) }) {
+			continue
+		}
+		fi, err := root.Lstat(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			return dir, false, nil
+		}
+		if err != nil {
+			return "", false, err
+		}
+		if adopt && fi.IsDir() {
+			return dir, true, nil
+		}
+		if n == 1 {
+			return dir, true, fail(CodeConflict, "files_there")
+		}
+	}
+	return "", false, fail(CodeConflict, "name_taken")
+}
+
+func (h *Helper) createFolder(ctx context.Context, s *samba.Settings, f samba.Folder, adopt bool) error {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	f.ID, f.Dir, f.MoveTo, f.MoveError = hex.EncodeToString(b[:]), "", "", ""
+	if err := h.checkFolder(*s, f); err != nil {
+		return err
+	}
+	if len(s.Folders) >= maxFolders {
+		return fail(CodeConflict, "too_many")
+	}
+	root, err := os.OpenRoot(h.sharesDir(f.Pool))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	dir, exists, err := freeDir(*s, root, f.Pool, f.Name, adopt)
+	if err != nil {
+		return err
+	}
+	f.Dir = dir
+	if !exists {
+		if err := h.sharedDir(root, dir); err != nil {
+			return err
+		}
+	}
+	if err := h.trashDir(root, f); err != nil {
+		return err
+	}
+	old := *s
+	s.Folders = append(slices.Clone(s.Folders), f)
+	if err := h.applySharing(ctx, old, *s); err != nil {
+		if !exists {
+			_ = root.RemoveAll(dir) // just made, empty
+		}
+		return err
+	}
+	h.log().Info("shared folder made", "name", f.Name, "pool", f.Pool)
+	return nil
+}
+
+// sharedDir makes a folder for the NAS users: Samba decides who comes in.
+func (h *Helper) sharedDir(root *os.Root, dir string) error {
+	gid, err := h.groupID(samba.UsersGroup)
+	if err != nil {
+		return err
+	}
+	if err := root.Mkdir(dir, 0o700); err != nil {
+		return err
+	}
+	if err := h.chown(root, dir, gid); err != nil {
+		return err
+	}
+	return root.Chmod(dir, 0o770|fs.ModeSetgid)
+}
+
+func (h *Helper) chown(root *os.Root, dir string, gid int) error {
+	if h.Chown != nil {
+		return h.Chown(dir, 0, gid)
+	}
+	return root.Lchown(dir, 0, gid)
+}
+
+// trashDir: the folder of the trash is there before the first user deletes a
+// file: made by Samba it would belong to that user, closed to the others.
+func (h *Helper) trashDir(root *os.Root, f samba.Folder) error {
+	if !f.Trash {
+		return nil
+	}
+	at := path.Join(f.Dir, samba.Trash)
+	if fi, err := root.Lstat(at); err == nil && fi.IsDir() {
+		return nil
+	} else if err == nil {
+		return fail(CodeConflict, "trash_name")
+	}
+	return h.sharedDir(root, at)
+}
+
+func (h *Helper) groupID(name string) (int, error) {
+	recs, err := readColon(h.Paths.Group)
+	if err != nil {
+		return 0, err
+	}
+	for _, r := range recs {
+		if len(r) > 2 && r[0] == name {
+			return strconv.Atoi(r[2])
+		}
+	}
+	return 0, fmt.Errorf("no group %s", name)
+}
+
+func (h *Helper) setFolder(ctx context.Context, s *samba.Settings, i int, to samba.Folder) error {
+	was := s.Folders[i]
+	f := was
+	f.Name, f.Everyone, f.People, f.Trash, f.Versions, f.MoveError = to.Name, to.Everyone, to.People, to.Trash, to.Versions, ""
+	if err := h.checkFolder(*s, f); err != nil {
+		return err
+	}
+	if f.Trash {
+		root, err := os.OpenRoot(h.sharesDir(f.Pool))
+		if err != nil {
+			return fail(CodeConflict, "pool_away")
+		}
+		defer root.Close()
+		if err := h.trashDir(root, f); err != nil {
+			return err
+		}
+	}
+	return h.changeFolder(ctx, s, i, f)
+}
+
+// changeFolder puts f in place of folder i. Connections opened under the old
+// rules end, clients connect again by themselves.
+func (h *Helper) changeFolder(ctx context.Context, s *samba.Settings, i int, f samba.Folder) error {
+	old, was := *s, s.Folders[i]
+	s.Folders = slices.Clone(s.Folders)
+	s.Folders[i] = f
+	if err := h.applySharing(ctx, old, *s); err != nil {
+		return err
+	}
+	h.closeShare(ctx, was.Name)
+	return nil
+}
+
+func (h *Helper) closeShare(ctx context.Context, name string) {
+	if _, err := h.Run.Run(ctx, "", "smbcontrol", "smbd", "close-share", name); err != nil {
+		h.log().Warn("closing a share (smbd not running?)", "share", name, "err", err)
+	}
+}
+
+func (h *Helper) moveFolder(ctx context.Context, s *samba.Settings, i int, pool string) error {
+	f := s.Folders[i]
+	if pool == f.Pool {
+		return fail(CodeBadRequest, "the folder is on this pool")
+	}
+	if _, _, mounted := h.usage(filepath.Join(h.Storage.Pools, f.Pool)); !mounted {
+		return fail(CodeConflict, "pool_away")
+	}
+	f.MoveTo, f.MoveError = pool, ""
+	if err := h.changeFolder(ctx, s, i, f); err != nil {
+		return err
+	}
+	_ = os.Remove(h.progressFile(f.ID))
+	if err := h.startMove(ctx, f.ID); err != nil {
+		f.MoveTo, f.MoveError = "", "failed"
+		_ = h.changeFolder(ctx, s, i, f)
+		return err
+	}
+	h.log().Info("shared folder is being moved", "name", f.Name, "from", f.Pool, "to", pool)
+	return nil
+}
+
+func (h *Helper) startMove(ctx context.Context, id string) error {
+	return h.background(ctx, folderUnit(id), "Kinolune OS: moving a shared folder", "move-folder", id)
+}
+
+// background runs a job of this program in a unit of its own: hours, not the
+// two minutes of a request.
+func (h *Helper) background(ctx context.Context, unit, description string, args ...string) error {
+	_, _ = h.Run.Run(ctx, "", "systemctl", "reset-failed", unit)
+	_, err := h.Run.Run(ctx, "", "systemd-run", append([]string{"--no-block", "--collect", "--unit=" + unit,
+		"--property=IOSchedulingClass=idle", "--property=Nice=10", "--description=" + description, "/usr/libexec/alpha/alpha-admin-priv"}, args...)...)
+	return err
+}
+
+func (h *Helper) deleteFolder(ctx context.Context, s *samba.Settings, i int, erase bool) error {
+	f, old := s.Folders[i], *s
+	// The files first, while the share still tells where they are.
+	var root *os.Root
+	if erase {
+		var err error
+		if _, _, mounted := h.usage(filepath.Join(h.Storage.Pools, f.Pool)); !mounted {
+			return fail(CodeConflict, "pool_away")
+		}
+		if root, err = os.OpenRoot(h.sharesDir(f.Pool)); err != nil {
+			return fail(CodeConflict, "pool_away")
+		}
+		defer root.Close()
+	}
+	s.Folders = slices.Delete(slices.Clone(s.Folders), i, i+1)
+	if err := h.applySharing(ctx, old, *s); err != nil {
+		return err
+	}
+	h.closeShare(ctx, f.Name)
+	h.log().Info("shared folder removed", "name", f.Name, "pool", f.Pool, "files_erased", erase)
+	if !erase {
+		return nil
+	}
+	if err := root.Rename(f.Dir, eraseName()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	// The hourly run does it if this one does not start.
+	if err := h.background(ctx, "kinolune-folder-erase-"+f.ID+".service", "Kinolune OS: erasing a removed folder", "tidy-folders"); err != nil {
+		h.log().Warn("erasing in the background", "err", err)
+	}
+	return nil
+}
+
+// forgetUser takes a deleted user out of the folders: a later one with the
+// same name must not get in. Under the users lock.
+func (h *Helper) forgetUser(ctx context.Context, user string) error {
+	old, err := samba.LoadSettings(h.Paths.Settings)
+	if err != nil {
+		return err
+	}
+	s := old
+	s.Folders = slices.Clone(old.Folders)
+	changed := false
+	for i, f := range s.Folders {
+		if _, ok := f.People[user]; !ok {
+			continue
+		}
+		people := map[string]string{}
+		for k, v := range f.People {
+			if k != user {
+				people[k] = v
+			}
+		}
+		s.Folders[i].People, changed = people, true
+	}
+	if !changed {
+		return nil
+	}
+	return h.applySharing(ctx, old, s)
+}
+
+// --- the job that moves the files -------------------------------------------------------
+
+func (h *Helper) folderByID(id string) (samba.Settings, int, error) {
+	s, err := samba.LoadSettings(h.Paths.Settings)
+	if err != nil {
+		return s, -1, err
+	}
+	return s, slices.IndexFunc(s.Folders, func(f samba.Folder) bool { return f.ID == id }), nil
+}
+
+// MoveFolder copies the files of a folder to its new pool, then switches the
+// share over, then erases the old files. Cut off anywhere it can be started
+// again: until the switch the old files are the folder, after it the new ones.
+func (h *Helper) MoveFolder(ctx context.Context, id string) error {
+	if !samba.ValidFolderID(id) {
+		return errors.New("bad folder id")
+	}
+	s, i, err := h.folderByID(id)
+	if err != nil {
+		return err
+	}
+	if i < 0 || s.Folders[i].MoveTo == "" {
+		return nil
+	}
+	f := s.Folders[i]
+	defer os.Remove(h.progressFile(id))
+	// After a start of the machine the pools may come a little later.
+	for end := h.now().Add(5 * time.Minute); ; {
+		_, _, a := h.usage(filepath.Join(h.Storage.Pools, f.Pool))
+		_, _, b := h.usage(filepath.Join(h.Storage.Pools, f.MoveTo))
+		if a && b {
+			break
+		}
+		if h.now().After(end) {
+			return errors.New("a pool is not mounted, the move waits")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+	}
+	err = h.copyFolder(ctx, f)
+	if ctx.Err() != nil {
+		return ctx.Err() // the machine goes down: it begins anew after the start
+	}
+	why := ""
+	switch {
+	case errors.Is(err, errNoRoom) || errors.Is(err, syscall.ENOSPC):
+		why = "no_room"
+	case err != nil:
+		why = "failed"
+	}
+	if e := h.locked(func() error { return h.finishMove(ctx, id, why) }); e != nil {
+		return errors.Join(err, e)
+	}
+	h.TidyFolders(ctx)
+	return err
+}
+
+var errNoRoom = errors.New("too little room on the new pool")
+
+func (h *Helper) copyFolder(ctx context.Context, f samba.Folder) error {
+	from, err := os.OpenRoot(h.sharesDir(f.Pool))
+	if err != nil {
+		return err
+	}
+	defer from.Close()
+	to, err := os.OpenRoot(h.sharesDir(f.MoveTo))
+	if err != nil {
+		return err
+	}
+	defer to.Close()
+	tmp := movingPrefix + f.ID
+	if err := to.RemoveAll(tmp); err != nil {
+		return err
+	}
+	var total int64
+	if err := fs.WalkDir(from.FS(), f.Dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type().IsRegular() {
+			fi, err := d.Info()
+			if err != nil {
+				return err
+			}
+			total += fi.Size()
+		}
+		return ctx.Err()
+	}); err != nil {
+		return err
+	}
+	if _, free, _ := h.usage(filepath.Join(h.Storage.Pools, f.MoveTo)); free < uint64(total)+moveSpare {
+		return errNoRoom
+	}
+	var done int64
+	var said time.Time
+	c := &snapshots.Copier{From: from, To: to, Progress: func(n int64) {
+		done += n
+		if now := time.Now(); now.Sub(said) > time.Second {
+			said = now
+			b, _ := json.Marshal(FolderState{Moved: min(float64(done)/float64(max(total, 1)), 0.99)})
+			_ = samba.WriteAtomic(h.progressFile(f.ID), b, 0o644)
+		}
+	}}
+	err = c.Copy(ctx, f.Dir, tmp)
+	if err == nil && c.Skipped > 0 {
+		h.log().Warn("special files were left out", "folder", f.Name, "count", c.Skipped)
+	}
+	if err == nil {
+		// On the disks before the old ones go.
+		_, err = h.Run.Run(ctx, "", "btrfs", "filesystem", "sync", filepath.Join(h.Storage.Pools, f.MoveTo))
+	}
+	if err != nil && ctx.Err() == nil {
+		_ = to.RemoveAll(tmp)
+	}
+	return err
+}
+
+func (h *Helper) finishMove(ctx context.Context, id, why string) error {
+	s, i, err := h.folderByID(id)
+	if err != nil {
+		return err
+	}
+	if i < 0 {
+		return nil
+	}
+	f := s.Folders[i]
+	if why != "" {
+		f.MoveTo, f.MoveError = "", why
+		h.log().Error("shared folder not moved", "name", f.Name, "why", why)
+		return h.changeFolder(ctx, &s, i, f)
+	}
+	from, err := os.OpenRoot(h.sharesDir(f.Pool))
+	if err != nil {
+		return err
+	}
+	defer from.Close()
+	to, err := os.OpenRoot(h.sharesDir(f.MoveTo))
+	if err != nil {
+		return err
+	}
+	defer to.Close()
+	dir := ""
+	for n := 1; dir == ""; n++ { // files of a folder removed earlier may be there
+		x := f.Dir
+		if n > 1 {
+			x = fmt.Sprintf("%s-%d", f.Dir, n)
+		}
+		if _, err := to.Lstat(x); errors.Is(err, fs.ErrNotExist) {
+			dir = x
+		} else if err != nil {
+			return err
+		}
+	}
+	if err := to.Rename(movingPrefix+id, dir); err != nil {
+		return err
+	}
+	oldDir := f.Dir
+	f.Pool, f.Dir, f.MoveTo = f.MoveTo, dir, ""
+	if err := h.changeFolder(ctx, &s, i, f); err != nil {
+		_ = to.Rename(dir, movingPrefix+id)
+		return err
+	}
+	h.log().Info("shared folder moved", "name", f.Name, "pool", f.Pool)
+	return from.Rename(oldDir, eraseName())
+}
+
+// TidyFolders erases what removed and moved folders left, goes on with moves
+// that a restart has cut off, and empties the trash of what is a month old.
+func (h *Helper) TidyFolders(ctx context.Context) {
+	s, err := samba.LoadSettings(h.Paths.Settings)
+	if err != nil {
+		h.log().Error("shared folders", "err", err)
+		return
+	}
+	for _, f := range s.Folders {
+		if f.MoveTo == "" {
+			continue
+		}
+		if out, _ := h.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState", "--value", folderUnit(f.ID)); strings.TrimSpace(out) == "inactive" {
+			if err := h.startMove(ctx, f.ID); err != nil {
+				h.log().Error("a move does not go on", "folder", f.Name, "err", err)
+			}
+		}
+	}
+	for _, p := range storage.List(h.Storage) {
+		if _, _, mounted := h.usage(filepath.Join(h.Storage.Pools, p.Name)); !mounted {
+			continue
+		}
+		root, err := os.OpenRoot(h.sharesDir(p.Name))
+		if err != nil {
+			continue
+		}
+		names, _ := fs.ReadDir(root.FS(), ".")
+		// Read after the names: a copy that has just begun is known then.
+		if s, err = samba.LoadSettings(h.Paths.Settings); err != nil {
+			root.Close()
+			return
+		}
+		moving := map[string]bool{}
+		for _, f := range s.Folders {
+			if f.MoveTo != "" {
+				moving[movingPrefix+f.ID] = true
+			}
+		}
+		for _, e := range names {
+			if n := e.Name(); strings.HasPrefix(n, erasePrefix) || strings.HasPrefix(n, movingPrefix) && !moving[n] {
+				if err := root.RemoveAll(n); err != nil {
+					h.log().Error("erasing", "pool", p.Name, "err", err)
+				}
+			}
+		}
+		for _, f := range s.Folders {
+			if f.Pool == p.Name && f.MoveTo == "" {
+				h.emptyTrash(ctx, root, path.Join(f.Dir, samba.Trash))
+			}
+		}
+		root.Close()
+	}
+}
+
+// emptyTrash erases files deleted more than a month ago (vfs_recycle sets the
+// time of access then), and folders that became empty.
+func (h *Helper) emptyTrash(ctx context.Context, root *os.Root, dir string) {
+	d, err := root.Open(dir)
+	if err != nil {
+		return
+	}
+	entries, _ := d.ReadDir(-1)
+	d.Close()
+	for _, e := range entries {
+		at := path.Join(dir, e.Name())
+		if ctx.Err() != nil {
+			return
+		}
+		fi, err := root.Lstat(at)
+		if err != nil {
+			continue
+		}
+		if fi.IsDir() {
+			h.emptyTrash(ctx, root, at)
+			if strings.Count(at[strings.Index(at, samba.Trash):], "/") > 1 { // not the folder of a user itself
+				_ = root.Remove(at) // refused while something is in it
+			}
+			continue
+		}
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok && h.now().Sub(time.Unix(st.Atim.Unix())) > trashAge {
+			if err := root.Remove(at); err != nil {
+				h.log().Warn("trash", "err", err)
+			}
+		}
+	}
+}

@@ -223,6 +223,10 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/sharing", s.admin(s.sharing))
 	m.HandleFunc("PUT /api/v1/sharing", s.admin(s.setSharing))
+	m.HandleFunc("POST /api/v1/sharing/folders", s.admin(s.createFolder))
+	m.HandleFunc("PUT /api/v1/sharing/folders/{id}", s.admin(s.setFolder))
+	m.HandleFunc("POST /api/v1/sharing/folders/{id}/move", s.admin(s.moveFolder))
+	m.HandleFunc("DELETE /api/v1/sharing/folders/{id}", s.admin(s.deleteFolder))
 
 	m.HandleFunc("GET /api/v1/ssh", s.admin(s.sshStatus))
 	m.HandleFunc("PUT /api/v1/ssh", s.admin(s.setSSH))

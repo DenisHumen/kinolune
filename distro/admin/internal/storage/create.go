@@ -58,7 +58,7 @@ var DefaultPaths = Paths{
 const NotifyProgram = "/usr/libexec/alpha/alpha-notify-mdadm"
 
 // Subvolumes made in every pool.
-var Subvolumes = []string{"media", "photos", "backups"}
+var Subvolumes = []string{"media", "photos", "shares", "backups"}
 
 // mediaContext is the SELinux label of what Samba and the media server
 // read (file_contexts.local labels /var/srv/media the same).

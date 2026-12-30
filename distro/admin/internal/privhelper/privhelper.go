@@ -109,6 +109,11 @@ type Request struct {
 	// EraseCopies: also disks that hold backup copies of Kinolune may go
 	// (backup_format, pool_create, pool_replace).
 	EraseCopies bool `json:"erase_copies,omitempty"`
+	// Shared folders (DIST-047). Adopt: files that a removed folder of this
+	// name left are the new folder; Erase: the files go with the folder.
+	Folder *samba.Folder `json:"folder,omitempty"`
+	Adopt  bool          `json:"adopt,omitempty"`
+	Erase  bool          `json:"erase,omitempty"`
 }
 
 // User is a person's account on the NAS.
@@ -140,8 +145,10 @@ type Response struct {
 	Message  string          `json:"message,omitempty"`
 	Users    []User          `json:"users,omitempty"`
 	Settings *samba.Settings `json:"settings,omitempty"`
-	SSH      *SSHState       `json:"ssh,omitempty"`
-	Plan     *storage.Plan   `json:"plan,omitempty"`
+	// FolderStates by id of the folder, with Settings.
+	FolderStates map[string]FolderState `json:"folder_states,omitempty"`
+	SSH          *SSHState              `json:"ssh,omitempty"`
+	Plan         *storage.Plan          `json:"plan,omitempty"`
 	// Health of each pool by name (OpPoolStatus, OpPoolReplace).
 	Health map[string]storage.Health `json:"health,omitempty"`
 	// DIST-027. Done: the snapshot or the path that was made; Kept: where
@@ -246,6 +253,9 @@ type Helper struct {
 	// Snapshots, Backups: nil for the real system (DIST-027).
 	Snapshots *snapshots.Manager
 	Backups   *backup.Manager
+	// Usage and Chown: nil for the real ones (tests).
+	Usage func(dir string) (size, free uint64, mounted bool)
+	Chown func(path string, uid, gid int) error
 }
 
 // New returns a helper for the real system.
@@ -345,12 +355,16 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		return Response{}, h.locked(func() error { return h.sambaSync(ctx, req) })
 	case OpSharingGet:
 		s, err := samba.LoadSettings(h.Paths.Settings)
-		return Response{Settings: &s}, err
+		return Response{Settings: &s, FolderStates: h.folderStates(s)}, err
+	case OpFolderCreate, OpFolderSet, OpFolderMove, OpFolderDelete:
+		return h.folderOp(ctx, req)
 	case OpSharingSet:
 		if req.Settings == nil {
 			return Response{}, fail(CodeBadRequest, "settings missing")
 		}
-		return Response{Settings: req.Settings}, h.setSharing(ctx, *req.Settings)
+		var s samba.Settings
+		err := h.locked(func() (err error) { s, err = h.setSharing(ctx, *req.Settings); return err })
+		return Response{Settings: &s, FolderStates: h.folderStates(s)}, err
 	case OpSSHGet:
 		st, err := h.ssh(ctx)
 		return Response{SSH: &st}, err
@@ -910,6 +924,9 @@ func (h *Helper) deleteUser(ctx context.Context, req Request) error {
 		h.log().Info("no Samba account to delete", "user", req.User)
 	}
 	h.killSessions(ctx, req.User)
+	if err := h.forgetUser(ctx, req.User); err != nil {
+		return err
+	}
 	// Keep the UID used, even if passwd held the highest one only.
 	if a, _, _, err := h.human(req.User); err == nil {
 		if high, err := h.nextUID(); err == nil && a.uid >= high-1 {
@@ -977,19 +994,32 @@ func (h *Helper) ensureDirs(ctx context.Context, user string) error {
 	return nil
 }
 
-func (h *Helper) setSharing(ctx context.Context, s samba.Settings) error {
+func (h *Helper) setSharing(ctx context.Context, s samba.Settings) (samba.Settings, error) {
 	old, err := samba.LoadSettings(h.Paths.Settings)
 	if err != nil {
-		return err
+		return old, err
 	}
+	// The folders have operations of their own, with their own checks.
+	s.Folders = old.Folders
+	if err := h.applySharing(ctx, old, s); err != nil {
+		return old, err
+	}
+	h.log().Info("sharing settings changed", "media_guest_read", s.MediaGuestRead, "time_machine", s.TimeMachine())
+	return s, nil
+}
+
+// applySharing writes s and what it renders, and goes back to old when Samba
+// refuses it.
+func (h *Helper) applySharing(ctx context.Context, old, s samba.Settings) error {
 	oldConf, oldErr := os.ReadFile(h.Paths.SambaConf)
 	if err := samba.SaveSettings(h.Paths.Settings, s); err != nil {
 		return err
 	}
-	if err := samba.WriteAtomic(h.Paths.SambaConf, []byte(samba.Render(s)), 0o644); err != nil {
-		return err
+	err := samba.WriteAtomic(h.Paths.SambaConf, []byte(samba.Render(s)), 0o644)
+	if err == nil {
+		_, err = h.Run.Run(ctx, "", "testparm", "-s", "--suppress-prompt")
 	}
-	if _, err := h.Run.Run(ctx, "", "testparm", "-s", "--suppress-prompt"); err != nil {
+	if err != nil {
 		// Roll back: never leave smbd with a configuration it refuses.
 		_ = samba.SaveSettings(h.Paths.Settings, old)
 		if oldErr == nil {
@@ -997,7 +1027,6 @@ func (h *Helper) setSharing(ctx context.Context, s samba.Settings) error {
 		}
 		return err
 	}
-	h.log().Info("sharing settings changed", "media_guest_read", s.MediaGuestRead, "time_machine", s.TimeMachine())
 	h.reloadSamba(ctx)
 	return nil
 }
@@ -1028,6 +1057,13 @@ func (h *Helper) RenderBoot(ctx context.Context) error {
 			h.log().Info("installer's Samba password imported")
 			if err := os.Remove(h.Paths.Import); err != nil {
 				return err
+			}
+		}
+	}
+	for _, f := range s.Folders {
+		if f.MoveTo != "" { // a restart has cut it off
+			if err := h.startMove(ctx, f.ID); err != nil {
+				h.log().Error("a move does not go on", "folder", f.Name, "err", err)
 			}
 		}
 	}

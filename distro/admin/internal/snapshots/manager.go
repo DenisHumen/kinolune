@@ -278,6 +278,11 @@ func unitOf(path string) string {
 	return strings.ReplaceAll(strings.Trim(path, "/"), "/", "-") + ".mount"
 }
 
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
 func selinux() bool {
 	_, err := os.Stat("/sys/fs/selinux/enforce")
 	return err == nil
@@ -286,6 +291,17 @@ func selinux() bool {
 // Ensure makes the folders of snapshots in pool and mounts the media ones
 // into the share; on a pool made before DIST-027 too.
 func (m *Manager) Ensure(ctx context.Context, pool string) error {
+	// Pools made before DIST-047 have no subvolume for the shared folders.
+	if at := filepath.Join(m.pool(pool), samba.FoldersDir); !exists(at) {
+		if _, err := m.run(ctx, "btrfs", "subvolume", "create", at); err != nil {
+			return err
+		}
+		if selinux() {
+			if _, err := m.run(ctx, "chcon", "-h", "system_u:object_r:samba_share_t:s0", at); err != nil {
+				return err
+			}
+		}
+	}
 	base := filepath.Join(m.pool(pool), "snapshots")
 	for _, sv := range Subvolumes {
 		if err := os.MkdirAll(filepath.Join(base, sv), 0o755); err != nil {
@@ -294,7 +310,7 @@ func (m *Manager) Ensure(ctx context.Context, pool string) error {
 	}
 	if selinux() {
 		// Samba reads them; the snapshots carry the labels of their files.
-		if _, err := m.run(ctx, "chcon", "-h", "system_u:object_r:samba_share_t:s0", base, filepath.Join(base, "media")); err != nil {
+		if _, err := m.run(ctx, "chcon", "-h", "system_u:object_r:samba_share_t:s0", base, filepath.Join(base, "media"), filepath.Join(base, samba.FoldersDir)); err != nil {
 			return err
 		}
 	}
