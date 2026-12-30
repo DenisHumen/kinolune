@@ -5,6 +5,7 @@
 // Use `context.l10n.someKey` in widgets; never hardcode user-facing text
 // (test/l10n_test.dart scans lib/ for it).
 
+import 'package:flutter_localizations/flutter_localizations.dart' as sdk;
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/player.dart';
@@ -25,11 +26,18 @@ const kPseudoLocale = Locale('en', 'XA');
 /// (pa_player, en/ru/uk, UI-023) plus Material/Cupertino/Widgets strings from
 /// material_ui (the generated `localizationsDelegates` list points at the
 /// flutter_localizations copy of the Material delegate, which the
-/// material_ui widgets do not read).
+/// material_ui widgets do not read). The player is written with the widgets of
+/// `flutter/material.dart`: they read that copy, and without it the menu over
+/// selected text breaks there (BUG-439).
 const List<LocalizationsDelegate<Object?>> kLocalizationsDelegates = [
   AppLocalizations.delegate,
   PaPlayerStrings.delegate,
   ...GlobalMaterialLocalizations.delegates,
+  // Until pa_player is drawn with material_ui as well.
+  // ignore: deprecated_member_use
+  sdk.GlobalMaterialLocalizations.delegate,
+  // ignore: deprecated_member_use
+  sdk.GlobalCupertinoLocalizations.delegate,
 ];
 
 /// `en`, `ru`, `uk`, `en-XA`.
