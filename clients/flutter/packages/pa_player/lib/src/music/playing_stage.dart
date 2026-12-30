@@ -234,6 +234,39 @@ class _PlayingStageState extends State<PlayingStage>
     if (_resting && mounted) setState(() => _resting = false);
   }
 
+  /// Round the buttons, the line and the strip of a TV, from top to bottom:
+  /// «Down» goes to the first thing of the next one, «Up» to where it was.
+  late final _rows = [
+    for (final name in const ['buttons', 'line', 'next'])
+      FocusNode(
+        debugLabel: 'stage-$name',
+        canRequestFocus: false,
+        skipTraversal: true,
+      ),
+  ];
+  final _was = <int, FocusNode?>{};
+
+  Widget _row(int n, Widget child) => Focus(
+    focusNode: _rows[n],
+    onKeyEvent: (_, e) {
+      if (e is KeyUpEvent) return KeyEventResult.ignored;
+      final to = switch (e.logicalKey) {
+        LogicalKeyboardKey.arrowDown => n + 1,
+        LogicalKeyboardKey.arrowUp => n - 1,
+        _ => -1,
+      };
+      if (to < 0 || to >= _rows.length) return KeyEventResult.ignored;
+      final there = _rows[to].traversalDescendants;
+      final was = _was[to];
+      final node = to < n && there.contains(was) ? was : there.firstOrNull;
+      if (node == null) return KeyEventResult.ignored;
+      _was[n] = FocusManager.instance.primaryFocus;
+      node.requestFocus();
+      return KeyEventResult.handled;
+    },
+    child: child,
+  );
+
   /// What a TV left alone does not show.
   Widget _awake(Widget child) => AnimatedOpacity(
     opacity: _resting ? 0 : 1,
@@ -268,6 +301,9 @@ class _PlayingStageState extends State<PlayingStage>
     HardwareKeyboard.instance.removeHandler(_onKey);
     widget.activity?.removeListener(_wake);
     _rest?.cancel();
+    for (final row in _rows) {
+      row.dispose();
+    }
     _open.dispose();
     super.dispose();
   }
@@ -858,8 +894,9 @@ class _PlayingStageState extends State<PlayingStage>
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerStart,
-                        child: FocusTraversalGroup(
-                          child: Row(
+                        child: _row(
+                          0,
+                          Row(
                             children: [
                               ...widget.transport(layout),
                               gap,
@@ -873,7 +910,7 @@ class _PlayingStageState extends State<PlayingStage>
                     ),
                   ),
                   SizedBox(height: 6 * k),
-                  widget.line,
+                  _row(1, widget.line),
                 ],
               ),
             ),
@@ -888,7 +925,10 @@ class _PlayingStageState extends State<PlayingStage>
                 ignoring: widget.panel != null,
                 child: ExcludeFocus(
                   excluding: widget.panel != null,
-                  child: Opacity(opacity: beside, child: _words(_awake(below))),
+                  child: Opacity(
+                    opacity: beside,
+                    child: _words(_awake(_row(2, below))),
+                  ),
                 ),
               ),
             ),
