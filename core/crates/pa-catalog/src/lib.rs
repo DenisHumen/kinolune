@@ -163,6 +163,7 @@ mod music;
 pub mod music_index;
 pub mod music_metadata;
 pub mod music_sound;
+mod news;
 pub mod numbering;
 mod offline;
 pub mod pending;
@@ -252,6 +253,7 @@ pub use music::MusicTrack;
 pub use music_metadata::{
     MusicArtistInfo, MusicMetadataOptions, MusicMetadataReport, MusicProviders,
 };
+pub use news::News;
 pub use pa_ai;
 pub use pa_anime_mappings;
 pub use pa_library::RepairReport;

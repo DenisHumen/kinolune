@@ -20,7 +20,7 @@
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustls::pki_types::ServerName;
 use serde::Deserialize;
@@ -264,6 +264,25 @@ pub const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 /// open a new one).
 pub struct EventStream {
     socket: WebSocket<Transport>,
+    /// When the server last sent anything, a ping too.
+    heard: Instant,
+}
+
+/// What came while [`EventStream::wait`] waited.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Waited {
+    Event(Box<Event>),
+    /// Nothing, but the server is there: its pings come.
+    Quiet,
+    /// The server closed the stream.
+    Closed,
+}
+
+/// Why nothing was read.
+enum Unread {
+    /// Nothing came in time.
+    Quiet,
+    Failed(Error),
 }
 
 impl std::fmt::Debug for EventStream {
@@ -285,13 +304,38 @@ impl EventStream {
 
     /// The next event; `Ok(None)` once the server closed the stream.
     pub fn next_event(&mut self) -> Result<Option<Event>> {
+        self.read().map_err(|e| match e {
+            Unread::Quiet => Error::Network("the server did not answer in time".into()),
+            Unread::Failed(e) => e,
+        })
+    }
+
+    /// Waits for an event for `step`, for one who has something else to look
+    /// at in between. An error means the stream is dead, also when the
+    /// server sent nothing for [`IDLE_TIMEOUT`], not even a ping.
+    pub fn wait(&mut self, step: Duration) -> Result<Waited> {
+        self.set_read_timeout(Some(step))?;
+        match self.read() {
+            Ok(Some(event)) => Ok(Waited::Event(Box::new(event))),
+            Ok(None) => Ok(Waited::Closed),
+            Err(Unread::Quiet) if self.heard.elapsed() < IDLE_TIMEOUT => Ok(Waited::Quiet),
+            Err(Unread::Quiet) => Err(Error::Network("the server fell silent".into())),
+            Err(Unread::Failed(e)) => Err(e),
+        }
+    }
+
+    fn read(&mut self) -> std::result::Result<Option<Event>, Unread> {
         use tungstenite::Message;
         loop {
-            match self.socket.read() {
+            let read = self.socket.read();
+            if read.is_ok() {
+                self.heard = Instant::now();
+            }
+            match read {
                 Ok(Message::Text(text)) => {
                     return serde_json::from_str(text.as_str())
                         .map(Some)
-                        .map_err(|e| Error::Decode(e.to_string()));
+                        .map_err(|e| Unread::Failed(Error::Decode(e.to_string())));
                 }
                 // Pings are answered by tungstenite on the next read/write.
                 Ok(
@@ -309,9 +353,9 @@ impl EventStream {
                         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
                     ) =>
                 {
-                    return Err(Error::Network("the server did not answer in time".into()));
+                    return Err(Unread::Quiet);
                 }
-                Err(e) => return Err(Error::Network(e.to_string())),
+                Err(e) => return Err(Unread::Failed(Error::Network(e.to_string()))),
             }
         }
     }
@@ -414,7 +458,10 @@ pub(crate) fn open(
         }
         Err(e) => return Err(Error::Network(e.to_string()).into()),
     };
-    let mut stream = EventStream { socket };
+    let mut stream = EventStream {
+        socket,
+        heard: Instant::now(),
+    };
     stream.set_read_timeout(Some(IDLE_TIMEOUT))?;
     Ok(stream)
 }
@@ -437,6 +484,51 @@ fn io_error(e: &io::Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A server that only pings is alive: the screens of the server do not
+    /// open the stream anew every 90 s. One that is silent is not.
+    #[test]
+    fn pings_keep_a_quiet_stream_alive() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (say, said) = std::sync::mpsc::channel::<tungstenite::Message>();
+        let server = std::thread::spawn(move || {
+            let (tcp, _) = listener.accept().unwrap();
+            let mut ws = tungstenite::accept(tcp).unwrap();
+            for m in said {
+                ws.send(m).unwrap();
+            }
+        });
+        let mut stream = open(
+            &format!("http://{addr}"),
+            None,
+            "token",
+            Duration::from_secs(5),
+        )
+        .unwrap_or_else(|_| panic!("not opened"));
+        let long_ago = Instant::now().checked_sub(IDLE_TIMEOUT).unwrap();
+        let step = Duration::from_millis(500);
+
+        stream.heard = long_ago;
+        say.send(tungstenite::Message::Ping(Default::default()))
+            .unwrap();
+        assert_eq!(stream.wait(step).unwrap(), Waited::Quiet);
+
+        stream.heard = long_ago;
+        assert!(stream.wait(Duration::from_millis(50)).is_err());
+
+        say.send(r#"{"type":"library.updated"}"#.into()).unwrap();
+        let Waited::Event(e) = stream.wait(step).unwrap() else {
+            panic!("no event");
+        };
+        assert!(matches!(*e, Event::LibraryUpdated { .. }), "{e:?}");
+        drop(say);
+        server.join().unwrap();
+        assert!(!matches!(
+            stream.wait(step),
+            Ok(Waited::Quiet | Waited::Event(_))
+        ));
+    }
 
     #[test]
     fn events_decode_and_unknown_ones_are_other() {

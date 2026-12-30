@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: MPL-2.0
+//! News of the user's own server (SRV-028): a folder added from one device
+//! and films the server has just found show up on the others at once, not
+//! with the next round of the timer.
+//!
+//! The [change watcher](crate::watch) keeps a line open to every followed
+//! source whose [`Connector`] has one ([`Connector::news`]) and rescans the
+//! source when something comes. A lost line is opened again, at growing
+//! pauses; what was missed meanwhile is looked for once it is back. The
+//! timer stays: it is what remains when the line cannot be opened.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use pa_sources::pa_remote::ServerFs;
+use pa_sources::pa_remote::jobs::{Event, EventStream, Waited};
+
+use crate::connect::Connector;
+use crate::{Error, Source};
+
+/// An open line to a server that says when it has something new.
+pub trait News: Send {
+    /// Waits a moment, a second or so. `true`: the source has something new.
+    /// An error: the line is lost, or the server closed it.
+    fn wait(&mut self) -> Result<bool, Error>;
+}
+
+/// How long [`News::wait`] of a server waits: how soon a stopped watcher
+/// lets go of the line.
+const STEP: Duration = Duration::from_secs(1);
+
+/// The events of a Kinolune server.
+pub(crate) struct ServerNews {
+    events: EventStream,
+    /// Keeps the client, and the tunnel it may go through, open.
+    _server: Arc<ServerFs>,
+}
+
+impl ServerNews {
+    pub(crate) fn new(events: EventStream, server: Arc<ServerFs>) -> Self {
+        Self {
+            events,
+            _server: server,
+        }
+    }
+}
+
+impl News for ServerNews {
+    fn wait(&mut self) -> Result<bool, Error> {
+        match self.events.wait(STEP) {
+            // Lagged: what was missed may be news.
+            Ok(Waited::Event(e)) => Ok(matches!(
+                *e,
+                Event::LibraryUpdated { .. } | Event::Lagged { .. }
+            )),
+            Ok(Waited::Quiet) => Ok(false),
+            Ok(Waited::Closed) => Err(Error::Io("the server closed the stream".into())),
+            Err(e) => Err(Error::Io(e.to_string())),
+        }
+    }
+}
+
+/// Pauses between two attempts to open the line.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pauses {
+    pub first: Duration,
+    pub longest: Duration,
+}
+
+impl Default for Pauses {
+    fn default() -> Self {
+        Self {
+            first: Duration::from_secs(2),
+            longest: Duration::from_secs(120),
+        }
+    }
+}
+
+/// Calls `changed` whenever the server of `source` has something new, until
+/// `stop`. Returns at once for a source without news.
+pub(crate) fn follow(
+    connector: &dyn Connector,
+    source: &Source,
+    stop: &AtomicBool,
+    pauses: Pauses,
+    changed: &dyn Fn(),
+) {
+    let stopped = || stop.load(Ordering::Relaxed);
+    let mut pause = pauses.first;
+    // Something may have come while nobody listened.
+    let mut missed = false;
+    while !stopped() {
+        let Some(line) = connector.news(source) else {
+            return;
+        };
+        let opened = Instant::now();
+        if let Ok(mut line) = line {
+            if missed {
+                changed();
+            }
+            while !stopped() {
+                match line.wait() {
+                    Ok(true) => changed(),
+                    Ok(false) => {}
+                    Err(_) => break,
+                }
+            }
+        }
+        missed = true;
+        // A server that drops every line at once is not asked every moment.
+        if opened.elapsed() > pauses.longest {
+            pause = pauses.first;
+        }
+        let until = Instant::now() + pause;
+        while !stopped() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(left.min(Duration::from_millis(250)));
+        }
+        pause = (pause * 2).min(pauses.longest);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+    use std::sync::atomic::AtomicUsize;
+
+    use pa_vfs::Vfs;
+
+    use super::*;
+
+    /// One attempt after another: `None` is a server that does not answer,
+    /// a list is what its line says before it breaks.
+    #[derive(Debug)]
+    struct Server(Mutex<VecDeque<Option<Vec<bool>>>>);
+
+    struct Line(VecDeque<bool>);
+
+    impl News for Line {
+        fn wait(&mut self) -> Result<bool, Error> {
+            self.0.pop_front().ok_or_else(|| Error::Io("lost".into()))
+        }
+    }
+
+    impl Connector for Server {
+        fn connect(&self, _source: &Source) -> Result<Arc<dyn Vfs>, Error> {
+            Err(Error::Io("not needed".into()))
+        }
+
+        fn news(&self, _source: &Source) -> Option<Result<Box<dyn News>, Error>> {
+            Some(match self.0.lock().unwrap().pop_front()? {
+                Some(says) => Ok(Box::new(Line(says.into()))),
+                None => Err(Error::Io("no answer".into())),
+            })
+        }
+    }
+
+    fn own_server() -> Source {
+        Source {
+            id: 1,
+            kind: "kinolune".into(),
+            name: "Home".into(),
+            uri: "https://nas:8487".into(),
+            username: None,
+            local_root: None,
+            auto_scan: true,
+        }
+    }
+
+    /// How often the source is looked at while the server does `script`.
+    fn looks(script: Vec<Option<Vec<bool>>>) -> usize {
+        let pauses = Pauses {
+            first: Duration::from_millis(1),
+            longest: Duration::from_millis(4),
+        };
+        let looks = AtomicUsize::new(0);
+        follow(
+            &Server(Mutex::new(script.into())),
+            &own_server(),
+            &AtomicBool::new(false),
+            pauses,
+            &|| {
+                looks.fetch_add(1, Ordering::Relaxed);
+            },
+        );
+        looks.into_inner()
+    }
+
+    #[test]
+    fn a_quiet_line_asks_for_nothing() {
+        assert_eq!(looks(vec![Some(vec![false, false])]), 0);
+        assert_eq!(looks(vec![None, None]), 0);
+    }
+
+    #[test]
+    fn news_are_looked_at() {
+        assert_eq!(looks(vec![Some(vec![false, true, false, true])]), 2);
+    }
+
+    #[test]
+    fn what_a_lost_line_missed_is_looked_for() {
+        // The line comes back after a break, or for the first time after a
+        // start without the server.
+        assert_eq!(looks(vec![Some(vec![false]), None, Some(vec![false])]), 1);
+        assert_eq!(looks(vec![None, Some(vec![false])]), 1);
+    }
+
+    #[test]
+    fn a_stopped_watcher_opens_no_line() {
+        let server = Server(Mutex::new(vec![Some(vec![true])].into()));
+        follow(
+            &server,
+            &own_server(),
+            &AtomicBool::new(true),
+            Pauses::default(),
+            &|| panic!("stopped"),
+        );
+        assert_eq!(server.0.lock().unwrap().len(), 1);
+    }
+}

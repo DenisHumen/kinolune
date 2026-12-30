@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use flutter_rust_bridge::frb;
 use pa_remote::admin::{Content, FamilyManaged, NeedsUpdate, NewLibrary};
+use pa_remote::jobs::Waited;
 use pa_remote::{Client, Config, Event, Fingerprint, Trust};
 
 use crate::frb_generated::StreamSink;
@@ -1137,35 +1138,24 @@ fn follow(client: &Client, sink: &crate::streams::Closable<StreamSink<CoreServer
                 continue;
             }
         };
-        // Short reads: a close from Dart is noticed within `POLL`.
-        let _ = stream.set_read_timeout(Some(crate::streams::POLL));
-        let mut quiet = Duration::ZERO;
         loop {
             if !sink.is_open() {
                 stream.close();
                 return;
             }
-            match stream.next_event() {
-                Ok(Some(event)) => {
-                    quiet = Duration::ZERO;
-                    if let Some(ev) = CoreServerEvent::of(event)
+            // Short waits: a close from Dart is noticed within `POLL`.
+            match stream.wait(crate::streams::POLL) {
+                Ok(Waited::Event(event)) => {
+                    if let Some(ev) = CoreServerEvent::of(*event)
                         && !send(ev)
                     {
                         stream.close();
                         return;
                     }
                 }
-                Ok(None) => {
-                    // The server closed the stream (it stops).
-                    break;
-                }
-                Err(pa_remote::Error::Network(m)) if is_timeout(&m) => {
-                    quiet += crate::streams::POLL;
-                    if quiet >= pa_remote::jobs::IDLE_TIMEOUT {
-                        break;
-                    }
-                }
-                Err(_) => break,
+                Ok(Waited::Quiet) => {}
+                // It stops, or the line is dead.
+                Ok(Waited::Closed) | Err(_) => break,
             }
         }
         if !send(CoreServerEvent::plain("disconnected")) {
@@ -1173,11 +1163,6 @@ fn follow(client: &Client, sink: &crate::streams::Closable<StreamSink<CoreServer
         }
         wait(sink, RECONNECT);
     }
-}
-
-fn is_timeout(message: &str) -> bool {
-    let m = message.to_ascii_lowercase();
-    m.contains("in time") || m.contains("timed out") || m.contains("would block")
 }
 
 fn wait(sink: &crate::streams::Closable<StreamSink<CoreServerEvent>>, d: Duration) {
