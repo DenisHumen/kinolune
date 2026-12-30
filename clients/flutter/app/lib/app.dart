@@ -217,6 +217,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     // Before the one of the navigator: what lies over the pages goes first.
     WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
+    if (!AppConfig.demo) widget.services.openDemo = _useDemo;
     registerAppLicenses();
     usePlayerCovers();
     _lifecycle;
