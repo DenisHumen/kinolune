@@ -105,6 +105,15 @@ Use the name and password of a user of the system. The folders don't open withou
 
 New users are added in the admin page → Users: each gets their own folder and access to `Media`.
 
+### A folder of your own on any storage
+
+The admin page → Shared folders → Create a shared folder (the page of a storage has the same button). Name it, choose the storage and decide who may read and who may also write: first for everyone, then exceptions for single people. When it is made, the admin page shows the addresses for Windows, Mac and a phone, ready to copy.
+
+- **Trash.** Files deleted over the network stay in the `.trash` folder inside the shared folder for 30 days, a separate one for each person.
+- **Previous versions.** On Windows: right-click a file → Properties → Previous Versions. The server makes the versions itself; the schedule is under Backups.
+- **Move.** A folder can move to another storage: its address, rights and files stay the same. During the move the files can only be read. Previous versions stay on the old storage.
+- **Remove.** The admin page asks what to do with the files: keep them on the server or erase them. Erasing needs the administrator's password. Kept files come back when you create a folder with the same name.
+
 ## Disks
 
 The admin page → Disks lists every disk, its health (SMART: temperature, hours on, bad sectors) and its partitions. A data disk can be mounted or unmounted. The admin page never touches the system's own partitions.

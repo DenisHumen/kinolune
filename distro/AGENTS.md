@@ -28,6 +28,7 @@ distro/tests/vm-os-update.sh                           # ~15 мин: обнов�
 (cd distro/admin && go vet ./... && go test -race ./...) # alpha-admin: нужен dbus-daemon (иначе D-Bus-тесты пропускаются)
 distro/admin/tests/pam-container.sh                    # alpha-admin с настоящим PAM в контейнере Fedora
 distro/admin/tests/samba-container.sh                  # DIST-018: alpha-admin-priv + smbd + smbclient в контейнере Fedora
+distro/admin/tests/folders-container.sh                # DIST-047: общие папки на хранилищах (права двух человек, корзина, версии, перенос с обрывом, удаление) на настоящих btrfs, systemd и Samba, ~4 мин
 distro/admin/tests/backup-container.sh                 # 15–40 мин: версии файлов и резервные копии на настоящих btrfs, restic, S3 и Samba, без VM (DIST-027)
 distro/admin/tests/vm-backup-e2e.sh                    # ~25 мин: «Предыдущие версии» по SMB, копии на диск и в S3, восстановление на чистой VM (DIST-027; нужен smbclient)
 distro/admin/tests/replace-container.sh                # BUG-396: замена диска в зеркале на настоящем btrfs под systemd, обрыв, смерть второго диска, ~3 мин
