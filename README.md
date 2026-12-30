@@ -1,110 +1,124 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="design/brand/export/logo/lockup-dark.png">
-    <img alt="Kinolune" src="design/brand/export/logo/lockup-light.png" width="340">
-  </picture>
+<p align="right"><b>English</b> &nbsp;·&nbsp; <a href="README.ru.md">Русский</a></p>
+
+<img alt="Kinolune. Your own films, on every screen at home. Below, the home page of the app: a film, a Play button and the films you started." src="docs/readme/en/hero.svg" width="100%">
+
+**Kinolune is a home media player for people who keep their own films, series and music.** It works out what each file is, finds the posters and descriptions, and plays everything on the computer, the phone and the TV. It is free and open source, and it works without a cloud or an account.
+
+<p>
+  <a href="#download"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/en/download-dark.svg"><img alt="Download" src="docs/readme/en/download-light.svg" height="46"></picture></a>
+  &nbsp;
+  <a href="docs/user/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/en/guide-dark.svg"><img alt="Read the guide" src="docs/readme/en/guide-light.svg" height="46"></picture></a>
 </p>
 
-<p align="center"><b>Домашний медиаплеер, который сам разбирает вашу медиатеку и играет её на всех экранах дома.</b><br>
-Бесплатный, с открытым кодом, работает без облака и аккаунта.</p>
+<sub>Windows, macOS, Linux, Android and Android TV. Early alpha: some things may not work yet. &nbsp;[kinolune.com](https://kinolune.com)</sub>
 
-<p align="center">
-  <a href="https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true">Скачать</a> &nbsp;·&nbsp;
-  <a href="https://kinolune.com">kinolune.com</a> &nbsp;·&nbsp;
-  <a href="docs/user/README.md">Руководство</a> &nbsp;·&nbsp;
-  <a href="README.en.md">English</a>
-</p>
+<br>
 
-<p align="center">
-  <a href="https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true"><img alt="release" src="https://img.shields.io/github/v/release/DenisHumen/kinolune?include_prereleases&amp;label=%D0%B2%D1%8B%D0%BF%D1%83%D1%81%D0%BA&amp;color=3a3a3d"></a>
-  <a href="LICENSE"><img alt="MPL-2.0" src="https://img.shields.io/badge/license-MPL--2.0-3a3a3d.svg"></a>
-  <a href="https://github.com/DenisHumen/kinolune/actions/workflows/flutter.yml"><img alt="Flutter" src="https://github.com/DenisHumen/kinolune/actions/workflows/flutter.yml/badge.svg"></a>
-  <a href="https://github.com/DenisHumen/kinolune/actions/workflows/rust.yml"><img alt="Rust" src="https://github.com/DenisHumen/kinolune/actions/workflows/rust.yml/badge.svg"></a>
-</p>
+## Your files become a library
 
-<p align="center"><img alt="Главная Kinolune на компьютере" src="docs/screenshots/readme/desktop-home.png" width="900"></p>
+Show Kinolune where your files are. It recognises films, series and anime by their file names and brings posters, overviews, seasons and episodes. You do not have to rename anything.
 
-## Что он делает
+The files stay where they are: in folders on the computer, on a NAS over SMB or NFS, on WebDAV or a cloud drive, or in a Plex, Jellyfin or Emby library. [Adding your files](docs/user/en/02-sources.md)
 
-- **Узнаёт фильмы, сериалы и аниме по именам файлов** и сам подтягивает постеры, описания, сезоны и серии. Ничего не нужно переименовывать.
-- **Берёт файлы откуда угодно:** папки на компьютере, NAS по SMB и NFS, WebDAV, облака, медиатеки Plex, Jellyfin и Emby.
-- **Играет всё, что лежит в медиатеке:** 4K и HDR, внешние и встроенные субтитры, пропуск заставок, продолжение с того же места на другом устройстве.
-- **Музыка** — FLAC без пауз между треками, тексты песен.
-- **Twitch** — эфиры с чатом и записи, несколько эфиров сразу.
-- **Ваши данные остаются у вас:** аккаунт не нужен, рекламы нет, а что вы смотрите, мы не видим. Устройства в доме находят друг друга и делят прогресс просмотра напрямую.
+<img alt="The Movies page: posters of the library with filters" src="docs/readme/en/library.webp" width="100%">
 
-<table>
-  <tr>
-    <td width="50%"><img alt="Страница фильма" src="docs/screenshots/readme/desktop-movie-detail.png"></td>
-    <td width="50%"><img alt="Страница сериала" src="docs/screenshots/readme/desktop-show-detail.png"></td>
-  </tr>
-  <tr>
-    <td width="50%"><img alt="Музыка" src="docs/screenshots/readme/desktop-music.png"></td>
-    <td width="50%"><img alt="Twitch" src="docs/screenshots/readme/desktop-twitch.png"></td>
-  </tr>
-  <tr>
-    <td width="50%"><img alt="Главная на Apple TV" src="docs/screenshots/readme/tv-home.png"></td>
-    <td width="50%"><img alt="Страница фильма на Apple TV" src="docs/screenshots/readme/tv-movie-detail.png"></td>
-  </tr>
-  <tr>
-    <td width="50%"><img alt="Плеер на Apple TV" src="docs/screenshots/readme/tv-player.png"></td>
-    <td width="50%"><img alt="Серия на Apple TV" src="docs/screenshots/readme/tv-episode.png"></td>
-  </tr>
-</table>
+<br>
 
-<table>
-  <tr>
-    <td width="25%"><img alt="Главная на iPhone" src="docs/screenshots/readme/phone-home.png"></td>
-    <td width="25%"><img alt="Страница фильма на iPhone" src="docs/screenshots/readme/phone-movie-detail.png"></td>
-    <td width="25%"><img alt="Библиотека на iPhone" src="docs/screenshots/readme/phone-library.png"></td>
-    <td width="25%"><img alt="Музыка на iPhone" src="docs/screenshots/readme/phone-music.png"></td>
-  </tr>
-  <tr>
-    <td width="25%"><img alt="Главная на Android" src="docs/screenshots/readme/android-home.png"></td>
-    <td width="25%"><img alt="Страница фильма на Android" src="docs/screenshots/readme/android-movie-detail.png"></td>
-    <td width="25%"><img alt="Библиотека на Android" src="docs/screenshots/readme/android-library.png"></td>
-    <td width="25%"><img alt="Музыка на Android" src="docs/screenshots/readme/android-music.png"></td>
-  </tr>
-</table>
+## Press Play
 
-## Скачать
+It goes on from where you stopped, even if that was on another device. It plays 4K and HDR, shows built-in subtitles and picks up the ones lying next to the file. It can skip the intro and start the next episode. [Watching](docs/user/en/06-playback.md)
 
-| Где | Как |
+<img alt="A film playing: the controls, the volume and a time line with chapters" src="docs/readme/en/player.webp" width="100%">
+
+<br>
+
+## One library, every screen
+
+Start a film on the TV and finish it on the phone. Devices at home find each other and share watch progress directly, over your own network. The phone can also be a remote control and type for the TV. [Devices, TV and remote](docs/user/en/10-devices-and-tv.md)
+
+<img alt="The same film to resume on a TV and on a phone" src="docs/readme/en/screens.webp" width="100%">
+
+<br>
+
+## Music and live streams, too
+
+**Music** lives next to your films: FLAC albums without gaps between tracks, lyrics that scroll along with the song, and audiobooks that remember your place. [Music and audiobooks](docs/user/en/07-music-and-audiobooks.md)
+
+**Twitch:** live streams with chat, past broadcasts, and several streams on one screen. The section is hidden until you turn it on in Settings. [Twitch in Kinolune](docs/user/en/08-twitch.md)
+
+<img alt="The Music page with recent albums, and the Streams page with live channels" src="docs/readme/en/sound.webp" width="100%">
+
+<br>
+
+## What you watch stays at home
+
+No account is needed. There are no ads, and we do not see what you watch. Your devices talk to each other directly, and your library and passwords stay on them.
+
+<img alt="A house: the phone, the computer, the TV and the server are connected directly" src="docs/readme/en/house.svg" width="100%">
+
+Once a day the app tells us that it is installed: the platform, the version and a random number for that day. [You can turn it off, and here is every service the app contacts](docs/user/en/11-privacy.md).
+
+<br>
+
+## Download
+
+| Your device | What to take |
 |---|---|
-| Windows, macOS, Android, Android TV | [последний выпуск](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) |
-| Linux | apt, dnf или AppImage — [инструкция](docs/user/ru/01-install.md#linux) |
-| iPhone, iPad, Apple TV | готовятся |
-| Свой сервер | Linux и Mac: `curl -fsSL https://kinolune.com/install.sh \| sh -s -- --docker` — [подробно](docs/user/ru/13-server.md); или [Kinolune OS](docs/user/ru/14-nas-os.md) — система для отдельного компьютера с дисками |
+| **Windows, macOS, Android, Android TV** | [Latest release](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) |
+| **Linux** | [apt, dnf or AppImage](docs/user/en/01-install.md#linux) |
+| **iPhone, iPad, Apple TV** | In preparation |
 
-Это ранние альфа-версии: что-то может не работать. Если нашли ошибку, [расскажите о ней](https://github.com/DenisHumen/kinolune/issues).
+[Which file to choose and how to install it](docs/user/en/01-install.md). These are early alpha versions, and some things may not work yet. If you find a bug, [tell us about it](https://github.com/DenisHumen/kinolune/issues).
 
-Раз в день приложение сообщает нам, что оно установлено: платформа, версия и случайное число на один день, [это выключается](docs/user/ru/11-privacy.md). Аккаунт — по желанию, для Kinolune+.
+### Your own server
 
-## Kinolune OS
+You do not need one: the app reads folders and a NAS by itself. A server gives all your devices one shared library that is always on. One command on Linux, or on a Mac with Docker Desktop, and the apps at home find it themselves:
 
-Kinolune OS — система для домашнего сервера. Её ставят на отдельный компьютер с дисками, и она становится хранилищем медиатеки для всех экранов дома.
+```sh
+curl -fsSL https://kinolune.com/install.sh | sh -s -- --docker
+```
 
-- Диски объединяются в пулы по цели: «больше места», «зеркало», «надёжнее».
-- Система сама следит за здоровьем дисков и помогает заменить отказавший.
-- Обновляется целиком; если что-то пошло не так, возвращается к прошлой версии.
-- Настраивается из браузера.
+[Setting up the server](docs/user/en/13-server.md)
 
-Статус — альфа: [что уже есть и как поставить](docs/user/ru/14-nas-os.md).
+### Kinolune OS
+
+A whole system for a home server. You install it on a separate computer with disks, and it becomes the media library for every screen in the house.
+
+- **Disks by goal.** Combine them for more space, a mirror or more safety.
+- **Disk health.** It watches the disks and helps you replace a failed one.
+- **Updates with a way back.** The system updates as a whole and returns to the previous version if something goes wrong.
+- **Run from a browser.** You set it up and manage it on its own page.
+
+It is an alpha, and the installer erases the disk you choose. [What is there and how to install it](docs/user/en/14-nas-os.md)
+
+<br>
 
 ## Kinolune+
 
-Всё, что работает у вас дома, бесплатно навсегда. Подписка Kinolune+ нужна только для того, что идёт через наш сервер:
+**Everything that runs at home is free forever.** The subscription is only for what goes through our server.
 
-- мгновенные уведомления;
-- доступ к своему серверу вне дома;
-- синхронизация через облако.
+<img alt="Away from home the phone reaches the home server through the encrypted relay of Kinolune+" src="docs/readme/en/away.svg" width="100%">
 
-## Участвовать
+| At home, free forever | Kinolune+ |
+|---|---|
+| Your library and playback | Access to your server away from home |
+| Your own server | Instant notifications |
+| Sync between devices on your network | Cloud sync |
 
-[Как помочь](.github/CONTRIBUTING.md) · [собрать самому](docs/dev/setup.md) · [задачи](docs/tasks/) · [план и прогресс](docs/roadmap/plan.md) · [обсуждения](https://github.com/DenisHumen/kinolune/discussions) · [устройство проекта](docs/dev/architecture.md) · [правила для AI-агентов](AGENTS.md)
+An account is optional, for Kinolune+. The relay is not switched on for everybody yet, and there are [free ways to reach your server](docs/user/en/13-server.md#free-access-away-from-home) that you set up yourself.
 
----
+<br>
 
-<sub>Код — [MPL-2.0](LICENSE), лицензии файлов по [REUSE](https://reuse.software/). На снимках — демо-медиатека с открытыми фильмами © Blender Foundation ([CC BY](https://creativecommons.org/licenses/)). Kinolune не связан с Plex, Jellyfin, Emby, Twitch и TMDB.</sub>
+## Take part
+
+Bug reports, translations and code are welcome: start with [how to help](.github/CONTRIBUTING.md).
+
+[Discussions](https://github.com/DenisHumen/kinolune/discussions) · [Tasks](docs/tasks/) · [Plan and progress](docs/roadmap/plan.md) · [Architecture](docs/dev/architecture.md) · [Build it yourself](docs/dev/setup.md) (in Russian) · [Rules for AI agents](AGENTS.md)
+
+<br>
+
+<img alt="Kinolune" src="docs/readme/closing.svg" width="100%">
+
+<sub>Code under [MPL-2.0](LICENSE), file licences per [REUSE](https://reuse.software/). The pictures show a demo library with open films © Blender Foundation ([CC BY](https://creativecommons.org/licenses/)). Kinolune is not affiliated with Plex, Jellyfin, Emby, Twitch or TMDB.</sub>
