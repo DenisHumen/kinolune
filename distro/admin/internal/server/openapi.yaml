@@ -527,6 +527,9 @@ components:
         unmountable: {type: boolean}
     Inhibitor:
       type: object
+      description: >-
+        A lock of logind, or work on a storage pool: who is kinolune-storage,
+        why is "<pool>: rebuilding" or "<pool>: checking".
       properties:
         what: {type: string}
         who: {type: string}

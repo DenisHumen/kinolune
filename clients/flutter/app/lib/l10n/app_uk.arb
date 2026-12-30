@@ -2156,6 +2156,7 @@
   "serverOsCheck": "Перевірити оновлення",
   "serverOsChecked": "Перевірено: {when}",
   "serverOsChecking": "Перевіряємо оновлення…",
+  "serverOsDisksBusy": "Зараз дані копіюються між дисками сервера. Після перезавантаження це може початися заново.",
   "serverOsDownloading": "Завантажуємо оновлення…",
   "serverOsInstall": "Установити зараз",
   "serverOsInstallConfirm": "Установити оновлення {version}?",

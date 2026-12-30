@@ -625,6 +625,10 @@ pub struct OsUpdate {
     pub window: String,
     /// Devices playing something of this server now.
     pub watching: u32,
+    /// Data is being copied between the disks, a restart may make it begin
+    /// again; `false` before API 1.28.
+    #[serde(default)]
+    pub disks_busy: bool,
 }
 
 /// What [`Client::os_update_do`] asks for.

@@ -182,6 +182,19 @@ func TestExpiredConfirmation(t *testing.T) {
 	a.sent(`POST /power/reboot {}`, `POST /power/reboot {"confirm":"t2"}`, `POST /power/reboot {}`, `POST /power/reboot {"confirm":"t3"}`)
 }
 
+// Work on a pool is told in the person's words (BUG-397).
+func TestPoolWorkBeforeRestart(t *testing.T) {
+	api := fake.New(t).Home()
+	api.Edit("power", func(d map[string]any) {
+		d["inhibitors"] = []any{map[string]any{"who": "kinolune-storage", "why": "media: rebuilding", "mode": "delay"}}
+	})
+	a := home(t, api)
+	a.open(secPower)
+	a.press1("reboot")
+	a.has("Пул «media»: данные копируются на диск.")
+	a.hasNot("kinolune-storage")
+}
+
 // The question does not follow the person to another section.
 func TestQuestionStaysBehind(t *testing.T) {
 	a := home(t, fake.New(t).Home())

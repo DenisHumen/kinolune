@@ -24,6 +24,8 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system/fakebus"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
@@ -545,6 +547,28 @@ func TestPowerConfirmation(t *testing.T) {
 	e.offset.Store(int64(2 * time.Minute))
 	want(t, c.do("POST", "/api/v1/power/poweroff", map[string]string{"confirm": token}), 409, "confirmation_invalid")
 	want(t, c.do("POST", "/api/v1/power/suspend", nil), 404, "not_found")
+}
+
+// A disk that is being filled is named before a restart; the rest is not (BUG-397).
+func TestPoolWorkBeforeRestart(t *testing.T) {
+	e := newEnv(t)
+	demoPool(t, e)
+	c := e.admin()
+	for state, told := range map[string]bool{storage.HealthRebuilding: true, storage.HealthChecking: true, storage.HealthOK: false, storage.HealthDegraded: false} {
+		e.srv.Storage = poolState(state)
+		for _, r := range []resp{c.do("POST", "/api/v1/power/reboot", nil), c.do("POST", "/api/v1/system/update/apply", map[string]string{"when": "now"}), c.do("GET", "/api/v1/power", nil)} {
+			if got := strings.Contains(r.raw, `"why":"media: `+state+`"`); got != told || !strings.Contains(r.raw, "alpha-media") {
+				t.Errorf("%s: %s", state, r.raw)
+			}
+		}
+	}
+}
+
+// poolState is a storage helper whose pool is in this state.
+type poolState string
+
+func (p poolState) Do(context.Context, privhelper.Request) (privhelper.Response, error) {
+	return privhelper.Response{Health: map[string]storage.Health{"media": {State: string(p)}}}, nil
 }
 
 func TestUpdateProxy(t *testing.T) {

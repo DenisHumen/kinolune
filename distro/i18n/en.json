@@ -184,6 +184,8 @@
   "power.poweroff_done": "The server is shutting down. You can close this page.",
   "power.inhibitors": "Work is in progress that a reboot will interrupt:",
   "power.inhibit_playback": "playback in progress",
+  "power.inhibit_rebuilding": "Pool “{pool}”: data is being copied to a disk. After a restart this may begin again.",
+  "power.inhibit_checking": "Pool “{pool}”: the copies of the data are being compared. After a restart this begins again.",
   "adv.cockpit_text": "Cockpit is a full Linux control panel: terminal, storage, logs, containers. Changes made there can break what Kinolune OS sets up.",
   "adv.stopped": "Idle — starts when opened",
   "adv.open": "Open Cockpit",

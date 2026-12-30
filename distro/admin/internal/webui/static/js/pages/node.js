@@ -199,6 +199,9 @@ function inhibitorWho(who) {
  * English string from systemd and goes after the name as muted mono text.
  */
 function inhibitorLine(i) {
+  // A disk of a pool is being filled, or its copies are compared (BUG-397).
+  const pool = i.who === 'kinolune-storage' && /^(.+): (rebuilding|checking)$/.exec(String(i.why || ''));
+  if (pool) return h('li', t(`power.inhibit_${pool[2]}`, { pool: pool[1] }));
   const media = /alpha-media|kinolune/i.test(String(i.who || ''));
   if (media) return h('li', `${inhibitorWho(i.who)}: ${t('power.inhibit_playback')}`);
   return h('li', inhibitorWho(i.who), i.why ? [' ', h('span.mono.faint', i.why)] : null);
