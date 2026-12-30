@@ -178,20 +178,34 @@ void main() {
   });
 
   testWidgets('BUG-437: the end as the device shows the time', (t) async {
-    final h = _Harness();
-    await t.pumpWidget(
-      MediaQuery(
-        data: MediaQueryData.fromView(
-          t.view,
-        ).copyWith(alwaysUse24HourFormat: true),
-        child: h.screen(_movie),
-      ),
-    );
-    await t.pump(const Duration(milliseconds: 300));
-    await h.engine.seek(const Duration(minutes: 10));
-    await t.pump();
-    expect(find.text('Ends at 20:20'), findsOneWidget);
-    await _close(t);
+    // No Material above, as in the app: it has the material_ui package.
+    Future<String> label(DateTime now, String language, bool day) async {
+      late String text;
+      await t.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(alwaysUse24HourFormat: day),
+          child: Localizations(
+            locale: Locale(language),
+            delegates: const [DefaultWidgetsLocalizations.delegate],
+            child: Builder(
+              builder: (context) {
+                text = endsAtLabel(context, now, const EngineState());
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      return text;
+    }
+
+    final evening = DateTime(2026, 12, 31, 20, 5);
+    expect(await label(evening, 'en', false), '8:05 PM');
+    expect(await label(evening, 'en', true), '20:05');
+    expect(await label(evening, 'ru', false), '20:05');
+    expect(await label(DateTime(2026, 12, 31, 0, 5), 'en', false), '12:05 AM');
+    expect(await label(DateTime(2026, 12, 31, 12), 'en', false), '12:00 PM');
   });
 
   testWidgets('skip step is configurable', (t) async {

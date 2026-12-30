@@ -4589,12 +4589,20 @@ DateTime endsAt(DateTime now, EngineState s) {
   );
 }
 
-/// "21:40", or "9:40 PM" where the device shows the time so (BUG-437).
-String endsAtLabel(BuildContext context, DateTime now, EngineState s) =>
-    MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay.fromDateTime(endsAt(now, s)),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
+/// "21:40", or "9:40 PM" in English where the device shows the time so
+/// (BUG-437). Written here: the app has the material_ui package, so its
+/// MaterialLocalizations are not those of `flutter/material.dart` and the
+/// player would find none.
+String endsAtLabel(BuildContext context, DateTime now, EngineState s) {
+  final at = endsAt(now, s);
+  final minute = at.minute.toString().padLeft(2, '0');
+  final language = Localizations.maybeLocaleOf(context)?.languageCode ?? 'en';
+  if (language != 'en' || MediaQuery.alwaysUse24HourFormatOf(context)) {
+    return '${at.hour.toString().padLeft(2, '0')}:$minute';
+  }
+  final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
+  return '$hour:$minute ${at.hour < 12 ? 'AM' : 'PM'}';
+}
 
 /// Under the title: the chapter playing now and when the film ends.
 class _ChapterLine extends StatelessWidget {
