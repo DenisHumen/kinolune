@@ -5,7 +5,8 @@
                           valid keys and reason codes, no tracking; the
                           required-reason APIs of the Swift sources of a
                           target are declared, and none is declared that
-                          neither the sources nor the listed native code use.
+                          neither the sources nor the listed native code use;
+                          the collected data are those of the target.
     check-binary BUNDLE   looks into a built .app or .framework: every Mach-O
                           file that imports a required-reason symbol must be
                           covered by the manifest of its own bundle or of the
@@ -23,7 +24,7 @@ import plistlib
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,6 +37,21 @@ REASONS = {
     "DiskSpace": {"85F4.1", "E174.1", "7D9E.1", "B728.1"},
     "ActiveKeyboards": {"3EC4.1", "54BD.1"},
     "UserDefaults": {"CA92.1", "1C8F.1", "C56D.1", "AC6B.1"},
+}
+
+#: What our server gets from an app, as the store's questionnaire has it
+#: (docs/legal/store-privacy.md): the type, whether it is tied to the
+#: person, and what for.
+ACCOUNT = {
+    "EmailAddress": (True, {"AppFunctionality"}),
+    "UserID": (True, {"AppFunctionality"}),
+    "DeviceID": (True, {"AppFunctionality"}),
+}
+APP = ACCOUNT | {
+    "PurchaseHistory": (True, {"AppFunctionality"}),
+    "PhotosorVideos": (True, {"AppFunctionality"}),
+    "OtherUsageData": (True, {"AppFunctionality"}),
+    "ProductInteraction": (False, {"Analytics"}),
 }
 
 #: What the Swift and Objective-C sources call.
@@ -75,6 +91,7 @@ class Target:
     manifest: str
     sources: tuple[str, ...] = ()
     native: frozenset[str] = frozenset()
+    collects: dict[str, tuple[bool, set[str]]] = field(default_factory=dict)
 
 
 FLUTTER = "clients/flutter/app"
@@ -82,9 +99,9 @@ TV = "clients/apple/TVApp"
 #: The Rust core of the Flutter apps: file times and the free space (fs4).
 CORE = frozenset({"FileTimestamp", "DiskSpace"})
 TARGETS = (
-    Target(f"{FLUTTER}/ios/Runner/PrivacyInfo.xcprivacy", (f"{FLUTTER}/ios/Runner",), CORE),
+    Target(f"{FLUTTER}/ios/Runner/PrivacyInfo.xcprivacy", (f"{FLUTTER}/ios/Runner",), CORE, APP),
     Target(f"{FLUTTER}/ios/RemoteActivity/PrivacyInfo.xcprivacy", (f"{FLUTTER}/ios/RemoteActivity",)),
-    Target(f"{FLUTTER}/macos/Runner/PrivacyInfo.xcprivacy", (f"{FLUTTER}/macos/Runner",), CORE),
+    Target(f"{FLUTTER}/macos/Runner/PrivacyInfo.xcprivacy", (f"{FLUTTER}/macos/Runner",), CORE, APP),
     # The static core and the Swift packages are part of the app's binary.
     Target(
         f"{TV}/Privacy/PrivacyInfo.xcprivacy",
@@ -96,6 +113,7 @@ TARGETS = (
             "tools/bindings/PACore/Sources",
         ),
         CORE,
+        ACCOUNT,
     ),
     Target(f"{TV}/Privacy/TopShelf/PrivacyInfo.xcprivacy", (f"{TV}/TopShelf", f"{TV}/Shared")),
     Target("clients/apple/MPVLGPL/privacy/Libmpv.xcprivacy", native=CORE | {"SystemBootTime"}),
@@ -134,6 +152,26 @@ def declared(data: bytes) -> tuple[dict[str, set[str]], list[str]]:
     return found, wrong
 
 
+def collected(data: bytes) -> tuple[dict[str, tuple[bool, set[str]]], list[str]]:
+    """The data types a manifest names, and what is wrong with them."""
+    kind = "NSPrivacyCollectedDataType"
+    try:
+        entries = plistlib.loads(data).get(f"{kind}s") or []
+    except Exception:  # said by declared()
+        return {}, []
+    found: dict[str, tuple[bool, set[str]]] = {}
+    wrong = []
+    for entry in entries:
+        name = entry.get(kind, "").removeprefix(kind)
+        if name in found:
+            wrong.append(f"{name} is listed twice")
+        if entry.get(f"{kind}Tracking") is not False:
+            wrong.append(f"{name}: tracking must be false")
+        purposes = {p.removeprefix(f"{kind}Purpose") for p in entry.get(f"{kind}Purposes", [])}
+        found[name] = (entry.get(f"{kind}Linked") is True, purposes)
+    return found, wrong
+
+
 def strip_comments(text: str) -> str:
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     return re.sub(r"(?m)(?<!:)//.*$", "", text)
@@ -158,6 +196,15 @@ def check_target(target: Target, root: Path = ROOT) -> list[str]:
     if not path.is_file():
         return [f"{target.manifest}: missing"]
     found, wrong = declared(path.read_bytes())
+    data, more = collected(path.read_bytes())
+    wrong += more
+    for name in sorted(data.keys() | target.collects.keys()):
+        if name not in data:
+            wrong.append(f"{name} is collected but not declared")
+        elif name not in target.collects:
+            wrong.append(f"{name} is declared but not collected")
+        elif data[name] != target.collects[name]:
+            wrong.append(f"{name}: linked or purposes differ from what is collected")
     uses = used([root / s for s in target.sources])
     for category, where in uses.items():
         if category not in found:
