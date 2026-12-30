@@ -2626,7 +2626,7 @@
   "settingsSkipSeconds": "{seconds} с",
   "settingsSkipSegments": "Пропуск заставки и титров",
   "settingsSkipSegmentsHint": "Заставки и титры находятся сравнением серий сезона во время просмотра; главы с названиями вроде «Opening» и «Credits» тоже учитываются.",
-  "settingsSourceSmbSuffix": "(SMB, бета)",
+  "settingsSourceSmbSuffix": "(SMB)",
   "settingsSourceUser": "пользователь {username}",
   "settingsSourcesCount": "{count, plural, one{{count} источник} few{{count} источника} many{{count} источников} other{{count} источника}}",
   "settingsSourcesSubtitle": "Папки и сетевые папки, в которых {appName} ищет фильмы, сериалы и музыку.",

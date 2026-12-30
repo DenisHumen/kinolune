@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:kinolune/trakt/trakt_link.dart';
 
 class FakeTrakt implements TraktLink {
-  FakeTrakt({String? account}) : _account = ValueNotifier(account);
+  FakeTrakt({String? account, this.configured = true}) : _account = ValueNotifier(account);
 
   final ValueNotifier<String?> _account;
   final calls = <String>[];
@@ -18,7 +18,7 @@ class FakeTrakt implements TraktLink {
   set signedIn(String? name) => _account.value = name;
 
   @override
-  bool get configured => true;
+  final bool configured;
 
   @override
   bool ownClient = false;

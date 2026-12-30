@@ -463,6 +463,24 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('devices: no Trakt in a build without its key (BUG-445)', (
+    t,
+  ) async {
+    final s = await demoServices(
+      preferences: MemoryPreferences(),
+      trakt: FakeTrakt(configured: false),
+    );
+    await _open(t, s);
+    await t.tap(_group('devices'));
+    await settle(t, 6);
+    expect(_section('trakt'), findsNothing);
+    // The own app is still there for whoever opens the rare rows.
+    await _tapSwitch(t, 'devices');
+    expect(_section('trakt'), findsOneWidget);
+    s.traktSync?.dispose();
+    await _close(t);
+  });
+
   testWidgets('devices: the own Trakt app sits behind the group switch', (
     t,
   ) async {

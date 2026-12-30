@@ -1628,7 +1628,11 @@ class PlayerScreenState extends State<PlayerScreen>
       // PLAY-022: «в конце серии» pauses here, without Up Next.
       _sleepHeldEnd = !_closing && sleepTimer.itemEnded();
       final next = _next;
-      if (next != null && !_closing && !_sleepHeldEnd) upNext.show(next);
+      if (next != null && !_closing && !_sleepHeldEnd) {
+        // BUG-446: a countdown the credits started goes on (some engines
+        // report a pause just before the end).
+        upNext.counts(next) ? upNext.resumeCountdown() : upNext.show(next);
+      }
     } else if (!ended && _endHandled) {
       // Played again or seeking back: the card is no longer relevant.
       _endHandled = false;
@@ -1702,7 +1706,8 @@ class PlayerScreenState extends State<PlayerScreen>
     if (credits == null) {
       if (_creditsOffered != null) {
         _creditsOffered = null;
-        if (upNext.visible && !_endHandled) upNext.hide();
+        // Its last moment may come before «completed» (BUG-446).
+        if (upNext.visible && !_endHandled && !s.nearEnd) upNext.hide();
       }
       return;
     }

@@ -60,6 +60,11 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
     final trakt = services.trakt;
     final l = context.l10n;
     if (trakt == null) return const SizedBox.shrink();
+    // BUG-445: a build without the key of our Trakt app has nothing to offer
+    // here but the user's own app, a rare row.
+    if (!trakt.configured && !SettingsAdvancedScope.of(context)) {
+      return const SizedBox.shrink();
+    }
     return SettingsSection(
       key: const ValueKey('settings-section-trakt'),
       icon: Icons.sync_alt,
