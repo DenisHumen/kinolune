@@ -15,6 +15,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/settings_keys_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/screens/track_settings_screen.dart';
+import 'package:kinolune/platform/system_transparency.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -213,6 +214,39 @@ void main() {
     }
     // In its row on one line, and beside the rows.
     expect(about, findsNWidgets(2));
+    await _close(t, s);
+  });
+
+  testWidgets('TV: the mode has its living pictures and its glass', (t) async {
+    final s = await _open(t, ff: FormFactor.tv, size: const Size(960, 540));
+    await t.tap(find.byKey(const ValueKey('settings-group-interface')));
+    await settle(t, 20);
+    final section = find.byKey(const ValueKey('settings-section-tv-mode'));
+    await t.ensureVisible(section);
+    await settle(t, 4);
+    await capture(t, 'settings-tv-mode-tv');
+    // One switch of the glass on a page, not two.
+    expect(
+      find.byKey(const ValueKey('settings-reduce-transparency')),
+      findsNothing,
+    );
+    final stills = find.byKey(const ValueKey('settings-tv-living-stills'));
+    await t.ensureVisible(stills);
+    await settle(t, 2);
+    await t.tap(stills);
+    await settle(t, 2);
+    expect(s.tvMode.livingStills.value, isFalse);
+
+    final glass = find.byKey(const ValueKey('settings-tv-glass'));
+    await t.ensureVisible(glass);
+    await settle(t, 2);
+    await t.tap(glass);
+    await settle(t, 6);
+    // Itself, full, quiet.
+    await t.tap(find.byKey(const ValueKey('settings-tv-glass-2')));
+    await settle(t, 6);
+    expect(s.reduceTransparencyMode.value, ReduceTransparencyMode.on);
+    expect(find.text(_ru.tvGlassQuiet), findsOneWidget);
     await _close(t, s);
   });
 

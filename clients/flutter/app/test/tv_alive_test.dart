@@ -169,6 +169,15 @@ void main() {
     await settle(t, 2);
   }
 
+  testWidgets('«Оживающие кадры» off: the picture stays one', (t) async {
+    await open(t, prefs: {Preferences.tvLivingStills: 'false'});
+    await right(t);
+    await stand(t);
+    expect(video, findsNothing);
+    expect(platform.surfaces, isEmpty);
+    await close(t);
+  });
+
   testWidgets('the trailer plays once where the focus stands, and goes with '
       'the focus', (t) async {
     await open(t);
