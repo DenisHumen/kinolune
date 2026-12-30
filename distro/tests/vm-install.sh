@@ -369,7 +369,8 @@ if [[ "${VM_ENCRYPT}" == 1 ]]; then
     check "the key files are for root alone" test "$(vm "stat -c '%a %U' /etc/cryptsetup-keys.d /etc/cryptsetup-keys.d/*" | tr '\n' ' ')" = "700 root 600 root 600 root "
     check "install.json says it" vm "grep -q '\"encrypted\": true' /var/lib/alpha/install.json"
     check "kinolune-disk-key: the TPM opens the disk" grep -q "opens it at the start" <<< "$(vm /usr/libexec/alpha/kinolune-disk-key status)"
-    opens() { vm "printf %s '$1' | cryptsetup open --test-passphrase --key-file - $2" 2>/dev/null; }
+    # Without the tokens: cryptsetup asks the TPM first, and it would open the disk with any key.
+    opens() { vm "printf %s '$1' | cryptsetup open --test-passphrase --disable-external-tokens --key-file - $2" 2>/dev/null; }
     # The firmware must measure, or the TPM would open the disk whatever the state of Secure Boot
     # (OVMF without the TPM drivers, as Fedora's 2 MB files, does not).
     pcr7() { vm cat /sys/class/tpm/tpm0/pcr-sha256/7; }
