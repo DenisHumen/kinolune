@@ -375,9 +375,7 @@ void main() {
     expect(_key('long-press-menu-lit'), findsOneWidget);
     expect(_key('long-press-menu-preview'), findsNothing);
     expect(
-      t
-          .getRect(_key('item-menu-play'))
-          .overlaps(t.getRect(_card('m-alpha'))),
+      t.getRect(_key('item-menu-play')).overlaps(t.getRect(_card('m-alpha'))),
       isFalse,
     );
     // The focus starts on Watch and the arrows walk the rows.
