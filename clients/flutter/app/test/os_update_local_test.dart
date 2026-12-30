@@ -137,7 +137,9 @@ void main() {
     final notice = _key('os-update-notice-0.1.0-alpha.1+45.20261218.1');
     expect(notice, findsOneWidget);
     expect(
-      find.text('Доступно обновление Kinolune OS 0.1.0-alpha.1 (45.20261218.1)'),
+      find.text(
+        'Доступно обновление Kinolune OS 0.1.0-alpha.1 (45.20261218.1)',
+      ),
       findsWidgets,
     );
     expect(_key('os-update-icon'), findsOneWidget);
@@ -170,7 +172,10 @@ void main() {
     await tester.tap(_key('os-update-do'));
     await settle(tester);
     expect(agent.actions, [ServerOsAction.download]);
-    expect(find.text('Обновление 0.1.0-alpha.1 (45.20261218.1) скачано'), findsOneWidget);
+    expect(
+      find.text('Обновление 0.1.0-alpha.1 (45.20261218.1) скачано'),
+      findsOneWidget,
+    );
     expect(_key('os-update-reboot'), findsOneWidget);
     await capture(tester, 'desktop-ready-ru');
 
@@ -178,7 +183,9 @@ void main() {
     await settle(tester);
     expect(agent.actions.last, ServerOsAction.installLater);
     expect(
-      find.text('Обновление 0.1.0-alpha.1 (45.20261218.1) установится с 03:00 до 05:00'),
+      find.text(
+        'Обновление 0.1.0-alpha.1 (45.20261218.1) установится с 03:00 до 05:00',
+      ),
       findsOneWidget,
     );
     expect(_key('os-update-cancel'), findsOneWidget);
@@ -273,7 +280,10 @@ void main() {
       formFactor: FormFactor.tv,
       size: const Size(1920, 1080),
     );
-    expect(_key('os-update-notice-0.1.0-alpha.1+45.20261218.1'), findsOneWidget);
+    expect(
+      _key('os-update-notice-0.1.0-alpha.1+45.20261218.1'),
+      findsOneWidget,
+    );
     await capture(tester, 'tv-notice-ru');
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 600));

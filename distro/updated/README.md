@@ -89,7 +89,7 @@ bootc пишет найденное при проверке к тому обра
 Сам агент ставит только то, что выпущено подписанным манифестом канала, и только на свою долю устройств. Манифест `<канал>.json` с подписью minisign `<канал>.json.minisig` лежит на Pages: `…/updates/os/<канал>.json` (флаг `-channels-url`, переменная `ALPHA_CHANNELS_URL`, `{channel}` заменяется каналом).
 
 ```json
-{"version": 1, "channel": "stable", "digest": "sha256:…", "os_version": "45.20261218.1",
+{"version": 1, "channel": "stable", "digest": "sha256:…", "os_version": "0.1.0-alpha.1+45.20261218.1",
  "percent": 25, "halt": false, "issued_at": "2026-12-18T10:00:00Z", "note": "…"}
 ```
 

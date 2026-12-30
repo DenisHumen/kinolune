@@ -66,7 +66,7 @@
 - **Режим восстановления** (BUG-381, [ADR](../docs/adr/NNNN-os-recovery-login.md)). root закрыт, поэтому `rescue.service` и `emergency.service` запускают `alpha-rescue-login`: администратор вводит своё имя и пароль и получает командную строку root. Попасть туда самому: в меню загрузки `e`, в конец строки `linux` дописать `systemd.unit=rescue.target`, затем Ctrl+X. Вход в начальном образе загрузки (системный диск не найден) закрыт: остаётся флешка.
 - **Свой модуль SELinux `kinolune-passwd`** (BUG-382), одно правило: `/usr/share/alpha/selinux/kinolune-passwd.cil`. Служба `alpha-admin-priv@` работает с `NoNewPrivileges=yes`, и без правила `chpasswd` не переходил в свой домен `passwd_t`: пароль менялся, но программа оставалась в домене `unconfined_service_t` с полными правами, а в журнале был отказ. `NoNewPrivileges` остаётся: `passwd_t` может меньше, чем домен помощника, и правило никому не добавляет прав.
 - **Свой модуль SELinux `kinolune-rescue`** (BUG-381), три правила, в обоих изданиях: наш вход в режим восстановления после проверки пароля передаёт дело штатному `sulogin`, и тот открывает командную строку администратора. SELinux остаётся включённым, пароль обязателен.
-- Версия образа — `/usr/share/alpha/version` (`ALPHA_OS_VERSION`, build-arg).
+- **Версия и сборка** (BUG-428). Образ называет себя `0.1.0-alpha.1+45.20261230.1700` (`ALPHA_OS_VERSION` в `/usr/share/alpha/version` и метка `org.opencontainers.image.version`). До «+» — версия, одна для людей: установщик, веб-управление, терминал, приложение и страница загрузки. Она лежит в `distro/version.txt`, её меняет release PR компоненты `distro`. После «+» — сборка: релиз Fedora, день, номер запуска (у ISO с буквами: `iso131`). Сборка видна в подробностях и там, где иначе не отличить две сборки одной версии: экран обновлений, меню загрузки. В теге реестра «+» запрещён, поэтому тег — это только сборка. Строку собирает `scripts/os-version.sh`; агент обновлений сравнивает digest и дату образа, а не версию. Образы до BUG-428 знают только сборку, она и показывается.
 
 ## Брендинг Kinolune OS (DIST-003)
 
@@ -74,9 +74,9 @@
 
 | Где | Что |
 |---|---|
-| `/usr/lib/os-release` (`/etc/os-release`) | `NAME="Kinolune OS"`, `ID=kinolune-os`, `ID_LIKE=fedora`, `VERSION`/`IMAGE_VERSION` = версия образа, `PRETTY_NAME`, `VARIANT_ID=nas`, `LOGO=kinolune-logo-icon`, `ANSI_COLOR` (lune.400), `DEFAULT_HOSTNAME=kinolune`, ссылки на наш GitHub |
+| `/usr/lib/os-release` (`/etc/os-release`) | `NAME="Kinolune OS"`, `ID=kinolune-os`, `ID_LIKE=fedora`, `VERSION` = версия, `IMAGE_VERSION` = сборка, `PRETTY_NAME` = обе (для меню загрузки), `VARIANT_ID=nas`, `LOGO=kinolune-logo-icon`, `ANSI_COLOR` (lune.400), `DEFAULT_HOSTNAME=kinolune`, ссылки на наш GitHub |
 | `/etc/system-release` | → `/usr/lib/kinolune-release` («Kinolune OS release …») |
-| `/etc/issue`, `/etc/issue.net` | `\S` (agetty подставляет `PRETTY_NAME`), версия Kinolune OS |
+| `/etc/issue`, `/etc/issue.net` | `\S{NAME} \S{VERSION}` (agetty берёт их из os-release) |
 | `/usr/lib/motd.d/10-kinolune-os` | «Kinolune OS … — based on Fedora Linux 45» после входа по SSH |
 | загрузчик | заголовки BLS ostree берутся из `PRETTY_NAME` («Kinolune OS … (ostree:0)»); в статическом `grub.cfg` bootupd бренда Fedora нет |
 | иконки | `kinolune-logo-icon` в `hicolor` (копии логотипа v3 из `design/brand/export`, `branding/sync-assets.sh`) |
@@ -150,7 +150,7 @@ distro/tests/vm-install.sh                  # ~20 минут: установка
 Workflow `.github/workflows/distro.yml`:
 
 - **PR** (в том числе из форков) — только сборка, токен read-only, без секретов: `podman build` → `bootc-base-imagectl rechunk` (стабильные слои, обновление качает только изменённое) → `bootc container lint` → SBOM (syft, SPDX JSON, артефакт workflow) → `tests/signature-policy.sh`.
-- **push в `main`** с изменениями в `distro/**` или в самом workflow (BUG-031: раньше этого триггера не было, и после первой ручной публикации новые версии не выходили) — то же, плюс push `ghcr.io/denishumen/alpha-os:<ver>` (`<ver>` = `45.YYYYMMDD.<run>`), подпись cosign по digest и SBOM как attestation (если есть секрет `COSIGN_PRIVATE_KEY`), но `:nightly` ещё не трогает. Рядом идут проверки в QEMU (`vm-install`, `vm-greenboot`, `vm-desktop`). Когда зелёные все, отдельная задача переносит `:nightly` на этот digest (CI-022). Красная, отменённая или пропущенная проверка оставляет `:nightly` на прежней сборке; версия `:<ver>` при этом уже опубликована. Проверки собирают свой образ из того же коммита, а не берут опубликованный. Ручной запуск на `main` (`promote: none`) делает то же. **Тег `os-vX.Y.Z`** — публикует `:X.Y.Z` (без `:nightly`). Из PR ничего не публикуется.
+- **push в `main`** с изменениями в `distro/**` или в самом workflow (BUG-031: раньше этого триггера не было, и после первой ручной публикации новые версии не выходили) — то же, плюс push `ghcr.io/denishumen/alpha-os:<ver>` (`<ver>` = `45.YYYYMMDD.<run>`), подпись cosign по digest и SBOM как attestation (если есть секрет `COSIGN_PRIVATE_KEY`), но `:nightly` ещё не трогает. Рядом идут проверки в QEMU (`vm-install`, `vm-greenboot`, `vm-desktop`). Когда зелёные все, отдельная задача переносит `:nightly` на этот digest (CI-022). Красная, отменённая или пропущенная проверка оставляет `:nightly` на прежней сборке; версия `:<ver>` при этом уже опубликована. Проверки собирают свой образ из того же коммита, а не берут опубликованный. Ручной запуск на `main` (`promote: none`) делает то же. **Тег `os-vX.Y.Z`** (номер тот же, что в `version.txt`, иначе отказ) — публикует `:X.Y.Z` (без `:nightly`). Из PR ничего не публикуется.
 - **promote** (ручной запуск, окружение `release`): переносит `:beta` или `:stable` на digest уже опубликованной версии. Если `distro/keys/alpha-os.pub` закоммичен, сначала проверяет подпись этим ключом; пока ключа нет — переносит неподписанную версию с предупреждением в журнале.
 
 ### Имя образа: пока `alpha-os`

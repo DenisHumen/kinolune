@@ -296,8 +296,14 @@ mod tests {
         assert_eq!(os_release(os, "ID").as_deref(), Some("fedora"));
         assert_eq!(os_release(os, "NOTHING"), None);
         for (name, shown) in [
-            ("Kinolune OS 0.1.0-alpha.1+45.20261230.1700", "Kinolune OS 0.1.0-alpha.1"),
-            ("Kinolune OS 45.20261225.1644", "Kinolune OS 45.20261225.1644"),
+            (
+                "Kinolune OS 0.1.0-alpha.1+45.20261230.1700",
+                "Kinolune OS 0.1.0-alpha.1",
+            ),
+            (
+                "Kinolune OS 45.20261225.1644",
+                "Kinolune OS 45.20261225.1644",
+            ),
             ("Some Linux 1+2", "Some Linux 1+2"),
         ] {
             assert_eq!(without_build(name.to_owned()), shown);
