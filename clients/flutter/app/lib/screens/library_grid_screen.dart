@@ -50,6 +50,7 @@ import '../widgets/reach_art.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
+import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'library_item_menu.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'playback.dart' show playVideo;
@@ -426,6 +427,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   }
 
   Widget _tvHead(AppLocalizations l, bool movies, int? total) => TvLibraryHead(
+    empty: total == 0 && _filter.isEmpty,
     title: movies ? l.navMovies : l.navShows,
     count: total,
     choice: tvChoiceWords(
@@ -1237,8 +1239,23 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                           : l.libraryEmptyHint),
                 // UI-042: back to what was found on the network.
                 action: _filter.isEmpty && !_services.profileControl.restricted
-                    ? const FindSourcesButton(
-                        key: ValueKey('library-find-sources'),
+                    ? Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 20,
+                        runSpacing: 10,
+                        children: [
+                          // The one thing to do from a sofa is said whole.
+                          if (d.isTv)
+                            KButton(
+                              key: const ValueKey('library-add-source'),
+                              label: l.homeAddSource,
+                              icon: Icons.add_rounded,
+                              onPressed: () => showAddSourceDialog(context),
+                            ),
+                          const FindSourcesButton(
+                            key: ValueKey('library-find-sources'),
+                          ),
+                        ],
                       )
                     : null,
               ),

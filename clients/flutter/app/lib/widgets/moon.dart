@@ -256,15 +256,25 @@ class MoonPage extends StatelessWidget {
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: d.isTv ? 880 : (beside ? 860 : 520),
+                // A TV: from one margin of the page to the other.
+                maxWidth: d.isTv && beside
+                    ? double.infinity
+                    : (beside ? 860 : 520),
               ),
               child: beside
                   ? Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: d.isTv
+                          ? MainAxisSize.max
+                          : MainAxisSize.min,
                       children: [
                         if (!d.isTv) ...[lamp, SizedBox(width: moon * .16)],
-                        Flexible(child: words),
-                        if (d.isTv) ...[SizedBox(width: moon * .24), lamp],
+                        if (d.isTv) ...[
+                          Expanded(child: words),
+                          SizedBox(width: moon * .24),
+                          lamp,
+                          SizedBox(width: moon * .24),
+                        ] else
+                          Flexible(child: words),
                       ],
                     )
                   : Column(

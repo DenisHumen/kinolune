@@ -316,7 +316,12 @@ class _HomeScreenState extends State<HomeScreen> {
           key: const ValueKey('home-empty'),
           title: d.isTv && !restricted ? l.tvEmptyTitle : l.homeEmptyTitle,
           // BUG-337: the sources are the parent's to choose.
-          message: restricted ? l.profilesKidEmptyHint : l.homeEmptyMessage,
+          // The phrase of a TV says it already.
+          message: restricted
+              ? l.profilesKidEmptyHint
+              : d.isTv
+              ? null
+              : l.homeEmptyMessage,
           // DSN-028 №4: one clear way to fix it — add a source; or what is
           // on the network already (UI-042). SRV-021: a Kinolune server
           // without an owner, to set up.
