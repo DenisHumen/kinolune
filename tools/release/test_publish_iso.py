@@ -104,8 +104,9 @@ class Base(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def iso(self, n=0):
-        p = self.d / f"in-{n}.iso"
+    def iso(self, n=0, version="1.0"):
+        """As build-iso.sh names it: the version and the build that are inside."""
+        p = self.d / f"kinolune-os-{version}_45.20261230.iso{n}-x86_64.iso"
         p.write_bytes(os.urandom(1 << 20) * 17 + bytes([n]))
         return p
 
@@ -134,7 +135,7 @@ class Base(unittest.TestCase):
         return ["--packages", t, "--sources", d]
 
     def prepare(self, version, n=0, *more):
-        iso = self.iso(n)
+        iso = self.iso(n, version)
         out = self.d / f"out-{version}"
         self.run_("prepare", "--iso", iso, "--edition", "server", "--version", version, "--results", self.results(iso), "--out", out, *self.sources(), *more)
         for s in (self.file(version) + ".minisig", "index.json.minisig"):
@@ -161,6 +162,15 @@ class Publish(Base):
         for res in (self.results(iso, ok=False), self.results(self.iso(1))):
             with self.assertRaises(SystemExit):
                 self.run_("prepare", "--iso", iso, "--edition", "server", "--version", "1.0", "--results", res, "--out", self.d / "x", *self.sources())
+
+    def test_the_version_is_the_one_inside(self):
+        """BUG-428: 0.1.0-alpha.1 went out with 0.0.0-ci.131 in the installer and the system."""
+        for name in ("kinolune-os-0.0.0-ci.131-x86_64.iso", "kinolune-os-1.0.1_45.20261230.iso1-x86_64.iso", "in.iso"):
+            iso = self.iso().rename(self.d / name)
+            with self.assertRaisesRegex(SystemExit, "is version .*, not 1.0: "):
+                self.run_("prepare", "--iso", iso, "--edition", "server", "--version", "1.0", "--results", self.results(iso), "--out", self.d / "x", *self.sources())
+        iso = self.iso().rename(self.d / "kinolune-os-1.0-x86_64.iso")  # VERSION=1.0 by hand
+        self.run_("prepare", "--iso", iso, "--edition", "server", "--version", "1.0", "--results", self.results(iso), "--out", self.d / "x", "--first", *self.sources())
 
     def test_a_missing_check_is_refused(self):
         iso = self.iso()

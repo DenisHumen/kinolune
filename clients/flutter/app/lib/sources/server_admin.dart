@@ -440,6 +440,24 @@ class ServerOsUpdate {
   /// What «go back» returns to; null when there is nothing.
   final String? previousVersion;
 
+  /// The versions as a person reads them (BUG-428). An image is called
+  /// `0.1.0-alpha.1+45.20261230.1700`: the version and, after the plus, the
+  /// build. The build is shown only for another build of the running version,
+  /// where the version alone would say «0.1.0 instead of 0.1.0».
+  String? get versionName => version?.split('+').first;
+  String? get availableName => _name(availableVersion);
+  String? get previousName => _name(previousVersion);
+  String? get errorName => _name(errorVersion);
+
+  String? _name(String? v) {
+    final plus = v?.indexOf('+') ?? -1;
+    if (v == null || plus < 0) return v;
+    final release = v.substring(0, plus);
+    return release == versionName
+        ? '$release (${v.substring(plus + 1)})'
+        : release;
+  }
+
   /// `check`, `download`, `apply`, `rollback` or `switch` while it runs.
   final String? operation;
 

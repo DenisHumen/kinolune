@@ -41,10 +41,11 @@ ISO_HELPER_NAME="${ISO_HELPER_NAME:-alpha-os-iso}"
 # Fedora 45 (same release as the OS base): podman + image-builder/osbuild from Fedora.
 ISO_HELPER_IMAGE="${ISO_HELPER_IMAGE:-docker.io/library/fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c}"
 MAX_ISO_BYTES="${MAX_ISO_BYTES:-$((19 * 1024 * 1024 * 1024 / 10))}"
-INSTALLER_TAG="localhost/kinolune-installer:${VERSION}"
-ISO_NAME="kinolune-os-${VERSION}-x86_64"
+# <version>+<build> (os-version.sh); neither a tag nor a tidy file name can hold the "+".
+INSTALLER_TAG="localhost/kinolune-installer:${VERSION/+/_}"
+ISO_NAME="kinolune-os-${VERSION/+/_}-x86_64"
 
-[[ "${VERSION}" =~ ^[0-9A-Za-z][0-9A-Za-z._-]{0,100}$ ]] || die "bad VERSION '${VERSION}'"
+[[ "${VERSION}" =~ ^[0-9A-Za-z][0-9A-Za-z._-]{0,60}(\+[0-9a-z.]{1,40})?$ ]] || die "bad VERSION '${VERSION}'"
 mkdir -p "${OUT_DIR}" "${ISO_STORAGE}" "${WORK_DIR}/iso-cache" "${WORK_DIR}/iso-tmp"
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 

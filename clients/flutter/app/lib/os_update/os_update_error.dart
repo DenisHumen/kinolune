@@ -9,7 +9,7 @@ import '../sources/server_admin.dart';
 /// The text of [os]'s last failure; null when there is none. What the agent
 /// says by a code is translated, the words of the system stay as they are.
 String? osUpdateErrorText(AppLocalizations l, ServerOsUpdate? os) {
-  final version = os?.errorVersion ?? '';
+  final version = os?.errorName ?? '';
   return switch (os?.errorCode) {
     'version-replaced' => l.osUpdateReplaced(version),
     'version-withdrawn' => l.osUpdateWithdrawn(version),

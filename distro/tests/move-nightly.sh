@@ -17,8 +17,8 @@ repo=localhost:5000/os
 digest() { in_net skopeo inspect --tls-verify=false --format '{{.Digest}}' "docker://${repo}:$1" 2>/dev/null || echo none; }
 build() { # VERSION [TAG]
     printf 'FROM scratch\nLABEL org.opencontainers.image.version="%s"\nCOPY v /v\n' "$1" > "${dir}/Dockerfile"; echo "$1" > "${dir}/v"
-    "${ENGINE}" build -q -t "localhost:${PORT}/os:${2:-$1}" "${dir}" >/dev/null; "${ENGINE}" push -q "localhost:${PORT}/os:${2:-$1}" >/dev/null
-    "${ENGINE}" rmi "localhost:${PORT}/os:${2:-$1}" >/dev/null 2>&1 || true
+    "${ENGINE}" build -q -t "localhost:${PORT}/os:${2:-${1#*+}}" "${dir}" >/dev/null; "${ENGINE}" push -q "localhost:${PORT}/os:${2:-${1#*+}}" >/dev/null
+    "${ENGINE}" rmi "localhost:${PORT}/os:${2:-${1#*+}}" >/dev/null 2>&1 || true
 }
 dir="$(mktemp -d)"
 move() { in_net bash /src/distro/scripts/move-nightly.sh "$@"; }
@@ -38,6 +38,13 @@ move "${repo}" "${two}" "${d2}" >/dev/null; is "the same build once more" "${d2}
 stays "an older run started again" "${repo}" "${one}" "${d1}"
 move "${repo}" "${ten}" "${d10}" >/dev/null; is "run 100 is newer than run 11" "${d10}"
 stays "run 11 after run 100" "${repo}" "${two}" "${d2}"
+# From now on the label is <version>+<build>, the tag the build (BUG-428).
+full=0.1.0-alpha.1+45.20270102.101 old=0.1.0-alpha.1+45.20261231.99
+build "${full}"; build "${old}"; dfull="$(digest "${full#*+}")" dold="$(digest "${old#*+}")"
+stays "an older build with a version" "${repo}" "${old}" "${dold}"
+stays "the build without its version" "${repo}" "${full#*+}" "${dfull}"
+move "${repo}" "${full}" "${dfull}" >/dev/null; is "version and build after a build alone" "${dfull}"
+stays "a build alone, older" "${repo}" "${ten}" "${d10}"
 stays "a digest that is not this version" "${repo}" 45.20270102.101 "${d1}"
 stays "a digest that is not there" "${repo}" 45.20270102.101 "sha256:$(printf '0%.0s' {1..64})"
 stays "no digest" "${repo}" 45.20270102.101 ""
