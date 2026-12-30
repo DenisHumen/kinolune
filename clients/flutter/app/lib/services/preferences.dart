@@ -182,6 +182,9 @@ abstract class Preferences {
   /// 'true': «Только громкие сцены»; absent = off.
   static const filmHapticsLoudOnly = 'haptics_film_loud_only';
 
+  /// When «Удерживайте ОК» was shown last on this TV (DSN-073).
+  static const tvHoldHintAt = 'tv_hold_hint_at';
+
   /// 'true' / 'false': «Звуки интерфейса» (UI-065); absent = on for TV,
   /// off elsewhere (`UiSounds.onByDefault`).
   static const uiSounds = 'ui_sounds';
@@ -192,9 +195,6 @@ abstract class Preferences {
   /// BUG-257: «Размер интерфейса» of the TV mode, '115' or '130' per cent;
   /// absent = 100.
   static const tvModeSize = 'tv_mode_size';
-
-  /// When «Удерживайте ОК» was shown last on this TV (DSN-073).
-  static const tvHoldHintAt = 'tv_hold_hint_at';
 
   /// DSN-067: how high the large pictures of titles were raised on a TV,
   /// JSON `{id: step}`; absent = none.
