@@ -449,7 +449,7 @@ func (h *Helper) foldersOfPool(ctx context.Context, pool string, folders []samba
 		return err
 	}
 	defer root.Close()
-	accts, _, err := h.humans()
+	accts, members, err := h.humans()
 	if err != nil {
 		return err
 	}
@@ -468,7 +468,7 @@ func (h *Helper) foldersOfPool(ctx context.Context, pool string, folders []samba
 		people := map[string]string{}
 		if home {
 			for name, a := range f.People {
-				if slices.ContainsFunc(accts, func(x account) bool { return x.name == name }) {
+				if inAny(members, samba.NASGroups, name) && slices.ContainsFunc(accts, func(x account) bool { return x.name == name }) {
 					people[name] = a
 				}
 			}
