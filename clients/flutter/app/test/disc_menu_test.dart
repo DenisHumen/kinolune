@@ -5,6 +5,8 @@
 // and subtitles, the player comes back to the menu; «Straight to the film»,
 // a saved position and a menu that does not open play the film.
 
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -47,6 +49,43 @@ const _picture = DiscMenuPicture(
   height: 1080,
   pieces: [DiscMenuPiece(image: 7, x: 960, y: 540, width: 2, height: 2)],
 );
+
+/// Three buttons, the first one selected.
+class _Buttons extends _Menu {
+  @override
+  Future<DiscMenuStep> tick({
+    required int clockMs,
+    required int positionMs,
+  }) async => DiscMenuStep(
+    DiscMenuDo.stay,
+    picture: _ticks++ > 0
+        ? null
+        : DiscMenuPicture(
+            width: 1920,
+            height: 1080,
+            pieces: [
+              for (var i = 0; i < 3; i++)
+                DiscMenuPiece(
+                  image: i,
+                  x: 660,
+                  y: 400 + i * 160,
+                  width: 600,
+                  height: 110,
+                ),
+            ],
+          ),
+  );
+
+  @override
+  Future<Uint8List?> image(int image) async => Uint8List.fromList([
+    for (var i = 0; i < 600 * 110; i++)
+      ...(image == 0 ? const [240, 200, 90, 255] : const [90, 100, 130, 200]),
+  ]);
+}
+
+/// For the pull request: KINOLUNE_SCREENSHOTS_DIR=/tmp/shots.
+final _noShots =
+    (Platform.environment['KINOLUNE_SCREENSHOTS_DIR'] ?? '').isEmpty;
 
 class _Menu implements DiscMenuSession {
   final List<String> calls = [];
@@ -294,6 +333,21 @@ void main() {
     await t.tap(find.byKey(detailDiscMenuKey));
     await settle(t);
     expect(_screen, findsOneWidget);
+    await _end(t);
+  });
+
+  testWidgets('screenshots', skip: _noShots, (t) async {
+    await loadAppFonts();
+    await _app(t, _Buttons());
+    playVideo(_context(t), _iso);
+    await settle(t);
+    for (var i = 0; i < 4; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await settle(t, 1);
+    }
+    await capture(t, 'disc-menu');
     await _end(t);
   });
 
