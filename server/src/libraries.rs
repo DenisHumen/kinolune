@@ -1097,6 +1097,21 @@ impl Libraries {
         }
     }
 
+    /// A person decided what something is (SRV-034): devices hear of it, and
+    /// the metadata worker reads the film they chose.
+    pub(crate) fn recognition_changed(&self) {
+        self.emit(LibraryEvent::LibrariesChanged);
+        self.kick_metadata();
+    }
+
+    /// The providers for a search of a person (SRV-034). Blocking.
+    pub(crate) fn search_providers(&self) -> Result<MetadataProviders, AuthError> {
+        if !self.inner.metadata.enabled {
+            return Err(AuthError::Conflict("metadata is off in the settings"));
+        }
+        self.providers().map_err(AuthError::Internal)
+    }
+
     /// Asks the metadata worker for a run.
     pub fn kick_metadata(&self) {
         if let Some(tx) = lock(&self.inner.kick).as_ref() {
@@ -1136,9 +1151,11 @@ impl Libraries {
             .ok();
     }
 
-    /// What the providers said to `keys` and may be told on (SRV-032).
-    pub(crate) fn answers(&self, keys: Vec<String>) -> Vec<crate::answers::Answer> {
+    /// What the providers said to `keys` and may be told on (SRV-032); with
+    /// `along` also what a device asks next about the same titles.
+    pub(crate) fn answers(&self, keys: Vec<String>, along: bool) -> Vec<crate::answers::Answer> {
         use pa_catalog::pa_metadata::cache::{ProviderCache, SqliteCache};
+        use pa_catalog::pa_metadata::shared;
         // A server that never asked a provider has no cache, and makes none.
         let file = self.inner.cache_dir.join("provider-cache.sqlite");
         if !file.is_file() {
@@ -1154,16 +1171,28 @@ impl Libraries {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        keys.into_iter()
-            .filter(|k| pa_catalog::pa_metadata::shared::is_shared(k))
-            .filter_map(|key| {
-                let e = cache.get(&key).ok().flatten()?;
-                e.is_usable(now).then_some(crate::answers::Answer {
-                    key,
-                    body: e.body,
-                    fetched_at: e.fetched_at,
-                    expires_at: e.expires_at,
-                })
+        let mut out = std::collections::BTreeMap::new();
+        // A hundred questions at once get what fits into one answer.
+        let mut room = shared::ALONG_BYTES * 4;
+        for key in keys.into_iter().filter(|k| shared::is_shared(k)) {
+            let Some(e) = cache.get(&key).ok().flatten() else {
+                continue;
+            };
+            if along && room > 0 {
+                for (k, e) in shared::along(&cache, &key, &e.body) {
+                    room = room.saturating_sub(e.body.len());
+                    out.insert(k, e);
+                }
+            }
+            out.insert(key, e);
+        }
+        out.into_iter()
+            .filter(|(_, e)| e.is_usable(now))
+            .map(|(key, e)| crate::answers::Answer {
+                key,
+                body: e.body,
+                fetched_at: e.fetched_at,
+                expires_at: e.expires_at,
             })
             .collect()
     }

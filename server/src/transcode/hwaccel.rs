@@ -274,6 +274,14 @@ impl Caps {
         self.has_encoder("webvtt")
     }
 
+    /// Whether subtitles that are pictures can be drawn into the video.
+    #[must_use]
+    pub fn draws_pictures(&self) -> bool {
+        ["overlay", "select", "scale"]
+            .iter()
+            .all(|f| self.has_filter(f))
+    }
+
     fn has_encoder(&self, name: &str) -> bool {
         self.encoders.iter().any(|e| e == name)
     }
@@ -519,6 +527,55 @@ impl VideoSetup {
                 let _ = write!(f, "scale=-2:{height}:flags=bicubic,format=yuv420p");
             }
         }
+        f
+    }
+
+    /// The filter graph from the first video stream to `[v]`: [`filter`]
+    /// and, over it, the pictures of subtitle stream `stream`, all of them
+    /// inside the picture (a film cut to 21:9 keeps lines meant for the black
+    /// bars). Drawn last, after the tone mapping, in memory.
+    ///
+    /// With `until_ms` the pictures up to there come from a second input:
+    /// a line that began before the run is known only there.
+    ///
+    /// [`filter`]: Self::filter
+    #[must_use]
+    pub fn filter_with_pictures(
+        &self,
+        width: u32,
+        height: u32,
+        stream: u32,
+        until_ms: Option<u64>,
+    ) -> String {
+        // FFmpeg repeats the picture on the screen with every packet of the
+        // film: ten a second are enough, scaling them all is not cheap.
+        const FEWER: &str = "select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.1)'";
+        const OVER: &str = "overlay=(W-w)/2:(H-h)/2:format=yuv420";
+        let fit =
+            format!("scale={width}:{height}:force_original_aspect_ratio=decrease:flags=bilinear");
+        let mut f = format!("[0:v:0]{}", self.filter(width, height));
+        if self.gpu().is_some() {
+            f.push_str(",hwdownload,format=nv12");
+        }
+        let _ = write!(f, "[film];[0:s:{stream}]{FEWER},{fit}[subs];");
+        // `shortest`: the pictures end after the film, at the end of time.
+        if let Some(ms) = until_ms {
+            let s = super::args::seconds(ms);
+            let _ = write!(
+                f,
+                "[1:s:{stream}]{fit}[first];\
+                 [film][first]{OVER}:eof_action=pass:enable='lt(t,{s})'[begun];\
+                 [begun][subs]{OVER}:shortest=1:enable='gte(t,{s})'"
+            );
+        } else {
+            let _ = write!(f, "[film][subs]{OVER}:shortest=1");
+        }
+        f.push_str(match self.gpu() {
+            Some(HwKind::Qsv) => ",format=nv12,hwupload=extra_hw_frames=64",
+            Some(_) => ",format=nv12,hwupload",
+            None => ",format=yuv420p",
+        });
+        f.push_str("[v]");
         f
     }
 
@@ -997,6 +1054,25 @@ mod tests {
             .map(|s| s.to_string_lossy().into_owned())
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    #[test]
+    fn pictures_are_drawn_in_memory_and_go_back_to_the_gpu() {
+        let s = VideoSetup {
+            hw: Some(vaapi()),
+            hw_decode: true,
+            tonemap: Some(Tonemap::Vaapi),
+        };
+        let f = s.filter_with_pictures(1280, 720, 1, None);
+        assert!(
+            f.contains("scale_vaapi=w=1280:h=720:format=nv12,hwdownload,format=nv12[film];"),
+            "{f}"
+        );
+        assert!(f.ends_with(":shortest=1,format=nv12,hwupload[v]"), "{f}");
+        let f = VideoSetup::default().filter_with_pictures(1280, 720, 1, Some(9_500));
+        assert!(!f.contains("hwdownload"), "{f}");
+        assert!(f.contains("enable='lt(t,9.500)'"), "{f}");
+        assert!(f.ends_with(",format=yuv420p[v]"), "{f}");
     }
 
     #[test]

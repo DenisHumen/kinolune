@@ -1607,6 +1607,103 @@ pub(crate) fn replan_moved(
     Ok(dropped)
 }
 
+/// The ids each NFO of source `source_id` names, by its path.
+pub(crate) fn nfo_ids(conn: &Connection, source_id: i64) -> Result<HashMap<String, String>, Error> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT a.path, a.ids_json FROM group_assets a JOIN file_groups g ON g.id = a.group_id
+         WHERE g.source_id = ?1 AND a.role = 'nfo' AND a.ids_json IS NOT NULL",
+    )?;
+    let rows = stmt.query_map([source_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// An NFO that came or names other ids than before (`before`:
+/// [`nfo_ids`] ahead of the folder analysis) decides anew (SRV-034): the
+/// user wrote it, or their own server, where somebody said what the film is.
+/// The automatic match of a file goes when its work has none of the ids, so
+/// that [`run`] recognizes the file by them. User decisions and folder rules
+/// stay. Only a change counts: a work the metadata run gave other ids to is
+/// not torn between the two at every scan. Returns the matches dropped.
+pub(crate) fn replan_named(
+    conn: &mut Connection,
+    source_id: i64,
+    before: &HashMap<String, String>,
+) -> Result<usize, Error> {
+    let news: HashSet<String> = nfo_ids(conn, source_id)?
+        .into_iter()
+        .filter(|(path, ids)| before.get(path) != Some(ids))
+        .map(|(path, _)| folder_of(&path).to_owned())
+        .collect();
+    if news.is_empty() {
+        return Ok(0);
+    }
+    let files: Vec<(String, i64, i64)> = {
+        let mut stmt = conn.prepare(concat!(
+            "SELECT f.path, m.id, m.work_id
+             FROM files f JOIN matches m ON m.file_id = f.id
+             WHERE f.source_id = ?1 AND f.missing_since_ms IS NULL
+               AND m.decided_by IN ('rule', 'scorer', 'nfo')
+               AND NOT ",
+            pa_library::file_personal!("f"),
+            " AND ",
+            crate::numbering::recomputable!(),
+            " ORDER BY f.path"
+        ))?;
+        stmt.query_map([source_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<_, _>>()?
+    };
+    let groups: Vec<Group> = pa_library::groups::source_groups(conn, source_id)?
+        .into_iter()
+        .map(|g| g.group)
+        .collect();
+    let mut planner = Planner::new(&groups);
+    let mut wrong = Vec::new();
+    for (path, match_id, work_id) in files {
+        let mut folder = folder_of(&path);
+        while !news.contains(folder) && !folder.is_empty() {
+            folder = folder_of(folder);
+        }
+        if !news.contains(folder) {
+            continue;
+        }
+        let ids = planner
+            .plan(&path)
+            .map(|p| p.work.external_ids())
+            .unwrap_or_default();
+        let mut known = ids.is_empty();
+        for (provider, kind, id) in &ids {
+            known |= conn
+                .prepare_cached(
+                    "SELECT 1 FROM external_ids
+                     WHERE work_id = ?1 AND provider = ?2 AND ext_kind = ?3 AND ext_id = ?4",
+                )?
+                .exists(params![work_id, provider, kind, id])?;
+        }
+        if !known {
+            wrong.push(match_id);
+        }
+    }
+    let tx = conn.transaction()?;
+    for id in &wrong {
+        tx.execute("DELETE FROM matches WHERE id = ?1", [id])?;
+    }
+    tx.commit()?;
+    if !wrong.is_empty() {
+        tracing::info!(
+            target: "pa_catalog::recognize",
+            source = source_id,
+            dropped = wrong.len(),
+            "files with a new NFO recognised anew"
+        );
+    }
+    Ok(wrong.len())
+}
+
+/// The folder of `path`, empty at the top.
+fn folder_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
 /// Deletes works without any match and episodes without any file, after
 /// files were removed. Works the user touched (a `user_*` match, which
 /// cascades away with its file) go too: their files are gone.

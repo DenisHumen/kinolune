@@ -814,3 +814,29 @@ func TestRepaintsAfterStart(t *testing.T) {
 		t.Error("no repaints asked: Init must schedule nothing")
 	}
 }
+
+// BUG-426: a computer started in BIOS mode learns what to turn on from the
+// first screen, and no key leads to the disks.
+func TestBIOS(t *testing.T) {
+	for i, l := range Languages {
+		h := newHarness(t, "04-qemu-ci", Options{BIOS: true})
+		for range i {
+			h.keys("down")
+		}
+		h.golden(l.Code + "-01-bios")
+		h.keys("enter")
+		if l.Code == "en" {
+			h.golden("en-01-bios-menu")
+		}
+		h.want(scrLang)
+		h.keys("esc", "enter", "enter")
+		if !h.quit || h.m.Action() != ActionPowerOff || h.m.Lang() != l.Code {
+			t.Errorf("%s: quit %v, action %q, language %q", l.Code, h.quit, h.m.Action(), h.m.Lang())
+		}
+	}
+	h := newHarness(t, "04-qemu-ci", Options{BIOS: true})
+	h.keys("ctrl+c", "down", "down", "enter")
+	if h.m.Action() != ActionMenu || len(h.m.all) != 0 || len(h.env.installed) != 0 {
+		t.Errorf("action %q, %d disks read, %d installations", h.m.Action(), len(h.m.all), len(h.env.installed))
+	}
+}

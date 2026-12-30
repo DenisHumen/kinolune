@@ -1121,6 +1121,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _governor = null;
     _fullUri = null;
     _qualitySubtitle = null;
+    _drawnTrack = null;
     _wantedInner = null;
     _linesLost = false;
     if (source == null || _live) return;
@@ -1167,7 +1168,14 @@ class PlayerScreenState extends State<PlayerScreen>
         await _playQuality(full, inner: _qualitySubtitle);
         return;
       }
-      if (before == null) _qualitySubtitle = _innerSubtitle(s);
+      if (before == null) {
+        _qualitySubtitle = _innerSubtitle(s);
+        // Pictures (PGS, DVD) become a part of the video there.
+        _drawnTrack =
+            _qualitySubtitle != null && isBitmapSubtitle(s.subtitleTrack?.codec)
+            ? s.subtitleTrack
+            : null;
+      }
       final audio = s.audioTracks.where((t) => !t.external).toList();
       final index = audio.indexWhere((t) => t.id == s.audioTrack?.id);
       final uri = await source.uriAt(
@@ -1187,7 +1195,10 @@ class PlayerScreenState extends State<PlayerScreen>
         'Quality away from home: ${move.kbps} kbit/s '
         '(link ${link.kbps ?? '?'} kbit/s)',
       );
-      await _playQuality(uri, inner: _qualitySubtitle == null ? null : 0);
+      await _playQuality(
+        uri,
+        inner: _qualitySubtitle == null || _drawnTrack != null ? null : 0,
+      );
     } catch (e) {
       debugPrint('Quality away from home not changed: $e');
     } finally {
@@ -1201,6 +1212,33 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The subtitles inside the file that the lower quality carries, by their
   /// position; null: none were read.
   int? _qualitySubtitle;
+
+  /// Those subtitles, when they are pictures drawn into the lower quality.
+  MediaTrack? _drawnTrack;
+
+  /// The subtitles that are a part of the video now, not a track of it.
+  MediaTrack? get drawnSubtitle =>
+      _fullUri == null || request.uri == _fullUri ? null : _drawnTrack;
+
+  /// The person wants other subtitles, or none: the same quality again,
+  /// without the drawn ones.
+  Future<void> _dropDrawnSubtitle() async {
+    final source = _governed;
+    final full = _fullUri;
+    final kbps = _governor?.kbps;
+    _drawnTrack = null;
+    _qualitySubtitle = null;
+    if (source == null || full == null || kbps == null) return;
+    String? uri;
+    try {
+      uri = await source.uriAt(kbps, audio: _qualityAudio);
+    } catch (e) {
+      debugPrint('Quality away from home without subtitles: $e');
+    }
+    if (!mounted || !identical(source, _governed)) return;
+    if (uri == null) _governor?.refused(_qualityNow, stays: null);
+    await _playQuality(uri ?? full);
+  }
 
   /// The subtitles to show in what was just opened, by their position.
   int? _wantedInner;
@@ -1360,6 +1398,8 @@ class PlayerScreenState extends State<PlayerScreen>
     if (!mounted || _closing || generation != _subtitleGeneration) return;
     await _autoSelectAudio();
     if (!mounted || _closing || generation != _subtitleGeneration) return;
+    // They are in the video already.
+    if (drawnSubtitle != null) return;
     final s = engine.state.value;
     final pick = pickSubtitle(
       s.subtitleTracks,
@@ -1373,6 +1413,17 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The user picked a subtitle track (or off) in the panel.
   Future<void> selectSubtitle(MediaTrack track) async {
     if (_engineUnavailable) return;
+    if (drawnSubtitle case final drawn?) {
+      if (track == drawn) return;
+      // Chosen again when the film opens without the drawn ones.
+      _remember(
+        (_memoryFor(request) ?? const TrackMemory()).copyWith(
+          choice: SubtitleChoice.of(track),
+        ),
+      );
+      await _dropDrawnSubtitle();
+      return;
+    }
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
     // SRV-031: the person decides, also in the lower quality.
@@ -1392,6 +1443,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The user loaded a subtitle file from the panel.
   Future<void> addSubtitleFile(String path) async {
     if (_engineUnavailable) return;
+    if (drawnSubtitle != null) await _dropDrawnSubtitle();
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
     await engine.addExternalSubtitle(path);
@@ -1401,6 +1453,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// selected and remembered for the series like a pick from the list.
   Future<void> addDownloadedSubtitle(ExternalSubtitle subtitle) async {
     if (_engineUnavailable) return;
+    if (drawnSubtitle != null) await _dropDrawnSubtitle();
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
     await engine.addSubtitle(subtitle, select: true);
@@ -4013,6 +4066,7 @@ class _Osd extends StatelessWidget {
                     osd: state.osd,
                     onClose: state.closePanel,
                     onSelectSubtitle: state.selectSubtitle,
+                    drawnSubtitle: state.drawnSubtitle,
                     onSubtitleFile: state.addSubtitleFile,
                     onSubtitleDelay: state.setSubtitleDelay,
                     onSubtitleDownloaded: state.addDownloadedSubtitle,
