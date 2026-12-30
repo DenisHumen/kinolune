@@ -32,6 +32,7 @@ enable alpha-pool-health.timer
 enable alpha-admin-backup.socket
 enable alpha-snapshots.timer
 enable alpha-backups.timer
+enable kinolune-archives.timer
 # DIST-043: progress of an update on the screen while the machine goes down.
 enable kinolune-boot-progress.service
 enable kinolune-update-screen.service

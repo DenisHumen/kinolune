@@ -37,6 +37,7 @@
 #      VM_HDDS=N             N empty SATA disks beside the NVMe (DIST-008: 3), which the
 #                            installer must leave alone;
 #      ONLY_MIRROR=1         after the installation only step 11, without 6-10 (to repeat it often);
+#      ONLY_ARCHIVE=1        after the installation only step 13 (media archive), without 6-12;
 #      MIRROR_ROUNDS=N       replacements in a row in step 11 (5);
 #      LATE_DISKS=N          times a disk of the mirror comes after the pool was mounted, step 11 (3);
 #      LOST_STARTS=N         starts without a disk of the mirror in step 11 (1);
@@ -490,7 +491,7 @@ POOL
     check "no failed units with the pool" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
 fi
 
-if [[ "${ONLY_MIRROR:-0}" != 1 ]]; then # steps 6-10, not indented
+if [[ "${ONLY_MIRROR:-0}" != 1 && "${ONLY_ARCHIVE:-0}" != 1 ]]; then # steps 6-10, not indented
 # --- 6. the installed system follows the registry -----------------------------------------
 vm "printf '[[registry]]\nlocation = \"10.0.2.2:${REGISTRY_PORT}\"\ninsecure = true\n' \
     > /etc/containers/registries.conf.d/50-alpha-local.conf"
@@ -692,7 +693,7 @@ if (( HDDS >= 7 )); then
 fi
 fi # ONLY_MIRROR
 
-if (( HDDS >= 7 )); then
+if (( HDDS >= 7 )) && [[ "${ONLY_ARCHIVE:-0}" != 1 ]]; then
     log "Step 11: RAID 1 (btrfs) — a mirror loses a disk, the seventh takes its place"
     admin POST /api/v1/storage/pools \
         '{"name":"mirror","goal":"mirror","disks":["QEMU-HARDDISK-kinolunehdd5","QEMU-HARDDISK-kinolunehdd6"],"admin_password":"kinolune-test-pw"}' \
@@ -855,7 +856,7 @@ if (( HDDS >= 7 )); then
 fi
 
 # --- 12. changing, moving and deleting a pool (DIST-046) ------------------------------------
-if (( HDDS >= 7 )); then
+if (( HDDS >= 7 )) && [[ "${ONLY_ARCHIVE:-0}" != 1 ]]; then
     log "Step 12: a pool grows, shrinks, changes its protection, goes away, comes back and is deleted"
     PW='"admin_password":"kinolune-test-pw"'
     pools=/api/v1/storage/pools
@@ -988,6 +989,77 @@ print(f[0]["uuid"] if len(f) == 1 else "")')"
     wait_pool media ok 300
     check "after a restart: the grown pool is mounted, its files are intact" vm "cd /var/srv/media/media && sha256sum --quiet -c /root/media.sha"
     check "after a restart: no failed units" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
+fi
+
+# --- 13. a media archive (DIST-023) ----------------------------------------------------------
+# All its operations are in admin/tests/archive-container.sh; here is what only the installed
+# system has: SELinux, Samba, the timer, a start of the machine, a disk that really goes away.
+if (( HDDS >= 7 )); then
+    log "Step 13: a media archive loses a disk and gets its files back"
+    PW='"admin_password":"kinolune-test-pw"'
+    archives=/api/v1/storage/archives
+    archive_state() { # what the only archive says: STATE JOB SLOT-OF-THE-MISSING-DISK
+        admin GET /api/v1/storage | python3 -c '
+import json, sys
+a = json.load(sys.stdin)["archives"]
+print(*([a[0]["state"], a[0].get("job") or "-"] + [d["slot"] for d in a[0]["disks"] if d["state"] == "missing"] if a else ["none"]))'
+    }
+    wait_archive() { # wait_archive EXPECTED SECONDS
+        local s="" start
+        start=$(date +%s)
+        while (( $(date +%s) - start < $2 )); do
+            s="$(archive_state 2>/dev/null || true)"
+            [[ "${s}" == "$1" ]] && return 0
+            sleep 3
+        done
+        vm "journalctl -b --no-pager -u 'kinolune-archive*' -n 60; cat /var/lib/kinolune-archive/*.json" > "${W}/archive.log" 2>&1 || true
+        die "the archive is '${s}', expected '$1' (see ${W}/archive.log)"
+    }
+    archive_files() { vm "echo 3 > /proc/sys/vm/drop_caches; cd /var/srv/media/films && sha256sum --quiet -c /root/films.sha"; }
+    archive_smb() { "${smb_exec[@]}" -p "${VM_SMB_PORT}" -m SMB3 -U 'admin%kinolune-test-pw' //127.0.0.1/Media -c "$1" 2>&1 | tee -a "${W}/archive-smb.log" | { ! grep NT_STATUS; }; }
+
+    check "the nightly protection is planned" vm "systemctl is-active -q kinolune-archives.timer && systemctl start kinolune-archives.service"
+    admin POST /api/v1/storage/pools \
+        "{\"name\":\"films\",\"goal\":\"archive\",\"disks\":[\"QEMU-HARDDISK-kinolunehdd5\",\"QEMU-HARDDISK-kinolunehdd6\"],${PW}}" \
+        >> "${W}/admin.log" || die "FAILED: making the archive (see ${W}/admin.log)"
+    wait_archive "ok -" 120
+    vm "cd /var/srv/media/films && mkdir -p 'Film one' Show && head -c 400M /dev/urandom > 'Film one/film.mkv' && \
+        for n in 1 2 3; do head -c 80M /dev/urandom > Show/e\$n.mkv; done && chown -R admin:alpha-users . && chmod -R g+rwX . && sync"
+    if [[ -n "${VM_SMB_PORT:-}" ]]; then
+        check "Samba: files are read, written, renamed and deleted in the archive" archive_smb \
+            'cd films; mkdir smb; put /etc/hostname smb/one.txt; rename smb/one.txt smb/two.txt; get smb/two.txt /dev/null; put /etc/hostname smb/gone.txt; del smb/gone.txt; get Show/e1.mkv /dev/null'
+    fi
+    vm "cd /var/srv/media/films && find . -type f -print0 | sort -z | xargs -0 sha256sum > /root/films.sha && sync"
+    check "the night protects the new files" vm "systemctl start kinolune-archives.service && for n in \$(seq 1 120); do \
+        grep -q last_sync /var/lib/kinolune-archive/films.json && ! systemctl is-active -q kinolune-archive-films.service && exit 0; sleep 1; done; exit 1"
+    wait_archive "ok -" 60
+    # The disk with the files, the other one only protects.
+    victim="$(vm "findmnt -nro SOURCE /var/srv/archive/films/d1 | sed 's|/dev/||; s|\[.*||'")"
+    check "the disk with the files is known" test -n "${victim}"
+    vm "echo 1 > /sys/block/${victim}/device/delete; udevadm settle"
+    wait_archive "degraded - d1" 120
+    vm systemctl reboot || true
+    sleep 15
+    wait_ssh
+    vm systemctl is-system-running --wait >/dev/null || true
+    # QEMU brings the disk back at a start: it is taken out again.
+    victim="$(vm "findmnt -nro SOURCE /var/srv/archive/films/d1 | sed 's|/dev/||; s|\[.*||'" || true)"
+    if [[ -n "${victim}" ]]; then
+        wait_archive "ok -" 60
+        check "after a restart: the files are the same" archive_files
+        vm "echo 1 > /sys/block/${victim}/device/delete; udevadm settle"
+    fi
+    wait_archive "degraded - d1" 120
+    admin POST "${archives}/films/replace" "{\"slot\":\"d1\",\"disk\":\"QEMU-HARDDISK-kinolunehdd7\",${PW}}" >> "${W}/admin.log" \
+        || die "FAILED: a new disk for the archive (see ${W}/admin.log)"
+    wait_archive "ok -" 900
+    check "the files of the lost disk are back, the same to the last byte" archive_files
+    [[ -z "${VM_SMB_PORT:-}" ]] || check "Samba opens and writes the archive after it" archive_smb 'cd films; get Show/e2.mkv /dev/null; put /etc/hostname smb/after.txt'
+    vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'mergerfs|snapraid|smbd|fusefs|archive'" > "${W}/archive-avc.log" || true
+    check "SELinux denied nothing around the archive" test ! -s "${W}/archive-avc.log"
+    check "no failed units with the archive" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
+    admin DELETE "${archives}/films" "{${PW},\"confirm\":\"films\"}" >> "${W}/admin.log" || die "FAILED: deleting the archive (see ${W}/admin.log)"
+    check "deleted: nothing of the archive is left" test "$(archive_state)" = none
 fi
 
 # --- the recovery mode (BUG-381), last: it makes users and passwords of its own -----------
