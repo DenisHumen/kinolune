@@ -513,6 +513,22 @@ void main() {
       await capture(t, 'dsn-073-who');
       await t.sendKeyEvent(LogicalKeyboardKey.select);
       await settle(t, 14);
+      // The one who watched last has a PIN: the digits of the remote.
+      expect(find.byKey(const ValueKey('pin-dialog')), findsOneWidget);
+      for (final digit in const [
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.digit2,
+        LogicalKeyboardKey.digit3,
+        LogicalKeyboardKey.digit4,
+      ]) {
+        await t.sendKeyEvent(digit);
+        await t.pump();
+      }
+      await settle(t, 4);
+      if (find.byKey(const ValueKey('pin-dialog')).evaluate().isNotEmpty) {
+        await t.tap(find.byKey(const ValueKey('pin-key-ok')).last);
+      }
+      await settle(t, 14);
       expect(picker, findsNothing);
       expect(find.byType(AppShell), findsOneWidget);
       await t.pumpWidget(const SizedBox());
