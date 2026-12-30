@@ -22,6 +22,7 @@ import '../platform/form_factor.dart';
 import '../profiles/profile_avatar.dart';
 import '../services/app_services.dart';
 import '../services/external_links.dart';
+import '../store_payments.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
@@ -74,7 +75,11 @@ class AccountScreen extends StatefulWidget {
     this.pickPhoto = pickPhotoFile,
     this.subscribe,
     this.onWatch,
+    this.giftCodes = StorePayments.giftCodes,
   });
+
+  /// Whether gift codes are taken here.
+  final bool giftCodes;
 
   /// SUB-043: «Смотреть» once the other devices let this one in.
   final VoidCallback? onWatch;
@@ -573,7 +578,10 @@ class _AccountScreenState extends State<AccountScreen> {
                       ? null
                       : l.accountPagePlanLater)
                 : l.accountFeatures(
-                    features.map((f) => featureName(l, f)).join(', '),
+                    [
+                      for (final f in features)
+                        if (!_notYet.contains(f)) featureName(l, f),
+                    ].join(', '),
                   ),
             subtitleLines: 3,
             trailing: _c.busy
@@ -591,7 +599,7 @@ class _AccountScreenState extends State<AccountScreen> {
               title: l.accountSubscribe,
               onTap: widget.subscribe,
             ),
-          if (ban == null)
+          if (ban == null && widget.giftCodes)
             SettingsTile(
               key: const ValueKey('account-gift'),
               autofocus: tv && !offer,
@@ -603,7 +611,7 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
           SettingsTile(
             key: const ValueKey('account-refresh'),
-            autofocus: tv && !offer && ban != null,
+            autofocus: tv && !offer && (ban != null || !widget.giftCodes),
             icon: Icons.refresh,
             title: l.accountRefresh,
             onTap: _c.busy ? null : () => unawaited(_c.refresh()),
@@ -861,6 +869,9 @@ class _Rows extends StatelessWidget {
     );
   }
 }
+
+/// What a subscription will give one day: not promised to who pays now.
+const _notYet = {'ai', 'beta_channel', 'cosmetics', 'achievements'};
 
 /// A feature of `Entitlements` (ADR-0136 §2) in words.
 String featureName(AppLocalizations l, String feature) => switch (feature) {

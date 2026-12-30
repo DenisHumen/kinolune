@@ -13,17 +13,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/account/account_entry.dart' show openAccount;
 import 'package:kinolune/account/account_screen.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/plus/plus_paywall.dart';
+import 'package:kinolune/plus/plus_store.dart' show debugPlusBillingFactory;
 import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/store_payments.dart';
 import 'package:kinolune/sync/cloud_sync_controller.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_purchases/pa_purchases.dart' show FakePurchaseBackend;
 
-import 'support/test_app.dart' show loadAppFonts, setSurface;
+import 'support/test_app.dart'
+    show demoServices, loadAppFonts, setSurface, settle, testApp;
 
 /// In-memory backend: the browser sign-in completes on the first poll
 /// (unless [pending]).
@@ -194,12 +201,17 @@ void main() {
     return true;
   }
 
-  Widget screen({VoidCallback? subscribe, String locale = 'en'}) => _app(
+  Widget screen({
+    VoidCallback? subscribe,
+    String locale = 'en',
+    bool giftCodes = true,
+  }) => _app(
     locale: locale,
     AccountScreen(
       controller: controller,
       openUrl: open,
       subscribe: subscribe,
+      giftCodes: giftCodes,
       saveExport: (_, bytes) async {
         exported.add(bytes);
         return true;
@@ -397,7 +409,8 @@ void main() {
     backend.sub = AccountSubscription(
       status: SubscriptionStatus.active,
       plan: 'monthly',
-      features: const ['push', 'cloud_sync'],
+      // What is not there yet is not named to who pays (PKG-013).
+      features: const ['push', 'ai', 'cloud_sync'],
       expiresAtMs: DateTime(2099, 1, 15).millisecondsSinceEpoch,
       willRenew: true,
     );
@@ -419,7 +432,7 @@ void main() {
     );
     // Entitled: no buy button.
     expect(find.byKey(const ValueKey('account-subscribe')), findsNothing);
-    expect(entitlements.allowed(), ['push', 'cloud_sync']);
+    expect(entitlements.allowed(), ['push', 'ai', 'cloud_sync']);
   });
 
   testWidgets('no subscription: the purchase hook shows when given', (t) async {
@@ -556,6 +569,38 @@ void main() {
     await redeem('ABCD-EFGH-JKLM-NPQR');
     expect(find.textContaining('Kinolune+ is on until'), findsOneWidget);
     expect(backend.calls, contains('gift ABCD-EFGH-JKLM-NPQR'));
+  });
+
+  // App Review 3.1.1: what is paid for is opened by the store alone.
+  testWidgets('a store build takes no gift codes, it sells', (t) async {
+    var asked = 0;
+    await t.pumpWidget(screen(giftCodes: false, subscribe: () => asked++));
+    await _press(t, 'account-sign-in-google');
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('account-gift')), findsNothing);
+    await _press(t, 'account-subscribe');
+    expect(asked, 1);
+    expect(StorePayments.giftCodes, AppFlavor.isFull);
+  });
+
+  testWidgets('the page of the account opened in the app sells where the '
+      'store does', (t) async {
+    debugKinolunePlusLaunched = true;
+    debugPlusBillingFactory = FakePurchaseBackend.new;
+    addTearDown(() => debugPlusBillingFactory = null);
+    final s = await demoServices();
+    await t.pumpWidget(testApp(s));
+    await settle(t);
+    openAccount(t.element(find.byType(Scaffold).first));
+    await settle(t);
+    final page = t.widget<AccountScreen>(find.byType(AccountScreen));
+    expect(page.subscribe != null, !AppFlavor.isFull);
+    if (AppFlavor.isFull) return;
+    page.subscribe!();
+    await settle(t);
+    expect(find.byType(PlusPaywall), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 3);
   });
 
   testWidgets('a banned account shows the reason and no gift code', (t) async {
