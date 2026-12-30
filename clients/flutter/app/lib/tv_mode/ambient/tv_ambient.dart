@@ -260,7 +260,7 @@ class _TvAmbientState extends State<TvAmbient> {
         },
         child: ColoredBox(
           key: const ValueKey('tv-ambient'),
-          color: Colors.black,
+          color: TvColours.room,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -271,8 +271,8 @@ class _TvAmbientState extends State<TvAmbient> {
                     : ColorFiltered(
                         key: ValueKey(item.id),
                         // 35 % of the light of the picture.
-                        colorFilter: const ColorFilter.mode(
-                          Color(0xA6000000),
+                        colorFilter: ColorFilter.mode(
+                          TvColours.room.withValues(alpha: .65),
                           BlendMode.srcATop,
                         ),
                         child: SizedBox.expand(
