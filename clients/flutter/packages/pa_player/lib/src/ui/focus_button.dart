@@ -308,7 +308,11 @@ class _FocusListRowState extends State<FocusListRow> {
     return toggled == null
         ? row
         : MergeSemantics(
-            child: Semantics(toggled: toggled, child: row),
+            child: Semantics(
+              toggled: toggled,
+              enabled: widget.onPressed != null,
+              child: row,
+            ),
           );
   }
 
@@ -323,9 +327,8 @@ class _FocusListRowState extends State<FocusListRow> {
           Scrollable.ensureVisible(
             context,
             alignment: 0.5,
-            duration: PaMotion.of(
-              context,
-            ).duration(const Duration(milliseconds: 150)),
+            duration: PaMotion.of(context)
+                .duration(const Duration(milliseconds: 150)),
           );
         }
       },

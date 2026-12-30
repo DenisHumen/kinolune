@@ -408,24 +408,27 @@ class OsdSidePanel extends StatelessWidget {
       ),
       // A phone: a sheet from the bottom edge, in reach of the thumb;
       // swiping it down closes it.
-      OsdPanelPlacement.bottom => GestureDetector(
-        onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) > 300) onClose();
-        },
-        child: Container(
-          key: const ValueKey('osd-panel'),
-          width: size.width > 640 ? 640 : size.width,
-          constraints: BoxConstraints(
-            maxHeight: size.height * (size.height < 500 ? 0.85 : 0.6),
-          ),
-          child: _OutOf(
-            child: PaGlass(
-              level: PaGlassLevel.thick,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(PaTokens.panelRadius),
+      // A screen reader stays in it (BUG-435).
+      OsdPanelPlacement.bottom => BlockSemantics(
+        child: GestureDetector(
+          onVerticalDragEnd: (d) {
+            if ((d.primaryVelocity ?? 0) > 300) onClose();
+          },
+          child: Container(
+            key: const ValueKey('osd-panel'),
+            width: size.width > 640 ? 640 : size.width,
+            constraints: BoxConstraints(
+              maxHeight: size.height * (size.height < 500 ? 0.85 : 0.6),
+            ),
+            child: _OutOf(
+              child: PaGlass(
+                level: PaGlassLevel.thick,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(PaTokens.panelRadius),
+                ),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: SafeArea(top: false, child: content),
               ),
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              child: SafeArea(top: false, child: content),
             ),
           ),
         ),
@@ -531,9 +534,8 @@ class OsdSidePanel extends StatelessWidget {
               valueKey: const ValueKey('audio-delay-value'),
               moreKey: const ValueKey('audio-delay-later'),
               label: l.audioDelay,
-              value: PlayerBarStrings.of(
-                context,
-              ).shift(s.audioDelay, digits: 2),
+              value: PlayerBarStrings.of(context)
+                  .shift(s.audioDelay, digits: 2),
               lessTooltip: l.soundEarlier,
               moreTooltip: l.soundLater,
               onLess: () => set(s.audioDelay - audioDelayStep),
@@ -1719,9 +1721,8 @@ class _TrackTabsState extends State<_TrackTabs> {
         children: [
           if (at >= 0)
             AnimatedPositionedDirectional(
-              duration: PaMotion.of(
-                context,
-              ).duration(const Duration(milliseconds: 280)),
+              duration: PaMotion.of(context)
+                  .duration(const Duration(milliseconds: 280)),
               curve: Curves.easeOutCubic,
               start: starts[at],
               width: words[at] + 2 * _pad,
