@@ -268,7 +268,8 @@ class _KRoomBackdropState extends State<KRoomBackdrop>
     }
     // Light answers at once and settles slower than things move.
     fade
-      ..duration = motion.crossfadeArt.duration * 1.6
+      ..duration =
+          _own!._active?.widget.settle ?? motion.crossfadeArt.duration * 1.6
       ..forward(from: 0);
   }
 
@@ -368,7 +369,12 @@ class KRoomSource extends StatefulWidget {
     required this.peek,
     required this.load,
     required this.child,
+    this.settle,
   });
+
+  /// How long its light takes to come up; null: as everywhere. Music is
+  /// listened to, not leafed through: its room changes slowly (DSN-071).
+  final Duration? settle;
 
   /// What is shown: another value is another light.
   final Object art;

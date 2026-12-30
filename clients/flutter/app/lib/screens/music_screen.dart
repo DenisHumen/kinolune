@@ -28,6 +28,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../profiles/grown_ups_only.dart';
 import '../services/app_services.dart';
+import '../shell/app_shell.dart' show AppShellState, Section;
 import '../shell/film_route.dart' show filmRoute;
 import '../theme/kinolune_theme.dart';
 import '../widgets/anchored_grid.dart';
@@ -36,6 +37,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
 import '../widgets/liquid_tabs.dart';
+import 'audiobooks/audiobooks_screen.dart' show BooksRow;
 import 'detail_actions.dart';
 import '../widgets/local_pictures.dart';
 import 'library_lists_ui.dart' show libraryListsOf;
@@ -428,6 +430,18 @@ class _MusicScreenState extends State<MusicScreen> {
                   artist: artists[i],
                   onTap: () => openArtist(context, index, artists[i]),
                 ),
+              ),
+            ),
+          // DSN-071: a TV has one tab for all that is listened to.
+          if (AppShellState.booksInMusic(context))
+            ListenableBuilder(
+              listenable: Services.of(context).audiobooks,
+              builder: (context, _) => BooksRow(
+                rowKey: const ValueKey('music-audiobooks'),
+                books: Services.of(context).audiobooks.books,
+                onSeeAll: () => context
+                    .findAncestorStateOfType<AppShellState>()
+                    ?.select(Section.audiobooks),
               ),
             ),
         ],

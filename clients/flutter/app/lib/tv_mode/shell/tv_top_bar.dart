@@ -103,7 +103,7 @@ class _TvTopBarState extends State<TvTopBar> {
   /// or a list scrolled down first back to its start (BUG-025).
   void _press(Section s) {
     _forget();
-    final open = s == _shell.section;
+    final open = s == _shell.tab;
     final stays =
         open &&
         (_shell.barsOver.value || (_shell.navigatorOf(s)?.canPop() ?? false));
@@ -296,7 +296,7 @@ class _TvTopBarState extends State<TvTopBar> {
 
   Widget _tab(AppLocalizations l, Section s) {
     final word = _opensByItself(s);
-    final open = s == _shell.section;
+    final open = s == _shell.tab;
     final size = TvTopBar.height - tvPx(12);
     return KFocusable(
       key: ValueKey('tv-tab-${s.name}'),
