@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/platform/app_links.dart' show LaunchLinks;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -158,6 +159,28 @@ void main() {
     await over(t, 460);
     expect(mode.on, isTrue);
     expect(_curtain, findsNothing);
+    await close(t);
+  });
+
+  testWidgets('a second start with --tv switches the running app', (t) async {
+    LaunchLinks.reset();
+    addTearDown(LaunchLinks.reset);
+    final mode = await open(t);
+    Future<void> again(List<String> args) async {
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'app.kinolune/links',
+        const StandardMethodCodec().encodeMethodCall(MethodCall('open', args)),
+        (_) {},
+      );
+      await over(t, 1300);
+    }
+
+    await again(const []);
+    expect(mode.on, isFalse);
+    await again(const [kTvModeArgument]);
+    expect(mode.on, isTrue);
+    await again(const [kTvModeArgument]);
+    expect(mode.on, isTrue, reason: 'not out again');
     await close(t);
   });
 }

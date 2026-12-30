@@ -173,6 +173,11 @@ class TvMode extends ChangeNotifier {
     return preferences.write(Preferences.tvModeOnStart, value ? 'true' : null);
   }
 
+  /// Asked for from outside: a second start with [kTvModeArgument].
+  void enter() {
+    if (!_on) toggle();
+  }
+
   static int _percent(double size) => (size * 100).round();
 
   Future<void> setInterfaceSize(double size) {

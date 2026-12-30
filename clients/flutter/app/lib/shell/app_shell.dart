@@ -575,6 +575,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     if (!launchLinksPlatform) return;
     _links = LaunchLinks(
       onLink: (link) async => AppLinkQueue.instance.add(link),
+      onTvMode: () => _services?.tvMode.enter(),
     );
     _links!.start().ignore();
   }
