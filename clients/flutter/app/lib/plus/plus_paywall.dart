@@ -359,19 +359,40 @@ class _Benefits extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: tv ? 10 : 14,
       children: [
-        for (final (icon, text) in [
-          (Icons.public, l.plusPaywallFeatureRemote),
-          (Icons.cloud_sync_outlined, l.plusPaywallFeatureSync),
-          (Icons.notifications_active_outlined, l.plusPaywallFeaturePush),
+        // With what it needs and what it does not do (PKG-013): who pays must
+        // not be surprised after it.
+        for (final (icon, text, how) in [
+          (
+            Icons.public,
+            l.plusPaywallFeatureRemote,
+            l.plusPaywallFeatureRemoteHow,
+          ),
+          (
+            Icons.cloud_sync_outlined,
+            l.plusPaywallFeatureSync,
+            l.plusPaywallFeatureSyncHow,
+          ),
+          (
+            Icons.notifications_active_outlined,
+            l.plusPaywallFeaturePush,
+            l.plusPaywallFeaturePushHow,
+          ),
         ])
           Row(
             children: [
               _Sign(icon),
               const SizedBox(width: 16),
               Expanded(
-                child: Text(
-                  text,
-                  style: Theme.of(context).textTheme.titleMedium,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(text, style: Theme.of(context).textTheme.titleMedium),
+                    Text(
+                      how,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: KColors.textSecondary),
+                    ),
+                  ],
                 ),
               ),
             ],

@@ -459,7 +459,7 @@ void main() {
         expect(
           find.descendant(
             of: _key('kinolune-plus-open'),
-            matching: find.text(ru.plusPaywallSubscribe),
+            matching: find.text(ru.plusCheckoutGet(kPlusName)),
           ),
           findsOneWidget,
         );

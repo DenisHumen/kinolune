@@ -9,6 +9,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
 
+import '../branding.dart' show kPlusName;
 import '../l10n/l10n.dart';
 import '../store_payments.dart';
 import '../theme/kinolune_theme.dart';
@@ -51,14 +52,21 @@ class PlusStoreButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final billing = plusStoreBillingForPaywall();
     if (billing == null) return const SizedBox.shrink();
-    return KButton(
-      key: const ValueKey('kinolune-plus-open'),
-      primary: !KDensity.of(context).isTv,
-      lens: lens,
-      autofocus: lens && KDensity.of(context).isTv,
-      icon: lens ? Icons.add_rounded : null,
-      onPressed: () => openPlusPaywall(context, billing),
-      label: context.l10n.plusPaywallSubscribe,
+    return ListenableBuilder(
+      listenable: plusEntitlements,
+      builder: (context, _) => KButton(
+        key: const ValueKey('kinolune-plus-open'),
+        primary: !KDensity.of(context).isTv,
+        lens: lens,
+        autofocus: lens && KDensity.of(context).isTv,
+        icon: lens ? Icons.add_rounded : null,
+        onPressed: () => openPlusPaywall(context, billing),
+        // It says what of, and to who has it only its name: the page says until
+        // when.
+        label: plusEntitlements.allows('remote_relay')
+            ? kPlusName
+            : context.l10n.plusCheckoutGet(kPlusName),
+      ),
     );
   }
 }
