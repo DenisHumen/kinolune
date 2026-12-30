@@ -108,12 +108,14 @@ class _TvFoundSourcesState extends State<TvFoundSources> {
                     focused: focused,
                     radius: tvPx(24),
                     padding: EdgeInsets.symmetric(horizontal: tvPx(32)),
-                    child: SizedBox(
-                      height: tvPx(104),
+                    // Large text of the system makes the line higher.
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: tvPx(104)),
                       child: Row(
                         children: [
                           Expanded(
                             child: Column(
+                              mainAxisSize: MainAxisSize.min,
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [

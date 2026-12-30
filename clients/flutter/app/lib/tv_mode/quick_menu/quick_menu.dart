@@ -803,7 +803,9 @@ class _Notices extends StatelessWidget {
                 padding: EdgeInsets.only(bottom: tvPx(12)),
                 child: _Line(
                   key: ValueKey('tv-quick-notice-$i'),
-                  height: tvPx(n.body == null ? 88 : 104),
+                  // Large text of the system makes the line higher.
+                  height: MediaQuery.textScalerOf(context)
+                      .scale(tvPx(n.body == null ? 88 : 104)),
                   radius: tvPx(24),
                   autofocus: i == 0,
                   semanticLabel: [

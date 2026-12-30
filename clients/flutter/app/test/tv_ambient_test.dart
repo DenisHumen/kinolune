@@ -128,8 +128,8 @@ void main() {
       await settle(t, 20);
       expect(find.byType(NowPlayingScreen), findsOneWidget);
       // The last press: the minutes count from it.
-    TvInputSignal.instance.report();
-    // The music plays on: its cover, not a film (docs/design/tv-mode.md 8).
+      TvInputSignal.instance.report();
+      // The music plays on: its cover, not a film (docs/design/tv-mode.md 8).
       await wait(t, const Duration(minutes: 2, seconds: 2));
       expect(_screen, findsOneWidget);
       expect(find.byKey(const ValueKey('tv-ambient-cover')), findsOneWidget);
