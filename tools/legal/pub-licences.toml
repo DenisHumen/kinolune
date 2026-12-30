@@ -75,6 +75,7 @@ gamepads = "MIT"
 gamepads_darwin = "MIT"
 gamepads_linux = "MIT"
 gamepads_platform_interface = "MIT"
+# The package ships a broken link instead of the text; the repository is MIT.
 gamepads_web = "MIT"
 gamepads_windows = "MIT"
 glob = "BSD-3-Clause"
