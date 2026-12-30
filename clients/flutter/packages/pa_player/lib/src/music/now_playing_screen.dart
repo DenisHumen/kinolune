@@ -17,6 +17,7 @@ import 'lyrics_view.dart';
 import 'music_player_controller.dart';
 import 'playing_stage.dart';
 import 'queue_panel.dart';
+import 'tv_queue_strip.dart';
 
 /// What stands beside the cover.
 enum _Beside { nothing, lyrics, queue }
@@ -46,7 +47,11 @@ class NowPlayingScreen extends StatefulWidget {
     this.landing,
     this.route,
     this.tools = _none,
+    this.activity,
   });
+
+  /// [PlayingStage.activity].
+  final Listenable? activity;
 
   static List<Widget> _none(PlayerBarLayout _) => const [];
 
@@ -322,6 +327,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       ? null
                       : (child) => lamp(t, child),
                   landing: widget.landing,
+                  below: widget.tv
+                      ? TvQueueStrip(controller: controller)
+                      : null,
+                  activity: widget.activity,
                   panel: switch (_beside) {
                     _Beside.lyrics when session != null => NowPlayingLyrics(
                       key: const ValueKey('np-lyrics-panel'),

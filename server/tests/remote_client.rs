@@ -805,6 +805,99 @@ async fn a_new_device_gets_the_ready_library() {
     task.await.unwrap().unwrap();
 }
 
+/// SRV-028: a folder one device adds is on the others at once, and so are
+/// the films that come later: the app listens to its server all the time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_added_on_one_device_is_on_the_other() {
+    use pa_catalog::watch::{LibraryWatcher, WatchOptions, WatchReason};
+    use pa_remote::admin::{Content, NewLibrary};
+    use std::time::{Duration, Instant};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(tmp.path()).unwrap().join("media");
+    media(&root, "Films/Dune (2021)/Dune.2021.mkv", 1);
+    let data = tmp.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let mut config = Config {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        ..Config::default()
+    };
+    config.metadata.enabled = false;
+    config.folders.roots = vec![root.clone()];
+    let server = Server::bind(&config, &data).await.unwrap();
+    let pin = server.fingerprint().unwrap();
+    let addr = server.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+    setup_accounts(addr, pin).await;
+
+    let db = tmp.path().join("app/library.db");
+    blocking(move || {
+        std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+        let address = format!("https://{addr}");
+        let app = Arc::new(Catalog::open(&db).unwrap());
+        let secrets = Arc::new(pa_secrets::MemoryStore::new());
+        let manager = Arc::new(pa_sources::SourceManager::open(&db, secrets).unwrap());
+        app.set_connector(Arc::new(pa_catalog::SourcesConnector::new(Arc::clone(
+            &manager,
+        ))));
+        let password = pa_secrets::SecretString::new("correct horse battery");
+        let account =
+            pa_sources::kinolune_sign_in(&address, Some(&pin.to_string()), "Admin", &password)
+                .unwrap();
+        manager.create_kinolune(account, Some("Home")).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let watcher = LibraryWatcher::start(
+            Arc::clone(&app),
+            WatchOptions {
+                // Nothing but the news brings the films.
+                network_interval: None,
+                ..WatchOptions::default()
+            },
+            Box::new(move |e| {
+                let _ = tx.send(e);
+            }),
+        )
+        .unwrap();
+        let until = |title: &str| {
+            let begun = Instant::now();
+            while !app.movies().unwrap().iter().any(|m| m.title == title) {
+                let left = Duration::from_secs(30).saturating_sub(begun.elapsed());
+                let e = rx.recv_timeout(left).expect(title);
+                println!("{:?} after {:?}", e.reason, begun.elapsed());
+                assert!(e.error.is_none(), "{e:?}");
+                assert!(matches!(e.reason, WatchReason::Start | WatchReason::News));
+            }
+        };
+        let first = rx.recv_timeout(Duration::from_secs(30)).unwrap();
+        assert_eq!(first.reason, WatchReason::Start);
+        assert!(app.movies().unwrap().is_empty());
+
+        // The other device.
+        let trust = Trust::Pinned(pin);
+        let owner = Client::new(&ClientConfig::new(&address, trust).unwrap()).unwrap();
+        owner.login("Admin", "correct horse battery").unwrap();
+        let films = root.join("Films");
+        owner
+            .create_library(&NewLibrary {
+                name: "Films".into(),
+                path: films.to_str().unwrap().into(),
+                content: Content::Video,
+            })
+            .unwrap();
+        until("Dune");
+        // The server itself notices a new film in it.
+        media(&films, "Heat (1995)/Heat.1995.mkv", 2);
+        until("Heat");
+        watcher.stop();
+    })
+    .await;
+    let _ = stop.send(());
+    task.await.unwrap().unwrap();
+}
+
 /// Passes connections on to `to` and counts the bytes of its answers.
 fn counted(to: std::net::SocketAddr) -> (std::net::SocketAddr, Arc<std::sync::atomic::AtomicU64>) {
     use std::io::{Read as _, Write as _};
@@ -824,11 +917,15 @@ fn counted(to: std::net::SocketAddr) -> (std::net::SocketAddr, Arc<std::sync::at
                 std::thread::spawn(move || {
                     let mut buf = vec![0; 64 * 1024];
                     while let Ok(n) = from.read(&mut buf) {
-                        if n == 0 || to.write_all(&buf[..n]).is_err() {
+                        if n == 0 {
                             break;
                         }
+                        // Before the client can have it: what it read is counted.
                         if let Some(c) = &count {
                             c.fetch_add(n as u64, Ordering::SeqCst);
+                        }
+                        if to.write_all(&buf[..n]).is_err() {
+                            break;
                         }
                     }
                     let _ = to.shutdown(Shutdown::Write);

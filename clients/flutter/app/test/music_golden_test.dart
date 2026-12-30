@@ -7,9 +7,11 @@
 // deliberately:
 //   flutter test --update-goldens test/music_golden_test.dart
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/music/music_widgets.dart' show TrackTile;
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -104,6 +106,35 @@ void main() {
     expect(find.text('Folk'), findsNothing, reason: 'filtered out');
     await _tap(t, find.byKey(const ValueKey('music-section-composers')));
     expect(find.text('E. Marlowe'), findsOneWidget);
+  });
+
+  testWidgets('TV: the cover of an album stands still beside its songs '
+      '(DSN-071)', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final services = await demoServices();
+    await t.pumpWidget(
+      testApp(services, formFactor: FormFactor.tv, section: Section.music),
+    );
+    await settle(t);
+    await _tap(t, find.text('Nocturne Avenue'));
+    await settle(t, 10);
+    expect(t.takeException(), isNull);
+    final title = find.byKey(const ValueKey('music-header-title'));
+    final rows = find.byType(TrackTile);
+    final at = t.getRect(title);
+    expect(t.getRect(rows.first).left, greaterThan(at.left + 280));
+    await capture(t, 'dsn-071-album');
+    // «Right» goes to the songs, down the list the cover keeps its place.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await settle(t, 2);
+    for (var i = 0; i < 12; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t, 2);
+    }
+    expect(t.getRect(title), at);
+    await capture(t, 'dsn-071-album-down');
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
   });
 
   testWidgets('album page: format badge, discs; playing counts', (t) async {

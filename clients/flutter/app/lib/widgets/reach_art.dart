@@ -6,7 +6,7 @@
 // again when the colour goes or comes back.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaAnimatedSize, PaMotion;
 
 import '../l10n/l10n.dart';
 import '../files/library_upload.dart' show openDownloadsScreen;
@@ -144,7 +144,7 @@ class ReachNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ReachBuilder(
     id: id,
-    builder: (context, away) => AnimatedSize(
+    builder: (context, away) => PaAnimatedSize(
       duration: PaMotion.of(context).duration(KMotion.focus),
       alignment: Alignment.topCenter,
       child: !away
@@ -205,7 +205,7 @@ class ServerOffNotice extends StatelessWidget {
               );
         // A phone has no room for it beside the words.
         final compact = KDensity.of(context).isCompact(context);
-        return AnimatedSize(
+        return PaAnimatedSize(
           duration: PaMotion.of(context).duration(KMotion.focus),
           alignment: Alignment.topCenter,
           child: !shown

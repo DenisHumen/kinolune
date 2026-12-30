@@ -25,6 +25,9 @@
 //!   closed come in at once. Without it, sources a scan still owes work
 //!   ([`Catalog::sources_to_finish`]: the last scan was killed, videos
 //!   wait for recognition) are scanned anyway (LIB-024).
+//! - The user's own server says itself when it has something new
+//!   (SRV-028, [`Connector::news`](crate::Connector::news)): the watcher
+//!   listens to it all the time and rescans the source then.
 //! - [`LibraryWatcher::check_now`] scans every followed source not checked
 //!   for a while at once: the app calls it when it comes back to the
 //!   foreground and when the network returns (LIB-024, ADR-0097).
@@ -37,6 +40,7 @@
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -46,8 +50,9 @@ use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use pa_scanner::CancelToken;
 use pa_vfs::VfsPath;
 
+use crate::news::Pauses;
 use crate::scan::{RescanReport, ScanPhase};
-use crate::{Catalog, Error};
+use crate::{Catalog, Connector, Error, Source};
 
 /// How a [`LibraryWatcher`] runs.
 #[derive(Debug, Clone)]
@@ -108,6 +113,8 @@ pub enum WatchReason {
     Changes,
     /// [`LibraryWatcher::check_now`] (foreground, network back).
     Check,
+    /// The server of the source said that it has something new (SRV-028).
+    News,
     /// The last scan of the source never finished, or videos wait for
     /// recognition.
     Unfinished,
@@ -158,6 +165,8 @@ enum Msg {
     Check(Duration),
     /// Scan this source.
     CheckSource(i64),
+    /// The server of this source has something new.
+    News(i64),
     Stop,
 }
 
@@ -165,6 +174,9 @@ enum Msg {
 pub struct LibraryWatcher {
     tx: Sender<Msg>,
     cancel: CancelToken,
+    /// Ends the threads that listen to servers. Nobody waits for them: one
+    /// may be in the middle of connecting.
+    deaf: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     sources: Vec<WatchedSource>,
 }
@@ -195,6 +207,7 @@ impl LibraryWatcher {
         .ok();
 
         let mut sources = Vec::new();
+        let mut remote = Vec::new();
         let mut failures = Vec::new();
         for s in catalog.all_sources()? {
             if !s.auto_scan {
@@ -220,6 +233,9 @@ impl LibraryWatcher {
                 root,
                 mode,
             });
+            if s.local_root.is_none() {
+                remote.push(s);
+            }
         }
         for (id, message) in failures {
             let mut e = WatchEvent::new(id, false, WatchReason::Start);
@@ -235,6 +251,7 @@ impl LibraryWatcher {
             catalog.sources_to_finish().unwrap_or_default()
         };
         let cancel = CancelToken::new();
+        let connector = catalog.connector();
         let run = Run {
             sources: sources
                 .iter()
@@ -261,9 +278,14 @@ impl LibraryWatcher {
             .name("pa-library-watch".into())
             .spawn(move || run.run(&rx))
             .map_err(|e| Error::Io(e.to_string()))?;
+        let deaf = Arc::new(AtomicBool::new(false));
+        for s in remote {
+            listen(connector.clone(), s, Arc::clone(&deaf), tx.clone());
+        }
         Ok(Self {
             tx,
             cancel,
+            deaf,
             thread: Some(thread),
             sources,
         })
@@ -297,6 +319,7 @@ impl LibraryWatcher {
 
     fn shutdown(&mut self) {
         self.cancel.cancel();
+        self.deaf.store(true, Ordering::Relaxed);
         let _ = self.tx.send(Msg::Stop);
         if let Some(t) = self.thread.take() {
             let _ = t.join();
@@ -307,6 +330,21 @@ impl LibraryWatcher {
 impl Drop for LibraryWatcher {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+/// Listens to the server of `source` on a thread of its own, if it has news
+/// at all. Without the thread the timer is left.
+fn listen(connector: Arc<dyn Connector>, source: Source, deaf: Arc<AtomicBool>, tx: Sender<Msg>) {
+    let spawned = std::thread::Builder::new()
+        .name("pa-library-news".into())
+        .spawn(move || {
+            crate::news::follow(&*connector, &source, &deaf, Pauses::default(), &|| {
+                let _ = tx.send(Msg::News(source.id));
+            });
+        });
+    if let Err(e) = spawned {
+        tracing::warn!(target: "pa_catalog::watch", error = %e, "no thread to listen to a server");
     }
 }
 
@@ -408,6 +446,7 @@ impl Run {
                 Ok(Msg::Fs(event)) => self.on_fs(event),
                 Ok(Msg::Check(min_age)) => self.on_check(min_age),
                 Ok(Msg::CheckSource(id)) => self.on_check_source(id),
+                Ok(Msg::News(id)) => self.on_news(id),
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.rescan_due();
@@ -440,6 +479,15 @@ impl Run {
         let now = Instant::now();
         for s in self.sources.iter_mut().filter(|s| s.source.source_id == id) {
             due_at_once(&mut s.pending, now, self.options.max_delay);
+        }
+    }
+
+    /// A server that has just scanned says so several times in a row: they
+    /// are one rescan, as the changes of a folder are.
+    fn on_news(&mut self, id: i64) {
+        let now = Instant::now();
+        for s in self.sources.iter_mut().filter(|s| s.source.source_id == id) {
+            mark(&mut s.pending, None, now, WatchReason::News);
         }
     }
 

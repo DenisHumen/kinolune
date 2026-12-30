@@ -700,6 +700,9 @@ impl CoreLibrary {
         if had {
             self.opener().reset();
         }
+        if let Some(sync) = self.sync_service() {
+            sync.network_changed();
+        }
     }
 }
 

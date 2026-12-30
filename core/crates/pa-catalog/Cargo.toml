@@ -13,6 +13,9 @@ publish.workspace = true
 # Tests against Samba, WebDAV, OpenSSH and vsftpd in Docker (tests/servers/run.sh)
 # and the large-library benchmark (tests/large_library/run.sh, LIB-023).
 server-tests = []
+# The way of the LAN service to the own server (SYNC-023): apps only, the
+# server has no such service.
+lan = ["pa-sync/lan"]
 
 [dependencies]
 # Compressed Chromaprint fingerprints for AcoustID (MUS-017).
