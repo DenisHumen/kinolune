@@ -61,8 +61,7 @@ button:disabled { opacity: .45; cursor: default; }
 .actions { margin-top: 24px; }
 .actions p { margin: 12px 0 0; }
 
-.key { font: 600 18px/28px ui-monospace, Menlo, Consolas, monospace; margin: 16px 0; }
-.key span { display: inline-block; }
+.key { display: grid; grid-template-columns: max-content max-content; font: 600 18px/28px ui-monospace, Menlo, Consolas, monospace; margin: 16px 0; }
 .qr { display: block; width: 240px; max-width: 100%; margin: 16px 0; border-radius: 10px; background: #fff; image-rendering: pixelated; }
 
 .bad { color: var(--pa-status-danger); }

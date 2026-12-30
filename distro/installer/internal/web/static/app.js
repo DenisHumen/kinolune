@@ -424,7 +424,7 @@ function drawKey(s, message = '') {
   });
   show(t('key.title'),
     el('h1', {}, t('key.title')),
-    el('p', {}, t('key.why')),
+    el('p', {}, t('web.key_why')),
     el('p', { className: 'key' }, groups.map((g, i) => el('span', {}, i < groups.length - 1 ? `${g}-` : g))),
     el('img', { className: 'qr', src: '/api/key.png', alt: t('web.key_qr') }),
     el('p', {}, el('a', { className: 'button', href: '/api/key.txt', download: '' }, t('web.key_file'))),
