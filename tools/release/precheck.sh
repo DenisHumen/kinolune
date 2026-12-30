@@ -265,7 +265,9 @@ stage_linux() {
     tar -xzf "$dist/kinolune-$VERSION-linux-$LINUX_ARCH.tar.gz" -C "$tmp"
     dir="$tmp/kinolune-$VERSION-linux-$LINUX_ARCH"
     exe=$(find "$dir" -maxdepth 1 -type f -perm -u+x | head -n1)
-    if ldd "$exe" "$dir"/lib/*.so* | grep 'not found'; then echo "ОШИБКА: неразрешённые библиотеки"; return 1; fi
+    # libdartjni needs the libjvm of Android only; on Linux nothing loads it.
+    # shellcheck disable=SC2046 # One path per word: the bundle has no spaces.
+    if ldd "$exe" $(find "$dir/lib" -maxdepth 1 -name '*.so*' ! -name libdartjni.so) | grep 'not found'; then echo "ОШИБКА: неразрешённые библиотеки"; return 1; fi
     ldd "$dir/lib/libmedia_kit_video_plugin.so" | grep -F "libmpv.so.2 => $dir/lib/libmpv.so.2" \
         || { echo "ОШИБКА: media_kit_video грузит не нашу libmpv"; return 1; }
     [ -f "$dir/licenses/libmpv/BUILDINFO.txt" ] || { echo "ОШИБКА: нет лицензий libmpv"; return 1; }
