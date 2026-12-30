@@ -1041,7 +1041,49 @@ class EmptyState extends StatelessWidget {
     );
   }
 
+  /// A TV (docs/design/tv-mode.md 10.13): one large phrase, one explanation
+  /// and what to do. No picture: the moon of an empty library is the only one.
+  Widget _tv(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: text.headlineLarge?.copyWith(
+                  fontSize: 24,
+                  height: 56 / 48,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              if (message case final m?) ...[
+                const SizedBox(height: 10),
+                Text(
+                  m,
+                  style: text.bodyLarge?.copyWith(
+                    fontSize: 14.5,
+                    height: 40 / 29,
+                    color: KColors.textSecondary,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              if (action case final a?) ...[const SizedBox(height: 24), a],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _body(BuildContext context, Widget? picture) {
+    if (KDensity.of(context).isTv) return _tv(context);
     final theme = Theme.of(context);
     // Scrolls when large text (QA-009) makes it taller than its space.
     return Center(

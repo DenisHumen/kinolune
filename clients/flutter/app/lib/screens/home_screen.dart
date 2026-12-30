@@ -314,7 +314,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // DSN-054: the glass moon is the lamp of a Home without films.
         empty: MoonPage(
           key: const ValueKey('home-empty'),
-          title: l.homeEmptyTitle,
+          title: d.isTv && !restricted ? l.tvEmptyTitle : l.homeEmptyTitle,
           // BUG-337: the sources are the parent's to choose.
           message: restricted ? l.profilesKidEmptyHint : l.homeEmptyMessage,
           // DSN-028 №4: one clear way to fix it — add a source; or what is
@@ -324,10 +324,15 @@ class _HomeScreenState extends State<HomeScreen> {
               ? null
               : Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: d.isTv
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
                   children: [
                     const ServerFoundBanner(),
                     Wrap(
-                      alignment: WrapAlignment.center,
+                      alignment: d.isTv
+                          ? WrapAlignment.start
+                          : WrapAlignment.center,
                       spacing: d.isTv ? 20 : 12,
                       runSpacing: 10,
                       children: [
