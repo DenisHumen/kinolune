@@ -31,7 +31,8 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/tv_input_signal.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show PlayerScreen;
+import 'package:pa_player/pa_player.dart' show PlayRequest, PlayerScreen;
+import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
 
@@ -433,19 +434,15 @@ void main() {
   group('a TV that wakes up (DSN-073)', () {
     var now = DateTime(2026, 12, 30, 20);
 
+    Widget host(AppServices s, {Widget child = const SizedBox()}) => Services(
+      services: s,
+      child: AskOnWake(enabled: true, now: () => now, child: child),
+    );
+
     Future<AppServices> watch(WidgetTester t) async {
       now = DateTime(2026, 12, 30, 20);
       final s = await _services();
-      await t.pumpWidget(
-        Services(
-          notifier: s,
-          child: AskOnWake(
-            enabled: true,
-            now: () => now,
-            child: const SizedBox(),
-          ),
-        ),
-      );
+      await t.pumpWidget(host(s));
       return s;
     }
 
@@ -470,11 +467,26 @@ void main() {
     testWidgets('not after a film, not when it is off', (t) async {
       final s = await watch(t);
       press();
-      PlayerScreen.anyOpen.value = true;
+      await t.pumpWidget(
+        host(
+          s,
+          child: MaterialApp(
+            home: PlayerScreen(
+              request: const PlayRequest(uri: '/film.mkv', title: 'Film'),
+              onProgress: (_, _) {},
+              engineFactory: ({bool video = true}) => FakePlayerEngine(),
+            ),
+          ),
+        ),
+      );
+      await settle(t, 4);
+      expect(PlayerScreen.anyOpen.value, isTrue);
       now = now.add(const Duration(hours: 2));
       press();
       // Closed: they were here a moment ago.
-      PlayerScreen.anyOpen.value = false;
+      await t.pumpWidget(host(s));
+      await settle(t, 4);
+      expect(PlayerScreen.anyOpen.value, isFalse);
       now = now.add(const Duration(minutes: 3));
       press();
       expect(s.profileControl.pickerPending, isFalse);
