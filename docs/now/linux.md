@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Linux-ПК и сервер сборки: что в работе
 
-Обновлено: 2026-12-31, 02:20 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
+Обновлено: 2026-12-31, 00:25 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
 
 **Снова в работе с 30.12** (решение владельца): задачи одна за другой, без агентов, тесты только на изменённый код. Живые проверки приложения — когда оно будет готово. Свободных задач приложения и сервера для Linux сейчас нет, поэтому идёт Kinolune OS.
 
