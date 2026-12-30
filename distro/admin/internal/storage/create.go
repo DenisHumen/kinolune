@@ -60,9 +60,9 @@ const NotifyProgram = "/usr/libexec/alpha/alpha-notify-mdadm"
 // Subvolumes made in every pool.
 var Subvolumes = []string{"media", "photos", "shares", "backups"}
 
-// mediaContext is the SELinux label of what Samba and the media server
+// MediaContext is the SELinux label of what Samba and the media server
 // read (file_contexts.local labels /var/srv/media the same).
-const mediaContext = "system_u:object_r:samba_share_t:s0"
+const MediaContext = "system_u:object_r:samba_share_t:s0"
 
 var nameRE = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
 
@@ -325,7 +325,7 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 		return Plan{}, err
 	}
 	for _, sv := range Subvolumes {
-		if _, err := run("chcon", mediaContext, filepath.Join(tmp, sv)); err != nil {
+		if _, err := run("chcon", MediaContext, filepath.Join(tmp, sv)); err != nil {
 			_, _ = run("umount", tmp)
 			return Plan{}, err
 		}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
@@ -181,6 +182,9 @@ func (h *Helper) freeDisks(ctx context.Context, req Request) ([]storage.Disk, er
 	taken := map[string]string{}
 	for u := range storage.PoolUUIDs(h.Storage) {
 		taken[u] = "belongs to a pool"
+	}
+	for u := range archive.UUIDs(h.archives().Paths) {
+		taken[u] = "belongs to an archive"
 	}
 	for _, t := range h.BackupManager(ctx).Targets() {
 		if t.Disk != "" {
