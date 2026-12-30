@@ -193,6 +193,10 @@ abstract class Preferences {
   /// absent = 100.
   static const tvModeSize = 'tv_mode_size';
 
+  /// DSN-074: the idle screen of the TV mode comes after so many minutes,
+  /// '0' never; absent = 5.
+  static const tvAmbientAfter = 'tv_ambient_after';
+
   /// DSN-067: how high the large pictures of titles were raised on a TV,
   /// JSON `{id: step}`; absent = none.
   static const tvRaisedPictures = 'tv_raised_pictures';
