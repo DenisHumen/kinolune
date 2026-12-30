@@ -56,7 +56,9 @@ void main() {
     expect(await drops(const [SizedBox.square(dimension: 44)]), 3);
   });
 
-  testWidgets('a screen reader stays in the sheet, its switch works', (t) async {
+  testWidgets('a screen reader stays in the sheet, its switch works', (
+    t,
+  ) async {
     final reader = t.ensureSemantics();
     await _open(t, const Size(402, 874));
     expect(find.semantics.byLabel('Subtitles'), findsOne);
