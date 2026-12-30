@@ -39,6 +39,15 @@ The image is on the [Kinolune OS page](https://kinolune.com/en/download/os/): pr
 - **Windows:** [Rufus](https://rufus.ie); when it asks for the write mode, choose "DD".
 - **Linux:** `sudo dd if=kinolune-os.iso of=/dev/sdX bs=4M status=progress conv=fsync`, where `/dev/sdX` is the stick (check with `lsblk`: a mistake erases another disk).
 
+## Virtual machine
+
+New virtual machines often come with the old BIOS, and Kinolune OS needs UEFI. Turn it on before the first start:
+
+- **Proxmox:** when creating the machine, on the "System" tab choose "BIOS: OVMF (UEFI)" and a storage for "EFI Storage". For an existing machine: "Hardware" → "BIOS" → "OVMF (UEFI)", then "Add" → "EFI Disk".
+- **VirtualBox:** "Settings" → "System" → "Enable EFI".
+
+Give the machine 4 GB of memory and a disk of 20 GB or more, and attach the ISO as a CD. Choose a bridged network, or the devices at home will not see the server.
+
 ## Installing
 
 1. Plug in the stick and turn the computer on. Open the boot menu (usually F12, F11, F8 or Esc at power-on) and choose the stick marked UEFI.
@@ -168,6 +177,7 @@ If you don't remember the password, or the system does not see its disk, start t
 | What happened | What to do |
 |---|---|
 | The computer doesn't see the stick | write the ISO again (Rufus in DD mode); allow booting from USB in the UEFI settings |
+| The installer says the computer is in the old BIOS mode | the disks are untouched. Power off, turn off CSM (Legacy) in the BIOS settings and start from the stick marked UEFI. For a virtual machine, see "Virtual machine" above |
 | The installer doesn't offer the disk you want | the Disk screen says at the bottom why a disk isn't offered: too small, it's the boot stick, it's mounted |
 | `kinolune.local` doesn't open | use the IP address from your router's device list; check that the phone or computer is on the same network, not the guest one |
 | Shared folders don't open | check the name and password; in the admin page → Network and access, SMB must be open |

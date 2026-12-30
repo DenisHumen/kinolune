@@ -86,6 +86,9 @@ pub(crate) struct Shared {
     pub(crate) tls_server: Arc<rustls::ServerConfig>,
     pub(crate) tls_client: Arc<rustls::ClientConfig>,
     state: Mutex<State>,
+    /// Counts the networks this device has been in
+    /// ([`LanNode::network_changed`](super::LanNode::network_changed)).
+    pub(crate) network: std::sync::atomic::AtomicU64,
 }
 
 /// A `pb.update` as received.
@@ -217,6 +220,7 @@ impl Shared {
             config,
             device_id,
             state: Mutex::new(state),
+            network: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -557,13 +561,14 @@ impl State {
         self.links.values().any(|l| l.side.hub_id().is_some())
     }
 
-    /// Where the server `device_id` is; empty: no link to it.
+    /// Where the server `device_id` is; empty: not known.
     pub(crate) fn set_server(&mut self, device_id: &str, addresses: Vec<ServerAddress>) {
-        if addresses.is_empty() {
-            self.servers.remove(device_id);
-        } else {
-            self.servers.insert(device_id.to_owned(), addresses);
-        }
+        self.servers.insert(device_id.to_owned(), addresses);
+    }
+
+    /// No link to the server `device_id` any more.
+    pub(crate) fn forget_server(&mut self, device_id: &str) {
+        self.servers.remove(device_id);
     }
 
     pub(crate) fn servers(&self) -> &HashMap<String, Vec<ServerAddress>> {

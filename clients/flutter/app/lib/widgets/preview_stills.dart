@@ -19,7 +19,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaAnimatedSize, PaMotion;
 
 import '../integration/library.dart';
 import '../offline/offline_downloads.dart' show OfflineNetwork;
@@ -449,10 +449,7 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
               ),
             ),
           );
-    // Under Reduce Motion the strip appears at once (and a zero-length
-    // AnimatedSize re-lays itself out during layout).
-    if (motion.reduceMotion) return child;
-    return AnimatedSize(
+    return PaAnimatedSize(
       duration: motion.normal,
       curve: motion.standard,
       alignment: Alignment.topCenter,

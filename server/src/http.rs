@@ -251,6 +251,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(revoke))
         .routes(routes!(crate::activity::system_activity))
         .routes(routes!(crate::machine::machine))
+        .routes(routes!(crate::logging::log))
         .routes(routes!(crate::name::set))
         .routes(routes!(
             crate::install_count::status,
@@ -277,6 +278,10 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(libraries::status))
         .routes(routes!(libraries::scan))
         .routes(routes!(libraries::scan_all))
+        .routes(routes!(crate::review::list))
+        .routes(routes!(crate::review::decide))
+        .routes(routes!(crate::review::search))
+        .routes(routes!(crate::review::poster))
         .routes(routes!(libraries::roots))
         .routes(routes!(libraries::folders))
         .routes(routes!(crate::deletion::plan_deletion))

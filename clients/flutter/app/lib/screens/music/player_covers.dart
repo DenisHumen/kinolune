@@ -42,12 +42,16 @@ class PlayingRoom extends StatelessWidget {
   );
   static double? _ceiling;
 
+  /// Another track, another light.
+  static const settle = Duration(milliseconds: 900);
+
   @override
   Widget build(BuildContext context) => ArtRoomSource(
     backdropUrl: null,
     posterUrl: (url ?? '').isEmpty ? kDemoArtScheme : url,
     seed: seed,
     ceiling: ceiling,
+    settle: settle,
     child: child,
   );
 }

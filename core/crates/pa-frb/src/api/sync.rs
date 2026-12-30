@@ -1151,6 +1151,10 @@ impl CoreSync {
             service_config.bind_ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
             service_config.mdns = None;
         }
+        // SYNC-023: away from home the server is reached as the files are.
+        service_config.lan.routes = Some(pa_catalog::server_ways::server_routes(Arc::downgrade(
+            &library.catalog(),
+        )));
         let service = Arc::new(SyncService::open(
             service_config,
             store,

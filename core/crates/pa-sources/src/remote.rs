@@ -677,6 +677,39 @@ impl SourceManager {
         }
     }
 
+    /// The ways to the own servers from where this device is now, one per
+    /// source that has one (SYNC-023): the sync service reaches its server
+    /// away from home as the files do. A source without remote access gives
+    /// its home address, not tried. Blocks: it uses the network.
+    ///
+    /// # Errors
+    ///
+    /// If the sources cannot be read.
+    pub fn kinolune_ways(&self) -> Result<Vec<Route>> {
+        let hooks = hooks();
+        let mut ways = Vec::new();
+        for source in self.list()? {
+            if source.kind != SourceKind::Kinolune || !source.enabled {
+                continue;
+            }
+            let Ok(trust) = crate::kinolune::trust(&source.uri, source.options.tls_pin.as_deref())
+            else {
+                continue;
+            };
+            let options = source.options.remote.clone().unwrap_or_default();
+            if !options.effective().enabled {
+                ways.push(Route::home(&source.uri, trust));
+                continue;
+            }
+            let slot = Arc::default();
+            let plan = plan(&source.uri, trust, &options, &hooks, Arc::clone(&slot));
+            let result = plan.access.connect(&plan.target);
+            self.learn(source.id, &slot);
+            ways.extend(result);
+        }
+        Ok(ways)
+    }
+
     /// Stores what a `/health` at home said, if it changed.
     fn learn(&self, id: i64, slot: &Mutex<Option<Option<ServerRemote>>>) {
         let Some(remote) = slot.lock().unwrap_or_else(PoisonError::into_inner).take() else {

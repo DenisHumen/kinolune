@@ -1019,10 +1019,16 @@ impl CoreLibrary {
     /// on (MUS-018: a book's place).
     #[frb(ignore)]
     pub(crate) fn flush_sync(&self) {
-        let sync = self.sync.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        if let Some(service) = sync.and_then(|w| w.upgrade()) {
+        if let Some(service) = self.sync_service() {
             service.flush();
         }
+    }
+
+    /// The sync service, while one is open.
+    #[frb(ignore)]
+    pub(crate) fn sync_service(&self) -> Option<Arc<SyncService>> {
+        let sync = self.sync.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        sync?.upgrade()
     }
 
     /// The file opener of the sources, for trickplay previews (PLAY-009).

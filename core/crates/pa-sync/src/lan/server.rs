@@ -13,7 +13,12 @@
 //! nobody vouches for the certificate, so the server does: its nonce names
 //! the certificate ([`pa_pairing::auth::bound_nonce`]) and its paired key
 //! signs the nonce.
+//!
+//! Away from home neither works. Then the app is asked for other ways
+//! ([`ServerRoutes`]): a direct address, or a tunnel through a relay.
 
+use std::any::Any;
+use std::fmt;
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
@@ -111,6 +116,40 @@ impl ServerAddress {
         } else {
             format!("{}:{}", self.host, self.port)
         }
+    }
+}
+
+/// A way to one of the user's servers that is not among its known
+/// addresses.
+#[derive(Clone)]
+pub struct ServerRoute {
+    pub address: ServerAddress,
+    /// Held while the way is used (the open tunnel).
+    pub keep: Option<Arc<dyn Any + Send + Sync>>,
+}
+
+/// Finds the ways to the user's servers from where this device is now. It
+/// may take seconds and use the network. It need not know which server of
+/// the family is which: the paired key tells.
+#[derive(Clone)]
+pub struct ServerRoutes(Arc<dyn Fn() -> Vec<ServerRoute> + Send + Sync>);
+
+impl ServerRoutes {
+    pub fn new(find: impl Fn() -> Vec<ServerRoute> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(find))
+    }
+
+    /// The ways nobody can read along. Blocks.
+    pub(crate) fn find(&self) -> Vec<ServerRoute> {
+        let mut found = (self.0)();
+        found.retain(|r| r.address.is_private());
+        found
+    }
+}
+
+impl fmt::Debug for ServerRoutes {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ServerRoutes")
     }
 }
 

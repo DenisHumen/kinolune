@@ -15,6 +15,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/tv_input_signal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart';
 
@@ -37,6 +38,7 @@ Future<void> _done(WidgetTester t, AppServices s) async {
 }
 
 void main() {
+  setUpAll(loadAppFonts);
   for (final (name, size, form, styleKey) in [
     ('phone', const Size(390, 844), FormFactor.phone, 'mini-player-capsule'),
     ('desktop', const Size(1280, 800), FormFactor.desktop, 'mini-player-bar'),
@@ -132,6 +134,105 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.select);
     await settle(t);
     expect(find.byType(NowPlayingScreen), findsOneWidget);
+    await _done(t, s);
+  });
+
+  // DSN-071: the cover on the left, beside it the words, the controls and the
+  // line, what plays next below.
+  for (final (name, scale) in [('100', 1.0), ('130', 1.3)]) {
+    testWidgets('TV, $name %: the page of what plays and the remote', (
+      t,
+    ) async {
+      setSurface(t, Size(960 / scale, 540 / scale), dpr: 2 * scale);
+      final s = await demoServices();
+      final tracks = await libraryMusic(s.library).musicTracks().first;
+      await s.music.play([for (final x in tracks.take(9)) musicRequest(x)]);
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+      await settle(t);
+      openNowPlaying(t.element(find.byType(AppShell)));
+      await settle(t, 20);
+      expect(t.takeException(), isNull);
+      Rect of(String key) => t.getRect(find.byKey(ValueKey(key)));
+      final title = of('np-title'), play = of('np-play');
+      final next = of('tv-queue-0');
+      expect(title.left, greaterThan(360 / scale));
+      expect(play.top, greaterThan(title.bottom));
+      expect(next.top, greaterThan(play.bottom));
+      expect(next.bottom, lessThanOrEqualTo(540 / scale));
+      await capture(t, 'dsn-071-now-playing-$name');
+
+      bool on(String key) {
+        final ctx = FocusManager.instance.primaryFocus?.context;
+        var found = false;
+        ctx?.visitAncestorElements((e) {
+          found = e.widget.key == ValueKey(key);
+          return !found;
+        });
+        return found;
+      }
+
+      expect(on('np-play'), isTrue);
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      expect(on('tv-queue-0'), isTrue);
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+      expect(on('tv-queue-1'), isTrue);
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+      expect(on('np-play'), isTrue, reason: 'where it was');
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+      expect(on('tv-queue-1'), isTrue);
+      await settle(t, 6);
+      await capture(t, 'dsn-071-next-$name');
+      final wanted = s.music.queue.ordered[2].title;
+      await pressKey(t, LogicalKeyboardKey.select);
+      await settle(t, 6);
+      expect(s.music.current!.title, wanted);
+
+      // The whole queue beside a smaller cover, the words under it.
+      final cover = of('np-title').left;
+      await t.tap(find.byKey(const ValueKey('np-show-queue')));
+      await settle(t, 20);
+      expect(find.byType(NowPlayingQueue), findsOneWidget);
+      expect(of('np-title').left, lessThan(cover));
+      expect(t.takeException(), isNull);
+      await capture(t, 'dsn-071-queue-$name');
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 20);
+      await _done(t, s);
+    });
+  }
+
+  testWidgets('TV left alone keeps the cover, the name and the line', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await demoServices();
+    await _playAlbum(s);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    openNowPlaying(t.element(find.byType(AppShell)));
+    await settle(t, 20);
+    double seen(Finder f) => t
+        .widgetList<AnimatedOpacity>(
+          find.ancestor(of: f, matching: find.byType(AnimatedOpacity)),
+        )
+        .fold(1, (a, o) => a * o.opacity);
+    final play = find.byKey(const ValueKey('np-play'));
+    final title = find.byKey(const ValueKey('np-title'));
+    expect(seen(play), 1);
+    await t.pump(PlayingStage.restAfter);
+    await settle(t, 10);
+    expect(seen(play), 0);
+    expect(seen(title), 1);
+    expect(seen(find.byType(PlayingLine)), 1);
+    await capture(t, 'dsn-071-left-alone');
+    // A gamepad is no key of a keyboard.
+    TvInputSignal.instance.report();
+    await settle(t, 10);
+    expect(seen(play), 1);
     await _done(t, s);
   });
 }

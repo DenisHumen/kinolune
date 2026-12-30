@@ -12,6 +12,10 @@
 # image (payload) is in containers-storage; the installer passes a dry run on the NVMe,
 # from an answer file and through every TUI screen (wrong disk name refused).
 #
+# FIRMWARE=bios boots it with SeaBIOS instead (BUG-426): the first screen says that UEFI is
+# needed, no key leads past it, the installer refuses an answer file too, and the disk
+# keeps every byte.
+#
 # Requirements: qemu-system-x86_64, OVMF, /dev/kvm, python3. ~3-5 minutes with KVM.
 # Env: QEMU_EXEC  prefix for qemu and kill, e.g. "docker exec my-qemu" (container on the
 #                 host network, sharing the ISO directory under the same path);
@@ -38,17 +42,22 @@ SERIAL_PORT="${SERIAL_PORT:-22541}"
 QMP_PORT="${QMP_PORT:-22542}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"
 INSTALL="${INSTALL:-0}"
+FIRMWARE="${FIRMWARE:-uefi}"
+[[ "${FIRMWARE}" == uefi || "${FIRMWARE}" == bios ]] || die "FIRMWARE is uefi or bios"
+[[ "${FIRMWARE}" == uefi || "${INSTALL}" == 0 ]] || die "FIRMWARE=bios cannot install"
 W="$(dirname "${ISO}")/iso-boot"
 mkdir -p "${W}"
 read -r -a QEMU_EXEC_ARR <<< "${QEMU_EXEC:-}"
 
-if [[ -z "${OVMF_CODE:-}" ]]; then
+if [[ "${FIRMWARE}" == uefi && -z "${OVMF_CODE:-}" ]]; then
     for c in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE.fd; do
         if "${QEMU_EXEC_ARR[@]}" test -f "${c}"; then OVMF_CODE="${c}"; break; fi
     done
 fi
-[[ -n "${OVMF_CODE:-}" ]] || die "OVMF not found, set OVMF_CODE and OVMF_VARS"
-OVMF_VARS="${OVMF_VARS:-${OVMF_CODE/CODE/VARS}}"
+if [[ "${FIRMWARE}" == uefi ]]; then
+    [[ -n "${OVMF_CODE:-}" ]] || die "OVMF not found, set OVMF_CODE and OVMF_VARS"
+    OVMF_VARS="${OVMF_VARS:-${OVMF_CODE/CODE/VARS}}"
+fi
 
 vm_stop() {
     local pid _
@@ -64,13 +73,22 @@ trap vm_stop EXIT
 
 rm -f "${W}/target.raw"
 truncate -s 32G "${W}/target.raw"
-"${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"
+firmware_args=()
+if [[ "${FIRMWARE}" == uefi ]]; then
+    "${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"
+    firmware_args=(-drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}"
+        -drive "if=pflash,format=raw,file=${W}/OVMF_VARS.fd")
+else
+    # Something to lose at the start of the disk, where a partition table would go.
+    head -c 4M /dev/urandom | dd of="${W}/target.raw" conv=notrunc status=none
+    head -c 64M "${W}/target.raw" | sha256sum > "${W}/target.before"
+    blocks_before="$(stat -c %b "${W}/target.raw")"
+fi
 
-log "Booting ${ISO} (UEFI, ${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), serial on 127.0.0.1:${SERIAL_PORT}"
+log "Booting ${ISO} (${FIRMWARE}, ${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), serial on 127.0.0.1:${SERIAL_PORT}"
 nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
     -enable-kvm -machine q35 -cpu host -smp "${VM_CPUS}" -m "${VM_MEM_MB}" \
-    -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
-    -drive "if=pflash,format=raw,file=${W}/OVMF_VARS.fd" \
+    ${firmware_args[@]+"${firmware_args[@]}"} \
     -drive "file=${ISO},media=cdrom,readonly=on,if=none,id=cd" \
     -device ide-cd,drive=cd,id=cdrom0,bootindex=0 \
     -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
@@ -82,12 +100,12 @@ nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
     -daemonize -pidfile "${W}/qemu.pid"
 
 # Drive the serial console: wait for a pattern, then type. The transcript goes to LOG.
-python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" "${QMP_PORT}" "${SHOT:-}" <<'EOF'
+python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" "${QMP_PORT}" "${SHOT:-}" "${FIRMWARE}" <<'EOF'
 import codecs, json, re, socket, sys, time
 
 port, log_path, boot_timeout, payload = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4]
 mode = sys.argv[5]
-qmp_port, shot = int(sys.argv[6]), sys.argv[7]
+qmp_port, shot, firmware = int(sys.argv[6]), sys.argv[7], sys.argv[8]
 
 def qmp(command, **arguments):
     """One command on the QEMU monitor (QMP); returns its reply."""
@@ -147,6 +165,35 @@ def send(text):
 
 DOWN, ENTER, CTRL_C = "\x1b[B", "\r", "\x03"
 
+if firmware == "bios":
+    # GRUB is on the VGA screen only; the kernel and the installer are on the serial line.
+    wait(r"Мова / Language / Язык", boot_timeout, "live system booted without UEFI")
+    if shot:
+        time.sleep(10)
+        qmp("screendump", filename=shot)
+    send(DOWN)
+    wait(r"This computer was started in the old BIOS mode", 30, "first screen says what is wrong")
+    send(ENTER)
+    wait(r"Leave the installer\?", 30, "Enter offers to power off, not the disks")
+    send(DOWN); send(DOWN); send(ENTER)
+    wait(r"started in the old BIOS mode", 60, "text menu says it too")
+    wait(r"Choose an action \[1-9\]", 30, "text menu")
+    send("5\r")
+    wait(r"started in the old BIOS mode", 30, "«Install» of the text menu refuses")
+    wait(r"Press Enter to go back to the menu", 30, "back to the menu")
+    send("\r")
+    wait(r"Choose an action \[1-9\]", 30, "text menu again")
+    send("6\r")
+    time.sleep(2)
+    send("printf '%s' '{\"version\":1,\"disk\":{\"path\":\"/dev/nvme0n1\"},\"user\":{\"name\":\"admin\",\"password\":\"smoke-test-pw\"}}' > /root/answers.json; "
+         "alpha-installer install --answers /root/answers.json --yes; echo RE\"\"FUSED=$?; "
+         "sync; blockdev --flushbufs /dev/nvme0n1; echo FLU\"\"SHED=$?\r")
+    wait(r"Kinolune OS needs UEFI", 60, "alpha-installer --yes says why")
+    m = wait(r"REFUSED=(\d+)\r?\n", 30, "alpha-installer --yes ended")
+    if m.group(1) == "0":
+        sys.exit("FAILED: alpha-installer installs without UEFI")
+    wait(r"FLUSHED=0\r?\n", 60, "disk flushed")
+    sys.exit(0)
 wait(r"Install Kinolune OS", 120, "GRUB menu shows 'Install Kinolune OS'")
 # The full-screen installer (DIST-006) owns the console: language first, Ukrainian on top.
 wait(r"Мова / Language / Язык", boot_timeout, "live system booted to the full-screen installer")
@@ -308,6 +355,14 @@ else:
     send("exit\r")
     wait(r"Choose an action \[1-9\]", 60, "back in the menu after the shell")
 EOF
+
+if [[ "${FIRMWARE}" == bios ]]; then
+    vm_stop
+    head -c 64M "${W}/target.raw" | sha256sum | cmp - "${W}/target.before" || die "the disk was written to"
+    [[ "$(stat -c %b "${W}/target.raw")" == "${blocks_before}" ]] || die "the disk was written to beyond the start"
+    log "ISO WITHOUT UEFI TEST PASSED: refused, the disk is untouched (serial transcript: ${LOG})"
+    exit 0
+fi
 
 # INSTALL=1 already booted the installed disk in the same VM (BUG-032 above).
 if [[ "${INSTALL}" == tui ]]; then
