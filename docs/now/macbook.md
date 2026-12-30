@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # MacBook: что в работе
 
-Обновлено: 2026-12-31, 01:30 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
+Обновлено: 2026-12-31, 02:20 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
 
 **Снова в работе с 30.12** (решение владельца): задачи для Apple одна за другой, пока владелец не остановит. Код пишет одна сессия; несколько агентов — только для дизайна. Симуляторы и тяжёлые сборки на MacBook пока не запускаются: Swift собирает и проверяет CI (`apple-core.yml`), Rust и Flutter — сервер сборки.
 
@@ -14,6 +14,8 @@
 | Apple TV в новом виде: картинка фильма освещает страницу, ярко только то, что в фокусе | DSN-055 | [#1537](https://github.com/DenisHumen/kinolune/pull/1537) | Все экраны написаны. Ждёт прогона CI: тесты, снимки, числа прокрутки. На устройстве не смотрели |
 | «Войти через Apple» на iPhone, iPad и Mac открывает системное окно | SUB-046 | [#1538](https://github.com/DenisHumen/kinolune/pull/1538) | Готово, ждёт CI; дальше проверка на устройстве |
 | Apple TV: HDR в MKV со своего сервера играет системный проигрыватель | PLAY-APL-002 | [#1539](https://github.com/DenisHumen/kinolune/pull/1539) | Готово, ждёт CI; дальше проверка на телевизоре |
+| Apple TV говорит, когда кончается бесплатный Kinolune+ | SUB-047 | [#1544](https://github.com/DenisHumen/kinolune/pull/1544) | Написано, тесты ждут CI; на телевизоре не смотрели |
+| Подпись Mac и TestFlight на настоящих ключах | PKG-008, PKG-012, SUB-038 | — | Беру. Windows-ПК сообщил, что Apple одобрила аккаунт. Жду подтверждения владельца, потом его ключей: [шаги](../dev/apple-release.md) |
 
 ## Дальше
 
