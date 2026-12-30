@@ -45,8 +45,12 @@ pub struct PlaybackRequest {
     /// Where playback starts, ms: a transcode starts there at once.
     pub start_ms: Option<u64>,
     /// Subtitle stream to keep in a transcode or remux (position among the
-    /// subtitle streams, API 1.25); only text can be kept.
+    /// subtitle streams, API 1.25): text as a track of its own, pictures only with
+    /// `draw_subtitles`.
     pub subtitle_stream: Option<u32>,
+    /// `subtitle_stream` may be drawn into the video when it is pictures
+    /// (PGS, DVD): the player then cannot turn it off.
+    pub draw_subtitles: bool,
 }
 
 /// How to play a file.
@@ -78,6 +82,10 @@ pub struct Playback {
     /// Absent: none was asked for, or it is not text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle_stream: Option<u32>,
+    /// The subtitle stream that is drawn into the video, when the request
+    /// allowed it (`draw_subtitles`) and it is pictures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_subtitle_stream: Option<u32>,
 }
 
 fn transcode_error(e: TranscodeError) -> Response {
@@ -153,6 +161,7 @@ pub(crate) async fn playback(
                     video: None,
                     audio: None,
                     subtitle_stream: None,
+                    drawn_subtitle_stream: None,
                 })
                 .into_response(),
             ))
@@ -160,10 +169,9 @@ pub(crate) async fn playback(
     };
     // Without FFmpeg (or with transcoding off) nothing can be checked or
     // changed: the file as it is.
-    let writes_text = transcoder
-        .tools()
-        .await
-        .is_some_and(|t| t.caps.writes_text());
+    let (writes_text, draws) = transcoder.tools().await.map_or((false, false), |t| {
+        (t.caps.writes_text(), t.caps.draws_pictures())
+    });
     let info = match transcoder.probe(&path).await {
         Ok(info) => info,
         Err(TranscodeError::Unavailable) => return direct(Vec::new(), None).await,
@@ -175,6 +183,23 @@ pub(crate) async fn playback(
         return direct(Vec::new(), duration_ms).await;
     }
     let decided = decision.method;
+    let asked = request.subtitle_stream.and_then(|n| {
+        let stream = info.subtitles.get(n as usize)?;
+        Some((n, stream.codec.as_str()))
+    });
+    let picture = asked
+        .filter(|(_, codec)| {
+            request.draw_subtitles
+                && draws
+                && decision.video.is_some()
+                && super::subs::is_picture(codec)
+        })
+        .map(|(n, _)| n);
+    let decision = if picture.is_some() {
+        decide::drawable(decision, &info, &request.profile)
+    } else {
+        decision
+    };
     // Copied video needs the file's keyframes (SRV-010).
     let keyframes = if decide::copies_video(&decision) {
         transcoder.keyframes(&path, &info).await
@@ -191,10 +216,10 @@ pub(crate) async fn playback(
                 info: &info,
                 keyframes: keyframes.as_deref().map(Vec::as_slice),
                 // The film plays on without them where FFmpeg cannot write text.
-                subtitle: request.subtitle_stream.filter(|n| {
-                    let stream = info.subtitles.get(*n as usize);
-                    writes_text && stream.is_some_and(|s| super::subs::is_text(&s.codec))
-                }),
+                subtitle: asked
+                    .filter(|(_, codec)| writes_text && super::subs::is_text(codec))
+                    .map(|(n, _)| n),
+                picture,
             },
             decision,
             request.start_ms.unwrap_or(0),
@@ -220,6 +245,7 @@ pub(crate) async fn playback(
             video: session.decision.video,
             audio: session.decision.audio,
             subtitle_stream: session.subtitle.as_ref().map(|(n, _)| *n),
+            drawn_subtitle_stream: session.picture,
         })
         .into_response(),
     ))

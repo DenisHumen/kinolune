@@ -10933,6 +10933,15 @@
             "$ref": "#/components/schemas/Method",
             "description": "What the profile decided before the server's limits: a `remux`\nis served as `transcode` when the file has no keyframe index or\nits video codec does not fit fMP4."
           },
+          "drawn_subtitle_stream": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The subtitle stream that is drawn into the video, when the request\nallowed it (`draw_subtitles`) and it is pictures.",
+            "minimum": 0
+          },
           "duration_ms": {
             "type": [
               "integer",
@@ -10998,6 +11007,11 @@
             "default": null,
             "minimum": 0
           },
+          "draw_subtitles": {
+            "type": "boolean",
+            "description": "`subtitle_stream` may be drawn into the video when it is pictures\n(PGS, DVD): the player then cannot turn it off.",
+            "default": false
+          },
           "profile": {
             "$ref": "#/components/schemas/ClientProfile",
             "description": "The player's capabilities.",
@@ -11025,7 +11039,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Subtitle stream to keep in a transcode or remux (position among the\nsubtitle streams, API 1.25); only text can be kept.",
+            "description": "Subtitle stream to keep in a transcode or remux (position among the\nsubtitle streams, API 1.25): text as a track of its own, pictures only with\n`draw_subtitles`.",
             "default": null,
             "minimum": 0
           }
