@@ -121,7 +121,15 @@ func writeSynced(path string, data []byte) error {
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	// Without this the power can take the new name away.
+	d, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
 }
 
 // --- what a change would give ---------------------------------------------------------
@@ -644,6 +652,12 @@ func (c *Creator) RunChange(ctx context.Context, pool string) error {
 	if ch == nil || ch.Error != "" {
 		return nil
 	}
+	// The power went between the note and the unit: with the old layout there a
+	// repair would later undo this change.
+	if err := c.setLayout(ctx, x, ch.To); err != nil {
+		return err
+	}
+	x.Layout = ch.To
 	if !c.whole(ctx, x) {
 		return errors.New("the pool is not whole now, the change waits")
 	}

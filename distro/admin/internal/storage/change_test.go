@@ -119,3 +119,31 @@ func TestSpreadEnough(t *testing.T) {
 		t.Errorf("a big pool: %d", e)
 	}
 }
+
+// The power went right after a person pressed the button: the note is on the
+// disk, the unit still has the old layout. With it a repair would make the
+// third copy again on two disks.
+func TestChangeAfterPowerCut(t *testing.T) {
+	p := paths(t)
+	p.Checks = t.TempDir()
+	addPool(t, p, "mirror", "1a2b")
+	f := &fakeRun{}
+	c := &Creator{Run: f, Paths: p, Exists: func(string) bool { return true }}
+	x := info(p, "mirror")
+	if x.Layout != "btrfs raid1/raid1" {
+		t.Fatalf("layout %q", x.Layout)
+	}
+	to := "btrfs raid1c3/raid1c3"
+	if err := saveChange(p, x, &Change{Goal: GoalSafe, From: x.Layout, To: to, Phase: PhaseConvert}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RunChange(context.Background(), "mirror"); err == nil {
+		t.Fatal("changed a pool that is not mounted")
+	}
+	if got := info(p, "mirror").Layout; got != to {
+		t.Fatalf("the unit says %q", got)
+	}
+	if LoadChange(p, x) == nil {
+		t.Fatal("the note is gone")
+	}
+}
