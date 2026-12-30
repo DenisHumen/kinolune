@@ -102,3 +102,20 @@ func TestChangeNote(t *testing.T) {
 		t.Fatal("torn")
 	}
 }
+
+// A third disk of 8 GiB in a full mirror: 1.5 GiB that nobody can use is a lot
+// there, and nothing on disks of 4 TB.
+func TestSpreadEnough(t *testing.T) {
+	const gib = 1 << 30
+	small := []poolDisk{{Limit: 8 * gib, Alloc: 7 * gib}, {Limit: 8 * gib, Alloc: 7 * gib}, {Limit: 8 * gib, Alloc: 3 * gib}}
+	if w, e := wasted(small, 2), enough(small); w <= e {
+		t.Errorf("stops with %d wasted, %d allowed", w, e)
+	}
+	small[2].Alloc, small[0].Alloc = 6*gib, 6*gib
+	if w, e := wasted(small, 2), enough(small); w > e {
+		t.Errorf("goes on with %d wasted, %d allowed", w, e)
+	}
+	if e := enough([]poolDisk{{Limit: 4000 * gib}, {Limit: 4000 * gib}}); e != 2*gib {
+		t.Errorf("a big pool: %d", e)
+	}
+}

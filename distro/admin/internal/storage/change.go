@@ -771,6 +771,16 @@ func wasted(ds []poolDisk, copies int) uint64 {
 	return 0
 }
 
+// enough is how much may stay wasted: 2 GiB, and less on a small pool, where
+// 2 GiB is a good part of a disk.
+func enough(ds []poolDisk) uint64 {
+	var whole uint64
+	for _, d := range ds {
+		whole += d.Limit
+	}
+	return min(2<<30, whole/32)
+}
+
 var spreadPoll = 5 * time.Second
 
 // spread moves files to a new disk until the space on it can be used: a full
@@ -779,12 +789,11 @@ var spreadPoll = 5 * time.Second
 // stopped as soon as it is enough.
 func (c *Creator) spread(ctx context.Context, x Pool, data string, copies int) error {
 	mnt := filepath.Join(c.Paths.Pools, x.Name)
-	const enough = 2 << 30
-	left := func() (uint64, error) {
+	spreadOut := func() (bool, error) {
 		ds, err := poolDisks(ctx, c.Run, mnt)
-		return wasted(ds, copies), err
+		return wasted(ds, copies) <= enough(ds), err
 	}
-	if w, err := left(); err != nil || w <= enough {
+	if ok, err := spreadOut(); err != nil || ok {
 		return err
 	}
 	done := make(chan error, 1)
@@ -798,7 +807,7 @@ func (c *Creator) spread(ctx context.Context, x Pool, data string, copies int) e
 			}
 			return err
 		case <-time.After(spreadPoll):
-			if w, err := left(); err == nil && w <= enough && !stopped {
+			if ok, err := spreadOut(); err == nil && ok && !stopped {
 				stopped = true
 				_, _ = c.Run.Run(ctx, "", "btrfs", "balance", "cancel", mnt)
 			}
