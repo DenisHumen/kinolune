@@ -781,7 +781,28 @@ class CoverPageHeader extends StatelessWidget {
     this.badges = const [],
     this.details,
     this.circle = false,
+    this.aside = false,
   });
+
+  /// A TV: a column of its own beside the list (DSN-071).
+  final bool aside;
+
+  CoverPageHeader _asAside() => CoverPageHeader(
+    key: key,
+    art: art,
+    artUrl: artUrl,
+    artSeed: artSeed,
+    overline: overline,
+    title: title,
+    link: link,
+    facts: facts,
+    primary: primary,
+    round: round,
+    badges: badges,
+    details: details,
+    circle: circle,
+    aside: true,
+  );
 
   final Widget art;
   final String? artUrl;
@@ -810,9 +831,11 @@ class CoverPageHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final page = MediaQuery.sizeOf(context);
     // A phone on its side has the width to put the words beside the cover.
-    final compact = CoverHero.stacked(context);
+    final compact = !aside && CoverHero.stacked(context);
     final side = !compact && d.isCompact(context);
-    final size = compact
+    final size = aside
+        ? math.min(240.0, page.height * .44)
+        : compact
         ? math.min(page.width * .66, math.max(180.0, page.height * .36))
         : side
         ? page.height * .5
@@ -840,9 +863,9 @@ class CoverPageHeader extends StatelessWidget {
             key: const ValueKey('music-header-title'),
             style: heroTitleStyle(
               context,
-              scale: side ? .62 : (d.isTv ? .72 : .84),
+              scale: side ? .62 : (aside ? .58 : (d.isTv ? .72 : .84)),
             ),
-            maxLines: 3,
+            maxLines: aside ? 2 : 3,
             overflow: TextOverflow.ellipsis,
             textAlign: align,
           ),
@@ -865,7 +888,7 @@ class CoverPageHeader extends StatelessWidget {
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: badges),
         ],
-        const SizedBox(height: 20),
+        SizedBox(height: aside ? 12 : 20),
         if (compact)
           SizedBox(
             width: double.infinity,
@@ -884,6 +907,32 @@ class CoverPageHeader extends StatelessWidget {
         child: ExcludeSemantics(child: art),
       ),
     );
+    if (aside) {
+      return CoverRoom(
+        url: artUrl,
+        seed: artSeed,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            cover,
+            const SizedBox(height: 14),
+            Expanded(
+              // A long title or large text gives way: the buttons stay.
+              child: LayoutBuilder(
+                builder: (context, box) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: box.maxWidth,
+                    child: FilmWords(child: words),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return CoverRoom(
       url: artUrl,
       seed: artSeed,
@@ -1218,7 +1267,11 @@ class CoverShelfShape extends StatelessWidget {
 
 /// A page of one thing: its header first, «Назад» of the title pages.
 class MusicPage extends StatelessWidget {
-  const MusicPage({super.key, required this.slivers});
+  const MusicPage({super.key, this.header, required this.slivers});
+
+  /// The cover and the words of the page; on a TV they stand still on the
+  /// left while the list goes by on the right (docs/design/tv-mode.md 10.7).
+  final CoverPageHeader? header;
 
   final List<Widget> slivers;
 
@@ -1234,15 +1287,51 @@ class MusicPage extends StatelessWidget {
         d.safeTop(context) +
         (page.height < 480 && d.isPhone ? 0 : 8) +
         (under ? 0 : 56);
+    final header = this.header;
+    if (d.isTv && header != null) {
+      final side = d.pageInsets.left;
+      return Scaffold(
+        body: DetailPageBody(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(side, top + 8, 0, side * .6),
+                child: SizedBox(
+                  width: math.min(280, page.width * .3),
+                  child: FocusTraversalGroup(child: header._asAside()),
+                ),
+              ),
+              Expanded(
+                child: FocusTraversalGroup(
+                  child: CustomScrollView(
+                    // Not under the cover, nor over it.
+                    clipBehavior: Clip.hardEdge,
+                    slivers: [
+                      SliverToBoxAdapter(child: SizedBox(height: top)),
+                      for (final s in slivers) FilmWords.sliver(sliver: s),
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: d.bottomOf(context) + 40),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Scaffold(
       body: DetailPageBody(
         child: CustomScrollView(
           clipBehavior: Clip.none,
           slivers: [
             SliverToBoxAdapter(child: SizedBox(height: top)),
+            if (header != null) SliverToBoxAdapter(child: header),
             // The header carries the cover; the rows come after it landed.
             for (final (i, s) in slivers.indexed)
-              i == 0 ? s : FilmWords.sliver(sliver: s),
+              i == 0 && header == null ? s : FilmWords.sliver(sliver: s),
             SliverToBoxAdapter(
               child: SizedBox(height: d.bottomOf(context) + 90),
             ),

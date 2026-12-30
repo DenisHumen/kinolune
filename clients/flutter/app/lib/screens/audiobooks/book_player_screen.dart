@@ -178,6 +178,9 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
       closeLabel: l.audiobookClose,
       detail: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: d.isTv
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
           Text(
             chapterTitle,
