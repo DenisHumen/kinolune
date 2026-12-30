@@ -840,3 +840,32 @@ func TestBIOS(t *testing.T) {
 		t.Errorf("action %q, %d disks read, %d installations", h.m.Action(), len(h.m.all), len(h.env.installed))
 	}
 }
+
+// DIST-021: the first screen says where the page is and its PIN.
+func TestWebOnFirstScreen(t *testing.T) {
+	st := &WebState{PIN: "048311", Phase: "ready"}
+	h := newHarness(t, "01-live-usb-nas", Options{Web: func() *WebState { return st }})
+	want := func(s string) {
+		t.Helper()
+		if v := h.m.View(); !strings.Contains(v, s) {
+			t.Errorf("no %q:\n%s", s, v)
+		}
+	}
+	want("підключіть мережевий кабель")
+	st.Addresses = []string{"192.168.1.57"}
+	h.send(webMsg{})
+	h.golden("uk-01-language-web")
+	h.keys("down")
+	want("PIN: 048 311")
+	st.Phase = "installing"
+	h.send(webMsg{})
+	want("Do not power off")
+	st.Phase = "done"
+	h.send(webMsg{})
+	want("remove the USB stick and reboot")
+	st = nil // the page has stopped
+	h.send(webMsg{})
+	if v := h.m.View(); strings.Contains(v, "PIN") {
+		t.Errorf("a PIN of nobody:\n%s", v)
+	}
+}

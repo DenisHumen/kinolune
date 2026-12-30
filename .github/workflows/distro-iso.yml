@@ -78,6 +78,11 @@ jobs:
           iso="$(ls "$ISO_DIR"/*.iso)"
           FIRMWARE=bios distro/tests/iso-boot.sh "$iso" "$ISO_DIR/serial-bios.log"
 
+      - name: Install from a browser on the network (PIN, the page, the installed system boots, DIST-021)
+        run: |
+          iso="$(ls "$ISO_DIR"/*.iso)"
+          INSTALL=web distro/tests/iso-boot.sh "$iso" "$ISO_DIR/serial-web.log"
+
       - name: Summary
         if: always()
         run: |
