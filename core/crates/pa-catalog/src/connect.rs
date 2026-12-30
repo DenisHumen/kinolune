@@ -29,6 +29,7 @@ use pa_metadata::shared::{AnswerSource, SharedCache};
 use pa_vfs::{ByteSource, ErrorKind, LocalFs, Vfs, VfsError, VfsPath};
 
 use crate::any_way::{AnyWay, Patience, Silent};
+use crate::news::{News, ServerNews};
 use crate::{Catalog, DeleteReport, Error, ItemRef, Source};
 
 /// Builds the [`Vfs`] of a source.
@@ -56,6 +57,13 @@ pub trait Connector: Send + Sync + fmt::Debug {
     /// (SRV-032); `None` (the default) for every other source. Asks nothing
     /// yet.
     fn answers(&self, _source: &Source) -> Option<Arc<dyn AnswerSource>> {
+        None
+    }
+
+    /// Opens a line to the server of `source`, which says when it has
+    /// something new (SRV-028). `None` (the default): this source has none
+    /// and never will; an error: not now.
+    fn news(&self, _source: &Source) -> Option<Result<Box<dyn News>, Error>> {
         None
     }
 }
@@ -163,6 +171,19 @@ impl Connector for SourcesConnector {
             }) as Arc<dyn AnswerSource>
         })
     }
+
+    fn news(&self, source: &Source) -> Option<Result<Box<dyn News>, Error>> {
+        (source.kind == "kinolune").then(|| {
+            let lost = |e: String| Error::Io(e);
+            // At home or away, as the files go (SRV-013).
+            let fs = self
+                .manager
+                .kinolune(source.id)
+                .map_err(|e| lost(e.to_string()))?;
+            let events = fs.client().events().map_err(|e| lost(e.to_string()))?;
+            Ok(Box::new(ServerNews::new(events, fs)) as Box<dyn News>)
+        })
+    }
 }
 
 /// Local folders at once; anything else waits for the connector that
@@ -196,12 +217,18 @@ impl PendingConnector {
     }
 
     fn settled(&self) -> Arc<dyn Connector> {
+        self.settled_yet()
+            .unwrap_or_else(|| Arc::new(LocalConnector))
+    }
+
+    /// `None`: the wait is over and nothing came.
+    fn settled_yet(&self) -> Option<Arc<dyn Connector>> {
         let guard = self.settled.lock().unwrap_or_else(|e| e.into_inner());
         let (guard, _) = self
             .changed
             .wait_timeout_while(guard, self.wait, |c| c.is_none())
             .unwrap_or_else(|e| e.into_inner());
-        guard.clone().unwrap_or_else(|| Arc::new(LocalConnector))
+        guard.clone()
     }
 }
 
@@ -230,6 +257,16 @@ impl Connector for PendingConnector {
             return None;
         }
         self.settled().answers(source)
+    }
+
+    fn news(&self, source: &Source) -> Option<Result<Box<dyn News>, Error>> {
+        if source.kind != "kinolune" {
+            return None;
+        }
+        match self.settled_yet() {
+            Some(c) => c.news(source),
+            None => Some(Err(Error::Io("the secret store is not open yet".into()))),
+        }
     }
 }
 
