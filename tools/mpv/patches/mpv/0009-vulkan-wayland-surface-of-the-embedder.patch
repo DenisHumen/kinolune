@@ -1,0 +1,289 @@
+From: Kinolune contributors
+Subject: [PATCH] vo_gpu/vulkan: output into a wl_surface of the embedder
+
+libmpv has no way to draw into a Wayland surface of the application: its
+own Wayland context opens a toplevel window on a connection of its own.
+Kinolune puts the film on a subsurface under its Flutter window to get HDR
+and correct Dolby Vision profile 5 colours (PLAY-DSK-003), so --wid with
+gpu-context=waylandembed points to a struct with the wl_display and the
+wl_surface (context_wayland_embed.h). The Vulkan driver's WSI does the rest,
+including the colour management protocol; libwayland is not linked.
+
+Not sent upstream yet.
+
+diff --git a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -1727,6 +1727,13 @@ if features['moltenvk']
+     sources += files('video/out/vulkan/context_moltenvk.m')
+ endif
+ 
++# Vulkan into a wl_surface of the embedding application, passed as --wid. It
++# needs the Vulkan headers only: no Wayland window, no libwayland.
++features += {'wayland-embed': features['vulkan'] and host_machine.system() == 'linux'}
++if features['wayland-embed']
++    sources += files('video/out/vulkan/context_wayland_embed.c')
++endif
++
+ if features['cocoa'] and features['vulkan'] and features['swift']
+     swift_sources += files('video/out/mac_common.swift',
+                            'video/out/mac/metal_layer.swift')
+diff --git a/video/out/gpu/context.c b/video/out/gpu/context.c
+--- a/video/out/gpu/context.c
++++ b/video/out/gpu/context.c
+@@ -51,6 +51,7 @@ extern const struct ra_ctx_fns ra_ctx_vulkan_android;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_display;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_mac;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_moltenvk;
++extern const struct ra_ctx_fns ra_ctx_vulkan_wayland_embed;
+ 
+ /* Direct3D 11 */
+ extern const struct ra_ctx_fns ra_ctx_d3d11;
+@@ -100,6 +101,9 @@ static const struct ra_ctx_fns *const contexts[] = {
+ #if HAVE_MOLTENVK
+     &ra_ctx_vulkan_moltenvk,
+ #endif
++#if HAVE_WAYLAND_EMBED
++    &ra_ctx_vulkan_wayland_embed,
++#endif
+ #endif
+ 
+ // OpenGL contexts:
+diff --git a/video/out/vulkan/context_wayland_embed.c b/video/out/vulkan/context_wayland_embed.c
+new file mode 100644
+--- /dev/null
++++ b/video/out/vulkan/context_wayland_embed.c
+@@ -0,0 +1,190 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// Vulkan output into a wl_surface of the embedding application: --wid is a
++// pointer to struct mp_wayland_embed. No window and no Wayland code here: the
++// Vulkan driver talks to the compositor, colours included, over the
++// application's connection and on a queue of its own.
++
++#include <errno.h>
++#include <poll.h>
++#include <unistd.h>
++
++#include <vulkan/vulkan.h>
++#include <vulkan/vulkan_wayland.h>
++
++#include "options/m_config.h"
++#include "osdep/io.h"
++#include "osdep/poll_wrapper.h"
++#include "osdep/timer.h"
++#include "video/out/gpu/context.h"
++#include "video/out/vo.h"
++
++#include "common.h"
++#include "context.h"
++#include "context_wayland_embed.h"
++#include "utils.h"
++
++struct priv {
++    struct mpvk_ctx vk;
++    struct mp_wayland_embed *target;
++    int wakeup_pipe[2];
++};
++
++static int32_t load(int32_t *v)
++{
++    return __atomic_load_n(v, __ATOMIC_ACQUIRE);
++}
++
++static void embed_uninit(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    ra_vk_ctx_uninit(ctx);
++    mpvk_uninit(&p->vk);
++    for (int n = 0; n < 2; n++) {
++        if (p->wakeup_pipe[n] >= 0)
++            close(p->wakeup_pipe[n]);
++        p->wakeup_pipe[n] = -1;
++    }
++    if (p->target)
++        __atomic_store_n(&p->target->in_use, 0, __ATOMIC_RELEASE);
++    p->target = NULL;
++}
++
++// An SDR monitor gets SDR: libplacebo's tone mapping knows the film, the
++// compositor's does not. Unknown means that HDR is taken.
++static pl_color_space_t embed_preferred_csp(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    if (load(&p->target->hdr))
++        return (pl_color_space_t){0};
++    return pl_color_space_srgb;
++}
++
++static bool embed_init(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv = talloc_zero(ctx, struct priv);
++    struct mpvk_ctx *vk = &p->vk;
++    int msgl = ctx->opts.probing ? MSGL_V : MSGL_ERR;
++    p->wakeup_pipe[0] = p->wakeup_pipe[1] = -1;
++
++    // Only when asked for by name: another --wid is not a pointer.
++    if (ctx->opts.probing)
++        goto fail;
++    int64_t wid = ctx->vo->opts->WinID;
++    struct mp_wayland_embed *target = (void *)(intptr_t)wid;
++    if (wid == 0 || wid == -1 || target->magic != MP_WAYLAND_EMBED_MAGIC) {
++        MP_MSG(ctx, msgl, "waylandembed: --wid must be a mp_wayland_embed\n");
++        goto fail;
++    }
++    // The loader may be missing: libmpv does not depend on it.
++    if (!vkGetInstanceProcAddr(NULL, "vkCreateInstance")) {
++        MP_MSG(ctx, msgl, "waylandembed: no Vulkan on this system\n");
++        goto fail;
++    }
++    if (mp_make_wakeup_pipe(p->wakeup_pipe) < 0)
++        goto fail;
++    if (!mpvk_init(vk, ctx, VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME))
++        goto fail;
++
++    VkInstance inst = vk->vkinst->instance;
++    PFN_vkCreateWaylandSurfaceKHR create = (PFN_vkCreateWaylandSurfaceKHR)
++        vk->vkinst->get_proc_addr(inst, "vkCreateWaylandSurfaceKHR");
++    VkWaylandSurfaceCreateInfoKHR info = {
++        .sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,
++        .display = target->display,
++        .surface = target->surface,
++    };
++    if (!create || create(inst, &info, NULL, &vk->surface) != VK_SUCCESS) {
++        MP_MSG(ctx, msgl, "waylandembed: failed creating Wayland surface\n");
++        goto fail;
++    }
++    p->target = target;
++    __atomic_store_n(&target->in_use, 1, __ATOMIC_RELEASE);
++
++    struct ra_ctx_params params = {
++        .preferred_csp = embed_preferred_csp,
++    };
++    // Not FIFO: it blocks for as long as the surface is not visible.
++    if (!ra_vk_ctx_init(ctx, vk, params, VK_PRESENT_MODE_MAILBOX_KHR))
++        goto fail;
++
++    return true;
++fail:
++    embed_uninit(ctx);
++    return false;
++}
++
++static bool embed_reconfig(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    int w = load(&p->target->width), h = load(&p->target->height);
++    if (w <= 0 || h <= 0)
++        return false;
++    ctx->vo->dwidth = w;
++    ctx->vo->dheight = h;
++    return ra_vk_ctx_resize(ctx, w, h);
++}
++
++static int embed_control(struct ra_ctx *ctx, int *events, int request, void *arg)
++{
++    struct priv *p = ctx->priv;
++    if (request != VOCTRL_CHECK_EVENTS)
++        return VO_NOTIMPL;
++    int w = load(&p->target->width), h = load(&p->target->height);
++    if (w > 0 && h > 0 && (w != ctx->vo->dwidth || h != ctx->vo->dheight)) {
++        if (!embed_reconfig(ctx))
++            return VO_ERROR;
++        *events |= VO_EVENT_RESIZE;
++    }
++    return VO_TRUE;
++}
++
++static void embed_wakeup(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    (void)write(p->wakeup_pipe[1], &(char){0}, 1);
++}
++
++// A paused film is drawn again when the application changes the size.
++static void embed_wait_events(struct ra_ctx *ctx, int64_t until_time_ns)
++{
++    struct priv *p = ctx->priv;
++    struct pollfd fds[2] = {
++        {.fd = p->wakeup_pipe[0], .events = POLLIN},
++        {.fd = p->target->event_fd, .events = POLLIN},
++    };
++    mp_poll(fds, 2, until_time_ns - mp_time_ns());
++    if (fds[0].revents & POLLIN)
++        mp_flush_wakeup_pipe(p->wakeup_pipe[0]);
++    if (fds[1].revents & POLLIN) {
++        uint64_t changes;
++        (void)read(p->target->event_fd, &changes, sizeof(changes));
++    }
++}
++
++const struct ra_ctx_fns ra_ctx_vulkan_wayland_embed = {
++    .type           = "vulkan",
++    .name           = "waylandembed",
++    .description    = "Vulkan into a wl_surface of the application (--wid)",
++    .reconfig       = embed_reconfig,
++    .control        = embed_control,
++    .wakeup         = embed_wakeup,
++    .wait_events    = embed_wait_events,
++    .init           = embed_init,
++    .uninit         = embed_uninit,
++};
+diff --git a/video/out/vulkan/context_wayland_embed.h b/video/out/vulkan/context_wayland_embed.h
+new file mode 100644
+--- /dev/null
++++ b/video/out/vulkan/context_wayland_embed.h
+@@ -0,0 +1,38 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#pragma once
++
++#include <stdint.h>
++
++// What --wid points to for gpu-context=waylandembed. The application owns the
++// surface, its role, its place and its scale; mpv only attaches pictures.
++// The numbers are read and written with __atomic builtins.
++#define MP_WAYLAND_EMBED_MAGIC 0x4b574c31u // "KWL1"
++
++struct mp_wayland_embed {
++    uint32_t magic;
++    // Set by mpv while it uses the surface. The application must keep this
++    // struct and the surface until it is 0 again.
++    int32_t in_use;
++    void *display;      // struct wl_display *
++    void *surface;      // struct wl_surface *
++    int32_t width;      // of the picture, in pixels
++    int32_t height;
++    int32_t hdr;        // the monitor shows HDR; 0: tone map to SDR
++    int32_t event_fd;   // eventfd the application writes to after a change
++};

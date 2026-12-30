@@ -592,6 +592,10 @@ class MediaKitEngine
       unawaited(setAudioPassthrough(''));
     }
     if (refused.about) return;
+    if (_windowTrial.covers(prefix: log.prefix, text: log.text)) {
+      debugPrint('pa_player: HDR output: ${log.prefix}: ${log.text.trim()}');
+      return;
+    }
     final s = _state.value;
     final tracks = _tracks;
     // MUS-009: the device is not to be had for this player alone.
@@ -1792,6 +1796,7 @@ class MediaKitEngine
   );
   final ValueNotifier<NativeVideoTarget?> _window = ValueNotifier(null);
   BoxFit? _windowFit;
+  final _windowTrial = WindowTrial();
 
   @override
   ValueListenable<VideoWindowUse> get windowUse => _windowUse;
@@ -1802,11 +1807,20 @@ class MediaKitEngine
     if (_disposed || p is! mk.NativePlayer) return false;
     try {
       final vid = await p.getProperty('vid');
+      _windowTrial.begin();
       await p.setProperty('wid', '${target.handle}');
       if (Platform.isMacOS) {
         // The Metal layer, through MoltenVK.
         await p.setProperty('gpu-api', 'vulkan');
         await p.setProperty('gpu-context', 'moltenvk');
+      } else if (Platform.isLinux) {
+        // The app's Wayland surface (tools/mpv, patch 0009).
+        await p.setProperty('gpu-api', 'vulkan');
+        await p.setProperty('gpu-context', 'waylandembed');
+        // Live checks on a server without a graphics card (tools/qa/linux).
+        if (Platform.environment['PA_VULKAN_SOFTWARE'] == '1') {
+          await p.setProperty('gpu-sw', 'yes');
+        }
       } else {
         await p.setProperty('gpu-api', 'd3d11');
       }
@@ -1821,6 +1835,7 @@ class MediaKitEngine
         await p.setProperty('vid', vid);
         return false;
       }
+      _windowTrial.succeeded();
       _windowFit = null;
       _window.value = target;
       return true;

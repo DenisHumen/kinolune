@@ -166,6 +166,28 @@ void main() {
     await hdr.dispose();
   });
 
+  test('a window that does not open is no error of the film', () {
+    const summary =
+        'Error opening/initializing the selected video_out (--vo) device.';
+    final trial = WindowTrial();
+    bool covers(String prefix, String text) =>
+        trial.covers(prefix: prefix, text: text);
+    expect(covers('cplayer', summary), isFalse);
+
+    trial.begin();
+    expect(covers('vo/gpu-next', 'Failed initializing vulkan device'), isTrue);
+    expect(covers('vo/gpu-next/libplacebo', 'Found no suitable'), isTrue);
+    expect(covers('ffmpeg/demuxer', 'Invalid data'), isFalse);
+    expect(covers('cplayer', summary), isTrue);
+    expect(covers('cplayer', summary), isFalse, reason: 'the texture failed');
+
+    trial
+      ..begin()
+      ..succeeded();
+    expect(covers('vo/gpu-next', 'Device lost'), isFalse);
+    expect(covers('cplayer', summary), isFalse);
+  });
+
   testWidgets('the window gets the place of the picture in pixels', (
     tester,
   ) async {

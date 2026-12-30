@@ -53,6 +53,8 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 # System-level dependencies.
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
+pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client gdk-wayland-3.0)
+find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")

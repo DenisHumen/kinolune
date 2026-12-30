@@ -30,6 +30,28 @@ enum VideoWindowUse {
       : none;
 }
 
+/// What mpv says about an output it could not open in the window (no graphics
+/// card for Vulkan, say) is not about the film: it goes on in the texture.
+class WindowTrial {
+  bool _output = false;
+  bool _summary = false;
+
+  void begin() => _output = _summary = true;
+
+  /// The window works: from now on its errors are real.
+  void succeeded() => _output = _summary = false;
+
+  /// Whether the line is about the failed try. The messages come later than
+  /// the answer. The player's own summary comes once; a second one is about
+  /// the texture.
+  bool covers({required String prefix, required String text}) {
+    if (prefix.startsWith('vo/gpu')) return _output;
+    if (!_summary || !text.contains('video_out (--vo)')) return false;
+    _summary = false;
+    return true;
+  }
+}
+
 /// An engine that can draw its video into a window of the system instead of
 /// a Flutter texture (PLAY-DSK-003): the texture is 8-bit SDR on every
 /// desktop.
@@ -54,11 +76,12 @@ abstract interface class NativeVideoTarget {
   Future<void> close();
 }
 
-/// HDR on Windows and macOS (PLAY-DSK-003, `app.kinolune/video_window`): an
-/// HDR film goes to a window under the app's one (on macOS a layer under the
-/// Flutter view) with the brightness of the film; the controls stay on top.
-/// The system side says when (`hdr`): on Windows while the app fills a monitor
-/// that shows HDR, on macOS on any display that can, in a window as well.
+/// HDR on the desktop (PLAY-DSK-003, `app.kinolune/video_window`): an HDR film
+/// goes to a window under the app's one (on macOS a layer under the Flutter
+/// view, on Linux a Wayland surface under the window) with the brightness of
+/// the film; the controls stay on top. The system side says when (`hdr`): on
+/// Windows while the app fills a monitor that shows HDR, on macOS and Linux on
+/// any display that can, in a window as well. Under X11 `open` answers 0.
 /// Otherwise libmpv maps the film to SDR in the texture, as everywhere. Dolby
 /// Vision profile 5 always has the window ([VideoWindowUse.always]).
 class HdrWindow with WidgetsBindingObserver {
@@ -89,7 +112,7 @@ class HdrWindow with WidgetsBindingObserver {
 
   static bool get available =>
       !kIsWeb &&
-      (Platform.isWindows || Platform.isMacOS) &&
+      (Platform.isWindows || Platform.isMacOS || Platform.isLinux) &&
       !Platform.environment.containsKey('FLUTTER_TEST');
 
   final MethodChannel _channel;
