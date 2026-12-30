@@ -5,6 +5,7 @@
 // through PUT /api/v1/sharing.
 
 import { put } from '../api.js';
+import { poolTitle } from '../store.js';
 import {
   alert, caption, empty, errText, errorBox, h, kv, linkButton,
   objectPage, panel, settingRow, skeleton, status, t, table, tn, toast,
@@ -272,7 +273,7 @@ function folderPage(main, ctx, name) {
     const wait = moving ? t('folder.err_moving') : undefined;
     const cur = () => (shareRows(store.data('sharing')).find((r) => r.name === name) || row).folder;
     setHead({
-      level, levelLabel: t(`level.${level}`), name, fact: t('folder.on_pool', { pool: f.pool }), testid: 'share',
+      level, levelLabel: t(`level.${level}`), name, fact: t('folder.on_pool', { pool: poolTitle(f.pool) }), testid: 'share',
       actions: [
         { label: t('folder.change'), testid: 'folder-change', disabled: moving, title: wait, onClick: () => changeFolder(ctx, cur()) },
         { label: t('folder.move'), testid: 'folder-move', disabled: moving || !canMove(f), title: wait || (canMove(f) ? undefined : t('folder.move_one_pool')), onClick: () => moveFolder(ctx, cur()) },

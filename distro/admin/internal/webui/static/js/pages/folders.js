@@ -4,7 +4,7 @@
 // of a folder is in shares.js; the pool page has the button that makes one.
 
 import { ApiError, del, post, put } from '../api.js';
-import { store } from '../store.js';
+import { poolTitle, store } from '../store.js';
 import {
   alert, bytes, button, confirmDialog, copyButton, dialog, errText, formDialog, h, has, kv, percent, t, toast,
 } from '../ui.js';
@@ -41,8 +41,8 @@ export function folderAccess(f) {
 export function folderState(share) {
   const f = share.folder, st = share.state || {};
   if (!f) return null;
-  if (f.move_to) return { level: 'warn', word: st.moved ? t('folder.moving_n', { p: percent(st.moved) }) : t('folder.moving'), text: t('folder.moving_text', { pool: f.move_to }) };
-  if (st.away) return { level: 'bad', word: t('folder.away'), text: t('folder.away_text', { pool: f.pool }) };
+  if (f.move_to) return { level: 'warn', word: st.moved ? t('folder.moving_n', { p: percent(st.moved) }) : t('folder.moving'), text: t('folder.moving_text', { pool: poolTitle(f.move_to) }) };
+  if (st.away) return { level: 'bad', word: t('folder.away'), text: t('folder.away_text', { pool: poolTitle(f.pool) }) };
   if (f.move_error) return { level: 'warn', word: folderAccess(f), text: f.move_error === 'no_room' ? t('folder.no_room') : t('folder.move_failed') };
   return null;
 }
@@ -66,7 +66,7 @@ async function call(fn) {
 }
 
 const pools = () => ((store.data('storage') || {}).pools || []).filter((p) => p.mounted);
-const poolOption = (p) => ({ value: p.name, label: t('folder.pool_free', { name: p.name, free: bytes(p.free, { zero: true }) }) });
+const poolOption = (p) => ({ value: p.name, label: t('folder.pool_free', { name: p.title || p.name, free: bytes(p.free, { zero: true }) }) });
 
 /** The fields both forms share; f is the folder being changed or null. */
 function fields(f) {
@@ -120,7 +120,7 @@ export async function createFolder(ctx, pool = '') {
       } catch (e) {
         if (e.code !== 'files_there') throw e;
         const yes = await confirmDialog({
-          title: t('folder.adopt_title'), text: t('folder.adopt_text', { name: x.name.trim(), pool: x.pool }), ok: t('folder.adopt_ok'), testid: 'folder-adopt',
+          title: t('folder.adopt_title'), text: t('folder.adopt_text', { name: x.name.trim(), pool: poolTitle(x.pool) }), ok: t('folder.adopt_ok'), testid: 'folder-adopt',
         });
         if (!yes) return false;
         await call(() => send(x, true));
@@ -172,7 +172,7 @@ export async function removeFolder(ctx, f) {
     title: t('folder.remove_title', { name: f.name }), testid: 'folder-remove-form', submit: { label: t('folder.remove'), kind: 'danger' },
     fields: [{
       name: 'files', label: t('folder.remove_files'), type: 'select', value: 'keep', testid: 'folder-files',
-      hint: t('folder.remove_hint', { pool: f.pool }),
+      hint: t('folder.remove_hint', { pool: poolTitle(f.pool) }),
       options: [{ value: 'keep', label: t('folder.files_keep') }, { value: 'erase', label: t('folder.files_erase') }],
     }],
   });

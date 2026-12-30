@@ -200,7 +200,7 @@ function inhibitorWho(who) {
  */
 function inhibitorLine(i) {
   // A disk of a pool is being filled, or its copies are compared (BUG-397).
-  const pool = i.who === 'kinolune-storage' && /^(.+): (rebuilding|checking)$/.exec(String(i.why || ''));
+  const pool = i.who === 'kinolune-storage' && /^(.+): (rebuilding|checking|changing)$/.exec(String(i.why || ''));
   if (pool) return h('li', t(`power.inhibit_${pool[2]}`, { pool: pool[1] }));
   const media = /alpha-media|kinolune/i.test(String(i.who || ''));
   if (media) return h('li', `${inhibitorWho(i.who)}: ${t('power.inhibit_playback')}`);
@@ -604,7 +604,7 @@ function storagePanel(ctx) {
     for (const p of ((sg.data && sg.data.pools) || [])) {
       const frac = p.size ? 1 - (p.free || 0) / p.size : 0;
       rows.push({
-        key: `pool:${p.name}`, href: `#/storage/pool/${encodeURIComponent(p.name)}`, name: p.name, tag: t('node.pool_tag'),
+        key: `pool:${p.name}`, href: `#/storage/pool/${encodeURIComponent(p.name)}`, name: p.title || p.name, tag: t('node.pool_tag'),
         level: levels.pool(p), word: poolWord(p),
         used: p.size ? meter({ value: frac, label: t('node.used_of', { name: p.name }), valuetext: t('node.used_text', { p: percent(frac), free: bytes(p.free, { zero: true }) }) }) : '—',
         free: p.size ? bytes(p.free, { zero: true }) : '—', temp: '—',

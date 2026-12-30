@@ -24,6 +24,11 @@ import (
 // absent are the fields the recorded server does not send in this state; each
 // was checked against the Go types of distro/admin and distro/updated.
 var absent = map[string]string{
+	"storage: pools.title":                   "sent only for a pool that a person has named (DIST-046)",
+	"storage: pools.health.change.phase":     "sent only while a pool is changed (DIST-046)",
+	"storage: pools.health.change.back":      "sent only while a pool is changed (DIST-046)",
+	"storage: pools.health.change.progress":  "sent only while a pool is changed (DIST-046)",
+	"storage: pools.health.change.error":     "sent only while a pool is changed (DIST-046)",
 	"storage: pools.health.members.errors":   "sent only when there are some",
 	"storage: pools.health.interrupted":      "sent only after a replacement that was cut off (BUG-396)",
 	"storage: pools.health.folder_away":      "sent only while the media folder is not mounted (BUG-396)",

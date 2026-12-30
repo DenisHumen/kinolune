@@ -195,6 +195,29 @@ func TestPoolWorkBeforeRestart(t *testing.T) {
 	a.hasNot("kinolune-storage")
 }
 
+// A pool that is changed says so by the name people gave it (DIST-046).
+func TestPoolChange(t *testing.T) {
+	api := fake.New(t).Home()
+	set := func(change map[string]any) {
+		api.Edit("storage", func(d map[string]any) {
+			p := d["pools"].([]any)[0].(map[string]any)
+			p["title"] = "Кино дома"
+			h := p["health"].(map[string]any)
+			h["state"], h["change"] = "changing", change
+		})
+	}
+	set(map[string]any{"phase": "remove", "progress": 0.42})
+	a := home(t, api)
+	a.has("Кино дома", "меняется")
+	a.open(secStorage)
+	a.press1("pool:media")
+	a.has("Кино дома", "Файлы переходят с диска", "42")
+	set(map[string]any{"phase": "remove", "progress": 0.42, "error": "no_room"})
+	a.keys("f5")
+	a.has("не хватает места")
+	a.hasNot("42 %")
+}
+
 // The question does not follow the person to another section.
 func TestQuestionStaysBehind(t *testing.T) {
 	a := home(t, fake.New(t).Home())

@@ -24,6 +24,11 @@ func (m *Model) poolTrouble(p client.Pool) string {
 		return m.t("tui.pool_rebuilding")
 	case p.Health.State == "checking":
 		return m.t("tui.pool_checking")
+	case p.Health.State == "changing":
+		if p.Health.Change != nil && p.Health.Change.Error != "" {
+			return m.t("tui.pool_change_stopped")
+		}
+		return m.t("tui.pool_changing")
 	case p.Health.State == "down":
 		return m.t("tui.pool_not_mounted")
 	case p.Health.ReadOnly:
@@ -66,12 +71,12 @@ func (m *Model) inPool(d client.Drive) string {
 	}
 	for _, p := range st.Pools {
 		if p.UUID != "" && slices.ContainsFunc(d.Blocks, func(b client.Block) bool { return b.UUID == p.UUID }) {
-			return p.Name
+			return p.Label()
 		}
 		if p.Health != nil && slices.ContainsFunc(p.Health.Members, func(x client.Member) bool {
 			return x.Device != "" && slices.Contains(d.Devices, x.Device)
 		}) {
-			return p.Name
+			return p.Label()
 		}
 	}
 	return ""
@@ -137,7 +142,7 @@ func (m *Model) storagePage() *page {
 			if x.Size > 0 {
 				size = m.bytes(x.Size) + ", " + m.t("pool.used_meta", "p", percent(float64(x.Size-min(x.Free, x.Size)), float64(x.Size)))
 			}
-			rows = append(rows, button("pool:"+x.Name, m.cols(12, lv.sign()+" "+x.Name, 18, m.word(lv), size), "tui.k.open",
+			rows = append(rows, button("pool:"+x.Name, m.cols(12, lv.sign()+" "+x.Label(), 18, m.word(lv), size), "tui.k.open",
 				func() tea.Cmd { return m.push(m.poolPage(x.Name)) }))
 			if lost := len(lostMembers(x)); lost > 0 {
 				rows = append(rows, row{text: "    " + m.n("tui.pool_lost", lost), dim: true})
@@ -214,8 +219,37 @@ func (m *Model) findPool(name string) (client.Pool, bool) {
 	return client.Pool{}, false
 }
 
+// changing says how far a change of a pool is. It is made in the web admin.
+func (m *Model) changing(c client.PoolChange) []row {
+	switch c.Error {
+	case "":
+	case "no_room":
+		return m.indented(m.t("poolact.stopped_no_room"))
+	default:
+		return m.indented(m.t("poolact.stopped"))
+	}
+	rows := m.indented(m.t("poolact.running"))
+	phase := c.Phase
+	if c.Back {
+		phase = "back"
+	}
+	if slices.Contains([]string{"convert", "remove", "spread", "grow", "back"}, phase) {
+		rows = append(rows, m.indented(m.t("poolact.phase_"+phase))...)
+	}
+	if c.Progress >= 0 {
+		rows = append(rows, row{text: "  " + kit.Bar(c.Progress, 24, 0) + " " + percent(c.Progress, 1)})
+	}
+	return rows
+}
+
 func (m *Model) poolPage(name string) *page {
-	p := &page{title: func() string { return m.t("tree.storage") + " / " + name }, needs: []string{"storage", "disks", "notices"}}
+	title := func() string {
+		if x, found := m.findPool(name); found {
+			return m.t("tree.storage") + " / " + x.Label()
+		}
+		return m.t("tree.storage") + " / " + name
+	}
+	p := &page{title: title, needs: []string{"storage", "disks", "notices"}}
 	p.rows = func() []row {
 		if w := m.waiting("storage"); w != nil {
 			return w
@@ -239,6 +273,8 @@ func (m *Model) poolPage(name string) *page {
 			rows = append(rows, m.indented(m.t("pool.problem_"+x.Health.Problem))...)
 		case x.Health != nil && x.Health.State == "checking":
 			rows = append(rows, m.indented(m.t("pool.checking_text"))...)
+		case x.Health != nil && x.Health.State == "changing" && x.Health.Change != nil:
+			rows = append(rows, m.changing(*x.Health.Change)...)
 		case len(lost) > 0:
 			if x.Health.Interrupted {
 				rows = append(rows, m.indented(m.t("pool.replace_interrupted"))...)

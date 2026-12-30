@@ -41,7 +41,7 @@ func (m *Model) inhibitors(list []client.Inhibitor) []row {
 			who, why = m.t("svc.name.alpha-media.service"), m.t("power.inhibit_playback")
 		}
 		// A disk of a pool is being filled, or its copies are compared (BUG-397).
-		if pool, state, ok := strings.Cut(why, ": "); ok && who == "kinolune-storage" && (state == "rebuilding" || state == "checking") {
+		if pool, state, ok := strings.Cut(why, ": "); ok && who == "kinolune-storage" && (state == "rebuilding" || state == "checking" || state == "changing") {
 			out = append(out, m.para(warn.sign()+" "+m.t("power.inhibit_"+state, "pool", pool))...)
 			continue
 		}

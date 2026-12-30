@@ -302,7 +302,7 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .menu > button:has(.item-why) { align-items: flex-start; padding-top: 6px; padding-bottom: 6px; }
 .item-text { display: flex; flex-direction: column; min-width: 0; }
 .item-why { color: var(--ink-2); font-size: var(--t-sm); line-height: 16px; white-space: normal; }
-.menu > button.danger { color: var(--led-bad); }
+.menu > button.danger:not(:disabled):not([aria-disabled="true"]) { color: var(--led-bad); }
 .menu .sep { height: 1px; margin: var(--s1) var(--s2); background: var(--seam); }
 .menu-head { display: flex; flex-direction: column; padding: var(--s2) var(--s3); }
 .menu-name { font-weight: 600; }
@@ -802,7 +802,7 @@ dialog.sheet > h2 { margin: var(--s2) var(--s3) var(--s2); font-size: var(--t-md
 @media (hover: hover) { .sheet-items > button:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--hover); } }
 .sheet-items > button:disabled, .sheet-items > button[aria-disabled="true"] { color: var(--ink-3); cursor: not-allowed; }
 .sheet-items > button:has(.item-why) { padding-top: var(--s2); padding-bottom: var(--s2); }
-.sheet-items > button.danger { color: var(--led-bad); }
+.sheet-items > button.danger:not(:disabled):not([aria-disabled="true"]) { color: var(--led-bad); }
 .sheet-items > button.cancel { margin-top: var(--s2); font-weight: 600; text-align: center; background: var(--hover); }
 
 /* --- login (§4.1, matte) ----------------------------------------------------------------- */
