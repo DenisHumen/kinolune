@@ -42,6 +42,8 @@ full="$(sed -n 's/^ALPHA_OS_VERSION=//p' /usr/share/alpha/version)"
 [ -n "${VERSION:-}" ] && [ "${VERSION}" = "${full%%+*}" ] && ok "VERSION=${VERSION}" || bad "VERSION='${VERSION:-}' is not the version of '${full}'"
 [ "${IMAGE_VERSION:-}" = "${full#*+}" ] && ok "IMAGE_VERSION=${IMAGE_VERSION}" || bad "IMAGE_VERSION='${IMAGE_VERSION:-}' is not the build of '${full}'"
 [ "${PRETTY_NAME:-}" = "Kinolune OS ${full}" ] || bad "PRETTY_NAME='${PRETTY_NAME:-}' lacks '${full}': the boot menu cannot tell two builds apart"
+[ "$(cat /usr/lib/bootc/kargs.d/30-kinolune-build.toml 2>&1)" = "kargs = [\"kinolune.build=${full}\"]" ] \
+    && ok "the build is a kernel argument" || bad "no kinolune.build=${full} in kargs.d: the boot menu keeps old names"
 case "${VARIANT_ID:-}" in nas|desktop) ok "edition ${VARIANT_ID}" ;; *) bad "VARIANT_ID='${VARIANT_ID:-}'" ;; esac
 [ "${LOGO:-}" = kinolune-logo-icon ] || bad "LOGO='${LOGO:-}'"
 # Two editions in one home must not fight for kinolune.local.

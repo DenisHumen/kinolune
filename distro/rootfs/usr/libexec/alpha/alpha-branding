@@ -64,6 +64,13 @@ SUPPORT_URL="${URL}/discussions"
 BUG_REPORT_URL="${URL}/issues"
 EOF
 
+# The boot menu names every system by PRETTY_NAME, but ostree writes the menu anew only
+# when the kernel or its arguments change: after an update with the same kernel the menu
+# kept the names of older systems, and a person going back saw a wrong version (BUG-428).
+# The build among the arguments makes every update a change. Nothing reads the argument.
+mkdir -p /usr/lib/bootc/kargs.d
+printf 'kargs = ["kinolune.build=%s"]\n' "${VERSION}" > /usr/lib/bootc/kargs.d/30-kinolune-build.toml
+
 # system-release(5)-style one-liner; /etc/system-release points here, while
 # /etc/fedora-release and /etc/redhat-release keep pointing to the base file.
 printf '%s release %s\n' "${NAME}" "${RELEASE}" > /usr/lib/kinolune-release

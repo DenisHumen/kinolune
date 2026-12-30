@@ -362,6 +362,8 @@ def boot_menu():
     """Two builds of one version can be told apart, and nothing is said twice (BUG-428)."""
     titles = ssh("grep -h ^title /boot/loader/entries/*.conf").splitlines()
     v = version()
+    kargs = [w for w in ssh("cat /proc/cmdline").split() if w.startswith("kinolune.build=")]
+    record("one build among the kernel arguments, the running one", kargs == [f"kinolune.build={v}"], kargs)
     record("the boot menu names every system once and tells them apart",
            len(titles) == 2 and any(t.count(v) == 1 for t in titles) and len({t.split(" (ostree")[0] for t in titles}) == 2
            and all(t.count("0.9.0") < 2 for t in titles), titles)
