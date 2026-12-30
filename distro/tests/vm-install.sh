@@ -313,6 +313,9 @@ check "admin's share folders" test "$(vm stat -c '%U:%a' /var/srv/users/admin)" 
 check "SSH on (keys were given), keys only" test "$(vm systemctl is-enabled sshd.service)" = enabled
 # DIST-008: services answer on their health endpoints.
 check "media server answers (/health)" vm "curl -fsSk https://127.0.0.1:8487/health"
+# UI-086: the name given to the installer is the one the apps show.
+check "the media server has the name of the installer" python3 -c 'import json,sys; assert json.load(sys.stdin)["name"]=="kinolune-test"' \
+    <<< "$(vm "curl -fsSk https://127.0.0.1:8487/api/v1/web/info")"
 check "admin answers (/healthz)" vm "curl -fsSk https://127.0.0.1/healthz"
 if [[ "${VM_SECURE_BOOT:-0}" == 1 ]]; then
     # SecureBoot EFI variable: 4 attribute bytes, then 1 = on.

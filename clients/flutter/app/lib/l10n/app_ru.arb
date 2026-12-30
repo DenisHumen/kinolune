@@ -452,6 +452,7 @@
   "detailResumeSourceDevice": "Остановились на {time} на устройстве {device} · {ago}",
   "detailSizeGb": "{value} ГБ",
   "detailSizeMb": "{value} МБ",
+  "detailSizeTb": "{value} ТБ",
   "detailTechAudio": "Аудио",
   "detailTechBitDepth": "{bits} бит",
   "detailTechContainer": "Контейнер",

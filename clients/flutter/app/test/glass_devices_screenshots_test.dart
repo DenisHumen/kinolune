@@ -194,6 +194,26 @@ class _Casting implements CastSession {
 
 /// A server with everything: folders, recordings, its system, the way in.
 class _Session extends srv.FakeSession {
+  /// UI-086: a home server of Kinolune OS, one disk almost full.
+  @override
+  Future<ServerMachine?> machine() async => const ServerMachine(
+    name: 'kinolune-home',
+    version: '0.1.0-alpha.5',
+    kind: ServerMachineKind.kinoluneOs,
+    system: 'Kinolune OS 0.1.0-alpha.1',
+    memoryTotal: 16000000000,
+    memoryAvailable: 9400000000,
+    watching: 2,
+    disks: [
+      ServerDisk(
+        path: '/var/srv/media/films',
+        total: 8000000000000,
+        available: 210000000000,
+      ),
+      ServerDisk(path: '/', total: 500000000000, available: 312000000000),
+    ],
+  );
+
   _Session(super.user) {
     libs.addAll(const [
       ServerLibrary(
