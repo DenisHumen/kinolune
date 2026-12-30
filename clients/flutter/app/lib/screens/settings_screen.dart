@@ -1328,6 +1328,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
           l.tvModeOnStart,
           l.tvModeSize,
+          l.tvAmbientAfter,
         ],
         words: [l.tvModeSubtitle, 'Big Picture'],
       ),
