@@ -77,9 +77,9 @@ frb-check: frb
 frb-install:
     cargo install flutter_rust_bridge_codegen --version {{ frb_version }} --locked
 
-# Dart tests of pa_core: the Native Assets hook builds pa-frb, tests call into Rust
+# Dart tests of pa_core: the Native Assets hook builds pa-frb, tests call into Rust; one process per file (BUG-433)
 test-pa-core:
-    cd {{ pa_core_dir }} && dart pub get && dart test
+    cd {{ pa_core_dir }} && dart pub get && for f in test/*_test.dart; do dart test "$f" || exit 1; done
 
 # Remote config (CORE-014, docs/dev/remote-config.md). Owner only, offline:
 # sign every config/*.json with the minisign secret key `key`

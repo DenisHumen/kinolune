@@ -7,6 +7,7 @@
 // two minutes are extras; a protected disc is not played.
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'item_details.dart';
 import 'models.dart';
@@ -68,6 +69,7 @@ class DiscPlayback {
     this.volumeId = '',
     this.main,
     this.extras = const [],
+    this.menu = false,
   });
 
   /// Blu-ray; else DVD.
@@ -80,6 +82,9 @@ class DiscPlayback {
   /// Null: no playable title.
   final DiscTitle? main;
   final List<DiscTitle> extras;
+
+  /// The disc has a menu the app can show ([LibraryDiscMenu], PLAY-018).
+  final bool menu;
 
   /// The extras as cards of «Дополнительно»: one per title, playing its
   /// first angle.
@@ -108,4 +113,133 @@ abstract interface class LibraryDisc {
   /// What [item]'s file plays if it is on a disc (a disc folder's first
   /// clip, an image); null for any other file.
   Future<DiscPlayback?> discPlayback(LibraryItem item);
+}
+
+/// A library that can show the menus of Blu-ray discs (PLAY-018).
+abstract interface class LibraryDiscMenu {
+  /// The menu of the disc of [item]; null: it has none to show. The
+  /// languages are ISO 639-2 (`ukr`), empty when not known.
+  Future<DiscMenuSession?> discMenu(
+    LibraryItem item, {
+    String audio = '',
+    String subtitle = '',
+    String menu = '',
+  });
+}
+
+/// The menu of a disc while it is open: the core runs its program, the app
+/// plays the clips it asks for and draws the buttons over them.
+abstract interface class DiscMenuSession {
+  /// Starts the disc: the clip of its menu, or [DiscMenuDo.finished].
+  Future<DiscMenuStep> start();
+
+  /// The menu called from a title that plays at [positionMs].
+  Future<DiscMenuStep> topMenu(int positionMs);
+
+  /// The clip or the chosen title ended.
+  Future<DiscMenuStep> ended();
+
+  /// Time goes on: [clockMs] on a clock that never goes back, [positionMs]
+  /// of the clip.
+  Future<DiscMenuStep> tick({required int clockMs, required int positionMs});
+  Future<DiscMenuStep> press(DiscMenuKey key);
+
+  /// The pointer at a point of [DiscMenuPicture]; [click]: pressed.
+  Future<DiscMenuStep> point(int x, int y, {required bool click});
+
+  /// The pixels of [DiscMenuPiece.image]: RGBA, not premultiplied.
+  Future<Uint8List?> image(int image);
+  void close();
+}
+
+enum DiscMenuKey { up, down, left, right, enter }
+
+enum DiscMenuDo {
+  stay,
+
+  /// Play a clip of the menu.
+  play,
+
+  /// Move inside that clip.
+  seek,
+
+  /// The viewer chose what to watch.
+  title,
+
+  /// No more menu.
+  finished,
+}
+
+/// What the player does next.
+class DiscMenuStep {
+  const DiscMenuStep(
+    this.what, {
+    this.title,
+    this.startMs = 0,
+    this.holdSeconds = 0,
+    this.buttons = false,
+    this.again = false,
+    this.film = false,
+    this.audio,
+    this.subtitle,
+    this.angle = 0,
+    this.picture,
+  });
+
+  final DiscMenuDo what;
+
+  /// What to play ([DiscMenuDo.play], [DiscMenuDo.title]).
+  final DiscTitle? title;
+  final int startMs;
+
+  /// After the clip its last picture stays this long; negative: until the
+  /// viewer chooses.
+  final int holdSeconds;
+
+  /// The clip has buttons; without them a key goes past it.
+  final bool buttons;
+
+  /// The clip that has just ended, from its start.
+  final bool again;
+
+  /// The film of the disc, not an extra.
+  final bool film;
+
+  /// Streams chosen in the menu, as in [DiscStream.id]; subtitle 0: none.
+  final int? audio;
+  final int? subtitle;
+  final int angle;
+
+  /// The buttons, if they changed.
+  final DiscMenuPicture? picture;
+}
+
+/// The buttons over the clip, in the pixels of the menu.
+class DiscMenuPicture {
+  const DiscMenuPicture({
+    required this.width,
+    required this.height,
+    required this.pieces,
+  });
+
+  final int width;
+  final int height;
+  final List<DiscMenuPiece> pieces;
+}
+
+class DiscMenuPiece {
+  const DiscMenuPiece({
+    required this.image,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+  });
+
+  /// For [DiscMenuSession.image]; one picture keeps its number.
+  final int image;
+  final int x;
+  final int y;
+  final int width;
+  final int height;
 }

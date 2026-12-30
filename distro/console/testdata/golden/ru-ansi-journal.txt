@@ -1,4 +1,4 @@
-␛[1mKinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna␛[0m
+␛[1mKinolune OS 0.1.0-alpha.1  kinolune · 192.168.1.20                          anna␛[0m
 
 ␛[1mЖурнал / Медиасервер                                        6 строк, обновляется␛[0m
 

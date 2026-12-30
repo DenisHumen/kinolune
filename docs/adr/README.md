@@ -253,6 +253,7 @@
 | [0259](0259-windows-hdr-window-under-the-app.md) | HDR и Dolby Vision 5 на Windows: окно видео под прозрачным окном приложения, OSD остаётся во Flutter | Принят | PLAY-DSK-003 |
 | [0260](0260-nfs-own-client.md) | NFS-бэкенд: свой клиент NFSv3 и v4.0 на Rust вместо libnfs | Предложен | NET-005 |
 | [0261](0261-ios-background-downloads.md) | Фоновые загрузки на iOS: процесс держит `BGContinuedProcessingTask` (iOS 26), остаток докачивает `BGProcessingTask`; фонового `URLSession` нет | Предложен | NET-022 |
+| [NNNN](NNNN-own-hdmv-menus.md) | Меню Blu-ray (HDMV) читает и выполняет наше ядро, без libbluray; экран меню — в приложении, фильм играет обычный плеер; меняет пункт 2 ADR-0140 | Принят | PLAY-018 |
 | [NNNN](NNNN-library-list-only-what-changed.md) | Список файлов своего сервера: страницы с отпечатком, повторно идут только изменившиеся, сжатыми; вместо журнала изменений | Предложен | SRV-032 |
 | [NNNN](NNNN-server-reads-the-whole-computer.md) | Сервер видит весь компьютер, но читает его отдельным пользователем: одна запись ACL на домашнюю папку, запись запрещает Landlock; уточняет ADR-0248 | Предложен | SRV-028 |
 | [0262](0262-server-on-one-page-and-away-by-default.md) | Свой сервер: одна страница настройки, источник на всех устройствах без передачи секретов, доступ вне дома включён, но без подписки к нам не обращается; уточняет ADR-0225, ADR-0247, ADR-0136, ADR-0074 | Предложен | SRV-029 |
