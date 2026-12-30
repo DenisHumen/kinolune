@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use pa_remote::{Client, Config, Fingerprint, Probe, ServerFs, Trust};
 use pa_secrets::{SecretKey, SecretString};
-use pa_vfs::{ErrorKind, VfsError};
+use pa_vfs::{ErrorKind, VfsError, VfsPath};
 
 use crate::manager::Stored;
 use crate::{Error, NewSource, Result, Source, SourceKind, SourceManager, SourceOptions, scrub};
@@ -64,6 +64,14 @@ pub(crate) fn forget(credential_ref: &str) {
 /// The slot of a source that has no session of its own yet.
 pub(crate) fn device_slot(db: Option<&Path>, id: i64) -> String {
     format!("device:{id}:{}", db.unwrap_or(Path::new("")).display())
+}
+
+/// The path (same source) of `film` of an own server as HLS for the system
+/// player of Apple, its streams copied (PLAY-APL-002). Asks nothing: a film
+/// that would lose sound or subtitles is not found when it is opened.
+#[must_use]
+pub fn kinolune_system_path(film: &VfsPath) -> Option<VfsPath> {
+    pa_remote::live::system_path(film).ok()
 }
 
 /// Default name of a new source.
