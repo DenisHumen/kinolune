@@ -106,7 +106,9 @@ var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string)
 	// Shared folders (DIST-047).
 	"move-folder":  func(ctx context.Context, h *privhelper.Helper, id string) error { return h.MoveFolder(ctx, id) },
 	"tidy-folders": func(ctx context.Context, h *privhelper.Helper, _ string) error { h.TidyFolders(ctx); return nil },
-	"backups":      func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },
+	// A pool gets other disks or another protection (DIST-046).
+	"change-pool": func(ctx context.Context, h *privhelper.Helper, pool string) error { return h.ChangePool(ctx, pool) },
+	"backups":     func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },
 	"backup": func(ctx context.Context, h *privhelper.Helper, id string) error {
 		return h.BackupManager(ctx).Job(ctx, id)
 	},

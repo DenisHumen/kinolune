@@ -477,6 +477,8 @@ function noticeWords(n, s) {
       return { title: [t('notice.raid_degraded.title', { array: p.array || '—' })], body: t('notice.raid_degraded.text') };
     case 'raid_rebuilt':
       return { title: [t('notice.raid_rebuilt.title', { array: p.array || '—' })], body: t('notice.raid_rebuilt.text') };
+    case 'pool_change':
+      return { title: [t('notice.pool_change.title', { pool: p.pool || '—' })], body: t('notice.pool_change.text'), link: '#/storage' };
     case 'no_reserve':
       return { title: [t('notice.no_reserve.title', { pool: p.pool || '—' })], body: t('notice.no_reserve.text'), link: '#/backups' };
     case 'snapshot_failed':

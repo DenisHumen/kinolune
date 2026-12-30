@@ -209,6 +209,13 @@ func space(ctx context.Context, store *notify.Store) error {
 func health(ctx context.Context, store *notify.Store) error {
 	for _, p := range storage.List(storage.DefaultPaths) {
 		h := storage.Status(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, p.Name, nil)
+		if err := change(ctx, store, p, h); err != nil {
+			return err
+		}
+		if h.State == storage.HealthChanging {
+			_ = store.Resolve("raid:" + p.Name)
+			continue
+		}
 		if strings.HasPrefix(p.Layout, "mdadm") || h.State == storage.HealthUnknown ||
 			h.State == storage.HealthDown || h.State == storage.HealthChecking { // the pages say it
 			continue
@@ -216,7 +223,7 @@ func health(ctx context.Context, store *notify.Store) error {
 		key := "raid:" + p.Name
 		if h.State == storage.HealthOK {
 			_ = store.Resolve(key)
-			if err := reserve(ctx, store, p.Name); err != nil {
+			if err := reserve(ctx, store, p); err != nil {
 				return err
 			}
 			continue
@@ -238,7 +245,7 @@ func health(ctx context.Context, store *notify.Store) error {
 			}
 		}
 		n := notify.Notice{Key: key, Code: notify.CodeRAIDDegraded, Level: notify.Critical,
-			Params: map[string]string{"array": p.Name, "disk": missing}}
+			Params: map[string]string{"array": p.Label(), "disk": missing}}
 		if h.State == storage.HealthRebuilding {
 			continue // replacing: the notice stays until it is whole
 		}
@@ -249,12 +256,36 @@ func health(ctx context.Context, store *notify.Store) error {
 	return nil
 }
 
-// busy prints the pools in which a disk is filled or both copies are compared.
+// change goes on with a change of the disks or the protection that a restart or
+// a dead disk has cut off, and tells the person when it has stopped (DIST-046).
+func change(ctx context.Context, store *notify.Store, p storage.Pool, h storage.Health) error {
+	key := "change:" + p.Name
+	if h.Change == nil || h.Change.Error == "" {
+		_ = store.Resolve(key)
+	}
+	switch {
+	case h.State != storage.HealthChanging:
+		return nil
+	case h.Change.Error != "":
+		return add(ctx, store, notify.Notice{Key: key, Code: notify.CodePoolChange, Level: notify.Warning, Params: map[string]string{"pool": p.Label()}})
+	}
+	if err := storage.ResumeChange(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, p); err != nil {
+		log.Error("change of a pool", "pool", p.Name, "err", err)
+	}
+	return nil
+}
+
+// busy prints the pools in which a disk is filled, both copies are compared or
+// a change is under way.
 func busy(ctx context.Context) {
 	for _, p := range storage.List(storage.DefaultPaths) {
 		switch h := storage.Status(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, p.Name, nil); h.State {
 		case storage.HealthRebuilding, storage.HealthChecking:
-			fmt.Printf("pool %s: %s\n", p.Name, h.State)
+			fmt.Printf("pool %s: %s\n", p.Label(), h.State)
+		case storage.HealthChanging:
+			if h.Change.Error == "" {
+				fmt.Printf("pool %s: %s\n", p.Label(), h.State)
+			}
 		}
 	}
 }
@@ -271,7 +302,8 @@ func hourly(stamp string) bool {
 
 // reserve keeps room for replacing a disk (BUG-420), and tells the person
 // before a disk dies when the pool is too full for it.
-func reserve(ctx context.Context, store *notify.Store, pool string) error {
+func reserve(ctx context.Context, store *notify.Store, p storage.Pool) error {
+	pool := p.Name
 	if !hourly("/run/kinolune-reserve-" + pool) {
 		return nil
 	}
@@ -281,7 +313,7 @@ func reserve(ctx context.Context, store *notify.Store, pool string) error {
 	case err == nil:
 		_ = store.Resolve(key)
 	case errors.Is(err, storage.ErrNoReserve):
-		return add(ctx, store, notify.Notice{Key: key, Code: notify.CodeNoReserve, Level: notify.Warning, Params: map[string]string{"pool": pool}})
+		return add(ctx, store, notify.Notice{Key: key, Code: notify.CodeNoReserve, Level: notify.Warning, Params: map[string]string{"pool": p.Label()}})
 	default:
 		log.Error("room for a replacement", "pool", pool, "err", err)
 	}
@@ -339,7 +371,7 @@ func scrub(ctx context.Context, store *notify.Store) error {
 			level = notify.Critical
 		}
 		n := notify.Notice{Key: key, Code: notify.CodeScrubErrors, Level: level,
-			Params: map[string]string{"pool": p.Name, "errors": strconv.Itoa(errs + uncorrectable)}}
+			Params: map[string]string{"pool": p.Label(), "errors": strconv.Itoa(errs + uncorrectable)}}
 		if e := add(ctx, store, n); e != nil {
 			return e
 		}

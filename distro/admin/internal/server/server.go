@@ -24,6 +24,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/webui"
@@ -241,6 +242,16 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/storage/plan", s.admin(s.storagePlan))
 	m.HandleFunc("POST /api/v1/storage/pools", s.admin(s.createPool))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/replace", s.admin(s.replaceDisk))
+	m.HandleFunc("PUT /api/v1/storage/pools/{name}", s.admin(s.renamePool))
+	m.HandleFunc("DELETE /api/v1/storage/pools/{name}", s.admin(s.erasePool))
+	m.HandleFunc("GET /api/v1/storage/pools/{name}/contents", s.admin(s.poolContents))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/plan", s.admin(s.planPoolChange))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/change", s.admin(s.changePool))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/change/cancel", s.admin(s.simplePoolOp(privhelper.OpPoolChangeCancel)))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/change/retry", s.admin(s.simplePoolOp(privhelper.OpPoolChangeRetry)))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/detach", s.admin(s.simplePoolOp(privhelper.OpPoolDetach)))
+	m.HandleFunc("GET /api/v1/storage/found", s.admin(s.foundPools))
+	m.HandleFunc("POST /api/v1/storage/attach", s.admin(s.attachPool))
 
 	m.HandleFunc("GET /api/v1/snapshots", s.admin(s.snapshots))
 	m.HandleFunc("POST /api/v1/snapshots", s.admin(s.createSnapshot))

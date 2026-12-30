@@ -145,8 +145,13 @@ const PoolWork = "kinolune-storage"
 func (s *Server) poolWork(ctx context.Context) []system.Inhibitor {
 	var out []system.Inhibitor
 	for _, p := range s.poolsWithHealth(ctx, 5*time.Second) {
-		if p.Health != nil && (p.Health.State == storage.HealthRebuilding || p.Health.State == storage.HealthChecking) {
-			out = append(out, system.Inhibitor{What: "shutdown", Who: PoolWork, Why: p.Name + ": " + p.Health.State, Mode: "delay"})
+		if p.Health == nil {
+			continue
+		}
+		working := p.Health.State == storage.HealthRebuilding || p.Health.State == storage.HealthChecking ||
+			p.Health.State == storage.HealthChanging && p.Health.Change.Error == ""
+		if working {
+			out = append(out, system.Inhibitor{What: "shutdown", Who: PoolWork, Why: p.Label() + ": " + p.Health.State, Mode: "delay"})
 		}
 	}
 	return out

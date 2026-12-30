@@ -70,6 +70,22 @@ func judge(disks []member, h history) verdict {
 	if newest.Dev == "" {
 		return verdict{Problem: ProblemRefused}
 	}
+	// A power cut right after a disk was taken out (DIST-046): it still names
+	// itself a disk of the pool, only as it was a moment before.
+	var behind []int
+	for id, same := range byID {
+		if !slices.ContainsFunc(same, func(d member) bool { return d.Gen == newest.Gen }) {
+			behind = append(behind, id)
+		}
+	}
+	if extra := len(byID) - newest.Total; extra > 0 && extra == len(behind) {
+		for _, id := range behind {
+			for _, d := range byID[id] {
+				v.Old = append(v.Old, d.Dev)
+			}
+			delete(byID, id)
+		}
+	}
 	ids := make([]int, 0, len(byID))
 	for id := range byID {
 		ids = append(ids, id)

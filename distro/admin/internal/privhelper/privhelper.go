@@ -65,7 +65,7 @@ const (
 )
 
 // StorageOps are done by the storage helper only.
-var StorageOps = []string{OpPoolCreate, OpPoolStatus, OpPoolReplace}
+var StorageOps = append([]string{OpPoolCreate, OpPoolStatus, OpPoolReplace}, poolOps...)
 
 // Error codes of Response.Error.
 const (
@@ -102,6 +102,10 @@ type Request struct {
 	Pool  string   `json:"pool,omitempty"`
 	Goal  string   `json:"goal,omitempty"`
 	Disks []string `json:"disks,omitempty"`
+	// Devids: btrfs' numbers of disks to take out; UUID: OpPoolAttach.
+	Devids []int  `json:"devids,omitempty"`
+	Title  string `json:"title,omitempty"`
+	UUID   string `json:"uuid,omitempty"`
 	// Versions of files and backups (DIST-027).
 	SnapshotRef
 	Replace bool           `json:"replace,omitempty"`
@@ -151,6 +155,10 @@ type Response struct {
 	Plan         *storage.Plan          `json:"plan,omitempty"`
 	// Health of each pool by name (OpPoolStatus, OpPoolReplace).
 	Health map[string]storage.Health `json:"health,omitempty"`
+	// DIST-046.
+	ChangePlan *storage.ChangePlan `json:"change_plan,omitempty"`
+	Contents   *PoolContents       `json:"contents,omitempty"`
+	Found      []storage.Found     `json:"found,omitempty"`
 	// DIST-027. Done: the snapshot or the path that was made; Kept: where
 	// what was written during a restore is.
 	Snapshots   []snapshots.Subvolume `json:"snapshots,omitempty"`
@@ -392,6 +400,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		}
 		return Response{Health: h.poolHealth(ctx)}, nil
 	default:
+		if slices.Contains(poolOps, req.Op) {
+			return h.poolOp(ctx, req)
+		}
 		return Response{}, fail(CodeBadRequest, "unknown operation %q", req.Op)
 	}
 }

@@ -71,7 +71,9 @@ type Health struct {
 	// Problem: why the pool is not mounted, or its check failed.
 	Problem string `json:"problem,omitempty"`
 	// Old: disks that were replaced and are still in the machine.
-	Old     []OldDisk `json:"old_disks,omitempty"`
+	Old []OldDisk `json:"old_disks,omitempty"`
+	// Change of the disks or the protection that is under way (DIST-046).
+	Change  *Changing `json:"change,omitempty"`
 	Members []Member  `json:"members"`
 }
 
@@ -302,6 +304,12 @@ func Status(ctx context.Context, run Runner, p Paths, pool string, exists func(s
 				h.State = HealthChecking
 			}
 		}
+		if ch := LoadChange(p, x); ch != nil {
+			h.Change = changing(ctx, run, p, x, ch)
+			if h.State == HealthOK {
+				h.State = HealthChanging
+			}
+		}
 		if h.State != HealthRebuilding && layoutRE.MatchString(x.Layout) {
 			h.Old = oldDisks(ctx, run, x.UUID, h.Members)
 		}
@@ -383,7 +391,9 @@ func status(ctx context.Context, run Runner, p Paths, pool string, exists func(s
 	}
 	h := BtrfsHealth(show, stats, replace, exists)
 	if mounted {
-		if df, err := run.Run(ctx, "", "btrfs", "filesystem", "df", mnt); err == nil && !inLayout(df, info(p, pool).Layout) {
+		x := info(p, pool)
+		// While its protection is being changed it is stored both ways.
+		if df, err := run.Run(ctx, "", "btrfs", "filesystem", "df", mnt); err == nil && LoadChange(p, x) == nil && !inLayout(df, x.Layout) {
 			// Its exit status says only whether one runs.
 			balance, _ := run.Run(ctx, "", "btrfs", "balance", "status", mnt)
 			h.oneCopy(balance)
@@ -434,6 +444,10 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) (err erro
 	h := Status(ctx, c.Run, c.Paths, pool, c.Exists)
 	mnt := filepath.Join(c.Paths.Pools, pool)
 	_, _, wasMounted := Usage(mnt)
+	if h.Change != nil && wasMounted {
+		// The dead disk comes first; the timer goes on with the change afterwards.
+		c.stopChange(ctx, pool)
+	}
 	if !wasMounted && h.State == HealthDegraded {
 		// Lost a disk before this boot: btrfs mounts it only degraded, and
 		// only a mounted filesystem tells which devid is missing (BUG-358).

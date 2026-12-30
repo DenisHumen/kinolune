@@ -282,6 +282,21 @@ func (m *Manager) Resume(pool string) error {
 	return nil
 }
 
+// ForgetPool drops the settings of a pool that was erased: a later one of the
+// same name begins with the defaults.
+func (m *Manager) ForgetPool(pool string) error {
+	s := m.Load()
+	delete(s.Paused, pool)
+	delete(s.Accepted, pool)
+	delete(s.Looked, pool)
+	for _, sv := range Subvolumes {
+		delete(s.Policies, pool+"/"+sv)
+		delete(s.Compared, pool+"/"+sv)
+		delete(s.Stuck, pool+"/"+sv)
+	}
+	return m.save(s)
+}
+
 func unitOf(path string) string {
 	return strings.ReplaceAll(strings.Trim(path, "/"), "/", "-") + ".mount"
 }

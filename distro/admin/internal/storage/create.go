@@ -251,6 +251,9 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	if err != nil {
 		return Plan{}, err
 	}
+	if labelPrefix+name == CopiesLabel {
+		return Plan{}, fmt.Errorf("%q is the name of disks for copies", name)
+	}
 	poolDir := filepath.Join(c.Paths.Pools, name)
 	if _, err := os.Stat(c.unitPath(poolDir)); err == nil {
 		return Plan{}, fmt.Errorf("a pool named %q exists", name)
@@ -269,7 +272,6 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 		}
 	}
 	devices := paths
-	monitor := false
 	if lvl := plan.Layout.MDLevel; lvl != "" {
 		md := "/dev/md/" + name
 		args := []string{"--create", md, "--run", "--metadata=1.2",
@@ -278,19 +280,9 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 		if _, err := run("mdadm", append(args, paths...)...); err != nil {
 			return Plan{}, err
 		}
-		line, err := run("mdadm", "--detail", "--brief", md)
-		if err != nil {
+		if err := c.noteArray(ctx, md); err != nil {
 			return Plan{}, err
 		}
-		// mdadm --monitor tells about a failed disk through this program
-		// (DIST-016); the ARRAY line lets it watch the new array.
-		if err := appendLine(c.Paths.MDConf, "PROGRAM "+NotifyProgram); err != nil {
-			return Plan{}, err
-		}
-		if err := appendLine(c.Paths.MDConf, arrayLine(line)); err != nil {
-			return Plan{}, err
-		}
-		monitor = true
 		devices = []string{md}
 	}
 	label := "kinolune-" + name
@@ -343,44 +335,73 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	}
 	_ = os.Remove(tmp)
 
-	what := "/dev/disk/by-uuid/" + uuid
-	mediaDir := filepath.Join(c.Paths.Media, name)
+	return plan, c.bringIn(ctx, Pool{Name: name, UUID: uuid, Layout: plan.Layout.Describe()})
+}
+
+// noteArray writes the array md into mdadm.conf: it gets its name at every
+// boot, and mdadm --monitor watches it and tells about a failed disk through
+// NotifyProgram (DIST-016).
+func (c *Creator) noteArray(ctx context.Context, md string) error {
+	line, err := c.Run.Run(ctx, "", "mdadm", "--detail", "--brief", md)
+	if err != nil {
+		return fmt.Errorf("mdadm --detail --brief %s: %w", md, err)
+	}
+	if err := appendLine(c.Paths.MDConf, "PROGRAM "+NotifyProgram); err != nil {
+		return err
+	}
+	return appendLine(c.Paths.MDConf, arrayLine(line))
+}
+
+// bringIn writes the mount units of a pool that is ready on its disks and
+// starts them.
+func (c *Creator) bringIn(ctx context.Context, x Pool) error {
+	run := func(name string, args ...string) error {
+		if _, err := c.Run.Run(ctx, "", name, args...); err != nil {
+			return fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
+		}
+		return nil
+	}
+	name, what := x.Name, "/dev/disk/by-uuid/"+x.UUID
+	poolDir, mediaDir := filepath.Join(c.Paths.Pools, name), filepath.Join(c.Paths.Media, name)
 	// The mount points are made here: systemd may not create a folder in
 	// the media folder (SELinux: samba_share_t), and the mount would fail.
 	for _, dir := range []string{poolDir, mediaDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return Plan{}, err
+			return err
 		}
 	}
+	// nosuid, nodev: a pool of another computer brings its own files.
+	pool := mountUnit(fmt.Sprintf("Kinolune pool %s (%s)", name, x.Layout),
+		what, poolDir, "subvolid=5,compress=zstd:1,noatime,nosuid,nodev,"+notBound, "")
+	if x.Title != "" {
+		pool = strings.Replace(pool, "[Unit]\n", "[Unit]\n"+titleKey+x.Title+"\n", 1)
+	}
 	units := map[string]string{
-		c.unitPath(poolDir): mountUnit(fmt.Sprintf("Kinolune pool %s (%s)", name, plan.Layout.Describe()),
-			what, poolDir, "subvolid=5,compress=zstd:1,noatime,"+notBound, ""),
+		c.unitPath(poolDir): pool,
 		c.unitPath(mediaDir): mountUnit(fmt.Sprintf("Kinolune pool %s: media", name),
-			what, mediaDir, "subvol=media,compress=zstd:1,noatime,"+notBound, c.unitName(poolDir)),
+			what, mediaDir, "subvol=media,compress=zstd:1,noatime,nosuid,nodev,"+notBound, c.unitName(poolDir)),
 	}
 	for path, text := range units {
 		if err := writeFile(path, text); err != nil {
-			return Plan{}, err
+			return err
 		}
 	}
-	if _, err := run("systemctl", "daemon-reload"); err != nil {
-		return Plan{}, err
+	if err := run("systemctl", "daemon-reload"); err != nil {
+		return err
 	}
-	if _, err := run("systemctl", "enable", "--now", c.unitName(poolDir), c.unitName(mediaDir)); err != nil {
-		return Plan{}, err
+	if err := run("systemctl", "enable", "--now", c.unitName(poolDir), c.unitName(mediaDir)); err != nil {
+		return err
 	}
 	// A pool that is not mounted is no reason to undo it: the timer comes back.
-	_, _ = run("systemd-run", "--wait", "--collect", "--quiet", "/usr/libexec/alpha/alpha-notify", "mounts")
-	if monitor {
+	_ = run("systemd-run", "--wait", "--collect", "--quiet", "/usr/libexec/alpha/alpha-notify", "mounts")
+	if strings.HasPrefix(x.Layout, "mdadm") {
 		// It reads /etc/mdadm.conf at start: the new array, the program.
-		if _, err := run("systemctl", "enable", "mdmonitor.service"); err != nil {
-			return Plan{}, err
+		if err := run("systemctl", "enable", "mdmonitor.service"); err != nil {
+			return err
 		}
-		if _, err := run("systemctl", "restart", "mdmonitor.service"); err != nil {
-			return Plan{}, err
-		}
+		return run("systemctl", "restart", "mdmonitor.service")
 	}
-	return plan, nil
+	return nil
 }
 
 // uuidWait is how long the link of a new filesystem may take (tests: 0).
@@ -470,7 +491,9 @@ func appendLine(path, line string) error {
 
 // Pool is an existing pool.
 type Pool struct {
-	Name   string `json:"name"`
+	Name string `json:"name"`
+	// Title is what people call it; "": the name.
+	Title  string `json:"title,omitempty"`
 	Layout string `json:"layout"`
 	// UUID of its filesystem.
 	UUID string `json:"uuid,omitempty"`
@@ -490,7 +513,7 @@ func List(p Paths) []Pool {
 		if err != nil {
 			continue
 		}
-		var where, desc, uuid string
+		var where, desc, uuid, title string
 		for _, l := range strings.Split(string(data), "\n") {
 			if v, ok := strings.CutPrefix(l, "Where="); ok {
 				where = v
@@ -498,11 +521,14 @@ func List(p Paths) []Pool {
 			if v, ok := strings.CutPrefix(l, "Description="); ok {
 				desc = v
 			}
+			if v, ok := strings.CutPrefix(l, titleKey); ok {
+				title = v
+			}
 			if v, ok := strings.CutPrefix(l, "What=/dev/disk/by-uuid/"); ok {
 				uuid = v
 			}
 		}
-		pool := Pool{Name: filepath.Base(where), UUID: uuid}
+		pool := Pool{Name: filepath.Base(where), Title: title, UUID: uuid}
 		if _, layout, ok := strings.Cut(desc, "("); ok {
 			pool.Layout = strings.TrimSuffix(layout, ")")
 		}

@@ -236,6 +236,8 @@
   "notice.raid_degraded.text": "A disk is missing. Files are safe, but if one more fails they may be lost. Replace the disk.",
   "notice.raid_rebuilt.title": "Pool {array} is whole again",
   "notice.raid_rebuilt.text": "The pool has its full redundancy again.",
+  "notice.pool_change.title": "The change of pool {pool} has stopped",
+  "notice.pool_change.text": "Files are safe and can be used. Open the pool in the web admin: it says what is in the way, and you can go on or take the change back.",
   "notice.no_reserve.title": "Pool {pool} is too full to replace a broken disk",
   "notice.no_reserve.text": "Files are safe. Replacing a disk needs spare room, and there is none. Delete files you do not need and their old versions, at least 5 GB: the room comes back by itself within an hour.",
   "notice.scrub_errors.title": "The check of pool {pool} found errors",
