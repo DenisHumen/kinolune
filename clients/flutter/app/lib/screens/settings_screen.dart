@@ -1226,6 +1226,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.profilesSwitch,
           l.profilesManage,
           l.profilesPickerOnStart,
+          if (KDensity.of(context).isTv) l.tvAskOnWake,
           l.profilesAppLock,
           l.profilesSearchLock,
         ],
@@ -1771,6 +1772,15 @@ class _ProfilesSection extends StatelessWidget {
               value: ctl.pickerOnStart,
               onChanged: (v) => _toggle(context, () => ctl.setPickerOnStart(v)),
             ),
+            if (KDensity.of(context).isTv)
+              SettingsSwitchTile(
+                key: const ValueKey('settings-profiles-ask-on-wake'),
+                icon: Icons.bedtime_off_outlined,
+                title: l.tvAskOnWake,
+                subtitle: l.profilesPickerOnStartSubtitle,
+                value: ctl.asksOnWake,
+                onChanged: (v) => _toggle(context, () => ctl.setAsksOnWake(v)),
+              ),
             SettingsSwitchTile(
               key: const ValueKey('settings-profiles-app-lock'),
               icon: Icons.lock_outline,

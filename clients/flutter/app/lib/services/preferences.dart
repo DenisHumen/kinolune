@@ -327,6 +327,9 @@ abstract class Preferences {
   /// section (`true`/`false`; absent = hidden for restricted profiles) and
   /// the search history of a profile other than the first ([syncId]).
   static const profilesPickerOnStart = 'profiles_picker_on_start';
+
+  /// DSN-073: 'false' — a TV that wakes up does not ask who is watching.
+  static const profilesAskOnWake = 'profiles_ask_on_wake';
   static const profilesAppLock = 'profiles_app_lock';
   static const profilesSearchLock = 'profiles_search_lock';
   static const profilesPinAttempts = 'profiles_pin_attempts';

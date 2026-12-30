@@ -160,6 +160,23 @@ class ProfileController extends ChangeNotifier {
   /// "Who is watching?" when the app starts (with two or more profiles).
   bool get pickerOnStart => _pickerOnStart;
 
+  /// A TV that nobody touched for long asks again (DSN-073).
+  bool get asksOnWake => _asksOnWake;
+  bool _asksOnWake = true;
+
+  Future<void> setAsksOnWake(bool on) async {
+    _asksOnWake = on;
+    notifyListeners();
+    await _prefs.write(Preferences.profilesAskOnWake, on ? null : 'false');
+  }
+
+  /// Asks who is watching, as at the start: with two people or more.
+  void askOnWake() {
+    if (!_asksOnWake || _locked || _pickerPending || _all.length < 2) return;
+    _pickerPending = true;
+    notifyListeners();
+  }
+
   /// PIN when the app starts or comes back from the background.
   bool get appLock => _appLock;
 
@@ -227,6 +244,7 @@ class ProfileController extends ChangeNotifier {
     if (store == null) return;
     _pickerOnStart =
         await _prefs.read(Preferences.profilesPickerOnStart) != 'false';
+    _asksOnWake = await _prefs.read(Preferences.profilesAskOnWake) != 'false';
     _appLock = await _prefs.read(Preferences.profilesAppLock) == 'true';
     _searchLock = await _prefs.read(Preferences.profilesSearchLock) == 'true';
     // The backoff lives in the core now; an older app kept it here.
