@@ -5,6 +5,7 @@
 //   flutter test test/apple_sheet_test.dart
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -42,6 +43,8 @@ void main() {
     late List<String> asked;
 
     setUp(() async {
+      // The binding of the channel tests answers every request itself.
+      HttpOverrides.global = null;
       server = await FakeAccountServer.start();
       opened = [];
       asked = [];
