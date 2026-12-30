@@ -287,7 +287,9 @@ void main() {
           const Size(960, 540),
           formFactor: FormFactor.tv,
         );
-        expect(_shell(t).menuSections, hasLength(9));
+        // DSN-071: the books are a shelf of «Music».
+        expect(_shell(t).menuSections, hasLength(8));
+        expect(_shell(t).menuSections, isNot(contains(Section.audiobooks)));
         // DSN-064: the search and the settings are pictures, the rest words.
         final glass = t.getRect(find.byKey(const ValueKey('nav-top-glass')));
         final words = <Rect>[];
