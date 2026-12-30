@@ -137,6 +137,18 @@ If the server started without one disk of a mirror, files can be watched and cop
 
 The system keeps 2 GB of spare room on every disk of a mirror: without it btrfs refuses to replace a disk in a full pool. That is why there is slightly less free space than the size of the disk suggests. If the pool was full before the room was there, you get a notice; delete files you do not need and their old versions, at least 5 GB.
 
+### Change, move or delete a pool
+
+Admin → “Storage” → the pool. Before every action you see how much room there will be, how many disks may fail, how long it takes and what is on the pool.
+
+- **Change.** Add a disk, clear the tick of a disk you want to take out, or choose another protection. The work runs in the background: files can be used, and after a power cut it goes on by itself. Do not take disks out until it is done. “Go back” works while it still can.
+- **Rename.** Only the name in the admin changes, the addresses of the folders stay the same.
+- **Disconnect.** The files stay on the disks, and you can take the disks out.
+- **Connect.** Put the disks into this or another server with Kinolune OS: the pool appears under “Pools found”. On another server its shared folders are closed to everyone at first, so give access again.
+- **Delete.** All files are erased. The admin shows what will be lost and asks for the name of the pool and your password.
+
+What is not possible: taking a disk out when the files would not fit on the others; taking a disk out of RAID 5 and 6 or changing their protection (a disk can be added); turning an existing pool into “Balance” (RAID 5). In the last two cases create a new pool and move the folders there.
+
 ### Notices
 
 The system watches its disks by itself: it checks their health (SMART) every week, verifies all data of the pools once a month and looks at the free space every hour. When a pool disk fails or goes missing, space nearly runs out or a check finds errors, a notice appears on the admin home page (for a missing disk, within a couple of minutes).

@@ -849,6 +849,142 @@ if (( HDDS >= 7 )); then
     done
 fi
 
+# --- 12. changing, moving and deleting a pool (DIST-046) ------------------------------------
+if (( HDDS >= 7 )); then
+    log "Step 12: a pool grows, shrinks, changes its protection, goes away, comes back and is deleted"
+    PW='"admin_password":"kinolune-test-pw"'
+    pools=/api/v1/storage/pools
+    # power_cut NAME: the machine loses its power this moment and is switched on again.
+    power_cut() {
+        "${QEMU_EXEC_ARR[@]}" sh -c "kill -9 \$(cat '${W}/qemu.pid')" || die "the VM was not running"
+        vm_stop
+        vm_start "$1" \
+            -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
+            -device "nvme,serial=${NVME_SERIAL},drive=nvm"
+        wait_ssh
+        vm systemctl is-system-running --wait >/dev/null || true
+    }
+    pool_ask() { # pool_ask WHAT METHOD PATH JSON
+        admin "$2" "${pools}/$3" "$4" >> "${W}/admin.log" || die "FAILED: $1 (see ${W}/admin.log)"
+    }
+    pool_refuses() { # pool_refuses WHAT METHOD PATH JSON
+        ! admin "$2" "${pools}/$3" "$4" >> "${W}/admin.log" 2>&1 || die "FAILED: allowed: $1"
+        log "OK refused: $1"
+    }
+    # plan_has POOL JSON EXPRESSION: the expression over the calculated plan is true.
+    plan_has() {
+        admin POST "${pools}/$1/plan" "$2" | tee -a "${W}/admin.log" | python3 -c '
+import json, sys
+p = json.load(sys.stdin)["plan"]
+sys.exit(0 if eval(sys.argv[1], {"p": p}) else 1)' "$3"
+    }
+    pool_size() { vm "df -B1 --output=size /var/srv/pools/$1 | tail -1 | tr -d ' '"; }
+    settled() { # settled POOL: nothing works on it
+        wait_pool "$1" ok 900
+        vm "for n in \$(seq 1 120); do systemctl is-active -q 'kinolune-*-$1.service' || exit 0; sleep 1; done; exit 1"
+    }
+    mirror_is() { # mirror_is DISKS PROFILE
+        test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = "$1" &&
+            test -z "$(vm "btrfs filesystem df /var/srv/pools/mirror 2>/dev/null | grep -v '^GlobalReserve' | grep -v ', $2: ' | grep -v 'total=0.00B' || true")"
+    }
+    mirror_files() { vm "cd /var/srv/media/$1 && sha256sum --quiet -c /root/mirror.sha"; }
+
+    # RAID 5: the disk that step 9 took out joins as the fourth. The power goes in the middle.
+    disk2="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd2/ {print \$1}'")"
+    [[ -n "${disk2}" ]] || die "the second SATA disk is not there"
+    vm "wipefs -aq /dev/${disk2}; udevadm settle; head -c 400M /dev/urandom > /var/srv/media/media/grow.bin && sync &&
+        cd /var/srv/media/media && sha256sum grow.bin from-the-pool.txt > /root/media.sha"
+    before="$(pool_size media)"
+    grow='{"goal":"balanced","disks":["QEMU-HARDDISK-kinolunehdd2"],"remove":[]'
+    check "the plan of the fourth disk: more room, one disk may still fail" \
+        plan_has media "${grow}}" 'not p.get("refuse") and p["then"]["capacity"] > p["now"]["capacity"] and p["then"]["tolerates"] == 1'
+    check "the plan says that no disk leaves RAID 5" \
+        plan_has media '{"goal":"balanced","disks":[],"remove":[1]}' 'p.get("refuse") == "parity_remove"'
+    vm "echo 20000 > /sys/block/\$(basename \$(readlink -f /dev/md/media))/md/sync_speed_max"
+    pool_ask "a fourth disk for RAID 5" POST media/change "${grow},${PW}}"
+    wait_pool media changing 60
+    check "the array is being reshaped" vm "for n in \$(seq 1 60); do grep -q reshape /sys/block/md*/md/sync_action && exit 0; sleep 0.5; done; exit 1"
+    sleep 5
+    check "the array is still being reshaped when the power goes" vm "grep -q reshape /sys/block/md*/md/sync_action"
+    # The disk that was out of the mirror is put in again, empty, while the machine is off.
+    [[ -z "${WITHOUT_HDD:-}" ]] || "${QEMU_EXEC_ARR[@]}" sh -c "truncate -s 0 '${W}/hdd${WITHOUT_HDD}.raw' && truncate -s 30G '${W}/hdd${WITHOUT_HDD}.raw'"
+    WITHOUT_HDD=
+    power_cut grow-cut
+    check "after the power cut: the files of the growing pool are intact" vm "cd /var/srv/media/media && sha256sum --quiet -c /root/media.sha"
+    settled media
+    check "RAID 5 on four disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Raid Level : //p;s/ *Raid Devices : //p;s/ *Working Devices : //p' | tr '\n' ' '")" = "raid5 4 4 "
+    check "the pool has more room" test "$(pool_size media)" -gt "$((before + (6 << 30)))"
+    check "the files of the grown pool are intact" vm "cd /var/srv/media/media && sha256sum --quiet -c /root/media.sha"
+
+    # The mirror: a third disk, three copies, and back to two disks with the power cut.
+    settled mirror
+    third="QEMU-HARDDISK-kinolunehdd${spare}"
+    before="$(pool_size mirror)"
+    pool_ask "a third disk for the mirror" POST mirror/change "{\"goal\":\"mirror\",\"disks\":[\"${third}\"],\"remove\":[],${PW}}"
+    settled mirror
+    check "the mirror has three disks and two copies" mirror_is 3 RAID1
+    check "the mirror has more room" test "$(pool_size mirror)" -gt "$((before + (10 << 30)))"
+    pool_ask "three copies" POST mirror/change "{\"goal\":\"safe\",\"disks\":[],\"remove\":[],${PW}}"
+    settled mirror
+    check "the mirror has three copies" mirror_is 3 RAID1C3
+    check "the files are intact with three copies" mirror_files mirror
+    vm "cd /var/srv/media/mirror && head -c 3G /dev/urandom > shrink.bin && sync && sha256sum shrink.bin >> /root/mirror.sha"
+    leaves="$(vm "btrfs filesystem show /var/srv/pools/mirror | awk '/devid/ {print \$2}' | sort -n | tail -1")"
+    out_node="$(vm "btrfs filesystem show /var/srv/pools/mirror | awk '/devid *${leaves} / {print \$NF}'")"
+    out_serial="$(vm "lsblk -dno SERIAL ${out_node}")"
+    vm "cat > /root/leaving.sh" <<'LEAVING'
+for n in $(seq 1 6000); do
+    grep -qs 'device remove' /sys/fs/btrfs/*/exclusive_operation && exit 0
+    sleep 0.05
+done
+exit 1
+LEAVING
+    pool_ask "back to two disks" POST mirror/change "{\"goal\":\"mirror\",\"disks\":[],\"remove\":[${leaves}],${PW}}"
+    check "the files leave the disk when the power goes" vm bash /root/leaving.sh
+    power_cut shrink-cut
+    check "after the power cut: the files of the shrinking pool are intact" mirror_files mirror
+    settled mirror
+    check "the mirror is back on two disks with two copies" mirror_is 2 RAID1
+    check "the files are intact after that" mirror_files mirror
+    check "the disk is free again" sh -c "grep -q '\"id\":\"QEMU-HARDDISK-${out_serial}\"'" < <(admin GET /api/v1/storage)
+    check "a scrub of the mirror finds no errors" grep -q 'no errors found' <<< "$(vm "btrfs scrub start -B /var/srv/pools/mirror")"
+
+    # A name of its own, then the pool leaves and comes back under another one.
+    pool_ask "a name" PUT mirror '{"title":"Кіно вдома"}'
+    pool_ask "disconnecting" POST mirror/detach "{${PW}}"
+    check "disconnected: nothing of the pool is mounted" vm "! grep -q '/mirror' /proc/mounts"
+    vm "btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block"
+    uuid="$(admin GET /api/v1/storage/found | tee -a "${W}/admin.log" | python3 -c '
+import json, sys
+f = [x for x in json.load(sys.stdin)["pools"] if not x.get("problem")]
+print(f[0]["uuid"] if len(f) == 1 else "")')"
+    check "the disconnected pool is found" test -n "${uuid}"
+    admin POST /api/v1/storage/attach "{\"uuid\":\"${uuid}\",\"name\":\"cinema\",${PW}}" >> "${W}/admin.log" \
+        || die "FAILED: connecting the pool (see ${W}/admin.log)"
+    wait_pool cinema ok 120
+    check "connected again: the files are intact" mirror_files cinema
+    [[ -z "${VM_SMB_PORT:-}" ]] || { check "connected again: the shared folder opens" folder_smb 'get a/one.txt /dev/null; put /etc/hostname four.txt'
+        folder_reader; }
+    check "SELinux label of the connected folder" grep -q samba_share_t <<< "$(vm "ls -Zd '${FOLDER_ON}/cinema/shares/Наші документи'")"
+
+    admin GET "${pools}/cinema/contents" > "${W}/contents.json"
+    check "before it is deleted: what will be lost" grep -q 'Наші документи' "${W}/contents.json"
+    pool_refuses "deleting without the name" DELETE cinema "{${PW}}"
+    pool_refuses "deleting with another name" DELETE cinema "{${PW},\"confirm\":\"media\"}"
+    check "the files are still there" mirror_files cinema
+    pool_ask "deleting" DELETE cinema "{${PW},\"confirm\":\"cinema\"}"
+    check "deleted: the pool is gone" test "$(pool_state cinema)" = none
+    check "deleted: three disks are free" test "$(admin GET /api/v1/storage | grep -o '"id":"QEMU-HARDDISK-kinolunehdd[567]"' | sort -u | wc -l)" = 3
+    check "the other pool is as it was" vm "cd /var/srv/media/media && sha256sum --quiet -c /root/media.sha"
+    vm systemctl reboot || true
+    sleep 15
+    wait_ssh
+    vm systemctl is-system-running --wait >/dev/null || true
+    wait_pool media ok 300
+    check "after a restart: the grown pool is mounted, its files are intact" vm "cd /var/srv/media/media && sha256sum --quiet -c /root/media.sha"
+    check "after a restart: no failed units" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
+fi
+
 # --- the recovery mode (BUG-381), last: it makes users and passwords of its own -----------
 log "Last step: an administrator signs in to the rescue and emergency modes"
 # The emergency mode stops everything that needs sysinit.target, SSH too, until "exit" goes on
