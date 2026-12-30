@@ -3929,8 +3929,7 @@ class _RustDiscMenu implements DiscMenuSession {
   Future<DiscMenuStep> tick({
     required int clockMs,
     required int positionMs,
-  }) async =>
-      _step(await _menu.tick(clockMs: clockMs, positionMs: positionMs));
+  }) async => _step(await _menu.tick(clockMs: clockMs, positionMs: positionMs));
 
   @override
   Future<DiscMenuStep> press(DiscMenuKey key) async =>
