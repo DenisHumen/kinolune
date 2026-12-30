@@ -241,7 +241,7 @@ class _SettingsPageState extends State<SettingsPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              flex: 1052,
+              flex: 11,
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
                   d.pageInsets.left,
@@ -287,7 +287,7 @@ class _SettingsPageState extends State<SettingsPage> {
             builder: (context, row, _) => SettingsTvSign(
               icon: widget.icon,
               title: widget.title,
-              lines: [?(row == null ? widget.about : row.about)],
+              lines: [?(row?.about ?? widget.about)],
             ),
           ),
         ),
@@ -355,7 +355,7 @@ class SettingsTvPanes extends StatelessWidget {
           ),
         ),
         Expanded(
-          flex: 11,
+          flex: 1052,
           child: SingleChildScrollView(
             key: scrollKey,
             controller: controller,

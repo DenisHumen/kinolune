@@ -275,7 +275,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final d = KDensity.of(context);
     final l = context.l10n;
     final search = Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(top: d.isTv ? 2 : 0, bottom: 16),
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
