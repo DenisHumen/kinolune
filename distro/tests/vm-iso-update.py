@@ -338,7 +338,8 @@ def publish(kind="small"):
     """The next version under the tag the machine follows. kind: small, big (300 MB), broken."""
     global N
     N += 1
-    v = f"0.9.{N}-{kind}"
+    # One version, another build: as every image from main between two releases (BUG-428).
+    v = f"0.9.0+45.20270101.{N}-{kind}"
     d = f"{OUT}/ctx"
     os.makedirs(d, exist_ok=True)
     lines = [f"FROM {A.image}", f"RUN sed -i 's/^ALPHA_OS_VERSION=.*/ALPHA_OS_VERSION={v}/' /usr/share/alpha/version"]

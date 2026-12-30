@@ -10,9 +10,9 @@ type obj = map[string]any
 // a storage without its second disk, a worn disk and two free ones. Only
 // fields of the recorded answers are used.
 func (s *Server) Home() *Server {
-	s.Edit("info", func(d map[string]any) { d["os_version"] = "45.20261201.1" })
+	s.Edit("info", func(d map[string]any) { d["os_version"] = "0.1.0-alpha.1+45.20261201.1" })
 	s.Edit("system", func(d map[string]any) {
-		d["os_version"], d["cpus"], d["uptime_seconds"] = "45.20261201.1", 4, 3*86400+4*3600
+		d["os_version"], d["cpus"], d["uptime_seconds"] = "0.1.0-alpha.1+45.20261201.1", 4, 3*86400+4*3600
 	})
 	s.Edit("history", func(d map[string]any) { d["points"] = []any{obj{"cpu": 0.25}} })
 	drive := func(dev, vendor, model, serial string, size float64, rpm int, health obj, blocks ...any) obj {

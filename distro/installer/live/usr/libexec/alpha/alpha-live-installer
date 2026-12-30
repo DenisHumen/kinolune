@@ -11,6 +11,7 @@
 set -uo pipefail
 
 VERSION="$(sed -n 's/^ALPHA_OS_VERSION=//p' /usr/share/alpha/installer/version 2>/dev/null)"
+VERSION="${VERSION%%+*}" # the build after "+" is in "alpha-installer version" and in the log
 EXAMPLE=/usr/share/alpha/installer/answers.example.json
 DOCS=https://github.com/DenisHumen/kinolune/tree/main/distro/installer
 ANSWERS="${ALPHA_ANSWERS:-/root/answers.json}"
