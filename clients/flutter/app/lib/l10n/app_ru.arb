@@ -2505,6 +2505,7 @@
   "settingsMonitorFrameRateSubtitle": "На весь экран движение ровнее. При переключении экран гаснет на секунду",
   "settingsMusicExclusive": "Монопольный вывод (bit-perfect)",
   "settingsMusicExclusiveSubtitle": "Другие программы замолчат. Убавьте усилитель заранее",
+  "settingsMusicExclusiveUsbSubtitle": "Для USB-ЦАП. Убавьте усилитель заранее",
   "settingsMusicGapless": "Без пауз между треками",
   "settingsMusicGaplessSubtitle": "Следующий трек начинается без паузы, как на альбоме.",
   "settingsMusicLyricsOnline": "Искать тексты песен в интернете",

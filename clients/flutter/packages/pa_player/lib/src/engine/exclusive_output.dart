@@ -68,8 +68,10 @@ class ExclusiveOutput {
     return _holds(v('audio-out-params/format'), v('audio-params/format'));
   }
 
-  /// How many bits of a sample the output format [out] keeps.
-  static int exactBits(String out) => out.startsWith('float') ? 24 : 32;
+  /// How many bits of a sample the output format [out] keeps. [packed]:
+  /// Android's 24 bits in three bytes, which mpv calls `s32`.
+  static int exactBits(String out, {bool packed = false}) =>
+      packed || out.startsWith('float') ? 24 : 32;
 
   /// Whether the format [out] keeps every sample of [decoded]. Planar
   /// (`s16p`) and interleaved (`s16`) samples are the same numbers.

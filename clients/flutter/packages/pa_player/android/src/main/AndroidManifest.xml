@@ -5,6 +5,8 @@
     <!-- Background playback: a foreground service of type mediaPlayback while something plays. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <!-- MUS-009: a USB DAC for the music alone (AudioManager.setPreferredMixerAttributes). Granted without a question. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 
     <application>
         <!-- Exported: the system UI, Bluetooth (AVRCP) and other controllers connect to the session. -->

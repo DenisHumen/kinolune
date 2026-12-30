@@ -6,24 +6,73 @@ import 'dart:io';
 import 'package:dbus/dbus.dart';
 import 'package:flutter/foundation.dart';
 
+import 'android_exclusive_device.dart';
 import 'mac_exclusive_device.dart';
+
+/// The samples as they are decoded, by mpv's names.
+@immutable
+class AudioShape {
+  const AudioShape({
+    required this.sampleRate,
+    required this.channels,
+    required this.format,
+  });
+
+  final int sampleRate;
+
+  /// `stereo`, `mono`, `5.1`.
+  final String channels;
+
+  /// `s16`, `s32p`, `floatp`.
+  final String format;
+
+  /// The depth of whole-number samples: 16, or 32 for all that is deeper.
+  /// Null for floats, which a lossy file gives.
+  int? get wholeBits => switch (format) {
+    's16' || 's16p' => 16,
+    's32' || 's32p' => 32,
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is AudioShape &&
+      other.sampleRate == sampleRate &&
+      other.channels == channels &&
+      other.format == format;
+
+  @override
+  int get hashCode => Object.hash(sampleRate, channels, format);
+
+  @override
+  String toString() => 'AudioShape($sampleRate, $channels, $format)';
+}
 
 /// How a system hands an audio device to one player (MUS-009).
 abstract interface class ExclusiveDevice {
   /// WASAPI on Windows, CoreAudio on a Mac, ALSA on Linux where the sound
-  /// server says which device is the default one.
+  /// server says which device is the default one, a USB DAC on Android 14.
   static ExclusiveDevice forThisSystem() {
     if (Platform.environment.containsKey('FLUTTER_TEST')) {
       return const MpvExclusiveDevice();
     }
     if (Platform.isLinux) return LinuxExclusiveDevice();
     if (Platform.isMacOS) return MacExclusiveDevice();
+    if (Platform.isAndroid) return AndroidExclusiveDevice();
     return const MpvExclusiveDevice();
   }
 
+  /// The device is taken for one format: [take] has to know the samples, and
+  /// is called again when they change.
+  bool get perFormat;
+
   /// The mpv properties that open the device for this player alone, or null
   /// when it is not to be had. [onLost]: another program needs it more.
-  Future<Map<String, String>?> take({required void Function() onLost});
+  /// [shape] is given where the device is [perFormat].
+  Future<Map<String, String>?> take({
+    required void Function() onLost,
+    AudioShape? shape,
+  });
 
   /// The mpv properties of the shared output.
   Map<String, String> get shared;
@@ -41,8 +90,13 @@ class MpvExclusiveDevice implements ExclusiveDevice {
   const MpvExclusiveDevice();
 
   @override
-  Future<Map<String, String>?> take({required void Function() onLost}) async =>
-      const {'audio-exclusive': 'yes'};
+  bool get perFormat => false;
+
+  @override
+  Future<Map<String, String>?> take({
+    required void Function() onLost,
+    AudioShape? shape,
+  }) async => const {'audio-exclusive': 'yes'};
 
   @override
   Map<String, String> get shared => const {'audio-exclusive': 'no'};
@@ -275,7 +329,13 @@ class LinuxExclusiveDevice implements ExclusiveDevice {
   static const _interface = 'org.freedesktop.ReserveDevice1';
 
   @override
-  Future<Map<String, String>?> take({required void Function() onLost}) async {
+  bool get perFormat => false;
+
+  @override
+  Future<Map<String, String>?> take({
+    required void Function() onLost,
+    AudioShape? shape,
+  }) async {
     await give();
     try {
       final output = await _find();

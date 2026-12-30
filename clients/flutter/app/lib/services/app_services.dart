@@ -15,6 +15,7 @@ import 'package:pa_player/pa_player.dart'
         AppleEngine,
         AudioProfile,
         Equalizer,
+        AndroidExclusiveDevice,
         LinuxExclusiveDevice,
         ReplayGainMode,
         SleepTimerController,
@@ -1706,6 +1707,7 @@ class AppServices extends ChangeNotifier {
       orElse: () => EpisodeOrder.tmdb,
     );
     await ownMusicEngine.load();
+    if (!kIsWeb && Platform.isAndroid) await AndroidExclusiveDevice.probe();
     await music.setAudioProfile(
       music.audioProfile.copyWith(
         gapless: await preferences.read(Preferences.musicGapless) != 'false',
@@ -3275,12 +3277,15 @@ class AppServices extends ChangeNotifier {
   static ReplayGainMode _replayGain(String? name) => ReplayGainMode.values
       .firstWhere((m) => m.name == name, orElse: () => ReplayGainMode.auto);
 
-  /// MUS-009: an audio device for the player alone, on Windows, on a Mac and
-  /// on Linux with a sound server that can hand it over.
+  /// MUS-009: an audio device for the player alone, on Windows, on a Mac, on
+  /// Linux with a sound server that can hand it over and on Android 14, where
+  /// it is a USB DAC.
   static bool get musicExclusiveAvailable =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.windows ||
           defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.android &&
+              AndroidExclusiveDevice.available ||
           defaultTargetPlatform == TargetPlatform.linux &&
               LinuxExclusiveDevice.available);
 

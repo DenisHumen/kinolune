@@ -51,7 +51,13 @@ class MacExclusiveDevice implements ExclusiveDevice {
   Timer? _watch;
 
   @override
-  Future<Map<String, String>?> take({required void Function() onLost}) async {
+  bool get perFormat => false;
+
+  @override
+  Future<Map<String, String>?> take({
+    required void Function() onLost,
+    AudioShape? shape,
+  }) async {
     await give();
     try {
       final output = _find();
