@@ -167,28 +167,36 @@ umount "$med/.snapshots" "$med" "$top"
 
 # BUG-420: a mirror filled to the last byte. It keeps room, so a dead disk can be replaced.
 [[ "$FULL" == 1 ]] || exit 0
-rm -f f1 f2 f3; truncate -s 17G f1 f2 f3; rm -f units/*
+for before in 3 14; do
+rm -f f1 f2 f3; truncate -s 24G f1 f2 f3; rm -f units/*
 a="$(losetup -f --show f1)"; b="$(losetup -f --show f2)"; c="$(losetup -f --show f3)"; loops+=("$a" "$b" "$c")
 mkfs.btrfs -q -f -d raid1 -m raid1 "$a" "$b"; uuid="$(blkid -s UUID -o value "$a")"; mount "$a" pools/mirror
 sizes() { btrfs filesystem show --raw pools/mirror | awk '/devid.*path \/dev/ {print $4}' | sort -u | tr '\n' ' '; }
 room() { ALPHA_RESERVE_TEST="/var/lab ${uuid} $1" ./storage.test -test.run '^TestReserveOnRealBtrfs$' || { echo "FAIL: room, expected $1"; btrfs filesystem show pools/mirror; exit 1; }; }
 fill() { local n=0 s; for s in 512 64 8 1; do while fallocate -l "${s}M" "pools/mirror/fill-$1-$((n++))" 2>/dev/null; do :; done; done; sync; }
-kept="$((15 * 1024 * 1024 * 1024)) "
+kept="$((22 * 1024 * 1024 * 1024)) "
 head -c 300M /dev/urandom > pools/mirror/film; want="$(sha256sum < pools/mirror/film)"
 fill a; room full; echo "OK a full mirror of an earlier version: said, and nothing changed"
 rm -f pools/mirror/fill-a-[0-9]; sync; room ok
 [[ "$(sizes)" == "$kept" ]] || { echo "FAIL: no room after files were deleted: $(sizes)"; exit 1; }
 echo "OK files were deleted, the room is there"
+# The metadata behind the files, as after a few replacements: btrfs gave the whole room to the
+# files then, and had none for the metadata. A chunk of files takes a tenth of the disk.
+rm -f pools/mirror/fill-a-*; sync; btrfs balance start -dusage=0 pools/mirror >/dev/null
+fallocate -l "${before}G" pools/mirror/first; sync; btrfs balance start -f -m -s pools/mirror >/dev/null
 fill b; room ok
 umount pools/mirror; losetup -d "$b"; btrfs device scan --forget; mount -o degraded "$a" pools/mirror
 sed -i "s|ALPHA_REPLACE_TEST=.*\"|ALPHA_REPLACE_TEST=/var/lab ${uuid} $c\"|" /run/systemd/system/helper.service
+began="$(date +%s)"
 systemctl daemon-reload; systemctl start --wait helper.service || { journalctl -u helper.service -u kinolune-replace-mirror.service --no-pager | tail -30; echo "FAIL: a full mirror"; exit 1; }
 for _ in $(seq 1 600); do systemctl is-active -q kinolune-replace-mirror.service || break; sleep 1; done
 s="$(state)"
 [[ "$s" == "STATE=ok INTERRUPTED=false MEMBERS=2" && "$(sha256sum < pools/mirror/film)" == "${want}" ]] || { echo "FAIL: a full mirror: $s"; btrfs filesystem usage pools/mirror; exit 1; }
-[[ "$(sizes)" == "$kept" ]] || { echo "FAIL: the room did not come back: $(sizes)"; exit 1; }
+[[ "$(sizes)" == "$kept" ]] || { echo "FAIL: the room did not come back: $(sizes)"; journalctl -u kinolune-replace-mirror.service --no-pager | tail -20; btrfs filesystem usage pools/mirror; exit 1; }
+refused="$(journalctl -u kinolune-replace-mirror.service --since "@${began}" --no-pager | grep -c "REPLACE_START.*No space left" || true)"
 btrfs scrub start -B pools/mirror | grep -q 'no errors found' || { echo "FAIL: scrub of a full mirror"; exit 1; }
-echo "OK the disk of a full mirror was replaced, its files are intact, the room is there again"
-umount pools/mirror
+echo "OK the disk of a full mirror was replaced (${before} GB of files before the metadata, btrfs had no room ${refused} times), its files are intact, the room is there again"
+umount pools/mirror; losetup -d "$a" "$c"
+done
 EOS
 log "ALL CHECKS PASSED"

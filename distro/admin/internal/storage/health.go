@@ -657,16 +657,27 @@ if [ -n "$devid" ]; then
   # packing half empty reservations ("usage" above 0) stopped the filesystem of
   # a nearly full pool with an error (BUG-420).
   release
-  try=1
+  try=1 pieces= chunk=/sys/fs/btrfs/$uuid/allocation/data/chunk_size
   until said=$(LC_ALL=C btrfs replace start -B -f "$devid" "$disk" . 2>&1); do
     echo "$said" >&2
     case $said in *"No space left on device"*) ;; *) keep now; exit 1 ;; esac
-    [ "$try" -lt 3 ] || { keep now; exit 28; }
+    [ "$try" -lt 3 ] || { [ -z "$pieces" ] || echo "$pieces" > "$chunk"; keep now; exit 28; }
     try=$((try + 1))
     btrfs balance start -dusage=0 -musage=0 . >/dev/null 2>&1 || true
+    # When files lie before the metadata on the disk (after earlier replacements, or when the
+    # pool grew), btrfs reserves the whole room for files first, a tenth of the disk at once,
+    # and has none for the metadata then. So it takes small pieces; if that is not enough,
+    # some of the metadata moves into the room beforehand and gets its second copy at the end.
+    [ -n "$pieces" ] || pieces=$(cat "$chunk" 2>/dev/null)
+    echo 268435456 > "$chunk" || true
+    [ "$try" != 3 ] || btrfs balance start --force -mconvert=single,limit=1 -sconvert=single . || true
     btrfs filesystem sync . || true
     sleep 1
   done
+  [ -z "$pieces" ] || echo "$pieces" > "$chunk" || true
+  # What was reserved goes first, so that the metadata finds its old place free.
+  btrfs balance start -dusage=0 . >/dev/null 2>&1 || true
+  btrfs filesystem sync . || true
   case $(cat -- "$note" 2>/dev/null) in "alone "*) rm -f -- "$note" ;; esac
   # The pool goes by the name of another disk now (BUG-398).
   [ ! -x /usr/libexec/alpha/alpha-notify ] || /usr/libexec/alpha/alpha-notify mounts || true
