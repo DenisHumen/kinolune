@@ -126,6 +126,8 @@ The chosen disks are **erased**. Films on the pool appear in the `Media` share, 
 
 If the server started without one disk of a mirror, files can be watched and copied but not saved or deleted. Replace the disk or, if only its cable was loose, connect it: saving comes back by itself within five minutes.
 
+The system keeps 2 GB of spare room on every disk of a mirror: without it btrfs refuses to replace a disk in a full pool. That is why there is slightly less free space than the size of the disk suggests. If the pool was full before the room was there, you get a notice; delete files you do not need and their old versions, at least 5 GB.
+
 ### Notices
 
 The system watches its disks by itself: it checks their health (SMART) every week, verifies all data of the pools once a month and looks at the free space every hour. When a pool disk fails or goes missing, space nearly runs out or a check finds errors, a notice appears on the admin home page (for a missing disk, within a couple of minutes).

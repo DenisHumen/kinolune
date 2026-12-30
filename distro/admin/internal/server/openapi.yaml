@@ -1051,7 +1051,7 @@ paths:
                       properties:
                         id: {type: string}
                         key: {type: string}
-                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors]}
+                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve]}
                         level: {type: string, enum: [info, warning, critical]}
                         params: {type: object, additionalProperties: {type: string}}
                         first: {type: string, format: date-time}

@@ -32,6 +32,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"log/syslog"
@@ -215,6 +216,9 @@ func health(ctx context.Context, store *notify.Store) error {
 		key := "raid:" + p.Name
 		if h.State == storage.HealthOK {
 			_ = store.Resolve(key)
+			if err := reserve(ctx, store, p.Name); err != nil {
+				return err
+			}
 			continue
 		}
 		if h.ReadOnly && !slices.ContainsFunc(h.Members, func(m storage.Member) bool { return m.State != storage.MemberOK }) {
@@ -255,15 +259,41 @@ func busy(ctx context.Context) {
 	}
 }
 
-// mirror starts the second copy (BUG-396), at most once an hour: when it
-// fails, say on a full pool, it fails again at once.
-func mirror(ctx context.Context, pool string) {
-	stamp := "/run/kinolune-mirror-" + pool
+// hourly is true once an hour for a stamp.
+func hourly(stamp string) bool {
 	if fi, err := os.Stat(stamp); err == nil && time.Since(fi.ModTime()) < time.Hour {
-		return
+		return false
 	}
 	_ = os.Remove(stamp)
 	_ = os.WriteFile(stamp, nil, 0o600)
+	return true
+}
+
+// reserve keeps room for replacing a disk (BUG-420), and tells the person
+// before a disk dies when the pool is too full for it.
+func reserve(ctx context.Context, store *notify.Store, pool string) error {
+	if !hourly("/run/kinolune-reserve-" + pool) {
+		return nil
+	}
+	key := "reserve:" + pool
+	err := storage.Reserve(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, pool)
+	switch {
+	case err == nil:
+		_ = store.Resolve(key)
+	case errors.Is(err, storage.ErrNoReserve):
+		return add(ctx, store, notify.Notice{Key: key, Code: notify.CodeNoReserve, Level: notify.Warning, Params: map[string]string{"pool": pool}})
+	default:
+		log.Error("room for a replacement", "pool", pool, "err", err)
+	}
+	return nil
+}
+
+// mirror starts the second copy (BUG-396), at most once an hour: when it
+// fails, say on a full pool, it fails again at once.
+func mirror(ctx context.Context, pool string) {
+	if !hourly("/run/kinolune-mirror-" + pool) {
+		return
+	}
 	if err := storage.Mirror(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, pool); err != nil {
 		log.Error("second copy", "pool", pool, "err", err)
 		return
