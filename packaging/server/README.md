@@ -48,7 +48,7 @@ curl -fsSL https://kinolune.com/install.sh | sh -s -- --service
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-KINOLUNE_MEDIA=/srv/media docker compose up -d   # путь к медиа; можно в файле .env
+docker compose up -d   # править ничего не нужно; одна папка вместо домашних — KINOLUNE_MEDIA=/volume1/video в .env
 docker compose logs -f
 ```
 
@@ -85,7 +85,9 @@ docker run -d --name kinolune-server --restart unless-stopped \
   -v kinolune-data:/var/lib/kinolune-server \
   -v /etc/kinolune-server/secrets.key:/run/secrets/kinolune-secrets-key:ro \
   -e ALPHA_MEDIA_SECRETS_KEY_FILE=/run/secrets/kinolune-secrets-key \
-  -v /srv/media:/media:ro \
+  --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE \
+  --security-opt no-new-privileges -e ALPHA_MEDIA_READ_ONLY=on \
+  -v /srv/films:/srv/films \
   --device /dev/dri --group-add "$(stat -c %g /dev/dri/renderD128)" \
   ghcr.io/denishumen/kinolune-server:latest
 curl -k https://localhost:8487/health
@@ -94,12 +96,23 @@ curl -k https://localhost:8487/health
 - **`--network host`** нужен для mDNS: multicast не проходит через bridge-сеть Docker. Без него сервер работает (`-p 8487:8487`), но приложения не найдут его сами — адрес придётся ввести вручную.
 - **Ключ секретов** — файл вне тома данных (`ALPHA_MEDIA_SECRETS_KEY_FILE`), см. выше про Compose. Вместо своего файла можно второй том и `-e ALPHA_MEDIA_SECRETS_KEY_CREATE=on`: `-v kinolune-keys:/var/lib/kinolune-keys -e ALPHA_MEDIA_SECRETS_KEY_FILE=/var/lib/kinolune-keys/secrets.key` — сервер создаст ключ сам. Без него ключ лежит в томе рядом с секретами, а `/etc/machine-id` в контейнере нет — сервер предупредит об этом в логе.
 - **Данные** (медиатека, настройки, сертификат TLS, секреты) — в томе `/var/lib/kinolune-server`. Если вместо тома монтируете папку, отдайте её пользователю образа: `sudo chown -R 10001:10001 /путь/к/данным`.
-- **Медиа** монтируйте только на чтение (`:ro`) в `/media` (можно несколько папок: `/media/films`, `/media/series`).
-- **Аппаратное видео Intel/AMD (VA-API):** `--device /dev/dri` и группа-владелец `/dev/dri/renderD128` (`--group-add`; в compose — `RENDER_GID`/`VIDEO_GID`, узнать: `ls -ln /dev/dri`).
+- **Медиа** монтируйте по тому же пути, что на компьютере (`-v /srv/films:/srv/films`): тогда имена папок на странице сервера настоящие. Без `ALPHA_MEDIA_ROOTS` сервер в нашем образе (`ALPHA_MEDIA_CONTAINER=on`) сам показывает то, что подключено к контейнеру (`/proc/self/mountinfo`, `places::mounted`); если имя другое, рядом стоит настоящее. Не подключено ничего — страница скажет, что добавить.
+- **Имя папки поменялось** (была `/media`, стала `/srv/films`): `ALPHA_MEDIA_MOVED=/media=/srv/films` — при запуске библиотеки переходят на новое место, если файлы там есть, а на старом их нет. Повторного распознавания не будет (SRV-033).
+- **Весь компьютер (SRV-028, ADR «Сервер видит весь компьютер»):** так ставит `install-server.sh`. Папки верхнего уровня монтируются по своим путям, `ALPHA_MEDIA_ROOTS` их перечисляет, `ALPHA_MEDIA_WHOLE_COMPUTER=on` показывает их как `/`, `ALPHA_MEDIA_HOME` — с чего начинать выбор. Сервер остаётся пользователем 10001; закрытую домашнюю папку открывает `setfacl -m u:10001:rx ~`; `ALPHA_MEDIA_PASS` (`sudo`, `root`, `off`) и `ALPHA_MEDIA_INSTALL_COMMAND` ставит установщик, чтобы приложение показало верную команду, `alpha-media closed ПАПКА` печатает её же. Папки подключаются через `-v`: удалённую Docker создаст пустой, с `--mount` контейнер не запустился бы. Скрытые и системные папки и данные самого сервера не показываются и библиотекой не становятся; `[folders] roots` и `--media` — слово владельца, внутри них закрыты только скрытые.
+- **Удалять фильмы с сервера (SRV-030, ADR «Сервер удаляет через хранителя»):** владелец удаляет их из приложения сразу или в корзину (`.kinolune-trash`, 30 дней), настраивать ничего не нужно. Делает это отдельный процесс `keep-files`: контейнер стартует от root, запускает его и сам становится пользователем 10001 без прав; для этого нужны `--cap-add` из примера. Хранитель трогает только медиа, субтитры, обложки и `nfo`. **Запретить удаление:** `-e ALPHA_MEDIA_KEEP_FILES=on` или подключите папку с `:ro`.
+- **Только чтение по-настоящему:** `ALPHA_MEDIA_READ_ONLY=on` — сервер и FFmpeg отказываются от права менять файлы везде, кроме своих данных, ключа, `/tmp`, `[[storage.targets]]` и `[twitch] recordings_dir` (Landlock, ядро 6.2+; на 5.13–6.1 закрыто всё, кроме обрезания файла, который и так открыт всем). Когда фильмы удаляет хранитель, это включено само; папку для записи, заданную через API, тогда назовите в `[[storage.targets]]`. Без этого диск, подключённый после запуска с `rslave`, доступен для записи, хотя папка смонтирована `:ro`. Проверка: `docker run --rm <образ> can-lock` (код 0 — работает). У службы это же пишет `kinolune-server.service.d/folders.conf`; если нужна запись в папку, заданную через API, добавьте её в `[[storage.targets]]` или `ALPHA_MEDIA_READ_ONLY=off` в `/etc/kinolune-server/env`.
+- **Аппаратное видео Intel/AMD (VA-API):** `--device /dev/dri` и группа-владелец `/dev/dri/renderD128` (`--group-add`; в compose — `RENDER_GID`/`VIDEO_GID`, узнать: `ls -ln /dev/dri`). Драйвер Intel (iHD, Broadwell и новее, в том числе N100) уже в образе для x86-64 — дополнительные 15 МБ загрузки. Драйвер AMD (Mesa) добавил бы ещё 105 МБ, образ стал бы почти втрое больше, поэтому его в готовом образе нет: соберите свой поверх нашего —
+
+  ```dockerfile
+  FROM ghcr.io/denishumen/kinolune-server:latest
+  RUN apk add --no-cache mesa-va-gallium
+  ```
+
+  или из исходников с `--build-arg VIDEO_DRIVERS="intel amd"`.
 - **NVIDIA:** через CDI — поставьте `nvidia-container-toolkit`, выполните `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`, затем `docker run --device nvidia.com/gpu=all …` или блок `deploy` в compose (закомментирован в примере).
 - **Первый запуск:** пока нет владельца, сервер создаёт одноразовый код настройки в `/var/lib/kinolune-server/setup-code.txt`, пишет путь в лог (`docker logs kinolune-server`) и отвечает `"setup_required": true` на `/health`. Показать код: `docker exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt` (в compose — `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`). Приложение спросит код при добавлении сервера (ADR-0162, ADR-0188); `install-server.sh` печатает его сам.
 - **Обновление:** `docker compose pull && docker compose up -d`.
-- **Транскодирование (SRV-008):** в образе есть наш FFmpeg под LGPL-2.1+ — `ffmpeg` и `ffprobe` в `/usr/lib/kinolune-server` (сборка `tools/ffmpeg/server.sh`, H.264 — OpenH264, звук — AAC; GPL-энкодеров x264/x265 нет). Он добавляет к образу ≈ 36 МБ (без сжатия ≈ 31 → 67 МБ). Сервер перекодирует только для плееров, которые файл не откроют (браузер, Chromecast, AVPlayer, слабая сеть); остальным отдаёт файл как есть. Настройки — `[transcode]` в конфиге: `enabled`, `max_transcodes` (2), `idle_secs` (60), `ffmpeg`, `ffprobe`; выключить — `ALPHA_MEDIA_TRANSCODE=off`. **Видеокарта (SRV-009):** `[transcode] hwaccel = "auto"` (по умолчанию) при старте пробует NVENC, QSV, VA-API и др. коротким тестовым прогоном и берёт первый рабочий, иначе — OpenH264; HDR перекодируется в SDR (`tonemap_vaapi` на GPU или `zscale` на CPU). Результат и ошибки прогонов — `GET /api/v1/transcode/hwaccel` (администратор), повторить — `POST /api/v1/transcode/hwaccel/test`. В образе FFmpeg умеет VA-API, но драйвера VA (Intel iHD, Mesa) в образе пока нет; NVENC в образе нет (Alpine/musl, а `libcuda` — только glibc): для NVIDIA укажите в `[transcode] ffmpeg` свою LGPL-сборку FFmpeg с `--enable-nvenc`. Рабочие файлы — в `/var/lib/kinolune-server/cache/transcode`, очищаются при запуске.
+- **Транскодирование (SRV-008):** в образе есть наш FFmpeg под LGPL-2.1+ — `ffmpeg` и `ffprobe` в `/usr/lib/kinolune-server` (сборка `tools/ffmpeg/server.sh`, H.264 — OpenH264, звук — AAC; GPL-энкодеров x264/x265 нет). Он добавляет к образу ≈ 36 МБ (без сжатия ≈ 31 → 67 МБ). Сервер перекодирует только для плееров, которые файл не откроют (браузер, Chromecast, AVPlayer, слабая сеть); остальным отдаёт файл как есть. Настройки — `[transcode]` в конфиге: `enabled`, `max_transcodes` (2), `idle_secs` (60), `ffmpeg`, `ffprobe`; выключить — `ALPHA_MEDIA_TRANSCODE=off`. **Видеокарта (SRV-009):** `[transcode] hwaccel = "auto"` (по умолчанию) при старте пробует NVENC, QSV, VA-API и др. коротким тестовым прогоном и берёт первый рабочий, иначе — OpenH264; HDR перекодируется в SDR (`tonemap_vaapi` на GPU или `zscale` на CPU). Результат и ошибки прогонов — `GET /api/v1/transcode/hwaccel` (администратор), повторить — `POST /api/v1/transcode/hwaccel/test`. FFmpeg в образе умеет VA-API, драйвер Intel лежит рядом, драйвер AMD ставится отдельно (выше); NVENC в образе нет (Alpine/musl, а `libcuda` — только glibc): для NVIDIA укажите в `[transcode] ffmpeg` свою LGPL-сборку FFmpeg с `--enable-nvenc`. Рабочие файлы — в `/var/lib/kinolune-server/cache/transcode`, очищаются при запуске.
 
 ### Проверка подписи
 
@@ -180,5 +193,6 @@ packaging/server/test/binary-smoke.sh bin target/release/alpha-media   # /health
 packaging/server/test/binary-smoke.sh image kinolune-server             # /health у образа
 packaging/server/test/systemd-smoke.sh target/release/alpha-media       # systemctl start в контейнере с systemd
 packaging/server/test/install-smoke.sh debian kinolune-server-*-musl.tar.gz  # установщик: debian|ubuntu|fedora|arch
+packaging/server/test/whole-computer-smoke.sh fedora kinolune-server    # весь компьютер, закрытая домашняя папка, обновление с alpha.3 (SRV-028)
 packaging/server/test/compose-smoke.sh kinolune-server                   # docker compose up -d, /health и mDNS из соседнего контейнера
 ```

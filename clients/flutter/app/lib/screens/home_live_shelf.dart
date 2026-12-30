@@ -406,7 +406,15 @@ class _Lifecycle with WidgetsBindingObserver {
 
 /// The row on Home; nothing while the module is off or no one is live.
 class HomeLiveShelf extends StatelessWidget {
-  const HomeLiveShelf({super.key, this.padTop = false});
+  const HomeLiveShelf({
+    super.key,
+    this.padTop = false,
+    this.shownAbove = false,
+  });
+
+  /// The streams are the first row of a TV (DSN-065): the shelf only keeps
+  /// them fresh and draws nothing.
+  final bool shownAbove;
 
   /// Keep clear of the status bar (the row is the top of the page).
   final bool padTop;
@@ -420,6 +428,7 @@ class HomeLiveShelf extends StatelessWidget {
           ? _LiveShelf(
               controller: HomeLiveController.of(services),
               padTop: padTop,
+              shownAbove: shownAbove,
             )
           : const SizedBox.shrink(),
     );
@@ -434,7 +443,13 @@ class _Slot {
 }
 
 class _LiveShelf extends StatefulWidget {
-  const _LiveShelf({required this.controller, required this.padTop});
+  const _LiveShelf({
+    required this.controller,
+    required this.padTop,
+    required this.shownAbove,
+  });
+
+  final bool shownAbove;
 
   final HomeLiveController controller;
   final bool padTop;
@@ -585,10 +600,13 @@ class _LiveShelfState extends State<_LiveShelf>
   Widget build(BuildContext context) {
     super.build(context);
     final slots = _slots;
-    if (slots.isEmpty) return const SizedBox(width: double.infinity);
+    if (slots.isEmpty || widget.shownAbove) {
+      return const SizedBox(width: double.infinity);
+    }
     final d = KDensity.of(context);
     final l = context.l10n;
     final width = d.landscapeWidth;
+    final live = slots.where((s) => !s.leaving).length;
     final shell = context.findAncestorStateOfType<AppShellState>();
     return Padding(
       key: const ValueKey('home-live-shelf'),
@@ -597,7 +615,10 @@ class _LiveShelfState extends State<_LiveShelf>
         bottom: d.rowGap,
       ),
       child: MediaRow(
-        title: l.twitchLiveNow,
+        // On a TV the shelf says how many are on the air (DSN-065).
+        title: d.isTv && live > 0
+            ? '${l.twitchLiveNow} · $live'
+            : l.twitchLiveNow,
         itemCount: slots.length,
         height: twitchRowHeight(
           d,
@@ -606,6 +627,7 @@ class _LiveShelfState extends State<_LiveShelf>
         ),
         onSeeAll: shell == null ? null : () => _seeAll(context),
         seeAllTileWidth: width,
+        total: live,
         itemBuilder: (context, i) {
           final slot = slots[i];
           final s = slot.stream;

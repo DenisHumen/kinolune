@@ -365,6 +365,17 @@ class HomeFeed {
     _ => Stream.value(const <LibraryItem>[]),
   };
 
+  /// Every favourite film and show, whatever is pinned to Home.
+  Stream<List<LibraryItem>> allFavorites() => switch (library) {
+    final LibraryLists l => l.favorites().map(
+      (items) => [
+        for (final i in items)
+          if (i.kind == ItemKind.movie || i.kind == ItemKind.show) i,
+      ],
+    ),
+    _ => Stream.value(const <LibraryItem>[]),
+  };
+
   /// Far enough for the Continue row.
   static bool _started(Progress p) => p.durationMs > 0
       ? p.positionMs / p.durationMs >= continueWatchingMin
@@ -476,18 +487,20 @@ Stream<T> latestOnChange<T>(Stream<void> ticks, Future<T> Function() run) {
 /// all of it: five thousand films held the main thread for a tenth of a
 /// second before the first frame. With servers of the user ([family]) the
 /// whole list is needed: their titles are compared with it.
-Stream<List<LibraryItem>> homeTitles(
+///
+/// `total` is how many there are in all, whatever was read of them (DSN-065).
+Stream<LibraryPage> homeTitles(
   Library lib,
   ItemKind kind,
   ServerFamily? family,
 ) {
-  Stream<List<LibraryItem>> all() =>
-      kind == ItemKind.show ? lib.shows() : lib.movies();
+  Stream<LibraryPage> all() =>
+      (kind == ItemKind.show ? lib.shows() : lib.movies()).map(
+        (l) => LibraryPage(items: l, total: l.length, offset: 0),
+      );
   if (lib is! RustLibrary) return all();
   return homePageOrAll(
-    page: () => lib
-        .watchQuery(LibraryQuery(kind), limit: HomeFeed.rowLimit)
-        .map((p) => p.items),
+    page: () => lib.watchQuery(LibraryQuery(kind), limit: HomeFeed.rowLimit),
     all: all,
     needsAll: () =>
         family != null && (family.active || family.titles(kind).isNotEmpty),

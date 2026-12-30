@@ -267,6 +267,13 @@ impl Caps {
         }
     }
 
+    /// Whether the text of subtitles can be written next to the segments
+    /// (SRV-031): an FFmpeg built without it would not start at all.
+    #[must_use]
+    pub fn writes_text(&self) -> bool {
+        self.has_encoder("webvtt")
+    }
+
     fn has_encoder(&self, name: &str) -> bool {
         self.encoders.iter().any(|e| e == name)
     }
@@ -955,6 +962,8 @@ mod tests {
         assert_eq!(c.tonemaps(None), vec![Tonemap::Opencl, Tonemap::Zscale]);
         let bare = Caps::parse(" V....D libopenh264 x\n", "", "");
         assert!(bare.kinds().is_empty() && bare.tonemaps(None).is_empty());
+        assert!(!bare.writes_text());
+        assert!(Caps::parse(" S..... webvtt WebVTT\n", "", "").writes_text());
     }
 
     #[test]

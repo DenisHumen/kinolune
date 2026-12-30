@@ -251,6 +251,58 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("DELETE", "/api/v1/libraries/999", 404)],
         ),
         (
+            "GET /api/v1/deletions",
+            vec![call("GET", "/api/v1/deletions", 200)],
+        ),
+        (
+            "POST /api/v1/deletions",
+            vec![
+                json("POST", "/api/v1/deletions", "{}", 400),
+                json("POST", "/api/v1/deletions", r#"{"items":["t1"]}"#, 400),
+                json("POST", "/api/v1/deletions", r#"{"files":[999]}"#, 404),
+            ],
+        ),
+        (
+            "POST /api/v1/deletions/plan",
+            vec![
+                json("POST", "/api/v1/deletions/plan", "{}", 400),
+                json(
+                    "POST",
+                    "/api/v1/deletions/plan",
+                    r#"{"items":["m999"]}"#,
+                    404,
+                ),
+            ],
+        ),
+        (
+            "DELETE /api/v1/deletions/{library}/{id}",
+            vec![call("DELETE", "/api/v1/deletions/999/1", 404)],
+        ),
+        (
+            "POST /api/v1/deletions/{library}/{id}/restore",
+            vec![call("POST", "/api/v1/deletions/999/1/restore", 404)],
+        ),
+        (
+            "POST /api/v1/metadata/answers",
+            vec![json(
+                "POST",
+                "/api/v1/metadata/answers",
+                r#"{"keys":[]}"#,
+                401,
+            )],
+        ),
+        (
+            "PUT /api/v1/system/name",
+            vec![
+                json("PUT", "/api/v1/system/name", r#"{"name":"Den"}"#, 200),
+                json("PUT", "/api/v1/system/name", r#"{"name":"a\nb"}"#, 400),
+            ],
+        ),
+        (
+            "GET /api/v1/system/machine",
+            vec![call("GET", "/api/v1/system/machine", 200)],
+        ),
+        (
             "GET /api/v1/libraries/status",
             vec![call("GET", "/api/v1/libraries/status", 200)],
         ),
@@ -451,6 +503,37 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             ],
         ), // Server family from an app (SRV-025): join, read the key, leave.
         // `server/tests/family_admin.rs` covers the flows.
+        // Access from outside the home (SRV-029): `server/tests/remote_switch.rs`
+        // covers what the server does with it.
+        (
+            "GET /api/v1/remote",
+            vec![call("GET", "/api/v1/remote", 200)],
+        ),
+        (
+            "PUT /api/v1/remote",
+            vec![
+                json("PUT", "/api/v1/remote", r#"{"relay":"ftp://nope"}"#, 400),
+                json("PUT", "/api/v1/remote", r#"{"relay":"builtin"}"#, 400),
+                json("PUT", "/api/v1/remote", r#"{"enabled":false}"#, 200),
+            ],
+        ),
+        (
+            "POST /api/v1/remote/plus",
+            vec![call("POST", "/api/v1/remote/plus", 401)],
+        ),
+        (
+            "DELETE /api/v1/remote/plus",
+            vec![call("DELETE", "/api/v1/remote/plus", 401)],
+        ),
+        (
+            "PUT /api/v1/auth/family-devices",
+            vec![json(
+                "PUT",
+                "/api/v1/auth/family-devices",
+                r#"{"allowed":true}"#,
+                401,
+            )],
+        ),
         (
             "GET /api/v1/family",
             vec![call("GET", "/api/v1/family", 200)],

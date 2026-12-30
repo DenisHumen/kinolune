@@ -37,6 +37,16 @@ pub struct Folder {
     pub name: String,
     /// Absolute path on the server.
     pub path: String,
+    /// The server has no rights to read it (SRV-028).
+    #[serde(default)]
+    pub closed: bool,
+    /// The command for the server's computer that opens it.
+    #[serde(default)]
+    pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    #[serde(default)]
+    pub closed_disk: bool,
 }
 
 /// The folders inside a folder of the server.
@@ -55,9 +65,18 @@ pub struct FolderListing {
     pub truncated: bool,
 }
 
-#[derive(Deserialize)]
-struct Roots {
-    roots: Vec<Folder>,
+/// Where picking a folder starts.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FolderRoots {
+    /// The home folder, disks and usual places, and `/`.
+    pub roots: Vec<Folder>,
+    /// The server sees only the folders named when it was installed; `None`
+    /// from a server before SRV-028, which does not say.
+    #[serde(default)]
+    pub limited: Option<bool>,
+    /// The command that installed the server, for its options.
+    #[serde(default)]
+    pub install_command: Option<String>,
 }
 
 /// A library as the owner sees it.
@@ -82,6 +101,19 @@ pub struct LibraryInfo {
     pub last_scan_finished_ms: Option<i64>,
     #[serde(default)]
     pub last_error: Option<String>,
+    /// Folders in it that the server has no rights to read (SRV-028).
+    #[serde(default)]
+    pub closed_folders: u64,
+    /// The first of them, or a folder on the way to the library.
+    #[serde(default)]
+    pub closed_folder: Option<String>,
+    /// The command for the server's computer that opens it.
+    #[serde(default)]
+    pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    #[serde(default)]
+    pub closed_disk: bool,
 }
 
 impl LibraryInfo {
@@ -118,6 +150,50 @@ pub struct LibrariesStatus {
     /// Metadata from providers is on.
     #[serde(default)]
     pub metadata_enabled: bool,
+    /// The server could not give up the right to change files (SRV-028).
+    #[serde(default)]
+    pub may_change_files: bool,
+}
+
+/// Memory of the server's computer, bytes (UI-086).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct MachineMemory {
+    pub total: u64,
+    pub available: u64,
+}
+
+/// A disk with libraries on it, bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MachineDisk {
+    pub path: String,
+    pub total: u64,
+    pub available: u64,
+    #[serde(default)]
+    pub libraries: Vec<i64>,
+}
+
+/// The computer under the server, for its owner.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Machine {
+    /// Name of the server.
+    #[serde(default)]
+    pub name: String,
+    pub version: String,
+    /// `kinolune_os`, `container` or `service`.
+    pub kind: String,
+    #[serde(default)]
+    pub system: Option<String>,
+    #[serde(default)]
+    pub memory: Option<MachineMemory>,
+    #[serde(default)]
+    pub processors: u32,
+    #[serde(default)]
+    pub uptime_secs: Option<u64>,
+    /// Devices that watch or listen now; `None` before API 1.26.
+    #[serde(default)]
+    pub watching: Option<u32>,
+    #[serde(default)]
+    pub disks: Vec<MachineDisk>,
 }
 
 /// A library to create.
@@ -130,9 +206,9 @@ pub struct NewLibrary {
 }
 
 impl Client {
-    /// The folders libraries may be created in.
-    pub fn folder_roots(&self) -> Result<Vec<Folder>> {
-        Ok(self.get_json::<Roots>("/api/v1/folders/roots")?.roots)
+    /// Where picking a folder starts.
+    pub fn folder_roots(&self) -> Result<FolderRoots> {
+        self.get_json("/api/v1/folders/roots")
     }
 
     /// The folders inside `path` (absolute, inside a root).
@@ -636,6 +712,33 @@ impl Client {
                 .header(CONTENT_TYPE, "application/json")
                 .body(body.clone())
         })?)
+    }
+
+    /// The computer under the server (UI-086, API 1.23); `None` for an older
+    /// server.
+    pub fn machine(&self) -> Result<Option<Machine>> {
+        match self.get_json("/api/v1/system/machine") {
+            Ok(m) => Ok(Some(m)),
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Renames the server (UI-086); an empty name goes back to the one given
+    /// when it was installed. The name now.
+    pub fn rename_server(&self, name: &str) -> Result<String> {
+        #[derive(Deserialize)]
+        struct Named {
+            name: String,
+        }
+        let url = self.url("/api/v1/system/name");
+        let body = serde_json::json!({ "name": name }).to_string();
+        let named: Named = read_json(self.send(&|h| {
+            h.put(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)?;
+        Ok(named.name)
     }
 
     /// The AniDB account of this server (SRV-024, API 1.9); `None` for a

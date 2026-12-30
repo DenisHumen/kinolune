@@ -128,6 +128,17 @@
     { "fg": { "color": "#5D5D62" }, "bg": [{ "color": "#1A1A1B", "alpha": 0.16 }, "bg.elevated-2"], "min": 3, "themes": ["palette:onyx-light"], "note": "non-text UI (WCAG 1.4.11), ADR-0258: light control edge on a selected row" },
     { "fg": { "color": "#2F6E42" }, "bg": [{ "color": "#1A1A1B", "alpha": 0.16 }, "bg.elevated-2"], "min": 3, "themes": ["palette:onyx-light"], "note": "non-text UI (WCAG 1.4.11), ADR-0258: light status figure on a selected row" },
     { "fg": { "color": "#7A5A10" }, "bg": [{ "color": "#1A1A1B", "alpha": 0.16 }, "bg.elevated-2"], "min": 3, "themes": ["palette:onyx-light"], "note": "non-text UI (WCAG 1.4.11), ADR-0258: light status figure on a selected row" },
-    { "fg": { "color": "#A34446" }, "bg": [{ "color": "#1A1A1B", "alpha": 0.16 }, "bg.elevated-2"], "min": 3, "themes": ["palette:onyx-light"], "note": "non-text UI (WCAG 1.4.11), ADR-0258: light status figure on a selected row" }
+    { "fg": { "color": "#A34446" }, "bg": [{ "color": "#1A1A1B", "alpha": 0.16 }, "bg.elevated-2"], "min": 3, "themes": ["palette:onyx-light"], "note": "non-text UI (WCAG 1.4.11), ADR-0258: light status figure on a selected row" },
+    { "fg": { "color": "#F4F4F5" }, "bg": [{ "color": "#08080A", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): text on the bare room" },
+    { "fg": { "color": "#C7C7CC" }, "bg": [{ "color": "#141416", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): second text on a matte row" },
+    { "fg": { "color": "#96969C" }, "bg": [{ "color": "#141416", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): third text on a matte row" },
+    { "fg": { "color": "#08080A" }, "bg": [{ "color": "#F4F4F5", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): text on the white focus" },
+    { "fg": { "color": "#3A3A40" }, "bg": [{ "color": "#F4F4F5", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): second text on the white focus" },
+    { "fg": { "color": "#C7C7CC" }, "bg": [{ "color": "#08080A", "alpha": 0.78 }], "backdrops": ["#ffffff"], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): second text on a white picture under the shade" },
+    { "fg": { "color": "#C7C7CC" }, "bg": [{ "color": "#08080A", "alpha": 0.74 }], "backdrops": ["#ffffff"], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): second text on glass over a white picture" },
+    { "fg": { "color": "#F4F4F5" }, "bg": [{ "color": "#08080A", "alpha": 0.78 }], "backdrops": ["#ffffff"], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): text on a white card under the shade" },
+    { "fg": { "color": "#C7C7CC" }, "bg": [{ "color": "#4A4A4C", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): caption on the lightest ground the light may make" },
+    { "fg": { "color": "#C7C7CC" }, "bg": [{ "color": "#08080A", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): second text on the bare room" },
+    { "fg": { "color": "#96969C" }, "bg": [{ "color": "#08080A", "alpha": 1 }], "min": 4.5, "note": "TV mode (DSN-061, tv-mode.md 2.4): third text on the bare room" }
   ]
 }

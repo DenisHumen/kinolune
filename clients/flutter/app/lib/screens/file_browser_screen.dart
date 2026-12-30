@@ -40,6 +40,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import 'away_offer.dart' show reachOwnServer;
 import 'detail_sections.dart' show formatSize;
 import '../widgets/undo_snack.dart' show kUndoSnackDuration;
 import 'own_videos.dart' show contentKindsOf;
@@ -238,7 +239,26 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
       if (!mounted || generation != _generation) return;
       setState(() => _error = e);
     }
+    if (_error != null || _listing?.liveError != null) await _away();
   }
+
+  /// SRV-029: the folder is of the own server and the person is not at home:
+  /// said once for this page, after what went wrong is on it.
+  Future<void> _away() async {
+    if (_awayAsked || widget.source.type != SourceType.kinolune) return;
+    _awayAsked = true;
+    final generation = _generation;
+    var told = false;
+    final went = await reachOwnServer(
+      context,
+      widget.source,
+      answered: () => told = true,
+    );
+    // «Повторить» found a way: read the folder again.
+    if (told && went && mounted && generation == _generation) await _load();
+  }
+
+  bool _awayAsked = false;
 
   /// LIB-025: what the subfolders hold; nothing without the core.
   Future<Map<String, FolderContent>> _readKinds() async {

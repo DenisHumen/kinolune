@@ -23,7 +23,6 @@ import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
-import 'package:kinolune/shell/glass_nav_bar.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/artwork.dart';
 import 'package:kinolune/widgets/notice_capsule.dart';
@@ -223,10 +222,10 @@ void main() {
       // The next one shows its edge, in words for a screen reader (DSN-054).
       expect(t.widget<NoticeStackEdge>(find.byType(NoticeStackEdge)).more, 1);
       expect(FocusManager.instance.primaryFocus, same(before));
-      // Top right on TV.
+      // Top right on TV, whose canvas is half of this screen (DSN-061).
       final box = t.getRect(_card);
       expect(box.right, greaterThan(1920 - 120));
-      expect(box.top, lessThan(120));
+      expect(box.top, lessThan(120 * 2));
 
       await t.pump(InAppNotice.defaultDuration);
       await settle(t, 4);
@@ -327,7 +326,7 @@ void main() {
         final card = t.getRect(
           find.byKey(const ValueKey('in-app-notice-glass')),
         );
-        final bar = t.getRect(find.byType(GlassNavBar));
+        final bar = t.getRect(find.byKey(const ValueKey('nav-top-glass')));
         expect(card.overlaps(bar), isFalse, reason: '$card on $bar');
         expect(card.top, greaterThan(bar.bottom));
         expect(card.right, closeTo(size.width, 48));

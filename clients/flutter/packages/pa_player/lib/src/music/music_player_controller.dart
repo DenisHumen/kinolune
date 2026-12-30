@@ -250,7 +250,17 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> setDucked(bool ducked) async {
     if (ducked == _ducked) return;
     _ducked = ducked;
-    await _engine?.setVolume(ducked ? duckedVolume : 100);
+    await _engine?.setVolume(_volume);
+  }
+
+  double _fade = 1;
+  double get _volume => (_ducked ? duckedVolume : 100) * _fade;
+
+  /// The sleep timer fades the music out before the pause; 1 is its volume.
+  Future<void> setFade(double factor) async {
+    if (factor == _fade) return;
+    _fade = factor;
+    await _engine?.setVolume(_volume);
   }
 
   void resume() {
@@ -494,12 +504,13 @@ class MusicPlayerController extends ChangeNotifier {
     _interrupted = false;
     final ms = snapshot['positionMs'];
     // The saved playhead belongs to the saved current track, which
-    // [resolve] may have dropped.
+    // [resolve] may have dropped, or given another id.
     final tracks = snapshot['tracks'] as List;
     final at = snapshot['position'];
-    final saved = at is int && at >= 0 && at < tracks.length
+    var saved = at is int && at >= 0 && at < tracks.length
         ? musicRequestFromJson(tracks[at])
         : null;
+    if (saved != null && resolve != null) saved = resolve(saved);
     final cur = queue.current;
     final same =
         saved != null &&

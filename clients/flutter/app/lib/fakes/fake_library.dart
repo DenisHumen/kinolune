@@ -160,6 +160,7 @@ class FakeLibrary
     required String uiLanguage,
     required bool internet,
     String? serverUrl,
+    String? language,
   }) async {
     trailerRequests.add((itemId, internet));
     final extras = (await details(itemId)).extras;
@@ -173,13 +174,26 @@ class FakeLibrary
       return Trailer(source: TrailerSource.server, url: serverUrl);
     }
     if (!internet) return null;
-    return [
-      ?onlineTrailers[itemId],
-      ...?nextTrailers[itemId],
-    ].where((t) => !refusedTrailers.contains(t.videoKey)).firstOrNull;
+    final online = _onlineOf(itemId);
+    return (language == null
+            ? null
+            : online.where((t) => t.language == language).firstOrNull) ??
+        online.firstOrNull;
   }
 
-  /// What comes after [onlineTrailers] when that one is refused; for tests.
+  List<Trailer> _onlineOf(String itemId) => [
+    ?onlineTrailers[itemId],
+    ...?nextTrailers[itemId],
+  ].where((t) => !refusedTrailers.contains(t.videoKey)).toList();
+
+  @override
+  Future<List<String>> trailerLanguages(
+    String itemId, {
+    required String uiLanguage,
+  }) async => {for (final t in _onlineOf(itemId)) ?t.language}.toList();
+
+  /// What comes after [onlineTrailers] when that one is refused or another
+  /// language is chosen; for tests.
   final Map<String, List<Trailer>> nextTrailers = {};
 
   /// Video ids of every [refuseTrailer] call.
@@ -332,6 +346,7 @@ class FakeLibrary
     supportsFilters: true,
     defaultSort: recentlyAddedFirst,
     genresOf: demoGenres,
+    isFavorite: (i) => _favorites.value.any((f) => f.$1 == i.id),
     badgeSource: badges,
   );
 
@@ -620,6 +635,14 @@ class FakeLibrary
   /// How many deletes find the file open on the server (BUG-204).
   int busyDeletes = 0;
 
+  /// What the source refuses a plan and a delete with (SRV-030: the own
+  /// server and somebody who is not its owner); null lets them through.
+  MediaDeleteError? Function()? deleteRefusal;
+
+  void _refuseDelete() {
+    if (deleteRefusal?.call() case final e?) throw MediaDeleteException(e);
+  }
+
   /// Every [deleteMedia] call: (item ids, permanent).
   final List<(List<String>, bool)> deleteCalls = [];
 
@@ -656,7 +679,12 @@ class FakeLibrary
   }
 
   @override
-  Future<List<DeleteEntry>> deletePlan(List<String> itemIds) async => [
+  Future<List<DeleteEntry>> deletePlan(List<String> itemIds) async {
+    _refuseDelete();
+    return _plan(itemIds);
+  }
+
+  List<DeleteEntry> _plan(List<String> itemIds) => [
     for (final i in _deleteItems(itemIds))
       if (!goneItems.contains(i.id)) ...[
         DeleteEntry(
@@ -683,6 +711,7 @@ class FakeLibrary
     List<String> itemIds, {
     required bool permanent,
   }) async {
+    _refuseDelete();
     deleteCalls.add((List.of(itemIds), permanent));
     if (itemIds.any(readOnlyItems.contains)) {
       throw const MediaDeleteException(MediaDeleteError.readOnly);
@@ -1201,6 +1230,7 @@ class FakeLibrary
           sizeBytes: v.sizeBytes,
           durationMs: v.durationMs,
           isDefault: v.id == chosen,
+          ways: v.ways,
         ),
     ];
   }

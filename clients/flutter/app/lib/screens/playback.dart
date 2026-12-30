@@ -16,8 +16,10 @@ import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/watch_recorder.dart';
+import '../offline/offline_downloads.dart' show OfflineState;
 import '../platform/form_factor.dart';
 import '../services/app_services.dart';
+import '../services/server_quality.dart';
 import '../sources/jellyfin_link.dart';
 import '../sources/server_family.dart' show isFamilyItem;
 import '../subtitles/online_subtitles.dart';
@@ -27,7 +29,8 @@ import '../trakt/trakt_link.dart';
 import '../widgets/dialog_option.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/format.dart';
-import 'family_sources_sheet.dart' show openFamilyTitle;
+import 'away_offer.dart';
+import 'family_sources_sheet.dart' show playFamilyTitle;
 import 'library_lists_ui.dart';
 import 'music/player_covers.dart' show PlayingRoom;
 import 'music/playlist_io.dart' show saveQueueAsPlaylist;
@@ -35,9 +38,11 @@ import 'outside_library.dart';
 import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
+import 'routes.dart' show openItem;
 import 'video_opening.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/reach_art.dart';
 
 /// Opens the fullscreen player (pa_player) on the root navigator and saves
 /// progress to the library (PLAY-005, SYNC-014: every second, on pause,
@@ -115,8 +120,29 @@ Future<void> playVideo(
   void Function(Unplayable reason)? onUnplayable,
   List<LibraryItem>? then,
 }) async {
-  // SRV-025: a title only the user's servers have picks its server.
-  if (isFamilyItem(original)) return openFamilyTitle(context, original);
+  // SRV-025: a title only the user's servers have comes into the library
+  // first (BUG-415).
+  if (isFamilyItem(original)) {
+    return playFamilyTitle(
+      context,
+      original,
+      (context, own) => own.kind == ItemKind.show
+          ? Future.sync(() => openItem(context, own))
+          : playVideo(
+              context,
+              own,
+              wanted: wanted,
+              startPositionMs: startPositionMs,
+              fromStart: fromStart,
+              positionAtMs: positionAtMs,
+              transcode: transcode,
+              askVersion: askVersion,
+              clear: clear,
+              onUnplayable: onUnplayable,
+              then: then,
+            ),
+    );
+  }
   // UI-076: the same film pressed again while it is being opened is one
   // press; another film takes its place.
   final opening = VideoOpening.of((
@@ -205,6 +231,44 @@ Future<void> _playVideo(
     return;
   }
   final services = Services.read(context);
+  // SRV-029: away from home, and no way to the own server: said here, not
+  // by a player that waits for nothing. Another device that asked hears it
+  // from the player as before.
+  if (onUnplayable == null) {
+    // A downloaded copy needs no server.
+    final copy = services.offline?.stateOf(item.id)?.state;
+    final server = copy == OfflineState.done
+        ? null
+        : ownServerOf(services, item);
+    if (server != null &&
+        !await reachOwnServer(
+          context,
+          server,
+          busy: () => opening.waiting(context),
+          answered: opening.ready,
+        )) {
+      return;
+    }
+    if (server != null) opening.ready();
+    if (!context.mounted || !opening.wanted) return;
+    // UI-085: another server or a disk that is off: said at once, and it is
+    // asked again in case it has just been turned on.
+    if (server == null && services.outOfReach.contains(item.id)) {
+      for (final id in services.outOfReach.down) {
+        services.availability.retry('source:$id'); // l10n-ignore
+      }
+      ScaffoldMessenger.maybeOf(context)
+        ?..removeCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              outOfReachText(services, context.l10n, item.filePath),
+            ),
+          ),
+        );
+      return;
+    }
+  }
   // PLAY-017: a Blu-ray or DVD plays its main title; a protected one says
   // so instead.
   final disc = await discOf(services.library, item);
@@ -558,6 +622,10 @@ Future<PlayRequest> _request(
               if (s.language.isNotEmpty) s.id: s.language,
           },
     fileFacts: await appleEngineFacts(services, item, uri),
+    // SRV-031: away from home the quality follows the connection.
+    quality: uri == base && disc == null
+        ? await serverQualityOf(services.library, item)
+        : null,
   );
 }
 

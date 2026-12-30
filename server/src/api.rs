@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 19;
+pub const API_MINOR: u32 = 26;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -51,6 +51,7 @@ pub fn api_version() -> String {
         (name = "events", description = "Live events over WebSocket: jobs, scans, library, playback, new servers (SRV-011)"),
         (name = "libraries", description = "Library folders, scans and folder browsing for administrators (SRV-005)"),
         (name = "family", description = "Server family for administrators: status, key, leave (SRV-025)"),
+        (name = "remote", description = "Access from outside the home over iroh: settings for administrators, the use of our relay (SRV-029)"),
         (name = "twitch", description = "Twitch jobs of the server for administrators: sign-in, live monitor, recordings by rules (SRV-016, full builds)"),
         (name = "anidb", description = "AniDB account of the server for administrators: files matched by ed2k hash (SRV-024)"),
         (name = "storage", description = "Storage targets, quotas, retention, trash and use for administrators (SRV-015)"),
@@ -212,7 +213,9 @@ pub struct RemoteHealth {
     pub relay_url: Option<String>,
     /// Why the configured relay is not used and the server runs direct
     /// only: `kinolune_plus_inactive` for `kinolune-plus` without an active
-    /// Kinolune+.
+    /// Kinolune+; `kinolune_plus_waiting` (API 1.20) while no app with
+    /// Kinolune+ has asked for our relay: the server does not run the
+    /// endpoint and contacts nobody (`POST /api/v1/remote/plus` starts it).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relay_unavailable: Option<String>,
     /// Why our relay does not let the server in for now (API 1.19):

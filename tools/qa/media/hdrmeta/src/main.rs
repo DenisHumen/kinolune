@@ -4,6 +4,7 @@
 //! ```text
 //! pa-hdrmeta dovi <5|7-mel|7-fel|8.1|8.4> <in.hevc> <out.hevc>
 //! pa-hdrmeta dovi-el <7-mel|7-fel> <in.hevc> <out.hevc>
+//! pa-hdrmeta dovi-layers <7-mel|7-fel> <in.hevc> <base.hevc> <enhancement.hevc>
 //! pa-hdrmeta rpu <profile>
 //! pa-hdrmeta hdr10plus <in.hevc> <out.hevc>
 //! ```
@@ -18,6 +19,10 @@
 //!   8.1 one turned into MEL, and for FEL with a made-up residual (NLQ) part.
 //! * `dovi-el` writes that enhancement layer as a stream of its own (NAL units
 //!   of the picture as they are, plus the RPU), for files with two tracks.
+//! * `dovi-layers` takes a stream with profile 8.1 RPUs apart into the two
+//!   tracks of a Blu-ray disc: the picture without RPUs, and the same picture as
+//!   the enhancement layer with the RPUs turned into profile 7. The brightness
+//!   of every shot (L1) stays.
 //! * `rpu` prints one RPU NAL unit in hex, for unit tests.
 //! * `hdr10plus` inserts one ST 2094-40 prefix SEI (ITU-T T.35) in front of the
 //!   first slice of every access unit.
@@ -44,6 +49,7 @@ const NAL_SPS: u8 = 33;
 const NAL_PPS: u8 = 34;
 const NAL_AUD: u8 = 35;
 const NAL_SEI_PREFIX: u8 = 39;
+const NAL_RPU: u8 = 62;
 /// NAL type 63, layer 0, temporal id 0: an enhancement layer NAL unit follows.
 const EL_NAL_HEADER: [u8; 2] = [0x7E, 0x01];
 const START_CODE: &[u8] = &[0, 0, 0, 1];
@@ -55,11 +61,13 @@ fn main() -> ExitCode {
         ["dovi-el", profile, input, output] => {
             run(input, output, Mode::DoviLayer(profile.to_owned()))
         }
+        ["dovi-layers", profile, input, base, layer] => split_layers(profile, input, base, layer),
         ["rpu", profile] => print_rpu(profile),
         ["hdr10plus", input, output] => run(input, output, Mode::Hdr10Plus),
         _ => Err(
             "usage: pa-hdrmeta dovi <5|7-mel|7-fel|8.1|8.4> <in.hevc> <out.hevc>\n       \
                   pa-hdrmeta dovi-el <7-mel|7-fel> <in.hevc> <out.hevc>\n       \
+                  pa-hdrmeta dovi-layers <7-mel|7-fel> <in.hevc> <base.hevc> <enhancement.hevc>\n       \
                   pa-hdrmeta rpu <profile>\n       \
                   pa-hdrmeta hdr10plus <in.hevc> <out.hevc>"
                 .into(),
@@ -134,6 +142,33 @@ fn run(input: &str, output: &str, mode: Mode) -> Res<usize> {
     }
     fs::write(output, out)?;
     Ok(aus.len())
+}
+
+fn split_layers(profile: &str, input: &str, base: &str, layer: &str) -> Res<usize> {
+    if !matches!(profile, "7-mel" | "7-fel") {
+        return Err(format!("{profile} has no enhancement layer (use 7-mel or 7-fel)").into());
+    }
+    let data = fs::read(input)?;
+    let nals = split_annex_b(&data);
+    let (mut bl, mut el) = (Vec::new(), Vec::new());
+    let mut frames = 0;
+    for nal in nals {
+        if nal_type(nal) == NAL_RPU {
+            let mut rpu = [DoviRpu::parse_unspec62_nalu(nal)?];
+            to_profile7(&mut rpu, profile == "7-fel")?;
+            push_nal(&mut el, &rpu[0].write_hevc_unspec62_nalu()?);
+            frames += 1;
+        } else {
+            push_nal(&mut bl, nal);
+            push_nal(&mut el, nal);
+        }
+    }
+    if frames == 0 {
+        return Err("no Dolby Vision RPUs found".into());
+    }
+    fs::write(base, bl)?;
+    fs::write(layer, el)?;
+    Ok(frames)
 }
 
 fn print_rpu(profile: &str) -> Res<usize> {

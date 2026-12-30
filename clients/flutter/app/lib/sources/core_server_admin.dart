@@ -113,8 +113,13 @@ class _CoreSession implements ServerSession {
   @override
   Future<String> syncInvite() => _guard(() => _core.deviceInvite());
 
-  static ServerFolder _folder(CoreServerFolder f) =>
-      ServerFolder(name: f.name, path: f.path);
+  static ServerFolder _folder(CoreServerFolder f) => ServerFolder(
+    name: f.name,
+    path: f.path,
+    closed: f.closed,
+    openCommand: f.openCommand,
+    closedDisk: f.closedDisk,
+  );
 
   static ServerLibrary _library(CoreServerLibrary l) => ServerLibrary(
     id: l.id,
@@ -125,11 +130,21 @@ class _CoreSession implements ServerSession {
     files: l.files.toInt(),
     lastScanMs: l.lastScanFinishedMs,
     lastError: l.lastError,
+    closedFolders: l.closedFolders.toInt(),
+    closedFolder: l.closedFolder,
+    openCommand: l.openCommand,
+    closedDisk: l.closedDisk,
   );
 
   @override
-  Future<List<ServerFolder>> roots() =>
-      _guard(() async => [for (final f in await _core.roots()) _folder(f)]);
+  Future<ServerFolderRoots> roots() => _guard(() async {
+    final r = await _core.roots();
+    return ServerFolderRoots(
+      [for (final f in r.roots) _folder(f)],
+      limited: r.limited,
+      installCommand: r.installCommand,
+    );
+  });
 
   @override
   Future<ServerFolderListing> folders(String path) => _guard(() async {
@@ -151,6 +166,7 @@ class _CoreSession implements ServerSession {
       scanningLibrary: s.scanning,
       filesFound: s.filesFound.toInt(),
       queuedScans: s.queuedScans.toInt(),
+      mayChangeFiles: s.mayChangeFiles,
     );
   });
 
@@ -261,6 +277,58 @@ class _CoreSession implements ServerSession {
 
   @override
   Future<void> removeAnidb() => _guard(() => _core.removeAnidb());
+
+  @override
+  Future<List<ServerTrashed>?> trash() => _guard(() async {
+    final all = await _core.trash();
+    return all == null
+        ? null
+        : [
+            for (final t in all)
+              ServerTrashed(
+                library: t.library_,
+                ids: t.ids,
+                path: t.path,
+                isFolder: t.isFolder,
+                expiresAt: DateTime.fromMillisecondsSinceEpoch(t.expiresMs),
+              ),
+          ];
+  });
+
+  @override
+  Future<void> restoreTrashed(ServerTrashed item) =>
+      _guard(() => _core.restoreTrashed(library_: item.library, ids: item.ids));
+
+  @override
+  Future<void> purgeTrashed(ServerTrashed item) =>
+      _guard(() => _core.purgeTrashed(library_: item.library, ids: item.ids));
+
+  @override
+  Future<ServerMachine?> machine() => _guard(() async {
+    final m = await _core.machine();
+    if (m == null) return null;
+    return ServerMachine(
+      name: m.name,
+      version: m.version,
+      kind: ServerMachineKind.parse(m.kind),
+      system: m.system,
+      memoryTotal: m.memoryTotal?.toInt(),
+      memoryAvailable: m.memoryAvailable?.toInt(),
+      watching: m.watching ?? 0,
+      disks: [
+        for (final d in m.disks)
+          ServerDisk(
+            path: d.path,
+            total: d.total.toInt(),
+            available: d.available.toInt(),
+          ),
+      ],
+    );
+  });
+
+  @override
+  Future<String> renameServer(String name) =>
+      _guard(() => _core.renameServer(name: name));
 
   static ServerTwitchLogin _twitchLogin(CoreServerTwitchLogin l) =>
       ServerTwitchLogin(

@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -287,31 +288,37 @@ void main() {
           formFactor: FormFactor.tv,
         );
         expect(_shell(t).menuSections, hasLength(9));
-        final bar = find.byType(GlassNavBar);
-        final places = find.descendant(
-          of: bar,
-          matching: find.byWidgetPredicate(
-            (w) => '${w.runtimeType}' == '_Item',
-          ),
-        );
+        // DSN-064: the search and the settings are pictures, the rest words.
+        final glass = t.getRect(find.byKey(const ValueKey('nav-top-glass')));
         final words = <Rect>[];
-        for (final e
-            in find
-                .descendant(of: places, matching: find.byType(Text))
-                .evaluate()) {
-          words.add(t.getRect(find.byElementPredicate((x) => identical(x, e))));
+        for (final s in _shell(t).menuSections) {
+          if (s == Section.search || s == Section.settings) continue;
+          final word = find.descendant(
+            of: find.byKey(ValueKey('tv-tab-${s.name}')),
+            matching: find.byType(Text),
+          );
+          expect(word, findsOneWidget, reason: s.name);
+          expect(
+            t
+                .renderObject<RenderParagraph>(
+                  find.descendant(of: word, matching: find.byType(RichText)),
+                )
+                .didExceedMaxLines,
+            isFalse,
+            reason: s.name,
+          );
+          words.add(t.getRect(word));
         }
         expect(words, hasLength(7));
         for (var i = 1; i < words.length; i++) {
           expect(words[i].left - words[i - 1].right, greaterThan(12));
         }
-        final logo = find.descendant(
-          of: bar,
-          matching: find.byType(KinoluneLogo),
+        // The capsule stays between the profile and the clock.
+        expect(glass.left, greaterThanOrEqualTo(0));
+        expect(
+          glass.right,
+          lessThan(t.getRect(find.byKey(const ValueKey('nav-tv-clock'))).left),
         );
-        if (logo.evaluate().isNotEmpty) {
-          expect(t.getRect(logo).right, lessThan(words.first.left - 12));
-        }
         await _close(t);
       });
     }

@@ -136,6 +136,10 @@ pub struct ItemSource {
     pub library_id: i64,
     /// Path inside the library.
     pub path: String,
+    /// `<size>:<OSHash>` of the file, when the server knows it (API 1.20):
+    /// equal on two servers for the same file.
+    #[serde(default)]
+    pub content_id: Option<String>,
 }
 
 /// A movie, show, episode or track.
@@ -386,6 +390,9 @@ pub struct File {
     pub modified_ms: Option<i64>,
     #[serde(default)]
     pub duration_ms: Option<i64>,
+    /// OSHash, when the server knows it (API 1.20).
+    #[serde(default)]
+    pub oshash: Option<String>,
     #[serde(default)]
     pub work: Option<FileWork>,
     #[serde(default)]
@@ -680,4 +687,19 @@ pub struct Playback {
     pub reasons: Vec<String>,
     #[serde(default)]
     pub duration_ms: Option<u64>,
+    /// The subtitle stream a transcode keeps as text (API 1.25).
+    #[serde(default)]
+    pub subtitle_stream: Option<u32>,
+}
+
+/// What a metadata provider said, as the server keeps it (SRV-032).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ProviderAnswer {
+    /// The question, without credentials: the same on every device.
+    pub key: String,
+    pub body: String,
+    /// When the provider said it, Unix seconds.
+    pub fetched_at: u64,
+    /// When to ask it again, Unix seconds.
+    pub expires_at: u64,
 }

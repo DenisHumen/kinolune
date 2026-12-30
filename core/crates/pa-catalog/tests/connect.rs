@@ -437,6 +437,15 @@ fn check_now_picks_up_a_new_file_on_a_network_source() {
     // Checked a moment ago: a check asking for an hour's age does nothing.
     watcher.check_now(Duration::from_secs(3600));
     assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
+
+    // BUG-415: its server has something new: that source, whatever its age.
+    connector.fs.put("/Movies/Alien (1979)/Alien.1979.mkv", 11);
+    watcher.check_source(id + 1);
+    assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
+    watcher.check_source(id);
+    let e = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!((e.source_id, e.reason), (id, WatchReason::Check));
+    assert_eq!(titles(&cat), ["Alien", "Dune", "Heat", "The Matrix"]);
     drop(watcher);
 }
 
@@ -633,6 +642,16 @@ fn a_start_without_a_secret_store_fails_network_sources_and_not_local_ones() {
         .id;
     let from = std::time::Instant::now();
     assert!(cat.connect(local).is_ok(), "a local folder never waits");
+    // SRV-032: nor does the metadata run after a scan, whose sources have no
+    // answers to give.
+    let own: Arc<dyn pa_catalog::pa_metadata::cache::ProviderCache> =
+        Arc::new(pa_catalog::pa_metadata::cache::MemoryCache::default());
+    let shared = cat.shared_answers(Arc::clone(&own));
+    assert!(Arc::ptr_eq(&shared, &own));
+    assert!(
+        from.elapsed() < Duration::from_secs(5),
+        "it waited for the network sources"
+    );
     slow.settle(Arc::new(LocalConnector));
     assert!(cat.connect(id).is_err());
     assert!(from.elapsed() < Duration::from_secs(30));

@@ -163,9 +163,18 @@ void main() {
     final services = await demoServices(library: FakeLibrary.items([item]));
     await t.pumpWidget(testApp(services, formFactor: ff));
     await _load(t);
-    expect(find.byKey(const ValueKey('home-hero')), findsOneWidget);
+    // DSN-065: a TV has no banner, the words under the card open the page.
+    final tv = ff == FormFactor.tv;
+    expect(
+      find.byKey(ValueKey(tv ? 'tv-home-first' : 'home-hero')),
+      findsOneWidget,
+    );
     await capture(t, 'home-$name');
-    await t.tap(find.byKey(const ValueKey('home-hero-details')));
+    await t.tap(
+      tv
+          ? find.byKey(ValueKey('tv-first-${item.id}'))
+          : find.byKey(const ValueKey('home-hero-details')),
+    );
     await _load(t);
     expect(find.byType(MovieDetailScreen), findsOneWidget);
     await capture(t, 'detail-$name');

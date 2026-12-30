@@ -17,6 +17,8 @@ Usage: alpha-media [--config <file.toml>]
 Commands:
   rotate-token-key     New key for access tokens; every session ends and
                        everyone signs in again. Stop the server first.
+  can-lock             Whether ALPHA_MEDIA_READ_ONLY works on this computer:
+                       exit code 0, or 1 and the reason
   qr <text>            Print <text> as a QR code (the installer shows the
                        address of the web page with it)
 
@@ -40,6 +42,12 @@ Environment (overrides the file):
                           own address (Docker Desktop), host or host:port
   ALPHA_MEDIA_ROOTS       folders the web page and the apps may pick libraries
                           from, separated by ':' (default: the whole disk)
+  ALPHA_MEDIA_WHOLE_COMPUTER  on: these folders are the whole computer, mounted
+                          into a container one by one; shown as /
+  ALPHA_MEDIA_HOME        home folder of the person: picking folders starts there
+  ALPHA_MEDIA_KEEP_FILES  on: films cannot be deleted from the app
+  ALPHA_MEDIA_READ_ONLY   on: change files only in the server's own folders and
+                          those its configuration names (Linux 6.2 or newer)
   ALPHA_MEDIA_FFMPEG      ffmpeg program for transcoding (ffprobe next to it)
   ALPHA_MEDIA_TRANSCODE   on (default) or off: transcode for limited players
   ALPHA_MEDIA_SECRETS_KEY_FILE  key of the secrets file, kept outside the data
@@ -60,6 +68,9 @@ enum Command {
     Exit(&'static str),
     OpenApi,
     Qr(String),
+    CanLock,
+    Closed(PathBuf),
+    KeepFiles(String, Option<PathBuf>),
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
@@ -75,6 +86,16 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String>
                 config = Some(PathBuf::from(path));
             }
             "rotate-token-key" => rotate = true,
+            "can-lock" => return Ok(Command::CanLock),
+            "keep-files" => {
+                let user = args.next().ok_or("keep-files needs an account")?;
+                return Ok(Command::KeepFiles(user, args.next().map(PathBuf::from)));
+            }
+            "closed" => {
+                return Ok(Command::Closed(
+                    args.next().ok_or("closed needs a path")?.into(),
+                ));
+            }
             "qr" => return Ok(Command::Qr(args.next().ok_or("qr needs a text")?)),
             other => return Err(format!("unknown argument {other:?}")),
         }
@@ -111,11 +132,58 @@ fn main() -> ExitCode {
                 None => ExitCode::FAILURE,
             };
         }
+        // For the installer: what opens this folder, as the app shows it.
+        Ok(Command::Closed(dir)) => {
+            let dir = pa_server::places::closed_on_the_way(&dir).unwrap_or(dir);
+            let how = pa_server::places::opening(&dir);
+            if how.disk {
+                println!("disk");
+            } else if let Some(command) = how.command {
+                println!("{command}");
+            }
+            return ExitCode::SUCCESS;
+        }
+        #[cfg(target_os = "linux")]
+        Ok(Command::KeepFiles(user, socket)) => {
+            let _ = logging::init(&pa_server::config::LogConfig::default());
+            match (socket, user.parse()) {
+                (None, Ok(uid)) => pa_server::keeper::run(uid),
+                (None, Err(_)) => eprintln!("alpha-media: keep-files needs a number"),
+                (Some(socket), _) => {
+                    let Err(e) = pa_server::keeper::run_at(&user, &socket);
+                    eprintln!("alpha-media: {e}");
+                }
+            }
+            return ExitCode::FAILURE;
+        }
+        #[cfg(not(target_os = "linux"))]
+        Ok(Command::KeepFiles(..)) => return ExitCode::FAILURE,
+        Ok(Command::CanLock) => {
+            return match pa_server::landlock::works() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    println!("{e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         Err(e) => {
             eprintln!("alpha-media: {e}\n\n{USAGE}");
             return ExitCode::from(2);
         }
     };
+    // SRV-030: the image starts as root only for this.
+    #[cfg(target_os = "linux")]
+    if let Some(uid) = std::env::var("ALPHA_MEDIA_RUN_AS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+    {
+        let dir = std::env::var_os("ALPHA_MEDIA_DATA_DIR").map_or_else(PathBuf::new, PathBuf::from);
+        if let Err(e) = pa_server::keeper::split(uid, &dir) {
+            eprintln!("alpha-media: cannot give up the rights of root: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
     let config = match Config::load(config_path.as_deref()) {
         Ok(config) => config,
         Err(e) => {
@@ -186,6 +254,18 @@ fn rotate_token_key(config: &Config) -> Result<(), pa_server::Error> {
 fn run(config: &Config) -> Result<(), pa_server::Error> {
     let dirs = config.dirs()?;
     let _lock = lock_data_dir(&dirs.data)?;
+    if config.folders.read_only {
+        // Before the runtime: threads that run already would not be held.
+        let own = config.writes_to()?;
+        let own: Vec<&Path> = own.iter().map(PathBuf::as_path).collect();
+        match pa_server::landlock::only_write_to(&own) {
+            Ok(()) => tracing::info!("the server changes files only in its own folders"),
+            Err(e) => {
+                pa_server::landlock::refused();
+                tracing::warn!(reason = %e, "cannot give up the right to change files");
+            }
+        }
+    }
     let runtime = Runtime::start(RuntimeConfig {
         app_dir_name: config::APP_DIR_NAME.to_owned(),
         ..RuntimeConfig::default().with_dirs(dirs)

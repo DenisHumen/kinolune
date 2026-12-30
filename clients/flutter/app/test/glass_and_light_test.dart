@@ -13,6 +13,7 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/theme/room.dart';
+import 'package:kinolune/tv_mode/parts/tv_parts.dart' show TvRim;
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/hero_art.dart' show HeroFadeOut;
@@ -111,7 +112,12 @@ void main() {
     await _pump(t, ff: FormFactor.tv, size: const Size(960, 540));
     await pressKey(t, LogicalKeyboardKey.arrowDown);
     await settle(t, 8);
-    expect(_rings(t), 1);
+    // A picture has the white rim of the TV mode, everything else the ring.
+    final rims = find
+        .byWidgetPredicate((w) => w is TvRim && w.focused)
+        .evaluate()
+        .length;
+    expect(_rings(t) + rims, 1);
     await _close(t);
   });
 

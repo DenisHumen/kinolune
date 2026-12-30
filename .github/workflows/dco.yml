@@ -4,6 +4,9 @@
 #   signoff  — every commit carries a DCO `Signed-off-by` line (ADR-0005)
 #   pr-title — the PR title follows CONTRIBUTING.md:
 #              `<type>(<scope>): <summary> [<ID>]`
+#              (Hosted Weblate keeps its own title, COMM-006)
+#   weblate  — a PR opened by the Hosted Weblate bot changes only
+#              translated ARB files (docs/dev/translations.md)
 #   claims   — no older open PR holds the same task (REPO-021)
 #   files    — a PR with [ID] in its title updates the file of that task
 #              (REPO-022); drafts, Dependabot, releases and reverts are free
@@ -43,7 +46,16 @@ jobs:
       - name: Check Conventional Commits title with task ID
         env:
           TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          # COMM-006: Hosted Weblate opens translation PRs with a fixed title
+          # ("Translations update from Hosted Weblate"). Accepted only from the
+          # bot itself (the PR author cannot be forged); the step "Weblate PR
+          # scope" below limits such PRs to translated ARB files.
+          if [ "$PR_AUTHOR" = "weblate" ] && [[ "$TITLE" =~ ^Translations\ update\ from\ [^\ ].*[^\ ]$ ]]; then
+            printf 'Weblate translation PR: %s\n' "$TITLE"
+            exit 0
+          fi
           # Workstream scopes from CONTRIBUTING.md plus `deps` for Dependabot.
           scopes='core|net|lib|meta|play|play-and|play-apl|play-dsk|ui|tv|sync|srv|mus|twi|dist|dsn|pkg|qa|docs|legal|site|comm|repo|ci|roadmap|deps|app|release'
           types='feat|fix|docs|ci|build|chore|test|refactor|perf|style|revert'
@@ -105,6 +117,16 @@ jobs:
             fi
           done
           exit $missing
+      - name: Weblate PR scope
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && github.event.pull_request.user.login == 'weblate' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -o pipefail
+          # The rule of the base branch: a PR does not get to change its own limit.
+          git show "$BASE:tools/l10n/weblate_scope.py" > "$RUNNER_TEMP/weblate_scope.py"
+          git -c core.quotepath=off diff --no-renames --name-only "$BASE...$HEAD" | python3 -I "$RUNNER_TEMP/weblate_scope.py"
       - name: No older open PR holds the task
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         env:

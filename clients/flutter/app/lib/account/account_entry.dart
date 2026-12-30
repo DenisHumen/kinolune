@@ -4,6 +4,8 @@
 // what the picture of the person on Home opens, and a quiet row on the last
 // page of the first run. Signed in, both say who.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
@@ -11,6 +13,7 @@ import '../l10n/l10n.dart';
 import '../profiles/profile_avatar.dart';
 import '../services/app_services.dart';
 import '../sync/cloud_sync_controller.dart';
+import '../sync/find_devices.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
@@ -18,20 +21,42 @@ import '../widgets/kinolune_plus.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/whole_words.dart';
 import 'account_controller.dart';
+import 'account_photo.dart';
 import 'account_screen.dart';
 
 /// Whether this build has accounts at all.
 bool get accountOffered => kinolunePlusLaunched || kinolunePlusActive;
 
-void openAccount(BuildContext context) {
+/// [onWatch]: see [AccountScreen.onWatch].
+void openAccount(BuildContext context, {VoidCallback? onWatch}) {
   final services = Services.read(context);
   final account = sharedAccountController(services.secureStore);
   Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => AccountScreen(
         controller: account,
+        onWatch: onWatch,
         cloudSync: sharedCloudSyncController(services.sync, account),
       ),
+    ),
+  );
+}
+
+/// SUB-043: whoever has Kinolune on another device: signs in, or goes
+/// straight on to those devices when signed in already (a reinstalled iPhone
+/// app still has its account).
+void openOwnDevices(BuildContext context, {VoidCallback? onWatch}) {
+  final services = Services.read(context);
+  final account = sharedAccountController(services.secureStore);
+  if (!canFindDevices(services, account)) {
+    return openAccount(context, onWatch: onWatch);
+  }
+  unawaited(
+    openFindDevices(
+      context,
+      account: account,
+      cloudSync: sharedCloudSyncController(services.sync, account),
+      onWatch: onWatch,
     ),
   );
 }
@@ -69,7 +94,8 @@ class AccountEntry extends StatelessWidget {
 
 /// The account in Settings and «О программе»: a card of its own over the
 /// list, larger than a row of it, its sign and its words on the lines of the
-/// signs and the words below. Signed in it has the picture of the person.
+/// signs and the words below. Signed in it has the photo of the account or
+/// the picture of the person.
 class AccountCard extends StatelessWidget {
   const AccountCard({super.key, this.sign = 34});
 
@@ -139,7 +165,8 @@ class AccountCard extends StatelessWidget {
                               size: 30,
                               color: ink ?? KColors.textPrimary,
                             )
-                          : ProfileAvatar(
+                          : AccountPhoto(
+                              photo: c?.avatar,
                               avatar: AvatarRef.parse(active?.avatar),
                               name: active?.name ?? '',
                               size: side,

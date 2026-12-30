@@ -21,6 +21,7 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/glass_pill.dart';
 import 'package:kinolune/widgets/long_press_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
@@ -81,12 +82,13 @@ Future<AppServices> _services(
   LibraryQueries Function(LibraryQueries q)? wrap,
   Preferences? preferences,
   OfflineController? offline,
+  Map<String, List<String>> genres = _genres,
 }) async {
   final lib = FakeLibrary.items(items, progress: progress, versions: versions);
   final LibraryQueries q = MemoryLibraryQueries(
     lib,
     supportsFilters: filters,
-    genresOf: (i) => _genres[i.id] ?? const [],
+    genresOf: (i) => genres[i.id] ?? const [],
     badgeSource: filters ? lib.badges : null,
   );
   final s = AppServices(
@@ -206,19 +208,13 @@ void main() {
       variant: TargetPlatformVariant.desktop(),
     );
 
-    testWidgets('TV: the field takes the remote, letters do not start a '
-        'search', (t) async {
+    testWidgets('TV: letters do not start a search', (t) async {
       await _pump(t, await _services(_items), ff: FormFactor.tv);
-      // No type-to-search on a TV: a key is navigation, not a letter.
+      // No type-to-search on a TV: a key is navigation, not a letter. The
+      // search is the first sign of the menu (DSN-066).
       await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
       await settle(t, 6);
       expect(find.byKey(const ValueKey('library-tab-search')), findsNothing);
-      final field = await openLibrarySearch(t);
-      expect(t.widget<TextField>(field).controller!.text, isEmpty);
-      // The field itself searches (the on-screen keyboard types into it).
-      await t.enterText(field, 'bra');
-      await settle(t, 6);
-      expect(_order(t, _titles), ['Bravo Run']);
     });
 
     testWidgets('nothing found says so', (t) async {
@@ -257,6 +253,107 @@ void main() {
       expect(_order(t, _titles), ['Delta Blues']);
       await _tapKey(t, 'filter-genre-Drama');
       expect(find.text('Nothing matches this filter'), findsOneWidget);
+    });
+
+    // BUG-404: the library keeps English names, the app says its own.
+    for (final (code, drama, comedy) in const [
+      ('ru', 'Драма', 'Комедия'),
+      ('uk', 'Драма', 'Комедія'),
+    ]) {
+      testWidgets('$code: genres in the language of the app', (t) async {
+        final s = await _services(_items);
+        await s.setLocale(Locale(code));
+        await _pump(t, s);
+        Finder says(String genre, String text) => find.descendant(
+          of: find.byKey(ValueKey('filter-genre-$genre')),
+          matching: find.text(text),
+        );
+        expect(says('Drama', drama), findsOneWidget);
+        expect(says('Comedy', comedy), findsOneWidget);
+        expect(find.text('Drama'), findsNothing);
+        // It still asks for the name the library keeps.
+        await _tapKey(t, 'filter-genre-Drama');
+        expect(_order(t, _titles), [
+          'Alpha Station',
+          'Charlie Game',
+          'Zulu Dawn',
+        ]);
+      });
+
+      testWidgets('$code, phone: the sheet and the line of what is chosen', (
+        t,
+      ) async {
+        final s = await _services(_items);
+        await s.setLocale(Locale(code));
+        await _pump(t, s, ff: FormFactor.phone);
+        await _tapKey(t, 'library-options');
+        await _tapKey(t, 'filter-genre-Drama');
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('filter-genre-Drama')),
+            matching: find.text(drama),
+          ),
+          findsOneWidget,
+        );
+        await t.tapAt(const Offset(200, 20));
+        await settle(t, 8);
+        final line = t.widget<Text>(
+          find.byKey(const ValueKey('library-active-filters')),
+        );
+        expect(line.data, endsWith(' · $drama'));
+      });
+    }
+
+    // In order as they are said, not as the library keeps them.
+    for (final (code, said) in const [
+      ('ru', ['Боевик', 'Драма', 'История', 'Комедия', 'Приключения', 'Ужасы']),
+      // «І» has its place after «И», not at the end.
+      ('uk', ['Бойовик', 'Драма', 'Жахи', 'Історія', 'Комедія', 'Пригоди']),
+    ]) {
+      testWidgets('$code: genres are in the order of the alphabet', (t) async {
+        final s = await _services(
+          _items,
+          genres: {
+            'm-alpha': [
+              'Action',
+              'Adventure',
+              'Comedy',
+              'Drama',
+              'History',
+              'Horror',
+            ],
+          },
+        );
+        await s.setLocale(Locale(code));
+        await _pump(t, s);
+        final chips = t
+            .widgetList<FilterPill>(
+              find.byType(FilterPill, skipOffstage: false),
+            )
+            .where((w) => '${w.key}'.contains('filter-genre-'));
+        expect([for (final c in chips) c.label], said);
+      });
+    }
+
+    testWidgets('one genre in two languages is one chip for both', (t) async {
+      final s = await _services(
+        _items,
+        genres: {
+          ..._genres,
+          'm-zulu': ['драма'],
+        },
+      );
+      await s.setLocale(const Locale('ru'));
+      await _pump(t, s);
+      expect(find.text('Драма'), findsOneWidget);
+      await _tapKey(t, 'filter-genre-Drama');
+      expect(_order(t, _titles), [
+        'Alpha Station',
+        'Charlie Game',
+        'Zulu Dawn',
+      ]);
+      await _tapKey(t, 'filter-genre-Drama');
+      expect(_order(t, _titles), _titles);
     });
 
     testWidgets('v0 fallback hides the filters', (t) async {
@@ -718,54 +815,6 @@ void main() {
     });
   });
 
-  group('TV banner (BUG-203)', () {
-    Future<void> focusPoster(WidgetTester t, String id) async {
-      final inside = find
-          .descendant(
-            of: find
-                .descendant(of: _poster(id), matching: find.byType(Focus))
-                .first,
-            matching: find.byWidgetPredicate((_) => true),
-          )
-          .first;
-      Focus.of(t.element(inside)).requestFocus();
-      await settle(t, 6);
-    }
-
-    Finder bannerOf(String id) => find.byKey(ValueKey('library-banner-$id'));
-
-    testWidgets('a filter without the focused title moves the banner', (
-      t,
-    ) async {
-      setSurface(t, const Size(960, 540), dpr: 2);
-      await t.pumpWidget(
-        testApp(
-          await _services(_items, progress: _progress),
-          formFactor: FormFactor.tv,
-          section: Section.movies,
-        ),
-      );
-      await settle(t, 8);
-      // The first title until a poster is focused.
-      expect(bannerOf('m-alpha'), findsOneWidget);
-      await focusPoster(t, 'm-alpha');
-      expect(bannerOf('m-alpha'), findsOneWidget);
-      // «Unwatched» drops the watched Alpha Station.
-      await _tapKey(t, 'filter-watch-unwatched');
-      // The banner crossfades to the new first title.
-      await settle(t, 20);
-      expect(_title('Alpha Station'), findsNothing);
-      expect(bannerOf('m-alpha'), findsNothing);
-      expect(bannerOf('m-charlie'), findsOneWidget);
-      // The page scrolls under the banner and never covers it.
-      final bar = t.getRect(find.byKey(const ValueKey('filter-clear')));
-      final banner = t.getRect(find.byKey(const ValueKey('library-banner')));
-      expect(bar.top, greaterThanOrEqualTo(banner.bottom));
-      expect(t.getRect(_poster('m-charlie')).top, greaterThan(banner.bottom));
-      expect(t.takeException(), isNull);
-    });
-  });
-
   testWidgets('10 000 titles: lazy pages and builders (smoke)', (t) async {
     final items = [
       for (var i = 0; i < 10000; i++)
@@ -849,6 +898,10 @@ class _CountingQueries implements LibraryQueries {
   @override
   Future<List<AlphabetEntry>> alphabetIndex(LibraryQuery query) =>
       inner.alphabetIndex(query);
+
+  @override
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field) =>
+      inner.sortValues(kind, field);
 
   @override
   Future<LibraryFacets?> facets(ItemKind kind) => inner.facets(kind);

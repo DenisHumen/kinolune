@@ -19,11 +19,15 @@ work=$(mktemp -d)
 cleanup() {
     docker rm -f "$name-server" "$name-browser" >/dev/null 2>&1 || true
     docker network rm "$name" >/dev/null 2>&1 || true
+    # The trash is made by the server (SRV-030).
+    docker run --rm --network none --user 0:0 --entrypoint rm -v "$work:/w" "$image" -rf /w/Videos >/dev/null 2>&1 || true
     rm -rf "$work"
 }
 trap cleanup EXIT
 mkdir -p "$out"
 "$here/media.sh" "$work/Videos"
+# SRV-028: folders the server (another user) has no rights to read.
+mkdir -m 0700 "$work/Videos/Private" "$work/Videos/Films/Attic"
 
 # SUB-030: a build with a backend address shows the notice about the count of installs. The
 # network is closed and `.invalid` never resolves: no mark can leave the machine.
@@ -32,7 +36,7 @@ chmod 755 "$work" && chmod 644 "$work/server.toml"
 
 docker build -q -t kn-web-setup-browser "$here" >/dev/null
 docker network create --internal "$name" >/dev/null
-docker run -d --name "$name-server" --network "$name" -v "$work/Videos:/media/Videos:ro" \
+docker run -d --name "$name-server" --network "$name" -v "$work/Videos:/media/Videos" \
     -v "$work/server.toml:/etc/kinolune-server.toml:ro" -e ALPHA_MEDIA_CONFIG=/etc/kinolune-server.toml \
     -e ALPHA_MEDIA_NAME=Attic "$image" >/dev/null
 for _ in $(seq 60); do
@@ -42,7 +46,8 @@ done
 ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name-server")
 docker run --rm --name "$name-browser" --network "$name" --ipc=host -u "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$here:/t:ro" -v "$out:/out" kn-web-setup-browser \
-    python3 -I /t/wizard.py --url "http://$ip:8487" --code "$code" --media /media/Videos --out /out --lang "$lang" --engine "$engine" ||
+    python3 -I /t/wizard.py --url "http://$ip:8487" --code "$code" --media /media/Videos \
+        --computer "${work##*/}/Videos" --out /out --lang "$lang" --engine "$engine" ||
     { docker logs "$name-server" 2>&1 | tail -40 >&2; exit 1; }
 # No secret in the server's log either.
 if docker logs "$name-server" 2>&1 | grep -F -e "$code" -e 'a long home password' -e v4.public; then

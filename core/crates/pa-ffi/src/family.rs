@@ -28,6 +28,7 @@ use pa_sync::lan::service::{
     PlatformBonjour, ServiceConfig, ServiceError, ServiceEvent, SyncLibrary, SyncService,
 };
 use pa_sync::proto::PlayState;
+use pa_sync::refused::RefusedDevice;
 use pa_sync::remote::RemoteAction;
 use pa_sync::seal::SealKey;
 use pa_sync::{Op, OpId};
@@ -517,6 +518,18 @@ impl SyncLibrary for Library {
     fn restored_at(&self) -> u64 {
         u64::try_from(self.0.restored_at()).unwrap_or(0)
     }
+
+    fn refuse_device(
+        &self,
+        key: &str,
+        device: Option<&RefusedDevice>,
+    ) -> std::result::Result<(), String> {
+        self.0.refuse_device(key, device).map_err(|e| e.to_string())
+    }
+
+    fn refused_devices(&self) -> Vec<RefusedDevice> {
+        self.0.refused_devices().unwrap_or_default()
+    }
 }
 
 /// Pairing and sync of one library.
@@ -534,6 +547,30 @@ pub struct FamilySync {
     answers: Arc<Mutex<Answers>>,
 }
 
+/// Lets the sources of the own server sign in with the key of this device
+/// (SRV-029), as long as `service` lives.
+fn sign_in_with_device_key(db: &std::path::Path, service: &Arc<SyncService>) {
+    let service = Arc::downgrade(service);
+    pa_sources::set_device_prover(
+        db,
+        Some(Arc::new(move |ask| {
+            let proof = service.upgrade()?.server_proof(
+                ask.server_id,
+                ask.challenge,
+                ask.server_sig,
+                ask.fingerprint,
+                ask.user,
+            )?;
+            Some(pa_sources::pa_remote::away::DeviceProof {
+                device_id: proof.device_id,
+                nonce: proof.nonce,
+                sig: proof.sig,
+                family: proof.family,
+            })
+        })),
+    );
+}
+
 impl FamilySync {
     fn with_config(
         library: Arc<CoreLibraryBrowser>,
@@ -544,6 +581,7 @@ impl FamilySync {
         let sync = Arc::new(Library(Arc::clone(&library.catalog)));
         let service = Arc::new(SyncService::open(config, Arc::clone(&store), sync)?);
         library.set_family(&service);
+        sign_in_with_device_key(library.catalog.path(), &service);
         let folder = FolderSyncer::start(&library.catalog, &service);
         let cloud = CloudRounds::start(&library.catalog, &service);
         Ok(Arc::new(Self {

@@ -12,6 +12,9 @@
 // from any source. A plan over several sources names the source of each
 // line. A file open on the server gets an explanation with «Повторить»
 // (BUG-204). On TV the remote starts on «Отмена».
+// The user's own server deletes its films itself, for its owner only
+// (SRV-030): a device that is not signed in as the owner asks for the
+// password once and goes on.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -19,11 +22,13 @@ import '../files/file_size.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../sources/source_manager.dart' show ManagedSource, SourceType;
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/k_window.dart';
 import '../widgets/thing_row.dart' show rowDetailStyle;
+import 'server_owner_session.dart';
 
 /// Keys of the confirmation (tests, docs/qa/test-catalog.md).
 const detailDeleteKey = ValueKey('detail-delete');
@@ -74,13 +79,37 @@ Future<MediaDeleteOffer> mediaDeleteOffer(
   }
 }
 
-/// What a page shows for «Удалить» before [mediaDeleteOffer] answered
-/// (BUG-129): offered, since the source is asked over the network and a
-/// delete of a read-only one fails with the reason anyway.
-MediaDeleteOffer mediaDeleteGuess(Library library) =>
-    mediaDeleteOf(library) == null
-    ? MediaDeleteOffer.none
-    : MediaDeleteOffer.offered;
+/// Kinds of sources that are never written (`READ_ONLY_KINDS` of
+/// `pa-catalog/src/delete.rs`).
+const _readOnlyTypes = {
+  SourceType.nfs,
+  SourceType.jellyfin,
+  SourceType.emby,
+  SourceType.plex,
+  SourceType.subsonic,
+  SourceType.dlna,
+  SourceType.playlist,
+  SourceType.mega,
+  SourceType.gdrive,
+  SourceType.onedrive,
+  SourceType.dropbox,
+};
+
+/// What a page shows for «Удалить» of [item] before [mediaDeleteOffer]
+/// answered (BUG-129): offered, since the source is asked over the network
+/// and a delete of a read-only one fails with the reason anyway. A source of
+/// a kind that is never written needs no answer (BUG-415): read-only at once.
+MediaDeleteOffer mediaDeleteGuess(AppServices services, LibraryItem item) {
+  if (mediaDeleteOf(services.library) == null) return MediaDeleteOffer.none;
+  final never = services.managedSources.any(
+    (s) =>
+        _readOnlyTypes.contains(s.type) &&
+        item.filePath.startsWith(
+          s.address.endsWith('/') ? s.address : '${s.address}/',
+        ),
+  );
+  return never ? MediaDeleteOffer.readOnly : MediaDeleteOffer.offered;
+}
 
 /// Whether «Удалить» is offered for [item]: the library deletes media and
 /// the source of [item] can be written.
@@ -103,9 +132,12 @@ Future<bool> confirmDeleteMedia(
   final ids = [
     for (final i in items ?? [item]) i.id,
   ];
+  final server = _serverOf(Services.read(context), items ?? [item]);
   List<DeleteEntry> plan;
   try {
-    plan = await delete.deletePlan(ids);
+    final p = await _asOwner(context, server, () => delete.deletePlan(ids));
+    if (p == null) return false;
+    plan = p;
   } catch (e) {
     debugPrint('Delete plan of $ids not read: $e');
     messenger?.showSnackBar(SnackBar(content: Text(_errorText(l, e))));
@@ -136,7 +168,12 @@ Future<bool> confirmDeleteMedia(
   if (permanent == null || !context.mounted) return false;
   while (true) {
     try {
-      await delete.deleteMedia(ids, permanent: permanent);
+      final done = await _asOwner(
+        context,
+        server,
+        () => delete.deleteMedia(ids, permanent: permanent),
+      );
+      if (done == null) return false;
       break;
     } catch (e) {
       debugPrint('Delete of $ids failed: $e');
@@ -170,7 +207,59 @@ Future<bool> confirmDeleteMedia(
   return true;
 }
 
+/// The user's own server [items] are on; null when they are elsewhere.
+ManagedSource? _serverOf(AppServices services, List<LibraryItem> items) {
+  for (final s in services.managedSources) {
+    if (s.type != SourceType.kinolune) continue;
+    final root = s.address.endsWith('/') ? s.address : '${s.address}/';
+    if (items.any((i) => i.filePath.startsWith(root))) return s;
+  }
+  return null;
+}
+
+/// [call], and when [server] lets only its owner do it, once more after the
+/// owner signed in; the core then goes through that session. Null when the
+/// person closed the sign-in.
+Future<T?> _asOwner<T>(
+  BuildContext context,
+  ManagedSource? server,
+  Future<T> Function() call,
+) async {
+  try {
+    return await call();
+  } on MediaDeleteException catch (e) {
+    if (server == null ||
+        e.error != MediaDeleteError.denied ||
+        !context.mounted) {
+      rethrow;
+    }
+    // A session kept from before did not help: it ended.
+    try {
+      await Services.read(context).serverSessions
+          .forget(serverSessionAddress(server.address));
+    } catch (e) {
+      debugPrint('Old session of the server not ended: $e');
+    }
+    if (!context.mounted) return null;
+    if (await ownerSession(context, server) == null) return null;
+    try {
+      return await call();
+    } on MediaDeleteException catch (e) {
+      if (e.error != MediaDeleteError.denied) rethrow;
+      throw const _NotOwner();
+    }
+  }
+}
+
+/// Signed in, but not as the owner.
+class _NotOwner implements Exception {
+  const _NotOwner();
+}
+
 String _errorText(AppLocalizations l, Object e) => switch (e) {
+  _NotOwner() => l.libraryDeleteOwnerOnly,
+  MediaDeleteException(error: MediaDeleteError.outdated) =>
+    l.libraryDeleteOutdated,
   MediaDeleteException(error: MediaDeleteError.readOnly) =>
     l.libraryDeleteReadOnly,
   MediaDeleteException(error: MediaDeleteError.denied) => l.libraryDeleteDenied,

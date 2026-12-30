@@ -142,6 +142,42 @@ jobs:
       windows_only: ${{ needs.meta.outputs.platforms == 'windows' }}
       linux_only: ${{ needs.meta.outputs.platforms == 'linux' }}
 
+  store-check:
+    # PKG-014: the release ships full builds; the store builds of the same
+    # commit must be free of full-only code before anything is published.
+    name: Store flavor
+    needs: meta
+    if: needs.meta.outputs.platforms == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      actions: write # Starts flavors.yml and reads how it ended; nothing else.
+    steps:
+      - name: Check the store builds of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # A check of this very commit that has passed is good enough.
+          runs() { gh api "repos/$GH_REPO/actions/workflows/flavors.yml/runs?head_sha=$GITHUB_SHA&per_page=30" -q ".workflow_runs[] | select($1) | .id"; }
+          if [ -n "$(runs '.conclusion == "success" and .event != "pull_request"')" ]; then
+            echo "The store builds of $GITHUB_SHA have passed already"
+            exit 0
+          fi
+          before="$(runs '.event == "workflow_dispatch"')"
+          gh workflow run flavors.yml --ref "$REF"
+          id=
+          for _ in $(seq 30); do
+            sleep 10
+            id="$(runs '.event == "workflow_dispatch"' | grep -vxF "${before:-none}" | head -n1 || true)"
+            [ -z "$id" ] || break
+          done
+          [ -n "$id" ] || { echo "::error::flavors.yml did not start for $GITHUB_SHA"; exit 1; }
+          echo "https://github.com/$GH_REPO/actions/runs/$id" >> "$GITHUB_STEP_SUMMARY"
+          gh run watch "$id" --exit-status --interval 60 >/dev/null
+
   linux:
     name: Linux ${{ matrix.arch }}
     needs: [meta, libmpv, libsmb2]
@@ -287,12 +323,20 @@ jobs:
           tar -xzf "dist/kinolune-$VERSION-linux-$ARCH.tar.gz" -C "$RUNNER_TEMP"
           dir="$RUNNER_TEMP/kinolune-$VERSION-linux-$ARCH"
           exe=$(find "$dir" -maxdepth 1 -type f -perm -u+x | head -n1)
-          if ldd "$exe" "$dir"/lib/*.so* | grep 'not found'; then
+          # libdartjni needs the libjvm of Android only; on Linux nothing loads it.
+          libs=$(find "$dir/lib" -maxdepth 1 -name '*.so*' ! -name libdartjni.so)
+          # shellcheck disable=SC2086 # One path per word: the bundle has no spaces.
+          if ldd "$exe" $libs | grep 'not found'; then
             echo "::error::unresolved shared libraries"; exit 1
           fi
           # The plugin must resolve libmpv from the bundle (RUNPATH=$ORIGIN).
           ldd "$dir/lib/libmedia_kit_video_plugin.so" | grep -F "libmpv.so.2 => $dir/lib/libmpv.so.2" \
             || { echo "::error::media_kit_video does not load the bundled libmpv"; exit 1; }
+          # No library is looked for outside the bundle (a folder of this runner).
+          for f in "$exe" "$dir"/lib/*.so*; do
+            rpath=$(patchelf --print-rpath "$f" 2>/dev/null || true)
+            case "$rpath" in ''|'$ORIGIN'|'$ORIGIN/lib') ;; *) echo "::error::$f has RUNPATH $rpath"; exit 1 ;; esac
+          done
           [ -f "$dir/licenses/libmpv/BUILDINFO.txt" ] || { echo "::error::libmpv licences missing"; exit 1; }
           # SMB sources (LIB-019): pa-smb2 opens lib/libsmb2.so.7 next to the
           # executable; it must load and export what pa-smb2 calls.
@@ -497,11 +541,17 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DRY_RUN: ${{ needs.meta.outputs.dry_run }}
         run: |
           mode=$(packaging/app/android/sign.sh dist/*.apk)
           echo "signing=$mode" >> "$GITHUB_OUTPUT"
           if [ "$mode" = debug ]; then
+            if [ "$DRY_RUN" = false ]; then echo "::error::No release keystore in secrets: nobody could update to these APKs"; exit 1; fi
             echo "::warning::No release keystore in secrets: APKs are debug-signed"
+          else
+            # PKG-009: the certificate of every published version, or Android
+            # refuses to install this one over it.
+            packaging/app/android/check-update-cert.sh dist/*.apk
           fi
       - name: Licence gate for native libraries
         id: licences
@@ -1483,6 +1533,10 @@ jobs:
         # containers; README install, 20 s start under Xvfb, `apt upgrade` /
         # `dnf upgrade`, tampered and unsigned repositories refused.
         run: packaging/linux/test/repo-test.sh "$RUNNER_TEMP/linux/kinolune-$VERSION-linux-$ARCH.tar.gz"
+      - name: The AppImage starts on Arch Linux
+        # PKG-002. Arch is x86_64 only.
+        if: matrix.arch == 'x86_64'
+        run: packaging/linux/test/arch-appimage.sh "$RUNNER_TEMP/linux/kinolune-$VERSION-$ARCH.AppImage"
 
   linux-smoke:
     name: Linux ${{ matrix.arch }} on Wayland (apt install, play a file, SMB)
@@ -1678,7 +1732,7 @@ jobs:
 
   assemble:
     name: Assemble release
-    needs: [meta, libmpv, libsmb2, linux, linux-packages, linux-smoke, android, macos, windows, apple-preflight, macos-sign]
+    needs: [meta, libmpv, libsmb2, store-check, linux, linux-packages, linux-smoke, android, macos, windows, apple-preflight, macos-sign]
     # Everything built, as before; the two Apple jobs are skipped in a dry
     # run, `macos-sign` also without Apple keys. A skipped job makes the
     # implicit success() false here and in every job after this one, so they
@@ -1686,6 +1740,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.meta.result == 'success' && needs.libmpv.result == 'success' && needs.libsmb2.result == 'success'
+      && needs.store-check.result == 'success'
       && needs.linux.result == 'success' && needs.linux-packages.result == 'success' && needs.linux-smoke.result == 'success'
       && needs.android.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success'
       && (needs.apple-preflight.result == 'success' || needs.meta.outputs.dry_run == 'true')
@@ -1803,7 +1858,7 @@ jobs:
           # SITE-004: the sign job writes releases.json from these files;
           # build it here too, so the nightly dry run catches a broken one.
           python3 tools/release/release_manifest.py --version "${TAG#app-v}" \
-            --repo "$GITHUB_REPOSITORY" --assets release/assets --out "$RUNNER_TEMP/releases.json"
+            --repo "$GITHUB_REPOSITORY" --assets release/assets --out "$RUNNER_TEMP/releases.json" --flavor "$KINOLUNE_FLAVOR"
           # PKG-008: the Homebrew cask of a signed release; the dry run tries
           # it too. It stays in the workflow artifact, nothing publishes it, so
           # it never holds a release back.
@@ -1921,7 +1976,7 @@ jobs:
           # SITE-004: the release manifest, signed with the same key. Pages
           # (linux-repo.yml) copies it to /updates/app/<channel>/ unchanged.
           python3 tools/release/release_manifest.py --version "${TAG#app-v}" \
-            --repo "$GITHUB_REPOSITORY" --assets release/assets --out signature/releases.json
+            --repo "$GITHUB_REPOSITORY" --assets release/assets --out signature/releases.json --flavor "$KINOLUNE_FLAVOR"
           rsign sign -W -s "$key" -x signature/releases.json.minisig \
             -t "timestamp:$(date +%s)	file:releases.json	hashed" signature/releases.json
           rm -f "$key"
@@ -1974,6 +2029,37 @@ jobs:
           done
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$title" --notes-file release/notes.md "${flags[@]}" release/assets/*
+
+  aur:
+    # PKG-004: the AUR package of the published release. It is tested from the
+    # published files; nothing waits for it, and it is not pushed to the AUR
+    # from here: packaging/aur/publish.sh does that with the key of the
+    # owner's AUR account (packaging/aur/README.md).
+    name: AUR package kinolune-bin
+    needs: [meta, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.meta.outputs.dry_run == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.meta.outputs.version }}
+          path: release
+      - name: PKGBUILD and .SRCINFO, makepkg -si on Arch Linux
+        run: |
+          python3 tools/release/aur.py --version "$VERSION" --sums release/assets/SHA256SUMS --out aur/kinolune-bin/PKGBUILD
+          packaging/aur/test.sh aur/kinolune-bin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aur-${{ needs.meta.outputs.version }}
+          path: aur/
+          include-hidden-files: true # .SRCINFO
+          if-no-files-found: error
 
   linux-repo:
     name: Rebuild the APT/DNF repositories

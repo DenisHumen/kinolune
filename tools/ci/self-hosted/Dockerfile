@@ -32,7 +32,7 @@ RUN apt-get update -qq \
       libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libsecret-1-dev libasound2-dev \
       libpam0g-dev libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64 \
       libfontconfig1 fonts-dejavu-core xvfb dbus dbus-daemon gnome-keyring \
-      sway grim rpm createrepo-c \
+      sway grim rpm createrepo-c patchelf \
  && SUDO_FORCE_REMOVE=yes apt-get purge -y -qq sudo \
  && rm -rf /var/lib/apt/lists/* /usr/bin/docker /usr/local/bin/docker* \
  && { gpasswd -d runner sudo >/dev/null 2>&1 || true; } \

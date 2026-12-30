@@ -31,6 +31,7 @@ import '../sources/plus_relay.dart';
 import '../sources/remote_access.dart';
 import '../sync/cloud_sync_controller.dart' show watchCloudSync;
 import '../sync/family_notice.dart';
+import '../sync/join_notices.dart';
 import '../sync/sync_pace.dart';
 import '../trailers/trailer_platform.dart' show registerDesktopTrailerEmbed;
 import '../trailers/trailer_preparer.dart';
@@ -66,6 +67,7 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
   _startLive(services);
   followOwnServer(services);
   _familyNotices(start);
+  _joinNotices(start);
   // LIB-024: sources are checked when the app comes back and when the
   // network returns; no manual rescan.
   LibraryAutoCheck.attach(services.checkLibraryNow);
@@ -112,6 +114,13 @@ void followOffline(AppServices services) {
 /// when a late one is there. [account]: this build has our backend.
 void followOwnServer(AppServices services, {bool? account}) {
   unawaited(services.serverNotices?.start());
+  if (services.remoteAccess case final link?) {
+    services.homeMemory.watch(
+      services.availability,
+      link,
+      () => services.managedSources,
+    );
+  }
   if (!(account ?? AppConfig.accountBackendUrl.isNotEmpty)) return;
   // SUB-011: our relay lets in this device and the own servers on it; once
   // for a link.
@@ -121,6 +130,7 @@ void followOwnServer(AppServices services, {bool? account}) {
       link,
       sharedAccountController(services.secureStore),
       availability: services.availability,
+      preferences: services.preferences,
     );
   }
 }
@@ -181,10 +191,42 @@ void _familyNotices(AppStart start) {
   ).start();
 }
 
+/// SUB-043: a new device asks, or was let in on another one, while the app
+/// runs in the background.
+void _joinNotices(AppStart start) {
+  final services = start.services;
+  Future<void> show(String title, String body) async {
+    final l = start.l10n;
+    await start.liveNotifier.showAppNotice(
+      id: kJoinNoticeId,
+      title: title,
+      body: body,
+      payload: kFamilyNoticeLink,
+      channelId: kFamilyNoticeChannelId,
+      channelName: l.familyNoticeChannel,
+    );
+  }
+
+  JoinNotices(
+    sync: services.sync,
+    inFront: () =>
+        start.device.formFactor == FormFactor.tv ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    mayTell: () => !services.profileControl.restricted,
+    showRequest: (r) =>
+        show(start.l10n.familyJoinNew(r.name), start.l10n.familyNoticeAsk),
+    showNews: (d) =>
+        show(start.l10n.familyJoinedNews(d.name), switch (d.letInBy) {
+          final by? => start.l10n.familyJoinedNewsBy(by),
+          null => '',
+        }),
+  ).start();
+}
+
 /// What an account of our backend brings: cloud sync, the relay, pushes.
 void _followAccount(AppServices services) {
   final account = sharedAccountController(services.secureStore);
-  watchCloudSync(services.sync, account);
+  watchCloudSync(services.sync, account, preferences: services.preferences);
   // SUB-013: this device's push address goes to the backend; pushes received
   // while closed are opened and shown here (never re-pushed).
   if (!PlatformPushTokens.supported) return;
@@ -318,6 +360,9 @@ Future<core.CoreRemoteConfig?> _openRemoteConfig(String dataDir) async {
 /// is on sale. Turning it off hides purchases only; entitlements stay.
 void _applyPlusConfig(core.CoreRemoteConfig config) {
   final on = config.isEnabled(feature: kPlusEnabledFlag);
-  plusAvailability.remoteEnabled = on;
+  plusAvailability
+    ..remoteEnabled = on
+    // SRV-029: what the app may promise away from home.
+    ..relayOn = config.isEnabled(feature: kPlusRelayFlag);
   debugPrint('Plus ${on ? 'on sale' : 'not on sale'} (remote config)');
 }

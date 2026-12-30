@@ -7,7 +7,8 @@
 #   exec-bits — scripts that workflows run by path are executable (PKG-025)
 #   links    — links in README and top-level docs resolve (COMM-003)
 #   shared-files — .arb files and the catalog allowlist stay sorted, so
-#              parallel PRs do not conflict (docs/dev/shared-files.md)
+#              parallel PRs do not conflict (docs/dev/shared-files.md);
+#              translations match the English template (COMM-006)
 #   domain   — `kinolune.com` in client code only in the constants
 #              modules (ADR-0226, SUB-034; docs/dev/endpoints.md)
 #   large-pr — a PR over 300 files: every workflow whose paths it touches
@@ -89,6 +90,11 @@ jobs:
         run: |
           python3 -I tools/dev/test_sort_shared_files.py
           python3 -I tools/dev/sort-shared-files --check
+      - name: Translated ARB files match the template (COMM-006)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -I tools/l10n/test_check_arb.py
+          python3 -I tools/l10n/check_arb.py
       - name: kinolune.com only in the constants modules
         if: ${{ !cancelled() }}
         run: |

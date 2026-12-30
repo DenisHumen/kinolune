@@ -8,8 +8,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart' show GamepadButton;
-import 'package:kinolune/features/music/music_queue_store.dart';
-import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/cast/cast_controller.dart';
+import 'package:kinolune/cast/cast_platform.dart';
+import 'package:kinolune/cast/cast_plan.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -24,8 +25,8 @@ import 'package:kinolune/tv_mode/pad_actions.dart';
 import 'package:kinolune/tv_mode/tv_mode.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart';
 
+import 'support/fake_cast.dart';
 import 'support/test_app.dart';
 
 AppShellState _shell(WidgetTester t) => t.state(find.byType(AppShell));
@@ -79,7 +80,11 @@ void main() {
     _shell(t).select(Section.home);
     await settle(t);
     await capture(t, 'tv-005-home');
-    await t.tap(find.byKey(const ValueKey('nav-tv-mode-leave')));
+    // DSN-064: the way out is the first line of the quick menu.
+    await t.tap(find.byKey(const ValueKey('nav-tv-clock')));
+    await settle(t, 8);
+    await capture(t, 'dsn-064-quick-menu');
+    await t.tap(find.byKey(const ValueKey('tv-quick-window')));
     await settle(t);
     expect(_tvMenu, findsNothing);
     expect(s.tvMode.on, isFalse);
@@ -152,15 +157,20 @@ void main() {
     await pad.close();
   });
 
-  testWidgets('BUG-287: Down from the menu goes to the page, not to the music '
+  testWidgets('BUG-287: Down from the menu goes to the page, not to the bar '
       'over it', (t) async {
     final s = await open(t);
+    // DSN-064: the music is in the menu, a film cast to a TV still over the
+    // page.
+    final cast = await castingTo(
+      const CastDevice(id: 'cc1', name: 'TV', tech: CastTech.googleCast),
+    );
+    CastController.instance = cast;
+    addTearDown(() => CastController.instance = null);
     s.tvMode.set(true);
-    final tracks = await libraryMusic(s.library).musicTracks().first;
-    await s.music.play([musicRequest(tracks.first)]);
     await settle(t);
-    final mini = find.byType(NowPlayingBar);
-    expect(mini, findsWidgets);
+    final mini = find.byKey(const ValueKey('cast-mini-bar'));
+    expect(mini, findsOneWidget);
     bool inside(Finder f) {
       final ctx = FocusManager.instance.primaryFocus!.context! as Element;
       return find
@@ -194,7 +204,7 @@ void main() {
     }
     expect(missed, isEmpty);
 
-    // The music is still within reach: down to the end of the page.
+    // The bar is still within reach: down to the end of the page.
     _shell(t).select(Section.home);
     await settle(t, 6);
     FocusNode? last;
@@ -221,7 +231,9 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await settle(t, 2);
     expect(FocusManager.instance.primaryFocus, same(last));
-    s.music.pause();
+    await cast.stop();
+    await t.pumpWidget(const SizedBox());
+    cast.dispose();
     await settle(t, 2);
   });
 

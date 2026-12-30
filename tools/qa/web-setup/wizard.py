@@ -87,6 +87,7 @@ def main() -> None:
     p.add_argument("--url", required=True)
     p.add_argument("--code", required=True)
     p.add_argument("--media", required=True, help="folder with Films, Series and Music on the server")
+    p.add_argument("--computer", help="end of its path on the computer, when the container names it otherwise (SRV-033)")
     p.add_argument("--out", required=True)
     p.add_argument("--lang", default="ru")
     p.add_argument("--engine", default="chromium")
@@ -156,9 +157,19 @@ def main() -> None:
         expect(page.locator(".folder").first).to_be_visible()
         shot("folders")
 
+        def at_folder(path: str) -> None:
+            if not a.computer:
+                return expect(sel("where")).to_have_text(path)
+            # The end of the path is enough: a disk mounted deeper than `/`
+            # tells the container no more than that.
+            before, after = texts["folders.real"].split("{path}")
+            end = a.computer + path[len(a.media):] if path.startswith(a.media) else ""
+            name = re.escape(f"{path} · {before}") + "/.*" + re.escape(end + after) + "$"
+            expect(sel("where")).to_have_text(re.compile(name if end else re.escape(path)))
+
         def into(path: str) -> None:
             page.locator(f'.folder[data-path="{path}"]').click()
-            expect(sel("where")).to_have_text(path)
+            at_folder(path)
 
         tops = [f.get_attribute("data-path") for f in page.locator(".folder").all()]
         at = max((t for t in tops if a.media == t or a.media.startswith(t.rstrip("/") + "/")), key=len)
@@ -166,12 +177,30 @@ def main() -> None:
         for part in [x for x in a.media[len(at):].split("/") if x]:
             at = f"{at.rstrip('/')}/{part}"
             into(at)
+        # SRV-028: a closed folder says so, with the command, and is not taken.
+        lock = page.locator(f'.folder[data-path="{a.media}/Private"]')
+        expect(lock).to_contain_text(texts["folders.closed"])
+        lock.focus()
+        page.keyboard.press("Enter")
+        expect(sel("closed")).to_have_text(texts["folders.unreadable"])
+        expect(sel("open-command")).to_have_text(f"sudo setfacl -m u:10001:rx '{a.media}/Private'")
+        expect(sel("closed")).to_have_attribute("role", "status")
+        expect(sel("choose")).to_be_hidden()
+        expect(sel("again")).to_be_focused()
+        shot("folder-closed")
+        page.keyboard.press("Enter")
+        expect(sel("closed")).to_have_text(texts["folders.unreadable"])
+        expect(sel("again")).to_be_focused()
+        sel("up").press("Enter")
+        at_folder(a.media)
+        expect(lock).to_be_focused()
+        expect(sel("closed")).to_be_empty()
         for name in ("Films", "Music"):
             into(f"{a.media}/{name}")
             sel("choose").click()
             expect(page.locator(f'[data-chosen="{a.media}/{name}"]')).to_be_visible()
             sel("up").click()
-            expect(sel("where")).to_have_text(a.media)
+            at_folder(a.media)
         assert page.locator(f'[data-chosen="{a.media}/Music"] select').input_value() == "music"
         shot("folders-chosen")
         sel("finish-folders").click()
@@ -204,6 +233,8 @@ def main() -> None:
         # 5. The page afterwards: what was found, one more person.
         expect(page.locator("h1")).to_have_text(texts["home.title"])
         expect(page.locator('[data-library="Films"]')).to_contain_text("3")
+        expect(sel("library-closed")).to_have_text(texts["library.closed.text"].replace("{path}", f"{a.media}/Films/Attic"))
+        expect(page.locator('[data-library="Films"] [data-test="open-command"]')).to_contain_text("setfacl")
         # Answered in the wizard: the switch as it was left, and nothing to confirm.
         expect(count.locator("input")).not_to_be_checked()
         expect(sel("install-count-ok")).to_have_count(0)
@@ -220,6 +251,34 @@ def main() -> None:
         expect(sel("choose")).to_be_visible()
         page.goto(a.url.replace("http://", "https://"))
         expect(page.locator("h1")).to_have_text(texts["home.title"])
+
+        # The trash (SRV-030): deleted in the app, seen here; one film comes
+        # back, the other goes for good.
+        expect(sel("trash")).to_be_hidden()
+        gone = page.evaluate('''async ([name, password]) => {
+            const send = async (method, path, body, token) => {
+                const headers = {'Content-Type': 'application/json', ...(token && {Authorization: `Bearer ${token}`})};
+                const r = await fetch(path, {method, headers, body: body && JSON.stringify(body)});
+                return [r.status, await r.json()];
+            };
+            const [, s] = await send('POST', '/api/v1/auth/login', {name, password});
+            const token = (s.tokens ?? s).access_token;
+            const [, films] = await send('GET', '/api/v1/items?kind=movie&limit=50', undefined, token);
+            return (await send('POST', '/api/v1/deletions', {items: films.items.map((i) => i.id)}, token))[0];
+        }''', ["Anna", PASSWORD])
+        assert gone == 200, f"deleting two films: {gone}"
+        page.reload()
+        lost = sel("trash").locator("[data-trash]")
+        expect(lost).to_have_count(2)
+        expect(sel("trash")).to_contain_text("30")
+        shot("trash")
+        back = sel("trash").locator('[data-trash^="Paper"]')
+        back.locator('[data-test="trash-restore"]').click()
+        expect(back).to_have_count(0)
+        page.once("dialog", lambda d: d.accept())
+        lost.first.locator('[data-test="trash-delete"]').click()
+        expect(sel("trash")).to_be_hidden()
+        expect(page.locator('[data-library="Films"]')).to_contain_text("2", timeout=30_000)
 
         # Twitch (SRV-016): this server has no application id and says so; with
         # one (answers made up here) — the code, then the channels.

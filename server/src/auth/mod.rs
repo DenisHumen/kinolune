@@ -213,6 +213,12 @@ pub struct Challenge {
     pub challenge: String,
     /// Id of the server: the verifier in the signed transcript.
     pub server_id: String,
+    /// The server's signature over the challenge and the fingerprint of its
+    /// TLS certificate (`pa_pairing::auth::prove_challenge`), hex; API 1.20.
+    /// A device signs in as an account only after checking it. Absent
+    /// without TLS.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sig: Option<String>,
     /// Expiry, Unix ms.
     pub expires_ms: i64,
 }
@@ -259,6 +265,10 @@ struct Claims {
     amr: Method,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     dev: Option<String>,
+    /// SHA-256 of the refresh token given together with it: using this one
+    /// proves that the device has both (BUG-425).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    with: Option<String>,
 }
 
 struct Inner {
@@ -270,6 +280,8 @@ struct Inner {
     pairing: Pairing,
     limiter: Limiter,
     challenges: Mutex<HashMap<String, Instant>>,
+    /// Session id → the refresh token the device was last seen to have.
+    seen: Mutex<HashMap<String, String>>,
     trust_loopback: bool,
     has_admin: AtomicBool,
     setup_code: Mutex<Option<String>>,
@@ -492,6 +504,7 @@ impl Auth {
                 pairing,
                 limiter: Limiter::new(),
                 challenges: Mutex::new(HashMap::new()),
+                seen: Mutex::new(HashMap::new()),
                 trust_loopback: config.trust_loopback,
                 has_admin: AtomicBool::new(has_admin),
                 setup_code: Mutex::new(None),
@@ -601,7 +614,7 @@ impl Auth {
 
     // --- tokens ---------------------------------------------------------------
 
-    fn access_token(&self, session: &Session, now: i64) -> String {
+    fn access_token(&self, session: &Session, with: &str, now: i64) -> String {
         let claims = Claims {
             iss: self.inner.issuer.clone(),
             sub: session
@@ -616,6 +629,7 @@ impl Auth {
             scope: session.scope,
             amr: session.method,
             dev: session.device_id.clone(),
+            with: Some(with.to_owned()),
         };
         let message = serde_json::to_vec(&claims).expect("claims serialize");
         paseto::sign(&self.inner.key, &message, &self.inner.footer, b"")
@@ -623,9 +637,10 @@ impl Auth {
 
     fn issue(&self, store: &Store, session: &Session, now: i64) -> Result<Tokens, AuthError> {
         let refresh = URL_SAFE_NO_PAD.encode(random::<32>());
-        store.insert_refresh(&sha256_hex(&refresh), &session.id, now + ms(REFRESH_TTL))?;
+        let hash = sha256_hex(&refresh);
+        store.insert_refresh(&hash, &session.id, now + ms(REFRESH_TTL))?;
         Ok(Tokens {
-            access_token: self.access_token(session, now),
+            access_token: self.access_token(session, &hash, now),
             token_type: "Bearer".to_owned(),
             expires_in: ACCESS_TTL.as_secs(),
             refresh_token: refresh,
@@ -646,6 +661,8 @@ impl Auth {
             user_id: user.map(|u| u.id.clone()),
             device_id,
             scope: match user.map(|u| u.role) {
+                // A device key manages nothing (SRV-029).
+                Some(_) if method == Method::Device => Scope::Member,
                 Some(Role::Admin) => Scope::Admin,
                 Some(Role::Member) => Scope::Member,
                 None => Scope::Device,
@@ -689,6 +706,13 @@ impl Auth {
             return Err(AuthError::Unauthorized("session revoked"));
         }
         self.check_device(&store, &session, now)?;
+        if let Some(with) = claims.with {
+            let mut seen = lock(&self.inner.seen);
+            if seen.get(&session.id) != Some(&with) {
+                store.saw_refresh(&with, now)?;
+                seen.insert(session.id.clone(), with);
+            }
+        }
         Ok(Principal {
             session_id: session.id,
             user_id: session.user_id,
@@ -825,6 +849,7 @@ impl Auth {
         let nonce = pa_pairing::auth::nonce().map_err(|e| AuthError::Internal(e.to_string()))?;
         challenges.insert(nonce.clone(), now + CHALLENGE_TTL);
         Ok(Challenge {
+            sig: self.inner.pairing.prove_challenge(&nonce),
             challenge: nonce,
             server_id: self.inner.issuer.clone(),
             expires_ms: now_ms() + ms(CHALLENGE_TTL),
@@ -834,12 +859,23 @@ impl Auth {
     /// A device session for a paired device that signed `challenge`
     /// (`pa_pairing::auth::prove` with the server as verifier, `nonce` as
     /// its own nonce).
+    ///
+    /// `user`: signs in as this account instead, if its owner allowed it
+    /// ([`Self::allow_family`], SRV-029); `sig` is then
+    /// `pa_pairing::auth::AccountSignIn`, which names the certificate and the
+    /// account. Such a session watches, but manages nothing: that needs the
+    /// password. `family`, with `user`: the signed device list of the family
+    /// as the device knows it, for a device this server has not heard of yet
+    /// ([`Pairing::verify_account`]).
+    #[allow(clippy::too_many_arguments)]
     pub async fn login_device(
         &self,
         device_id: String,
         nonce: String,
         challenge: String,
         sig: String,
+        family: Option<String>,
+        user: Option<String>,
         peer: IpAddr,
     ) -> Result<Tokens, AuthError> {
         let this = self.clone();
@@ -851,20 +887,69 @@ impl Auth {
             if !issued.is_some_and(|expires| expires > Instant::now()) {
                 return Err(AuthError::Unauthorized("unknown or expired challenge"));
             }
-            if let Err(e) = this
-                .inner
-                .pairing
-                .verify(&device_id, &nonce, &challenge, &sig)
-            {
+            let pairing = &this.inner.pairing;
+            let proved = match &user {
+                Some(user) => pairing.verify_account(
+                    &device_id,
+                    &nonce,
+                    &challenge,
+                    &sig,
+                    user,
+                    family.as_deref(),
+                ),
+                None => pairing.verify(&device_id, &nonce, &challenge, &sig),
+            };
+            if let Err(e) = proved {
                 tracing::info!(device = %device_id, reason = %e, "auth: device not admitted");
                 this.failed(&account, &address);
                 return Err(AuthError::Unauthorized("device is not paired"));
             }
             this.inner.limiter.succeed(&account);
-            tracing::info!(device = %device_id, "auth: device signed in");
-            this.open_session(None, Some(device_id), Method::Device)
+            let user = match user.as_deref().map(str::trim) {
+                None => None,
+                Some(name) => {
+                    let store = this.store();
+                    let user = store.user_by_name(name)?;
+                    let allowed = match &user {
+                        Some(u) => store.family_sign_in(&u.id)?,
+                        None => false,
+                    };
+                    Some(user.filter(|_| allowed).ok_or(AuthError::Forbidden(
+                        "this account asks for its password on every device",
+                    ))?)
+                }
+            };
+            tracing::info!(
+                device = %device_id,
+                user = user.as_ref().map(|u| u.id.as_str()),
+                "auth: device signed in"
+            );
+            this.open_session(user.as_ref(), Some(device_id), Method::Device)
         })
         .await
+    }
+
+    /// Lets the devices of the family sign in as the user of `who` without
+    /// the password, or stops it (their sessions end). Only the user
+    /// themselves, signed in with the password.
+    pub async fn allow_family(&self, who: Principal, on: bool) -> Result<bool, AuthError> {
+        let Some(user) = who.user_id.filter(|_| who.method == Method::Password) else {
+            return Err(AuthError::Forbidden("sign in with the password first"));
+        };
+        let this = self.clone();
+        blocking(move || {
+            this.store().set_family_sign_in(&user, on, now_ms())?;
+            tracing::info!(user = %user, on, "auth: sign-in of the family's devices");
+            Ok(on)
+        })
+        .await
+    }
+
+    /// Whether the devices of the family sign in as `user` without the
+    /// password.
+    pub async fn family_allowed(&self, user: String) -> Result<bool, AuthError> {
+        let this = self.clone();
+        blocking(move || Ok(this.store().family_sign_in(&user)?)).await
     }
 
     /// Exchanges a refresh token for a new pair. A token that was already
@@ -878,7 +963,7 @@ impl Auth {
         let hash = sha256_hex(token);
         let now = now_ms();
         let store = self.store();
-        let (session_id, expires_ms) = match store.refresh(&hash)? {
+        let (session_id, expires_ms, lost) = match store.refresh(&hash)? {
             Refresh::Unknown => return Err(AuthError::Unauthorized("unknown refresh token")),
             Refresh::Used { session_id } => {
                 store.revoke_session(&session_id, "refresh token reuse", now)?;
@@ -890,7 +975,11 @@ impl Auth {
             Refresh::Fresh {
                 session_id,
                 expires_ms,
-            } => (session_id, expires_ms),
+            } => (session_id, expires_ms, false),
+            Refresh::Lost {
+                session_id,
+                expires_ms,
+            } => (session_id, expires_ms, true),
         };
         if expires_ms <= now {
             return Err(AuthError::Unauthorized("refresh token expired"));
@@ -908,7 +997,10 @@ impl Auth {
             store.revoke_session(&session.id, "user deleted", now)?;
             return Err(AuthError::Unauthorized("session ended"));
         }
-        if !store.use_refresh(&hash, now)? {
+        if lost {
+            tracing::info!(session = %session.id, "auth: the last answer was lost, renewed again");
+            store.give_up_later(&hash, now)?;
+        } else if !store.use_refresh(&hash, now)? {
             store.revoke_session(&session.id, "refresh token reuse", now)?;
             return Err(AuthError::Unauthorized(
                 "refresh token reused; session revoked",
@@ -924,7 +1016,9 @@ impl Auth {
             let store = this.store();
             match store.refresh(&sha256_hex(&token))? {
                 Refresh::Unknown => {}
-                Refresh::Used { session_id } | Refresh::Fresh { session_id, .. } => {
+                Refresh::Used { session_id }
+                | Refresh::Lost { session_id, .. }
+                | Refresh::Fresh { session_id, .. } => {
                     store.revoke_session(&session_id, "logout", now_ms())?;
                 }
             }
@@ -1197,6 +1291,9 @@ impl Auth {
             let mut store = self.store();
             let merged = store.merge_accounts(theirs)?;
             let now = now_ms();
+            for id in merged.removed.iter().chain(&merged.credentials) {
+                store.set_family_sign_in(id, false, now)?;
+            }
             for id in &merged.removed {
                 store.revoke_user_sessions(id, None, "user deleted", now)?;
             }

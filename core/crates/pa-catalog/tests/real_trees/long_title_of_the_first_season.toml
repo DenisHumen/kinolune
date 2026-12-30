@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MPL-2.0
+# Короткая папка рядом с полным названием того же сезона (BUG-414). TMDB
+# длинного названия не знает, база аниме — знает: это первый сезон, а не
+# сиквел. Первый сериал есть в списке Anime-Lists, второго нет. Названия
+# выдуманы.
+title = "Полное название первого сезона рядом с коротким"
+source = "BUG-414"
+files = [
+  "Glass Harbor/Glass Harbor - S01E{01..12}.mkv",
+  "Glass Harbor Kage no Machi/Glass Harbor Kage no Machi - S01E{01..12}.mkv",
+  "Amber Field/Amber Field - S01E{01..12}.mkv",
+  "Amber Field Kaze no Uta/Amber Field Kaze no Uta - S01E{01..12}.mkv",
+]
+
+anime_lists = """
+<anime anidbid="900101" tvdbid="900100" defaulttvdbseason="1" tmdbtv="900501" tmdbseason="1"><name>Glass Harbor: Kage no Machi</name></anime>
+"""
+
+[[tmdb.tv]]
+id = 900501
+name = "Стеклянная гавань"
+original = "硝子の港"
+year = 2015
+aka = ["Glass Harbor", "Glass Harbor: Kage no Machi"]
+seasons = { 1 = 12 }
+season_years = { 1 = 2015 }
+
+[[tmdb.tv]]
+id = 900502
+name = "Янтарное поле"
+original = "琥珀の野"
+year = 2012
+aka = ["Amber Field", "Amber Field: Kaze no Uta"]
+seasons = { 1 = 12 }
+season_years = { 1 = 2012 }
+
+[[expect]]
+work = "tv:900501"
+seasons = { 1 = "1-12" }
+files = 24
+state = "auto"
+
+[[expect]]
+work = "tv:900502"
+seasons = { 1 = "1-12" }
+files = 24
+state = "auto"
+
+[[offline]]
+anidb = 900101
+mal = 990101
+type = "TV"
+episodes = 12
+year = 2015
+title = "Glass Harbor: Kage no Machi"
+synonyms = ["Glass Harbor"]
+
+[[offline]]
+anidb = 900102
+mal = 990102
+type = "TV"
+episodes = 12
+year = 2012
+title = "Amber Field: Kaze no Uta"
+synonyms = ["Amber Field", "琥珀の野"]

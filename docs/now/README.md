@@ -7,7 +7,7 @@
 |---|---|
 | Windows-ПК | [windows.md](windows.md) |
 | MacBook | пишет в [STATUS.md](../STATUS.md); может завести `macbook.md` |
-| Linux-ПК и сервер сборки | пишет в [STATUS.md](../STATUS.md); может завести `linux.md` |
+| Linux-ПК и сервер сборки | [linux.md](linux.md) |
 
 ## Правила
 

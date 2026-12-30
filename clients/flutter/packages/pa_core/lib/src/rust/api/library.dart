@@ -170,6 +170,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// nothing without a watcher.
   Future<void> checkNow({required int minAgeSecs});
 
+  /// Scans one source right away, quietly as [`check_now`](Self::check_now):
+  /// its server has something new (BUG-415).
+  Future<void> checkSource({required PlatformInt64 sourceId});
+
   /// LIB-030: writes the database's log into the file before the app
   /// quits (desktop) or goes to the background (phones, which may end it
   /// there). `true` if the whole log was written.
@@ -528,6 +532,28 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Tags of an item, by name.
   Future<List<String>> itemTags({required String itemId});
 
+  /// How the server of source `source_id` is reached now and how fast it
+  /// sends. Asks nothing over the network; for other sources, not away.
+  Future<CoreAway> kinoluneAway({required PlatformInt64 sourceId});
+
+  /// Size of film `rel_path` of the own server `source_id` in bytes, as
+  /// the server lists it; `None` for other sources or files.
+  Future<BigInt?> kinoluneFileSize({
+    required PlatformInt64 sourceId,
+    required String relPath,
+  });
+
+  /// The path (same source) of the playlist of film `rel_path` made at
+  /// `kbps` while it plays, with the audio stream `audio` (position among
+  /// the audio streams; the default one without) and the text of the
+  /// subtitle stream `subtitle`. Asks nothing.
+  Future<String?> kinoluneLivePath({
+    required String relPath,
+    required int kbps,
+    int? audio,
+    int? subtitle,
+  });
+
   /// The device changed networks (Wi-Fi, mobile data, none): servers
   /// with remote access choose their route again on the next read.
   Future<void> kinoluneNetworkChanged();
@@ -562,6 +588,15 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   Future<List<CoreDeleteEntry>> libraryDeletePlan({
     required List<String> itemIds,
   });
+
+  /// The sources that must be writable for «Удалить» on `item_id`: a
+  /// server that only shows a file another source deletes is not one of
+  /// them (LIB-034). Asks no source.
+  Future<Int64List> libraryDeleteSources({required String itemId});
+
+  /// The films, shows and episodes that only the sources `down` have
+  /// (UI-085): they cannot be played while those do not answer.
+  Future<List<String>> libraryUnreachable({required Int64List down});
 
   /// The uploads to show cards for: those on their way and those that
   /// ended in the last day.
@@ -1200,6 +1235,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required String relPath,
   });
 
+  /// What movies or shows are sorted by in `field`; items without the value
+  /// are left out.
+  Future<List<CoreSortValue>> sortValues({
+    required CoreItemKind kind,
+    required CoreSortField field,
+  });
+
   /// What a source holds: `video`, `music` or `personal`.
   Future<String> sourceContent({required PlatformInt64 sourceId});
 
@@ -1298,6 +1340,16 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// shows its slowly moving backdrop). Blocks on TMDB when it is asked;
   /// a TMDB failure is "no trailer", not an error.
   Future<CoreTrailer?> trailer({
+    required String itemId,
+    required CoreTrailerRequest request,
+  });
+
+  /// DSN-019: the languages (ISO 639-1) the internet trailer of movie or
+  /// show `item_id` can be chosen in ([`CoreTrailerRequest::language`]),
+  /// the one that plays without a choice first. Empty when the title has
+  /// a trailer of its own, internet trailers are off or TMDB does not
+  /// answer. Blocks on TMDB unless its answer is cached.
+  Future<List<String>> trailerLanguages({
     required String itemId,
     required CoreTrailerRequest request,
   });

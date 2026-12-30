@@ -42,6 +42,10 @@ enum ServerFolderKind {
 /// Why a server call failed.
 enum ServerErrorCode {
   network,
+
+  /// The setup went out to the proven server, its answer did not come: the
+  /// owner may exist.
+  answerLost,
   untrusted,
   incompatible,
   unauthorized,
@@ -54,6 +58,7 @@ enum ServerErrorCode {
 
   static ServerErrorCode fromCore(String code) => switch (code) {
     'network' || 'address' => network,
+    'answer_lost' => answerLost,
     'untrusted' => untrusted,
     'incompatible' => incompatible,
     'unauthorized' => unauthorized,
@@ -97,12 +102,44 @@ class ServerProbe {
 }
 
 class ServerFolder {
-  const ServerFolder({required this.name, required this.path});
+  const ServerFolder({
+    required this.name,
+    required this.path,
+    this.closed = false,
+    this.openCommand,
+    this.closedDisk = false,
+  });
 
   final String name;
 
   /// Absolute path on the server.
   final String path;
+
+  /// The server has no rights to read it (SRV-028).
+  final bool closed;
+
+  /// The command for a terminal of the server's computer that opens it.
+  final String? openCommand;
+
+  /// No command helps: its disk has to be mounted so that others may read
+  /// it (FAT, a network folder).
+  final bool closedDisk;
+}
+
+/// Where picking a folder of the server starts.
+class ServerFolderRoots {
+  const ServerFolderRoots(this.roots, {this.limited, this.installCommand});
+
+  /// The home folder, disks and usual places, and `/`.
+  final List<ServerFolder> roots;
+
+  /// The server sees only the folders named when it was installed; null: an
+  /// older server that does not say.
+  final bool? limited;
+
+  /// The command that installed the server, to be run again with `--media` or
+  /// `--whole-computer` at its end; null: it was installed another way.
+  final String? installCommand;
 }
 
 class ServerFolderListing {
@@ -131,6 +168,10 @@ class ServerLibrary {
     this.files = 0,
     this.lastScanMs,
     this.lastError,
+    this.closedFolders = 0,
+    this.closedFolder,
+    this.openCommand,
+    this.closedDisk = false,
   });
 
   final int id;
@@ -145,6 +186,20 @@ class ServerLibrary {
   final int files;
   final int? lastScanMs;
   final String? lastError;
+
+  /// Folders in it that the server has no rights to read (SRV-028): what is
+  /// in them is missing.
+  final int closedFolders;
+
+  /// The first of them, or a folder on the way to the library.
+  final String? closedFolder;
+
+  /// The command for a terminal of the server's computer that opens it.
+  final String? openCommand;
+
+  /// No command helps: its disk has to be mounted so that others may read
+  /// it (FAT, a network folder).
+  final bool closedDisk;
 }
 
 class ServerStatus {
@@ -154,6 +209,7 @@ class ServerStatus {
     this.scanningLibrary,
     this.filesFound = 0,
     this.queuedScans = 0,
+    this.mayChangeFiles = false,
   });
 
   final List<ServerLibrary> libraries;
@@ -161,6 +217,9 @@ class ServerStatus {
   final int? scanningLibrary;
   final int filesFound;
   final int queuedScans;
+
+  /// The server could not give up the right to change files (SRV-028).
+  final bool mayChangeFiles;
 }
 
 enum ServerEventKind {
@@ -416,6 +475,98 @@ class ServerOsUpdate {
   final int? downloadSize;
 }
 
+/// A film in the trash of the server, with its subtitles and pictures
+/// (SRV-030).
+class ServerTrashed {
+  const ServerTrashed({
+    required this.library,
+    required this.ids,
+    required this.path,
+    required this.expiresAt,
+    this.isFolder = false,
+  });
+
+  final int library;
+
+  /// Ids in the trash: the film first, then what went with it.
+  final List<String> ids;
+
+  /// Where it was, inside the library.
+  final String path;
+  final bool isFolder;
+
+  /// When it leaves for good.
+  final DateTime expiresAt;
+
+  String get name => path.substring(path.lastIndexOf('/') + 1);
+
+  /// The folder it was in; empty at the top of the library.
+  String get folder =>
+      path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
+
+  /// Days it can still be brought back, at least one.
+  int daysLeft(DateTime now) {
+    final left = expiresAt.difference(now);
+    return left.inHours < 24 ? 1 : (left.inMinutes / (24 * 60)).ceil();
+  }
+}
+
+/// How a server was installed (UI-086).
+enum ServerMachineKind {
+  kinoluneOs,
+  container,
+  service;
+
+  static ServerMachineKind parse(String s) => switch (s) {
+    'kinolune_os' => kinoluneOs,
+    'container' => container,
+    _ => service,
+  };
+}
+
+/// A disk of the server with libraries on it, bytes.
+class ServerDisk {
+  const ServerDisk({
+    required this.path,
+    required this.total,
+    required this.available,
+  });
+
+  final String path;
+  final int total;
+  final int available;
+
+  /// 0..1.
+  double get freeShare => total <= 0 ? 1 : (available / total).clamp(0, 1);
+}
+
+/// The computer under the server; what it does not know is null.
+class ServerMachine {
+  const ServerMachine({
+    this.name = '',
+    required this.version,
+    required this.kind,
+    this.system,
+    this.memoryTotal,
+    this.memoryAvailable,
+    this.watching = 0,
+    this.disks = const [],
+  });
+
+  final String name;
+  final String version;
+  final ServerMachineKind kind;
+  final String? system;
+  final int? memoryTotal;
+  final int? memoryAvailable;
+
+  /// Devices that watch or listen now.
+  final int watching;
+
+  /// The fullest first.
+  final List<ServerDisk> disks;
+}
+
 /// The owner's session on one server.
 abstract class ServerSession {
   /// `https://host:port`.
@@ -431,7 +582,7 @@ abstract class ServerSession {
   /// server (SYNC-023).
   Future<String> syncInvite();
 
-  Future<List<ServerFolder>> roots();
+  Future<ServerFolderRoots> roots();
   Future<ServerFolderListing> folders(String path);
   Future<ServerStatus> status();
   Future<ServerLibrary> addLibrary({
@@ -443,6 +594,24 @@ abstract class ServerSession {
 
   /// Scans library [id] again; null: every library.
   Future<void> rescan([int? id]);
+
+  /// The trash of the server (SRV-030), what was deleted last first; null
+  /// for a server that does not delete yet.
+  Future<List<ServerTrashed>?> trash();
+
+  /// Brings [item] back to where it was; [ServerErrorCode.conflict] when
+  /// there is such a file again.
+  Future<void> restoreTrashed(ServerTrashed item);
+
+  /// Deletes [item] for good.
+  Future<void> purgeTrashed(ServerTrashed item);
+
+  /// The computer under the server (UI-086); null for an older server.
+  Future<ServerMachine?> machine();
+
+  /// Renames the server for everyone; an empty name goes back to the one
+  /// given when it was installed. The name now.
+  Future<String> renameServer(String name);
 
   /// Updates of the server's system (DIST-035); null for a server that
   /// does not run on Kinolune OS.

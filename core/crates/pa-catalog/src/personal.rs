@@ -207,7 +207,9 @@ macro_rules! item_of_file {
 /// the list needs.
 const ITEMS_SQL: &str = concat!(
     "SELECT f.id, f.fingerprint, f.source_id, s.uri, f.path, f.size_bytes, f.duration_ms,
-            f.added_at_ms,
+            ",
+    crate::ways::added_at!("f"),
+    ",
             EXISTS (SELECT 1 FROM personal_library_files x WHERE x.file_id = f.id), ",
     item_of_file!(),
     " FROM files f
@@ -216,7 +218,16 @@ const ITEMS_SQL: &str = concat!(
        AND NOT EXISTS (SELECT 1 FROM group_assets ga WHERE ga.file_id = f.id AND ga.role = 'ignore')
        AND ",
     pa_library::file_allowed!("f"),
-    " ORDER BY f.id"
+    // LIB-034: a video by its best way only. Copies in one source stay.
+    " AND NOT EXISTS (SELECT 1 FROM files bf
+                       WHERE f.oshash IS NOT NULL AND bf.oshash = f.oshash
+                         AND bf.size_bytes = f.size_bytes AND bf.source_id <> f.source_id
+                         AND bf.missing_since_ms IS NULL
+                         AND ",
+    pa_library::file_allowed!("bf"),
+    " AND ",
+    crate::ways::better_way!(),
+    ") ORDER BY f.id"
 );
 
 fn file_stem(path: &str) -> String {

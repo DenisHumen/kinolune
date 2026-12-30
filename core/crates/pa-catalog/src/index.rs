@@ -101,6 +101,22 @@ struct WorkRow {
     tags: Vec<u32>,
     /// The active profile's stars.
     stars: Option<u8>,
+    /// A favorite of the active profile (LIB-010).
+    favorite: bool,
+}
+
+impl WorkRow {
+    /// What a sort compares; titles have their key instead.
+    fn sort_value(&self, field: SortField) -> Option<i64> {
+        match field {
+            SortField::Title => None,
+            SortField::Year => self.year,
+            SortField::Added => self.added,
+            SortField::Duration => self.file_duration.or(self.runtime),
+            SortField::LastWatched => self.last_watched,
+            SortField::UserRating => self.stars.map(i64::from),
+        }
+    }
 }
 
 /// Strings shared by many rows (formats, languages, genres) as small ids.
@@ -240,6 +256,8 @@ fn hdr_bits(probed: bool, hdr: Option<&str>) -> u8 {
 /// Profile filters of the indexed files and works (LIB-012).
 const FILE_VISIBLE: &str = pa_library::file_visible!("f");
 const WORK_ALLOWED: &str = pa_library::work_allowed!("w.id");
+/// When the file came, by any of its ways (LIB-034).
+const ADDED_AT: &str = crate::ways::added_at!("f");
 /// Runtime of what a file plays: all parts of a split movie (BUG-021).
 const PLAY_DURATION: &str = crate::items::play_duration!();
 
@@ -252,7 +270,7 @@ impl Index {
         // Present files of movies and shows, grouped by work.
         let mut stmt = conn.prepare_cached(&format!(
             "SELECT m.work_id, w.kind, w.title, w.year, w.runtime_ms,
-                    f.source_id, f.added_at_ms, {PLAY_DURATION}, f.video_json IS NOT NULL,
+                    f.source_id, {ADDED_AT}, {PLAY_DURATION}, f.video_json IS NOT NULL,
                     {RESOLUTION_SQL}, json_extract(f.video_json, '$.hdr'),
                     f.audio_formats, f.audio_langs
              FROM matches m
@@ -287,6 +305,7 @@ impl Index {
                     categories: Vec::new(),
                     tags: Vec::new(),
                     stars: None,
+                    favorite: false,
                 });
             }
             let resolution = r
@@ -364,6 +383,13 @@ impl Index {
         for (work, stars) in labels::work_ratings(conn, me)? {
             if let Some(&i) = at.get(&work) {
                 index.works[i].stars = Some(stars);
+            }
+        }
+        for f in pa_library::lists::favorites(conn, me, false)? {
+            if let pa_library::lists::Entry::Work(work) = f.entry
+                && let Some(&i) = at.get(&work)
+            {
+                index.works[i].favorite = true;
             }
         }
 
@@ -447,6 +473,7 @@ impl Index {
                     && (f.categories.is_empty()
                         || w.categories.iter().any(|c| f.categories.contains(c)))
                     && (f.tags.is_empty() || w.tags.iter().any(|t| tags.contains(t)))
+                    && (!f.favorites || w.favorite)
                     && (f.ratings.is_empty() || f.ratings.contains(&w.stars.unwrap_or(0)))
                     && (!file_filter
                         || self.files[w.files.clone()]
@@ -461,14 +488,7 @@ impl Index {
                 .then(a.id.cmp(&b.id))
         };
         let descending = query.sort.descending;
-        let value = |w: &WorkRow| match query.sort.field {
-            SortField::Title => None,
-            SortField::Year => w.year,
-            SortField::Added => w.added,
-            SortField::Duration => w.file_duration.or(w.runtime),
-            SortField::LastWatched => w.last_watched,
-            SortField::UserRating => w.stars.map(i64::from),
-        };
+        let value = |w: &WorkRow| w.sort_value(query.sort.field);
         if query.sort.field == SortField::Title {
             hits.sort_unstable_by(|a, b| {
                 let o = by_title(a, b);
@@ -492,6 +512,15 @@ impl Index {
             hits.sort_by_key(|w| w.watch == WatchState::Watched);
         }
         hits.into_iter().map(|w| (w.id, w.key.as_str())).collect()
+    }
+
+    /// The works of `kind` that have a value of `field`, with it.
+    pub(crate) fn sort_values(&self, kind: ItemKind, field: SortField) -> Vec<(i64, i64)> {
+        self.works
+            .iter()
+            .filter(|w| w.kind == kind)
+            .filter_map(|w| Some((w.id, w.sort_value(field)?)))
+            .collect()
     }
 
     /// Filter values present among the works of `kind`.

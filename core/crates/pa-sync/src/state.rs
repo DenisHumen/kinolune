@@ -162,7 +162,7 @@ impl SyncState {
                 followed,
             } => lww(&mut self.twitch_follows, (profile, channel_id), s, followed),
             OpBody::SourceUpsert { source, .. } => lww(&mut self.sources, source, s, true),
-            OpBody::SourceDelete { source } => lww(&mut self.sources, source, s, false),
+            OpBody::SourceDelete { source, .. } => lww(&mut self.sources, source, s, false),
             OpBody::ProfileUpsert { profile, .. } => lww(&mut self.profiles, profile, s, true),
             OpBody::ProfileDelete { profile } => lww(&mut self.profiles, profile, s, false),
             OpBody::CategoryUpsert {

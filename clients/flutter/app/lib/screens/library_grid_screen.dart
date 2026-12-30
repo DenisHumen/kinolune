@@ -29,11 +29,16 @@ import '../shell/breakpoints.dart';
 import '../shell/inline_title.dart';
 import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/library/tv_library.dart';
+import '../tv_mode/library/tv_marks.dart';
+import '../tv_mode/parts/tv_parts.dart' show tvPx;
+import '../tv_mode/tv_root.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/anchored_grid.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
@@ -41,6 +46,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/named_field.dart';
 import '../widgets/poster_art.dart';
+import '../widgets/reach_art.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
@@ -214,6 +220,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   }
 
   void _requery() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _tvChoice.value++;
+    });
     _paged?.removeListener(_onPaged);
     _paged?.dispose();
     _pagedGeneration = -1;
@@ -241,6 +250,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       _pagedGeneration = gen;
       _refreshSelected(p);
       unawaited(_loadIndex(p));
+      unawaited(_loadMarks(p));
       if (_queries.supportsFilters) unawaited(_loadFacets());
     }
     setState(() {});
@@ -270,7 +280,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   Future<void> _loadFacets() async {
     try {
       final f = await _queries.facets(widget.kind);
-      if (mounted) setState(() => _facets = f);
+      if (!mounted) return;
+      setState(() => _facets = f);
+      _tvChoice.value++;
     } catch (_) {
       // Chips need facets; without them only the watch chips show.
     }
@@ -305,6 +317,18 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     );
   }
 
+  _Toolbar get _toolbar => _Toolbar(
+    sort: _sort,
+    onSort: _setSort,
+    list: _list,
+    onList: _setList,
+    filters: _queries.supportsFilters,
+    filter: _filter,
+    facets: _facets,
+    onFilter: _setFilter,
+    onSearch: _searching ? null : _openSearch,
+  );
+
   void _onLive() {
     if (mounted && _paged?.total == 0) setState(() {});
   }
@@ -324,14 +348,24 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _choose.dispose();
     _selected.dispose();
     _indexTop.dispose();
+    _tvAt.dispose();
+    _tvChoice.dispose();
+    for (final t in [_tvSaidGone, _tvHeld, _tvFastStep, _tvFastEnd]) {
+      t?.cancel();
+    }
+    _tvFastNode.dispose();
+    _tvSaid.dispose();
     super.dispose();
   }
 
   /// The pointer or the focus came to [item]; passing over a poster on the
   /// way does not count.
   void _highlight(LibraryItem item, bool on, [BuildContext? tile]) {
+    if (KDensity.of(context).isTv) {
+      _tvFocused(item, on, tile);
+      return;
+    }
     if (!on) return;
-    if (tile != null && KDensity.of(context).isTv) _showRow(tile);
     _choose(() {
       if (!mounted) return;
       _pendingSelected = null;
@@ -339,34 +373,388 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     });
   }
 
-  /// TV: the row of the focused poster stands whole under the banner, with
-  /// its lifted edges and names; the focus alone shows only the picture.
-  void _showRow(BuildContext tile) {
+  // ------------------------------------------------------- the TV (DSN-066)
+
+  /// The poster with the focus: only it says its name.
+  final _tvAt = ValueNotifier<String?>(null);
+  FocusNode? _tvLast;
+  bool _tvInWall = false, _tvOnButton = false;
+
+  /// Told after every choice, for the open sheet.
+  final _tvChoice = ValueNotifier(0);
+
+  void _tvFocused(LibraryItem item, bool on, BuildContext? tile) {
+    if (!on) {
+      if (_tvAt.value == item.id) _tvAt.value = null;
+      setState(() => _tvInWall = false);
+      return;
+    }
+    _tvAt.value = item.id;
+    _tvLast = FocusManager.instance.primaryFocus;
+    setState(() => _tvInWall = true);
+    if (tile != null) _tvPlaceRow(tile);
+  }
+
+  /// The first row stands under the name of the page; any other goes to one
+  /// place at the top, and two whole rows are seen.
+  void _tvPlaceRow(BuildContext tile) {
     // After the frame in which the focus scrolls to its own element.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !tile.mounted) return;
+      final first = _itemConstraints?.precedingScrollExtent;
+      if (!mounted || !tile.mounted || !_scroll.hasClients || first == null) {
+        return;
+      }
+      final box = tile.findRenderObject();
+      final view = Scrollable.maybeOf(tile)?.context.findRenderObject();
+      if (box is! RenderBox || !box.attached || view == null) return;
+      final p = _scroll.position;
+      final at = p.pixels + box.localToGlobal(Offset.zero, ancestor: view).dy;
+      final to = (at - first < box.size.height ? 0.0 : at - tvPx(120)).clamp(
+        p.minScrollExtent,
+        p.maxScrollExtent,
+      );
+      if ((to - p.pixels).abs() < .5) return;
+      if (PaMotion.of(context).reduceMotion) {
+        p.jumpTo(to);
+      } else {
         unawaited(
-          Scrollable.ensureVisible(
-            tile,
-            // Clear of the banner by the lift; the chips over the first row
-            // are out of sight then, not cut in half.
-            alignment: .2,
-            duration: PaMotion.of(context).fast,
-            curve: Curves.easeOut,
-          ),
+          p.animateTo(to, duration: KMotion.page, curve: Curves.easeOutCubic),
         );
-      });
-      WidgetsBinding.instance.scheduleFrame();
+      }
     });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  Widget _tvHead(AppLocalizations l, bool movies, int? total) => TvLibraryHead(
+    title: movies ? l.navMovies : l.navShows,
+    count: total,
+    choice: tvChoiceWords(
+      l,
+      toBeginningOfSentenceCase(_sortLabel(l, _sort.field)),
+      [
+        if (_filter.favorites) l.homeFavorites,
+        if (_queries.supportsFilters)
+          for (final (_, chips) in _toolbar.groups(l))
+            for (final c in chips)
+              if (c is FilterPill && c.selected) c.label,
+      ],
+    ),
+    reachable: _tvInWall || _tvOnButton || total == 0,
+    last: () => _tvLast,
+    onFocus: (f) {
+      // The open sheet has the remote: it comes back to the button.
+      if (!f && (TvRoot.maybeOf(context)?.shows(TvSlot.sheet) ?? false)) return;
+      setState(() => _tvOnButton = f);
+    },
+    onOpen: () => showTvChoices(
+      context,
+      title: l.librarySortHeading,
+      changes: _tvChoice,
+      groups: () => _tvGroups(l),
+    ),
+  );
+
+  List<TvMark> _tvMarks = const [];
+
+  /// Said large over the wall while it jumps.
+  final _tvSaid = ValueNotifier<String?>(null);
+  Timer? _tvSaidGone;
+
+  /// The posters that are built, by their place.
+  final _tvTiles = <int, BuildContext>{};
+
+  Future<void> _loadMarks(PagedItems p) async {
+    if (!KDensity.of(context).isTv) return;
+    final l = context.l10n;
+    var marks = const <TvMark>[];
+    try {
+      marks = switch (_sort.field) {
+        SortField.title => [
+          for (final e in await _queries.alphabetIndex(p.query))
+            TvMark(e.letter, e.offset),
+        ],
+        final field => tvMarks(
+          l,
+          field,
+          (await _queries.query(p.query, limit: 1 << 30)).items,
+          _services.clock(),
+          values:
+              field == SortField.lastWatched || field == SortField.userRating
+              ? await _queries.sortValues(widget.kind, field)
+              : const {},
+        ),
+      };
+    } catch (_) {
+      // No marks; the arrows still walk the wall.
+    }
+    if (!mounted || !identical(p, _paged)) return;
+    _tvMarks = marks;
+    _tvChoice.value++;
+  }
+
+  Widget _tvBuilt(int index, BuildContext tile, Widget child) {
+    _tvTiles
+      ..removeWhere((_, c) => !c.mounted)
+      ..[index] = tile;
+    return child;
+  }
+
+  int? get _tvIndex {
+    final id = _tvAt.value;
+    if (id == null) return null;
+    for (final i in _tvTiles.keys) {
+      if (_paged?.itemAt(i)?.id == id) return i;
+    }
+    return null;
+  }
+
+  /// The rewind keys of a remote and the triggers of a gamepad: to the next
+  /// mark or the one before.
+  KeyEventResult _tvKey(FocusNode _, KeyEvent event) {
+    final fast = _tvFastKey(event);
+    if (fast != KeyEventResult.ignored) return fast;
+    final step = switch (event.logicalKey) {
+      LogicalKeyboardKey.mediaFastForward || LogicalKeyboardKey.pageDown => 1,
+      LogicalKeyboardKey.mediaRewind || LogicalKeyboardKey.pageUp => -1,
+      _ => 0,
+    };
+    final at = _tvIndex;
+    if (step == 0 || at == null || _tvMarks.length < 2) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      final mark = tvMarkFrom(_tvMarks, at, step);
+      if (mark != null) _tvGo(mark);
+    }
+    return KeyEventResult.handled;
+  }
+
+  // -------------------------------------------------- an arrow that is held
+
+  /// A held «Up» or «Down» goes by whole screens after this.
+  static const _tvFastAfter = Duration(milliseconds: 1500);
+
+  /// How long a screen stays: long enough to read its mark.
+  static const _tvFastEvery = Duration(milliseconds: 220);
+
+  /// No repeat for this long: the key was let go, though nobody said so.
+  static const _tvFastLost = Duration(milliseconds: 700);
+
+  /// Fewer titles are walked row by row.
+  static const _tvFastFrom = 60;
+
+  /// Has the keys while the posters fly by: the one that had them is gone.
+  final _tvFastNode = FocusNode(
+    debugLabel: 'tv-library-fast',
+    skipTraversal: true,
+    canRequestFocus: false,
+  );
+  Timer? _tvHeld, _tvFastStep, _tvFastEnd;
+  int _tvFastBy = 0, _tvFastRow = 0, _tvFastColumn = 0, _tvColumns = 1;
+
+  KeyEventResult _tvFastKey(KeyEvent event) {
+    final by = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown => 1,
+      LogicalKeyboardKey.arrowUp => -1,
+      _ => 0,
+    };
+    if (by == 0) return KeyEventResult.ignored;
+    switch (event) {
+      case KeyDownEvent():
+        _tvHeld?.cancel();
+        _tvHeld = Timer(_tvFastAfter, () => _tvFastBegin(by));
+      case KeyRepeatEvent() when _tvFastBy != 0:
+        _tvFastEnd?.cancel();
+        _tvFastEnd = Timer(_tvFastLost, _tvFastLand);
+      case KeyUpEvent():
+        _tvHeld?.cancel();
+        _tvFastLand();
+      default:
+    }
+    return _tvFastBy == 0 ? KeyEventResult.ignored : KeyEventResult.handled;
+  }
+
+  void _tvFastBegin(int by) {
+    final at = _tvIndex, c = _itemConstraints;
+    if (!mounted ||
+        at == null ||
+        c == null ||
+        (_paged?.total ?? 0) < _tvFastFrom) {
+      return;
+    }
+    final layout = _gridDelegate(KDensity.of(context)).getLayout(c);
+    _tvColumns = 1;
+    while (_tvColumns < 20 &&
+        layout.getGeometryForChildIndex(_tvColumns).scrollOffset <= 0) {
+      _tvColumns++;
+    }
+    _tvFastBy = by;
+    _tvFastRow = at ~/ _tvColumns;
+    _tvFastColumn = at % _tvColumns;
+    _tvFastNode
+      ..canRequestFocus = true
+      ..requestFocus();
+    _tvFastEnd = Timer(_tvFastLost, _tvFastLand);
+    _tvFastMove();
+    _tvFastStep = Timer.periodic(_tvFastEvery, (_) => _tvFastMove());
+  }
+
+  /// Two rows are on the screen: the next two.
+  void _tvFastMove() {
+    final total = _paged?.total ?? 0;
+    if (!mounted || total == 0) return;
+    final last = (total - 1) ~/ _tvColumns;
+    _tvFastRow = (_tvFastRow + 2 * _tvFastBy).clamp(0, last);
+    final first = _tvFastRow * _tvColumns;
+    _tvSaid.value = tvMarkAt(_tvMarks, first)?.label;
+    if (first == 0) {
+      _scroll.jumpTo(0);
+    } else {
+      _jumpTo(first, above: tvPx(120));
+    }
+  }
+
+  void _tvFastLand() {
+    if (_tvFastBy == 0) return;
+    _tvFastBy = 0;
+    _tvFastStep?.cancel();
+    _tvFastEnd?.cancel();
+    _tvSaid.value = null;
+    if (!mounted) return;
+    final total = _paged?.total ?? 0;
+    _tvFocusAt(
+      (_tvFastRow * _tvColumns + _tvFastColumn).clamp(0, total - 1),
+      60,
+      after: () => _tvFastNode.canRequestFocus = false,
+    );
+  }
+
+  void _tvGo(TvMark mark) {
+    _tvSaid.value = mark.label;
+    _tvSaidGone?.cancel();
+    _tvSaidGone = Timer(const Duration(milliseconds: 900), () {
+      _tvSaid.value = null;
+    });
+    _jumpTo(mark.offset);
+    _tvFocusAt(mark.offset, 60);
+  }
+
+  /// The poster may have to be loaded first: it is waited for, [frames] at
+  /// most.
+  void _tvFocusAt(int index, int frames, {VoidCallback? after}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final tile = _tvTiles[index];
+      if (tile != null && tile.mounted && _paged?.itemAt(index) != null) {
+        for (final n in FocusScope.of(tile).traversalDescendants) {
+          var inside = false;
+          n.context?.visitAncestorElements((e) {
+            inside = identical(e, tile);
+            return !inside;
+          });
+          if (!inside) continue;
+          n.requestFocus();
+          after?.call();
+          return;
+        }
+      }
+      if (frames > 0) _tvFocusAt(index, frames - 1, after: after);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  List<(String, List<TvChoice>)> _tvGoTo(AppLocalizations l) => [
+    (
+      l.libraryJumpTo,
+      [
+        for (final m in _tvMarks)
+          TvChoice(
+            id: 'mark-${m.offset}',
+            label: m.label,
+            chosen: false,
+            onTap: () {
+              TvRoot.maybeOf(context)?.hide(TvSlot.sheet);
+              _tvGo(m);
+            },
+          ),
+      ],
+    ),
+  ];
+
+  List<(String, List<TvChoice>)> _tvGroups(AppLocalizations l) {
+    final t = _toolbar;
+    return [
+      if (_tvMarks.length > 1)
+        (
+          '',
+          [
+            TvChoice(
+              id: 'go-to',
+              label: l.libraryJumpTo,
+              chosen: false,
+              onTap: () => showTvChoices(
+                context,
+                title: l.libraryJumpTo,
+                changes: _tvChoice,
+                groups: () => _tvGoTo(l),
+              ),
+            ),
+          ],
+        ),
+      (
+        l.librarySortHeading,
+        [
+          for (final f in _sortDefaults.keys)
+            TvChoice(
+              id: 'sort-${f.name}',
+              label: toBeginningOfSentenceCase(_sortLabel(l, f)),
+              chosen: f == _sort.field,
+              // Picking the current one turns the order around.
+              icon: _sort.descending
+                  ? Icons.arrow_downward_rounded
+                  : Icons.arrow_upward_rounded,
+              onTap: () => t.onSort(
+                f == _sort.field
+                    ? LibrarySort(field: f, descending: !_sort.descending)
+                    : LibrarySort(field: f, descending: _sortDefaults[f]!),
+              ),
+            ),
+        ],
+      ),
+      if (t.filters)
+        for (final (n, (name, chips)) in t.groups(l).indexed)
+          (
+            name,
+            [
+              // With the watch marks: what the person did with a title.
+              if (n == 0)
+                TvChoice(
+                  id: 'filter-favorites',
+                  label: l.homeFavorites,
+                  chosen: _filter.favorites,
+                  onTap: () =>
+                      _setFilter(t._copy(favorites: !_filter.favorites)),
+                ),
+              for (final c in chips)
+                if (c is FilterPill)
+                  TvChoice(
+                    id: (c.key! as ValueKey<String>).value,
+                    label: c.label,
+                    chosen: c.selected,
+                    onTap: c.onTap,
+                  ),
+            ],
+          ),
+    ];
   }
 
   /// Height of the banner; 0 where there is none: on touch screens and in a
   /// window too low for it and a row of posters.
   double _bannerHeight(KDensity d) {
-    if (d.isPhone) return 0;
+    // DSN-066: on a TV the wall is all there is, a picture would argue with
+    // it.
+    if (d.isPhone || d.isTv) return 0;
     final screen = MediaQuery.sizeOf(context).height;
-    if (d.isTv) return (screen * .4).floorToDouble();
     return screen < 600 ? 0 : (screen * .38).clamp(300.0, 460.0);
   }
 
@@ -405,17 +793,14 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   CardGridDelegate _gridDelegate(KDensity d) => CardGridDelegate(
     foldGutter: d.foldGutter,
-    // Under the banner of a TV a whole row fits.
     // UI-072: three posters across a phone, not two; two with large text, or
     // nothing is left of the names (BUG-218).
-    minItemWidth: d.isTv
-        ? d.posterWidth * .8
-        : !d.isCompact(context)
+    minItemWidth: d.isTv || !d.isCompact(context)
         ? d.posterWidth
         : MediaQuery.textScalerOf(context).scale(10) > 15
         ? 140
         : 92,
-    mainSpacing: d.isTv ? 22 : (d.isCompact(context) ? 14 : 18),
+    mainSpacing: d.isTv ? tvPx(28) : (d.isCompact(context) ? 14 : 18),
     crossSpacing: d.gap,
     artAspect: 1.5,
     extraHeight: cardCaptionHeight(
@@ -427,16 +812,16 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   /// BUG-203: a name is cut only when two lines do not hold it; a phone
   /// keeps its dense wall.
-  int _titleLines(KDensity d) => d.isPhone ? 1 : 2;
+  int _titleLines(KDensity d) => d.isPhone || d.isTv ? 1 : 2;
 
   double _rowExtent(KDensity d) => d.isTv ? 104 : 88;
 
-  /// Scrolls so that item [index] is at the top.
-  void _jumpTo(int index) {
+  /// Scrolls so that item [index] is at the top, with room [above] it.
+  void _jumpTo(int index, {double above = 0}) {
     final c = _itemConstraints;
     if (c == null || !_scroll.hasClients) return;
     final d = KDensity.of(context);
-    final offset = _list
+    final offset = _list && !d.isTv
         ? index * _rowExtent(d)
         : _gridDelegate(d)
               .getLayout(c)
@@ -444,7 +829,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
               .scrollOffset;
     final pos = _scroll.position;
     _scroll.jumpTo(
-      (c.precedingScrollExtent + offset).clamp(
+      (c.precedingScrollExtent + offset - above).clamp(
         pos.minScrollExtent,
         pos.maxScrollExtent,
       ),
@@ -692,7 +1077,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       clipBehavior: Clip.none,
       slivers: [
         // Always there, so the field and the chips below keep their state.
-        SliverToBoxAdapter(child: d.isTv ? null : banner),
+        SliverToBoxAdapter(child: banner),
         // UI-072: on the phone the Movies / TV Shows switch is the header:
         // the tab below already says «Библиотека».
         if (libraryTab)
@@ -730,6 +1115,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
               ),
             ),
           )
+        else if (d.isTv)
+          SliverToBoxAdapter(child: _tvHead(l, movies, total))
         else
           SliverToBoxAdapter(
             child: PageTitle(
@@ -770,26 +1157,11 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 ),
               ),
             ),
-        ] else
+        ] else if (!d.isTv)
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
-                0,
-                right,
-                d.isTv ? 18 : (d.isPhone ? 10 : 20),
-              ),
-              child: _Toolbar(
-                sort: _sort,
-                onSort: _setSort,
-                list: _list,
-                onList: _setList,
-                filters: _queries.supportsFilters,
-                filter: _filter,
-                facets: _facets,
-                onFilter: _setFilter,
-                onSearch: _searching ? null : _openSearch,
-              ),
+              padding: EdgeInsets.fromLTRB(d.pageInsets.left, 0, right, 20),
+              child: _toolbar,
             ),
           ),
         // Folded into a sign of the toolbar until it is asked for. The phone
@@ -824,6 +1196,12 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                   sliver: _foundSliver(d, found),
                 )
         else ...[
+          // UI-085: why some of the cards have no colour.
+          SliverToBoxAdapter(
+            child: ServerOffNotice(
+              margin: EdgeInsets.fromLTRB(left, 0, right, 16),
+            ),
+          ),
           // LIB-028: files on their way into the library, on every device.
           LiveUploadsSliver(
             shows: widget.kind == ItemKind.show,
@@ -878,7 +1256,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
               sliver: SliverLayoutBuilder(
                 builder: (context, c) {
                   _itemConstraints = c;
-                  return _list
+                  return _list && !d.isTv
                       ? _listSliver(d, paged, total)
                       : _gridSliver(d, paged, total);
                 },
@@ -889,13 +1267,15 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     );
 
     if (d.isTv) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          banner,
-          // Nothing of the page is drawn over the banner.
-          Expanded(child: ClipRect(child: scroll)),
-        ],
+      return Focus(
+        focusNode: _tvFastNode,
+        onKeyEvent: _tvKey,
+        child: Stack(
+          children: [
+            Positioned.fill(child: scroll),
+            Positioned.fill(child: TvMarkSaid(label: _tvSaid)),
+          ],
+        ),
       );
     }
     if (!showIndex) return scroll;
@@ -938,10 +1318,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             });
           }
           final badge = _badges[item.id];
-          // [_showRow] scrolls to it.
-          return PlacedByPage(
-            child: LayoutBuilder(
-              builder: (tile, c) => PosterCard(
+          Widget card(BuildContext tile, BoxConstraints c, bool captioned) =>
+              PosterCard(
                 key: ValueKey(item.id),
                 item: item,
                 width: c.maxWidth,
@@ -954,13 +1332,27 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 // The banner says what the title is.
                 preview: false,
                 titleLines: _titleLines(d),
+                captioned: captioned,
                 overlay: _PosterBadges(
                   item: item,
                   library: _services.library,
                   badge: badge,
                   isNew: _isNew(item, badge),
                 ),
-              ),
+              );
+          // [_tvFocused] scrolls to it.
+          return PlacedByPage(
+            child: LayoutBuilder(
+              builder: (tile, c) => d.isTv
+                  ? _tvBuilt(
+                      i,
+                      tile,
+                      ValueListenableBuilder<String?>(
+                        valueListenable: _tvAt,
+                        builder: (_, at, _) => card(tile, c, at == item.id),
+                      ),
+                    )
+                  : card(tile, c, true),
             ),
           );
         }, childCount: total),
@@ -1021,6 +1413,7 @@ class _Toolbar extends StatelessWidget {
     Set<WatchState>? watched,
     Set<VideoResolution>? resolutions,
     Set<HdrFilter>? hdr,
+    bool? favorites,
   }) => LibraryFilter(
     genres: genres ?? filter.genres,
     yearMin: years == null ? filter.yearMin : years.$1,
@@ -1031,7 +1424,20 @@ class _Toolbar extends StatelessWidget {
     audioFormats: filter.audioFormats,
     audioLanguages: filter.audioLanguages,
     sources: filter.sources,
+    favorites: favorites ?? filter.favorites,
   );
+
+  /// The genres as the app says them, each with the names the library keeps
+  /// for it: «Comedy» and «комедия» are one chip (BUG-404). In order as they
+  /// are said.
+  List<MapEntry<String, List<String>>> _genres(AppLocalizations l) {
+    final out = <String, List<String>>{};
+    for (final g in facets?.genres ?? const <FacetCount<String>>[]) {
+      (out[genreName(l, g.value)] ??= []).add(g.value);
+    }
+    return out.entries.toList()
+      ..sort((a, b) => genreOrder(a.key).compareTo(genreOrder(b.key)));
+  }
 
   /// The filters by kind, each with its heading in the phone's sheet.
   List<(String, List<Widget>)> groups(AppLocalizations l) {
@@ -1061,19 +1467,19 @@ class _Toolbar extends StatelessWidget {
       (
         l.libraryFilterGenres,
         [
-          for (final g in f?.genres ?? const <FacetCount<String>>[])
+          for (final MapEntry(key: name, value: kept) in _genres(l))
             FilterPill(
-              key: ValueKey('filter-genre-${g.value}'),
-              label: g.value,
-              selected: filter.genres.contains(g.value),
+              key: ValueKey('filter-genre-${kept.first}'),
+              label: name,
+              selected: filter.genres.any(kept.contains),
               onTap: () => onFilter(
                 _copy(
-                  genres: filter.genres.contains(g.value)
+                  genres: filter.genres.any(kept.contains)
                       ? [
                           for (final x in filter.genres)
-                            if (x != g.value) x,
+                            if (!kept.contains(x)) x,
                         ]
-                      : [...filter.genres, g.value],
+                      : [...filter.genres, ...kept],
                 ),
               ),
             ),
@@ -1312,7 +1718,7 @@ class _ActiveFilters extends StatelessWidget {
           WatchState.inProgress => l.libraryFilterInProgress,
           WatchState.watched => l.libraryFilterWatched,
         },
-      ...filter.genres,
+      ...{for (final g in filter.genres) genreName(l, g)},
       if (years != null) l.libraryDecade(years),
       for (final r in filter.resolutions) _resolutionLabel(r),
       for (final h in filter.hdr) _hdrLabel(h),
@@ -1714,10 +2120,17 @@ class _ListRow extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(d.cardRadius / 2),
                   // UI-068: a watched title's poster is muted.
-                  child: WatchedDim(
-                    watched: b?.state == WatchState.watched,
-                    highlighted: focused,
-                    child: PosterArt(item: item),
+                  // UI-085: and has no colour while its server is off.
+                  child: ReachBuilder(
+                    id: item.id,
+                    builder: (context, away) => ReachArt(
+                      away: away,
+                      child: WatchedDim(
+                        watched: b?.state == WatchState.watched,
+                        highlighted: focused,
+                        child: PosterArt(item: item),
+                      ),
+                    ),
                   ),
                 ),
               ),

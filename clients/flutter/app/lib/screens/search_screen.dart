@@ -10,6 +10,8 @@
 // voice button (the system recognizer, voice_input.dart) and «Ввести с
 // телефона» (UI-027) sit next to the field.
 
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaCrescent;
@@ -23,6 +25,8 @@ import '../shell/app_shell.dart' show AppShellState;
 import '../shell/section_active.dart';
 import '../theme/kinolune_theme.dart';
 import '../twitch/twitch_models.dart' show TwitchChannel;
+import '../tv_mode/keyboard/tv_keyboard.dart'
+    show TvKeyboard, TvKeyboardPanel, TvKeyboardPlace;
 import '../widgets/cards.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/watched_dim.dart' show WatchedEpisodeBuilder;
@@ -261,6 +265,17 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  /// The field would move the caret; it is left for the first result: the
+  /// main button of the best match, not whatever is under the middle of the
+  /// field.
+  void _toResults() {
+    if (_bestPlay.context?.mounted ?? false) {
+      _bestPlay.requestFocus();
+    } else {
+      _field.focusInDirection(TraversalDirection.down);
+    }
+  }
+
   KeyEventResult _fieldKey(FocusNode _, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
@@ -269,14 +284,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowDown) {
-      // The field would move the caret; leave it for the first result: the
-      // main button of the best match, not whatever is under the middle of
-      // the field.
-      if (_bestPlay.context?.mounted ?? false) {
-        _bestPlay.requestFocus();
-      } else {
-        _field.focusInDirection(TraversalDirection.down);
-      }
+      _toResults();
       return KeyEventResult.handled;
     }
     final sel = _text.selection;
@@ -294,6 +302,23 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Only a computer in the TV mode has our keys on the screen.
+    final keys = TvKeyboard.current.value;
+    if (keys == null || !KDensity.of(context).isTv) {
+      return _page(context, typing: false);
+    }
+    return ListenableBuilder(
+      listenable: keys,
+      builder: (context, _) => _page(
+        context,
+        typing: identical(keys.field?.state.widget.focusNode, _field),
+      ),
+    );
+  }
+
+  /// [typing]: the keys take the lower half of the screen. What is found is
+  /// one row over them, without the title and the picture (DSN-070).
+  Widget _page(BuildContext context, {required bool typing}) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final search = _search!;
@@ -310,56 +335,64 @@ class _SearchScreenState extends State<SearchScreen> {
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: _fieldKey,
-      child: ListenableBuilder(
-        listenable: Listenable.merge([_text, search]),
-        // DSN-030: a big capsule; the theme's translucent fill and the
-        // light-accent focus rim (UI-021) keep the text legible on the
-        // page light.
-        builder: (context, _) => NamedField(
-          name: l.searchHint,
-          controller: _text,
-          child: TextField(
+      child: TvKeyboardPlace(
+        // The whole page is back before the focus goes to it.
+        onLeave: () => WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _toResults();
+        }),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_text, search]),
+          // DSN-030: a big capsule; the theme's translucent fill and the
+          // light-accent focus rim (UI-021) keep the text legible on the
+          // page light.
+          builder: (context, _) => NamedField(
+            name: l.searchHint,
             controller: _text,
-            focusNode: _field,
-            autofocus: d.isDesktop,
-            onChanged: search.update,
-            onSubmitted: _submit,
-            textInputAction: TextInputAction.search,
-            style: Theme.of(context).textTheme.bodyLarge,
-            decoration: InputDecoration(
-              // Over the picture of the best match: dark enough for the words
-              // on a white sky.
-              fillColor: _best(search) == null
-                  ? null
-                  : KColors.bgBase.withValues(alpha: .66),
-              border: capsule(BorderSide.none),
-              enabledBorder: capsule(BorderSide.none),
-              focusedBorder: capsule(
-                BorderSide(color: KColors.accentSoft, width: 2),
-              ),
-              contentPadding: EdgeInsetsDirectional.fromSTEB(
-                0,
-                d.isTv ? 18 : 16,
-                // Clear of the round end.
-                24,
-                d.isTv ? 18 : 16,
-              ),
-              prefixIcon: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
-                child: Icon(Icons.search, color: KColors.textSecondary),
-              ),
-              // A phone has no room for the whole list of kinds.
-              hintText: d.isCompact(context) ? l.searchHintShort : l.searchHint,
-              suffixIcon: _text.text.isEmpty
-                  ? null
-                  : Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 6),
-                      child: IconButton(
-                        tooltip: l.commonClear,
-                        onPressed: _clear,
-                        icon: const Icon(Icons.close),
+            child: TextField(
+              controller: _text,
+              focusNode: _field,
+              autofocus: d.isDesktop,
+              onChanged: search.update,
+              onSubmitted: _submit,
+              textInputAction: TextInputAction.search,
+              style: Theme.of(context).textTheme.bodyLarge,
+              decoration: InputDecoration(
+                // Over the picture of the best match: dark enough for the words
+                // on a white sky.
+                fillColor: _best(search) == null
+                    ? null
+                    : KColors.bgBase.withValues(alpha: .66),
+                border: capsule(BorderSide.none),
+                enabledBorder: capsule(BorderSide.none),
+                focusedBorder: capsule(
+                  BorderSide(color: KColors.accentSoft, width: 2),
+                ),
+                contentPadding: EdgeInsetsDirectional.fromSTEB(
+                  0,
+                  d.isTv ? 18 : 16,
+                  // Clear of the round end.
+                  24,
+                  d.isTv ? 18 : 16,
+                ),
+                prefixIcon: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
+                  child: Icon(Icons.search, color: KColors.textSecondary),
+                ),
+                // A phone has no room for the whole list of kinds.
+                hintText: d.isCompact(context)
+                    ? l.searchHintShort
+                    : l.searchHint,
+                suffixIcon: _text.text.isEmpty
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: IconButton(
+                          tooltip: l.commonClear,
+                          onPressed: _clear,
+                          icon: const Icon(Icons.close),
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         ),
@@ -382,7 +415,7 @@ class _SearchScreenState extends State<SearchScreen> {
           children: [
             ListenableBuilder(
               listenable: search,
-              builder: (context, _) => switch (_best(search)) {
+              builder: (context, _) => switch (typing ? null : _best(search)) {
                 null => const SizedBox(width: double.infinity),
                 final best => BestMatchBanner(
                   item: best,
@@ -403,13 +436,16 @@ class _SearchScreenState extends State<SearchScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    PageTitle(l.navSearch, onPicture: true),
+                    if (typing)
+                      SizedBox(height: d.safeTop(context))
+                    else
+                      PageTitle(l.navSearch, onPicture: true),
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         d.pageInsets.left,
                         0,
                         d.pageInsets.right,
-                        24,
+                        typing ? 12 : 24,
                       ),
                       child: Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -459,7 +495,9 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         ListenableBuilder(
           listenable: Listenable.merge([search, _history!]),
-          builder: (context, _) => _body(context, search),
+          builder: (context, _) => typing && _text.text.trim().isNotEmpty
+              ? _FoundWhileTyping(search: search, remember: _open)
+              : _body(context, search),
         ),
       ],
     );
@@ -560,6 +598,83 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 }
 
+/// The best of what is found, in one row over the keys of a TV.
+class _FoundWhileTyping extends StatelessWidget {
+  const _FoundWhileTyping({required this.search, required this.remember});
+
+  final UnifiedSearch search;
+  final void Function(VoidCallback open) remember;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    if (search.isEmptyResult) {
+      return Padding(
+        padding: d.pageSides,
+        child: Text(
+          context.l10n.searchNoResults(search.query),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      );
+    }
+    final hits = [
+      for (final g in search.groups)
+        if (g.section == SearchSection.movies ||
+            g.section == SearchSection.shows)
+          for (final i in g.items)
+            if (i is LibraryItem) i,
+    ];
+    // What is left between the field and the keys; the caption takes its
+    // part of it.
+    final size = MediaQuery.sizeOf(context);
+    final caption = cardCaptionHeight(d, MediaQuery.textScalerOf(context));
+    final room =
+        size.height -
+        TvKeyboardPanel.heightOn(size) -
+        d.safeTop(context) -
+        70 -
+        caption;
+    const gap = 20.0;
+    final width = math.min(d.landscapeWidth, room * 16 / 9);
+    final wide = size.width - d.pageInsets.horizontal;
+    // A large interface leaves no room for pictures: the names alone.
+    if (width < 96) {
+      return Padding(
+        key: const ValueKey('search-while-typing'),
+        padding: d.pageSides,
+        child: Text(
+          hits.take(6).map((i) => i.title).join('  ·  '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      );
+    }
+    final shown = hits.take(((wide + gap) / (width + gap)).floor()).toList();
+    return Padding(
+      key: const ValueKey('search-while-typing'),
+      padding: d.pageSides,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (n, i) in shown.indexed) ...[
+            if (n > 0) const SizedBox(width: gap),
+            LandscapeCard(
+              width: width,
+              seed: i.id,
+              itemId: i.id,
+              imageUrl: i.backdropUrl ?? posterOf(context, i),
+              title: i.title,
+              subtitle: i.year?.toString() ?? '',
+              onTap: () => remember(() => openItem(context, i)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// Whether a group is a list of rows rather than a row of cards.
 bool _isList(SearchSection s) =>
     s == SearchSection.tracks ||
@@ -611,6 +726,7 @@ Widget _card(
         builder: (context, watched) => LandscapeCard(
           width: width ?? d.landscapeWidth,
           seed: e.id,
+          itemId: e.id,
           imageUrl: e.backdropUrl ?? posterOf(context, e),
           title: e.title,
           subtitle: episodeCode(l, e),

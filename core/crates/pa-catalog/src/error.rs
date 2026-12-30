@@ -25,6 +25,13 @@ pub enum Error {
     /// The active profile may not do this (a wrong PIN, LIB-012).
     #[error("denied: {0}")]
     Denied(String),
+    /// The source keeps its files: it is read-only, or its owner switched
+    /// deleting off (SRV-030).
+    #[error("{0}")]
+    ReadOnly(String),
+    /// The source is too old for this; it has to be updated (SRV-030).
+    #[error("{0}")]
+    Outdated(String),
     /// A media file is open somewhere and cannot be changed now (BUG-204).
     #[error("{0}")]
     FileInUse(String),
@@ -70,6 +77,8 @@ impl Error {
             Self::NotFound(_) => "not_found",
             Self::Invalid(_) => "invalid",
             Self::Denied(_) => "denied",
+            Self::ReadOnly(_) => "read_only",
+            Self::Outdated(_) => "outdated",
             Self::FileInUse(_) => "file_in_use",
             Self::Sync(_) => "sync",
             Self::Provider(_) => "provider",
@@ -155,6 +164,8 @@ mod tests {
             Error::NotFound("x".into()),
             Error::Invalid("x".into()),
             Error::Denied("x".into()),
+            Error::ReadOnly("x".into()),
+            Error::Outdated("x".into()),
             Error::FileInUse("x".into()),
             Error::Sync("x".into()),
             Error::Provider("x".into()),

@@ -11,7 +11,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../achievements/foreign_player.dart';
+import '../integration/player.dart' show ownLanguageName;
 import '../l10n/l10n.dart';
+import '../screens/detail_actions.dart';
 import '../screens/twitch/twitch_embed_desktop.dart' show EmbedWaiting;
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
@@ -92,11 +94,61 @@ class _LiveBackdropState extends State<LiveBackdrop>
 /// The «Трейлер» button of a page; hidden while there is none.
 Widget? trailerButton(BuildContext context, TrailerController? trailer) {
   if (trailer?.trailer == null) return null;
+  // DSN-067: one of the circles of a TV, the main action stands alone.
+  if (KDensity.of(context).isTv) {
+    return DetailRoundButton(
+      key: trailerButtonKey,
+      icon: Icons.movie_outlined,
+      label: context.l10n.detailTrailer,
+      onPressed: () => unawaited(trailer!.openFullScreen(context)),
+    );
+  }
   return KButton(
     key: trailerButtonKey,
     icon: Icons.movie_outlined,
     label: context.l10n.detailTrailer,
     onPressed: () => unawaited(trailer!.openFullScreen(context)),
+  );
+}
+
+/// Key of «Язык трейлера» in the «•••» menu (tests).
+const trailerLanguageKey = ValueKey('detail-trailer-language');
+
+/// «Язык трейлера» of the «•••» menu (DSN-019): the languages this title has
+/// a trailer in, the one that plays now ticked. Null with nothing to choose:
+/// a trailer of its own, one language, internet trailers off.
+DetailMenuEntry? trailerLanguageEntry(
+  BuildContext context,
+  TrailerController trailer, {
+  required Rect? Function() anchor,
+}) {
+  final now = trailer.trailer?.language;
+  if (trailer.languages.isEmpty || !(trailer.trailer?.source.online ?? false)) {
+    return null;
+  }
+  final l = context.l10n;
+  return DetailMenuEntry(
+    key: trailerLanguageKey,
+    icon: Icons.translate_rounded,
+    label: l.detailTrailerLanguage,
+    note: now == null ? null : ownLanguageName(now),
+    onPick: () => showDetailMenu(
+      context,
+      label: l.detailTrailerLanguage,
+      anchor: anchor(),
+      sections: [
+        DetailMenuSection(title: l.detailTrailerLanguage, [
+          for (final code in trailer.languages)
+            DetailMenuEntry(
+              key: ValueKey('trailer-language-$code'),
+              icon: code == now ? Icons.check_rounded : null,
+              selected: code == now,
+              label: ownLanguageName(code),
+              onPick: () => trailer.chooseLanguage(code),
+            ),
+        ]),
+      ],
+    ),
   );
 }
 

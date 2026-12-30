@@ -105,6 +105,8 @@ pub struct CoreLibraryFilter {
     pub tags: Vec<String>,
     /// Star ratings 1–5; 0 = not rated.
     pub ratings: Vec<u8>,
+    /// Only the active profile's favorites.
+    pub favorites: bool,
 }
 
 impl From<CoreLibraryFilter> for c::LibraryFilter {
@@ -122,6 +124,7 @@ impl From<CoreLibraryFilter> for c::LibraryFilter {
             categories: f.categories,
             tags: f.tags,
             ratings: f.ratings,
+            favorites: f.favorites,
         }
     }
 }
@@ -145,6 +148,7 @@ impl From<c::LibraryFilter> for CoreLibraryFilter {
             categories: f.categories,
             tags: f.tags,
             ratings: f.ratings,
+            favorites: f.favorites,
         }
     }
 }
@@ -248,6 +252,14 @@ impl From<c::AlphabetEntry> for CoreAlphabetEntry {
             count: count(e.count),
         }
     }
+}
+
+/// What an item is sorted by (`Catalog::sort_values`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreSortValue {
+    pub item_id: String,
+    /// Milliseconds of a date or a length, a year, stars.
+    pub value: i64,
 }
 
 /// A text filter value (genre, audio format, language) with its item count.

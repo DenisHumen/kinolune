@@ -133,6 +133,8 @@ ErrorFix sourceErrorFix(SourceErrorCode code) => switch (code) {
   SourceErrorCode.permissionDenied ||
   SourceErrorCode.invalidSettings ||
   SourceErrorCode.hostKeyChanged ||
+  SourceErrorCode.certificateChanged ||
+  SourceErrorCode.signedOut ||
   SourceErrorCode.rsaDisabled ||
   SourceErrorCode.pathNotFound ||
   SourceErrorCode.shareNotFound ||

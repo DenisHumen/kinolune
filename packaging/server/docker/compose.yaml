@@ -1,52 +1,65 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Kinolune server in Docker Compose (SRV-018, SRV-020). The easy way is one
-# command that needs no file at all (https://kinolune.com/install.sh,
-# docs/user/en/13-server.md); this file is for those who keep their services in Compose.
-# In an empty folder:
+# Kinolune server in Docker Compose (SRV-033). Works as it is, nothing to edit:
 #
-#   curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
 #   docker compose up -d
-#   docker compose logs -f kinolune-server   # the log says where the setup code is
 #   docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt
 #
-# Then open http://<address of this computer>:8487 in a browser and choose
-# folders, create your account and connect the apps. On this computer itself
-# (http://localhost:8487) no code is needed; from another device the page (or
-# the app) asks for that one-time setup code: the first account becomes the
-# owner.
+# Then open http://<address of this computer>:8487, enter that code, make your
+# name and password and choose the folders with your films. The server sees the
+# folders of this computer by their real names and cannot change anything in them.
 #
-# The key of the server's secrets (token signing key, family keys) lives in a
-# volume of its own, kinolune-keys, not in the data volume, so a copy of the
-# data volume (a NAS backup) opens nothing (BUG-044). The server makes the key
-# on the first start. Without it the server cannot open its keys and every
-# device must be paired again: back it up on its own, e.g.
-#   docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-secrets.key
-# A server set up before this file existed moves its secrets to the key on
-# the next start. Prefer a Docker secret (a file you keep yourself)? See
-# packaging/server/README.md.
-#
-# Then open the Kinolune app on the same network: it finds the server by mDNS.
-# Your media folder: KINOLUNE_MEDIA=/path/to/media docker compose up -d (or a
-# `.env` file next to this one); default /srv/media. Before the first server
-# release use the newest build: KINOLUNE_IMAGE=ghcr.io/denishumen/kinolune-server:edge.
-# Details and the NVIDIA variant: packaging/server/README.md.
+# One command without any file does the same: https://kinolune.com/download/server/
+# All settings in one table: docs/user/en/13-server.md, "Docker Compose".
 services:
   kinolune-server:
     image: ${KINOLUNE_IMAGE:-ghcr.io/denishumen/kinolune-server:latest}
     container_name: kinolune-server
     restart: unless-stopped
-    # Host network: the server announces itself over mDNS (_projectalpha._tcp,
-    # UDP 5353 multicast), which does not cross a bridge network, and it sees
-    # the real addresses of your devices (only the home network is let in).
+    # The network of this computer: the apps find the server by themselves, and
+    # it lets in the home network only.
     network_mode: host
-    # The fewest rights: no root (uid 10001 in the image), no capabilities,
-    # nothing writable but the volumes below.
+    volumes:
+      # Your folders, read-only, at the paths they really have. "KINOLUNE_MEDIA"
+      # names one folder instead of the home folders, for example /volume1/video;
+      # it is not one of the three below.
+      - ${KINOLUNE_MEDIA:-/home}:${KINOLUNE_MEDIA:-/home}
+      - /mnt:/mnt
+      - /media:/media
+      - /srv:/srv
+      # A disk plugged in later shows up after `docker compose restart`.
+      # The library and the settings. A folder of your own instead:
+      #   - ./kinolune-data:/var/lib/kinolune-server     (sudo chown 10001:10001 kinolune-data)
+      - kinolune-data:/var/lib/kinolune-server
+      # The key that opens the secrets in the data. Apart from them, so that a
+      # copy of the data alone opens nothing. Back it up on its own:
+      #   docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key .
+      - kinolune-keys:/var/lib/kinolune-keys
+    environment:
+      ALPHA_MEDIA_ROOTS: ${KINOLUNE_MEDIA:-/home}:/mnt:/media:/srv
+      ALPHA_MEDIA_WHOLE_COMPUTER: "on"
+      ALPHA_MEDIA_HOME: ${HOME:-/home}
+      # Files made by an older compose.yaml had the films at /media: libraries
+      # follow them to their real place (nothing is scanned again).
+      ALPHA_MEDIA_MOVED: /media=${KINOLUNE_MEDIA:-/srv/media}
+      ALPHA_MEDIA_SECRETS_KEY_FILE: /var/lib/kinolune-keys/secrets.key
+      ALPHA_MEDIA_SECRETS_KEY_CREATE: "on"
+      ALPHA_MEDIA_LOG: info
+      # Another port:
+      # ALPHA_MEDIA_LISTEN: 0.0.0.0:8487
+    # The fewest rights: no root (user 10001 in the image), no capabilities,
+    # nothing writable but the two volumes.
     read_only: true
     tmpfs:
       - /tmp
     cap_drop:
       - ALL
+    # To become the server's own user, and for its keeper to delete films that
+    # belong to you. The server itself keeps none of these (SRV-030).
+    cap_add:
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     logging:
@@ -54,30 +67,15 @@ services:
       options:
         max-size: 10m
         max-file: "3"
-    environment:
-      ALPHA_MEDIA_LOG: info
-      # ALPHA_MEDIA_LISTEN: 0.0.0.0:8487
-      # Key of the secrets file, made on the first start (BUG-044).
-      ALPHA_MEDIA_SECRETS_KEY_FILE: /var/lib/kinolune-keys/secrets.key
-      ALPHA_MEDIA_SECRETS_KEY_CREATE: "on"
-    volumes:
-      # Server state: library database, settings, TLS certificate, secrets.
-      - kinolune-data:/var/lib/kinolune-server
-      # The key of the secrets, apart from the data: back it up on its own.
-      - kinolune-keys:/var/lib/kinolune-keys
-      # Your media, read-only. Add more lines for more folders.
-      - ${KINOLUNE_MEDIA:-/srv/media}:/media:ro
-    # Intel/AMD hardware video (VA-API): uncomment to pass the GPU and let the
-    # server user into the host groups that own /dev/dri (`ls -ln /dev/dri`).
-    # Off by default: Compose refuses to start when /dev/dri does not exist
-    # (a NAS or VPS without a GPU).
+    # Video converted by an Intel or AMD GPU: remove the # and put in the numbers
+    # of the groups that own /dev/dri (ls -ln /dev/dri). Off by default, Compose
+    # does not start where there is no /dev/dri.
     # devices:
     #   - /dev/dri:/dev/dri
     # group_add:
     #   - "${RENDER_GID:-105}"
     #   - "${VIDEO_GID:-44}"
-    # NVIDIA (NVENC/NVDEC) through the Container Device Interface instead of
-    # /dev/dri: needs nvidia-container-toolkit and `nvidia-ctk cdi generate`.
+    # NVIDIA: needs nvidia-container-toolkit and `nvidia-ctk cdi generate`.
     # deploy:
     #   resources:
     #     reservations:

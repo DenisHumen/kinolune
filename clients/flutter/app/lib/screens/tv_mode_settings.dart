@@ -30,15 +30,7 @@ class TvModeSettingsSection extends StatelessWidget {
             onTap: tv.toggle,
           ),
           // BUG-257: for a television far away.
-          SettingsChoiceTile<double>(
-            key: const ValueKey('settings-tv-mode-size'),
-            icon: Icons.format_size_rounded,
-            title: l.tvModeSize,
-            value: tv.interfaceSize,
-            options: TvModeScale.sizes,
-            label: (size) => l.tvModeSizeValue((size * 100).round()),
-            onChanged: tv.setInterfaceSize,
-          ),
+          const InterfaceSizeTile(),
           SettingsSwitchTile(
             key: const ValueKey('settings-tv-mode-on-start'),
             icon: Icons.power_settings_new_rounded,
@@ -47,6 +39,30 @@ class TvModeSettingsSection extends StatelessWidget {
             onChanged: tv.setOnStart,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// «Размер интерфейса»: in the TV mode of a computer and on a TV box, which
+/// has no other setting of the mode (DSN-061).
+class InterfaceSizeTile extends StatelessWidget {
+  const InterfaceSizeTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final tv = Services.of(context).tvMode;
+    return ListenableBuilder(
+      listenable: tv,
+      builder: (context, _) => SettingsChoiceTile<double>(
+        key: const ValueKey('settings-tv-mode-size'),
+        icon: Icons.format_size_rounded,
+        title: l.tvModeSize,
+        value: tv.interfaceSize,
+        options: TvModeScale.sizes,
+        label: (size) => l.tvModeSizeValue((size * 100).round()),
+        onChanged: tv.setInterfaceSize,
       ),
     );
   }

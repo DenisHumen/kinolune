@@ -563,6 +563,193 @@ fn a_phone_sets_up_the_tv() {
     assert_eq!(lib.sources().unwrap().len(), 4);
 }
 
+/// A film both devices can have: the same bytes in a folder of each.
+fn a_film(catalog: &Catalog, media: &Path) {
+    let film = media.join("Amber Road (2001)/Amber Road (2001).mkv");
+    std::fs::create_dir_all(film.parent().unwrap()).unwrap();
+    std::fs::write(&film, vec![7u8; 150_000]).unwrap();
+    let at = media.to_str().unwrap();
+    let source = catalog
+        .add_source(None, "local", "Media", at, None)
+        .unwrap();
+    catalog
+        .scan(Some(source.id), &c::CancelToken::new(), &mut |_| {})
+        .unwrap();
+}
+
+/// The Apple TV of the rollback test: the app can be closed, its library
+/// broken and the app opened again.
+struct Tv {
+    dir: tempfile::TempDir,
+    app: Option<(Arc<CoreLibraryBrowser>, Arc<FamilySync>)>,
+}
+
+impl Tv {
+    fn lib(&self) -> &CoreLibraryBrowser {
+        &self.app.as_ref().unwrap().0
+    }
+
+    fn family(&self) -> &FamilySync {
+        &self.app.as_ref().unwrap().1
+    }
+
+    fn film(&self) -> String {
+        self.lib().movies().unwrap().remove(0).id
+    }
+
+    fn at(&self) -> i64 {
+        progress_of(&self.lib().catalog, self.film().parse().unwrap())
+    }
+
+    fn watch(&self, position: u64) {
+        // Two places of one millisecond have no order.
+        std::thread::sleep(Duration::from_millis(5));
+        let saved = self
+            .lib()
+            .save_progress(self.film(), position, 5_400_000, false);
+        saved.unwrap();
+        // The player stops here: the folder gets it at once, as in the app.
+        let told = self
+            .family()
+            .heartbeat(self.film(), position, Some(5_400_000), false);
+        told.unwrap();
+    }
+
+    fn copy(&self) {
+        let db = self.dir.path().join("kinolune-core.db");
+        let conn = pa_library::open(&db).unwrap();
+        let kind = pa_library::backups::CopyKind::Daily;
+        pa_library::backups::make_copy(&conn, &db, kind).unwrap();
+    }
+
+    /// The app ends, the header of the library is destroyed, the app starts
+    /// and finds the copy in its place.
+    fn roll_back(&mut self) {
+        self.family().stop();
+        let library = Arc::downgrade(&self.lib().catalog);
+        self.app = None;
+        // Its threads let go of the library when their round is over.
+        wait("the app has ended", || library.strong_count() == 0);
+        let db = self.dir.path().join("kinolune-core.db");
+        // The count is zero before the last connection is closed, and closing
+        // it writes the header again: SQLite takes the -wal away when done.
+        let wal = self.dir.path().join("kinolune-core.db-wal");
+        wait("the library is closed", || !wal.exists());
+        for suffix in ["-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", db.display()));
+        }
+        let mut bytes = std::fs::read(&db).unwrap();
+        bytes[..100].fill(0);
+        std::fs::write(&db, bytes).unwrap();
+        self.app = Some(tv(self.dir.path()));
+        let repair = self.lib().take_repair().expect("repaired");
+        assert!(repair.restored_from_ms.is_some(), "{repair:?}");
+        // As the app does at launch: the family's keys come with it.
+        assert!(self.family().start().unwrap());
+    }
+}
+
+/// SYNC-023: what an Apple TV watched after its last copy comes back after a
+/// rollback, each time by one way only: from a device at home, from the
+/// shared folder, from the cloud. The own server is a device of the family
+/// like the first (`server/tests/live_sync.rs`).
+#[test]
+fn a_tv_gets_back_what_a_rollback_lost() {
+    let phone_dir = tempfile::tempdir().unwrap();
+    let catalog = Arc::new(Catalog::open(phone_dir.path().join("library.db")).unwrap());
+    let phone = SyncService::open(
+        offline(phone_dir.path(), "Phone", DeviceClass::Mobile),
+        store(phone_dir.path()),
+        Arc::new(Library(Arc::clone(&catalog))),
+    )
+    .unwrap();
+    a_film(&catalog, &phone_dir.path().join("media"));
+    let on_phone = || progress_of(&catalog, catalog.movies().unwrap()[0].id);
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Some(tv(dir.path()));
+    let mut tv = Tv { dir, app };
+    a_film(&tv.lib().catalog, &tv.dir.path().join("media"));
+    tv.lib().catalog.adopt_family_profiles().unwrap();
+    let code = phone.invite().unwrap().qr;
+    tv.family().service.join(&code).unwrap();
+    // Each hears of the other from Bonjour.
+    let link = |tv: &Tv| {
+        let service = &tv.family().service;
+        if let (Some(a), Some(b)) = (service.sync_addr(), phone.sync_addr()) {
+            phone.peer_up(service.device_id(), DeviceClass::Tv, a);
+            service.peer_up(phone.device_id(), DeviceClass::Mobile, b);
+        }
+    };
+
+    // At home.
+    tv.watch(1_000_000);
+    wait("the first place reaches the phone", || {
+        link(&tv);
+        on_phone() == 1_000_000
+    });
+    tv.copy();
+    tv.watch(2_000_000);
+    wait("the second place reaches the phone", || {
+        link(&tv);
+        on_phone() == 2_000_000
+    });
+    tv.roll_back();
+    assert_eq!(tv.at(), 1_000_000, "home: the copy is older");
+    wait("home: the second place comes back", || {
+        link(&tv);
+        tv.at() == 2_000_000
+    });
+
+    // The phone is gone: only the folder knows.
+    phone.stop();
+    tv.family().stop();
+    let shared = tempfile::tempdir().unwrap();
+    let at = shared.path().to_str().unwrap();
+    let catalog = &tv.lib().catalog;
+    let source = catalog
+        .add_source(None, "local", "Shared", at, None)
+        .unwrap();
+    let me = tv.family().service.device_id().to_owned();
+    catalog.set_folder_sync(Some(source.id), &me).unwrap();
+    let written = |tv: &Tv| {
+        let s = tv.lib().catalog.folder_sync_status().unwrap();
+        s.last_error.is_none() && s.last_sync_ms.is_some() && s.pending == 0
+    };
+    wait("the folder has everything", || written(&tv));
+    tv.copy();
+    tv.watch(3_000_000);
+    wait("the folder has the third place", || written(&tv));
+    tv.roll_back();
+    wait("folder: the third place comes back", || {
+        tv.at() == 3_000_000
+    });
+
+    // And only the cloud.
+    let catalog = &tv.lib().catalog;
+    catalog.set_folder_sync(None, &me).unwrap();
+    const ACCOUNT: &str = "made-up-account";
+    let cloud = FakeCloud::start();
+    let key = device_key::ensure(tv.family().store.as_ref(), ACCOUNT).unwrap();
+    cloud.register(key.thumbprint);
+    let round = |tv: &Tv| {
+        let s = tv
+            .family()
+            .cloud_sync_now(cloud.base.clone(), ACCOUNT.into(), TOKEN.into())
+            .unwrap();
+        assert_eq!((s.last_error, s.pending), (None, 0));
+    };
+    assert!(tv.family().set_cloud_sync(true).unwrap().enabled);
+    round(&tv);
+    tv.copy();
+    tv.watch(4_000_000);
+    round(&tv);
+    tv.roll_back();
+    assert_eq!(tv.at(), 3_000_000, "cloud: the copy is older");
+    round(&tv);
+    assert_eq!(tv.at(), 4_000_000, "cloud: the fourth place comes back");
+}
+
 /// BUG-266: a scan that found no server does not count as one.
 #[test]
 fn a_source_whose_scan_failed_is_read_again() {

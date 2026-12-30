@@ -228,7 +228,12 @@ class SkipPrompt extends StatefulWidget {
     this.countdown,
     this.total = 5,
     this.focusNode,
+    this.lit = false,
   });
+
+  /// A TV (DSN-068): «OK» presses it wherever the focus is, so it looks like
+  /// the focus and wears the sign of the button.
+  final bool lit;
 
   final String label;
   final VoidCallback onSkip;
@@ -252,7 +257,8 @@ class _SkipPromptState extends State<SkipPrompt> {
   Widget build(BuildContext context) {
     final motion = PaMotion.of(context);
     final left = widget.countdown;
-    final ink = _focused ? PaTokens.focusLabel : PaTokens.text;
+    final focused = _focused || widget.lit;
+    final ink = focused ? PaTokens.focusLabel : PaTokens.text;
     final filled = left == null || widget.total <= 0
         ? 0.0
         // The second that runs now is on its way.
@@ -282,7 +288,7 @@ class _SkipPromptState extends State<SkipPrompt> {
               behavior: HitTestBehavior.opaque,
               onTap: widget.onSkip,
               child: AnimatedScale(
-                scale: _focused ? motion.scale(1.05) : 1,
+                scale: focused ? motion.scale(1.05) : 1,
                 duration: motion.fast,
                 child: PaGlass(
                   level: PaGlassLevel.regular,
@@ -292,7 +298,7 @@ class _SkipPromptState extends State<SkipPrompt> {
                       Positioned.fill(
                         child: AnimatedContainer(
                           duration: motion.fast,
-                          color: _focused
+                          color: focused
                               ? PaTokens.focusRing
                               : PaTokens.text.withValues(
                                   alpha: _hovered ? .1 : 0,
@@ -323,6 +329,10 @@ class _SkipPromptState extends State<SkipPrompt> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (widget.lit) ...[
+                              const _OkSign(),
+                              const SizedBox(width: 12),
+                            ],
                             Flexible(
                               child: Text(
                                 said,
@@ -355,6 +365,32 @@ class _SkipPromptState extends State<SkipPrompt> {
       ),
     );
   }
+}
+
+/// The button of a remote that presses what wears it.
+class _OkSign extends StatelessWidget {
+  const _OkSign();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 30,
+    height: 30,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: PaTokens.focusLabel,
+    ),
+    child: Text(
+      'OK',
+      textScaler: TextScaler.noScaling,
+      style: TextStyle(
+        color: PaTokens.focusRing,
+        fontSize: 12.5,
+        height: 1,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 }
 
 /// The next episode: its picture, its name, the white capsule whose ring

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "display_mode.h"
+#include "display_wake.h"
 #include "mini_window.h"
 #include "system_media.h"
 #include "video_window.h"
@@ -72,6 +73,9 @@ class FlutterWindow : public Win32Window {
   // PLAY-DSK-004: what a receiver takes (`app.kinolune/audio_passthrough`).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       passthrough_channel_;
+
+  // BUG-403: the picture again when the monitors are back.
+  std::unique_ptr<DisplayWake> display_wake_;
 
   // Made with the first playback.
   std::unique_ptr<SystemMedia> system_media_;

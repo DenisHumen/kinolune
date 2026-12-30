@@ -35,7 +35,7 @@ use crate::api::library_labels::{CoreCategory, CoreRatedItem, CoreTag};
 use crate::api::library_lists::{CoreCollection, CorePlaylist, CoreVersion};
 use crate::api::library_query::{
     CoreAlphabetEntry, CoreFacets, CoreFolderEntry, CoreItemPage, CoreLibraryQuery,
-    CoreLibrarySort, CoreSmartShelf, CoreViewPrefs,
+    CoreLibrarySort, CoreSmartShelf, CoreSortField, CoreSortValue, CoreViewPrefs,
 };
 use crate::api::music::{CoreMusicArtistInfo, CoreMusicMetadataUpdate, CoreMusicTrack};
 use crate::api::profiles::{
@@ -1200,6 +1200,19 @@ impl CoreLibrary {
         }
     }
 
+    /// Scans one source right away, quietly as [`check_now`](Self::check_now):
+    /// its server has something new (BUG-415).
+    pub fn check_source(&self, source_id: i64) {
+        if let Some(w) = self
+            .watcher
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
+            w.check_source(source_id);
+        }
+    }
+
     /// What recognition still owes (LIB-024): unrecognised files, works
     /// waiting for metadata in `language`, failed works, files waiting for
     /// their headers, unfinished scans. Reads the database only.
@@ -1457,7 +1470,9 @@ impl CoreLibrary {
                 return;
             }
         };
-        let mut providers = live_providers(Arc::new(cache), &settings);
+        // SRV-032: the own server knows most of it already.
+        let cache = self.catalog.shared_answers(Arc::new(cache));
+        let mut providers = live_providers(cache, &settings);
         providers.anime_mappings = anime_lists(
             &crate::api::anime_db::updates_dir(&cache_dir),
             settings.anime_data_updates,
@@ -1748,6 +1763,24 @@ impl CoreLibrary {
             .alphabet_index(&query.into())?
             .into_iter()
             .map(Into::into)
+            .collect())
+    }
+
+    /// What movies or shows are sorted by in `field`; items without the value
+    /// are left out.
+    pub fn sort_values(
+        &self,
+        kind: CoreItemKind,
+        field: CoreSortField,
+    ) -> Result<Vec<CoreSortValue>> {
+        Ok(self
+            .catalog
+            .sort_values(kind.into(), field.into())?
+            .into_iter()
+            .map(|(id, value)| CoreSortValue {
+                item_id: id.to_string(),
+                value,
+            })
             .collect())
     }
 
@@ -2241,7 +2274,7 @@ impl CoreLibrary {
                 return;
             }
         };
-        let cache: Arc<dyn c::pa_metadata::cache::ProviderCache> = Arc::new(cache);
+        let cache = self.catalog.shared_answers(Arc::new(cache));
         let providers = c::MusicProviders::live(cache.clone());
         let result = self.catalog.fetch_music_metadata(
             &providers,

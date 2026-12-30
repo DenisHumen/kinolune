@@ -12,6 +12,7 @@ use pa_model::MediaKey;
 use pa_pairing::{Family, FamilyUpdate};
 use tokio::sync::mpsc;
 
+use super::conn::Proof;
 use super::election::{Backoff, Election};
 use super::server::ServerAddress;
 use super::{LanConfig, LanEvent};
@@ -121,6 +122,8 @@ pub(crate) struct State {
     servers: HashMap<String, Vec<ServerAddress>>,
     /// Servers that let this device in since [`State::take_served`].
     served: HashSet<String>,
+    /// Servers another one answered for since [`State::take_moved`].
+    moved: HashSet<String>,
     /// Newest stamp per message type and title: drops repeats and loops.
     seen: HashMap<(bool, String, MediaKey), Hlc>,
     /// Open input requests by session (UI-027), replayed to new links.
@@ -194,6 +197,7 @@ impl Shared {
             pull_waiters: Vec::new(),
             servers: HashMap::new(),
             served: HashSet::new(),
+            moved: HashSet::new(),
             seen: HashMap::new(),
             inputs: HashMap::new(),
             seen_inputs: HashSet::new(),
@@ -307,19 +311,71 @@ impl State {
     }
 
     /// Checks a peer's `auth` against the roster.
-    pub(crate) fn verify(
-        &self,
-        peer: &str,
-        peer_nonce: &str,
-        own_nonce: &str,
-        sig: &str,
-    ) -> Result<(), pa_pairing::Error> {
+    pub(crate) fn verify(&self, proof: &Proof<'_>, sig: &str) -> Result<(), pa_pairing::Error> {
         if self.revoked {
-            return Err(pa_pairing::Error::Revoked(peer.to_owned()));
+            return Err(pa_pairing::Error::Revoked(proof.peer.to_owned()));
         }
-        let me = self.family.identity().device_id();
-        pa_pairing::auth::verify(self.family.roster(), peer, me, peer_nonce, own_nonce, sig)
-            .map(|_| ())
+        Self::verify_in(&self.family, proof, sig)
+    }
+
+    fn verify_in(family: &Family, proof: &Proof<'_>, sig: &str) -> Result<(), pa_pairing::Error> {
+        let me = family.identity().device_id();
+        let Proof {
+            peer,
+            peer_nonce,
+            own_nonce,
+        } = proof;
+        pa_pairing::auth::verify(family.roster(), peer, me, peer_nonce, own_nonce, sig).map(|_| ())
+    }
+
+    /// SUB-043: checks an unknown peer again with the roster it brought
+    /// (`body` of its `family` message). Every record in it is signed by a
+    /// member, so a stranger cannot vouch for itself; it is taken over only
+    /// when the peer proves to be one of those it names.
+    pub(crate) fn verify_by_roster(&mut self, proof: &Proof<'_>, sig: &str, body: &str) -> bool {
+        if self.revoked {
+            return false;
+        }
+        let Ok(update) = FamilyUpdate::from_json(body) else {
+            return false;
+        };
+        let mut family = self.family.duplicate();
+        if family.apply_update(&update).is_err() || Self::verify_in(&family, proof, sig).is_err() {
+            return false;
+        }
+        tracing::info!(peer = proof.peer, "lan sync: a new member of the family");
+        self.family = family;
+        self.spread_family(None);
+        true
+    }
+
+    /// SUB-043: `new` answered at the address of the server `old` and is
+    /// verified. `false` when it is no server of the family. The address is
+    /// the one of `new` from now on.
+    pub(crate) fn replace_server(&mut self, old: &str, new: &str) -> bool {
+        let is_server = self
+            .family
+            .roster()
+            .active()
+            .any(|m| m.device_id == new && m.kind == pa_pairing::DeviceKind::Server);
+        if is_server {
+            tracing::info!(
+                old,
+                new,
+                "sync: another server at the address of a known one"
+            );
+            self.moved.insert(old.to_owned());
+            self.emit(LanEvent::ServerReplaced {
+                old: old.to_owned(),
+                new: new.to_owned(),
+            });
+        }
+        is_server
+    }
+
+    /// Whether another server answered for `device_id` since the last call.
+    pub(crate) fn take_moved(&mut self, device_id: &str) -> bool {
+        self.moved.remove(device_id)
     }
 
     /// Adds a link that passed the handshake and sends what it needs first.
@@ -343,6 +399,18 @@ impl State {
             adoption: Adoption::default(),
             base_sent: BasePacer::default(),
         };
+        // Before everything else (SUB-043): a peer that does not know this
+        // device yet waits for the roster. Whoever dials learns from the
+        // hub, and the hub from them: this device may have admitted or
+        // removed one the hub has not heard of (a server never meets them).
+        if let Ok(update) = self.family.update_for(&peer.device_id) {
+            Self::send(
+                &link.tx,
+                &Message::Family(crate::proto::Family {
+                    body: update.to_json(),
+                }),
+            );
+        }
         // SYNC-017: the log entries the peer lacks, by its vector.
         if link.version >= 2
             && let Some(vv) = &peer.vv
@@ -353,17 +421,6 @@ impl State {
         }
         match &side {
             Side::Up { hub_id } | Side::Server { hub_id } => {
-                // The hub sends its roster to whoever dials; it learns from
-                // them, too: this device may have admitted or removed one
-                // the hub has not heard of (a server never meets them).
-                if let Ok(update) = self.family.update_for(hub_id) {
-                    Self::send(
-                        &link.tx,
-                        &Message::Family(crate::proto::Family {
-                            body: update.to_json(),
-                        }),
-                    );
-                }
                 // Push what this hub journal lacks, then pull what we lack.
                 let acked = link.log.as_ref().and_then(|l| self.acked.get(l));
                 for f in self.journal.iter() {
@@ -387,6 +444,9 @@ impl State {
                         limit: MAX_PULL_LIMIT,
                     }),
                 );
+                // BUG-430: what was said while the old link broke is lost with
+                // it; a pause would stay unheard. The hub takes each once.
+                self.tell_playback(&link.tx);
                 // The hub becomes ours once it answers (`accept`).
                 self.links.insert(id, link);
             }
@@ -395,19 +455,7 @@ impl State {
                 // was marked dead (say it restarted at the same address),
                 // it is electable again.
                 self.election.revive(&peer.device_id, Instant::now());
-                if let Ok(update) = self.family.update_for(&peer.device_id) {
-                    Self::send(
-                        &link.tx,
-                        &Message::Family(crate::proto::Family {
-                            body: update.to_json(),
-                        }),
-                    );
-                }
-                let ttl = self.playback_ttl;
-                self.playback.retain(|_, c| c.at.elapsed() < ttl);
-                for c in self.playback.values() {
-                    let _ = link.tx.send(Some(c.raw.clone()));
-                }
+                self.tell_playback(&link.tx);
                 // UI-027: a phone that connects (back from the background)
                 // still gets the open request.
                 let now = crate::hlc::system_ms();
@@ -423,6 +471,15 @@ impl State {
             }
         }
         id
+    }
+
+    /// The live positions this node knows, for a link that just came up.
+    fn tell_playback(&mut self, tx: &LinkTx) {
+        let ttl = self.playback_ttl;
+        self.playback.retain(|_, c| c.at.elapsed() < ttl);
+        for c in self.playback.values() {
+            let _ = tx.send(Some(c.raw.clone()));
+        }
     }
 
     pub(crate) fn unregister(&mut self, id: u64) {
@@ -1028,29 +1085,34 @@ impl State {
         }
     }
 
+    /// The family changed: tells the app and every link but `from`, and
+    /// drops the links of revoked devices.
+    fn spread_family(&self, from: Option<u64>) {
+        self.emit(LanEvent::FamilyChanged);
+        for (id, link) in &self.links {
+            match self.family.update_for(&link.device_id) {
+                Ok(update) if Some(*id) != from => Self::send(
+                    &link.tx,
+                    &Message::Family(crate::proto::Family {
+                        body: update.to_json(),
+                    }),
+                ),
+                Ok(_) => {}
+                Err(_) => {
+                    Self::send_error(&link.tx, code::UNAUTHORIZED, None);
+                    let _ = link.tx.send(None);
+                }
+            }
+        }
+    }
+
     fn on_family(&mut self, from: u64, body: &str) {
         let Ok(update) = FamilyUpdate::from_json(body) else {
             return;
         };
         match self.family.apply_update(&update) {
             Ok(report) if report.roster.changed() || report.key_rotated => {
-                self.emit(LanEvent::FamilyChanged);
-                // Spread the change and drop links of revoked devices.
-                for (id, link) in &self.links {
-                    match self.family.update_for(&link.device_id) {
-                        Ok(update) if *id != from => Self::send(
-                            &link.tx,
-                            &Message::Family(crate::proto::Family {
-                                body: update.to_json(),
-                            }),
-                        ),
-                        Ok(_) => {}
-                        Err(_) => {
-                            Self::send_error(&link.tx, code::UNAUTHORIZED, None);
-                            let _ = link.tx.send(None);
-                        }
-                    }
-                }
+                self.spread_family(Some(from));
             }
             Ok(_) => {}
             Err(pa_pairing::Error::Revoked(_)) => {
@@ -1158,6 +1220,61 @@ mod tests {
         assert_eq!(acks(&mut app), 0, "the hub may forget it");
         state.on_message(home, &encode(&ack).unwrap(), ack.clone());
         assert_eq!(acks(&mut app), 1);
+    }
+
+    /// BUG-430: a position sent while the link to the server broke goes to it
+    /// again over the next link, a pause above all: no beat follows it.
+    #[test]
+    fn a_new_link_to_the_server_hears_the_last_position() {
+        let identity = DeviceIdentity::generate("tv").unwrap();
+        let family = Family::found(identity, "tv", DeviceKind::Tv, 1).unwrap();
+        let (events, _app) = mpsc::unbounded_channel();
+        let shared = Shared::new(LanConfig::new(DeviceClass::Tv), family, events).unwrap();
+        let mut state = shared.lock();
+        let up = Hello {
+            head: Some(Cursor {
+                log: "log-server".into(),
+                seq: 0,
+            }),
+            ..hello("server")
+        };
+        let side = || Side::Server {
+            hub_id: "server".into(),
+        };
+        let (tx, broken) = mpsc::unbounded_channel();
+        let old = state.register(side(), &up, tx);
+        drop(broken);
+        let pause = Message::PbUpdate(PlaybackUpdate {
+            aliases: Vec::new(),
+            profile: "default".into(),
+            key: "tmdb:movie:603".parse().unwrap(),
+            position_ms: 61_000,
+            duration_ms: None,
+            rate: 1.0,
+            state: crate::proto::PlayState::Paused,
+            hlc: Hlc {
+                wall_ms: 1_763_000_000_000,
+                counter: 0,
+                device: "tv".into(),
+            },
+            ttl_ms: None,
+        });
+        let raw = encode(&pause).unwrap();
+        state.on_playback(&raw, pause.clone(), Source::App);
+        state.unregister(old);
+
+        for side in [
+            side(),
+            Side::Up {
+                hub_id: "server".into(),
+            },
+        ] {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let id = state.register(side, &up, tx);
+            let told = sent(&mut rx);
+            assert_eq!(told.iter().filter(|m| **m == pause).count(), 1, "{told:?}");
+            state.unregister(id);
+        }
     }
 
     /// SYNC-013: a node of an older build does not know the new op kinds.

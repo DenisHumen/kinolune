@@ -62,10 +62,14 @@
 //!                           # OS from the app; nothing where it is absent
 //!
 //! [remote]                  # SRV-013: access from outside the home over
-//! enabled = false           # iroh (off by default; node id in /health)
+//! enabled = false           # iroh (node id in /health); without this line
+//!                           # the owner switches it in the app, off till then
 //! relay = "none"            # "none" (direct paths only), "builtin", the
 //!                           # URL of your own relay, or "kinolune-plus"
-//!                           # (our relay, needs Kinolune+)
+//!                           # (our relay, needs Kinolune+). Without this
+//!                           # line the owner chooses in the app; nobody
+//!                           # chose: "kinolune-plus", used only once an app
+//!                           # with Kinolune+ asked for it (SRV-029)
 //! plus_relay_url = "https://…"  # our relay; default: `pa_endpoints`
 //! port = 0                  # UDP port of direct paths; 0: any
 //!
@@ -125,6 +129,20 @@ pub const ENV_NAME: &str = "ALPHA_MEDIA_NAME";
 /// See [`ENV_LISTEN`]: folder roots for [`FoldersConfig::roots`], separated
 /// like `PATH` (`:` on Unix, `;` on Windows).
 pub const ENV_ROOTS: &str = "ALPHA_MEDIA_ROOTS";
+/// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::whole`].
+pub const ENV_WHOLE_COMPUTER: &str = "ALPHA_MEDIA_WHOLE_COMPUTER";
+/// See [`ENV_LISTEN`]: [`FoldersConfig::home`].
+pub const ENV_HOME: &str = "ALPHA_MEDIA_HOME";
+/// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::container`].
+pub const ENV_CONTAINER: &str = "ALPHA_MEDIA_CONTAINER";
+/// `OLD=NEW` for [`FoldersConfig::moved`].
+pub const ENV_MOVED: &str = "ALPHA_MEDIA_MOVED";
+/// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::read_only`].
+pub const ENV_READ_ONLY: &str = "ALPHA_MEDIA_READ_ONLY";
+/// Where the keeper listens that deletes films for the server (SRV-030).
+pub const ENV_KEEPER: &str = "ALPHA_MEDIA_KEEPER";
+/// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::keep_files`].
+pub const ENV_KEEP_FILES: &str = "ALPHA_MEDIA_KEEP_FILES";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`MetadataConfig::enabled`].
 pub const ENV_METADATA: &str = "ALPHA_MEDIA_METADATA";
 /// See [`ENV_LISTEN`]: [`MetadataConfig::tmdb_api_key`].
@@ -235,19 +253,22 @@ impl Default for StatsConfig {
 }
 
 /// Access from outside the home over iroh (`[remote]`, SRV-013,
-/// ADR-NNNN). Off by default: the server stays reachable from the home
-/// network only until the owner turns it on.
+/// ADR-NNNN). What is written here (or in [`ENV_REMOTE`]) wins and cannot be
+/// changed from an app; what is not written the owner chooses in the app
+/// (SRV-029, [`crate::remote`]). Nobody chose: the server stays reachable
+/// from the home network only.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RemoteConfig {
-    pub enabled: bool,
-    /// `none` (the default: direct paths only), `builtin`
+    /// `None`: not written, the owner decides in the app.
+    pub enabled: Option<bool>,
+    /// `None`: not written. `none` (direct paths only), `builtin`
     /// ([`Self::relay_server`]), the URL of the owner's own relay, or
     /// `kinolune-plus` (our relay, [`Self::plus_relay_url`]: it lets this
     /// server in while a Kinolune+ subscriber's app has granted its node
     /// id). No third party's public relays and no third-party address
     /// lookup (ADR-NNNN).
-    pub relay: String,
+    pub relay: Option<String>,
     /// Our relay's address for `relay = "kinolune-plus"` (SUB-011); empty:
     /// none known, `kinolune-plus` runs as `none`.
     pub plus_relay_url: String,
@@ -262,8 +283,8 @@ pub struct RemoteConfig {
 impl Default for RemoteConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
-            relay: "none".to_owned(),
+            enabled: None,
+            relay: None,
             plus_relay_url: DEFAULT_PLUS_RELAY_URL.to_owned(),
             direct: true,
             port: 0,
@@ -577,6 +598,35 @@ pub struct FoldersConfig {
     /// [`DEFAULT_ROOTS`](crate::libraries::DEFAULT_ROOTS) and the home
     /// folder. The folders of `[[libraries]]` are always allowed too.
     pub roots: Vec<PathBuf>,
+    /// `roots` are the folders of the whole computer, mounted into a
+    /// container one by one (SRV-028): the picker shows them as `/`. They
+    /// were not named by the owner, so folders of the system and hidden
+    /// ones are refused as they are without `roots`; only a root that is
+    /// such a folder itself (`/var/films`) was. `/` among the roots: the
+    /// real disk, and the others beside it.
+    pub whole: bool,
+    /// Home folder of whoever installed the server: the picker begins there
+    /// (the server's own home is its data).
+    pub home: Option<PathBuf>,
+    /// The server and the programs it starts change files only in its own
+    /// data, the folder of its key, `[[storage.targets]]`, `[twitch]
+    /// recordings_dir` and the temporary folders ([`crate::landlock`]).
+    /// Set by the installer.
+    pub read_only: bool,
+    /// The owner deletes films of the libraries from the app without setting
+    /// anything up (SRV-030, [`crate::deletion`]). `true` forbids it: the
+    /// server then changes no file of the libraries.
+    pub keep_files: bool,
+    /// A folder whose place changed for the server, not for the person: the
+    /// container had it as `/media`, now it has its real path (SRV-033).
+    /// Libraries follow it ([`crate::libraries::Libraries::start`]).
+    #[serde(skip)]
+    pub moved: Option<(PathBuf, PathBuf)>,
+    /// The server runs in our image: without `roots` it offers the folders
+    /// the container was given ([`crate::places::mounted`]) instead of the
+    /// disk of the container. Set by the image.
+    #[serde(skip)]
+    pub container: bool,
 }
 
 /// Recognition and provider metadata (`[metadata]`, SRV-005).
@@ -892,6 +942,37 @@ impl Config {
                 .filter(|p| !p.as_os_str().is_empty())
                 .collect();
         }
+        if let Some(value) = var(ENV_WHOLE_COMPUTER) {
+            self.folders.whole = parse_switch(ENV_WHOLE_COMPUTER, &value)?;
+        }
+        if let Some(value) = var(ENV_HOME).filter(|v| !v.is_empty()) {
+            self.folders.home = Some(PathBuf::from(value));
+        }
+        if let Some(value) = var(ENV_CONTAINER) {
+            self.folders.container = parse_switch(ENV_CONTAINER, &value)?;
+        }
+        if let Some(value) = var(ENV_MOVED).filter(|v| !v.trim().is_empty()) {
+            let pair = value
+                .split_once('=')
+                .map(|(old, new)| (PathBuf::from(old.trim()), PathBuf::from(new.trim())))
+                .filter(|(old, new)| old.has_root() && new.has_root());
+            self.folders.moved = Some(pair.ok_or_else(|| {
+                Error::Config(format!(
+                    "{ENV_MOVED}: two full paths as OLD=NEW, not {value}"
+                ))
+            })?);
+        }
+        if let Some(value) = var(ENV_READ_ONLY) {
+            self.folders.read_only = parse_switch(ENV_READ_ONLY, &value)?;
+        } else if var(ENV_KEEPER).is_some() {
+            // Somebody else deletes the films (SRV-030), and for that their
+            // folders are no longer mounted read-only: the server holds back
+            // by itself.
+            self.folders.read_only = true;
+        }
+        if let Some(value) = var(ENV_KEEP_FILES) {
+            self.folders.keep_files = parse_switch(ENV_KEEP_FILES, &value)?;
+        }
         if let Some(value) = var(ENV_METADATA) {
             self.metadata.enabled = parse_switch(ENV_METADATA, &value)?;
         }
@@ -905,7 +986,7 @@ impl Config {
             self.twitch.enabled = parse_switch(ENV_TWITCH, &value)?;
         }
         if let Some(value) = var(ENV_REMOTE) {
-            self.remote.enabled = parse_switch(ENV_REMOTE, &value)?;
+            self.remote.enabled = Some(parse_switch(ENV_REMOTE, &value)?);
         }
         if let Some(key) = var(ENV_FAMILY_KEY).filter(|k| !k.trim().is_empty()) {
             self.family.key = Some(key);
@@ -965,6 +1046,27 @@ impl Config {
             )?),
         }
     }
+
+    /// The folders a [`read_only`](FoldersConfig::read_only) server still
+    /// writes to: its own and those its configuration names.
+    pub fn writes_to(&self) -> Result<Vec<PathBuf>, Error> {
+        let dirs = self.dirs()?;
+        let mut out = vec![dirs.data, dirs.config, dirs.cache];
+        out.extend(["/dev", "/tmp", "/var/tmp"].map(PathBuf::from));
+        out.push(std::env::temp_dir());
+        out.extend(
+            self.secrets
+                .key_file
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_owned),
+        );
+        out.extend(self.storage.targets.iter().map(|t| t.path.clone()));
+        out.extend(self.twitch.recordings_dir.clone());
+        // Never the libraries: those are the keeper's (SRV-030). Without one
+        // nothing is deleted, and the server is held all the same.
+        Ok(out)
+    }
 }
 
 fn parse_switch(name: &str, value: &str) -> Result<bool, Error> {
@@ -980,6 +1082,38 @@ fn parse_switch(name: &str, value: &str) -> Result<bool, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SRV-030: with a keeper the server holds back unless told otherwise.
+    #[test]
+    fn a_keeper_makes_the_server_hold_back() {
+        let with = |vars: &[(&str, &str)]| {
+            let mut c = Config::default();
+            c.apply_env(|k| {
+                let found = vars.iter().find(|(name, _)| *name == k);
+                found.map(|(_, v)| (*v).to_owned())
+            })
+            .unwrap();
+            c.folders.read_only
+        };
+        let keeper = (ENV_KEEPER, "/run/keeper.sock");
+        assert!(!with(&[]));
+        assert!(with(&[keeper]));
+        assert!(!with(&[keeper, (ENV_READ_ONLY, "off")]));
+    }
+
+    /// SRV-030: that films can be deleted opens no folder to the server.
+    #[test]
+    fn a_read_only_server_never_writes_to_the_libraries() {
+        let mut c = Config::from_toml("[folders]\nroots = [\"/home\", \"/srv\"]\n").unwrap();
+        c.data_dir = Some("/var/lib/kinolune-server".into());
+        let own = c.writes_to().unwrap();
+        for film in ["/home/anna/film.mkv", "/srv/film.mkv"] {
+            assert!(
+                !own.iter().any(|d| Path::new(film).starts_with(d)),
+                "{own:?}"
+            );
+        }
+    }
 
     #[test]
     fn empty_file_gives_defaults() {

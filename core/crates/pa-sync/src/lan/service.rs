@@ -42,6 +42,7 @@ use crate::lan::server::{self, ServerAddress, ServerTrust};
 use crate::matching::ItemKeys;
 use crate::music::{self, MusicAction, MusicFrame};
 use crate::proto::{PlayState, PlaybackUpdate, Takeover};
+use crate::refused::{self, RefusedDevice};
 use crate::remote::{RemoteAction, RemoteFrame};
 use crate::seal::SealKey;
 use crate::setup::{self as setup_proto, SetupRequest, TXT_SETUP};
@@ -52,8 +53,12 @@ use crate::{Op, OpId};
 use zeroize::Zeroizing;
 
 mod away;
+mod join_away;
+mod own;
 
 pub use away::MAX_RECEIVERS;
+pub use join_away::AwayDevice;
+pub use own::{NewDevice, OwnFamily, OwnSearch};
 
 /// The library the service syncs: the app's catalog database.
 pub trait SyncLibrary: Send + Sync + 'static {
@@ -108,6 +113,21 @@ pub trait SyncLibrary: Send + Sync + 'static {
     /// the other devices then [`restate`](Self::restate).
     fn restored_at(&self) -> u64 {
         0
+    }
+    /// Remembers that the user did not let the device with the signing key
+    /// `key` (hex) in, for the whole family; `None` takes that back
+    /// (SUB-043, [`crate::refused`]). Kept while the device is alone, too.
+    fn refuse_device(
+        &self,
+        key: &str,
+        device: Option<&RefusedDevice>,
+    ) -> std::result::Result<(), String> {
+        let _ = (key, device);
+        Ok(())
+    }
+    /// The devices that were not let in, on any device of the family.
+    fn refused_devices(&self) -> Vec<RefusedDevice> {
+        Vec::new()
     }
 }
 
@@ -175,6 +195,8 @@ pub struct ServiceConfig {
     pub flush_interval: Duration,
     /// How long a code-only join looks for inviters on mDNS.
     pub find_timeout: Duration,
+    /// How long a request to join lives ([`join_proto::ASK_TTL_MS`]).
+    pub ask_ttl: Duration,
 }
 
 impl ServiceConfig {
@@ -192,7 +214,12 @@ impl ServiceConfig {
             lan: LanConfig::new(class),
             flush_interval: Duration::from_secs(2),
             find_timeout: Duration::from_secs(4),
+            ask_ttl: Duration::from_millis(join_proto::ASK_TTL_MS),
         }
+    }
+
+    fn ask_ttl_ms(&self) -> u64 {
+        u64::try_from(self.ask_ttl.as_millis()).unwrap_or(join_proto::ASK_TTL_MS)
     }
 
     fn roster_path(&self) -> PathBuf {
@@ -295,6 +322,8 @@ pub struct NearbyFamily {
     /// How many of this device's network sources a device of this family
     /// has too (BUG-072): compared by [`source_mark`] only.
     pub shared_sources: usize,
+    /// One of its devices is signed in to the same account (SUB-043).
+    pub own: bool,
 }
 
 /// TXT key of a lone device's source marks (BUG-072): [`source_mark`]s,
@@ -397,6 +426,12 @@ pub struct JoinRequestInfo {
     pub kind: DeviceKind,
     /// `XXXX-XXXX`: the new device shows the same.
     pub short_code: String,
+    /// The four pictures the new device shows, below
+    /// [`join_proto::PICTURE_SET`] (SUB-043); `None`: it is an older build
+    /// and shows the short code.
+    pub pictures: Option<[u8; join_proto::PICTURES]>,
+    /// It asks through the account, not from this network (SUB-043).
+    pub away: Option<AwayDevice>,
     /// Unix ms when the request is no longer shown.
     pub expires_ms: u64,
     /// Another pending request has the same name: compare the codes.
@@ -439,6 +474,12 @@ pub enum ServiceEvent {
     /// New devices asking to join the family came or went (SYNC-015):
     /// read [`SyncService::join_requests`].
     JoinRequestsChanged,
+    /// Send this to the other devices of the account (SUB-043): the ready
+    /// JSON body of `POST /v1/sync/join`. Not for logs.
+    JoinAway(String),
+    /// A device joined the family that this one did not let in itself
+    /// (SUB-043): read [`SyncService::new_devices`].
+    NewDevices,
     /// Live progress of other devices' library uploads changed (LIB-028):
     /// read [`SyncService::uploads`].
     Uploads,
@@ -605,6 +646,19 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What [`SyncService::server_proof`] gives the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerProof {
+    pub device_id: String,
+    /// This device's fresh nonce, hex.
+    pub nonce: String,
+    /// Signature over the server's challenge, its certificate and the
+    /// account, hex.
+    pub sig: String,
+    /// The signed device list of the family, JSON.
+    pub family: String,
+}
+
 /// Device kind in the roster for a device class.
 pub fn kind_of(class: DeviceClass) -> DeviceKind {
     match class {
@@ -646,17 +700,20 @@ struct SeenAsk {
     /// (BUG-043: at most [`join_proto::MAX_PER_ORIGIN`] per origin).
     origin: String,
     first_ms: u64,
+    ttl_ms: u64,
     /// This device's answer (BUG-043): the reveal must carry its nonce.
     ack: JoinAck,
     /// The answer as announced on mDNS.
     _ack_announcement: Option<Registration>,
     /// On screen: stays until it runs out, goes or is answered.
     shown: bool,
+    /// It came through the account (SUB-043): the id there.
+    away: Option<String>,
 }
 
 impl SeenAsk {
     fn expires_ms(&self) -> u64 {
-        self.first_ms.saturating_add(join_proto::ASK_TTL_MS)
+        self.first_ms.saturating_add(self.ttl_ms)
     }
 }
 
@@ -667,6 +724,11 @@ struct Asking {
     _announcement: Option<Registration>,
     /// Invitations that refused it: not tried again.
     refused: HashSet<SocketAddr>,
+    /// The user of the other device said no (SUB-043).
+    no: bool,
+    /// The user has to say here, too, that the pictures are the same: this
+    /// device has sources, and their passwords would go out (SUB-043).
+    hold: bool,
 }
 
 /// What an invitation is for.
@@ -708,8 +770,23 @@ struct State {
     source_marks: Vec<String>,
     /// Servers of the family seen on mDNS (SYNC-023), by device id.
     servers_seen: HashMap<String, ServerAddress>,
-    /// While paired: the marks `solo` answers lone devices with, sorted.
-    answered: Vec<String>,
+    /// While paired: the marks `solo` answers lone devices with, sorted,
+    /// and whether one of them has the same account (SUB-043).
+    answered: (Vec<String>, bool),
+    /// The account the user is signed in to (SUB-043).
+    account: Option<own::Account>,
+    /// This device has sources of any kind.
+    has_sources: bool,
+    /// While this new device looks for the others of its account.
+    finding: Option<own::Finding>,
+    /// Requests answered lately.
+    tries: own::Tries,
+    /// Announced answers «no».
+    nos: Vec<own::No>,
+    /// Signing keys (hex) of devices the family did not let in.
+    refused: HashMap<String, u64>,
+    /// Requests that came through the account, by their id there.
+    away_in: BTreeMap<String, join_away::AwayMember>,
 }
 
 struct Mdns {
@@ -729,6 +806,9 @@ struct Inner {
     /// Held while [`ALONE_FILE`] is written: of two notes at once the later
     /// one must stay on disk. Taken before `state`.
     alone_file: Mutex<()>,
+    /// Held while `known.json` is read or written (SUB-043). A leaf but for
+    /// the subscribers.
+    known_file: Mutex<()>,
     /// One change of the saved family at a time; taken before `state`.
     family_io: Mutex<()>,
     mdns: Mutex<Option<Arc<Mdns>>>,
@@ -872,6 +952,7 @@ impl SyncService {
                 library,
                 identity,
                 alone_file: Mutex::new(()),
+                known_file: Mutex::new(()),
                 state: Mutex::new(State {
                     family,
                     ..State::default()
@@ -941,6 +1022,55 @@ impl SyncService {
             .map(pa_pairing::opsig::OpSigner::new)
     }
 
+    /// Proof for the own server `server_id` that this device is in its
+    /// family, over the server's `challenge` (SRV-029): the server signs the
+    /// device in as `user` without a password. `None` when that server is not
+    /// an active member of this device's family, or `server_sig` does not
+    /// prove that the certificate `fingerprint` this device sees is its own
+    /// (another server passes the challenge on): nothing is signed for
+    /// others, and they do not get the device list.
+    pub fn server_proof(
+        &self,
+        server_id: &str,
+        challenge: &str,
+        server_sig: &str,
+        fingerprint: &str,
+        user: &str,
+    ) -> Option<ServerProof> {
+        let roster = {
+            let state = lock(&self.inner.state);
+            let family = state.family.as_ref()?;
+            let server = pa_pairing::auth::verify_challenge(
+                family.roster(),
+                server_id,
+                challenge,
+                fingerprint,
+                server_sig,
+            )
+            .ok()?;
+            if server.kind != DeviceKind::Server {
+                return None;
+            }
+            family.roster().to_json()
+        };
+        let nonce = pa_pairing::auth::nonce().ok()?;
+        let identity = &self.inner.identity;
+        Some(ServerProof {
+            device_id: identity.device_id().to_owned(),
+            sig: pa_pairing::auth::AccountSignIn {
+                device_id: identity.device_id(),
+                server_id,
+                nonce: &nonce,
+                challenge,
+                fingerprint,
+                user,
+            }
+            .sign(identity),
+            nonce,
+            family: roster,
+        })
+    }
+
     /// Whether this device has other active devices in its family.
     pub fn is_paired(&self) -> bool {
         lock(&self.inner.state)
@@ -1007,6 +1137,7 @@ impl SyncService {
     /// other devices into the library: tells the subscribers, as the LAN
     /// does with [`ServiceEvent::LibraryChanged`].
     pub fn library_changed(&self) {
+        self.inner.load_refused();
         self.inner.emit(&ServiceEvent::LibraryChanged);
     }
 
@@ -1196,13 +1327,22 @@ impl SyncService {
             .and_then(|a| a.ask.short_code())
     }
 
+    /// The four pictures of this device's open request, once a trusted
+    /// device that knows them answered it (SUB-043); it shows the same.
+    pub fn join_ask_pictures(&self) -> Option<[u8; join_proto::PICTURES]> {
+        lock(&self.inner.state)
+            .asking
+            .as_ref()
+            .and_then(|a| a.ask.picture_ids())
+    }
+
     /// TXT of this device's answers to the join requests it knows (tests
     /// without mDNS hand them to [`note_join_ack`](Self::note_join_ack)).
     pub fn join_acks_txt(&self) -> Vec<Vec<(String, String)>> {
-        lock(&self.inner.state)
-            .asks
-            .values()
-            .map(|seen| seen.ack.to_txt())
+        let state = lock(&self.inner.state);
+        let open = state.asks.values().filter(|seen| seen.away.is_none());
+        open.map(|seen| seen.ack.to_txt())
+            .chain(state.nos.iter().map(|no| no.ack.to_txt()))
             .collect()
     }
 
@@ -1245,22 +1385,27 @@ impl SyncService {
             (seen, promote_asks(&mut state, now))
         };
         drop(dropped);
-        let Some(SeenAsk { ask, .. }) = seen else {
+        let Some(SeenAsk { ask, away, .. }) = seen else {
             return Err(ServiceError::new(
                 "expired",
                 "the request is no longer open",
             ));
         };
         self.inner.emit(&ServiceEvent::JoinRequestsChanged);
+        if let Some(id) = away {
+            return self.inner.away_invite(&id, ask);
+        }
         self.rt()
             .block_on(Inner::invite(&self.inner, InviteFor::Join(ask)))
             .map(drop)
     }
 
-    /// Declines `request_id`: the device is not shown again for
-    /// [`join_proto::DECLINE_COOLDOWN_MS`].
+    /// Declines `request_id`: the device is told so and is not shown again on
+    /// any device of the family, until the user takes it back
+    /// ([`forgive_device`](Self::forgive_device), SUB-043). A library that
+    /// does not keep it forgets it after [`join_proto::DECLINE_COOLDOWN_MS`].
     pub fn join_decline(&self, request_id: &str) {
-        let dropped = {
+        let (seen, dropped) = {
             let mut state = lock(&self.inner.state);
             let now = now_ms();
             let seen = state.asks.remove(request_id);
@@ -1271,6 +1416,17 @@ impl SyncService {
             (seen, promote_asks(&mut state, now))
         };
         drop(dropped);
+        if let Some(seen) = seen {
+            self.inner.refuse(request_id, &seen.ask.name, seen.ask.kind);
+            let ack = seen.ack.clone();
+            let away = seen.away.clone();
+            // The answer goes first: the refusal has the same name.
+            drop(seen);
+            match away {
+                Some(id) => self.inner.away_no(&id),
+                None => self.inner.announce_no(request_id, ack.refusal()),
+            }
+        }
         self.inner.emit(&ServiceEvent::JoinRequestsChanged);
     }
 
@@ -1819,6 +1975,9 @@ fn expire_asks(state: &mut State, now: u64) -> Vec<SeenAsk> {
 /// with the fewest shown first, then the oldest. Shown requests stay.
 fn promote_asks(state: &mut State, now: u64) -> Vec<SeenAsk> {
     let dropped = expire_asks(state, now);
+    if state.asked_too_often(now) {
+        return dropped;
+    }
     loop {
         let shown: Vec<&str> = state
             .asks
@@ -2304,14 +2463,61 @@ impl Inner {
         let mut saved = self.saved_servers();
         if saved.get(id) != Some(&address) {
             saved.insert(id.to_owned(), address);
-            let json = serde_json::to_vec(&saved).map_err(std::io::Error::from)?;
-            let path = self.config.servers_path();
-            let part = path.with_extension("part");
-            std::fs::write(&part, json)?;
-            std::fs::rename(&part, &path)?;
+            self.save_servers(&saved)?;
         }
         self.point_to_servers();
         Ok(())
+    }
+
+    fn save_servers(&self, saved: &BTreeMap<String, ServerAddress>) -> Result<()> {
+        let json = serde_json::to_vec(saved).map_err(std::io::Error::from)?;
+        let path = self.config.servers_path();
+        let part = path.with_extension("part");
+        std::fs::write(&part, json)?;
+        std::fs::rename(&part, &path)?;
+        Ok(())
+    }
+
+    /// SUB-043: the server `new` is where `old` was. Its certificate is
+    /// another one than the user confirmed for `old`: the server vouches for
+    /// it with its paired key.
+    fn move_server(&self, old: &str, new: &str) -> Result<()> {
+        let mut saved = self.saved_servers();
+        let address = saved
+            .remove(old)
+            .or_else(|| lock(&self.state).servers_seen.remove(old));
+        if let Some(address) = address
+            && !saved.contains_key(new)
+        {
+            let trust = match address.trust {
+                ServerTrust::Pinned(_) => ServerTrust::Vouched,
+                trust => trust,
+            };
+            saved.insert(new.to_owned(), ServerAddress { trust, ..address });
+        }
+        self.save_servers(&saved)?;
+        self.point_to_servers();
+        Ok(())
+    }
+
+    /// SUB-043: the servers of the family that were at `address` before
+    /// `new`: the user set the server up anew, the old one is no more.
+    fn servers_before(&self, new: &str, address: &ServerAddress) -> Vec<String> {
+        let same = |a: &ServerAddress| {
+            a.host.eq_ignore_ascii_case(&address.host) && a.port == address.port
+        };
+        let saved = self.saved_servers();
+        let state = lock(&self.state);
+        let Some(family) = &state.family else {
+            return Vec::new();
+        };
+        servers_of(family)
+            .filter(|id| *id != new && *id != self.identity.device_id())
+            .filter(|id| {
+                saved.get(*id).is_some_and(same) || state.servers_seen.get(*id).is_some_and(same)
+            })
+            .map(str::to_owned)
+            .collect()
     }
 
     /// Tells the node where the servers of the family are: first what the
@@ -2454,7 +2660,15 @@ impl Inner {
             }
             self.adopt(joined).await?;
         }
+        // Before the address changes hands: a copy of the old server, found
+        // in the bin, must not open anything (its key goes, too).
+        let before = self.servers_before(server_id, &address);
         self.keep_server(server_id, address)?;
+        for old in before {
+            if let Err(e) = self.unpair(&old).await {
+                tracing::warn!(error = %e, "sync: the old server is still in the family");
+            }
+        }
         self.browse_servers();
         find(self, server_id)
     }
@@ -2541,7 +2755,7 @@ impl Inner {
             state.port = node.local_addr().port();
             state.published.clear();
             state.solo = None;
-            state.answered.clear();
+            state.answered = Default::default();
             state.running = Some(Running {
                 node,
                 _tasks: tasks,
@@ -2550,6 +2764,8 @@ impl Inner {
         }
         self.point_to_servers();
         self.note_alone();
+        self.note_members();
+        self.load_refused();
         self.answer_lone();
         self.flush.notify_one();
         self.emit(&ServiceEvent::DevicesChanged);
@@ -2644,27 +2860,7 @@ impl Inner {
 
     async fn invite(self: &Arc<Self>, purpose: InviteFor) -> Result<Invite> {
         lock(&self.state).host = None;
-        let founded = {
-            let _io = lock(&self.family_io);
-            if lock(&self.state).family.is_none() {
-                // A device alone founds its family on the first allowed
-                // join, too: its id is the one it offered (SYNC-015).
-                let family = Family::found(
-                    self.identity_copy()?,
-                    &self.config.name,
-                    kind_of(self.config.class),
-                    now_ms(),
-                )?;
-                self.save_family(&family)?;
-                lock(&self.state).family = Some(family);
-                true
-            } else {
-                false
-            }
-        };
-        if founded {
-            self.emit(&ServiceEvent::DevicesChanged);
-        }
+        self.found_family()?;
         let (invitation, bundle, allowed) = match purpose {
             InviteFor::Setup(code, bundle) => {
                 (Invitation::with_code(code, now_ms()), Some(bundle), None)
@@ -2848,6 +3044,8 @@ impl Inner {
             state.setup_refused.clear();
             state.asking = None;
         }
+        // Who is there already is no news here.
+        self.note_members();
         self.restart().await?;
         self.emit(&ServiceEvent::DevicesChanged);
         let inviter = self
@@ -2988,15 +3186,16 @@ impl Inner {
     /// (SYNC-015) and watches for requests. Safe to call again.
     fn announce_solo(self: &Arc<Self>) {
         self.note_alone();
+        self.load_refused();
         let Some(mdns) = self.mdns() else { return };
         self.watch_joins(&mdns);
         let mut state = lock(&self.state);
         if Self::paired(&state) {
             return;
         }
-        if !state.answered.is_empty() {
+        if state.answered != Default::default() {
             // Left from the family.
-            state.answered.clear();
+            state.answered = Default::default();
             state.solo = None;
         }
         if state.solo.is_none() {
@@ -3029,6 +3228,11 @@ impl Inner {
         if member {
             txt.push((TXT_MEMBER.into(), "1".into()));
         }
+        txt.extend(state.account_txt(
+            self.identity.device_id(),
+            &self.own_family_id(state),
+            member,
+        ));
         let a = Announcement {
             kind: ServiceKind::Pairing,
             instance: tagged_instance(&self.config.name, self.identity.device_id(), "f"),
@@ -3053,10 +3257,15 @@ impl Inner {
             return;
         }
         let own = self.own_family_id(&state);
-        let theirs: HashSet<&str> = offers
+        let lone: Vec<&DiscoveredService> = offers
             .iter()
             .filter(|s| s.txt.get(TXT_MEMBER).is_none())
             .filter(|s| offered_family(s).is_some_and(|f| f != own))
+            .collect();
+        // SUB-043: one of them is signed in to the same account.
+        let same_person = lone.iter().any(|s| state.same_person(s));
+        let theirs: HashSet<&str> = lone
+            .iter()
             .filter_map(|s| s.txt.get(TXT_SOURCES))
             .flat_map(|marks| marks.split(','))
             .collect();
@@ -3066,15 +3275,16 @@ impl Inner {
             .filter(|m| theirs.contains(m.as_str()))
             .cloned()
             .collect();
-        if state.answered == both {
+        let answer = (both, same_person);
+        if state.answered == answer {
             return;
         }
         // The old one goes first: both have the same name.
         state.solo = None;
-        if !both.is_empty() {
-            state.solo = self.announce_offer(&mdns, &state, &both, true);
+        if !answer.0.is_empty() || same_person {
+            state.solo = self.announce_offer(&mdns, &state, &answer.0, true);
         }
-        state.answered = both;
+        state.answered = answer;
     }
 
     /// Keeps [`ALONE_FILE`] in step with the family.
@@ -3135,9 +3345,11 @@ impl Inner {
         marks.truncate(MAX_SOURCE_MARKS);
         let (paired, reannounce) = {
             let mut state = lock(&self.state);
-            if state.source_marks == marks {
+            let has_sources = !addresses.is_empty();
+            if state.source_marks == marks && state.has_sources == has_sources {
                 return;
             }
+            state.has_sources = has_sources;
             state.source_marks = marks;
             let paired = Self::paired(&state);
             // The offer carries the marks: announce it again.
@@ -3160,6 +3372,7 @@ impl Inner {
             (Some(self.own_family_id(&state)), state.source_marks.clone())
         };
         let mut shared: BTreeMap<String, usize> = BTreeMap::new();
+        let mut same_person: BTreeSet<String> = BTreeSet::new();
         let Some(mdns) = self.mdns() else {
             return Vec::new();
         };
@@ -3186,6 +3399,9 @@ impl Inner {
                     .filter(|m| valid_mark(m) && own_marks.iter().any(|o| o == m))
                     .count()
             });
+            if lock(&self.state).same_person(&s) {
+                same_person.insert(family.to_owned());
+            }
             let best = shared.entry(family.to_owned()).or_default();
             *best = (*best).max(same);
             let names = families.entry(family.to_owned()).or_default();
@@ -3210,6 +3426,7 @@ impl Inner {
                 devices.sort();
                 let shared_sources = shared.get(&family_id).copied().unwrap_or_default();
                 NearbyFamily {
+                    own: same_person.contains(&family_id),
                     family_id,
                     devices,
                     shared_sources,
@@ -3260,13 +3477,15 @@ impl Inner {
         let shown = JoinAskShown {
             family_id: ask.family_id.clone(),
             short_code: None,
-            expires_ms: now_ms().saturating_add(join_proto::ASK_TTL_MS),
+            expires_ms: now_ms().saturating_add(self.config.ask_ttl_ms()),
         };
         state.asking = Some(Asking {
             ask,
             expires_ms: shown.expires_ms,
             _announcement: announcement,
             refused: HashSet::new(),
+            no: false,
+            hold: false,
         });
         Ok(shown)
     }
@@ -3289,6 +3508,10 @@ impl Inner {
         let Some(asking) = state.asking.as_mut() else {
             return false;
         };
+        if ack.no && ack.commitment == asking.ask.commitment && asking.expires_ms > now_ms() {
+            asking.no = true;
+            return true;
+        }
         if asking.expires_ms <= now_ms() || !asking.ask.take_ack(ack) {
             return false;
         }
@@ -3316,6 +3539,10 @@ impl Inner {
                     ));
                 }
                 match &state.asking {
+                    Some(a) if a.no => {
+                        state.asking = None;
+                        return Err(ServiceError::new("refused", "the other device said no"));
+                    }
                     Some(a) if a.expires_ms > now_ms() => a.ask.clone(),
                     Some(_) => {
                         state.asking = None;
@@ -3331,17 +3558,23 @@ impl Inner {
                 }
                 // BUG-043: the first answer of a trusted device reveals
                 // the request; only then can anybody allow it.
-                if !ask.is_revealed() {
-                    for s in mdns.discovery.services_of(ServiceKind::Pairing) {
-                        if let Some(ack) = JoinAck::from_txt(|k| s.txt.get(k))
-                            && self.take_ack(&ack)
-                        {
-                            break;
-                        }
+                for s in mdns.discovery.services_of(ServiceKind::Pairing) {
+                    if let Some(ack) = JoinAck::from_txt(|k| s.txt.get(k))
+                        && (ack.no || !ask.is_revealed())
+                        && self.take_ack(&ack)
+                    {
+                        break;
                     }
                 }
             }
             if !ask.is_revealed() {
+                if tokio::time::Instant::now() >= deadline {
+                    return Ok(None);
+                }
+                tokio::time::sleep(Duration::from_millis(250).min(timeout)).await;
+                continue;
+            }
+            if lock(&self.state).asking.as_ref().is_some_and(|a| a.hold) {
                 if tokio::time::Instant::now() >= deadline {
                     return Ok(None);
                 }
@@ -3430,6 +3663,7 @@ impl Inner {
         let now = now_ms();
         let mdns = self.mdns();
         let mut dropped = Vec::new();
+        let mut nos = Vec::new();
         let changed = {
             let mut state = lock(&self.state);
             let before = shown_asks(&state);
@@ -3441,12 +3675,16 @@ impl Inner {
                 now,
                 mdns.as_deref(),
                 &mut dropped,
+                &mut nos,
             );
             dropped.extend(promote_asks(&mut state, now));
             shown_asks(&state) != before
         };
         // Unannounced outside the lock (a goodbye waits for the daemon).
         drop(dropped);
+        for (id, no) in nos {
+            self.announce_no(&id, no);
+        }
         changed
     }
 
@@ -3460,6 +3698,7 @@ impl Inner {
         now: u64,
         mdns: Option<&Mdns>,
         dropped: &mut Vec<SeenAsk>,
+        nos: &mut Vec<(String, JoinAck)>,
     ) {
         // Only for this family (or the one this device alone offers), and
         // not from a device already in it.
@@ -3472,14 +3711,26 @@ impl Inner {
         }
         let id = join_request_id(&ask.key);
         state.declined.retain(|_, until| *until > now);
-        if state.declined.contains_key(&id) {
+        let secret = self.join_secret(state);
+        if state.refused.contains_key(&id) || state.declined.contains_key(&id) {
+            // Told so again, within the limits, not shown (SUB-043).
+            let no = JoinAck::new(&secret, &ask).refusal();
+            if !state.nos.iter().any(|n| n.ack == no) && state.tries.take(&id, now) {
+                nos.push((id, no));
+            }
             return;
         }
         dropped.extend(expire_asks(state, now));
-        let secret = self.join_secret(state);
+        let origin = origin.map_or_else(|| format!("request:{id}"), |ip| ip.to_string());
         if let Some(seen) = state.asks.get_mut(&id) {
             seen.instance = instance.to_owned();
             if seen.ask.commitment != ask.commitment {
+                // SUB-043: every answer is a try at the pictures, whether
+                // the request is revealed or not; else they could be ground
+                // without a word.
+                if !state.tries.take(&origin, now) {
+                    return;
+                }
                 // A new request of the same device (a new nonce) replaces
                 // it, keeps its time and waits for its reveal again.
                 seen.ack = JoinAck::new(&secret, &ask);
@@ -3502,7 +3753,6 @@ impl Inner {
             }
             return;
         }
-        let origin = origin.map_or_else(|| format!("request:{id}"), |ip| ip.to_string());
         let from_origin = state.asks.values().filter(|s| s.origin == origin).count();
         if from_origin >= join_proto::MAX_PER_ORIGIN {
             return;
@@ -3528,6 +3778,9 @@ impl Inner {
                 None => return,
             }
         }
+        if !state.tries.take(&origin, now) {
+            return;
+        }
         let ack = JoinAck::new(&secret, &ask);
         let announcement = self.ack_announcement(&id, &ack, mdns).and_then(|a| {
             mdns?
@@ -3549,9 +3802,11 @@ impl Inner {
                 instance: instance.to_owned(),
                 origin,
                 first_ms: now,
+                ttl_ms: self.config.ask_ttl_ms(),
                 ack,
                 _ack_announcement: announcement,
                 shown: false,
+                away: None,
             },
         );
     }
@@ -3602,6 +3857,8 @@ impl Inner {
     /// `true` if the shown list changed (the watcher's tick).
     fn tick_asks(&self) -> bool {
         let mut dropped = Vec::new();
+        let nos = lock(&self.state).expire_nos(now_ms());
+        drop(nos);
         let changed = {
             let mut state = lock(&self.state);
             if state.asks.is_empty() {
@@ -3658,6 +3915,11 @@ impl Inner {
                     name: seen.ask.name.clone(),
                     kind: seen.ask.kind,
                     short_code: seen.ask.short_code()?,
+                    pictures: seen.ask.picture_ids(),
+                    away: seen
+                        .away
+                        .as_ref()
+                        .and_then(|id| Self::away_device(&state, id)),
                     expires_ms: seen.expires_ms(),
                     duplicate_name: shown
                         .iter()
@@ -3753,7 +4015,12 @@ async fn event_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedR
             LanEvent::Op(op) => {
                 // Ops hold no secret in clear text (SYNC-010): safe to log.
                 tracing::trace!(?op, "sync: op received");
-                match inner.library.apply(&op) {
+                let applied = inner.library.apply(&op);
+                if refused::parse(&op.body).is_some() {
+                    // Said no on another device: the question closes here.
+                    inner.load_refused();
+                }
+                match applied {
                     Ok(true) => inner.emit(&ServiceEvent::LibraryChanged),
                     Ok(false) => {}
                     Err(e) => tracing::warn!(error = %e, "sync: op not applied"),
@@ -3806,6 +4073,12 @@ async fn event_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedR
                 // A first link: the server gets what was before it.
                 inner.flush.notify_one();
             }
+            LanEvent::ServerReplaced { old, new } => {
+                if let Err(e) = inner.move_server(&old, &new) {
+                    tracing::warn!(error = %e, "sync: address of the new server not kept");
+                }
+                inner.emit(&ServiceEvent::DevicesChanged);
+            }
             LanEvent::FamilyChanged => {
                 let _io = lock(&inner.family_io);
                 let family = lock(&inner.state)
@@ -3823,6 +4096,7 @@ async fn event_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedR
                     }
                     lock(&inner.state).family = family;
                 }
+                inner.note_members();
                 // Another device may have connected a server.
                 inner.browse_servers();
                 inner.point_to_servers();
@@ -3893,6 +4167,7 @@ async fn host_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedRe
         let Some(inner) = weak.upgrade() else { return };
         match event {
             HostEvent::Paired { device_id, name } => {
+                inner.note_members();
                 inner.emit(&ServiceEvent::Paired { device_id, name });
                 inner.emit(&ServiceEvent::InviteClosed);
                 if let Err(e) = inner.restart().await {

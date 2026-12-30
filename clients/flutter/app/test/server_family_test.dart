@@ -4,12 +4,14 @@
 // Two servers (NAS and PC) with fake family data: Dune is on both, Arrival
 // only on the NAS, a home video only on the PC. On phone, desktop and TV,
 // in ru, en and uk: Movies shows one Dune card with two sources (the
-// picker names both servers); the PC is switched off — only its home video
-// goes, silently; it comes back — the video returns. Also: Home rows and
+// picker names both servers); the PC is switched off — its home video
+// stays (UI-085); it comes back — nothing jumps. Also: Home rows and
 // search show the servers' titles once; «Настройки → Сервер → Объединить
 // серверы» gives both servers one key with each other as peers, shows the
 // members connected, asks the owner's password when the source is not
 // the owner, and removes a member by giving the other a new key.
+
+import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -20,6 +22,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/family_sources_sheet.dart';
+import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_sources.dart';
 import 'package:kinolune/screens/search_model.dart';
 import 'package:kinolune/screens/server_family_screen.dart';
@@ -31,6 +34,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/server_family.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/start/late_sources.dart' show NoServerFamilyLink;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -148,15 +152,42 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
 
 Finder _card(String id) => find.byKey(ValueKey(id));
 
+/// Two titles; each call reads one more poster.
+class _SlowPosters extends NoServerFamilyLink {
+  final waits = <Duration>[];
+
+  @override
+  Future<FamilyCatalogSnapshot> catalog(
+    ItemKind kind, {
+    Duration posterWait = const Duration(seconds: 2),
+  }) async {
+    final read = waits.length;
+    waits.add(posterWait);
+    return FamilyCatalogSnapshot(
+      servers: const [],
+      morePosters: read < 2,
+      titles: [
+        for (var i = 1; i <= 2; i++)
+          FamilyTitle(
+            key: 'tmdb:movie:$i',
+            kind: kind,
+            title: 'T$i',
+            tmdbId: i,
+            sources: const [],
+            posterPath: i <= read ? '/c/$i.jpg' : null,
+          ),
+      ],
+    );
+  }
+}
+
 void main() {
   setUpAll(loadAppFonts);
 
   for (final form in [FormFactor.phone, FormFactor.desktop, FormFactor.tv]) {
     for (final lang in ['ru', 'en', 'uk']) {
       testWidgets('Movies on ${form.name} in $lang: one card per work, two '
-          'sources, a server that is off hides only its titles', (
-        tester,
-      ) async {
+          'sources, a server that is off keeps its titles', (tester) async {
         final l = lookupAppLocalizations(Locale(lang));
         final env = await _env(locale: Locale(lang));
         setSurface(
@@ -193,11 +224,11 @@ void main() {
         await settle(tester, 4);
         expect(find.byType(FamilySourcesDialog), findsNothing);
 
-        // The PC goes off: only its home video goes, without an error.
+        // The PC goes off: its home video stays, without an error (UI-085).
         env.pc.online = false;
         await env.family.refreshAll();
         await settle(tester);
-        expect(_card(_homeCard), findsNothing);
+        expect(_card(_homeCard), findsOneWidget);
         expect(_card(_duneCard), findsOneWidget);
         expect(_card(_arrivalCard), findsOneWidget);
         expect(env.family.titleOf(_duneCard)!.sources, hasLength(1));
@@ -214,19 +245,135 @@ void main() {
     }
   }
 
-  testWidgets('a movie on one server plays from it at once', (tester) async {
+  group('a title the scan has not reached yet (BUG-415)', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    const path = 'Movies/Arrival (2016)/Arrival.mkv';
+
+    Future<_Env> show(WidgetTester tester) async {
+      final env = await _env();
+      setSurface(tester, _sizes[FormFactor.desktop]!);
+      await tester.pumpWidget(testApp(env.services, section: Section.movies));
+      await settle(tester);
+      env.link.calls.clear();
+      return env;
+    }
+
+    /// The library has it from now on. No TMDB id: its card stays the
+    /// server's, as for a page opened before the list is read again.
+    void scanned(_Env env) {
+      (env.services.library as FakeLibrary).addItems(const [
+        LibraryItem(
+          id: 'm-own',
+          kind: ItemKind.movie,
+          title: 'Arrival',
+          filePath: '/other/Arrival.mkv',
+        ),
+      ]);
+      env.link.items[path] = 'm-own';
+    }
+
+    bool played(_Env env) => env.link.calls.any((c) => c.startsWith('play '));
+
+    testWidgets('opens its ordinary page, and nothing plays', (tester) async {
+      final env = await show(tester);
+      scanned(env);
+      await _tap(tester, _card(_arrivalCard));
+      expect(find.byType(MovieDetailScreen), findsOneWidget);
+      expect(find.byType(FamilySourcesDialog), findsNothing);
+      expect(played(env), isFalse);
+      // The rest of the server is looked at after it.
+      expect(env.link.calls, contains('check src-1'));
+      await tester.pumpWidget(const SizedBox());
+      // The notice about the new title has its own pause.
+      await settle(tester, 20);
+    });
+
+    testWidgets('a long wait is shown, and can be left', (tester) async {
+      final env = await show(tester);
+      scanned(env);
+      final scan = Completer<void>();
+      env.link.scanning = scan.future;
+      await tester.ensureVisible(_card(_arrivalCard));
+      await tester.tap(_card(_arrivalCard));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(l.familyOpening), findsOneWidget);
+      // Closed: the page does not jump out later.
+      await tester.tapAt(const Offset(4, 4));
+      await settle(tester, 4);
+      expect(find.text(l.familyOpening), findsNothing);
+      scan.complete();
+      await settle(tester, 4);
+      expect(find.byType(MovieDetailScreen), findsNothing);
+      // Pressed again and waited for.
+      env.link.scanning = Future.delayed(const Duration(seconds: 1));
+      await tester.tap(_card(_arrivalCard));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 800));
+      await settle(tester, 6);
+      expect(find.text(l.familyOpening), findsNothing);
+      expect(find.byType(MovieDetailScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      // The notice about the new title has its own pause.
+      await settle(tester, 20);
+    });
+
+    testWidgets('when it does not come, the person chooses', (tester) async {
+      final env = await show(tester);
+      await _tap(tester, _card(_arrivalCard));
+      expect(find.byType(FamilySourcesDialog), findsOneWidget);
+      expect(played(env), isFalse);
+      await _tap(tester, find.byKey(const ValueKey('family-source-srv-nas')));
+      expect(env.link.calls, contains('play srv-nas $path'));
+    });
+  });
+
+  test('news of a server make it looked at at once (BUG-415)', () async {
     final env = await _env();
+    env.link.calls.clear();
+    await env.family.refreshAll();
+    bool checked() => env.link.calls.any((c) => c.startsWith('check '));
+    expect(checked(), isFalse, reason: 'nothing new');
+    // Off and on again: its titles are no news.
     env.pc.online = false;
     await env.family.refreshAll();
-    setSurface(tester, _sizes[FormFactor.desktop]!);
-    await tester.pumpWidget(testApp(env.services, section: Section.movies));
-    await settle(tester);
-    await _tap(tester, _card(_duneCard));
-    expect(find.byType(FamilySourcesDialog), findsNothing);
-    expect(
-      env.link.calls,
-      contains('play srv-nas Movies/Dune (2021)/Dune.2021.mkv'),
+    env.pc.online = true;
+    await env.family.refreshAll();
+    expect(checked(), isFalse);
+    env.nas.titles.add(
+      const FakeFamilyTitle('Alien', tmdbId: 348, path: 'Movies/Alien.mkv'),
     );
+    await env.family.refreshAll();
+    expect(env.link.calls, contains('check src-1'));
+    expect(env.link.calls, isNot(contains('check src-2')));
+  });
+
+  test('titles come first, posters after them (BUG-415)', () async {
+    final link = _SlowPosters();
+    final family = ServerFamily(link);
+    addTearDown(family.dispose);
+    final seen = <int>[];
+    family.addListener(
+      () => seen.add(
+        family.titles(ItemKind.movie).where((t) => t.posterPath != null).length,
+      ),
+    );
+    await family.refresh(ItemKind.movie);
+    expect(seen, [0, 1, 2]);
+    expect(link.waits.first, lessThan(const Duration(seconds: 5)));
+
+    // A title of the library without a picture borrows the server's.
+    const own = LibraryItem(
+      id: 'm1',
+      kind: ItemKind.movie,
+      title: 'T1',
+      filePath: 'https://nas:8487/F/1.mkv',
+      tmdbId: 1,
+    );
+    final shown = family.withPosters(ItemKind.movie, [own]).single;
+    expect(shown.id, 'm1');
+    expect(shown.posterUrl, endsWith('/1.jpg'));
   });
 
   testWidgets('Home rows and search show the servers\' titles once', (
@@ -400,7 +547,7 @@ void main() {
   });
 
   test(
-    'items of a server that is off are hidden from the app library',
+    'items of a server that is off stay in the app library (UI-085)',
     () async {
       final link = FakeServerFamilyLink([
         FakeFamilyServer(
@@ -427,7 +574,7 @@ void main() {
       expect(family.merge(ItemKind.movie, [own, local]), [own, local]);
       link.servers.single.online = false;
       await family.refreshAll();
-      expect(family.merge(ItemKind.movie, [own, local]), [local]);
+      expect(family.merge(ItemKind.movie, [own, local]), [own, local]);
       family.dispose();
     },
   );
@@ -473,5 +620,46 @@ void main() {
       ['Impact', 'Impact Zone'],
     );
     family.dispose();
+  });
+
+  // LIB-034: the same file on both servers is not a question.
+  testWidgets('one file on two servers is one choice, played from the next '
+      'server when the first has gone', (tester) async {
+    final env = await _env();
+    for (final s in [env.nas, env.pc]) {
+      s.titles.removeWhere((t) => t.tmdbId == _dune);
+      s.titles.add(
+        FakeFamilyTitle(
+          'Dune',
+          year: 2021,
+          tmdbId: _dune,
+          path: '${s.name}/Dune.mkv',
+          contentId: '10:00000000000000aa',
+        ),
+      );
+    }
+    await env.family.refreshAll();
+    final title = env.family.titleOf(_duneCard)!;
+    expect(title.sources, hasLength(2));
+    expect(title.choices, hasLength(1));
+    setSurface(tester, _sizes[FormFactor.desktop]!, dpr: 1);
+    await tester.pumpWidget(
+      testApp(
+        env.services,
+        formFactor: FormFactor.desktop,
+        section: Section.movies,
+      ),
+    );
+    await settle(tester);
+    env.nas.online = false; // The card does not know it yet.
+    await _tap(tester, _card(_duneCard));
+    expect(find.byKey(const ValueKey('family-source-srv-pc')), findsNothing);
+    await _tap(tester, find.byKey(const ValueKey('family-source-srv-nas')));
+    expect(env.link.calls.where((c) => c.startsWith('play ')), [
+      'play srv-nas NAS/Dune.mkv',
+      'play srv-pc PC/Dune.mkv',
+    ]);
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 2);
   });
 }

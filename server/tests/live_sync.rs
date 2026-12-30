@@ -553,6 +553,60 @@ fn proxy(home: &Home, cut: Option<&'static [u8]>) -> (SocketAddr, Fingerprint) {
     (addr, pin)
 }
 
+/// SUB-043: the server was set up anew: another id, another certificate, the
+/// same address. The phone connects it. The TV was off, never pairs and is
+/// told nothing: it finds the new server where the old one was.
+#[test]
+fn a_server_set_up_anew_comes_back_on_every_device() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = Home::start(&tmp.path().join("home"), any_port(), None);
+    let phone = device(tmp.path(), "phone", DeviceClass::Mobile, None);
+    let tv = device(tmp.path(), "tv", DeviceClass::Tv, None);
+    home.connect(&phone).unwrap();
+    pair(&phone, &tv);
+    wait("the server knows the TV", SETTLE, || home.sees(&tv));
+    assert!(
+        tv.service
+            .set_server_address(&home.id, home.address())
+            .unwrap()
+    );
+    wait("the TV is linked", SETTLE, || linked(&tv, &home.id));
+    tv.service.stop();
+
+    let (addr, old) = (home.addr, home.id.clone());
+    home.stop();
+    let home = Home::start(&tmp.path().join("anew"), addr, None);
+    assert_ne!(home.id, old);
+    home.connect(&phone).unwrap();
+    wait("the phone is linked", SETTLE, || linked(&phone, &home.id));
+    assert!(
+        phone.service.devices().iter().all(|d| d.device_id != old),
+        "the old server is no longer in the family"
+    );
+    assert!(home.sees(&tv), "the phone told of the TV");
+
+    assert!(tv.service.devices().iter().all(|d| d.device_id != home.id));
+    assert!(tv.service.start().unwrap());
+    wait("the TV has the new server", SETTLE, || {
+        linked(&tv, &home.id)
+    });
+    assert!(tv.service.devices().iter().all(|d| d.device_id != old));
+    both_ways(&phone, &tv, 1);
+
+    // After a restart of the app the address is still known.
+    tv.service.stop();
+    assert!(tv.service.start().unwrap());
+    wait("the TV is linked again", SETTLE, || linked(&tv, &home.id));
+
+    // Another server at that address, not let in by anybody, stays out.
+    home.stop();
+    let stranger = Home::start(&tmp.path().join("stranger"), addr, None);
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(!linked(&tv, &stranger.id) && !linked(&phone, &stranger.id));
+    assert!(!stranger.online(tv.service.device_id()));
+    stranger.stop();
+}
+
 #[test]
 fn a_server_removed_or_lost_on_the_way_can_be_connected_again() {
     let tmp = tempfile::tempdir().unwrap();

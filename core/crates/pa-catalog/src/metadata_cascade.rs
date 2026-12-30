@@ -596,6 +596,16 @@ pub(super) fn run(
 
     // TMDB did not find the title: the other database's names.
     let chosen = by_names(work, &names, src)?;
+    // A film those names find is of another year than the entry: another
+    // special or a remake under the same Japanese name (BUG-414).
+    let other_year = film
+        && media.as_ref().and_then(|m| m.year).is_some_and(|y| {
+            let found = chosen.as_ref().and_then(|m| m.result.year());
+            found.is_some_and(|f| f.abs_diff(y) > 1)
+        });
+    if other_year {
+        trace["other_year"] = json!(true);
+    }
     let verdict = match (chosen, mapped) {
         (Some(m), mapped) => {
             let id = m.result.id;
@@ -610,7 +620,7 @@ pub(super) fn run(
                     translated: false,
                 }
             } else {
-                let agree = m.score >= AUTO && (sure || mapped == Some(id));
+                let agree = m.score >= AUTO && ((sure && !other_year) || mapped == Some(id));
                 let mut agreed = found_by.clone();
                 agreed.push("tmdb");
                 Verdict {
@@ -1209,6 +1219,36 @@ mod tests {
             run(&w, Some((7, 0.8)), &mut f, &mut json!({})).unwrap(),
             None
         );
+    }
+
+    /// BUG-414: a special of 2013 is not the TMDB film of 2008 its Japanese
+    /// title finds.
+    #[test]
+    fn a_film_of_another_year_is_a_question() {
+        let of = "Тестовый индекс Чудо Спешл";
+        for (year, auto) in [("2013-02-23", true), ("2008-01-01", false)] {
+            let mut f = Fake::default();
+            f.shikimori.insert(
+                of.into(),
+                vec![shiki(
+                    20035,
+                    "Test Index-tan Movie",
+                    "Тестовый индекс: Чудо — Спецвыпуск",
+                    "special",
+                )],
+            );
+            let mut m = media(20035, 20035, "Test Index-tan Movie", "Test Index-tan", 2013);
+            m.format = Some("SPECIAL".into());
+            f.anilist_mal.insert(20035, m);
+            let found = film(672, "Test Index-tan Movie", "ja", year);
+            f.tmdb.insert("Test Index-tan Movie".into(), vec![found]);
+            let v = run(&work("movie", of, None), None, &mut f, &mut json!({}))
+                .unwrap()
+                .expect("found");
+            assert_eq!(v.tmdb, 672);
+            assert_eq!(v.confidence >= AUTO, auto, "{year}: {v:?}");
+            assert_eq!(v.agreed.is_empty(), !auto, "{year}: {v:?}");
+        }
     }
 
     #[test]

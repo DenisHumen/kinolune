@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.os.VibratorManager
 import android.provider.Settings
 import android.util.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -23,10 +22,12 @@ import io.flutter.plugin.common.MethodChannel
  * - `play {event, intensity}` → true when something was played;
  * - `capabilities` → `{vibrator, amplitude, primitives, systemOn, sdk}` for
  *   diagnostics and the emulator check.
+ * The vibration with a film (PLAY-023) has a channel of its own: [FilmHapticsChannel].
  * The system «Touch feedback» switch is honoured: off → nothing plays.
  */
 class PaHapticsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
     private var channel: MethodChannel? = null
+    private var film: FilmHapticsChannel? = null
     private var context: Context? = null
     private var activity: Activity? = null
 
@@ -35,11 +36,14 @@ class PaHapticsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activity
         channel = MethodChannel(binding.binaryMessenger, "app.kinolune/haptics").also {
             it.setMethodCallHandler(this)
         }
+        film = FilmHapticsChannel(binding.binaryMessenger, binding.applicationContext)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel?.setMethodCallHandler(null)
         channel = null
+        film?.close()
+        film = null
         context = null
     }
 
@@ -71,15 +75,7 @@ class PaHapticsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activity
         }
     }
 
-    private fun vibrator(): Vibrator? {
-        val ctx = context ?: return null
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ctx.getSystemService(VibratorManager::class.java)?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
-    }
+    private fun vibrator(): Vibrator? = context?.let(FilmHapticsPlayer::defaultVibrator)
 
     /** Settings › Sound & vibration › «Touch feedback» (on when unknown). */
     private fun systemTouchFeedbackOn(): Boolean {

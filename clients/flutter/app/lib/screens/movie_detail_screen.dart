@@ -35,11 +35,13 @@ import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
+import '../tv_mode/title/tv_raise.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
+import '../widgets/reach_art.dart';
 import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
@@ -49,6 +51,7 @@ import 'library_item_menu.dart' show markUnwatched, markWatched;
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
+import 'season_art.dart' show DetailArt;
 
 /// Key of the Play/Resume button (tests: initial focus).
 const detailPlayKey = ValueKey('detail-play');
@@ -109,6 +112,9 @@ class _MovieDetailState extends State<_MovieDetail> {
     ..addListener(_onTrailer);
   bool _trailerKnown = false;
 
+  /// «•••», where the choice of the trailer's language opens.
+  final _more = GlobalKey();
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -145,7 +151,7 @@ class _MovieDetailState extends State<_MovieDetail> {
   Future<void> _loadDeleteOffer() async {
     final services = Services.read(context);
     if (services.profileControl.restricted) return;
-    _deleteOffer = mediaDeleteGuess(services.library);
+    _deleteOffer = mediaDeleteGuess(services, _item);
     final offer = await mediaDeleteOffer(services.library, [_item]);
     if (mounted) setState(() => _deleteOffer = offer);
   }
@@ -315,6 +321,11 @@ class _MovieDetailState extends State<_MovieDetail> {
             label: l.detailFromBeginning,
             onPick: () => playVideo(context, item, fromStart: true),
           ),
+        ?trailerLanguageEntry(
+          context,
+          _trailer,
+          anchor: () => detailBoxOf(_more.currentContext),
+        ),
         // NET-019: the copy's state in words (a TV has no tooltips).
         ?offlineMenuEntry(context, item, versions: _versions),
         if (d.isPhone && CastController.instance.hasDevices)
@@ -338,6 +349,11 @@ class _MovieDetailState extends State<_MovieDetail> {
           ),
       ]),
       DetailMenuSection([
+        ...tvRaiseEntries(
+          context,
+          item.id,
+          backdropUrl: DetailArt.of(context, item).backdropUrl,
+        ),
         ?deleteMenuEntry(
           l,
           _deleteOffer,
@@ -400,7 +416,10 @@ class _MovieDetailState extends State<_MovieDetail> {
       if (Services.of(context).offline != null && offlineCapable(item))
         OfflineRoundButton(item: item, versions: _versions),
       ?cast,
-      DetailMoreButton(title: item.title, sections: menu),
+      KeyedSubtree(
+        key: _more,
+        child: DetailMoreButton(title: item.title, sections: menu),
+      ),
     ];
     final secondary = [?trailerButton(context, _trailer)];
 
@@ -447,6 +466,8 @@ class _MovieDetailState extends State<_MovieDetail> {
             const RecognizedByFramesLine(),
           ],
           SizedBox(height: d.isTv ? 18 : (d.isCompact(context) ? 14 : 20)),
+          // UI-085: the server with the film is off.
+          ReachNotice(id: item.id, path: item.filePath),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
             trailer: _trailer,

@@ -562,7 +562,7 @@ void main() {
     shot('what is playing, $name', (t) async {
       final s = await open(t, playing: true);
       await _frame(t, 'mini-$name');
-      await _tap(t, tv ? _key('mini-player-tv') : _key('bar-title'));
+      await _tap(t, tv ? _key('nav-tv-playing') : _key('bar-title'));
       await _load(t);
       await settle(t, 30);
       await _frame(t, 'playing-$name');
@@ -589,7 +589,7 @@ void main() {
 
     shot('a drawn cover plays, paused, $name', (t) async {
       final s = await open(t, playing: true, drawn: true);
-      await _tap(t, tv ? _key('mini-player-tv') : _key('bar-title'));
+      await _tap(t, tv ? _key('nav-tv-playing') : _key('bar-title'));
       s.music.pause();
       await settle(t, 30);
       await _load(t);
@@ -658,7 +658,7 @@ void main() {
       PaAmbientLight.forceMode = null;
       s = await open(t, playing: true, quiet: true, locale: const Locale('uk'));
       await _frame(t, 'quiet-music-uk-$name');
-      await _tap(t, tv ? _key('mini-player-tv') : _key('bar-title'));
+      await _tap(t, tv ? _key('nav-tv-playing') : _key('bar-title'));
       await _load(t);
       await _frame(t, 'quiet-playing-uk-$name');
       await _done(t, s);
@@ -670,7 +670,7 @@ void main() {
         locale: const Locale('ru'),
       );
       await _frame(t, 'weak-music-ru-$name');
-      await _tap(t, tv ? _key('mini-player-tv') : _key('bar-title'));
+      await _tap(t, tv ? _key('nav-tv-playing') : _key('bar-title'));
       await _load(t);
       await _frame(t, 'weak-playing-ru-$name');
       await _done(t, s);
@@ -687,7 +687,7 @@ void main() {
       await settle(t, 20);
       await _load(t);
       final bar = ff == FormFactor.tv
-          ? _key('mini-player-tv')
+          ? _key('nav-tv-playing')
           : _key('bar-title');
       // Once for the pictures, then for the camera.
       await _tap(t, bar);

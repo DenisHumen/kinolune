@@ -19,6 +19,8 @@ import '../screens/quick_look.dart';
 import '../shell/film_route.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/home/tv_turn.dart';
+import '../tv_mode/parts/tv_parts.dart' show TvMatte;
 import 'artwork.dart';
 import 'poster_art.dart';
 import 'card_preview.dart';
@@ -27,6 +29,7 @@ import 'focusable.dart';
 import 'tv_idle.dart';
 import 'watched_art.dart';
 import 'watched_dim.dart';
+import 'reach_art.dart';
 import 'whole_words.dart';
 
 export 'empty_art.dart' show EmptyArt;
@@ -51,9 +54,14 @@ class PosterCard extends StatelessWidget {
     this.titleLines = 1,
     this.onHighlight,
     this.spokenNote,
+    this.captioned = true,
   });
 
   final LibraryItem item;
+
+  /// Off: the words keep their place and are not seen (DSN-066: on a TV only
+  /// the poster in focus says its name).
+  final bool captioned;
 
   /// Said by a screen reader after the title (DSN-018: why it is offered).
   final String? spokenNote;
@@ -113,7 +121,12 @@ class PosterCard extends StatelessWidget {
     null => _card(context, false),
   };
 
-  Widget _card(BuildContext context, bool watched) {
+  Widget _card(BuildContext context, bool watched) => ReachBuilder(
+    id: item.id,
+    builder: (context, away) => _reached(context, watched, away),
+  );
+
+  Widget _reached(BuildContext context, bool watched, bool away) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final review = reviewMark ? ReviewTileMark(itemId: item.id) : null;
@@ -172,17 +185,21 @@ class PosterCard extends StatelessWidget {
               semanticLabel: [
                 item.title,
                 if (watched && overlay == null) context.l10n.watchedDone,
+                if (away) context.l10n.outOfReachMark,
                 ?spokenNote,
               ].join(', '),
               builder: (context, active) {
-                final art = WatchedDim(
-                  watched: watched,
-                  highlighted: active,
-                  child: Builder(
-                    builder: (context) {
-                      picture = context;
-                      return poster();
-                    },
+                final art = ReachArt(
+                  away: away,
+                  child: WatchedDim(
+                    watched: watched,
+                    highlighted: active,
+                    child: Builder(
+                      builder: (context) {
+                        picture = context;
+                        return poster();
+                      },
+                    ),
                   ),
                 );
                 // UI-057: «Новая серия в чт» / «Сериал завершён».
@@ -203,6 +220,7 @@ class PosterCard extends StatelessWidget {
             SizedBox(height: d.isTv ? 10 : 8),
             _Caption(
               onTap: onTap,
+              shown: captioned,
               children: [
                 Text(
                   title ?? item.title,
@@ -246,7 +264,12 @@ class LandscapeCard extends StatelessWidget {
     this.onDetails,
     this.badgeLeading,
     this.watched = false,
+    this.itemId,
   });
+
+  /// The film or episode of the card (UI-085): without colour while its
+  /// only server is off. Null — not a title of the library.
+  final String? itemId;
 
   /// Drawn before [badge] (DSN-033: a Twitch VOD's round channel avatar).
   final Widget? badgeLeading;
@@ -290,7 +313,10 @@ class LandscapeCard extends StatelessWidget {
   final bool autofocus;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ReachBuilder(id: itemId, builder: _card);
+
+  Widget _card(BuildContext context, bool away) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final item = previewItem;
@@ -317,38 +343,43 @@ class LandscapeCard extends StatelessWidget {
               onContextMenu: onContextMenu,
               lift: true,
               onHighlightChange: onHighlight,
-              semanticLabel: watched
-                  ? '$title, ${context.l10n.watchedDone}'
-                  : title,
+              semanticLabel: [
+                title,
+                if (watched) context.l10n.watchedDone,
+                if (away) context.l10n.outOfReachMark,
+              ].join(', '),
               builder: (context, focused) => AspectRatio(
                 aspectRatio: 16 / 9,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (progress case final p?)
-                      ProgressStill(
-                        fraction: p,
-                        remaining: remaining,
-                        child:
-                            art ??
-                            Artwork(
-                              url: imageUrl,
-                              seed: seed,
-                              style: ArtStyle.backdrop,
-                            ),
-                      )
-                    else
-                      WatchedDim(
-                        watched: watched,
-                        highlighted: focused,
-                        child:
-                            art ??
-                            Artwork(
-                              url: imageUrl,
-                              seed: seed,
-                              style: ArtStyle.backdrop,
-                            ),
-                      ),
+                    ReachArt(
+                      away: away,
+                      child: switch (progress) {
+                        final p? => ProgressStill(
+                          fraction: p,
+                          remaining: remaining,
+                          child:
+                              art ??
+                              Artwork(
+                                url: imageUrl,
+                                seed: seed,
+                                style: ArtStyle.backdrop,
+                              ),
+                        ),
+                        null => WatchedDim(
+                          watched: watched,
+                          highlighted: focused,
+                          child:
+                              art ??
+                              Artwork(
+                                url: imageUrl,
+                                seed: seed,
+                                style: ArtStyle.backdrop,
+                              ),
+                        ),
+                      },
+                    ),
                     if (badge != null)
                       Positioned(
                         left: 8,
@@ -694,6 +725,8 @@ class MediaRow extends StatelessWidget {
     required this.height,
     this.onSeeAll,
     this.seeAllTileWidth,
+    this.seeAllAspect = 16 / 9,
+    this.total,
     this.note,
   });
 
@@ -713,6 +746,12 @@ class MediaRow extends StatelessWidget {
   /// menu, so the row is the only way to the whole list).
   final double? seeAllTileWidth;
 
+  /// The shape of that tile: the one of the pictures beside it (DSN-065).
+  final double seeAllAspect;
+
+  /// How many there are behind «Все», said on the tile.
+  final int? total;
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
@@ -720,7 +759,7 @@ class MediaRow extends StatelessWidget {
     final tile = d.isTv ? seeAllTileWidth : null;
     final seeAll = onSeeAll;
     final count = itemCount + (tile != null && seeAll != null ? 1 : 0);
-    return Column(
+    final row = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
@@ -777,12 +816,19 @@ class MediaRow extends StatelessWidget {
               separatorBuilder: (_, _) => SizedBox(width: d.gap),
               itemBuilder: (context, i) => i < itemCount
                   ? itemBuilder(context, i)
-                  : _SeeAllTile(width: tile!, onTap: seeAll!),
+                  : _SeeAllTile(
+                      width: tile!,
+                      aspect: seeAllAspect,
+                      total: total,
+                      onTap: seeAll!,
+                    ),
             ),
           ),
         ),
       ],
     );
+    // DSN-065: Home of a TV turns to it.
+    return TvTurns.of(context) ? TvTurn(child: row) : row;
   }
 }
 
@@ -831,14 +877,22 @@ class _RowNote extends StatelessWidget {
 
 /// The «Все» tile at the end of a TV row ([MediaRow.seeAllTileWidth]).
 class _SeeAllTile extends StatelessWidget {
-  const _SeeAllTile({required this.width, required this.onTap});
+  const _SeeAllTile({
+    required this.width,
+    required this.aspect,
+    required this.total,
+    required this.onTap,
+  });
 
   final double width;
+  final double aspect;
+  final int? total;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final label = context.l10n.commonSeeAll;
+    final l = context.l10n;
+    final label = total == null ? l.commonSeeAll : l.tvAllCount(total!);
     return Align(
       alignment: Alignment.topLeft,
       child: SizedBox(
@@ -850,33 +904,18 @@ class _SeeAllTile extends StatelessWidget {
           semanticLabel: label,
           light: false,
           builder: (context, focused) => AspectRatio(
-            aspectRatio: 16 / 9,
-            child: ColoredBox(
-              color: focused ? KColors.focusFill : KColors.hover,
+            aspectRatio: aspect,
+            child: TvMatte(
+              focused: focused,
+              radius: KDensity.of(context).cardRadius,
+              padding: const EdgeInsets.all(10),
               child: Center(
                 child: ExcludeSemantics(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ExcludeSemantics(
-                        child: Text(
-                          label,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                color: focused
-                                    ? KColors.focusLabel
-                                    : KColors.textPrimary,
-                              ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        color: focused
-                            ? KColors.focusLabel
-                            : KColors.textPrimary,
-                      ),
-                    ],
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: TvMatte.ink(focused: focused)),
                   ),
                 ),
               ),
@@ -923,6 +962,7 @@ class PageTitle extends StatelessWidget {
       child: trailing == null
           ? WholeWords(
               text,
+              heading: true,
               style: Theme.of(context).textTheme.headlineLarge?.copyWith(
                 shadows: onPicture
                     ? [
@@ -939,7 +979,11 @@ class PageTitle extends StatelessWidget {
               alignment: MainAxisAlignment.spaceBetween,
               overflowSpacing: 8,
               children: [
-                Text(text, style: Theme.of(context).textTheme.headlineLarge),
+                Text(
+                  text,
+                  textScaler: headingScaler(context),
+                  style: Theme.of(context).textTheme.headlineLarge,
+                ),
                 trailing!,
               ],
             ),
@@ -1145,7 +1189,9 @@ class _FoldedTileLayout extends SliverGridRegularTileLayout {
 
 /// Caption under a card: clickable with mouse/touch, not a separate focus stop.
 class _Caption extends StatelessWidget {
-  const _Caption({required this.children, this.onTap});
+  const _Caption({required this.children, this.onTap, this.shown = true});
+
+  final bool shown;
 
   final List<Widget> children;
   final VoidCallback? onTap;
@@ -1160,16 +1206,23 @@ class _Caption extends StatelessWidget {
         // The card above is the button for screen readers; a second "tap"
         // node with the caption would be a duplicate (UI-021).
         excludeFromSemantics: true,
-        child: SizedBox(
-          width: double.infinity,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // The first line is the title the card is already named with:
-              // screen readers read it twice (QA-009).
-              if (children.isNotEmpty) ExcludeSemantics(child: children.first),
-              ...children.skip(1),
-            ],
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: shown
+              ? PaMotion.of(context).duration(const Duration(milliseconds: 160))
+              : Duration.zero,
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The first line is the title the card is already named with:
+                // screen readers read it twice (QA-009).
+                if (children.isNotEmpty)
+                  ExcludeSemantics(child: children.first),
+                ...children.skip(1),
+              ],
+            ),
           ),
         ),
       ),

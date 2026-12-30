@@ -30,6 +30,7 @@ import 'package:pa_purchases/pa_purchases.dart';
 import '../config.dart';
 import '../plus/plus_store.dart' show plusEntitlements;
 import '../services/secure_store.dart';
+import 'account_avatar.dart';
 import 'account_backend.dart';
 import 'device_keys.dart';
 import 'sign_in_ways.dart';
@@ -142,6 +143,7 @@ class AccountController extends ChangeNotifier {
     this.platform,
     int Function()? nowMs,
     this.claimFollowUp = const Duration(seconds: 20),
+    this.avatarFollowUp = kAvatarFollowUp,
   }) : _backend = backend,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
@@ -188,6 +190,21 @@ class AccountController extends ChangeNotifier {
   /// asked for again this much later (the webhook binds the purchase).
   final Duration claimFollowUp;
   Timer? _claimFollowUpTimer;
+
+  /// After a sign-in with Google its photo is asked for again after these
+  /// waits (SUB-042).
+  final List<Duration> avatarFollowUp;
+
+  /// The photo of the account; it tells its own listeners.
+  late final avatar = AccountAvatar(
+    _backend,
+    lookAgainAfter: avatarFollowUp,
+    onSessionEnded: () async {
+      await _forget();
+      _error = 'unauthorized';
+      notifyListeners();
+    },
+  );
 
   /// Identity tokens already sent (their hash codes, not the tokens): the
   /// backend accepts each one once, a second try only fails there.
@@ -407,6 +424,7 @@ class AccountController extends ChangeNotifier {
     }
     _storedToken = _token;
     _phase = AccountPhase.signedIn;
+    avatar.begin(_token!);
     _applyGrant();
     notifyListeners();
     await refresh();
@@ -643,6 +661,7 @@ class AccountController extends ChangeNotifier {
     }
     _token = session.token;
     _account = session.account;
+    avatar.begin(session.token);
     _pending = null;
     _phase = AccountPhase.signedIn;
     _busy = false;
@@ -653,6 +672,10 @@ class AccountController extends ChangeNotifier {
     await _keepPending(null);
     notifyListeners();
     await refresh();
+    if (_token == session.token &&
+        session.account.provider == AccountProvider.google) {
+      avatar.lookAgain();
+    }
   }
 
   /// When the backend last answered a [refresh], Unix ms.
@@ -675,10 +698,12 @@ class AccountController extends ChangeNotifier {
     // nobody here any more and change nothing.
     bool stale() => _token != token;
     final work = _begin(keepError: true);
+    final asked = avatar.mark;
     try {
       final account = await backend.account(token);
       if (stale()) return;
       _account = account;
+      avatar.take(account, asked);
       if (account.ban != null) {
         // SUB-027: the backend gives a banned account no subscription and
         // no device. The session stays, so the app can say why; whatever
@@ -775,6 +800,85 @@ class AccountController extends ChangeNotifier {
       await _forget();
     }
     _end(work);
+  }
+
+  /// Signs out the device [id] of this account (SUB-043: it asked to be let
+  /// in and the person said it is not theirs).
+  Future<bool> signOutDevice(String id) async {
+    final backend = _backend;
+    final token = _token;
+    if (backend is! AccountDevicesSource || token == null) return false;
+    try {
+      await (backend as AccountDevicesSource).removeDevice(token, id);
+      return true;
+    } on AccountException catch (e) {
+      debugPrint('Device not signed out: ${e.code}');
+      return false;
+    }
+  }
+
+  /// Whether the devices of the account can be shown (BUG-410).
+  bool get knowsDevices => _token != null && _backend is AccountSessionsSource;
+
+  /// The devices of the account; null when they cannot be read now. A
+  /// sign-in that ended meanwhile ends here too.
+  Future<List<AccountDevice>?> accountDevices() async {
+    final backend = _backend;
+    final token = _token;
+    if (backend is! AccountSessionsSource || token == null) return null;
+    try {
+      return await (backend as AccountSessionsSource).accountDevices(token);
+    } on AccountException catch (e) {
+      debugPrint('Devices of the account not read: ${e.code}');
+      if (e.code == 'unauthorized' && _token == token) await _forget();
+      return null;
+    }
+  }
+
+  /// Ends every sign-in of the account, this device's too (BUG-410). False:
+  /// the backend did not, and everything is as it was.
+  Future<bool> signOutEverywhere() async {
+    final backend = _backend;
+    final token = _token;
+    if (backend is! AccountSessionsSource || token == null) return false;
+    final work = _begin();
+    try {
+      try {
+        await beforeSignOut?.call().timeout(const Duration(seconds: 5));
+      } catch (e) {
+        debugPrint('Before sign-out everywhere: $e');
+      }
+      await (backend as AccountSessionsSource).signOutEverywhere(token);
+      if (_token == token) await _forget();
+      return true;
+    } on AccountException catch (e) {
+      debugPrint('Not signed out everywhere: ${e.code}');
+      if (e.code == 'unauthorized' && _token == token) await _forget();
+      return false;
+    } finally {
+      _end(work);
+    }
+  }
+
+  /// Signs out every device of this account but this one (SUB-043). False:
+  /// not all of them.
+  Future<bool> signOutOthers() async {
+    final backend = _backend;
+    final token = _token, me = _deviceId;
+    // Without its own id this device would sign itself out.
+    if (backend is! AccountDevicesSource || token == null || me == null) {
+      return false;
+    }
+    final source = backend as AccountDevicesSource;
+    try {
+      for (final id in await source.devices(token)) {
+        if (id != me) await source.removeDevice(token, id);
+      }
+      return true;
+    } on AccountException catch (e) {
+      debugPrint('Other devices not signed out: ${e.code}');
+      return false;
+    }
   }
 
   /// Deletes the cloud account. Fails (and keeps the session) when the
@@ -1086,6 +1190,7 @@ class AccountController extends ChangeNotifier {
     _disposed = true;
     _attempt++;
     _claimFollowUpTimer?.cancel();
+    avatar.dispose();
     super.dispose();
   }
 
@@ -1140,6 +1245,7 @@ class AccountController extends ChangeNotifier {
     _claimFollowUpTimer?.cancel();
     _token = null;
     _account = null;
+    avatar.end();
     _pending = null;
     _subscription = AccountSubscription.none;
     _offline = false;

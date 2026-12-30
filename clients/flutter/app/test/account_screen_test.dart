@@ -8,16 +8,22 @@
 
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/account_screen.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/sync/cloud_sync_controller.dart';
+import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'support/test_app.dart' show loadAppFonts, setSurface;
 
 /// In-memory backend: the browser sign-in completes on the first poll
 /// (unless [pending]).
@@ -73,8 +79,12 @@ class _Backend implements AccountBackend, SignInProvidersSource {
     String? nonce,
   }) async => AccountSession(token: 't', account: _account);
 
+  /// The session is over.
+  bool over = false;
+
   @override
-  Future<CloudAccount> account(String token) async => _account;
+  Future<CloudAccount> account(String token) async =>
+      over ? throw const AccountException('unauthorized') : _account;
 
   @override
   Stream<CloudEvent> syncEvents(
@@ -157,8 +167,8 @@ class _Backend implements AccountBackend, SignInProvidersSource {
       Uint8List.fromList(utf8.encode('{"account":"acc-1"}'));
 }
 
-Widget _app(Widget child) => MaterialApp(
-  locale: const Locale('en'),
+Widget _app(Widget child, {String locale = 'en'}) => MaterialApp(
+  locale: Locale(locale),
   supportedLocales: AppLocalizations.supportedLocales,
   localizationsDelegates: kLocalizationsDelegates,
   home: child,
@@ -184,7 +194,8 @@ void main() {
     return true;
   }
 
-  Widget screen({VoidCallback? subscribe}) => _app(
+  Widget screen({VoidCallback? subscribe, String locale = 'en'}) => _app(
+    locale: locale,
     AccountScreen(
       controller: controller,
       openUrl: open,
@@ -221,6 +232,68 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('works without it'), findsWidgets);
+  });
+
+  group('the switch of cloud sync that does not turn (BUG-416)', () {
+    late FakeDeviceSync sync;
+    late CloudSyncController cloud;
+    final retry = find.byKey(const ValueKey('account-cloud-sync-retry'));
+    final l = lookupAppLocalizations(const Locale('ru'));
+
+    Future<void> show(WidgetTester t) async {
+      debugKinolunePlusLaunched = true;
+      sync = FakeDeviceSync(id: 'mac', name: 'Mac')
+        ..cloudSwitchError = SyncErrorCode.other;
+      cloud = CloudSyncController(
+        sync: sync,
+        accountId: () => 'acc-1',
+        syncToken: () async => 'svc',
+        baseUrl: () => Uri.parse('https://api.example.org'),
+        allowed: () => true,
+      );
+      addTearDown(cloud.dispose);
+      await controller.signIn(AccountProvider.google, open);
+      await t.pumpWidget(
+        _app(
+          locale: 'ru',
+          AccountScreen(
+            controller: controller,
+            openUrl: open,
+            cloudSync: cloud,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(retry, findsNothing);
+      await _press(t, 'account-cloud-sync');
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('says why, and «Повторить» turns it', (t) async {
+      await show(t);
+      expect(find.text(l.serverSyncErrorOther), findsOneWidget);
+      expect(retry, findsOneWidget);
+      sync.cloudSwitchError = null;
+      await _press(t, 'account-cloud-sync-retry');
+      await t.pump(const Duration(milliseconds: 100));
+      expect(cloud.state.enabled, isTrue);
+      expect(find.text(l.serverSyncErrorOther), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a session that is over asks to sign in again', (t) async {
+      await show(t);
+      backend.over = true;
+      await _press(t, 'account-cloud-sync-retry');
+      await t.pumpAndSettle();
+      expect(find.text(l.accountErrorUnauthorized), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('account-sign-in-google')),
+        findsOneWidget,
+      );
+      expect(cloud.state.enabled, isFalse);
+      await t.pumpWidget(const SizedBox());
+    });
   });
 
   testWidgets('while waiting, the screen shows the code for the sign-in page', (
@@ -499,6 +572,51 @@ void main() {
     expect(find.text('Reason: chargeback fraud'), findsOneWidget);
     expect(find.byKey(const ValueKey('account-gift')), findsNothing);
     expect(find.text('Cancel the App Store subscription'), findsOneWidget);
+  });
+
+  // BUG-406: how to stop paying was the part behind «…».
+  group('phone, the whole text', () {
+    setUpAll(loadAppFonts);
+
+    for (final code in const ['ru', 'en', 'uk']) {
+      for (final scale in const [1.0, 2.0, 3.0]) {
+        testWidgets('$code, text ×$scale: a blocked account is told all', (
+          t,
+        ) async {
+          final l = lookupAppLocalizations(Locale(code));
+          setSurface(t, const Size(390, 844), dpr: 2);
+          t.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+          backend._account = const CloudAccount(
+            id: 'acc-1',
+            provider: AccountProvider.apple,
+            ban: AccountBan(reason: 'spam', cancelInStore: ['app_store']),
+          );
+          await t.pumpWidget(
+            FormFactorScope(
+              formFactor: FormFactor.phone,
+              child: screen(locale: code),
+            ),
+          );
+          await _press(t, 'account-sign-in-google');
+          await t.pumpAndSettle();
+          final cut = <String>[];
+          for (final (key, words) in [
+            ('account-ban', l.accountBannedForever),
+            ('account-ban-store', l.accountBannedStoreHow),
+          ]) {
+            final text = t.renderObject<RenderParagraph>(
+              find.descendant(
+                of: find.byKey(ValueKey(key)),
+                matching: find.text(words),
+              ),
+            );
+            if (text.didExceedMaxLines) cut.add(key);
+          }
+          expect(cut, isEmpty, reason: 'cut with «…»');
+        });
+      }
+    }
   });
 
   test('the ban survives a restart (saved form)', () {

@@ -248,7 +248,12 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
   List<String> _order = const [];
 
   void _open(LibraryItem item) {
-    _opened = (id: item.id, index: _order.indexOf(item.id));
+    // Not [_order]: a row that has not changed yet has none.
+    final items = _forYou?.row.items ?? const [];
+    _opened = (
+      id: item.id,
+      index: items.indexWhere((i) => i.item.id == item.id),
+    );
     openItem(context, item);
   }
 
@@ -271,8 +276,13 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
     widget.onFocus(item, on);
     if (on) {
       _pointed = item.id;
-      // The remote went on: the way back is over.
-      if (_opened?.id != item.id) _opened = null;
+      // The remote went on: the way back is over. Not when the card is gone:
+      // then the page has put the focus somewhere by itself (DSN-065).
+      final opened = _opened?.id;
+      if (opened != item.id &&
+          (_forYou?.row.items.any((i) => i.item.id == opened) ?? false)) {
+        _opened = null;
+      }
     } else if (_pointed == item.id) {
       _pointed = null;
     }

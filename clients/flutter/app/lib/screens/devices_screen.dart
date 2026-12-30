@@ -11,14 +11,18 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../account/account_controller.dart';
+import '../account/account_entry.dart' show accountOffered;
 import '../branding.dart';
 import '../features/twitch/history/history_forget.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../services/app_services.dart';
 import '../sources/source_manager.dart';
+import '../sync/cloud_sync_controller.dart';
 import '../sync/device_sync.dart';
 import '../sync/family_join.dart';
+import '../sync/find_devices.dart';
 import '../sync/new_device_setup.dart';
 import '../theme/kinolune_theme.dart';
 import '../twitch/removed_device_warning.dart';
@@ -32,6 +36,7 @@ import '../widgets/form_window.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/qr_code.dart';
+import '../widgets/settings_tiles.dart';
 import '../widgets/thing_row.dart';
 import '../widgets/work_page.dart';
 import 'new_device_screen.dart';
@@ -62,6 +67,7 @@ String devicesErrorText(AppLocalizations l, Object e) =>
       SyncErrorCode.refused => l.devicesErrorRefused,
       SyncErrorCode.serverInUse => l.serverSyncErrorInUse,
       SyncErrorCode.insecure => l.serverSyncErrorInsecure,
+      SyncErrorCode.noAccount => l.accountErrorUnauthorized,
       SyncErrorCode.unavailable => l.devicesUnavailable,
       SyncErrorCode.other => l.devicesErrorOther,
     };
@@ -82,7 +88,44 @@ class _DevicesScreenState extends State<DevicesScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _sync ??= Services.read(context).sync;
-    _sub ??= _sync!.events.listen(_onEvent);
+    if (_sub != null) return;
+    _sub = _sync!.events.listen(_onEvent);
+    unawaited(_readRefused());
+  }
+
+  List<RefusedFamilyDevice> _refused = const [];
+
+  Future<void> _readRefused() async {
+    if (!_sync!.available) return;
+    try {
+      final list = await _sync!.refusedDevices();
+      if (mounted) setState(() => _refused = list);
+    } catch (_) {
+      // Read again with the next change of the family.
+    }
+  }
+
+  Future<void> _forgive(RefusedFamilyDevice d) async {
+    try {
+      await _sync!.forgiveDevice(d.key);
+    } catch (e) {
+      if (mounted) _snack(devicesErrorText(context.l10n, e));
+    }
+    await _readRefused();
+  }
+
+  /// The account of this build, if there are accounts.
+  AccountController? get _account => accountOffered
+      ? sharedAccountController(Services.read(context).secureStore)
+      : null;
+
+  Future<void> _findOwn(AccountController account) async {
+    await openFindDevices(
+      context,
+      account: account,
+      cloudSync: sharedCloudSyncController(_sync!, account),
+    );
+    if (mounted) setState(() => _family++);
   }
 
   @override
@@ -99,6 +142,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
         setState(() => _family++);
       case SyncEventKind.devicesChanged:
         setState(() => _family++);
+        unawaited(_readRefused());
+      case SyncEventKind.joinRequests:
+        unawaited(_readRefused());
       default:
         break;
     }
@@ -220,6 +266,22 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 },
               ),
             ),
+          // SUB-043: the devices of the same account, wherever they are.
+          if (_account case final account?
+              when canFindDevices(services, account))
+            inset(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 20),
+                child: SettingsTile(
+                  key: const ValueKey('devices-find-own'),
+                  icon: Icons.travel_explore_rounded,
+                  title: l.findDevicesAction,
+                  subtitle: l.findDevicesActionHint,
+                  subtitleLines: 2,
+                  onTap: () => unawaited(_findOwn(account)),
+                ),
+              ),
+            ),
           row(
             _Stage(
               me: me,
@@ -237,6 +299,26 @@ class _DevicesScreenState extends State<DevicesScreen> {
               family: _family,
             ),
           ),
+          // SUB-043: who got «Нет, не я».
+          if (_refused.isNotEmpty)
+            inset(
+              Column(
+                key: const ValueKey('devices-refused'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 20),
+                  RowsHeading(l.familyRefusedTitle),
+                  for (final r in _refused)
+                    SettingsTile(
+                      key: ValueKey('devices-refused-${r.key}'),
+                      icon: Icons.block_rounded,
+                      title: r.name,
+                      subtitle: l.familyRefusedForgive,
+                      onTap: () => unawaited(_forgive(r)),
+                    ),
+                ],
+              ),
+            ),
           // TWI-045: the Twitch sign-in of the family.
           if (services.twitchVisible)
             row(
@@ -357,12 +439,18 @@ class _Stage extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, box) {
               final large = MediaQuery.textScalerOf(context).scale(10) / 10;
+              // The largest letters: one under another, words beside.
+              final wide = d.isCompact(context) && large >= 1.6;
               final wish = (d.isCompact(context) ? 148.0 : 172.0) * large;
               // Never one lonely thing in a second row: three stand in one.
               final row = all.length == 3 && large < 1.2
                   ? box.maxWidth / 3
                   : box.maxWidth / 2;
-              final width = wish > row ? row : wish;
+              final width = wide
+                  ? box.maxWidth
+                  : wish > row
+                  ? row
+                  : wish;
               return Wrap(
                 alignment: WrapAlignment.center,
                 runSpacing: 14,
@@ -370,7 +458,16 @@ class _Stage extends StatelessWidget {
                   for (final x in all)
                     SizedBox(
                       width: width,
-                      child: _DeviceTile(device: x, onOpen: onDevice),
+                      // Twice the size is as much as whole words have
+                      // room for beside the picture.
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: wide ? 2 : double.infinity,
+                        child: _DeviceTile(
+                          device: x,
+                          onOpen: onDevice,
+                          wide: wide,
+                        ),
+                      ),
                     ),
                 ],
               );
@@ -385,7 +482,13 @@ class _Stage extends StatelessWidget {
 }
 
 class _DeviceTile extends StatelessWidget {
-  const _DeviceTile({required this.device, required this.onOpen});
+  const _DeviceTile({
+    required this.device,
+    required this.onOpen,
+    this.wide = false,
+  });
+
+  final bool wide;
 
   final SyncDevice device;
   final void Function(SyncDevice device, BuildContext at)? onOpen;
@@ -411,6 +514,7 @@ class _DeviceTile extends StatelessWidget {
       status: status,
       statusColor: device.clockDiverged ? KColors.statusWarning : null,
       menu: true,
+      wide: wide,
       onPress: open == null ? null : (at) => open(device, at),
       art: (context, focus) => DeviceArt(
         kind: device.kind,

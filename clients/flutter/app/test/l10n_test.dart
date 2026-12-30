@@ -24,8 +24,12 @@ Set<String> _keys(Map<String, dynamic> arb) =>
     arb.keys.where((k) => !k.startsWith('@')).toSet();
 
 /// Placeholder names used in an ICU message (`{name}` and `{name, plural…`).
+/// A one-word answer of a select (`moon{moon}`) is a text, not a name.
 Set<String> _placeholders(String message) => {
-  for (final m in RegExp(r'\{(\w+)[,}]').allMatches(message)) m.group(1)!,
+  for (final m in RegExp(
+    message.contains(', select,') ? r'(?<!\w)\{(\w+)[,}]' : r'\{(\w+)[,}]',
+  ).allMatches(message))
+    m.group(1)!,
 };
 
 // ------------------------------------------------------------ hardcoded text
@@ -216,10 +220,12 @@ void main() {
         'onboarding',
         'secrets',
         // SRV-016: Twitch on the user's own server.
+        'serverTrash',
         'serverTwitch',
         'browser',
         'profiles',
         'offline',
+        'outOfReach',
         // PLAY-004: Settings → Languages and sound.
         'tracks',
         // PKG-018: in-app updates.
@@ -251,11 +257,18 @@ void main() {
         'justWatch',
         // SRV-021: setting up the own server from the app.
         'serverSetup',
+        'serverMachine',
         'serverManage',
+        'serverFamily',
         'serverCompat',
+        // SRV-028: which folders of the server are open to it.
+        'serverFolder',
         // SRV-013: reaching the own server outside the home.
         'serverOs',
         'serverRemote',
+        // SRV-029: away from home, and what is closed.
+        'serverAway',
+        'serverMore',
         'serverSync',
         // PLAY-012: Google Cast and AirPlay.
         'cast',
@@ -272,6 +285,10 @@ void main() {
         'eq',
         // SYNC-015: joining the family over the LAN.
         'family',
+        // SUB-043: the devices of one account find each other.
+        'findDevices',
+        'joinPicture',
+        'cloudNews',
         // UI-053: the availability indicator and «Состояние подключений».
         'availability',
         // DIST-032: Wi-Fi and network from Home.
@@ -284,6 +301,8 @@ void main() {
         'airing',
         // UI-064: unpaired folder sync and the server's AniDB account.
         'ui064',
+        // DSN-061: the TV mode (docs/design/tv-mode.md, appendix A).
+        'tv',
         // SUB-016: the Kinolune+ paywall and its account row.
         'plus',
         // SUB-010: the web checkout of the subscription (full builds).

@@ -142,7 +142,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   Semantics(
                     header: true,
-                    child: WholeWords(widget.title, style: theme.headlineLarge),
+                    child: WholeWords(
+                      widget.title,
+                      heading: true,
+                      style: theme.headlineLarge,
+                    ),
                   ),
                   if (about != null)
                     Padding(
@@ -280,7 +284,11 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
     over: widget.beside == null
         ? null
-        : Text(widget.title, style: Theme.of(context).textTheme.headlineLarge),
+        : Text(
+            widget.title,
+            textScaler: headingScaler(context),
+            style: Theme.of(context).textTheme.headlineLarge,
+          ),
     children: [_list(context, widget.children)],
   );
 }

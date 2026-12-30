@@ -143,6 +143,7 @@ fn config(root: &Path) -> Config {
         },
         folders: pa_server::config::FoldersConfig {
             roots: vec![root.to_owned()],
+            ..Default::default()
         },
         metadata: pa_server::config::MetadataConfig {
             enabled: false,

@@ -35,6 +35,19 @@ const ALLOWED: &[(&str, &str)] = &[
     ),
 ];
 
+/// Tests outside those crates that play the app and its subscription. The
+/// code they test does not ask: the crate itself stays checked.
+const TESTS_THAT_PLAY_THE_APP: &[(&str, &str)] = &[
+    (
+        "server/tests/remote_switch.rs",
+        "SRV-029: the app with and without Kinolune+ comes to a real server",
+    ),
+    (
+        "core/crates/pa-catalog/tests/own_devices.rs",
+        "SUB-043: devices of one person; at home the subscription is not asked",
+    ),
+];
+
 /// Crates from the "free forever" list, named so that the test fails
 /// loudly if someone adds them to [`ALLOWED`].
 const FREE_FOREVER: &[&str] = &[
@@ -132,6 +145,10 @@ fn only_the_adr_0136_seams_ask_entitlements() {
             };
             if let Some(token) = TOKENS.iter().find(|t| text.contains(*t)) {
                 let rel = file.strip_prefix(&root).unwrap_or(&file);
+                let slashed = rel.to_string_lossy().replace('\\', "/");
+                if TESTS_THAT_PLAY_THE_APP.iter().any(|(t, _)| *t == slashed) {
+                    continue;
+                }
                 offenders.push(format!("{} ({token})", rel.display()));
             }
         }

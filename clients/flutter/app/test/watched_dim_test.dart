@@ -93,7 +93,15 @@ Future<AppServices> _services({Preferences? preferences}) async {
 /// How much the artwork of the card [card] is muted: 0 — full colour. In
 /// full colour no colour filter layer is painted.
 double _dim(WidgetTester t, Finder card) {
-  final f = find.descendant(of: card, matching: find.byType(WatchedDimLayer));
+  // Not the layer of a title out of reach, which is around it (UI-085).
+  final f = find.descendant(
+    of: find.descendant(
+      of: card,
+      matching: find.byType(WatchedDim),
+      matchRoot: true,
+    ),
+    matching: find.byType(WatchedDimLayer),
+  );
   final amount = t.widget<WatchedDimLayer>(f.first).amount;
   final r = t.renderObject<RenderWatchedDim>(f.first);
   expect(

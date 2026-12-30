@@ -810,6 +810,14 @@ abstract final class TvFocus {
     );
   }
 
+  /// The remote comes to [node] when it enters its row for the first time:
+  /// not to the card that happens to be under where it came from.
+  static void beginRowAt(FocusNode node) {
+    final ctx = node.context;
+    final row = ctx == null || !ctx.mounted ? null : rowOf(ctx);
+    if (row != null) _lastInRow[row] ??= node;
+  }
+
   /// Whether [n] is laid out where its rect says: an element a list keeps
   /// alive after scrolling it away keeps the rect it had on screen.
   static bool _shown(FocusNode n) {

@@ -103,6 +103,10 @@ class _HungNetwork extends HttpOverrides {
 const _desktop = Size(1280, 800);
 final _hero = find.byKey(const ValueKey('home-hero'));
 
+/// The first thing on Home of [ff] (DSN-065: a TV has a row, no banner).
+Finder _firstOf(FormFactor ff) =>
+    ff == FormFactor.tv ? find.byKey(const ValueKey('tv-home-first')) : _hero;
+
 /// The texts of Home and where they are.
 List<(String?, Rect)> _texts() => [
   for (final e
@@ -168,7 +172,7 @@ void main() {
       await _show(t, start.services, ff);
       await settle(t, 3);
       expect(find.byType(AppShell), findsOneWidget);
-      expect(_hero, findsOneWidget);
+      expect(_firstOf(ff), findsOneWidget);
       expect(t.takeException(), isNull);
       await _end(t);
     });
@@ -199,7 +203,7 @@ void main() {
       await settle(t, 6);
       final events = <SyncEventKind>[];
       final sub = s.sync.events.listen((e) => events.add(e.kind));
-      final hero = t.getRect(_hero);
+      final hero = t.getRect(_firstOf(ff));
       final before = _texts();
       final shell = t.state(find.byType(AppShell));
 
@@ -219,7 +223,7 @@ void main() {
         ),
       );
       await t.pump();
-      expect(t.getRect(_hero), hero);
+      expect(t.getRect(_firstOf(ff)), hero);
       // Files and the test's own clock take turns.
       unawaited(s.initRest());
       for (var i = 0; i < 100 && !s.joined; i++) {
@@ -234,7 +238,7 @@ void main() {
         find.byKey(const ValueKey('secret-fallback-notice')),
       );
       expect(events, contains(SyncEventKind.devicesChanged));
-      expect(t.getRect(_hero), hero);
+      expect(t.getRect(_firstOf(ff)), hero);
       expect(t.state(find.byType(AppShell)), same(shell));
       final seen = before.where((e) => e.$2.bottom <= strip.top).toList();
       expect(seen.length, greaterThan(5));

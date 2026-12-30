@@ -25,6 +25,11 @@
 // home: who else listens and the sealed frames go to the core, what the core
 // made ready is posted. That needs no cloud sync, only Kinolune+, a family
 // and the app in front, or awake for a moment because the watch woke it.
+//
+// SUB-043: the same for a new device that asks the others of the account to
+// let it in ([CloudSyncController.searching]), which has no family yet. And
+// cloud sync goes on by itself for a subscriber with a second device; what
+// happened is said once ([CloudSyncController.news]).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -36,6 +41,7 @@ import '../account/account_controller.dart';
 import '../offline/network_watch.dart'
     show listenConnectivity, offlineNetworkOf;
 import '../offline/offline_downloads.dart' show OfflineNetwork;
+import '../services/preferences.dart';
 import 'device_sync.dart';
 import 'sync_pace.dart' show syncForeground;
 
@@ -49,6 +55,8 @@ class CloudSyncController extends ChangeNotifier {
     this.events,
     this.remoteAllowed = _never,
     this.postRemote,
+    this.postJoin,
+    this.preferences,
     this.refused,
     this.account,
     this.every = const Duration(minutes: 5),
@@ -68,8 +76,11 @@ class CloudSyncController extends ChangeNotifier {
         case SyncEventKind.paired || SyncEventKind.devicesChanged:
           if (_state.error == FolderSyncError.unpaired) _changed();
           _listen();
+          unawaited(byItself());
         case SyncEventKind.remoteAway:
           if (e.payload case final body?) _post(body);
+        case SyncEventKind.joinAway:
+          if (e.payload case final body?) unawaited(_postJoin(body));
         case SyncEventKind.reconnecting:
           _awake();
         default:
@@ -83,6 +94,7 @@ class CloudSyncController extends ChangeNotifier {
     DeviceSync sync,
     AccountController account, {
     Duration every = const Duration(minutes: 5),
+    Preferences? preferences,
   }) => CloudSyncController(
     sync: sync,
     accountId: () => account.account?.id,
@@ -97,6 +109,13 @@ class CloudSyncController extends ChangeNotifier {
       path: 'v1/sync/remote',
       body: utf8.encode(body),
     ),
+    postJoin: (body) => account.paidRequest(
+      'sync',
+      method: 'POST',
+      path: 'v1/sync/join',
+      body: utf8.encode(body),
+    ),
+    preferences: preferences,
     refused: () {
       account.dropServiceToken('sync');
       unawaited(account.refresh());
@@ -136,6 +155,12 @@ class CloudSyncController extends ChangeNotifier {
 
   /// Posts a sealed frame of the remote; throws [AccountException].
   final Future<void> Function(String body)? postRemote;
+
+  /// Posts a frame of a device that joins away from home (SUB-043).
+  final Future<void> Function(String body)? postJoin;
+
+  /// Keeps [news] until it was read.
+  Preferences? preferences;
 
   /// The backend refused the account (a ban, Kinolune+ ended): ask it what
   /// happened.
@@ -247,8 +272,28 @@ class CloudSyncController extends ChangeNotifier {
       accountId() != null &&
       allowed();
 
+  bool _searching = false;
+
+  /// This device has no family yet and shows that it looks for the person's
+  /// other ones (SUB-043): the stream brings their answers.
+  set searching(bool on) {
+    if (on == _searching || _disposed) return;
+    _searching = on;
+    _listen();
+  }
+
   /// This device's id in its family while the remote reaches it here.
   String? get _remotePeer {
+    if (_searching &&
+        !_disposed &&
+        postJoin != null &&
+        baseUrl() != null &&
+        accountId() != null &&
+        allowed() &&
+        !sync.paired &&
+        sync.deviceId.isNotEmpty) {
+      return sync.deviceId;
+    }
     if (_disposed ||
         postRemote == null ||
         baseUrl() == null ||
@@ -270,11 +315,121 @@ class CloudSyncController extends ChangeNotifier {
     _schedule();
     _listen();
     _notify();
+    _tellAccount();
+    if (_news == CloudNews.none &&
+        _state.enabled &&
+        await preferences?.read(Preferences.cloudNewsUnread) == 'true') {
+      _news = CloudNews.turnedOn;
+      _notify();
+    }
+    await byItself();
   }
 
-  /// Turns cloud sync on (and runs a round) or off.
+  CloudNews _news = CloudNews.none;
+
+  /// Cloud sync went on by itself and the person has not read it yet
+  /// (SUB-043). [CloudNews.ask]: nothing is sent before they do.
+  CloudNews get news => _news;
+
+  void _setNews(CloudNews news) {
+    if (news == _news) return;
+    _news = news;
+    unawaited(
+      preferences?.write(
+        Preferences.cloudNewsUnread,
+        news == CloudNews.turnedOn ? 'true' : null,
+      ),
+    );
+    _notify();
+  }
+
+  /// «Понятно»: what was only asked about goes on now.
+  Future<void> newsRead() async {
+    final ask = _news == CloudNews.ask;
+    _setNews(CloudNews.none);
+    if (ask) await setEnabled(true);
+  }
+
+  bool _deciding = false;
+
+  /// Turns cloud sync on when the person has Kinolune+ and a second device
+  /// and never switched it off (the core knows the last two).
+  Future<void> byItself() async {
+    if (_deciding || baseUrl() == null || accountId() == null || !allowed()) {
+      return;
+    }
+    _deciding = true;
+    try {
+      final news = await sync.cloudByItself(signedIn: true);
+      if (_disposed || news == CloudNews.none) return;
+      if (news == CloudNews.turnedOn) {
+        _state = await sync.cloudSync();
+        _could = _can;
+        _schedule();
+        unawaited(runNow());
+        _listen();
+      }
+      _setNews(news);
+    } on SyncException catch (e) {
+      debugPrint('Cloud sync by itself: $e');
+    } finally {
+      _deciding = false;
+    }
+  }
+
+  String? _toldAccount;
+
+  /// The core recognises the person's other devices by the account.
+  void _tellAccount() {
+    final id = accountId();
+    if (id == _toldAccount || _disposed) return;
+    _toldAccount = id;
+    unawaited(
+      sync
+          .setAccount(id)
+          .then(
+            (_) {},
+            onError: (Object e) => debugPrint('Account not told to sync: $e'),
+          ),
+    );
+  }
+
+  bool _asked = false;
+  SyncErrorCode? _notSwitched;
+
+  /// Why the switch stayed as it was after the last press (BUG-416); null
+  /// once it was turned.
+  SyncErrorCode? get notSwitched => _notSwitched;
+
+  /// What the last press of the switch asked for.
+  bool get asked => _asked;
+
+  /// Something failed that a press may put right: the switch itself, or the
+  /// last round.
+  bool get canRepeat =>
+      _notSwitched != null ||
+      _state.enabled &&
+          (_state.error != null && _state.error != FolderSyncError.unpaired ||
+              _blocked != null && _blocked != 'plus_required');
+
+  /// Does again what [canRepeat] is about.
+  Future<void> repeat() => _notSwitched != null ? setEnabled(_asked) : runNow();
+
+  /// Turns cloud sync on (and runs a round) or off. A failure is told by
+  /// [notSwitched].
   Future<void> setEnabled(bool on) async {
-    _state = await sync.setCloudSync(on);
+    // Said and answered by this very switch.
+    _setNews(CloudNews.none);
+    _asked = on;
+    try {
+      _state = await sync.setCloudSync(on);
+    } on Object catch (e) {
+      debugPrint('Cloud sync not switched: $e');
+      _notSwitched = e is SyncException ? e.code : SyncErrorCode.other;
+      _notify();
+      return;
+    }
+    _notSwitched = null;
     _could = _can;
     _blocked = null;
     _failures = 0;
@@ -438,6 +593,8 @@ class CloudSyncController extends ChangeNotifier {
 
   /// Signed in or out, Kinolune+ came or went.
   void _accountChanged() {
+    _tellAccount();
+    unawaited(byItself());
     final can = _can;
     if (can == _could) return _listen();
     _could = can;
@@ -488,6 +645,8 @@ class CloudSyncController extends ChangeNotifier {
             if (_peer != null) sync.remoteHere(devices);
           case CloudRemoteFrame(:final json):
             if (_peer != null) sync.remoteFrame(json);
+          case CloudJoinFrame(:final json):
+            if (_peer != null) unawaited(_joinFrame(json));
         }
       },
       onError: (Object e) {
@@ -597,6 +756,27 @@ class CloudSyncController extends ChangeNotifier {
     });
   }
 
+  Future<void> _joinFrame(String json) async {
+    try {
+      await sync.joinAwayFrame(json);
+    } on SyncException catch (e) {
+      debugPrint('Join frame not taken: $e');
+    }
+  }
+
+  /// Not repeated: the core asks again by itself.
+  Future<void> _postJoin(String body) async {
+    final post = postJoin;
+    if (post == null || accountId() == null || !allowed()) return;
+    try {
+      await post(body).timeout(const Duration(seconds: 20));
+    } on AccountException catch (e) {
+      if (_refusals.contains(e.code)) refused?.call();
+    } on Object catch (e) {
+      debugPrint('Join frame not sent: ${e.runtimeType}');
+    }
+  }
+
   /// A little less than the core gives a command.
   static const _frameLife = Duration(seconds: 8);
 
@@ -665,8 +845,12 @@ class CloudSyncController extends ChangeNotifier {
 /// backend: a round at start (once the account is restored), on every
 /// return to the front, on changes here and elsewhere, and on the
 /// controller's timer.
-void watchCloudSync(DeviceSync sync, AccountController account) {
-  final c = sharedCloudSyncController(sync, account);
+void watchCloudSync(
+  DeviceSync sync,
+  AccountController account, {
+  Preferences? preferences,
+}) {
+  final c = sharedCloudSyncController(sync, account, preferences: preferences);
   var front = syncForeground(WidgetsBinding.instance.lifecycleState);
   if (!front) c.onHide();
   AppLifecycleListener(
@@ -695,14 +879,25 @@ void watchCloudSync(DeviceSync sync, AccountController account) {
 
 CloudSyncController? _shared;
 
+/// The app's one controller once there is one (Home says what
+/// it has to say).
+final cloudSyncOfApp = ValueNotifier<CloudSyncController?>(null);
+
 /// The app's one controller (with the shared account controller).
 CloudSyncController sharedCloudSyncController(
   DeviceSync sync,
-  AccountController account,
-) {
+  AccountController account, {
+  Preferences? preferences,
+}) {
   final existing = _shared;
-  if (existing != null) return existing;
-  final c = _shared = CloudSyncController.forAccount(sync, account);
+  if (existing != null) return existing..preferences ??= preferences;
+  final c = _shared = CloudSyncController.forAccount(
+    sync,
+    account,
+    preferences: preferences,
+  );
+  // Not while a page builds: Home listens to it.
+  scheduleMicrotask(() => cloudSyncOfApp.value = c);
   unawaited(c.load());
   return c;
 }

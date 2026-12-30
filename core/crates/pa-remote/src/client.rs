@@ -4,7 +4,7 @@
 
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pa_discovery::{Fingerprint, PinnedVerifier};
 use reqwest::Method;
@@ -27,13 +27,11 @@ use crate::model::{
 use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
 
 /// Largest JSON body the client reads.
-const MAX_JSON: u64 = 32 * 1024 * 1024;
+pub(crate) const MAX_JSON: u64 = 32 * 1024 * 1024;
 /// Largest image the client reads.
 pub const MAX_IMAGE: u64 = 24 * 1024 * 1024;
 /// Largest HLS part read whole (a segment of a remuxed 4K film).
 const MAX_PART: u64 = 128 * 1024 * 1024;
-/// Page size for the "all files" calls.
-const PAGE: u64 = 500;
 
 /// Called with every new refresh token, so the caller can store it in place
 /// of the old one (the old one stops working once it is exchanged).
@@ -300,7 +298,7 @@ fn network(e: &reqwest::Error) -> Error {
     }
 }
 
-fn read_body(response: Response, max: u64) -> Result<Vec<u8>> {
+pub(crate) fn read_body(response: Response, max: u64) -> Result<Vec<u8>> {
     use std::io::Read as _;
     let mut body = Vec::new();
     response
@@ -374,6 +372,9 @@ struct Session {
     /// Grows with every new token pair: a request that failed with an older
     /// one does not refresh again.
     generation: u64,
+    /// When the sign-in with the device key last did not work
+    /// ([`crate::away::DEVICE_RETRY`]).
+    device_refused: Option<Instant>,
 }
 
 /// A client of one server. Every call blocks on the network; share it in
@@ -388,10 +389,17 @@ pub struct Client {
     sink: Option<TokenSink>,
     /// The pinned certificate over HTTPS: the setup code is sent only
     /// after the server proved it for this certificate (BUG-046).
-    pinned: Option<Fingerprint>,
+    pub(crate) pinned: Option<Fingerprint>,
     /// Keeps the tunnel of a relayed route open while the client lives
     /// (SRV-013, [`with_route`](Self::with_route)).
     route: Option<crate::access::Route>,
+    /// Signs in with the key of this device (SRV-029).
+    pub(crate) device: Option<crate::away::DeviceSignIn>,
+    /// The server proved the setup code for its certificate
+    /// ([`setup_proved`](Self::setup_proved)).
+    proved: std::sync::atomic::AtomicBool,
+    /// The listings of the last look (SRV-032).
+    pub(crate) pages: crate::pages::Pages,
 }
 
 impl fmt::Debug for Client {
@@ -459,6 +467,9 @@ impl Client {
             sink: None,
             pinned,
             route: None,
+            device: None,
+            proved: std::sync::atomic::AtomicBool::new(false),
+            pages: crate::pages::Pages::default(),
         })
     }
 
@@ -484,6 +495,15 @@ impl Client {
     pub fn with_refresh_token(self, refresh_token: &str, sink: Option<TokenSink>) -> Self {
         lock(&self.session).refresh = Some(refresh_token.to_owned());
         Self { sink, ..self }
+    }
+
+    /// A client without a session yet; `sink` gets every refresh token.
+    #[must_use]
+    pub fn with_sink(self, sink: TokenSink) -> Self {
+        Self {
+            sink: Some(sink),
+            ..self
+        }
     }
 
     /// `https://host:port`.
@@ -519,6 +539,18 @@ impl Client {
             sink(&refresh);
         }
         refresh
+    }
+
+    /// `POST` without a session.
+    pub(crate) fn post_open<T: DeserializeOwned>(&self, path: &str, body: String) -> Result<T> {
+        let response = self
+            .http
+            .post(self.url(path))
+            .header(CONTENT_TYPE, "application/json")
+            .body(body)
+            .send()
+            .map_err(|e| network(&e))?;
+        read_json(response)
     }
 
     /// Signs in with a name and password. Returns the refresh token to
@@ -570,6 +602,8 @@ impl Client {
         if let Some(code) = setup_code.map(str::trim).filter(|c| !c.is_empty()) {
             if let Some(pin) = self.pinned {
                 self.check_setup_proof(code, &pin)?;
+                self.proved
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
             }
             body["setup_code"] = serde_json::Value::String(code.to_owned());
         }
@@ -582,6 +616,15 @@ impl Client {
             .map_err(|e| network(&e))?;
         let created: crate::model::SetupResponse = read_json(response)?;
         Ok(self.adopt(created.tokens))
+    }
+
+    /// Whether the server proved the code in [`setup`](Self::setup): an
+    /// error after that may mean that only its answer was lost, and the
+    /// owner exists. Signing in with the same name and password then goes to
+    /// the server that knew the code.
+    #[must_use]
+    pub fn setup_proved(&self) -> bool {
+        self.proved.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Asks the server to prove `code` for certificate `pin` (BUG-046).
@@ -657,7 +700,7 @@ impl Client {
             return Ok(access.clone());
         }
         let Some(refresh) = s.refresh.clone() else {
-            return Err(Error::Unauthorized("not signed in".into()));
+            return self.sign_in_device(s, "not signed in".into());
         };
         let response = self
             .http
@@ -672,10 +715,36 @@ impl Client {
                 // Revoked, expired or reused: only a new sign-in helps.
                 s.refresh = None;
                 s.access = None;
-                return Err(Error::Unauthorized(m));
+                return self.sign_in_device(s, m);
             }
             Err(e) => return Err(e),
         };
+        Ok(self.renew(s, tokens))
+    }
+
+    /// The session ended for the reason `why`: a new one with the key of
+    /// this device, if the client has it and the account allows it
+    /// (SRV-029).
+    fn sign_in_device(&self, mut s: MutexGuard<'_, Session>, why: String) -> Result<String> {
+        let waits = s
+            .device_refused
+            .is_some_and(|at| at.elapsed() < crate::away::DEVICE_RETRY);
+        let Some(device) = self.device.as_ref().filter(|_| !waits) else {
+            return Err(Error::Unauthorized(why));
+        };
+        match self.device_tokens(device)? {
+            Some(tokens) => {
+                s.device_refused = None;
+                Ok(self.renew(s, tokens))
+            }
+            None => {
+                s.device_refused = Some(Instant::now());
+                Err(Error::Unauthorized(why))
+            }
+        }
+    }
+
+    fn renew(&self, mut s: MutexGuard<'_, Session>, tokens: Tokens) -> String {
         let access = tokens.access_token.clone();
         s.access = Some(tokens.access_token);
         s.refresh = Some(tokens.refresh_token.clone());
@@ -684,7 +753,7 @@ impl Client {
         if let Some(sink) = &self.sink {
             sink(&tokens.refresh_token);
         }
-        Ok(access)
+        access
     }
 
     /// Sends an authorized request; on 401 refreshes once and retries.
@@ -709,6 +778,55 @@ impl Client {
             .header(AUTHORIZATION, format!("Bearer {access}"))
             .send()
             .map_err(|e| network(&e))
+    }
+
+    pub(crate) fn post_json<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> Result<T> {
+        let url = self.url(path);
+        let body = body.to_string();
+        read_json(self.send(&|h| {
+            h.post(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
+    }
+
+    /// What the server knows of the providers' answers to `keys` (SRV-032);
+    /// nothing from a server before API 1.22.
+    ///
+    /// # Errors
+    ///
+    /// The server cannot be asked.
+    pub fn answers(&self, keys: &[String]) -> Result<Vec<crate::model::ProviderAnswer>> {
+        #[derive(serde::Deserialize)]
+        struct Answers {
+            answers: Vec<crate::model::ProviderAnswer>,
+        }
+        let url = self.url("/api/v1/metadata/answers");
+        let body = serde_json::json!({ "keys": keys }).to_string();
+        let response = self.send(&|h| {
+            h.post(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?;
+        match read_json::<Answers>(response) {
+            Ok(a) => Ok(a.answers),
+            Err(Error::NotFound(_) | Error::Status(405, _)) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// A request whose answer has no body.
+    pub(crate) fn done(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<()> {
+        let response = self.send(build)?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(status_error(response))
+        }
     }
 
     pub(crate) fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
@@ -775,18 +893,12 @@ impl Client {
         ))
     }
 
-    /// Every media file of a library.
+    /// Every media file of a library; what did not change since the last
+    /// call is not sent again.
     pub fn all_files(&self, library: i64) -> Result<Vec<File>> {
-        let mut out = Vec::new();
-        let mut after = 0;
-        loop {
-            let page = self.files(library, after, PAGE)?;
-            out.extend(page.files);
-            match page.next {
-                Some(n) if n > after => after = n,
-                _ => return Ok(out),
-            }
-        }
+        let path = format!("/api/v1/libraries/{library}/files");
+        let pages = self.listing(&path, |p: &FilePage| p.next)?;
+        Ok(pages.into_iter().flat_map(|p| p.files).collect())
     }
 
     /// One page of the sidecars of a library.
@@ -797,18 +909,12 @@ impl Client {
         ))
     }
 
-    /// Every sidecar of a library.
+    /// Every sidecar of a library; what did not change since the last call
+    /// is not sent again.
     pub fn all_sidecars(&self, library: i64) -> Result<Vec<Sidecar>> {
-        let mut out = Vec::new();
-        let mut after = 0;
-        loop {
-            let page = self.sidecars(library, after, PAGE)?;
-            out.extend(page.sidecars);
-            match page.next {
-                Some(n) if n > after => after = n,
-                _ => return Ok(out),
-            }
-        }
+        let path = format!("/api/v1/libraries/{library}/sidecars");
+        let pages = self.listing(&path, |p: &SidecarPage| p.next)?;
+        Ok(pages.into_iter().flat_map(|p| p.sidecars).collect())
     }
 
     fn range(&self, path: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
@@ -870,12 +976,14 @@ impl Client {
         id: i64,
         profile: &ClientProfile,
         audio_stream: Option<u32>,
+        subtitle_stream: Option<u32>,
         start_ms: Option<u64>,
     ) -> Result<Playback> {
         let url = self.url(&format!("/api/v1/files/{id}/playback"));
         let body = serde_json::json!({
             "profile": profile,
             "audio_stream": audio_stream,
+            "subtitle_stream": subtitle_stream,
             "start_ms": start_ms,
         })
         .to_string();
@@ -895,6 +1003,7 @@ impl Client {
                     content_type: link.content_type,
                     reasons: Vec::new(),
                     duration_ms: None,
+                    subtitle_stream: None,
                 })
             }
             other => other,

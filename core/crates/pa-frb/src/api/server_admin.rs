@@ -31,7 +31,9 @@ pub struct CoreServerAdminError {
     /// ended), `forbidden` (wrong setup code, not the owner, outside the
     /// roots), `not_found`, `locked` (too many attempts), `conflict` (the
     /// server has an owner already, the folder is in a library), `invalid`
-    /// (the server refused a value: a short password), `other`.
+    /// (the server refused a value: a short password), `answer_lost` (the
+    /// setup went out to the proven server and no answer came: the owner may
+    /// exist), `other`.
     pub code: String,
     /// What the server or the network said (no secrets).
     pub message: String,
@@ -195,6 +197,37 @@ pub struct CoreServerFolder {
     pub name: String,
     /// Absolute path on the server.
     pub path: String,
+    /// The server has no rights to read it (SRV-028).
+    pub closed: bool,
+    /// The command for a terminal of the server's computer that opens it.
+    pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    pub closed_disk: bool,
+}
+
+impl From<pa_remote::admin::Folder> for CoreServerFolder {
+    fn from(f: pa_remote::admin::Folder) -> Self {
+        Self {
+            name: f.name,
+            path: f.path,
+            closed: f.closed,
+            open_command: f.open_command,
+            closed_disk: f.closed_disk,
+        }
+    }
+}
+
+/// Where picking a folder of the server starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerFolderRoots {
+    /// The home folder, disks and usual places, and `/`.
+    pub roots: Vec<CoreServerFolder>,
+    /// The server sees only the folders named when it was installed; `None`:
+    /// an older server that does not say.
+    pub limited: Option<bool>,
+    /// The command that installed the server, for its options.
+    pub install_command: Option<String>,
 }
 
 /// The folders inside a folder of the server.
@@ -221,6 +254,15 @@ pub struct CoreServerLibrary {
     pub files: u64,
     pub last_scan_finished_ms: Option<i64>,
     pub last_error: Option<String>,
+    /// Folders in it that the server has no rights to read (SRV-028).
+    pub closed_folders: u64,
+    /// The first of them, or a folder on the way to the library.
+    pub closed_folder: Option<String>,
+    /// The command for a terminal of the server's computer that opens it.
+    pub open_command: Option<String>,
+    /// No command helps: its disk has to be mounted so that others may read
+    /// it (FAT, a network folder).
+    pub closed_disk: bool,
 }
 
 /// Another member of a server family as one server sees it (SRV-025).
@@ -262,6 +304,8 @@ pub struct CoreServerStatus {
     pub scan_running: bool,
     pub files_found: u64,
     pub queued_scans: u64,
+    /// The server could not give up the right to change files (SRV-028).
+    pub may_change_files: bool,
 }
 
 /// One live event of the server, as the setup and the server screen need
@@ -385,6 +429,10 @@ impl From<pa_remote::admin::LibraryInfo> for CoreServerLibrary {
             files: l.files,
             last_scan_finished_ms: l.last_scan_finished_ms,
             last_error: l.last_error,
+            closed_folders: l.closed_folders,
+            closed_folder: l.closed_folder,
+            open_command: l.open_command,
+            closed_disk: l.closed_disk,
         }
     }
 }
@@ -603,6 +651,88 @@ fn client(address: &str, fingerprint: Option<&str>) -> AdminResult<Client> {
     Ok(Client::new(&Config::new(&address, trust)?)?)
 }
 
+/// A film in the trash of the server, with its subtitles and pictures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerTrashed {
+    pub library: i64,
+    /// The film first, then what went with it.
+    pub ids: Vec<String>,
+    /// Where it was, inside the library.
+    pub path: String,
+    pub is_folder: bool,
+    pub deleted_ms: i64,
+    /// When it leaves for good.
+    pub expires_ms: i64,
+}
+
+impl From<pa_remote::TrashedFilm> for CoreServerTrashed {
+    fn from(t: pa_remote::TrashedFilm) -> Self {
+        let f = t.film;
+        Self {
+            library: f.library_id,
+            ids: std::iter::once(f.id)
+                .chain(t.with.into_iter().map(|w| w.id))
+                .collect(),
+            path: f.path,
+            is_folder: f.folder,
+            deleted_ms: f.deleted_ms,
+            expires_ms: f.expires_ms,
+        }
+    }
+}
+
+/// A disk with libraries on it, bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerDisk {
+    pub path: String,
+    pub total: u64,
+    pub available: u64,
+    pub libraries: Vec<i64>,
+}
+
+/// The computer under the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerMachine {
+    /// Name of the server.
+    pub name: String,
+    pub version: String,
+    /// `kinolune_os`, `container` or `service`.
+    pub kind: String,
+    /// Name of the system; `None` in a container.
+    pub system: Option<String>,
+    pub memory_total: Option<u64>,
+    pub memory_available: Option<u64>,
+    pub uptime_secs: Option<u64>,
+    /// Devices that watch or listen now; `None` from an older server.
+    pub watching: Option<u32>,
+    pub disks: Vec<CoreServerDisk>,
+}
+
+impl From<pa_remote::admin::Machine> for CoreServerMachine {
+    fn from(m: pa_remote::admin::Machine) -> Self {
+        Self {
+            name: m.name,
+            version: m.version,
+            kind: m.kind,
+            system: m.system,
+            memory_total: m.memory.map(|x| x.total),
+            memory_available: m.memory.map(|x| x.available),
+            uptime_secs: m.uptime_secs,
+            watching: m.watching,
+            disks: m
+                .disks
+                .into_iter()
+                .map(|d| CoreServerDisk {
+                    path: d.path,
+                    total: d.total,
+                    available: d.available,
+                    libraries: d.libraries,
+                })
+                .collect(),
+        }
+    }
+}
+
 /// The owner's session on one server, in memory only.
 #[frb(opaque)]
 pub struct CoreServerAdmin {
@@ -626,9 +756,19 @@ impl CoreServerAdmin {
         setup_code: Option<String>,
     ) -> AdminResult<CoreServerAdmin> {
         let client = client(&address, fingerprint.as_deref())?;
-        client.setup(name.trim(), &password, setup_code.as_deref())?;
+        if let Err(e) = client.setup(name.trim(), &password, setup_code.as_deref()) {
+            let lost = client.setup_proved() && matches!(e, pa_remote::Error::Network(_));
+            let mut error = CoreServerAdminError::from(e);
+            if lost {
+                error.code = "answer_lost".into();
+            }
+            return Err(error);
+        }
+        let client = Arc::new(client);
+        // «Удалить» of a film at this server goes through it (SRV-030).
+        pa_remote::keep_owner(&client);
         Ok(Self {
-            client: Arc::new(client),
+            client,
             user: name.trim().to_owned(),
             borrowed: false,
         })
@@ -643,8 +783,11 @@ impl CoreServerAdmin {
     ) -> AdminResult<CoreServerAdmin> {
         let client = client(&address, fingerprint.as_deref())?;
         client.login(name.trim(), &password)?;
+        let client = Arc::new(client);
+        // «Удалить» of a film at this server goes through it (SRV-030).
+        pa_remote::keep_owner(&client);
         Ok(Self {
-            client: Arc::new(client),
+            client,
             user: name.trim().to_owned(),
             borrowed: false,
         })
@@ -673,17 +816,14 @@ impl CoreServerAdmin {
         Ok(self.client.device_invite()?)
     }
 
-    /// The folders libraries may be created in.
-    pub fn roots(&self) -> AdminResult<Vec<CoreServerFolder>> {
-        Ok(self
-            .client
-            .folder_roots()?
-            .into_iter()
-            .map(|f| CoreServerFolder {
-                name: f.name,
-                path: f.path,
-            })
-            .collect())
+    /// Where picking a folder starts.
+    pub fn roots(&self) -> AdminResult<CoreServerFolderRoots> {
+        let r = self.client.folder_roots()?;
+        Ok(CoreServerFolderRoots {
+            roots: r.roots.into_iter().map(Into::into).collect(),
+            limited: r.limited,
+            install_command: r.install_command,
+        })
     }
 
     /// The folders inside `path` (inside a root; the server refuses
@@ -693,14 +833,7 @@ impl CoreServerAdmin {
         Ok(CoreServerFolderListing {
             path: l.path,
             parent: l.parent,
-            folders: l
-                .folders
-                .into_iter()
-                .map(|f| CoreServerFolder {
-                    name: f.name,
-                    path: f.path,
-                })
-                .collect(),
+            folders: l.folders.into_iter().map(Into::into).collect(),
             truncated: l.truncated,
         })
     }
@@ -713,6 +846,7 @@ impl CoreServerAdmin {
             scanning: s.scan.as_ref().and_then(|x| x.library_id),
             files_found: s.scan.as_ref().map_or(0, |x| x.files_found),
             queued_scans: s.queued_scans,
+            may_change_files: s.may_change_files,
             libraries: s.libraries.into_iter().map(Into::into).collect(),
         })
     }
@@ -869,6 +1003,43 @@ impl CoreServerAdmin {
     /// Removes the AniDB account of this server.
     pub fn remove_anidb(&self) -> AdminResult<()> {
         Ok(self.client.remove_anidb()?)
+    }
+
+    /// The trash of the server (SRV-030), what was deleted last first;
+    /// `None` for a server that does not delete yet.
+    pub fn trash(&self) -> AdminResult<Option<Vec<CoreServerTrashed>>> {
+        Ok(self
+            .client
+            .trash()?
+            .map(|l| l.into_iter().map(Into::into).collect()))
+    }
+
+    /// Brings `ids` of the trash of `library` back; `conflict` when there is
+    /// such a file again.
+    pub fn restore_trashed(&self, library: i64, ids: Vec<String>) -> AdminResult<()> {
+        for id in ids {
+            self.client.restore_trashed(library, &id)?;
+        }
+        Ok(())
+    }
+
+    /// Deletes `ids` of the trash of `library` for good.
+    pub fn purge_trashed(&self, library: i64, ids: Vec<String>) -> AdminResult<()> {
+        for id in ids {
+            self.client.purge_trashed(library, &id)?;
+        }
+        Ok(())
+    }
+
+    /// The computer under the server (UI-086); `None` for an older server.
+    pub fn machine(&self) -> AdminResult<Option<CoreServerMachine>> {
+        Ok(self.client.machine()?.map(Into::into))
+    }
+
+    /// Renames the server (UI-086); an empty name goes back to the one given
+    /// when it was installed. The name now.
+    pub fn rename_server(&self, name: String) -> AdminResult<String> {
+        Ok(self.client.rename_server(&name)?)
     }
 
     /// Twitch on this server (SRV-016); `None` for a server that does not

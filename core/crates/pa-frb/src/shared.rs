@@ -141,3 +141,53 @@ pub(crate) fn sources_changed(db: &Path) {
         }
     }
 }
+
+/// Source `id` of the library database at `db` is about to be deleted: the
+/// family hears of it while the way there still exists (SUB-043). A failure
+/// does not stop the deletion.
+pub(crate) fn leave_source(db: &Path, id: i64) {
+    let targets: Vec<(Weak<Catalog>, Weak<SyncService>)> = SOURCE_SYNC
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .filter(|s| same_file(&s.db, db))
+        .map(|s| (s.catalog.clone(), s.service.clone()))
+        .collect();
+    for (catalog, service) in targets {
+        let (Some(catalog), Some(service)) = (catalog.upgrade(), service.upgrade()) else {
+            continue;
+        };
+        let trust = service
+            .folder_trust()
+            .map(|t| Box::new(t) as Box<dyn pa_catalog::pa_sync::folder::FolderTrust>);
+        if let Err(e) = catalog.leave_source(id, trust) {
+            tracing::warn!(error = %e, "the removal of a source was not told");
+        }
+        service.flush();
+    }
+}
+
+/// Lets the sources of the own server in the library at `db` sign in with
+/// the key of this device (SRV-029), as long as `service` lives.
+pub(crate) fn sign_in_with_device_key(db: &Path, service: &std::sync::Arc<SyncService>) {
+    use pa_sources::pa_remote::away::DeviceProof;
+    let service = std::sync::Arc::downgrade(service);
+    pa_sources::set_device_prover(
+        db,
+        Some(std::sync::Arc::new(move |ask| {
+            let proof = service.upgrade()?.server_proof(
+                ask.server_id,
+                ask.challenge,
+                ask.server_sig,
+                ask.fingerprint,
+                ask.user,
+            )?;
+            Some(DeviceProof {
+                device_id: proof.device_id,
+                nonce: proof.nonce,
+                sig: proof.sig,
+                family: proof.family,
+            })
+        })),
+    );
+}

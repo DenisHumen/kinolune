@@ -16,15 +16,19 @@
 //! [`SourceOpener`] serves files of any source to the loopback HTTP
 //! proxy (`pa-proxy`, NET-007), so players that only take a URL can play
 //! network files. A file with an offline copy on the device (NET-019) is
-//! served from the copy.
+//! served from the copy, and one that is in several places from the next
+//! one when a source does not answer (LIB-034, [`crate::ways`]).
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, RwLock, Weak};
 use std::time::{Duration, Instant};
 
+use pa_metadata::cache::{CacheEntry, CacheError, ProviderCache};
+use pa_metadata::shared::{AnswerSource, SharedCache};
 use pa_vfs::{ByteSource, ErrorKind, LocalFs, Vfs, VfsError, VfsPath};
 
+use crate::any_way::{AnyWay, Patience, Silent};
 use crate::{Catalog, DeleteReport, Error, ItemRef, Source};
 
 /// Builds the [`Vfs`] of a source.
@@ -46,6 +50,42 @@ pub trait Connector: Send + Sync + fmt::Debug {
         _source: &Source,
     ) -> Result<Option<Vec<pa_sources::ServerPlaylist>>, Error> {
         Ok(None)
+    }
+
+    /// What the server of `source` can tell instead of the providers
+    /// (SRV-032); `None` (the default) for every other source. Asks nothing
+    /// yet.
+    fn answers(&self, _source: &Source) -> Option<Arc<dyn AnswerSource>> {
+        None
+    }
+}
+
+/// The user's own server as a source of answers; connected on the first
+/// question.
+struct ServerAnswers {
+    manager: Arc<pa_sources::SourceManager>,
+    source: i64,
+}
+
+impl AnswerSource for ServerAnswers {
+    fn answers(&self, keys: &[String]) -> Result<HashMap<String, CacheEntry>, CacheError> {
+        let lost = |e: String| CacheError(e);
+        let fs = self
+            .manager
+            .kinolune(self.source)
+            .map_err(|e| lost(e.to_string()))?;
+        let found = fs.client().answers(keys).map_err(|e| lost(e.to_string()))?;
+        Ok(found
+            .into_iter()
+            .map(|a| {
+                let entry = CacheEntry {
+                    body: a.body,
+                    fetched_at: a.fetched_at,
+                    expires_at: a.expires_at,
+                };
+                (a.key, entry)
+            })
+            .collect())
     }
 }
 
@@ -114,6 +154,15 @@ impl Connector for SourcesConnector {
             .server_playlists(source.id)
             .map_err(|e| Error::Io(e.to_string()))
     }
+
+    fn answers(&self, source: &Source) -> Option<Arc<dyn AnswerSource>> {
+        (source.kind == "kinolune").then(|| {
+            Arc::new(ServerAnswers {
+                manager: Arc::clone(&self.manager),
+                source: source.id,
+            }) as Arc<dyn AnswerSource>
+        })
+    }
 }
 
 /// Local folders at once; anything else waits for the connector that
@@ -173,9 +222,34 @@ impl Connector for PendingConnector {
         }
         self.settled().server_playlists(source)
     }
+
+    fn answers(&self, source: &Source) -> Option<Arc<dyn AnswerSource>> {
+        // Asked of every source after every scan: only the user's own server
+        // is worth the wait.
+        if source.kind != "kinolune" {
+            return None;
+        }
+        self.settled().answers(source)
+    }
 }
 
 impl Catalog {
+    /// `own`, asking the user's own servers before a provider (SRV-032).
+    /// Without such a server `own` itself.
+    pub fn shared_answers(&self, own: Arc<dyn ProviderCache>) -> Arc<dyn ProviderCache> {
+        let connector = self.connector();
+        let servers: Vec<_> = self
+            .sources()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|s| connector.answers(s))
+            .collect();
+        if servers.is_empty() {
+            return own;
+        }
+        Arc::new(SharedCache::new(own, servers))
+    }
+
     /// Replaces how sources are reached (default: [`LocalConnector`]).
     pub fn set_connector(&self, connector: Arc<dyn Connector>) {
         *self
@@ -230,7 +304,7 @@ const IMAGE_IDLE_FACTOR: u32 = 12;
 /// ([`SourceOpener::close_files`]): the readers then get
 /// [`ErrorKind::NotFound`] and the file on the source is closed.
 #[derive(Debug)]
-struct Lent {
+pub(crate) struct Lent {
     size: u64,
     file: RwLock<Option<Arc<dyn ByteSource>>>,
     last_read: Mutex<Instant>,
@@ -256,6 +330,11 @@ impl Lent {
     fn idle(&self) -> Duration {
         let last = *self.last_read.lock().unwrap_or_else(|e| e.into_inner());
         last.elapsed()
+    }
+
+    /// [`take_back`](Self::take_back) was called.
+    pub(crate) fn is_taken_back(&self) -> bool {
+        self.file().is_none()
     }
 
     fn take_back(&self) {
@@ -291,10 +370,12 @@ impl ByteSource for Lent {
 ///
 /// A source that fails is connected again on the next request (the share
 /// came back, the password changed).
+#[derive(Clone)]
 pub struct SourceOpener {
     catalog: Arc<Catalog>,
     state: Arc<Mutex<OpenerState>>,
     idle: Duration,
+    patience: Patience,
 }
 
 #[derive(Default)]
@@ -309,6 +390,8 @@ struct OpenerState {
     closed: Vec<(i64, VfsPath)>,
     /// A thread closes idle files while there are any.
     sweeping: bool,
+    /// Sources whose files were read from elsewhere lately (LIB-034).
+    silent: Silent,
 }
 
 impl OpenerState {
@@ -348,6 +431,25 @@ impl OpenerState {
 struct Dropped {
     _files: VecDeque<(i64, VfsPath, Arc<Lent>)>,
     _images: VecDeque<(i64, VfsPath, Arc<pa_vfs::iso::IsoFs>)>,
+}
+
+/// The film of a path that names a copy the own server made or makes of it
+/// (`/.kinolune-optimized/4000/…`, `/.kinolune-live/4000-d/…/3.m4s`): what a
+/// profile may see is decided by the film.
+fn film_behind(path: &VfsPath) -> VfsPath {
+    let film = |dir: &str, piece: bool| {
+        let rest = path.as_str().strip_prefix('/')?.strip_prefix(dir)?;
+        let (_, film) = rest.strip_prefix('/')?.split_once('/')?;
+        let film = if piece {
+            film.rsplit_once('/')?.0
+        } else {
+            film
+        };
+        VfsPath::parse(&format!("/{film}")).ok()
+    };
+    film(".kinolune-optimized", false)
+        .or_else(|| film(".kinolune-live", true))
+        .unwrap_or_else(|| path.clone())
 }
 
 fn is_at_or_below(path: &VfsPath, dir: &VfsPath) -> bool {
@@ -414,6 +516,7 @@ impl SourceOpener {
             catalog,
             state: Arc::new(Mutex::new(OpenerState::default())),
             idle: FILE_IDLE,
+            patience: Patience::default(),
         }
     }
 
@@ -422,6 +525,30 @@ impl SourceOpener {
     pub fn with_idle(mut self, idle: Duration) -> Self {
         self.idle = idle;
         self
+    }
+
+    /// How long a source may take to open a file and to answer a read before
+    /// the same file is taken from another source (default 4 s and 10 s).
+    #[must_use]
+    pub fn with_patience(mut self, open: Duration, read: Duration) -> Self {
+        self.patience = Patience { open, read };
+        self
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, OpenerState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn is_silent(&self, source: i64) -> bool {
+        self.state().silent.is(source)
+    }
+
+    pub(crate) fn went_silent(&self, source: i64) {
+        self.state().silent.failed(source);
+    }
+
+    pub(crate) fn answered(&self, source: i64) {
+        self.state().silent.answered(source);
     }
 
     /// Closes the files at or below `paths` of source `id`, whoever reads
@@ -455,7 +582,7 @@ impl SourceOpener {
     /// delete because of the app itself (BUG-204).
     pub fn delete_items(&self, items: &[ItemRef], permanent: bool) -> Result<DeleteReport, Error> {
         self.catalog
-            .delete_items_with(items, permanent, |id, plan| {
+            .delete_items_with(items.into(), permanent, |id, plan| {
                 let paths: Vec<_> = plan.entries.iter().map(|e| e.path.clone()).collect();
                 self.close_files(id, &paths)
             })
@@ -532,13 +659,16 @@ impl SourceOpener {
     /// A file the active profile may not see (LIB-012) is not found. A
     /// path into a disc image (`Film.iso/BDMV/STREAM/00010.m2ts`) opens
     /// the file inside the image (PLAY-017).
+    ///
+    /// A file that is in several places (LIB-034) is read from `id` while it
+    /// answers, then from the next best source.
     pub fn open_file(&self, id: i64, path: &VfsPath) -> pa_vfs::Result<Arc<dyn ByteSource>> {
         if let Some((image, inner)) = pa_vfs::iso::split_image_path(path) {
             return Ok(Arc::from(self.image(id, &image)?.open(&inner)?));
         }
         let allowed = self
             .catalog
-            .may_open(id, path.as_str())
+            .may_open(id, film_behind(path).as_str())
             .map_err(|e| VfsError::new(ErrorKind::Unavailable, e.to_string()))?;
         if !allowed {
             return Err(VfsError::new(ErrorKind::NotFound, "not in this profile"));
@@ -547,6 +677,27 @@ impl SourceOpener {
         if let Ok(Some(file)) = self.catalog.open_offline(id, path) {
             return Ok(Arc::from(file));
         }
+        // What a `.strm` file holds is another file.
+        let others = if path.file_name().is_some_and(pa_vfs_http::is_strm) {
+            Vec::new()
+        } else {
+            self.catalog.other_ways(id, path).unwrap_or_default()
+        };
+        if others.is_empty() || self.state().is_closed(id, path) {
+            return Ok(self.open_way(id, path)?);
+        }
+        for (source, path) in &others {
+            if let Ok(Some(file)) = self.catalog.open_offline(*source, path) {
+                return Ok(Arc::from(file));
+            }
+        }
+        let mut ways = vec![(id, path.clone())];
+        ways.extend(others);
+        Ok(Arc::new(AnyWay::open(self.clone(), ways, self.patience)?))
+    }
+
+    /// The file `path` of source `id` itself, reusing a recent open of it.
+    pub(crate) fn open_way(&self, id: i64, path: &VfsPath) -> pa_vfs::Result<Arc<Lent>> {
         let cached_vfs = {
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.is_closed(id, path) {
@@ -554,7 +705,7 @@ impl SourceOpener {
             }
             if let Some((_, _, f)) = st.files.iter().find(|(s, p, _)| *s == id && p == path) {
                 f.touch();
-                return Ok(Arc::clone(f) as Arc<dyn ByteSource>);
+                return Ok(Arc::clone(f));
             }
             st.vfs.get(&id).cloned()
         };

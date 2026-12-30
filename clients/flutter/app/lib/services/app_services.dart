@@ -18,6 +18,7 @@ import 'package:pa_player/pa_player.dart'
         LinuxExclusiveDevice,
         ReplayGainMode,
         SleepTimerController,
+        SleepTimerHost,
         kSkipStepsSeconds;
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -53,6 +54,8 @@ import '../offline/offline_downloads.dart';
 import '../os_update/os_update_controller.dart';
 import '../profiles/profile_avatar.dart' show AvatarRef, isStandardAvatar;
 import '../profiles/profile_controller.dart';
+import '../sources/home_memory.dart';
+import '../library/out_of_reach.dart';
 import '../sources/availability.dart';
 import '../sources/cloud_link.dart';
 import '../sources/discovery.dart';
@@ -729,6 +732,9 @@ class AppServices extends ChangeNotifier {
   /// relay of each; null without the Rust core.
   RemoteAccessLink? remoteAccess;
 
+  /// Where the own servers were seen at home (SRV-029).
+  late final homeMemory = HomeMemory(preferences);
+
   /// Setting up the own server from the app (SRV-021): owner, folders,
   /// scans; null without the Rust core.
   ServerSetupLink? serverSetup;
@@ -942,6 +948,7 @@ class AppServices extends ChangeNotifier {
     preferences: preferences,
     profileId: _activeSyncId,
     libraryTracks: () => libraryTrackRequests(library),
+    trackNow: (id) async => (await library.item(id))?.id,
   );
 
   /// Music continues on another device of the family (MUS-015).
@@ -1060,6 +1067,46 @@ class AppServices extends ChangeNotifier {
 
   /// Ids of the fully watched movies and shows (UI-068), for the cards of
   /// every grid and row; the queries start with the first card.
+  /// UI-085: titles whose only server or disk is off now.
+  late final OutOfReach outOfReach = OutOfReach(
+    availability: availability,
+    unreachable: _unreachable,
+    changes: () => Stream.multi((c) {
+      final Stream<void> own = switch (library) {
+        final RustLibrary lib => lib.dataChanges,
+        final lib => lib.continueWatching().skip(1),
+      };
+      final subs = [
+        own.listen((_) => c.add(null), onError: c.addError),
+        ?serverFamily?.changes().listen(c.add),
+      ];
+      c.onCancel = () => Future.wait([for (final s in subs) s.cancel()]);
+    }),
+    downloaded: offline,
+    isDownloaded: (id) => offline?.stateOf(id)?.state == OfflineState.done,
+    downloads: _downloadedIds,
+  );
+
+  Set<String> _downloadedIds() => {
+    for (final d in offline?.downloads ?? const <OfflineDownload>[])
+      if (d.state == OfflineState.done) d.itemId,
+  };
+
+  /// The titles that only the sources [down] have; not a show with an episode
+  /// on this device.
+  Future<Set<String>> _unreachable(Set<String> down) async {
+    final off = {
+      ...?await libraryReachOf(library)?.unreachable(down),
+      ...?serverFamily?.onlyOn(down),
+    };
+    if (off.isEmpty) return off;
+    for (final id in _downloadedIds()) {
+      final show = (await library.item(id))?.showId;
+      if (show != null) off.remove(show);
+    }
+    return off;
+  }
+
   late final WatchedTitles watchedTitles = WatchedTitles(queries.watchedIds);
 
   /// Watched state of the episode cards outside the Show page (search,
@@ -1182,7 +1229,7 @@ class AppServices extends ChangeNotifier {
         n == SleepTimerController.kDefaultStillWatchingAfter ? null : '$n',
       ),
     ),
-  );
+  )..background = _MusicSleep(this);
 
   /// Seek previews (PLAY-009): videos without previews of their own get
   /// them generated while they play. On by default.
@@ -2031,8 +2078,48 @@ class AppServices extends ChangeNotifier {
       unawaited(startWatching(scanOnStart: false));
     }
     _arrived[next.id] = next.hasPassword;
-    unawaited(scan(sourceId: next.id));
+    unawaited(
+      scan(sourceId: next.id).then((_) {
+        if (next.type == SourceType.kinolune) _lookAgain(next.id);
+      }),
+    );
   }
+
+  /// Waits before the next look at an own server that came with sync.
+  final Map<String, Timer> _looks = {};
+
+  /// SRV-029: an own server reaches the other devices while the person still
+  /// chooses its folders, and this device may not be let in yet (it asks
+  /// again a minute after a refusal). So it is looked at a few times more,
+  /// until the films are there and no more come; then the usual rounds do.
+  void _lookAgain(String id, [int round = 0]) {
+    if (round >= arrivedLooks.length || _looks.containsKey(id)) return;
+    final before = _filesOf(id);
+    _looks[id] = Timer(arrivedLooks[round], () async {
+      final m = managedSource(id);
+      if (m != null && m.enabled) await scan(sourceId: id);
+      _looks.remove(id);
+      final now = _filesOf(id);
+      if (m != null && (now == 0 || now != before)) _lookAgain(id, round + 1);
+    });
+  }
+
+  /// As after a sync event.
+  @visibleForTesting
+  Future<void> arrivedForTest() => _refreshSourcesOnce();
+
+  /// Files the last scan of a source found.
+  final Map<String, int> _filesFound = {};
+  int _filesOf(String id) => _filesFound[id] ?? 0;
+
+  @visibleForTesting
+  static List<Duration> arrivedLooks = const [
+    Duration(seconds: 65),
+    Duration(minutes: 2),
+    Duration(minutes: 3),
+    Duration(minutes: 5),
+    Duration(minutes: 5),
+  ];
 
   void _onSyncEvent(SyncEvent e) {
     switch (e.kind) {
@@ -2061,6 +2148,8 @@ class AppServices extends ChangeNotifier {
           SyncEventKind.twitchWatch ||
           SyncEventKind.remote ||
           SyncEventKind.remoteAway ||
+          SyncEventKind.joinAway ||
+          SyncEventKind.newDevices ||
           SyncEventKind.reconnecting:
         break;
     }
@@ -2306,9 +2395,38 @@ class AppServices extends ChangeNotifier {
       _refuseOverlap(draft, except: id);
     }
     final saved = await sourceManager.update(id, draft);
+    final corrected = before != null && _otherWayIn(before, draft);
+    // Before anything is awaited: a scan of it may end meanwhile.
+    if (corrected) _forgetOldWayIn(id);
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
+    if (corrected) unawaited(scan(sourceId: id));
     return saved;
+  }
+
+  /// Whether [draft] reaches the source differently than [m] did.
+  static bool _otherWayIn(ManagedSource m, SourceDraft draft) =>
+      draft.password != null ||
+      draft.sshPrivateKey != null ||
+      draft.address != m.address ||
+      (draft.username ?? '') != (m.username ?? '') ||
+      draft.tlsPin != m.tlsPin ||
+      draft.sshHostKey != m.sshHostKey ||
+      draft.smb.domain != m.smb.domain ||
+      draft.smb.version != m.smb.version ||
+      draft.smb.encryption != m.smb.encryption ||
+      draft.smb.signingRequired != m.smb.signingRequired;
+
+  /// Sources corrected while a scan of them ran: what that scan says about
+  /// the old way in is not kept, and they are scanned once more (BUG-422).
+  final _correctedInScan = <String>{};
+
+  void _forgetOldWayIn(String id) {
+    forgetScanResult(id);
+    if (scanningSources.contains(id)) {
+      _correctedInScan.add(id);
+      _scanQueue.add(id);
+    }
   }
 
   /// Moves SMB passwords that app versions before LIB-018 kept in
@@ -2420,6 +2538,19 @@ class AppServices extends ChangeNotifier {
   /// Sources asked for while another scan ran (BUG-228).
   final _scanQueue = <String>{};
 
+  /// Forgets how the last scan of source [id] ended: it was corrected, and
+  /// the old failure says nothing about it any more (BUG-405).
+  void forgetScanResult(String id) {
+    if (sessionScans.remove(id) == null) return;
+    // Its error is not left in the line of the scan either.
+    if (!_scanRunning &&
+        _scan?.error != null &&
+        sessionScans.values.every((s) => s.error == null)) {
+      _scan = null;
+    }
+    notifyListeners();
+  }
+
   /// Scans one source or all of them; progress is published via [scanProgress].
   /// One scan at a time: a source asked for during another waits its turn.
   Future<void> scan({String? sourceId}) async {
@@ -2450,23 +2581,28 @@ class AppServices extends ChangeNotifier {
         // The source that did not let in or answer (BUG-230): told before the
         // last update, which has no error of its own then.
         String? refused;
+        String? failed;
         await for (final p in library.scan(sourceId: s.id)) {
           _scan = p;
           sourceError ??= p.error;
           if (p.phase == ScanPhase.connecting) refused ??= p.error;
           if (p.isDone) {
             found += p.filesFound;
+            _filesFound[s.id] = p.filesFound;
             if (p.error != null) {
-              errors.add('${s.name}: ${p.error}');
-            } else if (refused != null) {
+              failed = '${s.name}: ${p.error}';
+            } else {
               // The core has put the source's name in front.
-              errors.add(refused);
+              failed = refused;
             }
           }
           notifyListeners();
         }
-        sessionScans[s.id] = (at: DateTime.now(), error: sourceError);
         scanningSources.remove(s.id);
+        // Corrected meanwhile: its turn comes again, with the new way in.
+        if (_correctedInScan.remove(s.id)) continue;
+        if (failed != null) errors.add(failed);
+        sessionScans[s.id] = (at: DateTime.now(), error: sourceError);
         if (sourceError == null) await _importServerState(s.id);
       }
     } catch (e) {
@@ -2474,6 +2610,7 @@ class AppServices extends ChangeNotifier {
     }
     _scanRunning = false;
     scanningSources.clear();
+    _correctedInScan.clear();
     await _loadManaged();
     _scan = ScanProgress(
       phase: ScanPhase.done,
@@ -3386,6 +3523,7 @@ class AppServices extends ChangeNotifier {
     watchedLast.dispose();
     continueHidden.dispose();
     watchedTitles.dispose();
+    outOfReach.dispose();
     watchedEpisodes.dispose();
     advancedSettingsGroups.dispose();
     designPalette.dispose();
@@ -3448,4 +3586,21 @@ class Services extends InheritedNotifier<AppServices> {
   /// Read without subscribing to rebuilds.
   static AppServices read(BuildContext context) =>
       context.getInheritedWidgetOfExactType<Services>()!.notifier!;
+}
+
+/// The sleep timer acts on the music or the book while no film is open.
+class _MusicSleep implements SleepTimerHost {
+  _MusicSleep(this._services);
+
+  final AppServices _services;
+
+  @override
+  void sleepPause() {
+    _services.music.pause();
+    final book = _services.audiobooks.player;
+    if (book.playing) book.pause();
+  }
+
+  @override
+  void sleepFade(double factor) => unawaited(_services.music.setFade(factor));
 }

@@ -3,9 +3,9 @@
 // One library of all the user's own Kinolune servers (SRV-025, ADR-0193
 // «Семья серверов»). The core asks every server the app has as a source
 // (`pa_remote::Family` over FRB) and unites the answers: a work on two
-// servers is one card with two sources. A server that does not answer is
-// left out silently — its titles disappear and come back on the next
-// refresh, no error on screen. The library screens (movies, shows, home
+// servers is one card with two sources. The titles of a server that does not
+// answer stay as they were (UI-085): without colour, with the reason on their
+// page, and downloaded ones play. The library screens (movies, shows, home
 // shelves, search) show the union through [FamilyLibraryQueries],
 // [FamilyHomeCatalog] and [ServerFamily.merge].
 //
@@ -26,7 +26,7 @@ import '../screens/home_feed.dart';
 enum FamilyServerState {
   online,
 
-  /// Did not answer: its titles are hidden silently.
+  /// Did not answer: its titles stay, without colour.
   offline,
 
   /// Wants a new sign-in (the user has to act).
@@ -84,6 +84,7 @@ class FamilySource {
     required this.libraryId,
     required this.path,
     this.sourceId,
+    this.contentId,
   });
 
   final String serverId;
@@ -96,6 +97,9 @@ class FamilySource {
   /// Path inside the server's library.
   final String path;
 
+  /// Equal for the same file on two servers (LIB-034); null: not known.
+  final String? contentId;
+
   @override
   bool operator ==(Object other) =>
       other is FamilySource &&
@@ -103,11 +107,12 @@ class FamilySource {
       other.sourceId == sourceId &&
       other.serverName == serverName &&
       other.libraryId == libraryId &&
-      other.path == path;
+      other.path == path &&
+      other.contentId == contentId;
 
   @override
   int get hashCode =>
-      Object.hash(serverId, sourceId, serverName, libraryId, path);
+      Object.hash(serverId, sourceId, serverName, libraryId, path, contentId);
 }
 
 /// A title of the united catalog.
@@ -144,10 +149,42 @@ class FamilyTitle {
   /// Every server that has it now.
   final List<FamilySource> sources;
 
+  /// The [sources] with different files: the same file on two servers is
+  /// one, and nothing asks which of them to play (LIB-034).
+  List<FamilySource> get choices {
+    final seen = <String>{};
+    return [
+      for (final s in sources)
+        if (s.contentId == null || seen.add(s.contentId!)) s,
+    ];
+  }
+
+  /// The servers to play the file of [source] from, [source] first.
+  List<FamilySource> waysTo(FamilySource source) => [
+    source,
+    for (final s in sources)
+      if (s != source && s.contentId != null && s.contentId == source.contentId)
+        s,
+  ];
+
   /// Id of its card ([isFamilyItem]).
   String get itemId => '$familyItemPrefix$key';
 
   /// The card of the library screens.
+  FamilyTitle withSources(List<FamilySource> sources) => FamilyTitle(
+    key: key,
+    kind: kind,
+    title: title,
+    sources: sources,
+    originalTitle: originalTitle,
+    year: year,
+    overview: overview,
+    tmdbId: tmdbId,
+    durationMs: durationMs,
+    addedAt: addedAt,
+    posterPath: posterPath,
+  );
+
   LibraryItem toItem() => LibraryItem(
     id: itemId,
     kind: kind,
@@ -166,19 +203,26 @@ class FamilyTitle {
 /// The united catalog of one kind, as last read.
 @immutable
 class FamilyCatalogSnapshot {
-  const FamilyCatalogSnapshot({required this.titles, required this.servers});
+  const FamilyCatalogSnapshot({
+    required this.titles,
+    required this.servers,
+    this.morePosters = false,
+  });
 
   static const empty = FamilyCatalogSnapshot(titles: [], servers: []);
 
   final List<FamilyTitle> titles;
   final List<FamilyServer> servers;
+
+  /// Some posters were not read in time: ask again (BUG-415).
+  final bool morePosters;
 }
 
 /// Ids of the cards of the united catalog start with this.
 const familyItemPrefix = 'family:';
 
 /// Whether [item] is a card of the united catalog (not of the app's own
-/// library): it opens the sources sheet, not a detail page.
+/// library): its page opens once the library has it (`openFamilyTitle`).
 bool isFamilyItem(LibraryItem item) => item.id.startsWith(familyItemPrefix);
 
 /// A family member as one server sees it.
@@ -270,8 +314,20 @@ abstract class FamilyAdmin {
 
 /// The core side of the family.
 abstract class ServerFamilyLink {
-  /// Movies or shows of every server that answers, united.
-  Future<FamilyCatalogSnapshot> catalog(ItemKind kind);
+  /// Movies or shows of every server that answers, united. New posters are
+  /// read for [posterWait] at most.
+  Future<FamilyCatalogSnapshot> catalog(
+    ItemKind kind, {
+    Duration posterWait = const Duration(seconds: 2),
+  });
+
+  /// The id of [title] in the app's own library, which gets it from [source]
+  /// when the scan has not reached it yet (BUG-415); null when the server
+  /// has it no more or the scan needs longer.
+  Future<String?> itemOf(FamilyTitle title, FamilySource source);
+
+  /// Scans source [sourceId] quietly: its server has something new.
+  Future<void> recheck(String sourceId);
 
   /// Search on every server that answers, united.
   Future<FamilyCatalogSnapshot> search(String text, {int limit = 40});
@@ -316,19 +372,21 @@ class ServerFamily extends ChangeNotifier {
     return c?.titles ?? const [];
   }
 
-  /// Reads [kind] again (now, or joins a read that runs).
+  /// Reads [kind] again (now, or joins a read that runs). The titles come
+  /// first, the posters of a big library after them (BUG-415).
   Future<void> refresh(ItemKind kind) => _loading[kind] ??= () async {
     try {
-      final next = await link.catalog(kind);
-      if (_disposed) return;
-      final before = _catalogs[kind];
-      _catalogs[kind] = next;
-      final serversChanged = !listEquals(next.servers, _servers);
-      _servers = next.servers;
-      if (before == null ||
-          serversChanged ||
-          !_sameTitles(before.titles, next.titles)) {
-        notifyListeners();
+      var next = await link.catalog(kind);
+      _take(kind, next);
+      while (next.morePosters && !_disposed) {
+        final had = _posters(next);
+        next = await link.catalog(
+          kind,
+          posterWait: const Duration(seconds: 20),
+        );
+        _take(kind, next);
+        // Nothing came: the next minute tries again.
+        if (_posters(next) <= had) break;
       }
     } catch (e) {
       // Silently: the screens keep what they have (a first read that
@@ -339,6 +397,97 @@ class ServerFamily extends ChangeNotifier {
       _loading.remove(kind);
     }
   }();
+
+  static int _posters(FamilyCatalogSnapshot c) =>
+      c.titles.where((t) => t.posterPath != null).length;
+
+  void _take(ItemKind kind, FamilyCatalogSnapshot answer) {
+    if (_disposed) return;
+    final before = _catalogs[kind];
+    final next = before == null ? answer : _withSilent(before, answer);
+    _catalogs[kind] = next;
+    final serversChanged = !listEquals(next.servers, _servers);
+    _servers = next.servers;
+    if (before != null) _tellNews(before, next.titles);
+    if (before == null ||
+        serversChanged ||
+        !_sameTitles(before.titles, next.titles)) {
+      notifyListeners();
+    }
+  }
+
+  /// [next] with the titles of [before] that only servers which do not answer
+  /// now have (UI-085): a server that is switched off still has its films.
+  static FamilyCatalogSnapshot _withSilent(
+    FamilyCatalogSnapshot before,
+    FamilyCatalogSnapshot next,
+  ) {
+    final silent = {
+      for (final s in next.servers)
+        if (s.state != FamilyServerState.online) s.sourceId,
+    };
+    if (silent.isEmpty) return next;
+    final here = {for (final t in next.titles) t.key};
+    final kept = [
+      for (final t in before.titles)
+        if (!here.contains(t.key))
+          if ([
+                for (final s in t.sources)
+                  if (silent.contains(s.sourceId)) s,
+              ]
+              case final sources when sources.isNotEmpty)
+            t.withSources(sources),
+    ];
+    if (kept.isEmpty) return next;
+    return FamilyCatalogSnapshot(
+      titles: [...next.titles, ...kept],
+      servers: next.servers,
+      morePosters: next.morePosters,
+    );
+  }
+
+  /// Cards of the united catalog whose every server is one of [down], the
+  /// app's ids of sources.
+  Set<String> onlyOn(Set<String> down) => {
+    for (final c in _catalogs.values)
+      for (final t in c.titles)
+        if (t.sources.isNotEmpty &&
+            t.sources.every((s) => down.contains(s.sourceId)))
+          t.itemId,
+  };
+
+  /// A server found something new, or learned what a file is: its files are
+  /// looked at now, not in a quarter of an hour (BUG-415). A server that has
+  /// only come back tells no news of its own.
+  void _tellNews(FamilyCatalogSnapshot before, List<FamilyTitle> next) {
+    final silent = {
+      for (final s in before.servers)
+        if (s.state != FamilyServerState.online) s.sourceId,
+    };
+    final had = {
+      for (final t in before.titles)
+        for (final s in t.sources) (t.key, s.serverId, s.path),
+    };
+    final known = {
+      for (final t in before.titles)
+        for (final s in t.sources)
+          if (!silent.contains(s.sourceId)) s.serverId,
+    };
+    final news = {
+      for (final t in next)
+        for (final s in t.sources)
+          if (known.contains(s.serverId) &&
+              !had.contains((t.key, s.serverId, s.path)))
+            ?s.sourceId,
+    };
+    for (final id in news) {
+      unawaited(
+        link
+            .recheck(id)
+            .catchError((Object e) => debugPrint('Server not checked: $e')),
+      );
+    }
+  }
 
   /// Reads movies and shows again.
   Future<void> refreshAll() async {
@@ -355,6 +504,8 @@ class ServerFamily extends ChangeNotifier {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
       if (a[i].key != b[i].key ||
+          a[i].title != b[i].title ||
+          a[i].year != b[i].year ||
           a[i].posterPath != b[i].posterPath ||
           !listEquals(a[i].sources, b[i].sources)) {
         return false;
@@ -400,9 +551,9 @@ class ServerFamily extends ChangeNotifier {
   /// Whether the union changes anything: the user has a server.
   bool get active => _servers.isNotEmpty;
 
-  /// [base] items of the app's library with the united catalog: items of
-  /// a server that is off are left out, titles that only the servers have
-  /// are added (one card per work). Order: [base] first.
+  /// [base] items of the app's library with the united catalog: titles that
+  /// only the servers have are added (one card per work). Order: [base]
+  /// first.
   List<LibraryItem> merge(ItemKind kind, List<LibraryItem> base) {
     final titles = this.titles(kind);
     if (!active && titles.isEmpty) return base;
@@ -416,14 +567,45 @@ class ServerFamily extends ChangeNotifier {
         : [...kept, ...extra];
   }
 
-  /// [items] without those of a server that is off (a file of the app's
-  /// library on that server: its path starts with the server's address).
+  /// [items] whose own poster is not there yet with the one their server
+  /// has (BUG-415).
+  List<LibraryItem> withPosters(ItemKind kind, List<LibraryItem> items) {
+    final posters = {
+      for (final t in titles(kind))
+        if ((t.tmdbId, t.posterPath) case (final int id, final String path))
+          id: path,
+    };
+    if (posters.isEmpty) return items;
+    return [
+      for (final i in items)
+        if (posters[i.tmdbId] case final path?
+            when i.storedPosterUrl == null && i.posterFolder == null)
+          i.withPoster(Uri.file(path).toString())
+        else
+          i,
+    ];
+  }
+
+  /// [items] without those of a server that is off which another server that
+  /// answers has too: its card plays, so it takes the place (a file of the
+  /// app's library on a server: its path starts with the server's address).
+  /// Everything else of a server that is off stays.
   List<LibraryItem> visible(List<LibraryItem> items) {
     final off = offlineAddresses;
     if (off.isEmpty) return items;
+    final answers = {
+      for (final s in _servers)
+        if (s.state == FamilyServerState.online) s.sourceId,
+    };
+    bool elsewhere(LibraryItem i) =>
+        off.any((a) => i.filePath.startsWith('$a/')) &&
+        (_catalogs[i.kind]?.titles ?? const <FamilyTitle>[]).any(
+          (t) =>
+              t.sources.any((s) => answers.contains(s.sourceId)) && _same(i, t),
+        );
     return [
       for (final i in items)
-        if (!off.any((a) => i.filePath.startsWith('$a/'))) i,
+        if (!elsewhere(i)) i,
     ];
   }
 
@@ -487,7 +669,8 @@ class FamilyLibraryQueries implements LibraryQueries {
     if (f.genres.isNotEmpty ||
         f.categories.isNotEmpty ||
         f.tags.isNotEmpty ||
-        f.ratings.isNotEmpty) {
+        f.ratings.isNotEmpty ||
+        f.favorites) {
       return const [];
     }
     return applyQuery(
@@ -505,8 +688,8 @@ class FamilyLibraryQueries implements LibraryQueries {
     List<LibraryItem> all, [
     Set<String> watched = const {},
   ]) {
-    final kept = family.visible(all);
-    final extra = _extra(q, all);
+    final kept = family.withPosters(q.kind, family.visible(all));
+    final extra = _extra(q, kept);
     if (extra.isEmpty) return kept;
     final merged = [...kept, ...extra];
     // Sorts the core keeps alone (last played, rating) keep its order.
@@ -622,6 +805,11 @@ class FamilyLibraryQueries implements LibraryQueries {
     );
   }
 
+  /// The servers' titles are not known to have been watched or rated here.
+  @override
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field) =>
+      base.sortValues(kind, field);
+
   @override
   Future<LibraryFacets?> facets(ItemKind kind) => base.facets(kind);
 
@@ -639,8 +827,7 @@ class FamilyLibraryQueries implements LibraryQueries {
 }
 
 /// The Home rows of the app's library with the united catalog (SRV-025):
-/// "recently added" takes the servers' titles in, rows leave out items of
-/// a server that is off.
+/// "recently added" takes the servers' titles in.
 class FamilyHomeCatalog implements HomeCatalog {
   FamilyHomeCatalog(this.base, this.family);
 
@@ -649,7 +836,10 @@ class FamilyHomeCatalog implements HomeCatalog {
 
   @override
   Future<List<LibraryItem>> recentlyAdded(ItemKind kind, int limit) async {
-    final own = family.visible(await base.recentlyAdded(kind, limit));
+    final own = family.withPosters(
+      kind,
+      family.visible(await base.recentlyAdded(kind, limit)),
+    );
     final extra = family.extra(kind, own);
     if (extra.isEmpty) return own;
     final all = [...own, ...extra]

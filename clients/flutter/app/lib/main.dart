@@ -177,3 +177,10 @@ Future<ImageCacheControl?> _openArtwork() async {
     return null;
   }
 }
+
+/// The controls over a film that Media3 draws on Android (ADR-0008): a second
+/// engine starts here, over a transparent window. Empty until DSN-069 puts
+/// the layers of the TV player in; the app asks Media3 for its own controls
+/// till then and never comes here.
+@pragma('vm:entry-point')
+void osdMain() => runApp(const SizedBox.shrink());

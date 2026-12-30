@@ -78,6 +78,62 @@ pub struct Media {
     server_id: Arc<str>,
     /// Signs and checks the short-lived stream links (SRV-007).
     streams: crate::stream::Streams,
+    /// Folders the last scans had no rights to read (SRV-028).
+    closed: crate::places::Closed,
+    chosen: Roots,
+}
+
+/// Which library folders may be served from (SRV-028).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Roots {
+    /// Folders of the config file: the word of the owner, links and all.
+    config: Arc<std::sync::OnceLock<Vec<PathBuf>>>,
+}
+
+impl Roots {
+    /// Whether the folder of `s` is no longer the one that was chosen.
+    pub(crate) fn moved(&self, s: &pa_catalog::Source) -> bool {
+        s.local_root.as_deref().is_some_and(|root| {
+            crate::places::is_moved(root)
+                && !self
+                    .config
+                    .get()
+                    .is_some_and(|c| c.iter().any(|p| p == root))
+        })
+    }
+
+    /// The folder of library `id`, if files of it may be given out.
+    pub(crate) fn of(&self, sources: &[pa_catalog::Source], id: i64) -> Option<PathBuf> {
+        let s = sources.iter().find(|s| s.id == id)?;
+        if self.moved(s) {
+            return None;
+        }
+        s.local_root.clone()
+    }
+}
+
+/// Scans, the watcher and hashing reach the folders through this: one that is
+/// a link to elsewhere now is not read, like a disk that is not here.
+impl pa_catalog::Connector for Roots {
+    fn connect(
+        &self,
+        source: &pa_catalog::Source,
+    ) -> Result<Arc<dyn pa_vfs::Vfs>, pa_catalog::Error> {
+        if self.moved(source) {
+            return Err(pa_catalog::Error::Io(crate::libraries::MOVED.to_owned()));
+        }
+        // SRV-030: the keeper changes the folders, where there is one.
+        #[cfg(unix)]
+        if let (Some(root), Some(socket)) = (
+            &source.local_root,
+            std::env::var_os(crate::keeper::ENV_SOCKET),
+        ) {
+            let kept = crate::keeper::KeptFs::new(root, Path::new(&socket))
+                .map_err(|e| pa_catalog::Error::Io(e.to_string()))?;
+            return Ok(Arc::new(kept));
+        }
+        pa_catalog::LocalConnector.connect(source)
+    }
 }
 
 impl Media {
@@ -96,11 +152,15 @@ impl Media {
             fetcher,
         )
         .map_err(|e| Error::Media(format!("image cache: {e}")))?;
+        let chosen = Roots::default();
+        catalog.set_connector(Arc::new(chosen.clone()));
         Ok(Self {
             catalog: Arc::new(catalog),
             images: Arc::new(images),
             server_id: Arc::from(""),
             streams: crate::stream::Streams::new(),
+            closed: crate::places::Closed::default(),
+            chosen,
         })
     }
 
@@ -128,7 +188,17 @@ impl Media {
         &self.streams
     }
 
-    fn item(&self, i: Item) -> MediaItem {
+    /// Which library folders may be served from.
+    pub(crate) fn chosen(&self) -> Roots {
+        self.chosen.clone()
+    }
+
+    /// Folders the last scan of each library had no rights to read.
+    pub fn closed(&self) -> &crate::places::Closed {
+        &self.closed
+    }
+
+    fn item(&self, i: Known) -> MediaItem {
         MediaItem::new(i, &self.server_id)
     }
 
@@ -144,6 +214,10 @@ impl Media {
         &self,
         libraries: &[crate::config::LibraryConfig],
     ) -> Result<Vec<i64>, pa_catalog::Error> {
+        let _ = self
+            .chosen
+            .config
+            .set(libraries.iter().map(|l| l.path.clone()).collect());
         let existing = self.catalog.sources()?;
         let mut ids = Vec::new();
         for lib in libraries {
@@ -197,6 +271,63 @@ pub(crate) fn user(who: Option<Extension<Principal>>) -> Result<Principal, AuthE
         ));
     }
     Ok(p)
+}
+
+/// A page of a listing with its mark (SRV-032). The same page as `headers`
+/// name goes as `304` without a body; else packed, if the client takes it.
+fn marked<T: Serialize>(headers: &HeaderMap, page: &T) -> Result<Response, AuthError> {
+    use std::io::Write as _;
+
+    use sha2::{Digest as _, Sha256};
+
+    let internal = |e: String| AuthError::Internal(format!("listing: {e}"));
+    let mut body = serde_json::to_vec(page).map_err(|e| internal(e.to_string()))?;
+    let mark = Sha256::digest(&body)
+        .iter()
+        .take(16)
+        .fold(String::new(), |s, b| format!("{s}{b:02x}"));
+    // Weak: the packed and the plain page are one.
+    let etag = format!("W/\"{mark}\"");
+    let named = |name, value: &str| {
+        headers
+            .get_all(name)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(','))
+            .any(|v| v.split(';').next().is_some_and(|v| v.trim() == value))
+    };
+    let mut response = if named(header::IF_NONE_MATCH, &etag) {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        let packed = named(header::ACCEPT_ENCODING, "gzip") && body.len() > 1024;
+        if packed {
+            let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            gz.write_all(&body).map_err(|e| internal(e.to_string()))?;
+            body = gz.finish().map_err(|e| internal(e.to_string()))?;
+        }
+        let mut response = body.into_response();
+        let h = response.headers_mut();
+        h.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        if packed {
+            h.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        }
+        response
+    };
+    let h = response.headers_mut();
+    h.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    if let Ok(etag) = HeaderValue::from_str(&etag) {
+        h.insert(header::ETAG, etag);
+    }
+    Ok(private(response))
+}
+
+/// Where the next page starts: after the last entry of a full page, else at
+/// `until`, if there is something behind it.
+fn next_page(last: Option<i64>, more: bool, until: i64, behind: bool) -> Option<i64> {
+    if more { last } else { behind.then_some(until) }
 }
 
 pub(crate) fn private(mut response: Response) -> Response {
@@ -329,10 +460,27 @@ pub struct MediaSource {
     pub library_id: i64,
     /// Path inside the library (shows: the show folder).
     pub path: String,
+    /// What the file is (`<size>:<OSHash>`), when the scan has hashed it:
+    /// equal on two servers for the same file. Movies and episodes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_id: Option<String>,
+}
+
+/// An item with the [`content_id`](MediaSource::content_id) of its file.
+type Known = (Item, Option<String>);
+
+fn known(catalog: &Catalog, items: Vec<Item>) -> Result<Vec<Known>, pa_catalog::Error> {
+    items
+        .into_iter()
+        .map(|i| {
+            let id = catalog.content_id(&i)?;
+            Ok((i, id))
+        })
+        .collect()
 }
 
 impl MediaItem {
-    fn new(i: Item, server_id: &str) -> Self {
+    fn new((i, content_id): Known, server_id: &str) -> Self {
         let id = i.id.to_string();
         let path = i.rel_path.trim_start_matches('/').to_owned();
         Self {
@@ -341,6 +489,7 @@ impl MediaItem {
                 server_id: server_id.to_owned(),
                 library_id: i.source_id,
                 path: path.clone(),
+                content_id,
             }],
             id,
             kind: i.kind.into(),
@@ -481,6 +630,11 @@ pub struct MediaFile {
     /// Duration, ms, when probed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<i64>,
+    /// OSHash (OpenSubtitles hash: the size and 64 KiB of each end, 16 hex
+    /// digits), once the scan has computed it. A client that has the same
+    /// file from elsewhere knows it by this without reading it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oshash: Option<String>,
     /// What the file is, when recognized.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub work: Option<FileWork>,
@@ -668,6 +822,10 @@ pub(crate) struct FilesQuery {
     /// Page size, default 100, at most 500.
     #[serde(default)]
     limit: Option<u64>,
+    /// Files with an id up to this one: the `next` this page had before, so
+    /// that a file taken away changes no page after it (API 1.24).
+    #[serde(default)]
+    until: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -792,12 +950,18 @@ pub(crate) async fn items(
     q.sort.descending = query.desc.unwrap_or(false);
     let offset = usize::try_from(query.offset.unwrap_or(0)).unwrap_or(usize::MAX);
     let limit = page(query.limit);
-    let found = media.run(move |c| c.query(&q, offset, limit)).await?;
+    let (found, page) = media
+        .run(move |c| {
+            let mut found = c.query(&q, offset, limit)?;
+            let page = known(c, std::mem::take(&mut found.items))?;
+            Ok((found, page))
+        })
+        .await?;
     Ok(private(
         Json(MediaItemPage {
             total: found.total as u64,
             offset: found.offset as u64,
-            items: found.items.into_iter().map(|i| media.item(i)).collect(),
+            items: page.into_iter().map(|i| media.item(i)).collect(),
         })
         .into_response(),
     ))
@@ -838,7 +1002,8 @@ pub(crate) async fn item(
                 ItemRef::Show(_) => c.episodes(id)?,
                 _ => Vec::new(),
             };
-            Ok(Some((item, details, episodes)))
+            let content = c.content_id(&item)?;
+            Ok(Some(((item, content), details, known(c, episodes)?)))
         })
         .await?;
     let Some((item, d, episodes)) = found else {
@@ -915,18 +1080,14 @@ pub(crate) async fn image(
     let kind: ImageKind = serde_json::from_value(serde_json::Value::String(kind))
         .map_err(|_| AuthError::Invalid("image kind is poster, backdrop or logo".into()))?;
     let images = Arc::clone(&media.images);
+    let chosen = media.chosen();
     let found = media
         .run(move |c| {
             let Some(item) = c.item(id)? else {
                 return Ok(Err(AuthError::NotFound("no such item")));
             };
             let roots = c.sources()?;
-            let root_of = |source: i64| {
-                roots
-                    .iter()
-                    .find(|s| s.id == source)
-                    .and_then(|s| s.local_root.clone())
-            };
+            let root_of = |source: i64| chosen.of(&roots, source);
             let (remote, local) = match kind {
                 ImageKind::Poster => (
                     item.poster_url.clone(),
@@ -952,6 +1113,7 @@ pub(crate) async fn image(
                 // A `file://` URL of the library: only inside a library root.
                 let allowed = roots
                     .iter()
+                    .filter(|s| !chosen.moved(s))
                     .filter_map(|s| s.local_root.as_ref())
                     .any(|root| {
                         path.strip_prefix(root)
@@ -1040,7 +1202,9 @@ pub(crate) async fn search(
     let limit = usize::try_from(query.limit.unwrap_or(30))
         .unwrap_or(MAX_SEARCH)
         .clamp(1, MAX_SEARCH);
-    let items = media.run(move |c| c.search(&text, limit)).await?;
+    let items = media
+        .run(move |c| known(c, c.search(&text, limit)?))
+        .await?;
     Ok(private(
         Json(MediaSearch {
             items: items.into_iter().map(|i| media.item(i)).collect(),
@@ -1063,6 +1227,7 @@ pub(crate) async fn search(
     security(("bearer" = [])),
     responses(
         (status = 200, description = "A page of files", body = MediaFilePage),
+        (status = 304, description = "The page named in If-None-Match did not change"),
         (status = 400, description = "Invalid query", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "A device session without a profile", body = ApiError),
@@ -1075,6 +1240,7 @@ pub(crate) async fn library_files(
     who: Option<Extension<Principal>>,
     UrlPath(id): UrlPath<i64>,
     Query(query): Query<FilesQuery>,
+    headers: HeaderMap,
 ) -> Result<Response, AuthError> {
     user(who)?;
     if !media
@@ -1085,10 +1251,11 @@ pub(crate) async fn library_files(
     }
     let after = query.after.unwrap_or(0);
     let limit = page(query.limit);
+    let until = query.until.unwrap_or(i64::MAX);
     let page = library
-        .with(move |conn| files_page(conn, id, after, limit))
+        .with(move |conn| files_page(conn, id, after, until, limit))
         .await?;
-    Ok(private(Json(page).into_response()))
+    marked(&headers, &page)
 }
 
 fn provider_ids(conn: &Connection, work: i64) -> pa_library::rusqlite::Result<Vec<ProviderId>> {
@@ -1110,20 +1277,22 @@ fn files_page(
     conn: &Connection,
     source: i64,
     after: i64,
+    until: i64,
     limit: usize,
 ) -> pa_library::rusqlite::Result<MediaFilePage> {
     let mut stmt = conn.prepare_cached(
         "SELECT f.id, f.path, f.size_bytes, f.mtime_ms, f.duration_ms,
-                m.id, w.id, w.kind, w.title, w.year
+                m.id, w.id, w.kind, w.title, w.year, f.oshash
          FROM files f
          LEFT JOIN matches m ON m.file_id = f.id AND m.state <> 'rejected'
          LEFT JOIN works w ON w.id = m.work_id
          WHERE f.source_id = ?1 AND f.missing_since_ms IS NULL AND f.id > ?2
+           AND f.id <= ?4
          ORDER BY f.id LIMIT ?3",
     )?;
     let fetch = i64::try_from(limit + 1).unwrap_or(i64::MAX);
     let rows: Vec<_> = stmt
-        .query_map(params![source, after, fetch], |r| {
+        .query_map(params![source, after, fetch, until], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -1135,6 +1304,7 @@ fn files_page(
                 r.get::<_, Option<String>>(7)?,
                 r.get::<_, Option<String>>(8)?,
                 r.get::<_, Option<i64>>(9)?,
+                r.get::<_, Option<String>>(10)?,
             ))
         })?
         .collect::<Result<_, _>>()?;
@@ -1145,7 +1315,7 @@ fn files_page(
          JOIN episodes e ON e.id = me.episode_id
          WHERE me.match_id = ?1 ORDER BY me.position",
     )?;
-    for (id, path, size, mtime, duration, match_id, work_id, kind, title, year) in
+    for (id, path, size, mtime, duration, match_id, work_id, kind, title, year, oshash) in
         rows.into_iter().take(limit)
     {
         let work = match (work_id, kind, title) {
@@ -1174,20 +1344,25 @@ fn files_page(
             size: u64::try_from(size).unwrap_or(0),
             modified_ms: mtime,
             duration_ms: duration,
+            oshash,
             work,
             episodes: eps,
         });
     }
-    let next = if more {
-        files.last().map(|f| f.id)
-    } else {
-        None
-    };
+    let behind = until < i64::MAX
+        && conn
+            .prepare_cached(
+                "SELECT 1 FROM files
+                 WHERE source_id = ?1 AND missing_since_ms IS NULL AND id > ?2 LIMIT 1",
+            )?
+            .exists(params![source, until])?;
+    let next = next_page(files.last().map(|f| f.id), more, until, behind);
     Ok(MediaFilePage { files, next })
 }
 
 /// `root/rel` if `rel` is a plain relative path that resolves (following
-/// links) to an existing file inside `root`.
+/// links) to an existing file inside `root` that may be given out
+/// ([`crate::places::servable`]): media outside hidden folders.
 pub(crate) fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     let rel = Path::new(rel.trim_start_matches('/'));
     if rel.as_os_str().is_empty() || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
@@ -1195,7 +1370,8 @@ pub(crate) fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     }
     let root = std::fs::canonicalize(root).ok()?;
     let path = std::fs::canonicalize(root.join(rel)).ok()?;
-    (path.starts_with(&root) && path.is_file()).then_some(path)
+    (path.starts_with(&root) && crate::places::servable(&root, &path) && path.is_file())
+        .then_some(path)
 }
 
 /// The bytes of a file.
@@ -1260,6 +1436,7 @@ pub(crate) async fn file(
     security(("bearer" = [])),
     responses(
         (status = 200, description = "A page of sidecars", body = MediaSidecarPage),
+        (status = 304, description = "The page named in If-None-Match did not change"),
         (status = 400, description = "Invalid query", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "A device session without a profile", body = ApiError),
@@ -1272,6 +1449,7 @@ pub(crate) async fn library_sidecars(
     who: Option<Extension<Principal>>,
     UrlPath(id): UrlPath<i64>,
     Query(query): Query<FilesQuery>,
+    headers: HeaderMap,
 ) -> Result<Response, AuthError> {
     user(who)?;
     if !media
@@ -1282,28 +1460,30 @@ pub(crate) async fn library_sidecars(
     }
     let after = query.after.unwrap_or(0);
     let limit = page(query.limit);
+    let until = query.until.unwrap_or(i64::MAX);
     let page = library
-        .with(move |conn| sidecars_page(conn, id, after, limit))
+        .with(move |conn| sidecars_page(conn, id, after, until, limit))
         .await?;
-    Ok(private(Json(page).into_response()))
+    marked(&headers, &page)
 }
 
 fn sidecars_page(
     conn: &Connection,
     source: i64,
     after: i64,
+    until: i64,
     limit: usize,
 ) -> pa_library::rusqlite::Result<MediaSidecarPage> {
     let mut stmt = conn.prepare_cached(
         "SELECT a.id, a.path, a.role, a.size_bytes FROM group_assets a
          JOIN file_groups g ON g.id = a.group_id
          WHERE g.source_id = ?1 AND a.file_id IS NULL AND a.role IN ('subtitle', 'nfo', 'art')
-           AND a.id > ?2
+           AND a.id > ?2 AND a.id <= ?4
          ORDER BY a.id LIMIT ?3",
     )?;
     let fetch = i64::try_from(limit + 1).unwrap_or(i64::MAX);
     let mut sidecars: Vec<MediaSidecar> = stmt
-        .query_map(params![source, after, fetch], |r| {
+        .query_map(params![source, after, fetch, until], |r| {
             Ok(MediaSidecar {
                 id: r.get(0)?,
                 path: r.get::<_, String>(1)?.trim_start_matches('/').to_owned(),
@@ -1314,11 +1494,15 @@ fn sidecars_page(
         .collect::<Result<_, _>>()?;
     let more = sidecars.len() > limit;
     sidecars.truncate(limit);
-    let next = if more {
-        sidecars.last().map(|s| s.id)
-    } else {
-        None
-    };
+    let behind = until < i64::MAX
+        && conn
+            .prepare_cached(
+                "SELECT 1 FROM group_assets a JOIN file_groups g ON g.id = a.group_id
+                 WHERE g.source_id = ?1 AND a.file_id IS NULL
+                   AND a.role IN ('subtitle', 'nfo', 'art') AND a.id > ?2 LIMIT 1",
+            )?
+            .exists(params![source, until])?;
+    let next = next_page(sidecars.last().map(|s| s.id), more, until, behind);
     Ok(MediaSidecarPage { sidecars, next })
 }
 
@@ -1381,18 +1565,21 @@ pub(crate) async fn send(
     guard: Option<ActivityGuard>,
 ) -> Result<Response, AuthError> {
     let content_type = crate::stream::content_type(&rel);
+    let chosen = media.chosen();
     let path = media
         .run(move |c| {
-            Ok(c.sources()?
-                .into_iter()
-                .find(|s| s.id == source)
-                .and_then(|s| s.local_root)
+            Ok(chosen
+                .of(&c.sources()?, source)
                 .and_then(|root| inside(&root, &rel)))
         })
         .await?
         .ok_or(AuthError::NotFound("file is not reachable"))?;
     send_file(&path, content_type, headers, guard).await
 }
+
+/// The file is there, and the server has no rights to read it (SRV-028).
+pub(crate) const CLOSED_FILE: AuthError =
+    AuthError::Forbidden("the server is not allowed to read this file");
 
 /// Serves the file at `path` (chosen by the server) with one `Range`.
 pub(crate) async fn send_file(
@@ -1401,9 +1588,13 @@ pub(crate) async fn send_file(
     headers: &HeaderMap,
     guard: Option<ActivityGuard>,
 ) -> Result<Response, AuthError> {
-    let mut f = tokio::fs::File::open(path)
-        .await
-        .map_err(|_| AuthError::NotFound("file is not reachable"))?;
+    let mut f = tokio::fs::File::open(path).await.map_err(|e| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            CLOSED_FILE
+        } else {
+            AuthError::NotFound("file is not reachable")
+        }
+    })?;
     let size = f
         .metadata()
         .await
@@ -1781,6 +1972,20 @@ mod tests {
         {
             std::os::unix::fs::symlink(dir.path().join("secret"), root.join("link")).unwrap();
             assert!(inside(&root, "link").is_none(), "a link out of the root");
+            // SRV-028: a link that looks like a film stays what it leads to.
+            std::fs::create_dir_all(root.join(".ssh")).unwrap();
+            std::fs::write(root.join(".ssh/id_ed25519"), b"key").unwrap();
+            std::fs::write(root.join(".ssh/a.mkv"), b"key").unwrap();
+            std::fs::write(root.join("passwords.txt"), b"p").unwrap();
+            for (n, to) in [".ssh/id_ed25519", ".ssh/a.mkv", "passwords.txt"]
+                .into_iter()
+                .enumerate()
+            {
+                let link = format!("film{n}.mkv");
+                std::os::unix::fs::symlink(root.join(to), root.join(&link)).unwrap();
+                assert!(inside(&root, &link).is_none(), "{link} -> {to}");
+                assert!(inside(&root, to).is_none(), "{to}");
+            }
         }
     }
 

@@ -44,6 +44,9 @@ pub struct PlaybackRequest {
     pub audio_stream: Option<u32>,
     /// Where playback starts, ms: a transcode starts there at once.
     pub start_ms: Option<u64>,
+    /// Subtitle stream to keep in a transcode or remux (position among the
+    /// subtitle streams, API 1.25); only text can be kept.
+    pub subtitle_stream: Option<u32>,
 }
 
 /// How to play a file.
@@ -71,6 +74,10 @@ pub struct Playback {
     pub video: Option<VideoPlan>,
     /// What happens to the audio of a transcode.
     pub audio: Option<AudioPlan>,
+    /// The subtitle stream that is in the segments, as a text track.
+    /// Absent: none was asked for, or it is not text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_stream: Option<u32>,
 }
 
 fn transcode_error(e: TranscodeError) -> Response {
@@ -145,6 +152,7 @@ pub(crate) async fn playback(
                     duration_ms,
                     video: None,
                     audio: None,
+                    subtitle_stream: None,
                 })
                 .into_response(),
             ))
@@ -152,6 +160,10 @@ pub(crate) async fn playback(
     };
     // Without FFmpeg (or with transcoding off) nothing can be checked or
     // changed: the file as it is.
+    let writes_text = transcoder
+        .tools()
+        .await
+        .is_some_and(|t| t.caps.writes_text());
     let info = match transcoder.probe(&path).await {
         Ok(info) => info,
         Err(TranscodeError::Unavailable) => return direct(Vec::new(), None).await,
@@ -178,6 +190,11 @@ pub(crate) async fn playback(
                 input: path,
                 info: &info,
                 keyframes: keyframes.as_deref().map(Vec::as_slice),
+                // The film plays on without them where FFmpeg cannot write text.
+                subtitle: request.subtitle_stream.filter(|n| {
+                    let stream = info.subtitles.get(*n as usize);
+                    writes_text && stream.is_some_and(|s| super::subs::is_text(&s.codec))
+                }),
             },
             decision,
             request.start_ms.unwrap_or(0),
@@ -202,6 +219,7 @@ pub(crate) async fn playback(
             duration_ms,
             video: session.decision.video,
             audio: session.decision.audio,
+            subtitle_stream: session.subtitle.as_ref().map(|(n, _)| *n),
         })
         .into_response(),
     ))
@@ -290,6 +308,10 @@ pub(crate) async fn hls_part(
         Part::Init => "video/mp4",
         _ => "video/iso.segment",
     };
+    session.cues_read().await;
+    let body = tokio::task::spawn_blocking(move || session.served(part, body))
+        .await
+        .map_err(|e| AuthError::Internal(e.to_string()))?;
     Ok(bytes(content_type, body))
 }
 

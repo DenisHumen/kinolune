@@ -13,7 +13,10 @@ import '../../../l10n/l10n.dart';
 import '../../../services/app_services.dart';
 import '../../../twitch/history_pending.dart';
 import '../../../twitch/twitch_history.dart';
+import '../../../widgets/focusable.dart';
 import '../../../widgets/k_overlays.dart';
+import '../../../widgets/k_window.dart';
+import '../../../widgets/settings_tiles.dart' show settingsLeadStyle;
 import '../../../widgets/undo_snack.dart';
 
 /// Asks and deletes [scope]: everything, or the conversation with [name].
@@ -43,45 +46,38 @@ Future<bool> confirmForget(
     context: context,
     builder: (context) => FutureBuilder<String>(
       future: where,
-      builder: (context, from) => AlertDialog(
+      builder: (context, from) => KWindow(
         key: const ValueKey('twitch-history-forget-dialog'),
-        title: Text(
-          all
-              ? l.twitchHistoryDeleteAllAsk
-              : l.twitchHistoryDeleteTalkAsk(name),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                all
-                    ? l.twitchHistoryDeleteAllWhat(count)
-                    : l.twitchHistoryDeleteTalkWhat(count),
-              ),
-              const SizedBox(height: 12),
-              Text(from.data ?? '…'),
-              const SizedBox(height: 12),
-              Text(l.twitchHistoryDeleteFinal),
-            ],
-          ),
-        ),
+        title: all
+            ? l.twitchHistoryDeleteAllAsk
+            : l.twitchHistoryDeleteTalkAsk(name),
+        message: all
+            ? l.twitchHistoryDeleteAllWhat(count)
+            : l.twitchHistoryDeleteTalkWhat(count),
         actions: [
-          TextButton(
+          KButton(
             key: const ValueKey('twitch-history-forget-cancel'),
+            label: l.commonCancel,
             autofocus: true,
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.commonCancel),
           ),
-          FilledButton(
+          KButton(
             key: const ValueKey('twitch-history-forget-confirm'),
+            label: l.twitchHistoryDelete,
+            destructive: true,
             onPressed: from.hasData
                 ? () => Navigator.of(context).pop(true)
                 : null,
-            child: Text(l.twitchHistoryDelete),
           ),
         ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Text(from.data ?? '…', style: settingsLeadStyle(context)),
+            Text(l.twitchHistoryDeleteFinal, style: settingsLeadStyle(context)),
+          ],
+        ),
       ),
     ),
   );
@@ -185,27 +181,24 @@ Future<void> signOutAndForget(
     if (kept || body != null) {
       final ok = await showKDialog<bool>(
         context: context,
-        builder: (c) => AlertDialog(
+        builder: (c) => KWindow(
           key: const ValueKey('twitch-sign-out-dialog'),
-          title: Text(title),
-          content: SingleChildScrollView(
-            child: Text(
-              [
-                ?body,
-                if (kept) ...[l.twitchHistorySignOutWarning, from],
-              ].join('\n\n'),
-            ),
-          ),
+          title: title,
+          message: [
+            ?body,
+            if (kept) ...[l.twitchHistorySignOutWarning, from],
+          ].join('\n\n'),
           actions: [
-            TextButton(
+            KButton(
+              label: l.commonCancel,
               autofocus: true,
               onPressed: () => Navigator.pop(c, false),
-              child: Text(l.commonCancel),
             ),
-            TextButton(
+            KButton(
               key: confirmKey,
+              label: action,
+              destructive: true,
               onPressed: () => Navigator.pop(c, true),
-              child: Text(action),
             ),
           ],
         ),

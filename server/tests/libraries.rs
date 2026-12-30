@@ -161,7 +161,10 @@ fn config(roots: Vec<PathBuf>, libraries: Vec<pa_server::config::LibraryConfig>)
             enabled: false,
             ..Default::default()
         },
-        folders: pa_server::config::FoldersConfig { roots },
+        folders: pa_server::config::FoldersConfig {
+            roots,
+            ..Default::default()
+        },
         metadata: pa_server::config::MetadataConfig {
             enabled: false,
             ..Default::default()
@@ -348,7 +351,7 @@ async fn folders_are_browsed_inside_the_roots_only() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_configured_roots_any_folder_can_be_picked() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = visible_dir();
     // Like `/home/user/media`: not under any default shortcut.
     let media_dir = tmp.path().join("home/user/media");
     media(&media_dir, "Movies/Arrival (2016)/Arrival.2016.mkv", 1);
@@ -402,6 +405,422 @@ async fn without_configured_roots_any_folder_can_be_picked() {
         let r = server.get(&path, &kira).await;
         assert_eq!(r.status, 403, "{path}: {}", r.text());
     }
+    server.stop().await;
+}
+
+/// A temporary folder that is not hidden (`tempdir` makes `.tmpXXXX`).
+fn visible_dir() -> tempfile::TempDir {
+    tempfile::Builder::new().prefix("kl-").tempdir().unwrap()
+}
+
+fn list(path: &Path) -> String {
+    format!("/api/v1/folders?path={}", encode(path.to_str().unwrap()))
+}
+
+fn names(listing: &Value) -> Vec<String> {
+    listing["folders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn add(server: &Running, token: &str, name: &str, path: &Path) -> Reply {
+    let body = json!({"name": name, "path": path});
+    server
+        .call("POST", "/api/v1/libraries", Some(token), Some(body))
+        .await
+}
+
+/// SRV-028: with the whole disk in reach, folders of the system, hidden ones
+/// and the server's own data are neither shown nor taken as a library.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn secret_places_are_not_shown_and_not_taken() {
+    let tmp = visible_dir();
+    let home = tmp.path().join("home/anna");
+    media(&home, "Videos/Arrival (2016)/Arrival.2016.mkv", 1);
+    media(&home, ".ssh/keys/a.mkv", 2);
+    media(&home, ".config/browser/b.mkv", 3);
+    std::os::unix::fs::symlink(home.join(".ssh"), home.join("Holiday")).unwrap();
+    let data = tmp.path().join("data");
+    let (server, _s) = start(&config(Vec::new(), Vec::new()), &data).await;
+    let admin = admin(&server).await;
+
+    let r = server.get(&list(Path::new("/")), &admin).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let top = names(&r.json());
+    for system in ["etc", "proc", "root", "run", "sys", "usr", "var", "tmp"] {
+        assert!(!top.iter().any(|n| n == system), "{system} in {top:?}");
+    }
+    let r = server.get(&list(&home), &admin).await;
+    assert_eq!(names(&r.json()), ["Videos"], "nor a link to a hidden one");
+    let r = server.get(&list(tmp.path()), &admin).await;
+    assert_eq!(names(&r.json()), ["home"], "nor the data of the server");
+
+    for secret in [
+        PathBuf::from("/etc"),
+        PathBuf::from("/var/lib"),
+        PathBuf::from("/proc/self/root/etc"),
+        home.join(".ssh"),
+        home.join(".ssh/keys"),
+        home.join("Holiday"),
+        home.join(".config/browser"),
+        data.clone(),
+        data.join("cache"),
+    ] {
+        let r = server.get(&list(&secret), &admin).await;
+        assert_eq!(r.status, 403, "shown: {}: {}", secret.display(), r.text());
+        let r = add(&server, &admin, "x", &secret).await;
+        assert_eq!(r.status, 403, "taken: {}: {}", secret.display(), r.text());
+    }
+    let r = add(&server, &admin, "x", Path::new("/")).await;
+    assert_eq!(r.status, 403, "{}", r.text());
+    assert!(r.text().contains("whole computer"), "{}", r.text());
+
+    // A library cannot be moved there later either.
+    let r = add(&server, &admin, "Films", &home.join("Videos")).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    let id = r.json()["id"].as_i64().unwrap();
+    for path in [home.join(".ssh"), PathBuf::from("/")] {
+        let r = server
+            .call(
+                "PATCH",
+                &format!("/api/v1/libraries/{id}"),
+                Some(&admin),
+                Some(json!({"path": path})),
+            )
+            .await;
+        assert_eq!(r.status, 403, "{}: {}", path.display(), r.text());
+    }
+    server.stop().await;
+}
+
+/// SRV-028: a container gets the folders of the computer one by one; the
+/// picker shows them as `/` and begins at the person's home folder.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mounted_folders_are_shown_as_the_whole_computer() {
+    let tmp = visible_dir();
+    let home = tmp.path().join("home");
+    let anna = home.join("anna");
+    let disk = tmp.path().join("disk");
+    media(&anna, "Videos/a.mkv", 1);
+    media(&disk, "Films/b.mkv", 2);
+    std::fs::create_dir_all(tmp.path().join("container")).unwrap();
+    // A place that is refused by itself, but somebody named it.
+    let beside = tmp.path().join(".films");
+    media(&beside, "Heat (1995)/Heat.1995.mkv", 3);
+    std::fs::create_dir_all(beside.join(".secret")).unwrap();
+    let mut config = config(vec![home.clone(), disk.clone(), beside.clone()], Vec::new());
+    config.folders.whole = true;
+    config.folders.home = Some(anna.clone());
+    let (server, _s) = start(&config, &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+
+    let r = server.get("/api/v1/folders/roots", &admin).await;
+    let v = r.json();
+    let paths: Vec<&str> = v["roots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap())
+        .collect();
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap();
+    assert_eq!(paths[0], real(&anna).to_str().unwrap(), "{v}");
+    assert_eq!(paths[1], real(&anna).join("Videos").to_str().unwrap());
+    assert_eq!(*paths.last().unwrap(), "/");
+    assert_eq!(v["limited"], false);
+
+    let r = server.get(&list(Path::new("/")), &admin).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let v = r.json();
+    assert_eq!(v["folders"].as_array().unwrap().len(), 3, "{v}");
+    assert_eq!(v["folders"][1]["path"], real(&disk).to_str().unwrap());
+    assert!(
+        paths.contains(&real(&beside).to_str().unwrap()),
+        "{paths:?}"
+    );
+    let r = add(&server, &admin, "Heat", &beside).await;
+    assert_eq!(r.status, 201, "named by the owner: {}", r.text());
+    let r = add(&server, &admin, "x", &beside.join(".secret")).await;
+    assert_eq!(r.status, 403, "{}", r.text());
+    let r = server.get(&list(&disk), &admin).await;
+    assert_eq!(r.json()["parent"], "/", "up to the whole computer");
+    let r = server
+        .get(&list(&tmp.path().join("container")), &admin)
+        .await;
+    assert_eq!(r.status, 403, "a folder of the container: {}", r.text());
+    let r = add(&server, &admin, "x", Path::new("/")).await;
+    assert_eq!(r.status, 403, "{}", r.text());
+    let r = add(&server, &admin, "Films", &disk.join("Films")).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    server.stop().await;
+}
+
+/// SRV-028: a folder without the rights to read it is said to be closed, in
+/// the picker and at the library, with the command that opens it; once it is
+/// open the films appear without a word from anybody.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_closed_folder_is_never_silent() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    let tmp = visible_dir();
+    let films = tmp.path().join("films");
+    let private = films.join("Private");
+    media(&films, "Arrival (2016)/Arrival.2016.mkv", 1);
+    media(&private, "Dune (2021)/Dune.2021.mkv", 2);
+    media(tmp.path(), "locked/a.mkv", 3);
+    let locked = tmp.path().join("locked");
+    mode(&private, 0o000);
+    mode(&locked, 0o000);
+    if std::fs::read_dir(&private).is_ok() {
+        eprintln!("SKIPPED: root reads every folder, run this as a user");
+        return;
+    }
+    let config = config(Vec::new(), Vec::new());
+    let (server, _s) = start(&config, &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+
+    let real = std::fs::canonicalize(&films).unwrap();
+    let r = server.get(&list(&films), &admin).await;
+    let v = r.json();
+    assert_eq!(names(&v), ["Arrival (2016)", "Private"], "{v}");
+    assert_eq!(v["folders"][0]["closed"], false);
+    assert_eq!(v["folders"][1]["closed"], true);
+    if cfg!(target_os = "linux") {
+        let command = v["folders"][1]["open_command"].as_str().unwrap();
+        assert!(command.starts_with("sudo setfacl -m u:"), "{command}");
+        assert!(command.ends_with("/films/Private'"), "{command}");
+    }
+    let r = server.get(&list(&private), &admin).await;
+    assert_eq!(r.status, 403, "{}", r.text());
+    let r = add(&server, &admin, "x", &locked).await;
+    assert_eq!(r.status, 403, "an empty library in silence: {}", r.text());
+
+    let r = add(&server, &admin, "Films", &films).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    let status = async |what: &str, f: &dyn Fn(&Value) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let v = server.get("/api/v1/libraries/status", &admin).await.json();
+            let l = v["libraries"][0].clone();
+            if v["scan"].is_null() && v["queued_scans"] == 0 && f(&l) {
+                return l;
+            }
+            assert!(Instant::now() < deadline, "{what}: {v}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let l = status("the closed folder is named", &|l| l["closed_folders"] == 1).await;
+    assert_eq!(l["files"], 1, "{l}");
+    assert_eq!(l["closed_folder"], real.join("Private").to_str().unwrap());
+
+    // The person runs the command; nobody presses anything.
+    mode(&private, 0o755);
+    let l = status("the films appear", &|l| l["files"] == 2).await;
+    assert_eq!(l["closed_folders"], 0, "{l}");
+    assert_eq!(l["closed_folder"], Value::Null);
+
+    // `chmod 700` on a folder above, long after the scan.
+    mode(tmp.path(), 0o000);
+    let l = status("closed again", &|l| l["closed_folders"] == 1).await;
+    mode(tmp.path(), 0o755);
+    assert_eq!(
+        l["closed_folder"],
+        real.parent().unwrap().to_str().unwrap(),
+        "the folder to open is the one on the way"
+    );
+    mode(&locked, 0o755);
+    server.stop().await;
+}
+
+/// SRV-028: a film that only its owner may read is in the list and cannot be
+/// played. The library says so, and the player gets the reason.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_closed_film_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = visible_dir();
+    let films = tmp.path().join("films");
+    media(&films, "Arrival (2016)/Arrival.2016.mkv", 1);
+    media(&films, "Heat (1995)/Heat.1995.mkv", 2);
+    let film = films.join("Heat (1995)/Heat.1995.mkv");
+    let mode = |m| std::fs::set_permissions(&film, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o000);
+    if std::fs::read(&film).is_ok() {
+        eprintln!("SKIPPED: root reads every file, run this as a user");
+        return;
+    }
+    let config = config(Vec::new(), Vec::new());
+    let (server, mut s) = start(&config, &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+    let r = add(&server, &admin, "Films", &films).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    s.scans_done(Duration::from_secs(30)).await;
+    let status = async || {
+        let v = server.get("/api/v1/libraries/status", &admin).await.json();
+        assert_eq!(v["may_change_files"], false);
+        v["libraries"][0].clone()
+    };
+    let l = status().await;
+    assert_eq!((&l["files"], &l["closed_folders"]), (&json!(2), &json!(1)));
+    let real = std::fs::canonicalize(&film).unwrap();
+    assert_eq!(l["closed_folder"], real.to_str().unwrap());
+    if cfg!(target_os = "linux") {
+        let command = l["open_command"].as_str().unwrap();
+        assert!(command.contains(":r '"), "a file is read: {command}");
+    }
+    let mut answers = Vec::new();
+    for n in 1..10 {
+        let r = server
+            .call(
+                "POST",
+                &format!("/api/v1/files/{n}/stream"),
+                Some(&admin),
+                None,
+            )
+            .await;
+        answers.push(r.status);
+        if r.status == 403 {
+            assert!(r.text().contains("not allowed to read"), "{}", r.text());
+        }
+    }
+    answers.sort_unstable();
+    assert_eq!(answers[..3], [200, 403, 404], "{answers:?}");
+    mode(0o644);
+    let l = status().await;
+    assert_eq!((&l["files"], &l["closed_folders"]), (&json!(2), &json!(0)));
+    server.stop().await;
+}
+
+/// SRV-028: a library folder that became a link leads where nobody chose:
+/// nothing is read or served from there, and the library says so.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_library_that_became_a_link_is_not_followed() {
+    let tmp = visible_dir();
+    let films = tmp.path().join("shared/films");
+    let private = tmp.path().join("anna");
+    media(&films, "Heat (1995)/Heat.1995.mkv", 1);
+    media(&private, "Heat (1995)/Heat.1995.mkv", 9);
+    media(&private, "Holiday (2020)/Holiday.2020.mkv", 9);
+    // A link in the config file is the word of the owner.
+    let linked = tmp.path().join("linked");
+    media(tmp.path(), "real/Alien (1979)/Alien.1979.mkv", 3);
+    std::os::unix::fs::symlink(tmp.path().join("real"), &linked).unwrap();
+    let library = pa_server::config::LibraryConfig {
+        name: "Linked".to_owned(),
+        path: linked,
+    };
+    let config = config(Vec::new(), vec![library]);
+    let (server, mut s) = start(&config, &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+    // The one of the config file first: its end is not that of the next one.
+    s.scans_done(Duration::from_secs(30)).await;
+    let r = add(&server, &admin, "Films", &films).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    s.scans_done(Duration::from_secs(30)).await;
+
+    std::fs::rename(&films, tmp.path().join("shared/old")).unwrap();
+    std::os::unix::fs::symlink(&private, &films).unwrap();
+    let r = server
+        .call("POST", "/api/v1/libraries/scan", Some(&admin), None)
+        .await;
+    assert_eq!(r.status, 202);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    s.scans_done(Duration::from_secs(30)).await;
+    let v = server.get("/api/v1/libraries/status", &admin).await.json();
+    let of = |name: &str| {
+        let all = v["libraries"].as_array().unwrap();
+        all.iter().find(|l| l["name"] == name).unwrap().clone()
+    };
+    assert_eq!(of("Films")["files"], 1, "{v}");
+    let error = of("Films")["last_error"].as_str().unwrap().to_owned();
+    assert!(error.contains("link to another place"), "{error}");
+    assert_eq!(of("Linked")["files"], 1);
+    assert_eq!(of("Linked")["last_error"], Value::Null, "{v}");
+    let mut served = 0;
+    for n in 1..10 {
+        let r = server.get(&format!("/api/v1/files/{n}"), &admin).await;
+        served += u32::from(r.status == 200);
+    }
+    assert_eq!(served, 1, "only the film of the linked library");
+    server.stop().await;
+}
+
+/// SRV-028: whatever lies in a library or is linked from it, only media
+/// files are given out.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_media_leaves_a_library() {
+    let tmp = visible_dir();
+    let home = tmp.path().join("anna");
+    media(&home, "Arrival (2016)/Arrival.2016.mkv", 1);
+    let secret = b"-----BEGIN OPENSSH PRIVATE KEY-----".repeat(200);
+    for file in [".ssh/id_ed25519", ".ssh/kept.mkv", "passwords.txt"] {
+        let file = home.join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, &secret).unwrap();
+    }
+    std::fs::write(tmp.path().join("outside.mkv"), &secret).unwrap();
+    let dir = home.join("Arrival (2016)");
+    for (link, to) in [
+        ("Dune.2021.mkv", home.join(".ssh/id_ed25519")),
+        ("Heat.1995.mkv", home.join(".ssh/kept.mkv")),
+        ("Ronin.1998.mkv", home.join("passwords.txt")),
+        ("Alien.1979.mkv", tmp.path().join("outside.mkv")),
+        ("Arrival.2016.srt", home.join(".ssh/id_ed25519")),
+        ("poster.jpg", home.join(".ssh/id_ed25519")),
+        ("Arrival.2016.nfo", home.join("passwords.txt")),
+    ] {
+        std::os::unix::fs::symlink(to, dir.join(link)).unwrap();
+    }
+    let (server, mut s) = start(
+        &config(vec![home.clone()], Vec::new()),
+        &tmp.path().join("data"),
+    )
+    .await;
+    let admin = admin(&server).await;
+    let r = add(&server, &admin, "Home", &home).await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    let id = r.json()["id"].as_i64().unwrap();
+    s.scans_done(Duration::from_secs(30)).await;
+
+    let leaks = |r: &Reply| r.body.windows(20).any(|w| w == &secret[..20]);
+    let mut served = 0;
+    // Ids are small numbers: ask for every one that can be there.
+    for n in 1..40 {
+        for path in [
+            format!("/api/v1/files/{n}"),
+            format!("/api/v1/sidecars/{n}"),
+            format!("/api/v1/items/{n}/images/poster"),
+        ] {
+            let r = server.get(&path, &admin).await;
+            assert!(!leaks(&r), "{path} gave the key away");
+            served += u32::from(r.status == 200);
+        }
+        for path in [
+            format!("/api/v1/files/{n}/stream"),
+            format!("/api/v1/sidecars/{n}/stream"),
+        ] {
+            let r = server.call("POST", &path, Some(&admin), None).await;
+            if r.status == 200 {
+                let url = r.json()["url"].as_str().unwrap().to_owned();
+                let r = server.call("GET", &url, None, None).await;
+                assert!(!leaks(&r), "{path} gave the key away");
+                served += 1;
+            }
+        }
+    }
+    let files = server
+        .get(&format!("/api/v1/libraries/{id}/files"), &admin)
+        .await;
+    assert!(served >= 2, "the film itself is served: {}", files.text());
     server.stop().await;
 }
 
@@ -769,10 +1188,232 @@ async fn a_restart_does_not_scan_everything_again() {
     index_and_restart(600).await;
 }
 
+/// SRV-033: the container showed the folder as `/media`, now it has its real
+/// path. The library follows, nothing is read again; a library whose files
+/// are where they were stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_library_follows_a_folder_that_got_its_real_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = std::fs::canonicalize(tmp.path()).unwrap();
+    let (old, new, other) = (top.join("media"), top.join("home/anna"), top.join("other"));
+    library(&old.join("films"), 12);
+    library(&other, 12);
+    std::fs::create_dir_all(new.join("films")).unwrap();
+    let data = top.join("data");
+    let mut config = config(vec![top.clone()], Vec::new());
+    let (server, mut s) = start(&config, &data).await;
+    let admin = admin(&server).await;
+    for (name, path) in [("Films", old.join("films")), ("Other", other.clone())] {
+        add(&server, &admin, name, &path).await;
+        s.scans_done(Duration::from_secs(300)).await;
+    }
+    let before = server.get("/api/v1/libraries", &admin).await.json();
+    server.stop().await;
+
+    // Asked for, but the files are still at the old place: nothing moves.
+    config.folders.moved = Some((old.clone(), new.clone()));
+    let (server, mut s) = start(&config, &data).await;
+    s.scans_done(Duration::from_secs(300)).await;
+    let status = server.get("/api/v1/libraries/status", &admin).await.json();
+    assert_eq!(
+        status["libraries"][0]["path"],
+        old.join("films").to_str().unwrap()
+    );
+    server.stop().await;
+
+    // The container is made anew: the old name is an empty folder now.
+    std::fs::remove_dir(new.join("films")).unwrap();
+    std::fs::rename(old.join("films"), new.join("films")).unwrap();
+    std::fs::create_dir_all(old.join("films")).unwrap();
+    let (server, mut s) = start(&config, &data).await;
+    let events = s.scans_done(Duration::from_secs(300)).await;
+    assert_eq!(analyzed(&events), 0, "read again: {events:?}");
+    let after = server.get("/api/v1/libraries", &admin).await.json();
+    let status = server.get("/api/v1/libraries/status", &admin).await.json();
+    let path = |i: usize| status["libraries"][i]["path"].as_str().unwrap().to_owned();
+    assert_eq!(path(0), new.join("films").to_str().unwrap());
+    assert_eq!(path(1), other.to_str().unwrap());
+    let (was, is) = (&before["libraries"], &after["libraries"]);
+    for i in 0..2 {
+        for same in ["id", "name", "movies", "shows"] {
+            assert_eq!(was[i][same], is[i][same], "{same}: {after}");
+        }
+    }
+    server.stop().await;
+}
+
 /// The done-when of SRV-005: 10 000 files. Slow in debug builds:
 /// `cargo test -p pa-server --release --test libraries -- --ignored`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "10 000 files: run by hand in release"]
 async fn ten_thousand_files() {
     index_and_restart(10_000).await;
+}
+
+/// SRV-030: whatever is in a library can be deleted by the owner, with nothing
+/// set up; it goes to the trash and comes back.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_owner_deletes_films_and_brings_them_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (open, closed) = (tmp.path().join("films"), tmp.path().join("archive"));
+    media(&open, "Dune (2021)/Dune.2021.mkv", 1);
+    std::fs::write(open.join("Dune (2021)/Dune.2021.ru.srt"), "1").unwrap();
+    media(&open, "Dark/Season 1/Dark.S01E01.mkv", 2);
+    media(&open, "Dark/Season 1/Dark.S01E02.mkv", 3);
+    media(&closed, "Heat (1995)/Heat.1995.mkv", 4);
+    let mut config = config(vec![tmp.path().to_owned()], Vec::new());
+    let (server, mut own) = start(&config, &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+    for (name, dir) in [("Films", &open), ("Archive", &closed)] {
+        assert_eq!(add(&server, &admin, name, dir).await.status, 201);
+    }
+    own.scans_done(Duration::from_secs(30)).await;
+    wait_for(&server, &admin, "both libraries", |v| {
+        let all = v["libraries"].as_array().unwrap();
+        let sum = |key| all.iter().map(|l| l[key].as_u64().unwrap()).sum::<u64>();
+        (sum("movies"), sum("shows")) == (2, 1)
+    })
+    .await;
+
+    let find = async |kind: &str, title: &str| -> Option<String> {
+        let list = server
+            .get(&format!("/api/v1/items?kind={kind}"), &admin)
+            .await
+            .json();
+        let found = list["items"].as_array().unwrap().iter();
+        let mut found = found.filter(|i| i["title"] == title);
+        found.next().map(|i| i["id"].as_str().unwrap().to_owned())
+    };
+    let ask = async |token: Option<&str>, path: &str, items: &[&str]| {
+        server
+            .call("POST", path, token, Some(json!({ "items": items })))
+            .await
+    };
+    let dune = find("movie", "Dune").await.unwrap();
+    let heat = find("movie", "Heat").await.unwrap();
+    let dark = find("show", "Dark").await.unwrap();
+
+    // Only the owner: nobody else, and nobody without a session.
+    let kira = member(&server, &admin).await;
+    for path in ["/api/v1/deletions", "/api/v1/deletions/plan"] {
+        assert_eq!(ask(Some(&kira), path, &[&dune]).await.status, 403);
+        assert_eq!(ask(None, path, &[&dune]).await.status, 401);
+    }
+    assert_eq!(server.get("/api/v1/deletions", &kira).await.status, 403);
+
+    // The plan changes nothing and says what goes.
+    let plan = ask(Some(&admin), "/api/v1/deletions/plan", &[&dune]).await;
+    assert_eq!(plan.status, 200, "{}", plan.text());
+    let plan = plan.json();
+    assert_eq!(plan["entries"][0]["path"], "Dune (2021)");
+    assert_eq!(plan["entries"][0]["folder"], true);
+    assert_eq!(plan["trash_days"], 30);
+    assert!(plan.get("blocked").is_none(), "{plan}");
+    assert!(open.join("Dune (2021)/Dune.2021.mkv").exists());
+
+    let item = server.get(&format!("/api/v1/items/{dune}"), &admin).await;
+    assert_eq!(item.status, 200);
+    let gone = ask(Some(&admin), "/api/v1/deletions", &[&dune]).await;
+    assert_eq!(gone.status, 200, "{}", gone.text());
+    assert!(!open.join("Dune (2021)").exists());
+    assert_eq!(find("movie", "Dune").await, None, "at once, without a scan");
+    assert!(find("movie", "Heat").await.is_some());
+
+    // One episode: the show stays.
+    let show = server.get(&format!("/api/v1/items/{dark}"), &admin).await;
+    let first = show.json()["episodes"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        ask(Some(&admin), "/api/v1/deletions", &[&first])
+            .await
+            .status,
+        200
+    );
+    assert!(!open.join("Dark/Season 1/Dark.S01E01.mkv").exists());
+    assert!(open.join("Dark/Season 1/Dark.S01E02.mkv").exists());
+
+    let trash = server.get("/api/v1/deletions", &admin).await.json();
+    let trash = trash.as_array().unwrap();
+    assert_eq!(trash.len(), 2, "{trash:?}");
+    let film = trash.iter().find(|t| t["path"] == "Dune (2021)").unwrap();
+    let days = film["expires_ms"].as_i64().unwrap() - film["deleted_ms"].as_i64().unwrap();
+    assert_eq!(days, 30 * 24 * 60 * 60 * 1000);
+    let back = format!(
+        "/api/v1/deletions/{}/{}/restore",
+        film["library_id"],
+        encode(film["id"].as_str().unwrap())
+    );
+    assert_eq!(
+        server.call("POST", &back, Some(&kira), None).await.status,
+        403
+    );
+    let r = server.call("POST", &back, Some(&admin), None).await;
+    assert_eq!(r.status, 204, "{}", r.text());
+    assert!(open.join("Dune (2021)/Dune.2021.ru.srt").exists());
+    assert_eq!(
+        find("movie", "Dune").await.as_deref(),
+        Some(&*dune),
+        "the same film"
+    );
+    assert_eq!(
+        server.call("POST", &back, Some(&admin), None).await.status,
+        404
+    );
+
+    // For good, past the trash; and out of the trash for good.
+    let body = json!({"items": [&dune], "permanent": true});
+    let r = server
+        .call("POST", "/api/v1/deletions", Some(&admin), Some(body))
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(!open.join("Dune (2021)").exists());
+    let trash = server.get("/api/v1/deletions", &admin).await.json();
+    let left = trash.as_array().unwrap();
+    assert_eq!(left.len(), 1, "only the episode: {left:?}");
+    let episode = format!(
+        "/api/v1/deletions/{}/{}",
+        left[0]["library_id"],
+        encode(left[0]["id"].as_str().unwrap())
+    );
+    for (token, status) in [(&kira, 403), (&admin, 204), (&admin, 404)] {
+        let r = server.call("DELETE", &episode, Some(token), None).await;
+        assert_eq!(r.status, status, "{}", r.text());
+    }
+
+    // Nothing but films and shows, and nothing outside of the trash.
+    for bad in ["t1", "../x", ""] {
+        assert_eq!(
+            ask(Some(&admin), "/api/v1/deletions", &[bad]).await.status,
+            400
+        );
+    }
+    assert_eq!(
+        ask(Some(&admin), "/api/v1/deletions", &[]).await.status,
+        400
+    );
+    let out = "/api/v1/deletions/1/..%2F..%2Farchive/restore";
+    assert_eq!(
+        server.call("POST", out, Some(&admin), None).await.status,
+        404
+    );
+    server.stop().await;
+
+    // An owner who wants no film to go says so once, for all of them.
+    config.folders.keep_files = true;
+    let (server, _own) = start(&config, &tmp.path().join("data")).await;
+    let ask = async |path: &str| {
+        let login = json!({"name": "Admin", "password": ADMIN_PASSWORD});
+        let r = server
+            .call("POST", "/api/v1/auth/login", None, Some(login))
+            .await;
+        let token = r.json()["access_token"].as_str().unwrap().to_owned();
+        let items = Some(json!({ "items": [&heat] }));
+        server.call("POST", path, Some(&token), items).await
+    };
+    assert_eq!(ask("/api/v1/deletions/plan").await.json()["blocked"], "off");
+    assert_eq!(ask("/api/v1/deletions").await.status, 403);
+    assert!(closed.join("Heat (1995)/Heat.1995.mkv").exists());
+    server.stop().await;
 }

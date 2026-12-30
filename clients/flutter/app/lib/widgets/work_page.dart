@@ -135,7 +135,7 @@ class WorkPage extends StatelessWidget {
           );
     final name = Semantics(
       header: true,
-      child: WholeWords(title, style: theme.headlineLarge),
+      child: WholeWords(title, heading: true, style: theme.headlineLarge),
     );
     final below = under == null
         ? null

@@ -1078,6 +1078,7 @@ class _GroupBody extends StatelessWidget {
                     child: WholeWords(
                       group.title(l),
                       key: const ValueKey('settings-group-title'),
+                      heading: true,
                       style: theme.textTheme.headlineLarge,
                     ),
                   ),
@@ -1298,6 +1299,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
       terms: [
         l.settingsAppearanceTitle,
         l.settingsReduceTransparency,
+        if (KDensity.of(context).isTv && !services.tvMode.supported)
+          l.tvModeSize,
         if (hasSidebarChoice(context)) l.settingsNavSidebar,
         // UI-068.
         l.settingsDimWatched,
@@ -2463,6 +2466,7 @@ class _NetworkSection extends StatelessWidget {
             icon: Icons.key_outlined,
             title: l.settingsSshRsaKeys,
             subtitle: l.settingsSshRsaKeysSubtitle,
+            subtitleLines: wholeSubtitle,
             value: on,
             onChanged: services.setSshRsaKeys,
           ),
@@ -2537,6 +2541,7 @@ class _TwitchSection extends StatelessWidget {
                       TargetPlatform.iOS => l.settingsTwitchLiveIos,
                       _ => l.settingsTwitchLiveDesktop,
                     },
+              subtitleLines: wholeSubtitle,
               value: live.enabled,
               onChanged: live.setEnabled,
             );
@@ -2606,64 +2611,97 @@ class _TwitchAccountCard extends StatelessWidget {
     if (!SettingsFound.shows(context, [name, account?.login])) {
       return const SizedBox.shrink();
     }
+    final buttons = [
+      if (account != null) ...[
+        IconButton(
+          key: const ValueKey('settings-twitch-account-refresh'),
+          tooltip: l.twitchAccountRefresh,
+          icon: const Icon(Icons.refresh_rounded),
+          onPressed: () => twitch.refreshAccount(force: true),
+        ),
+        KButton(
+          key: const ValueKey('settings-twitch-sign-out'),
+          label: l.settingsTwitchAccountSignOut,
+          onPressed: () => unawaited(signOutOfTwitch(context)),
+        ),
+      ] else
+        KButton(
+          key: const ValueKey('settings-twitch-sign-in'),
+          label: l.twitchSignIn,
+          onPressed: () => showTwitchSignIn(context),
+        ),
+    ];
+    final who = Row(
+      children: [
+        if (account != null)
+          TwitchAccountAvatar(
+            login: account.login,
+            name: name ?? account.login,
+            url: twitch.accountProfile?.avatarUrl,
+            size: 40,
+          )
+        else
+          const Icon(Icons.account_circle_outlined, size: 40),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                account == null
+                    ? l.settingsTwitchAccountSignedOut
+                    : name ?? account.login,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium,
+              ),
+              Text(
+                account == null
+                    ? l.settingsTwitchAccountSignedOutHint
+                    : l.twitchSignedInAs(account.login),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: settingsHintStyle(context),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
     return Padding(
       key: const ValueKey('settings-twitch-account'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        children: [
-          if (account != null)
-            TwitchAccountAvatar(
-              login: account.login,
-              name: name ?? account.login,
-              url: twitch.accountProfile?.avatarUrl,
-              size: 40,
-            )
-          else
-            const Icon(Icons.account_circle_outlined, size: 40),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // BUG-423: large letters on a phone leave no room for the name
+          // beside the buttons, and at last none for the buttons.
+          final large = MediaQuery.textScalerOf(context).scale(1) * 300;
+          if (box.maxWidth < large) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  account == null
-                      ? l.settingsTwitchAccountSignedOut
-                      : name ?? account.login,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium,
-                ),
-                Text(
-                  account == null
-                      ? l.settingsTwitchAccountSignedOutHint
-                      : l.twitchSignedInAs(account.login),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: settingsHintStyle(context),
+                who,
+                const SizedBox(height: 10),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  runSpacing: 8,
+                  children: buttons,
                 ),
               ],
-            ),
-          ),
-          if (account != null) ...[
-            IconButton(
-              key: const ValueKey('settings-twitch-account-refresh'),
-              tooltip: l.twitchAccountRefresh,
-              icon: const Icon(Icons.refresh_rounded),
-              onPressed: () => twitch.refreshAccount(force: true),
-            ),
-            const SizedBox(width: 4),
-            KButton(
-              key: const ValueKey('settings-twitch-sign-out'),
-              label: l.settingsTwitchAccountSignOut,
-              onPressed: () => unawaited(signOutOfTwitch(context)),
-            ),
-          ] else
-            KButton(
-              key: const ValueKey('settings-twitch-sign-in'),
-              label: l.twitchSignIn,
-              onPressed: () => showTwitchSignIn(context),
-            ),
-        ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: who),
+              for (final (i, b) in buttons.indexed) ...[
+                if (i > 0) const SizedBox(width: 4),
+                b,
+              ],
+            ],
+          );
+        },
       ),
     );
   }

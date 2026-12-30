@@ -111,26 +111,22 @@ void main() {
     await _done(t, s);
   });
 
-  testWidgets('TV: a plate the remote focuses; OK opens Now Playing', (
-    t,
-  ) async {
+  testWidgets('TV: a cover in the top bar; OK opens Now Playing', (t) async {
     setSurface(t, const Size(1920, 1080));
     final s = await demoServices();
     await _playAlbum(s);
     await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
     await settle(t);
-    final plate = find.byKey(const ValueKey('mini-player-tv'));
-    expect(plate, findsOneWidget);
-
-    Focus.of(t.element(plate)).requestFocus();
+    // DSN-064: nothing lies over the page.
+    expect(find.byKey(const ValueKey('mini-player-tv')), findsNothing);
+    final cover = find.byKey(const ValueKey('nav-tv-playing'));
+    expect(cover, findsOneWidget);
+    Focus.of(
+      t.element(
+        find.descendant(of: cover, matching: find.byType(CustomPaint)).last,
+      ),
+    ).requestFocus();
     await settle(t, 3);
-    final box = t.widget<AnimatedContainer>(plate);
-    expect(
-      (box.decoration! as BoxDecoration).color,
-      // DSN-036: the focus fill of the player palette («Оникс»).
-      const Color(0xFFF4F4F5),
-      reason: "the focused plate is the palette's focus fill",
-    );
     await capture(t, 'mus-005-mini-player-tv');
 
     await t.sendKeyEvent(LogicalKeyboardKey.select);

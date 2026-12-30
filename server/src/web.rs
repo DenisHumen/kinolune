@@ -32,7 +32,7 @@ use utoipa::ToSchema;
 
 use crate::api::ApiError;
 use crate::auth::{Auth, AuthError, Principal};
-use crate::http::{PeerAddr, RELAYED};
+use crate::http::{PeerAddr, from_elsewhere};
 
 /// Public facts for the pages, before anybody signed in.
 pub(crate) const INFO_PATH: &str = "/api/v1/web/info";
@@ -65,6 +65,7 @@ static FILES: &[(&str, &str, &[u8])] = files! {
     "js/home.js" => "text/javascript; charset=utf-8",
     "js/i18n.js" => "text/javascript; charset=utf-8",
     "js/link.js" => "text/javascript; charset=utf-8",
+    "js/trash.js" => "text/javascript; charset=utf-8",
     "js/twitch.js" => "text/javascript; charset=utf-8",
     "js/ui.js" => "text/javascript; charset=utf-8",
     "js/wizard.js" => "text/javascript; charset=utf-8",
@@ -122,7 +123,7 @@ pub struct Web {
 }
 
 struct Inner {
-    name: String,
+    name: crate::name::ServerName,
     server_id: String,
     https: bool,
     /// The bound address.
@@ -146,13 +147,14 @@ impl Web {
     /// Facts of a bound server.
     pub(crate) fn new(
         config: &crate::Config,
+        name: crate::name::ServerName,
         server_id: &str,
         https: bool,
         listen: SocketAddr,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
-                name: crate::announce::display_name(config.discovery.name.as_deref()),
+                name,
                 server_id: server_id.to_owned(),
                 https,
                 listen,
@@ -202,7 +204,7 @@ impl Web {
     /// on purpose (`/app`) or an app counts.
     fn note(&self, peer: SocketAddr, path: &str, headers: &HeaderMap) {
         let ip = peer.ip().to_canonical();
-        if peer == RELAYED || crate::net::is_local(ip) {
+        if from_elsewhere(peer) || crate::net::is_local(ip) {
             return;
         }
         let last = *self.inner.seen.lock().unwrap_or_else(|e| e.into_inner());
@@ -390,7 +392,7 @@ pub(crate) async fn info(
 ) -> Json<WebInfo> {
     let setup_required = !auth.has_admin();
     Json(WebInfo {
-        name: web.inner.name.clone(),
+        name: web.inner.name.get(),
         server_id: web.inner.server_id.clone(),
         version: crate::VERSION.to_owned(),
         setup_required,

@@ -118,7 +118,7 @@ start=$(date +%s)
 line y | tee "$work/2.log"
 echo "installed in $(($(date +%s) - start)) s (the image was there already)"
 grep -q 'uses 8488' "$work/2.log" || fail "did not take the next port"
-grep -q '      /home/anna' "$work/2.log" || fail "the plan does not name the folders"
+grep -q 'what other users of this computer may read' "$work/2.log" || fail "the plan does not say what the server sees"
 grep -q 'http://localhost:8488' "$work/2.log" || fail "no address for this computer"
 ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$ctr")
 grep -q "http://$ip:8488" "$work/2.log" || fail "no address for other devices"
@@ -126,9 +126,9 @@ grep -q '█' "$work/2.log" || fail "no QR code"
 code=$(root docker exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt)
 grep -qF "Setup code: $code" "$work/2.log" || fail "no setup code"
 wait_health 8488
-[[ $(root docker inspect -f '{{.HostConfig.Privileged}} {{.HostConfig.CapDrop}} {{.Config.User}}' kinolune-server) == 'false [ALL] 10001:10001' ]] || fail "the container has more rights than it needs"
-root docker exec kinolune-server ls /home/anna/Videos/Films >/dev/null || fail "the server cannot read the films at home"
-root docker exec kinolune-server touch /home/anna/Videos/x 2>/dev/null && fail "the server can write to the films"
+[[ $(root docker inspect -f '{{.HostConfig.Privileged}} {{.HostConfig.CapDrop}}' kinolune-server) == 'false [ALL]' ]] && [[ $(root docker exec kinolune-server sed -n -e 's/^Uid:\t*//p' -e 's/^CapEff:\t*//p' /proc/1/status | tr -s '\t\n' ' ') == '10001 10001 10001 10001 0000000000000000 ' ]] || fail "the container has more rights than it needs"
+root docker exec -u 10001 kinolune-server ls /home/anna/Videos/Films >/dev/null || fail "the server cannot read the films at home"
+root docker exec -u 10001 kinolune-server touch /home/anna/Videos/x 2>/dev/null && fail "the server can write to the films"
 echo "OK: plan, port, addresses, QR code, setup code; reads the films, cannot change them"
 
 echo "--- 3. reboot"
@@ -144,7 +144,7 @@ line y > "$work/4.log"
 grep -q 'updated and running' "$work/4.log" || { cat "$work/4.log"; fail "no update message"; }
 wait_health 8488
 [[ $(root docker exec kinolune-server sha256sum /var/lib/kinolune-server/tls/server.crt /var/lib/kinolune-keys/secrets.key) == "$id_before" ]] || fail "the server lost its identity"
-root docker exec kinolune-server ls /home/anna/Videos/Films >/dev/null || fail "the folders were lost"
+root docker exec -u 10001 kinolune-server ls /home/anna/Videos/Films >/dev/null || fail "the folders were lost"
 root docker container inspect kinolune-server-previous >/dev/null 2>&1 && fail "the old container is left"
 printf 'FROM %s\nENTRYPOINT ["/bin/false"]\n' "$image" | docker build -q -t kinolune-docker-smoke-broken - >/dev/null
 docker save kinolune-docker-smoke-broken | docker exec -i "$ctr" docker load -q >/dev/null
@@ -187,7 +187,7 @@ root systemctl stop squatter 2>/dev/null || true # gone with the reboot
 root mount --make-rshared /
 line y > /dev/null
 root sh -c 'mkdir -p /media/usb && mount -t tmpfs tmpfs /media/usb && touch /media/usb/later'
-root docker exec kinolune-server ls /media/usb/later >/dev/null || fail "a disk plugged in later is not seen"
+root docker exec -u 10001 kinolune-server ls /media/usb/later >/dev/null || fail "a disk plugged in later is not seen"
 root umount /media/usb
 wait_health 8487
 [[ $(root docker exec kinolune-server sha256sum /var/lib/kinolune-server/tls/server.crt /var/lib/kinolune-keys/secrets.key) == "$id_before" ]] || fail "the data did not come back"

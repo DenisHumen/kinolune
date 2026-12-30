@@ -28,7 +28,10 @@ enum OsdPanel {
 /// Where an OSD panel opens (UI-014): next to the picture on a desktop or
 /// tablet, as a bottom sheet on a phone, low above the bar on a TV, over the
 /// buttons that open it (tabs a remote reaches with Up and Left/Right).
-enum OsdPanelPlacement { side, bottom, corner }
+///
+/// [sheet] (DSN-068): the film of a TV goes on above a low sheet, which takes
+/// the place of the panel; [corner] is left to a broadcast.
+enum OsdPanelPlacement { side, bottom, corner, sheet }
 
 extension OsdPanelTabs on OsdPanel {
   /// One of the Audio · Subtitles · Video tabs.
@@ -66,6 +69,23 @@ class OsdController extends ChangeNotifier {
   bool _fromSettings = false;
   Timer? _timer;
 
+  /// A pause nobody has touched for [restAfter]: a TV keeps only the ring
+  /// and the time of its panel (DSN-068).
+  bool get resting => _resting;
+  bool _resting = false;
+  Timer? _rest;
+  static const restAfter = Duration(seconds: 30);
+
+  void _restartRest() {
+    _rest?.cancel();
+    _resting = false;
+    if (_playing || _panel != OsdPanel.none || _holdVisible) return;
+    _rest = Timer(restAfter, () {
+      _resting = true;
+      notifyListeners();
+    });
+  }
+
   bool get visible => _visible;
 
   /// Keeps the OSD up while a screen reader is on (UI-021): its controls
@@ -86,7 +106,7 @@ class OsdController extends ChangeNotifier {
 
   /// Shows the OSD and restarts the auto-hide timer.
   void show() {
-    final changed = !_visible;
+    final changed = !_visible || _resting;
     _visible = true;
     _restartTimer();
     if (changed) notifyListeners();
@@ -103,12 +123,16 @@ class OsdController extends ChangeNotifier {
 
   void toggle() => _visible ? hide() : show();
 
+  /// The film stands still for something of its own over it (the thread of a
+  /// TV): that is no pause of the person's.
+  bool quiet = false;
+
   /// Feed the engine's playing flag.
   set playing(bool v) {
     if (v == _playing) return;
     _playing = v;
     if (!v) {
-      show();
+      if (!quiet) show();
     } else {
       _restartTimer();
     }
@@ -120,6 +144,7 @@ class OsdController extends ChangeNotifier {
     _panel = p;
     _visible = true;
     _timer?.cancel();
+    _restartRest();
     notifyListeners();
     if (p == OsdPanel.none) _restartTimer();
   }
@@ -128,6 +153,7 @@ class OsdController extends ChangeNotifier {
 
   void _restartTimer() {
     _timer?.cancel();
+    _restartRest();
     if (!_playing || _panel != OsdPanel.none || _holdVisible) return;
     _timer = Timer(autoHide, hide);
   }
@@ -135,6 +161,7 @@ class OsdController extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
+    _rest?.cancel();
     super.dispose();
   }
 }

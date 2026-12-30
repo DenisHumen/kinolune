@@ -190,6 +190,9 @@ class LateDeviceSync implements DeviceSync {
   String? joinAskCode() => _late.value?.joinAskCode();
 
   @override
+  List<int>? joinAskPictures() => _late.value?.joinAskPictures();
+
+  @override
   Future<List<FamilyJoinRequest>> joinRequests() async =>
       (await _late.future).joinRequests();
 
@@ -203,6 +206,66 @@ class LateDeviceSync implements DeviceSync {
   @override
   Future<void> joinDecline(String requestId) async =>
       (await _late.future).joinDecline(requestId);
+
+  /// Known only once the sync is there.
+  @override
+  String get deviceId => _late.value?.deviceId ?? '';
+
+  @override
+  Future<void> setAccount(String? accountId) async =>
+      (await _late.future).setAccount(accountId);
+
+  @override
+  Future<void> findOwn() async => (await _late.future).findOwn();
+
+  @override
+  Future<OwnSearch> findOwnStep(Duration timeout) async =>
+      (await _late.future).findOwnStep(timeout);
+
+  @override
+  Future<void> findOwnChoose(String familyId) async =>
+      (await _late.future).findOwnChoose(familyId);
+
+  @override
+  Future<void> findOwnConfirm() async => (await _late.future).findOwnConfirm();
+
+  @override
+  Future<void> findOwnAgain() async => (await _late.future).findOwnAgain();
+
+  @override
+  Future<void> findOwnStop() async => (await _late.future).findOwnStop();
+
+  @override
+  Future<void> joinAwayFrame(String json) async =>
+      (await _late.future).joinAwayFrame(json);
+
+  @override
+  Future<List<NewFamilyDevice>> newDevices() async =>
+      (await _late.future).newDevices();
+
+  @override
+  Future<void> newDeviceSeen(String deviceId) async =>
+      (await _late.future).newDeviceSeen(deviceId);
+
+  @override
+  Future<List<RefusedFamilyDevice>> refusedDevices() async =>
+      (await _late.future).refusedDevices();
+
+  @override
+  Future<void> forgiveDevice(String key) async =>
+      (await _late.future).forgiveDevice(key);
+
+  @override
+  Future<List<LeftSource>> sourcesLeftHere() async =>
+      (await _late.future).sourcesLeftHere();
+
+  @override
+  Future<void> keepSourceHere(String sourceId) async =>
+      (await _late.future).keepSourceHere(sourceId);
+
+  @override
+  Future<CloudNews> cloudByItself({required bool signedIn}) async =>
+      (await _late.future).cloudByItself(signedIn: signedIn);
 
   @override
   Future<void> heartbeat(

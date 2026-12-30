@@ -26,6 +26,9 @@ export function svg(tag, props, ...children) {
 export const folderIcon = () => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
   svg('path', { fill: 'currentColor', d: 'M4 5h5.2l2 2H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5Z' }));
 
+export const lockIcon = () => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'lock' },
+  svg('path', { fill: 'currentColor', 'fill-rule': 'evenodd', d: 'M7 10V7.5a5 5 0 0 1 10 0V10h.5A1.5 1.5 0 0 1 19 11.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5v-7A1.5 1.5 0 0 1 6.5 10H7Zm2 0h6V7.5a3 3 0 0 0-6 0V10Z' }));
+
 /** Calls `f` now and then every `ms` for as long as `node` is on the page. */
 export async function every(ms, node, f) {
   do {

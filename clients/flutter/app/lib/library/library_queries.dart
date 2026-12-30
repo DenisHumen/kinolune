@@ -87,6 +87,11 @@ abstract class LibraryQueries {
   /// Alphabet index of [query] in title order.
   Future<List<AlphabetEntry>> alphabetIndex(LibraryQuery query);
 
+  /// What the titles of [kind] are sorted by in [field], by item id, where the
+  /// item itself does not say it: when it was watched last (milliseconds), its
+  /// stars. Titles without the value are left out.
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field);
+
   /// Filter values for chips; null without filters.
   Future<LibraryFacets?> facets(ItemKind kind);
 
@@ -195,6 +200,10 @@ class RustLibraryQueries implements LibraryQueries {
       library.alphabetIndex(query);
 
   @override
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field) =>
+      library.sortValues(kind, field);
+
+  @override
   Future<LibraryFacets?> facets(ItemKind kind) => library.facets(kind);
 
   @override
@@ -239,6 +248,7 @@ class MemoryLibraryQueries implements LibraryQueries {
     this.library, {
     this.supportsFilters = false,
     this.genresOf,
+    this.isFavorite,
     this.badgeSource,
     this.defaultSort = const LibrarySort(),
   });
@@ -250,6 +260,9 @@ class MemoryLibraryQueries implements LibraryQueries {
 
   /// Genres of an item (filters and facets).
   final List<String> Function(LibraryItem item)? genresOf;
+
+  /// For [LibraryFilter.favorites].
+  final bool Function(LibraryItem item)? isFavorite;
 
   /// Sort of a view without saved preferences.
   final LibrarySort defaultSort;
@@ -318,7 +331,13 @@ class MemoryLibraryQueries implements LibraryQueries {
         identical(c.$3, badges)) {
       return c.$4;
     }
-    final out = applyQuery(q, all, badges, genresOf: genresOf);
+    final out = applyQuery(
+      q,
+      all,
+      badges,
+      genresOf: genresOf,
+      isFavorite: isFavorite,
+    );
     _cache = (q, all, badges, out);
     return out;
   }
@@ -351,6 +370,11 @@ class MemoryLibraryQueries implements LibraryQueries {
   }) =>
       _state(query.kind)
           .map((s) => _page(_apply(query, s.$1, s.$2), offset, limit));
+
+  // It sorts by neither.
+  @override
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field) async =>
+      const {};
 
   @override
   Future<List<AlphabetEntry>> alphabetIndex(LibraryQuery query) async {
@@ -441,6 +465,7 @@ List<LibraryItem> applyQuery(
   List<LibraryItem> all,
   Map<String, ItemBadge> badges, {
   List<String> Function(LibraryItem item)? genresOf,
+  bool Function(LibraryItem item)? isFavorite,
 }) {
   final f = query.filter;
   final genres = {for (final g in f.genres) g.toLowerCase()};
@@ -453,6 +478,7 @@ List<LibraryItem> applyQuery(
   final items = [
     for (final i in all)
       if (!fileFilter &&
+          (!f.favorites || (isFavorite?.call(i) ?? false)) &&
           (genres.isEmpty ||
               (genresOf?.call(i) ?? const <String>[]).any(
                 (g) => genres.contains(g.toLowerCase()),

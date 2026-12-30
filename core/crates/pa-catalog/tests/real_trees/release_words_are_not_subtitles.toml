@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MPL-2.0
+# Две папки одной серии: у второй к названию добавлено только слово релиза —
+# озвучка, субтитры, «Season 1», «TV-1» (BUG-414). Это версии, вопросов нет.
+# Последний сериал — не аниме. Названия выдуманы.
+title = "Слова релиза в названии папки — не подзаголовок"
+source = "BUG-414"
+files = [
+  "Стеклянная гавань/Стеклянная гавань S01E{01..03}.mkv",
+  "Стеклянная гавань Озвучка AniStar/Стеклянная гавань Озвучка AniStar S01E{01..03}.mkv",
+  "Amber Field/Amber Field - S01E{01..03}.mkv",
+  "Amber Field Субтитры/Amber Field Субтитры - S01E{01..03}.mkv",
+  "Copper Moon/Copper Moon - {01..03}.mkv",
+  "Copper Moon Озвучка Дримкаст/Copper Moon Озвучка Дримкаст - {01..03}.mkv",
+  "Silent Orchard/Silent Orchard - S01E{01..03}.mkv",
+  "Silent Orchard Season 1/Silent Orchard Season 1 - S01E{01..03}.mkv",
+  "Paper Lantern/Paper Lantern - {01..03}.mkv",
+  "Paper Lantern TV-1/Paper Lantern TV-1 - {01..03}.mkv",
+  "Corner House/Corner House - S01E{01..03}.mkv",
+  "Corner House Uncut Nights/Corner House Uncut Nights - S01E{01..03}.mkv",
+]
+
+[[tmdb.tv]]
+id = 900501
+name = "Стеклянная гавань"
+original = "硝子の港"
+year = 2011
+aka = ["Glass Harbor"]
+seasons = { 1 = 12 }
+
+[[tmdb.tv]]
+id = 900502
+name = "Янтарное поле"
+original = "琥珀の野"
+year = 2012
+aka = ["Amber Field"]
+seasons = { 1 = 12 }
+
+[[tmdb.tv]]
+id = 900503
+name = "Медная луна"
+original = "銅の月"
+year = 2013
+aka = ["Copper Moon"]
+seasons = { 1 = 12 }
+
+[[tmdb.tv]]
+id = 900504
+name = "Тихий сад"
+original = "静かな園"
+year = 2014
+aka = ["Silent Orchard"]
+seasons = { 1 = 12 }
+
+[[tmdb.tv]]
+id = 900505
+name = "Бумажный фонарь"
+original = "紙の灯"
+year = 2015
+aka = ["Paper Lantern"]
+seasons = { 1 = 12 }
+
+[[tmdb.tv]]
+id = 900506
+name = "Дом на углу"
+original = "Corner House"
+year = 2016
+aka = ["Corner House", "Corner House Uncut Nights"]
+seasons = { 1 = 12 }
+live_action = true
+
+[[expect]]
+work = "tv:900501"
+seasons = { 1 = "1-3" }
+files = 6
+state = "auto"
+
+[[expect]]
+work = "tv:900502"
+seasons = { 1 = "1-3" }
+files = 6
+state = "auto"
+
+[[expect]]
+work = "tv:900503"
+seasons = { 1 = "1-3" }
+files = 6
+state = "auto"
+
+[[expect]]
+work = "tv:900504"
+seasons = { 1 = "1-3" }
+files = 6
+state = "auto"
+
+[[expect]]
+work = "tv:900505"
+seasons = { 1 = "1-3" }
+files = 6
+state = "auto"
+
+[[expect]]
+work = "tv:900506"
+seasons = { 1 = "1-3" }
+files = 6
+state = "auto"

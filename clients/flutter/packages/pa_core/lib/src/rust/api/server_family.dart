@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'server_admin.dart';
 import 'sources.dart';
@@ -13,15 +14,18 @@ import 'sources.dart';
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// `movies` or `shows` of all the user's servers that answer, united.
-/// Posters go to `poster_dir` (`None`: no posters).
+/// Posters go to `poster_dir` (`None`: no posters); new ones are read for
+/// `poster_wait_ms` at most.
 Future<CoreFamilyCatalog> serverFamilyCatalog({
   required CoreSources sources,
   required String kind,
   String? posterDir,
+  required int posterWaitMs,
 }) => RustLib.instance.api.crateApiServerFamilyServerFamilyCatalog(
   sources: sources,
   kind: kind,
   posterDir: posterDir,
+  posterWaitMs: posterWaitMs,
 );
 
 /// Search on all the user's servers that answer, united.
@@ -30,11 +34,13 @@ Future<CoreFamilyCatalog> serverFamilySearch({
   required String text,
   required int limit,
   String? posterDir,
+  required int posterWaitMs,
 }) => RustLib.instance.api.crateApiServerFamilyServerFamilySearch(
   sources: sources,
   text: text,
   limit: limit,
   posterDir: posterDir,
+  posterWaitMs: posterWaitMs,
 );
 
 /// Path inside source `source_id` of a file of the united catalog, for the
@@ -50,6 +56,28 @@ Future<String?> serverFamilyFile({
   sourceId: sourceId,
   libraryId: libraryId,
   path: path,
+);
+
+/// The item id of a title of the united catalog in the app's own library;
+/// brings it there when the scan has not reached it yet (BUG-415). `path` is
+/// the file of a movie or the folder of a show. `None` when the server has
+/// it no more, or a scan needs longer.
+Future<String?> serverFamilyTitle({
+  required CoreLibrary library_,
+  required CoreSources sources,
+  required PlatformInt64 sourceId,
+  required PlatformInt64 libraryId,
+  required String path,
+  required bool series,
+  PlatformInt64? tmdbId,
+}) => RustLib.instance.api.crateApiServerFamilyServerFamilyTitle(
+  library_: library_,
+  sources: sources,
+  sourceId: sourceId,
+  libraryId: libraryId,
+  path: path,
+  series: series,
+  tmdbId: tmdbId,
 );
 
 /// The session of source `source_id` for "Merge servers": the account the
@@ -74,10 +102,17 @@ class CoreFamilyCatalog {
   final List<CoreFamilyItem> items;
   final List<CoreFamilyServer> servers;
 
-  const CoreFamilyCatalog({required this.items, required this.servers});
+  /// Some posters are still to be read: call again (BUG-415).
+  final bool morePosters;
+
+  const CoreFamilyCatalog({
+    required this.items,
+    required this.servers,
+    required this.morePosters,
+  });
 
   @override
-  int get hashCode => items.hashCode ^ servers.hashCode;
+  int get hashCode => items.hashCode ^ servers.hashCode ^ morePosters.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -85,7 +120,8 @@ class CoreFamilyCatalog {
       other is CoreFamilyCatalog &&
           runtimeType == other.runtimeType &&
           items == other.items &&
-          servers == other.servers;
+          servers == other.servers &&
+          morePosters == other.morePosters;
 }
 
 /// An entry of the united catalog.
@@ -215,12 +251,17 @@ class CoreFamilySource {
   /// Path inside the library.
   final String path;
 
+  /// Equal for the same file on two servers (LIB-034); `None` when a
+  /// server does not tell.
+  final String? contentId;
+
   const CoreFamilySource({
     required this.serverId,
     this.sourceId,
     required this.serverName,
     required this.libraryId,
     required this.path,
+    this.contentId,
   });
 
   @override
@@ -229,7 +270,8 @@ class CoreFamilySource {
       sourceId.hashCode ^
       serverName.hashCode ^
       libraryId.hashCode ^
-      path.hashCode;
+      path.hashCode ^
+      contentId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -240,5 +282,6 @@ class CoreFamilySource {
           sourceId == other.sourceId &&
           serverName == other.serverName &&
           libraryId == other.libraryId &&
-          path == other.path;
+          path == other.path &&
+          contentId == other.contentId;
 }

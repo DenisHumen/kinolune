@@ -92,6 +92,9 @@ enum MediaDeleteError {
   /// The file stays open somewhere (another program on the server, another
   /// device), so the server refuses to delete it now (BUG-204).
   inUse,
+
+  /// The source is too old to delete: it has to be updated (SRV-030).
+  outdated,
   other,
 }
 
@@ -107,6 +110,7 @@ class MediaDeleteException implements Exception {
         'read_only' => MediaDeleteError.readOnly,
         'denied' => MediaDeleteError.denied,
         'file_in_use' => MediaDeleteError.inUse,
+        'outdated' => MediaDeleteError.outdated,
         'unavailable' || 'unreachable' => MediaDeleteError.unavailable,
         _ => MediaDeleteError.other,
       }, message);
@@ -165,23 +169,30 @@ class _RustMediaDelete implements LibraryMediaDelete {
   @override
   Future<bool> canDelete(LibraryItem item) async {
     try {
-      final core = await _library.core.item(id: item.id);
-      if (core == null) return true;
-      final id = core.sourceId;
-      final cache = _writable[_library] ??= {};
-      final probe = cache[id] ??= _library.core.filesWritable(sourceId: id);
-      // A probe that failed (the source is offline) is asked again later.
-      probe.then<void>(
-        (_) {},
-        onError: (Object _) {
-          if (identical(cache[id], probe)) cache.remove(id);
-        },
-      );
-      return await probe.timeout(probeWait, onTimeout: () => true);
+      // Without a server that only shows a file another source deletes
+      // (LIB-034).
+      final sources = await _library.core.libraryDeleteSources(itemId: item.id);
+      final writable = await Future.wait([
+        for (final id in sources) _canWrite(id.toInt()),
+      ]);
+      return writable.every((w) => w);
     } catch (_) {
       // Not known now (the source is offline): offer it, the delete says.
       return true;
     }
+  }
+
+  Future<bool> _canWrite(int id) {
+    final cache = _writable[_library] ??= {};
+    final probe = cache[id] ??= _library.core.filesWritable(sourceId: id);
+    // A probe that failed (the source is offline) is asked again later.
+    probe.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(cache[id], probe)) cache.remove(id);
+      },
+    );
+    return probe.timeout(probeWait, onTimeout: () => true);
   }
 
   @override

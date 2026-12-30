@@ -320,6 +320,25 @@ fn queries_filter_and_sort_by_category_tag_and_rating() {
     labels.set_rating(ring, Some(2)).unwrap();
     labels.set_rating(dark, Some(5)).unwrap();
 
+    // The marks of the list by rating: what has no stars is not there.
+    let mut stars = lib
+        .cat
+        .sort_values(ItemKind::Movie, SortField::UserRating)
+        .unwrap();
+    stars.sort_by_key(|(_, n)| -n);
+    assert_eq!(stars, [(dune, 5), (toy, 4), (ring, 2)]);
+    assert_eq!(
+        lib.cat
+            .sort_values(ItemKind::Show, SortField::UserRating)
+            .unwrap(),
+        [(dark, 5)]
+    );
+    assert!(
+        lib.cat
+            .sort_values(ItemKind::Episode, SortField::Year)
+            .is_err()
+    );
+
     let movies = |f, s| lib.titles(ItemKind::Movie, f, s);
     let title = LibrarySort::default();
 
@@ -441,6 +460,36 @@ fn queries_filter_and_sort_by_category_tag_and_rating() {
         ),
         ["Dune", "Arrival"]
     );
+
+    // The favorites, alone and with another filter.
+    let favorites = || LibraryFilter {
+        favorites: true,
+        ..filter()
+    };
+    assert!(movies(favorites(), title).is_empty());
+    for name in ["Dune", "The Ring"] {
+        assert!(lib.cat.set_favorite(lib.movie(name), true).unwrap());
+    }
+    assert_eq!(movies(favorites(), title), ["Dune", "The Ring"]);
+    assert_eq!(
+        movies(
+            LibraryFilter {
+                tags: vec!["epic".into()],
+                ..favorites()
+            },
+            title
+        ),
+        ["Dune"]
+    );
+    lib.cat.set_favorite(lib.movie("Dune"), false).unwrap();
+    assert_eq!(movies(favorites(), title), ["The Ring"]);
+    let q = LibraryQuery {
+        kind: ItemKind::Movie,
+        filter: favorites(),
+        sort: title,
+        watched_last: false,
+    };
+    assert_eq!(LibraryQuery::from_json(&q.to_json()).unwrap(), q);
 
     // A smart shelf keeps label filters.
     let q = LibraryQuery {

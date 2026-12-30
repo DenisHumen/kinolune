@@ -1350,6 +1350,7 @@ class RustLibrary
       for (final r in f.ratings)
         if (r >= 0 && r <= 5) r,
     ]),
+    favorites: f.favorites,
   );
 
   static LibraryFilter _filter(CoreLibraryFilter f) => LibraryFilter(
@@ -1367,6 +1368,7 @@ class RustLibrary
     categories: [for (final id in f.categories) '$id'],
     tags: f.tags,
     ratings: {...f.ratings},
+    favorites: f.favorites,
   );
 
   static CoreLibraryQuery _coreQuery(LibraryQuery q) => CoreLibraryQuery(
@@ -1423,6 +1425,16 @@ class RustLibrary
     for (final e in await _core.alphabetIndex(query: _coreQuery(query)))
       AlphabetEntry(letter: e.letter, offset: e.offset, count: e.count),
   ];
+
+  /// What movies or shows are sorted by in [field], by item id: milliseconds
+  /// of a date or a length, a year, stars. Items without it are left out.
+  Future<Map<String, int>> sortValues(ItemKind kind, SortField field) async => {
+    for (final v in await _core.sortValues(
+      kind: _workKind(kind),
+      field: _coreSort(LibrarySort(field: field)).field,
+    ))
+      v.itemId: v.value.toInt(),
+  };
 
   /// Filter values present among movies or shows, for filter chips.
   Future<LibraryFacets> facets(ItemKind kind) async {
@@ -1629,11 +1641,13 @@ class RustLibrary
     required String uiLanguage,
     required bool internet,
     String? serverUrl,
+    String? language,
   }) async {
     final t = await _core.trailer(
       itemId: itemId,
       request: CoreTrailerRequest(
         uiLanguage: uiLanguage,
+        language: language,
         internet: internet,
         serverUrl: serverUrl,
         tmdbApiKey: _tmdbKey,
@@ -1657,6 +1671,20 @@ class RustLibrary
       videoType: t.videoType,
     );
   }
+
+  @override
+  Future<List<String>> trailerLanguages(
+    String itemId, {
+    required String uiLanguage,
+  }) => _core.trailerLanguages(
+    itemId: itemId,
+    request: CoreTrailerRequest(
+      uiLanguage: uiLanguage,
+      internet: true,
+      tmdbApiKey: _tmdbKey,
+      cacheDir: _metadataCacheDir,
+    ),
+  );
 
   @override
   Future<void> refuseTrailer(Trailer trailer) async {
@@ -1863,6 +1891,15 @@ class RustLibrary
     durationMs: v.durationMs,
     isDefault: v.isDefault,
     unplayable: Unplayable.fromCode(v.unplayable),
+    ways: [
+      for (final w in v.ways)
+        MediaWay(
+          id: '${w.fileId}',
+          sourceName: w.sourceName,
+          filePath: _displayPath(w.localPath, w.sourceId, w.relPath),
+          streamUri: _fileStreamUri(w.localPath, w.sourceId, w.relPath),
+        ),
+    ],
   );
 
   static MediaCollection _collection(CoreCollection c) => MediaCollection(
@@ -2315,15 +2352,15 @@ class RustLibrary
       cacheDir: _onlineSubtitlesDir,
     );
     return [
-      for (final s in [...subs, ...cached]) ?_sidecarOf(sourceId, s),
+      for (final s in [...subs, ...cached]) ?_sidecarOf(s),
     ];
   }
 
-  SidecarSubtitle? _sidecarOf(int sourceId, CoreSidecarSubtitle s) {
+  SidecarSubtitle? _sidecarOf(CoreSidecarSubtitle s) {
     final base = _streamBase;
     if (s.localPath == null && base == null) return null;
     return SidecarSubtitle(
-      uri: s.localPath ?? streamUrl(base!, sourceId, s.relPath),
+      uri: s.localPath ?? streamUrl(base!, s.sourceId, s.relPath),
       name: s.relPath.split(RegExp(r'[/\\]')).last,
       language: s.lang,
       forced: s.forced,
@@ -2461,7 +2498,7 @@ class RustLibrary
       account: _account(account),
       cacheDir: _onlineSubtitlesDir,
     );
-    final sub = r.subtitle == null ? null : _sidecarOf(sourceId, r.subtitle!);
+    final sub = r.subtitle == null ? null : _sidecarOf(r.subtitle!);
     if (r.nextToVideo) _notify();
     return OnlineSubtitleDownload(
       subtitle: sub,
@@ -2806,6 +2843,27 @@ class RustLibrary
         final path? => streamUrl(base!, sourceId, path),
         null => null,
       },
+    );
+  }
+
+  @override
+  Future<LiveQuality?> liveQuality(LibraryItem item) async {
+    final base = _streamBase;
+    final file = base == null ? null : parseStreamUrl(base, item.playbackUri);
+    if (file == null) return null;
+    final (sourceId, relPath) = file;
+    final size = await _core.kinoluneFileSize(
+      sourceId: sourceId,
+      relPath: relPath,
+    );
+    if (size == null) return null;
+    final ms = item.durationMs ?? 0;
+    return _RustLiveQuality(
+      _core,
+      base!,
+      sourceId,
+      relPath,
+      ms <= 0 ? null : (size.toInt() * 8) ~/ ms,
     );
   }
 
@@ -3755,4 +3813,39 @@ class _CoreItemView extends LibraryItem {
     versionCount: versionCount,
     unplayable: unplayable,
   );
+}
+
+class _RustLiveQuality implements LiveQuality {
+  const _RustLiveQuality(
+    this._core,
+    this._base,
+    this._sourceId,
+    this._relPath,
+    this.fileKbps,
+  );
+
+  final CoreLibrary _core;
+  final String _base;
+  final int _sourceId;
+  final String _relPath;
+
+  @override
+  final int? fileKbps;
+
+  @override
+  Future<ServerWay> way() async {
+    final w = await _core.kinoluneAway(sourceId: _sourceId);
+    return ServerWay(away: w.away, kbps: w.linkKbps);
+  }
+
+  @override
+  Future<String?> playlist(int kbps, {int? audio, int? subtitle}) async {
+    final path = await _core.kinoluneLivePath(
+      relPath: _relPath,
+      kbps: kbps,
+      audio: audio,
+      subtitle: subtitle,
+    );
+    return path == null ? null : RustLibrary.streamUrl(_base, _sourceId, path);
+  }
 }

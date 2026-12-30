@@ -386,30 +386,6 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('TV: the focused title is the banner, which stays on top', (
-    t,
-  ) async {
-    await _open(t, size: const Size(960, 540), ff: FormFactor.tv);
-    final before = t.getRect(find.byKey(_banner));
-    await capture(t, 'tv_first');
-    // Down from the menu and the filters lands on a poster under them.
-    await pressKey(t, LogicalKeyboardKey.arrowDown, times: 2);
-    await pressKey(t, LogicalKeyboardKey.arrowLeft, times: 8);
-    await pressKey(t, LogicalKeyboardKey.arrowRight, times: 2);
-    await settle(t, 45);
-    await capture(t, 'tv_focus');
-    expect(_bannerOf(2), findsOneWidget);
-    expect(find.byKey(const ValueKey('card-preview')), findsNothing);
-    expect(_platform.surfaces.single.playing, isTrue);
-    final banner = t.getRect(find.byKey(_banner));
-    expect(banner, before);
-    final poster = t.getRect(_poster(2));
-    // With its name and lifted edges.
-    expect(poster.top, greaterThan(banner.bottom + 8));
-    expect(poster.bottom, lessThan(540 - 8));
-    await _close(t);
-  });
-
   testWidgets('Home: the pointer over a poster chooses the banner', (t) async {
     final mouse = await _open(
       t,

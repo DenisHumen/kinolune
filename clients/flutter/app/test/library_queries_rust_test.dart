@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/library/library_queries.dart';
+import 'package:kinolune/screens/home_feed.dart';
 import 'package:kinolune/screens/library_item_menu.dart';
 
 import 'support/native_library.dart';
@@ -71,6 +72,41 @@ void main() {
     await q.setViewPrefs(const ViewPrefs('movies', sort: sort));
     expect((await q.viewPrefs('movies')).sort, sort);
     expect((await q.viewPrefs('shows')).sort, const LibrarySort());
+  });
+
+  // DSN-065: «Все · 25» on the shelf of Home, though it reads twenty of them.
+  test('Home reads one page and knows how many there are', () async {
+    const words = 'abcdefghijklmnopqrstuv';
+    for (final (i, w) in words.split('').indexed) {
+      // Names of their own: films called the same are one film.
+      final name = '${w.toUpperCase()}${w * 5}ora';
+      _media(
+        Directory('${tmp.path}/media'),
+        'Movies/$name (${1980 + i})/$name.${1980 + i}.mkv',
+        9 + i,
+      );
+    }
+    await lib.scan().toList();
+    final page = await homeTitles(lib, ItemKind.movie, null).first;
+    expect(page.items, hasLength(HomeFeed.rowLimit));
+    expect(page.total, 25);
+  });
+
+  // DSN-066: the marks of «last watched» need what an item does not say.
+  test('the values a list is sorted by have the ids of its items', () async {
+    final items = (await q.query(const LibraryQuery(ItemKind.movie))).items;
+    expect(await q.sortValues(ItemKind.movie, SortField.year), {
+      for (final i in items) i.id: i.year,
+    });
+    expect(await q.sortValues(ItemKind.movie, SortField.lastWatched), isEmpty);
+    final film = items.last;
+    await markWatched(lib, film);
+    final values = await q.sortValues(ItemKind.movie, SortField.lastWatched);
+    expect(values.keys, [film.id]);
+    expect(
+      DateTime.now().millisecondsSinceEpoch - values[film.id]!,
+      inInclusiveRange(-1000, 60000),
+    );
   });
 
   test('badges follow "Mark as watched"', () async {

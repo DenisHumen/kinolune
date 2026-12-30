@@ -22,6 +22,7 @@
 //! the journal too, their `seq` stays a hole.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::Path;
 
 use pa_library::rusqlite::{self, Connection, OptionalExtension, params};
@@ -235,25 +236,45 @@ impl SqliteJournal {
     /// Runs `f` as one transaction. If it fails, nothing of it is kept, in
     /// the file or in memory: a node that hands out a `seq` it did not
     /// store would use it twice after a restart (SYNC-020, a full disk).
+    /// A panic in `f` is a failure too, and goes on afterwards (BUG-419):
+    /// the lock around the journal outlives it, and the next writer must
+    /// not find an open transaction or numbers that were never stored.
     pub fn atomically<T>(
         &mut self,
         f: impl FnOnce(&mut Self) -> Result<T, JournalError>,
     ) -> Result<T, JournalError> {
         self.conn.execute_batch("BEGIN IMMEDIATE")?;
         let head = self.head;
-        let done = f(self).and_then(|t| {
-            self.conn.execute_batch("COMMIT")?;
-            Ok(t)
-        });
-        if done.is_err() {
-            if !self.conn.is_autocommit() {
-                // SQLite rolls some errors back itself.
-                let _ = self.conn.execute_batch("ROLLBACK");
+        // Unwind safe: `undo` puts back everything `f` may have changed.
+        match catch_unwind(AssertUnwindSafe(|| f(self))) {
+            Ok(done) => {
+                let done = done.and_then(|t| {
+                    self.conn.execute_batch("COMMIT")?;
+                    Ok(t)
+                });
+                if done.is_err() {
+                    self.undo(head)?;
+                }
+                done
             }
-            self.head = head;
-            self.nodes = load_nodes(&self.conn, &self.hub_id)?;
+            Err(panic) => {
+                if let Err(e) = self.undo(head) {
+                    tracing::error!(error = %e, "sync journal not read again after a panic");
+                }
+                resume_unwind(panic)
+            }
         }
-        done
+    }
+
+    /// Back to the state before the transaction, which had `head`.
+    fn undo(&mut self, head: u64) -> Result<(), JournalError> {
+        if !self.conn.is_autocommit() {
+            // SQLite rolls some errors back itself.
+            let _ = self.conn.execute_batch("ROLLBACK");
+        }
+        self.head = head;
+        self.nodes = load_nodes(&self.conn, &self.hub_id)?;
+        Ok(())
     }
 
     /// Stores an op of this server: in its own log and in the journal.
@@ -824,6 +845,23 @@ mod tests {
         let mut db = SqliteJournal::open_in_memory().unwrap();
         db.store_own(own(1), 0).unwrap();
         let (vector, head) = (db.vector(), db.head());
+        // BUG-419: a panic, behind the lock the server holds.
+        let shared = std::sync::Mutex::new(db);
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            let mut db = shared.lock().unwrap();
+            let _: Result<(), _> = db.atomically(|j| {
+                let frame = own(4);
+                j.vouch(&frame)?;
+                j.append(&frame, 0)?;
+                panic!("in the middle of a write")
+            });
+        }));
+        assert!(panicked.is_err(), "the panic goes on");
+        let mut db = shared
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert_eq!((db.vector(), db.head()), (vector.clone(), head.clone()));
+        assert_eq!(db.nodes().winners().count(), 1);
         let failed: Result<(), _> = db.atomically(|j| {
             let frame = own(2);
             j.vouch(&frame)?;

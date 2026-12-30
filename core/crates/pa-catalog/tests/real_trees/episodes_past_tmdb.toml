@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MPL-2.0
+# На TMDB 20 серий, база аниме знает все 22 (BUG-414): лишние две приняты без
+# вопроса, двадцать третья — вопрос.
+title = "Серии, которых нет на TMDB, но знает база аниме"
+source = "реальная медиатека 2026-12-26, BUG-414"
+files = [
+  "Технолайз/Технолайз - S01E{01..23} (Озвучка AniLibria).mp4",
+]
+
+anime_lists = """
+<anime anidbid="673" tvdbid="74493" defaulttvdbseason="1" tmdbtv="8838" tmdbseason="1"><name>Texhnolyze</name></anime>
+"""
+
+[[tmdb.tv]]
+id = 8838
+name = "Технолайз"
+original = "TEXHNOLYZE"
+year = 2003
+seasons = { 1 = 20 }
+season_years = { 1 = 2003 }
+
+[[offline]]
+anidb = 673
+mal = 26
+type = "TV"
+episodes = 22
+year = 2003
+title = "Texhnolyze"
+synonyms = ["Технолайз"]
+
+[[expect]]
+work = "tv:8838"
+seasons = { 1 = "1-23" }
+review = 1

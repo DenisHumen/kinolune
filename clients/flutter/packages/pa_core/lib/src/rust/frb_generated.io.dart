@@ -931,6 +931,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreExtra dco_decode_box_autoadd_core_extra(dynamic raw);
 
   @protected
+  CoreFamilyDevices dco_decode_box_autoadd_core_family_devices(dynamic raw);
+
+  @protected
   CoreFileEntry dco_decode_box_autoadd_core_file_entry(dynamic raw);
 
   @protected
@@ -1082,6 +1085,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerAnidbRun dco_decode_box_autoadd_core_server_anidb_run(dynamic raw);
+
+  @protected
+  CoreServerMachine dco_decode_box_autoadd_core_server_machine(dynamic raw);
+
+  @protected
+  CoreServerRemote dco_decode_box_autoadd_core_server_remote(dynamic raw);
 
   @protected
   CoreServerTwitch dco_decode_box_autoadd_core_server_twitch(dynamic raw);
@@ -1249,6 +1258,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreAway dco_decode_core_away(dynamic raw);
+
+  @protected
   CoreBookChapter dco_decode_core_book_chapter(dynamic raw);
 
   @protected
@@ -1313,6 +1325,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreCloudFile dco_decode_core_cloud_file(dynamic raw);
+
+  @protected
+  CoreCloudNews dco_decode_core_cloud_news(dynamic raw);
 
   @protected
   CoreCloudProvider dco_decode_core_cloud_provider(dynamic raw);
@@ -1391,6 +1406,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFamilyCatalog dco_decode_core_family_catalog(dynamic raw);
+
+  @protected
+  CoreFamilyDevices dco_decode_core_family_devices(dynamic raw);
 
   @protected
   CoreFamilyItem dco_decode_core_family_item(dynamic raw);
@@ -1560,6 +1578,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreLastFmSession dco_decode_core_last_fm_session(dynamic raw);
 
   @protected
+  CoreLeftSource dco_decode_core_left_source(dynamic raw);
+
+  @protected
   CoreLibraryChange dco_decode_core_library_change(dynamic raw);
 
   @protected
@@ -1641,6 +1662,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreNearbyFamily dco_decode_core_nearby_family(dynamic raw);
 
   @protected
+  CoreNewDevice dco_decode_core_new_device(dynamic raw);
+
+  @protected
   CoreNextcloudAccount dco_decode_core_nextcloud_account(dynamic raw);
 
   @protected
@@ -1681,6 +1705,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreOsUpdateAction dco_decode_core_os_update_action(dynamic raw);
+
+  @protected
+  CoreOwnFamily dco_decode_core_own_family(dynamic raw);
+
+  @protected
+  CoreOwnSearch dco_decode_core_own_search(dynamic raw);
+
+  @protected
+  CoreOwnState dco_decode_core_own_state(dynamic raw);
 
   @protected
   CoreOwnVideo dco_decode_core_own_video(dynamic raw);
@@ -1746,6 +1779,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CorePlusRelayRefusal dco_decode_core_plus_relay_refusal(dynamic raw);
 
   @protected
+  CorePlusRelayTold dco_decode_core_plus_relay_told(dynamic raw);
+
+  @protected
   CoreProfile dco_decode_core_profile(dynamic raw);
 
   @protected
@@ -1780,6 +1816,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreRecordRule dco_decode_core_record_rule(dynamic raw);
+
+  @protected
+  CoreRefusedDevice dco_decode_core_refused_device(dynamic raw);
 
   @protected
   CoreRelayPlay dco_decode_core_relay_play(dynamic raw);
@@ -1884,6 +1923,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerCompat dco_decode_core_server_compat(dynamic raw);
 
   @protected
+  CoreServerDisk dco_decode_core_server_disk(dynamic raw);
+
+  @protected
   CoreServerEvent dco_decode_core_server_event(dynamic raw);
 
   @protected
@@ -1899,13 +1941,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerFolderListing dco_decode_core_server_folder_listing(dynamic raw);
 
   @protected
+  CoreServerFolderRoots dco_decode_core_server_folder_roots(dynamic raw);
+
+  @protected
   CoreServerLibrary dco_decode_core_server_library(dynamic raw);
+
+  @protected
+  CoreServerMachine dco_decode_core_server_machine(dynamic raw);
 
   @protected
   CoreServerProbe dco_decode_core_server_probe(dynamic raw);
 
   @protected
+  CoreServerRemote dco_decode_core_server_remote(dynamic raw);
+
+  @protected
   CoreServerStatus dco_decode_core_server_status(dynamic raw);
+
+  @protected
+  CoreServerTrashed dco_decode_core_server_trashed(dynamic raw);
 
   @protected
   CoreServerTwitch dco_decode_core_server_twitch(dynamic raw);
@@ -1960,6 +2014,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreSortField dco_decode_core_sort_field(dynamic raw);
+
+  @protected
+  CoreSortValue dco_decode_core_sort_value(dynamic raw);
 
   @protected
   CoreSource dco_decode_core_source(dynamic raw);
@@ -2233,6 +2290,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreWatchState dco_decode_core_watch_state(dynamic raw);
 
   @protected
+  CoreWay dco_decode_core_way(dynamic raw);
+
+  @protected
   DiagnosticsCrash dco_decode_diagnostics_crash(dynamic raw);
 
   @protected
@@ -2440,6 +2500,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreLanService> dco_decode_list_core_lan_service(dynamic raw);
 
   @protected
+  List<CoreLeftSource> dco_decode_list_core_left_source(dynamic raw);
+
+  @protected
   List<CoreLiveAlert> dco_decode_list_core_live_alert(dynamic raw);
 
   @protected
@@ -2470,6 +2533,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreNearbyFamily> dco_decode_list_core_nearby_family(dynamic raw);
 
   @protected
+  List<CoreNewDevice> dco_decode_list_core_new_device(dynamic raw);
+
+  @protected
   List<CoreNextcloudFolder> dco_decode_list_core_nextcloud_folder(dynamic raw);
 
   @protected
@@ -2477,6 +2543,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreOfflineDownload> dco_decode_list_core_offline_download(dynamic raw);
+
+  @protected
+  List<CoreOwnFamily> dco_decode_list_core_own_family(dynamic raw);
 
   @protected
   List<CoreOwnVideo> dco_decode_list_core_own_video(dynamic raw);
@@ -2521,6 +2590,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreRecordRule> dco_decode_list_core_record_rule(dynamic raw);
 
   @protected
+  List<CoreRefusedDevice> dco_decode_list_core_refused_device(dynamic raw);
+
+  @protected
   List<CoreReleaseAsset> dco_decode_list_core_release_asset(dynamic raw);
 
   @protected
@@ -2563,6 +2635,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreSeasonRuntime> dco_decode_list_core_season_runtime(dynamic raw);
 
   @protected
+  List<CoreServerDisk> dco_decode_list_core_server_disk(dynamic raw);
+
+  @protected
   List<CoreServerFamilyMember> dco_decode_list_core_server_family_member(
     dynamic raw,
   );
@@ -2572,6 +2647,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreServerLibrary> dco_decode_list_core_server_library(dynamic raw);
+
+  @protected
+  List<CoreServerTrashed> dco_decode_list_core_server_trashed(dynamic raw);
 
   @protected
   List<CoreServerTwitchRule> dco_decode_list_core_server_twitch_rule(
@@ -2601,6 +2679,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSmbShare> dco_decode_list_core_smb_share(dynamic raw);
+
+  @protected
+  List<CoreSortValue> dco_decode_list_core_sort_value(dynamic raw);
 
   @protected
   List<CoreSource> dco_decode_list_core_source(dynamic raw);
@@ -2726,6 +2807,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreWatchState> dco_decode_list_core_watch_state(dynamic raw);
 
   @protected
+  List<CoreWay> dco_decode_list_core_way(dynamic raw);
+
+  @protected
   List<DiagnosticsCrash> dco_decode_list_diagnostics_crash(dynamic raw);
 
   @protected
@@ -2810,6 +2894,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreExtra? dco_decode_opt_box_autoadd_core_extra(dynamic raw);
+
+  @protected
+  CoreFamilyDevices? dco_decode_opt_box_autoadd_core_family_devices(
+    dynamic raw,
+  );
 
   @protected
   CoreFileEntry? dco_decode_opt_box_autoadd_core_file_entry(dynamic raw);
@@ -2935,6 +3024,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerMachine? dco_decode_opt_box_autoadd_core_server_machine(
+    dynamic raw,
+  );
+
+  @protected
+  CoreServerRemote? dco_decode_opt_box_autoadd_core_server_remote(dynamic raw);
+
+  @protected
   CoreServerTwitch? dco_decode_opt_box_autoadd_core_server_twitch(dynamic raw);
 
   @protected
@@ -3042,6 +3139,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  List<CoreServerTrashed>? dco_decode_opt_list_core_server_trashed(dynamic raw);
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
@@ -3887,6 +3987,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreExtra sse_decode_box_autoadd_core_extra(SseDeserializer deserializer);
 
   @protected
+  CoreFamilyDevices sse_decode_box_autoadd_core_family_devices(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreFileEntry sse_decode_box_autoadd_core_file_entry(
     SseDeserializer deserializer,
   );
@@ -4108,6 +4213,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerAnidbRun sse_decode_box_autoadd_core_server_anidb_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerMachine sse_decode_box_autoadd_core_server_machine(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerRemote sse_decode_box_autoadd_core_server_remote(
     SseDeserializer deserializer,
   );
 
@@ -4339,6 +4454,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreAway sse_decode_core_away(SseDeserializer deserializer);
+
+  @protected
   CoreBookChapter sse_decode_core_book_chapter(SseDeserializer deserializer);
 
   @protected
@@ -4409,6 +4527,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreCloudFile sse_decode_core_cloud_file(SseDeserializer deserializer);
+
+  @protected
+  CoreCloudNews sse_decode_core_cloud_news(SseDeserializer deserializer);
 
   @protected
   CoreCloudProvider sse_decode_core_cloud_provider(
@@ -4499,6 +4620,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFamilyCatalog sse_decode_core_family_catalog(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreFamilyDevices sse_decode_core_family_devices(
     SseDeserializer deserializer,
   );
 
@@ -4698,6 +4824,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreLeftSource sse_decode_core_left_source(SseDeserializer deserializer);
+
+  @protected
   CoreLibraryChange sse_decode_core_library_change(
     SseDeserializer deserializer,
   );
@@ -4799,6 +4928,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreNearbyFamily sse_decode_core_nearby_family(SseDeserializer deserializer);
 
   @protected
+  CoreNewDevice sse_decode_core_new_device(SseDeserializer deserializer);
+
+  @protected
   CoreNextcloudAccount sse_decode_core_nextcloud_account(
     SseDeserializer deserializer,
   );
@@ -4857,6 +4989,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreOsUpdateAction sse_decode_core_os_update_action(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CoreOwnFamily sse_decode_core_own_family(SseDeserializer deserializer);
+
+  @protected
+  CoreOwnSearch sse_decode_core_own_search(SseDeserializer deserializer);
+
+  @protected
+  CoreOwnState sse_decode_core_own_state(SseDeserializer deserializer);
 
   @protected
   CoreOwnVideo sse_decode_core_own_video(SseDeserializer deserializer);
@@ -4938,6 +5079,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CorePlusRelayTold sse_decode_core_plus_relay_told(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreProfile sse_decode_core_profile(SseDeserializer deserializer);
 
   @protected
@@ -4978,6 +5124,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreRecordRule sse_decode_core_record_rule(SseDeserializer deserializer);
+
+  @protected
+  CoreRefusedDevice sse_decode_core_refused_device(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreRelayPlay sse_decode_core_relay_play(SseDeserializer deserializer);
@@ -5104,6 +5255,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerCompat sse_decode_core_server_compat(SseDeserializer deserializer);
 
   @protected
+  CoreServerDisk sse_decode_core_server_disk(SseDeserializer deserializer);
+
+  @protected
   CoreServerEvent sse_decode_core_server_event(SseDeserializer deserializer);
 
   @protected
@@ -5125,7 +5279,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerFolderRoots sse_decode_core_server_folder_roots(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreServerLibrary sse_decode_core_server_library(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerMachine sse_decode_core_server_machine(
     SseDeserializer deserializer,
   );
 
@@ -5133,7 +5297,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerProbe sse_decode_core_server_probe(SseDeserializer deserializer);
 
   @protected
+  CoreServerRemote sse_decode_core_server_remote(SseDeserializer deserializer);
+
+  @protected
   CoreServerStatus sse_decode_core_server_status(SseDeserializer deserializer);
+
+  @protected
+  CoreServerTrashed sse_decode_core_server_trashed(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreServerTwitch sse_decode_core_server_twitch(SseDeserializer deserializer);
@@ -5196,6 +5368,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreSortField sse_decode_core_sort_field(SseDeserializer deserializer);
+
+  @protected
+  CoreSortValue sse_decode_core_sort_value(SseDeserializer deserializer);
 
   @protected
   CoreSource sse_decode_core_source(SseDeserializer deserializer);
@@ -5557,6 +5732,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreWatchState sse_decode_core_watch_state(SseDeserializer deserializer);
 
   @protected
+  CoreWay sse_decode_core_way(SseDeserializer deserializer);
+
+  @protected
   DiagnosticsCrash sse_decode_diagnostics_crash(SseDeserializer deserializer);
 
   @protected
@@ -5850,6 +6028,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreLeftSource> sse_decode_list_core_left_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreLiveAlert> sse_decode_list_core_live_alert(
     SseDeserializer deserializer,
   );
@@ -5900,6 +6083,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreNewDevice> sse_decode_list_core_new_device(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreNextcloudFolder> sse_decode_list_core_nextcloud_folder(
     SseDeserializer deserializer,
   );
@@ -5911,6 +6099,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreOfflineDownload> sse_decode_list_core_offline_download(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreOwnFamily> sse_decode_list_core_own_family(
     SseDeserializer deserializer,
   );
 
@@ -5977,6 +6170,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreRecordRule> sse_decode_list_core_record_rule(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreRefusedDevice> sse_decode_list_core_refused_device(
     SseDeserializer deserializer,
   );
 
@@ -6051,6 +6249,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreServerDisk> sse_decode_list_core_server_disk(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreServerFamilyMember> sse_decode_list_core_server_family_member(
     SseDeserializer deserializer,
   );
@@ -6062,6 +6265,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreServerLibrary> sse_decode_list_core_server_library(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreServerTrashed> sse_decode_list_core_server_trashed(
     SseDeserializer deserializer,
   );
 
@@ -6107,6 +6315,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSmbShare> sse_decode_list_core_smb_share(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreSortValue> sse_decode_list_core_sort_value(
     SseDeserializer deserializer,
   );
 
@@ -6298,6 +6511,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreWay> sse_decode_list_core_way(SseDeserializer deserializer);
+
+  @protected
   List<DiagnosticsCrash> sse_decode_list_diagnostics_crash(
     SseDeserializer deserializer,
   );
@@ -6414,6 +6630,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreExtra? sse_decode_opt_box_autoadd_core_extra(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreFamilyDevices? sse_decode_opt_box_autoadd_core_family_devices(
     SseDeserializer deserializer,
   );
 
@@ -6581,6 +6802,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerMachine? sse_decode_opt_box_autoadd_core_server_machine(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerRemote? sse_decode_opt_box_autoadd_core_server_remote(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreServerTwitch? sse_decode_opt_box_autoadd_core_server_twitch(
     SseDeserializer deserializer,
   );
@@ -6710,6 +6941,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<CoreServerTrashed>? sse_decode_opt_list_core_server_trashed(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -7729,6 +7965,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_family_devices(
+    CoreFamilyDevices self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_file_entry(
     CoreFileEntry self,
     SseSerializer serializer,
@@ -8001,6 +8243,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_core_server_anidb_run(
     CoreServerAnidbRun self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_server_machine(
+    CoreServerMachine self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_server_remote(
+    CoreServerRemote self,
     SseSerializer serializer,
   );
 
@@ -8299,6 +8553,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_away(CoreAway self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_book_chapter(
     CoreBookChapter self,
     SseSerializer serializer,
@@ -8402,6 +8659,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_core_cloud_file(CoreCloudFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_cloud_news(CoreCloudNews self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_cloud_provider(
@@ -8535,6 +8795,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_family_catalog(
     CoreFamilyCatalog self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_family_devices(
+    CoreFamilyDevices self,
     SseSerializer serializer,
   );
 
@@ -8824,6 +9090,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_left_source(
+    CoreLeftSource self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_library_change(
     CoreLibraryChange self,
     SseSerializer serializer,
@@ -8965,6 +9237,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_new_device(CoreNewDevice self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_nextcloud_account(
     CoreNextcloudAccount self,
     SseSerializer serializer,
@@ -9038,6 +9313,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CoreOsUpdateAction self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_core_own_family(CoreOwnFamily self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_own_search(CoreOwnSearch self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_own_state(CoreOwnState self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_own_video(CoreOwnVideo self, SseSerializer serializer);
@@ -9142,6 +9426,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_plus_relay_told(
+    CorePlusRelayTold self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_profile(CoreProfile self, SseSerializer serializer);
 
   @protected
@@ -9198,6 +9488,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_record_rule(
     CoreRecordRule self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_refused_device(
+    CoreRefusedDevice self,
     SseSerializer serializer,
   );
 
@@ -9388,6 +9684,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_server_disk(
+    CoreServerDisk self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_server_event(
     CoreServerEvent self,
     SseSerializer serializer,
@@ -9418,8 +9720,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_server_folder_roots(
+    CoreServerFolderRoots self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_server_library(
     CoreServerLibrary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_machine(
+    CoreServerMachine self,
     SseSerializer serializer,
   );
 
@@ -9430,8 +9744,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_server_remote(
+    CoreServerRemote self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_server_status(
     CoreServerStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_trashed(
+    CoreServerTrashed self,
     SseSerializer serializer,
   );
 
@@ -9527,6 +9853,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_core_sort_field(CoreSortField self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_sort_value(CoreSortValue self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_source(CoreSource self, SseSerializer serializer);
@@ -10021,6 +10350,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_way(CoreWay self, SseSerializer serializer);
+
+  @protected
   void sse_encode_diagnostics_crash(
     DiagnosticsCrash self,
     SseSerializer serializer,
@@ -10384,6 +10716,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_left_source(
+    List<CoreLeftSource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_live_alert(
     List<CoreLiveAlert> self,
     SseSerializer serializer,
@@ -10444,6 +10782,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_new_device(
+    List<CoreNewDevice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_nextcloud_folder(
     List<CoreNextcloudFolder> self,
     SseSerializer serializer,
@@ -10458,6 +10802,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_offline_download(
     List<CoreOfflineDownload> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_own_family(
+    List<CoreOwnFamily> self,
     SseSerializer serializer,
   );
 
@@ -10546,6 +10896,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_refused_device(
+    List<CoreRefusedDevice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_release_asset(
     List<CoreReleaseAsset> self,
     SseSerializer serializer,
@@ -10630,6 +10986,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_server_disk(
+    List<CoreServerDisk> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_server_family_member(
     List<CoreServerFamilyMember> self,
     SseSerializer serializer,
@@ -10644,6 +11006,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_server_library(
     List<CoreServerLibrary> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_server_trashed(
+    List<CoreServerTrashed> self,
     SseSerializer serializer,
   );
 
@@ -10698,6 +11066,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_smb_share(
     List<CoreSmbShare> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_sort_value(
+    List<CoreSortValue> self,
     SseSerializer serializer,
   );
 
@@ -10933,6 +11307,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_way(List<CoreWay> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_diagnostics_crash(
     List<DiagnosticsCrash> self,
     SseSerializer serializer,
@@ -11079,6 +11456,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_extra(
     CoreExtra? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_family_devices(
+    CoreFamilyDevices? self,
     SseSerializer serializer,
   );
 
@@ -11281,6 +11664,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_core_server_machine(
+    CoreServerMachine? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_server_remote(
+    CoreServerRemote? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_core_server_twitch(
     CoreServerTwitch? self,
     SseSerializer serializer,
@@ -11435,6 +11830,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_core_server_trashed(
+    List<CoreServerTrashed>? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(

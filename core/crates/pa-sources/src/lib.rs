@@ -65,6 +65,7 @@ pub mod availability;
 mod cloud;
 mod connect;
 pub mod device_key;
+mod device_sign_in;
 mod jellyfin;
 mod kinolune;
 mod manager;
@@ -78,6 +79,7 @@ pub mod setup;
 mod smb_browse;
 mod subsonic;
 pub mod sync;
+pub mod sync_leave;
 
 pub use address::{
     PLAYLIST_FILE_PREFIX, ServerAddress, SmbAddress, file_uri_to_path, path_to_file_uri,
@@ -91,6 +93,7 @@ pub fn normalize_address(kind: SourceKind, address: &str) -> Result<String> {
 }
 pub use cloud::{CloudEndpoints, CloudSecret, CloudSignIn};
 pub use connect::{SpeedReport, SpeedTestOptions};
+pub use device_sign_in::set_device_prover;
 pub use jellyfin::{JellyfinAccount, JellyfinPlayback, QuickConnect, ReportEvent};
 pub use kinolune::{KinoluneAccount, kinolune_probe, kinolune_sign_in};
 pub use manager::SourceManager;

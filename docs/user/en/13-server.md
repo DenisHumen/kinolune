@@ -27,7 +27,9 @@ Not sure which one? Take the first. If Docker is missing, it installs that too, 
 3. On the page: create your name and password, choose the folders with films, point your phone at the QR code.
 4. On a TV or computer open Kinolune: it finds the server by itself. Sign in with the same name and password.
 
-The server only reads your films, and only your home network can connect to it (on a Mac with Docker Desktop see [below](#windows-and-macos)). On a computer with an address on the internet, such as a rented server, the script tells you how to open the page.
+You do not need the browser page: the app does the same. Open Kinolune in the same network and press “Set up” at the server it found. On one page enter the code, a name and a password, choose the folder with your films and press “Save”. There is nothing else to set up.
+
+The server only reads your films, and only your home network can connect to it directly; with Kinolune+ your devices also reach it through our relay, which [you can switch off](#when-you-are-away-from-home) (on a Mac with Docker Desktop see [below](#windows-and-macos)). On a computer with an address on the internet, such as a rented server, the script tells you how to open the page.
 
 Run the command in a script, with nobody to answer? End it with ` --yes`, otherwise a first install stops at the question.
 
@@ -35,13 +37,41 @@ Run the command in a script, with nobody to answer? End it with ` --yes`, otherw
 |---|---|
 | change folders, add a person | open the server's page again |
 | let the server see only one folder | end the command with ` --media /path/to/films` |
+| let an installed server show every folder | end the command with ` --whole-computer` |
 | update | the same command again; if the new version does not start, the old one comes back with its data |
 | remove, keep the library | the same command, ending with ` --uninstall` |
 | remove everything | the same command, ending with ` --uninstall --purge` |
 
-If something is wrong, the script says what: Docker is not running, the port is taken, a folder is missing. If a folder cannot be read, the page shows the command that allows it.
+If something is wrong, the script says what: Docker is not running, the port is taken, a folder is missing.
+
+## Which folders the server sees
+
+A new server shows you the folders of its computer, up to the root of the disk. You choose yours in the app or on the page; nothing has to be set up on the server itself.
+
+- **It reads what other users of that computer may read, and changes nothing.** Your home folder is often closed to others (Fedora does that). The script says so before it starts and gives the server a pass to that folder, one line in its list of rights.
+- **Private things stay closed.** `.ssh`, `.gnupg`, browser profiles and files marked "only me" cannot be read by the server. Hidden and system folders are not shown and cannot be chosen. A password in an ordinary file with ordinary rights can be read, as by any other user of the computer.
+- **A lock next to a folder** means that the server is not allowed to read it. Tap it: the app shows one command. Run it in a terminal on the server's computer and try again. The same command appears at a library whose folder was closed later, and at a film marked "only me".
+- **A disk with FAT, exFAT or NTFS and a network folder** know no rights for a single server. If they are closed, connect them so that others may read them: for a disk that is the mount option `umask=022`. Network folders opened in the file manager are not seen by the server at all (they are in `/run/user`): connect them in `/mnt` through `/etc/fstab`.
+- **Number 10001 is taken?** The server in Docker works under this number. If it belongs to another user of your computer, the script does not open closed folders and offers ` --service`.
+- **A disk that you plug in later** shows up by itself. On systems with an old kernel (before Linux 6.2) restart the server first; the script says when that is needed.
+- **You do not want that?** End the command with ` --media /path/to/films`: the server gets only the folders that you name.
+- **Your folder is not in the list?** A new folder right in `/` appears after you run the command again. (If you delete such a folder, Docker makes an empty one in its place after a restart.) A folder inside `/var` or another system folder: ` --whole-computer --media /var/films`.
+- **Installed earlier?** An update does not show the server more than before. It asks first, or you end the command with ` --whole-computer`.
+- **` --uninstall`** takes the pass to your home folder back; the rights on it are as they were.
 
 The rest of this page is for those who want the details.
+
+## When you are away from home
+
+- **At home** the app talks to the server directly. Our servers take no part in it.
+- **Away with Kinolune+** the app goes through our relay by itself, there is nothing to set up. Open Kinolune at home once, near the server: that is how the server learns of the subscription. We have not switched the relay on for everybody yet; until it runs, the app works at home as usual.
+- **Without Kinolune+** neither the app nor the server contacts our relay. When Kinolune+ ends, the app tells the server as soon as it is near it; if the app is not opened there, the server may keep its connection to the relay for up to 30 days. At home it asks nothing. When you want to watch a film from the server away from home, it says what that needs. The free ways stay: an address of your own (port forwarding, DDNS) or a relay of your own, in “Settings → Server → your server → More options”. For an address of your own the server must be told to accept connections from outside the home network: the line `clients = "any"` in its settings file.
+- **Switch it off** in the same “More options”. On the server itself, for everybody, access goes off when the app where the owner signed in with the password is near it; until then “More options” says that the server can still be reached. What is off does not come back by itself, not after an update either. What the server's settings file (section `[remote]`) or `ALPHA_MEDIA_REMOTE` says goes before the app.
+- The film travels encrypted: we do not see what you watch. We count the amount of traffic and, like any server, see the IP address.
+
+On your other devices of the same device family the server appears by itself. They sign in with their own key, without the password, as your account: they see the whole library but cannot manage the server. That includes a child's tablet; if it should not show everything, make a separate account on the server and sign in with it on the tablet. Whether devices get in without the password is up to you: when you set the server up, when you sign in with the password, and in “More options”.
+
+**Lost a device?** First remove it in “Devices”, then change the password of the server. A new password shuts every device out, and the app asks whether to let them in again.
 
 ## Docker
 
@@ -59,8 +89,8 @@ curl -fsSL https://kinolune.com/install.sh | sh -s -- --service
 The script installs what it needs and creates the system user `kinolune-server`, the data folder `/var/lib/kinolune-server` and a service that starts when the computer boots. At the end it prints the server address, the setup code and "Open Kinolune on your phone or TV: the server will be found automatically."
 
 - **Setup code.** While the server has no owner, the script prints a one-time code like `ABCD-EFGH-JKLM-NPQR`. The app asks for it when you add the server; the first account becomes the owner. To show it again: `sudo cat /var/lib/kinolune-server/setup-code.txt`.
-- **Access to your films.** The server needs to read your media folders, for example: `sudo setfacl -R -m u:kinolune-server:rX /srv/media`.
-- **Home network only.** The server accepts connections only from your home network (addresses like 192.168.x.x or 10.x.x.x). If firewalld or ufw is on, the script opens port 8487 and mDNS for the home network only. The server cannot be reached from the internet.
+- **Access to your films** works [as described above](#which-folders-the-server-sees). The user of the server is `kinolune-server`, so the pass is `sudo setfacl -m u:kinolune-server:rx /home/you`. If you want the service to write somewhere (recordings), name the folder in `[[storage.targets]]` of its settings and in `ReadWritePaths`.
+- **Home network only.** The server accepts connections only from your home network (addresses like 192.168.x.x or 10.x.x.x). If firewalld or ufw is on, the script opens port 8487 and mDNS for the home network only. The server cannot be reached directly from the internet; with Kinolune+ your devices reach it through our relay.
 - **Update:** run the same command again. Your library and settings are kept. If the power went out during an update, run the command once more: it keeps what the server has saved since then.
 - **After a failed update** the files of the version that did not start stay in the data folder, in `.failed-update-<date>`: the last two or three. You can delete them.
 - **Remove:** the same command, ending with ` --uninstall`. Your library and settings stay in `/var/lib/kinolune-server` and `/etc/kinolune-server`. If you install the server again, they come back. To delete them as well, end the command with ` --uninstall --purge`. If a disk or another folder is connected inside these folders, nothing is deleted: the script names it.
@@ -77,8 +107,31 @@ For any Linux with Docker, NAS devices included (Synology, QNAP, Unraid, TrueNAS
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-KINOLUNE_MEDIA=/path/to/media docker compose up -d
+docker compose up -d
 ```
+
+There is nothing to edit. The server sees the home folders, `/mnt`, `/media` and `/srv` by their real names and only reads them. Open `http://<address of the computer>:8487`, enter the code and choose the folders with your films on the page. The code:
+
+```bash
+docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt
+```
+
+Everything else is optional. Rows that say "file" are changed in `compose.yaml`, the others can go into a `.env` file next to it:
+
+| What | How |
+|---|---|
+| Show the server one folder instead of the home folders | `KINOLUNE_MEDIA=/volume1/video` (also for a folder outside the list, as on a NAS) |
+| One more folder | file: a line `- /data/films:/data/films:ro` in `volumes` and `:/data/films` at the end of `ALPHA_MEDIA_ROOTS` |
+| Fewer folders | file: delete the lines `/mnt`, `/media`, `/srv` in both places |
+| Let it change files (Twitch recordings) | file: remove `:ro` from that folder and give user 10001 the rights to it |
+| Library and settings in a folder of your own | file: `- ./kinolune-data:/var/lib/kinolune-server`, and `sudo chown 10001:10001 kinolune-data` before the start |
+| Another port | file: `ALPHA_MEDIA_LISTEN: 0.0.0.0:9000` |
+| Graphics card | file: the block `devices` (Intel, AMD) or `deploy` (NVIDIA) |
+| Another version of the server | `KINOLUNE_IMAGE=ghcr.io/denishumen/kinolune-server:<version>` |
+
+- **A folder with a lock** is closed to the server: press it and the page shows one command ([more](#which-folders-the-server-sees)). This is common for a home folder.
+- **Plugged in a new disk?** Run `docker compose restart`.
+- **Was your file an older one, with the folder `/media`?** Download the new one and run `docker compose up -d`. The libraries move to the real names of the folders by themselves, nothing is scanned again, and your places in the films stay.
 
 The key that encrypts the server's keys (sign-in signing, device family keys) is made by the server on its first start in a volume of its own, `kinolune-keys`, not in the data volume: a stolen or copied backup of the data volume opens nothing. Keep a copy of the key apart from the backups of the data:
 
@@ -88,7 +141,6 @@ docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-
 
 If the key is lost, your devices have to be connected to the server again. If your backup takes all Docker volumes at once, keep the key as a file of your own (a Docker secret): see `packaging/server/README.md`.
 
-- You can also set the media folder in a `.env` file next to `compose.yaml`: `KINOLUNE_MEDIA=/volume1/video`.
 - The server uses the host network (`network_mode: host`) so that the apps can find it by themselves.
 - **Update:** `docker compose pull && docker compose up -d`. **Log:** `docker compose logs -f`.
 - **Setup code.** On the first start the server writes to the log (`docker compose logs kinolune-server`) that the code is in `/var/lib/kinolune-server/setup-code.txt`. To show it: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. The app asks for it when you add the server.

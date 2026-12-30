@@ -39,6 +39,10 @@ abstract class Preferences {
   /// 'answered' after «Понятно», «Выключить» or the switch.
   static const installCountNotice = 'install_count_notice';
 
+  /// SUB-028: the last answer to the card about the end of free Kinolune+,
+  /// `<end, Unix ms> <PlusFreeEndStage>`.
+  static const plusFreeEndAnswer = 'plus_free_end_answer';
+
   /// SUB-030: the UTC day counted last; with the day's random id after a
   /// space while the backend did not answer.
   static const installCountDay = 'install_count_day';
@@ -50,6 +54,10 @@ abstract class Preferences {
   /// («Найдено ваше устройство»), `<family>/<name>` (`…/src` once for the
   /// same source), the newest last.
   static const familyNoticeSeen = 'family_notice_seen';
+
+  /// SUB-043: 'true' while the person has not read that cloud sync went on
+  /// by itself.
+  static const cloudNewsUnread = 'cloud_news_unread';
 
   /// 'true' shows the Twitch section in the navigation (UI-002).
   static const showTwitch = 'nav_show_twitch';
@@ -184,6 +192,10 @@ abstract class Preferences {
   /// BUG-257: «Размер интерфейса» of the TV mode, '115' or '130' per cent;
   /// absent = 100.
   static const tvModeSize = 'tv_mode_size';
+
+  /// DSN-067: how high the large pictures of titles were raised on a TV,
+  /// JSON `{id: step}`; absent = none.
+  static const tvRaisedPictures = 'tv_raised_pictures';
 
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';

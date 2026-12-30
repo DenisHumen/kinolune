@@ -9,11 +9,15 @@ import '../platform/app_menu.dart' show AppMenuModel;
 import '../shell/app_shell.dart' show AppShellState, Section;
 import '../widgets/tv_focus.dart' show closeFocusedMenu;
 import 'gamepad_input.dart';
+import 'keyboard/tv_keyboard.dart';
+import 'quick_menu/quick_menu.dart';
+import 'tv_input_signal.dart';
 import 'tv_mode.dart';
+import 'tv_root.dart';
 
 /// The gamepad's buttons that act on the app itself (TV-005).
 class ShellPadActions implements PadActions {
-  ShellPadActions(this._tvMode, {this.navigator, this.locked});
+  ShellPadActions(this._tvMode, {this.navigator, this.locked, this.tv});
 
   final TvMode Function() _tvMode;
 
@@ -23,7 +27,16 @@ class ShellPadActions implements PadActions {
   /// App Lock covers the app: what is under it stays as it is (BUG-257).
   final bool Function()? locked;
 
+  /// The frame of the TV mode (DSN-064).
+  final TvRootState? Function()? tv;
+
   bool get _locked => locked?.call() ?? false;
+
+  /// These buttons press no key: the TV mode is told of them here.
+  void _signal() => TvInputSignal.instance.report();
+
+  /// The keyboard on the screen has its own use for them (DSN-070).
+  bool _type(TvPadKey key) => TvKeyboard.current.value?.pad(key) ?? false;
 
   /// The shell, unless a page or a dialog is over it: what changes there
   /// would not be seen.
@@ -38,13 +51,27 @@ class ShellPadActions implements PadActions {
   bool get playing => PlayerScreen.anyOpen.value;
 
   @override
-  void section(int by) => _shell?.stepSection(by);
+  void section(int by) {
+    _signal();
+    if (_type(by < 0 ? TvPadKey.shift : TvPadKey.language)) return;
+    _shell?.stepSection(by);
+  }
 
   @override
-  void settings() => _shell?.select(Section.settings);
+  void settings() {
+    _signal();
+    if (_type(TvPadKey.done)) return;
+    // DSN-064: the menu button is the quick menu; Settings are in it.
+    if (_tvMode().on && toggleTvQuickMenu(tv?.call())) return;
+    _shell?.select(Section.settings);
+  }
 
   @override
-  void search() => _shell?.openSearch();
+  void search() {
+    _signal();
+    if (_type(TvPadKey.space)) return;
+    _shell?.openSearch();
+  }
 
   @override
   void playPause() => SystemMediaSession.instance.togglePlay();
@@ -60,6 +87,7 @@ class ShellPadActions implements PadActions {
 
   @override
   void scroll(double by) {
+    _signal();
     final context = FocusManager.instance.primaryFocus?.context;
     if (context == null || !context.mounted) return;
     for (

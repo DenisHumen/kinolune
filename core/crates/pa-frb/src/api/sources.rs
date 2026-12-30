@@ -509,7 +509,10 @@ impl CoreSources {
 
     /// Deletes a source and its password (and, if it syncs, on the paired
     /// devices too).
+    /// SUB-043: when the devices sync through a folder on it, the last word
+    /// is written there first; that takes at most a few seconds.
     pub fn delete(&self, id: i64) -> SourcesResult<()> {
+        crate::shared::leave_source(&self.db_path, id);
         self.inner.delete(id)?;
         crate::shared::sources_changed(&self.db_path);
         Ok(())
@@ -677,6 +680,7 @@ impl CoreSources {
             &SecretString::new(password),
         )?;
         let created = self.inner.create_kinolune(account, name.as_deref())?;
+        self.settle_kinolune(created.id);
         crate::shared::sources_changed(&self.db_path);
         Ok(created.into())
     }
@@ -700,8 +704,18 @@ impl CoreSources {
             &SecretString::new(password),
         )?;
         let saved = self.inner.update_kinolune(id, account, name.as_deref())?;
+        self.settle_kinolune(id);
         crate::shared::sources_changed(&self.db_path);
         Ok(saved.into())
+    }
+
+    /// After a sign-in with the password (SRV-029): access from outside the
+    /// home is switched on at the server if nobody ever chose there. It may
+    /// not spoil the sign-in: an older server or somebody who is not the
+    /// owner leave it at that. The devices of the family are not let in
+    /// here: a new password may be there to keep a lost one out.
+    fn settle_kinolune(&self, id: i64) {
+        let _ = self.inner.kinolune_remote_follow(id);
     }
 }
 

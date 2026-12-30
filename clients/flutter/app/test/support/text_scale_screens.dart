@@ -338,12 +338,16 @@ final _screens = <String, _Screen>{
     step: (t, l, _) async {
       await _tap(t, find.text('Nocturne Avenue'));
       await _tap(t, find.text(l.musicPlay));
+      // DSN-064: on a TV it is the cover in the top bar.
+      final cover = find.byKey(const ValueKey('nav-tv-playing'));
       await _tap(
         t,
-        find.descendant(
-          of: find.byType(NowPlayingBar),
-          matching: find.byKey(const ValueKey('bar-title')),
-        ),
+        cover.evaluate().isNotEmpty
+            ? cover
+            : find.descendant(
+                of: find.byType(NowPlayingBar),
+                matching: find.byKey(const ValueKey('bar-title')),
+              ),
       );
     },
   ),

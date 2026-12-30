@@ -40,8 +40,13 @@ ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
     CARGO_TERM_COLOR=never
 # SUB-030: our backend's address; empty: the server has no count of installs.
 ARG KINOLUNE_ACCOUNT_URL=
-RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/registry \
+# BUG-413: the project's TMDB key (DEC-008), baked in as in the apps: without
+# it the server finds no posters and no descriptions. A build secret, so that
+# it is in no layer and no history; a build without it asks for an own key.
+RUN --mount=type=secret,id=tmdb \
+    --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=kinolune-server-target,target=/src/target \
+    CARGO_PA_TMDB_API_KEY="$(cat /run/secrets/tmdb 2>/dev/null || true)" \
     KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" RUSTFLAGS="-C target-feature=-crt-static" \
     cargo rustc --locked --release -p pa-server --features twitch --bin alpha-media -- \
       -C "link-arg=-Wl,-rpath,$KINOLUNE_HOME/lib" \
@@ -78,7 +83,8 @@ RUN --mount=type=cache,id=kinolune-ffmpeg-src,target=/src/tools/ffmpeg/.cache \
         /out/usr/lib/kinolune-server/$p || exit 1; \
     done \
  && LD_LIBRARY_PATH=/out/usr/lib/kinolune-server/lib \
-    /out/usr/lib/kinolune-server/ffmpeg -hide_banner -encoders | grep -q libopenh264
+    /out/usr/lib/kinolune-server/ffmpeg -hide_banner -encoders > /tmp/encoders \
+ && grep -q libopenh264 /tmp/encoders && grep -q webvtt /tmp/encoders
 
 # The finished files alone: a pull request that does not touch FFmpeg takes
 # them from the published image instead of building them again
@@ -95,6 +101,19 @@ FROM ${RUNTIME_IMAGE}
 # The base image is rebuilt rarely: its known holes (busybox, OpenSSL; 43 of
 # them on 2026-12-25) are closed in the packages, so take those (SRV-027).
 RUN apk upgrade --no-cache
+# Video drivers (SRV-009): our FFmpeg finds them in /usr/lib/dri. Intel (MIT
+# and BSD) is in the image, +15 MB to download. AMD (Mesa, MIT) brings LLVM,
+# +105 MB more, and is only in an image built with
+# --build-arg VIDEO_DRIVERS="intel amd". There is no Intel driver for ARM.
+ARG VIDEO_DRIVERS=intel
+RUN set -e; set -- ; for d in $VIDEO_DRIVERS; do case "$d-$(apk --print-arch)" in \
+      intel-x86_64) set -- "$@" intel-media-driver ;; \
+      intel-*) ;; \
+      amd-*) set -- "$@" mesa-va-gallium ;; \
+      *) echo "VIDEO_DRIVERS: intel, amd; not $d" >&2; exit 1 ;; \
+    esac; done; \
+    [ $# = 0 ] || apk add --no-cache "$@"
+COPY packaging/server/licenses/ /usr/share/licenses/kinolune-video-drivers/
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Kinolune server" \
       org.opencontainers.image.description="Kinolune media server: your library over the home network" \
@@ -119,9 +138,15 @@ COPY --from=ffmpeg-files /usr/lib/kinolune-server /usr/lib/kinolune-server
 # NO_COLOR: plain log lines in `docker logs` (tracing-subscriber honours it).
 ENV ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server \
     ALPHA_MEDIA_LISTEN=0.0.0.0:8487 \
+    ALPHA_MEDIA_CONTAINER=on \
     ALPHA_MEDIA_FFMPEG=/usr/lib/kinolune-server/ffmpeg \
     NO_COLOR=1
-USER 10001:10001
+# SRV-030: root for one moment. The program starts the keeper, which deletes
+# films for the owner and nothing else, and goes on as 10001 without any right
+# (server/src/keeper.rs). `--user 10001` works too: then films are deleted
+# where that account may do it by itself.
+ENV ALPHA_MEDIA_RUN_AS=10001
+USER 0:0
 WORKDIR /var/lib/kinolune-server
 VOLUME ["/var/lib/kinolune-server"]
 EXPOSE 8487/tcp 5353/udp

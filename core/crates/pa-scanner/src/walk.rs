@@ -60,6 +60,8 @@ pub(crate) struct Listed {
     /// Names of every folder in the listing, entered or not (a shallow
     /// rescan keeps the rows below them, NET-023).
     pub dirs: Vec<String>,
+    /// There is nothing in the folder, of any kind.
+    pub empty: bool,
     /// Folders queued for listing after this one, in total so far.
     pub dirs_queued: usize,
 }
@@ -124,6 +126,7 @@ fn worker(
 
         let mut subdirs = Vec::new();
         let mut dir_names = Vec::new();
+        let mut empty = false;
         // A bug in a backend (a panic) is this folder's error: unwinding
         // here would leave `active` counted forever and hang every other
         // worker and the scan with them.
@@ -135,6 +138,7 @@ fn worker(
         });
         let result = listed.map(|entries| {
             let mut files = Vec::new();
+            empty = entries.is_empty();
             for e in entries {
                 match e.metadata.kind {
                     EntryKind::Dir => {
@@ -173,6 +177,7 @@ fn worker(
                 dir,
                 result,
                 dirs: dir_names,
+                empty,
                 dirs_queued,
             })
             .is_err()

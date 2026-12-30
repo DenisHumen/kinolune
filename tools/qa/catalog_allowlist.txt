@@ -13,6 +13,7 @@
 about-more  # DSN-054: section container on About
 about-page  # DSN-054: scrolling content of About
 account-lamp  # light of the person on the account page (DSN-054)
+account-photo-busy  # ring round the photo while it is sent (SUB-042)
 achievement-*  # SUB-023: row of the achievements page, read only
 achievements-count  # SUB-023: «Открыто N из M» text
 achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
@@ -24,6 +25,9 @@ audiobooks-screen  # audiobooks page scroll view
 availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-156
 availability-row-*  # UI-053: status line container; its button is availability-fix-*
 availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
+away-body  # SRV-029: text of the window away from home, cited as SET-899
+away-offer-*  # SRV-029: the window away from home, cited as SET-899 and SET-900
+away-privacy  # SRV-029: small print of the window, cited as SET-899
 banner-art-*  # BUG-203: picture of the banner per title (crossfade key), cited as LIB-66
 bar-close-disc  # DSN-054: dark disc under the close button of the TV mini player (decoration), cited as MUS-106
 book-chapter-list  # chapter sheet list view container
@@ -48,8 +52,11 @@ connection-status-targets  # UI-053: section container
 cover-hero-title  # DSN-054: title on the large album or book
 cover-shelf-shape  # DSN-054: quiet plates while the library is read
 demo-banner  # PKG-013: the line «Demo library»; its button is demo-leave (ONB-38)
+detail-lower-picture  # DSN-067: пункт «…» на ТВ, проверяет tv_title_test
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
+detail-raise-picture  # DSN-067: пункт «…» на ТВ, проверяет tv_title_test
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
+detail-round-word  # DSN-067: the word of a round button in the focus of a TV, the button has a key of its own
 detail-top-shade  # DSN-054: shade under «Назад» of a phone, cited as CARD-69
 devices-folder-picked  # DSN-054: words «picked automatically / by you» under the folder
 downloads-page  # page scaffold of the Downloads screen
@@ -88,6 +95,7 @@ home-shelves-recent  # DSN-030: container of the «Недавно добавле
 home-top-fade  # DSN-030: phone fade mask under the floating top buttons on Home (decoration)
 in-app-notice-glass  # glass panel of an in-app notice (DSN-030); its buttons are cited
 inline-title  # status text: the page title in the phone's top bar (DSN-046)
+join-picture-*  # one of the four pictures two devices compare (SUB-043), cited as SYNC-79
 k-dialog-blur  # blur behind a v2 dialog (DSN-030, k_overlays.dart)
 k-sheet-glass  # glass panel of a v2 sheet (DSN-030, k_overlays.dart)
 k-sheet-tv  # a sheet opened as a centred window on TV (DSN-030, k_overlays.dart)
@@ -110,6 +118,7 @@ long-press-menu-section-*  # DSN-038: grey section title of the «•••» me
 media-delete-size  # LIB-029: total size line in the delete confirmation (text, not interactive)
 mini-player  # DSN-054: the mini player itself, cited by now-playing-bar
 mini-player-plate  # DSN-054: surface of the TV mini player, cited as mini-player-tv
+mini-player-tv  # DSN-064: the plate of pa_player, not shown in the app any more: the cover in the top bar is (nav-tv-playing)
 music-header-details  # album/artist header text line (MusicBrainz details)
 music-header-title  # DSN-054: title of an album, artist or list page
 nav-sidebar-panel  # DSN-035: focus group of the sidebar panel (container); tests tell its scroll view from the page
@@ -137,6 +146,8 @@ osd-ends-at  # time the film ends, under the title (DSN-047)
 osd-panel  # container of the OSD panel (side, bottom sheet or TV top panel); its controls cited as PLAY-83 – PLAY-90
 osd-transport  # layout row of the OSD transport buttons on a narrow screen
 osd-volume  # row of the volume: the button and the line are cited
+out-of-reach-mark  # sign on a card whose server is off, cited in the row of UI-085
+out-of-reach-notice  # text on the page of such a title, not interactive
 own-video-frame-*  # preview frame image of an own clip
 own-video-frame-box-*  # frame container of an own clip
 own-videos-grid  # grid container of «Мои видео»
@@ -173,21 +184,35 @@ season-tabs  # DSN-030: glass capsule around the season chips (show-season-*, CA
 server-chosen-*  # dynamic prefix; row of a chosen folder (SRV-021); its remove button is cited as SRC-173
 server-chosen-none  # «Папки ещё не выбраны» text (SRV-021)
 server-compat-advice  # «Обновите приложение/сервер» text on the server screens, not interactive (PKG-001)
+server-folder-closed  # SRV-028: why the folder is closed, cited as SRC-747
+server-folder-disk  # SRV-028: how to mount the disk, cited as SRC-747
 server-folder-empty  # «Здесь нет папок» text (SRV-021)
 server-folder-path  # path text of the open folder (SRV-021)
 server-kind-dialog  # container of the folder-type dialog; its options are cited as SRC-173
 server-library-*  # dynamic prefix; row of a server library; its buttons are cited as SRC-180, SRC-181
+server-machine  # UI-086: section «О сервере», nothing to press
+server-machine-disk-*  # UI-086: a disk of the server, a line of facts
+server-machine-memory  # UI-086: memory of the server, a line of facts
+server-machine-system  # UI-086: system, version and address, a line of facts
+server-machine-watching  # UI-086: how many devices watch now, a line of facts
 server-manage  # page of Settings → Server (SRV-021)
 server-manage-detail  # the line under server-manage-status (DSN-054, SRC-179)
 server-manage-empty  # no folders on the server text (SRV-021)
 server-manage-error  # error text of Settings → Server (SRV-021)
+server-manage-may-change  # SRV-028: warning text, cited as SRC-748
 server-manage-status  # «Всё актуально» / «Идёт сканирование» text (SRV-021, SRC-179)
+server-remote-config  # SRV-029: note that the config file decides, cited as SET-780
+server-remote-direct-lan  # SRV-029: note under the own address of the server
+server-remote-plus-users # a line of text (SET-898)
+server-remote-privacy  # SRV-029: small print about our relay
+server-remote-still-on # a line of text (SET-898)
 server-scan-*  # dynamic prefix; scan row of a chosen folder (SRV-021, SRC-174)
 server-scan-files-*  # dynamic prefix; «Найдено N файлов» text (SRV-021, SRC-174)
 server-setup  # page of the own-server setup (SRV-021); its steps are cited as SRC-170…SRC-176
 server-setup-error  # error text of the server setup (SRV-021, SRC-172)
-server-setup-name  # server name text on the owner step (SRV-021)
-server-setup-step  # «Шаг N из 3» text of the server setup (SRV-021)
+server-setup-intro  # SRV-029: one sentence over the fields of the setup
+server-setup-others  # SRV-029: what the other devices get, cited as SRC-174
+server-setup-yours  # SRV-029: «Сервер ваш · имя» in place of the fields, cited as SRC-172
 settings-content  # DSN-029: the scrolling content of a settings group (right pane or group page)
 settings-group-title  # DSN-029: heading of the open group in the right pane
 settings-groups  # DSN-029: the glass list of settings groups (rows are settings-group-*, SET-784)
@@ -240,7 +265,16 @@ title-frame-box-*  # container of the file's frame in place of a poster (META-04
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)
+tv-episode-still-*  # картинка за страницей сериала, меняется сама
 tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
+tv-keyboard-place  # место клавиатуры в дереве, само ничего не показывает
+tv-light  # DSN-061: the layer of light under the pages of the TV mode, nothing to press
+tv-quick-first  # DSN-064: the first page of the quick menu, a place
+tv-quick-options-*  # DSN-064: the page of a choice, a place
+tv-slot-*  # DSN-061: dynamic prefix; a place over the pages of the TV mode, what stands in it has keys of its own
+tv-state  # DSN-064: level bars of that plate, not shown in the app any more
+tv-wall-name  # DSN-065: стена всего, что не вошло в ряд, проверяет tv_home_test
+tv-wall-title  # DSN-065: стена всего, что не вошло в ряд, проверяет tv_home_test
 twitch-archive-calendar-dialog  # day picker dialog container, opened by twitch-archive-calendar (TWI-189)
 twitch-archive-library-empty  # empty-state text of the archive library (TWI-186)
 twitch-archive-no-matches  # «Ничего не нашлось» status text of the archive search (TWI-187)

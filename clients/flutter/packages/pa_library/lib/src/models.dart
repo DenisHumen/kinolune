@@ -213,6 +213,32 @@ class LibraryItem {
     unplayable: unplayable,
   );
 
+  /// This item with the picture at [url] while it has none of its own.
+  LibraryItem withPoster(String url) => LibraryItem(
+    id: id,
+    kind: kind,
+    title: title,
+    filePath: filePath,
+    streamUri: streamUri,
+    originalTitle: originalTitle,
+    year: year,
+    overview: overview,
+    posterUrl: url,
+    backdropUrl: backdropUrl,
+    showId: showId,
+    season: season,
+    episode: episode,
+    artist: artist,
+    album: album,
+    trackNumber: trackNumber,
+    durationMs: durationMs,
+    matchConfidence: matchConfidence,
+    tmdbId: tmdbId,
+    addedAt: addedAt,
+    versionCount: versionCount,
+    unplayable: unplayable,
+  );
+
   /// This episode numbered [season] × [episode] in another episode order
   /// (UI-010).
   LibraryItem renumbered(int? season, int? episode) => LibraryItem(

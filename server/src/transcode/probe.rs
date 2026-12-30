@@ -19,6 +19,17 @@ pub struct MediaInfo {
     pub video: Option<VideoInfo>,
     /// Audio streams, in file order.
     pub audio: Vec<AudioInfo>,
+    /// Subtitle streams, in file order.
+    pub subtitles: Vec<SubtitleInfo>,
+}
+
+/// A subtitle stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubtitleInfo {
+    /// Codec name as FFmpeg says it: `subrip`, `ass`, `hdmv_pgs_subtitle`…
+    pub codec: String,
+    /// ISO 639 language tag, when the file has one.
+    pub language: Option<String>,
 }
 
 /// A video stream.
@@ -175,6 +186,15 @@ pub fn parse(json: &[u8], ext: &str) -> Result<MediaInfo, String> {
             language: s.tags.language.clone(),
         })
         .collect();
+    let subtitles = probe
+        .streams
+        .iter()
+        .filter(|s| s.codec_type == "subtitle")
+        .map(|s| SubtitleInfo {
+            codec: s.codec_name.clone(),
+            language: s.tags.language.clone(),
+        })
+        .collect();
     Ok(MediaInfo {
         container: container(&probe.format.format_name, ext),
         duration_s,
@@ -182,6 +202,7 @@ pub fn parse(json: &[u8], ext: &str) -> Result<MediaInfo, String> {
         bitrate_kbps,
         video,
         audio,
+        subtitles,
     })
 }
 

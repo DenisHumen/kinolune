@@ -21,6 +21,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'server_anidb_section.dart';
+import 'server_machine_section.dart';
 import 'server_os_section.dart';
 import 'server_compat_notice.dart';
 import 'server_family_screen.dart';
@@ -28,8 +29,10 @@ import 'server_owner_session.dart';
 import 'server_remote_section.dart';
 import 'server_setup_screen.dart';
 import 'server_sync_section.dart';
+import 'server_trash_section.dart';
 import 'server_twitch_section.dart';
 import '../widgets/calm_error.dart';
+import '../widgets/closed_folder_help.dart';
 import '../sync/device_sync.dart' show SyncDeviceKind;
 import '../widgets/device_art.dart';
 import '../widgets/form_window.dart';
@@ -126,6 +129,23 @@ class _NewServerNoticeSwitchState extends State<NewServerNoticeSwitch> {
     });
   }
 
+  Future<void> _turn(bool on) async {
+    setState(() => _on = on);
+    try {
+      await widget.notices.setEnabled(on);
+    } on Object catch (e) {
+      debugPrint('New server notices not switched: $e');
+      final was = await widget.notices.enabled();
+      if (!mounted) return;
+      setState(() => _on = was);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.detailActionFailed)),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -135,19 +155,23 @@ class _NewServerNoticeSwitchState extends State<NewServerNoticeSwitch> {
       title: l.serverManageNoticeSwitch,
       subtitle: l.serverManageNoticeSwitchSubtitle,
       value: _on,
-      onChanged: (on) {
-        setState(() => _on = on);
-        unawaited(widget.notices.setEnabled(on));
-      },
+      onChanged: (on) => unawaited(_turn(on)),
     );
   }
 }
 
 class ServerManageScreen extends StatefulWidget {
-  const ServerManageScreen({super.key, required this.source});
+  const ServerManageScreen({
+    super.key,
+    required this.source,
+    this.more = false,
+  });
 
   /// The server as a source of this device (SRV-006).
   final ManagedSource source;
+
+  /// «Дополнительно» is open: the person came to change it (SRV-029).
+  final bool more;
 
   @override
   State<ServerManageScreen> createState() => _ServerManageScreenState();
@@ -278,7 +302,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     }
     final bad = [
       for (final lib in status.libraries)
-        if (lib.lastError != null) lib.name,
+        if (lib.lastError != null || lib.closedFolder != null) lib.name,
     ];
     if (bad.isNotEmpty) {
       return (
@@ -422,13 +446,17 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     fingerprint: widget.source.tlsPin,
   );
 
-  /// SRV-013: this device reaching the server outside the home; no owner
-  /// sign-in needed.
-  Widget? _remote(BuildContext context) => switch (Services.of(context)
-      .remoteAccess) {
-    final link? => ServerRemoteSection(link: link, sourceId: widget.source.id),
-    null => null,
-  };
+  /// SRV-013, SRV-029: the way to the server outside the home, closed: it
+  /// works by itself. No owner sign-in needed.
+  Widget? _remote(BuildContext context) =>
+      switch (Services.of(context).remoteAccess) {
+        final link? => ServerMore(
+          link: link,
+          sourceId: widget.source.id,
+          open: widget.more,
+        ),
+        null => null,
+      };
 
   Widget _signInPage(BuildContext context) {
     final l = context.l10n;
@@ -480,7 +508,10 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             ),
           ),
         ),
-        if (_remote(context) case final remote?) FormOutset(child: remote),
+        if (_remote(context) case final remote?) ...[
+          const SizedBox(height: 18),
+          remote,
+        ],
       ],
     );
   }
@@ -511,6 +542,16 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
         child: _trouble(context),
       ),
       if (status != null || !_away) RowsHeading(l.serverManageLibraries),
+      if (status?.mayChangeFiles ?? false)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Text(
+            l.serverFolderMayChange,
+            key: const ValueKey('server-manage-may-change'),
+            style: rowDetailStyle(context)
+                ?.copyWith(color: KColors.statusProblem),
+          ),
+        ),
       if (status == null)
         // Nothing is on its way while it does not answer.
         _away || _error != null
@@ -533,6 +574,25 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             onRescan: () => _act((s) => s.rescan(lib.id)),
             onRemove: lib.editable ? () => _remove(lib) : null,
           ),
+      // SRV-030: what was deleted and can still come back.
+      ServerTrashSection(
+        session: session,
+        revision: _revision,
+        onRestored: () =>
+            unawaited(Services.read(context).scan(sourceId: widget.source.id)),
+      ),
+      // UI-086: what the server runs on, what is free.
+      ServerMachineSection(
+        session: session,
+        revision: _revision,
+        onRenamed: (before, now) async {
+          // The source takes the new name and syncs it to the other devices;
+          // a name of its own, given by hand, stays.
+          final m = services.managedSource(widget.source.id);
+          if (m == null || m.name != before) return;
+          await services.updateSource(m.id, draftOf(m, name: now));
+        },
+      ),
       // SYNC-023: the family syncs through this server.
       ServerSyncSection(
         session: session,
@@ -546,10 +606,15 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
         ServerTwitchSection(session: session, revision: _revision),
       // DIST-035: only on a server with Kinolune OS.
       ServerOsSection(session: session, revision: _revision),
-      ?_remote(context),
+      if (_remote(context) case final remote?)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 18, 12, 0),
+          child: remote,
+        ),
     ];
     return WorkPage(
-      title: widget.source.name,
+      title:
+          services.managedSource(widget.source.id)?.name ?? widget.source.name,
       measure: 860,
       slivers: [
         // How the server is, in one sentence, and the one thing to do.
@@ -710,6 +775,7 @@ class _LibraryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final failed = library.lastError;
+    final closed = library.closedFolder;
     return ThingRow(
       picture: ThingPicture(
         icon: switch (library.content) {
@@ -717,15 +783,28 @@ class _LibraryRow extends StatelessWidget {
           'personal' => Icons.folder_special_outlined,
           _ => Icons.video_library_outlined,
         },
-        tone: failed == null ? null : KColors.statusProblem,
+        tone: failed == null && closed == null ? null : KColors.statusProblem,
       ),
       title: library.name,
       detail: [
-        l.serverSetupScanFiles(library.files),
+        // Nothing for lack of rights is not "nothing there".
+        if (closed != null && library.files == 0)
+          l.serverFolderNoAccess
+        else
+          l.serverSetupScanFiles(library.files),
         ?library.path,
         if (!library.editable) l.serverManageConfigLibrary,
       ].join(' · '),
-      below: failed == null
+      below: closed != null
+          ? Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: ClosedFolderHelp(
+                path: closed,
+                command: library.openCommand,
+                disk: library.closedDisk,
+              ),
+            )
+          : failed == null
           ? null
           : Padding(
               padding: const EdgeInsets.only(top: 2),

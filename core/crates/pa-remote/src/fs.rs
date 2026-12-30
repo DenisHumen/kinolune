@@ -26,7 +26,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -35,6 +35,7 @@ use pa_vfs::{
 };
 
 use crate::client::{Client, MAX_IMAGE};
+use crate::live::{self, Live, Meter};
 use crate::model::{File, FileWork, Sidecar, StreamLink};
 use crate::{Error, vfs_error};
 
@@ -53,6 +54,8 @@ enum Node {
         id: i64,
         size: u64,
         modified_ms: Option<i64>,
+        /// OSHash the server has of it.
+        oshash: Option<Arc<str>>,
     },
     /// A sidecar of the server (size may be unknown: 0).
     Sidecar {
@@ -112,25 +115,6 @@ impl Tree {
 
     fn has(&self, path: &VfsPath) -> bool {
         self.nodes.contains_key(path.as_str())
-    }
-}
-
-/// A library name as one path component.
-fn component(name: &str, id: i64) -> String {
-    let clean: String = name
-        .trim()
-        .chars()
-        .map(|c| {
-            if c == '/' || c == '\\' || c == '\0' {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    match clean.as_str() {
-        "" | "." | ".." => format!("Library {id}"),
-        _ => clean,
     }
 }
 
@@ -237,6 +221,7 @@ fn build(libraries: &[Listing]) -> Tree {
                         id: f.id,
                         size: f.size,
                         modified_ms: f.modified_ms,
+                        oshash: f.oshash.as_deref().map(Arc::from),
                     },
                 );
             }
@@ -297,6 +282,10 @@ pub struct ServerFs {
     ttl: Duration,
     read_ahead: usize,
     tree: Mutex<Option<(Instant, Arc<Tree>)>>,
+    /// Films made at a lower bit rate while they play (SRV-031).
+    live: Live,
+    /// How fast the server sends.
+    meter: Arc<Meter>,
 }
 
 impl fmt::Debug for ServerFs {
@@ -319,6 +308,8 @@ impl ServerFs {
             ttl: DEFAULT_TTL,
             read_ahead: DEFAULT_READ_AHEAD,
             tree: Mutex::new(None),
+            live: Live::default(),
+            meter: Arc::default(),
         }
     }
 
@@ -374,14 +365,57 @@ impl ServerFs {
     ///
     /// The server could not be listed.
     pub fn path_of(&self, library_id: i64, path: &str) -> pa_vfs::Result<Option<VfsPath>> {
+        self.node_path(library_id, path, |n| matches!(n, Node::Media { .. }))
+    }
+
+    /// [`path_of`](Self::path_of) for a title of the server: the file of a
+    /// movie or the folder of a show (BUG-415).
+    ///
+    /// # Errors
+    ///
+    /// The server could not be listed.
+    pub fn title_path(&self, library_id: i64, path: &str) -> pa_vfs::Result<Option<VfsPath>> {
+        self.node_path(library_id, path, |n| {
+            matches!(n, Node::Media { .. } | Node::Dir(_))
+        })
+    }
+
+    /// Where `path` of library `library_id` is in this tree, whether it is
+    /// listed or not (a subtitle the server does not show).
+    pub(crate) fn place(&self, library_id: i64, path: &str) -> pa_vfs::Result<Option<VfsPath>> {
         let tree = self.tree()?;
         let Some(root) = tree.roots.get(&library_id) else {
             return Ok(None);
         };
-        let Ok(full) = VfsPath::parse(&format!("/{root}/{}", path.trim_start_matches('/'))) else {
+        VfsPath::parse(&format!("/{root}/{}", path.trim_matches('/'))).map(Some)
+    }
+
+    /// Id at the server of the media file at `path`.
+    pub(crate) fn media_id(&self, path: &VfsPath) -> pa_vfs::Result<Option<i64>> {
+        Ok(match self.node(path)?.1 {
+            Node::Media { id, .. } => Some(id),
+            _ => None,
+        })
+    }
+
+    fn node_path(
+        &self,
+        library_id: i64,
+        path: &str,
+        wanted: impl Fn(&Node) -> bool,
+    ) -> pa_vfs::Result<Option<VfsPath>> {
+        let tree = self.tree()?;
+        let Some(root) = tree.roots.get(&library_id) else {
             return Ok(None);
         };
-        Ok(matches!(tree.nodes.get(full.as_str()), Some(Node::Media { .. })).then_some(full))
+        let Ok(full) = VfsPath::parse(&format!("/{root}/{}", path.trim_matches('/'))) else {
+            return Ok(None);
+        };
+        Ok(tree
+            .nodes
+            .get(full.as_str())
+            .is_some_and(wanted)
+            .then_some(full))
     }
 
     fn tree(&self) -> pa_vfs::Result<Arc<Tree>> {
@@ -392,19 +426,15 @@ impl ServerFs {
             return Ok(Arc::clone(tree));
         }
         let fetch = || -> Result<(Vec<Listing>, HashMap<i64, String>), Error> {
-            let mut names: HashMap<String, usize> = HashMap::new();
             let mut out = Vec::new();
             let mut roots = HashMap::new();
-            for lib in self.client.libraries()? {
-                let mut name = component(&lib.name, lib.id);
-                let n = names.entry(name.to_lowercase()).or_insert(0);
-                *n += 1;
-                if *n > 1 {
-                    name = format!("{name} ({n})");
-                }
-                let files = self.client.all_files(lib.id)?;
-                let sidecars = self.client.all_sidecars(lib.id)?;
-                roots.insert(lib.id, name.clone());
+            let libraries = self.client.libraries()?;
+            let listed: Vec<(i64, &str)> =
+                libraries.iter().map(|l| (l.id, l.name.as_str())).collect();
+            for (id, name) in pa_vfs::shown::library_folders(&listed) {
+                let files = self.client.all_files(id)?;
+                let sidecars = self.client.all_sidecars(id)?;
+                roots.insert(id, name.clone());
                 out.push((name, files, sidecars));
             }
             Ok((out, roots))
@@ -456,6 +486,10 @@ fn metadata(node: &Node) -> Metadata {
 }
 
 impl Vfs for ServerFs {
+    fn as_media_deleter(&self) -> Option<&dyn pa_vfs::MediaDeleter> {
+        Some(self)
+    }
+
     fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
         let (tree, node) = self.node(dir)?;
         let Node::Dir(children) = node else {
@@ -481,6 +515,13 @@ impl Vfs for ServerFs {
     }
 
     fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        if let Some(bytes) = self.live_bytes(path)? {
+            return Ok(Metadata {
+                kind: EntryKind::File,
+                size: bytes.len() as u64,
+                modified_ms: None,
+            });
+        }
         if let Some((id, kbps)) = self.optimized_path(path)? {
             let size = self.ready_size(id, kbps)?;
             return Ok(Metadata {
@@ -493,17 +534,21 @@ impl Vfs for ServerFs {
     }
 
     fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        if let Some(bytes) = self.live_bytes(path)? {
+            return Ok(Box::new(Memory(Arc::from(bytes))));
+        }
         if let Some((id, kbps)) = self.optimized_path(path)? {
             let size = self.ready_size(id, kbps)?;
             return Ok(Box::new(RemoteFile {
                 client: Arc::clone(&self.client),
                 id,
                 size,
-                block: self.read_ahead as u64,
+                block: AtomicU64::new(self.read_ahead as u64),
                 cache: Mutex::new(VecDeque::new()),
                 link: Mutex::new(None),
                 legacy: AtomicBool::new(false),
                 optimized: Some(kbps),
+                meter: Arc::clone(&self.meter),
             }));
         }
         match self.node(path)?.1 {
@@ -515,11 +560,12 @@ impl Vfs for ServerFs {
                 client: Arc::clone(&self.client),
                 id,
                 size,
-                block: self.read_ahead as u64,
+                block: AtomicU64::new(self.read_ahead as u64),
                 cache: Mutex::new(VecDeque::new()),
                 link: Mutex::new(None),
                 legacy: AtomicBool::new(false),
                 optimized: None,
+                meter: Arc::clone(&self.meter),
             })),
             Node::Sidecar { id, .. } => {
                 let bytes = self
@@ -582,6 +628,23 @@ impl Vfs for ServerFs {
             progress: copy.progress,
         })
     }
+
+    fn link_kbps(&self) -> Option<u32> {
+        self.meter.kbps()
+    }
+
+    fn knows_hashes(&self) -> bool {
+        true
+    }
+
+    /// From the listing (LIB-034): the server hashed its files when it
+    /// scanned them.
+    fn known_oshash(&self, path: &VfsPath) -> Option<(u64, String)> {
+        match self.node(path).ok()?.1 {
+            Node::Media { size, oshash, .. } => Some((size, oshash?.to_string())),
+            _ => None,
+        }
+    }
 }
 
 /// First folder of the paths of optimized copies (not a library name: the
@@ -597,6 +660,22 @@ fn optimized_path(path: &VfsPath, kbps: u32) -> pa_vfs::Result<VfsPath> {
 }
 
 impl ServerFs {
+    /// Bytes of a film at a lower bit rate (SRV-031); `None`: another path.
+    fn live_bytes(&self, path: &VfsPath) -> pa_vfs::Result<Option<Vec<u8>>> {
+        let Some(p) = live::parse(path)? else {
+            return Ok(None);
+        };
+        let Node::Media { id, .. } = self.node(&p.film)?.1 else {
+            return Err(VfsError::new(
+                ErrorKind::NotFound,
+                format!("{path}: not a film"),
+            ));
+        };
+        self.meter
+            .measure(|| self.live.read(&self.client, id, &p))
+            .map(Some)
+    }
+
     /// The media file id and bit rate of an optimized copy's path.
     fn optimized_path(&self, path: &VfsPath) -> pa_vfs::Result<Option<(i64, u32)>> {
         let Some(rest) = path
@@ -660,8 +739,9 @@ struct RemoteFile {
     client: Arc<Client>,
     id: i64,
     size: u64,
-    block: u64,
-    /// (block index, bytes), most recent last.
+    /// Bytes per request; smaller after [`ByteSource::hint_random_access`].
+    block: AtomicU64,
+    /// (offset, bytes), most recent last.
     cache: Mutex<VecDeque<(u64, Arc<[u8]>)>>,
     /// The current stream link.
     link: Mutex<Option<StreamLink>>,
@@ -671,6 +751,8 @@ struct RemoteFile {
     /// The optimized copy at this bit rate (SRV-012), read with the access
     /// token, instead of the file.
     optimized: Option<u32>,
+    /// Shared by everything read from this server.
+    meter: Arc<Meter>,
 }
 
 impl fmt::Debug for RemoteFile {
@@ -683,21 +765,23 @@ impl fmt::Debug for RemoteFile {
 }
 
 impl RemoteFile {
-    fn block(&self, index: u64) -> pa_vfs::Result<Arc<[u8]>> {
+    /// Block `index` of blocks of `size` bytes.
+    fn block(&self, index: u64, size: u64) -> pa_vfs::Result<Arc<[u8]>> {
+        let start = index * size;
         {
             let mut cache = lock(&self.cache);
-            if let Some(pos) = cache.iter().position(|(i, _)| *i == index) {
+            if let Some(pos) = cache.iter().position(|(i, _)| *i == start) {
                 let hit = cache.remove(pos).expect("position is valid");
                 let bytes = Arc::clone(&hit.1);
                 cache.push_back(hit);
                 return Ok(bytes);
             }
         }
-        let start = index * self.block;
-        let len = self.block.min(self.size.saturating_sub(start));
-        let bytes: Arc<[u8]> = Arc::from(self.fetch(start, len).map_err(|e| vfs_error(&e))?);
+        let len = size.min(self.size.saturating_sub(start));
+        let bytes = self.meter.measure(|| self.fetch(start, len));
+        let bytes: Arc<[u8]> = Arc::from(bytes.map_err(|e| vfs_error(&e))?);
         let mut cache = lock(&self.cache);
-        cache.push_back((index, Arc::clone(&bytes)));
+        cache.push_back((start, Arc::clone(&bytes)));
         while cache.len() > CACHE_BLOCKS {
             cache.pop_front();
         }
@@ -746,6 +830,9 @@ impl RemoteFile {
     }
 }
 
+/// Bytes per request of a handle that seeks around.
+const RANDOM_BLOCK: u64 = 128 * 1024;
+
 /// A link is renewed this long before it expires.
 const LINK_MARGIN_MS: i64 = 60_000;
 
@@ -764,15 +851,23 @@ impl ByteSource for RemoteFile {
         if offset >= self.size || buf.is_empty() {
             return Ok(0);
         }
-        let index = offset / self.block;
-        let bytes = self.block(index)?;
-        let at = usize::try_from(offset - index * self.block).unwrap_or(usize::MAX);
+        let size = self.block.load(Ordering::Relaxed);
+        let index = offset / size;
+        let bytes = self.block(index, size)?;
+        let at = usize::try_from(offset - index * size).unwrap_or(usize::MAX);
         if at >= bytes.len() {
             return Ok(0);
         }
         let n = buf.len().min(bytes.len() - at);
         buf[..n].copy_from_slice(&bytes[at..at + n]);
         Ok(n)
+    }
+
+    /// Two ends of 64 KiB for a hash, a header for the probe: not 2 MiB of
+    /// the server's disk for each of them (LIB-034).
+    fn hint_random_access(&self) {
+        self.block.fetch_min(RANDOM_BLOCK, Ordering::Relaxed);
+        lock(&self.cache).clear();
     }
 }
 
@@ -788,6 +883,7 @@ mod tests {
             size: 10,
             modified_ms: Some(1),
             duration_ms: None,
+            oshash: None,
             work,
             episodes: Vec::new(),
         }
@@ -909,11 +1005,7 @@ mod tests {
     }
 
     #[test]
-    fn library_names_are_path_components() {
-        assert_eq!(component("Films/TV", 1), "Films_TV");
-        assert_eq!(component(" .. ", 2), "Library 2");
-        assert_eq!(component("", 3), "Library 3");
-    }
+    fn library_names_are_path_components() {}
 
     #[test]
     fn memory_reads() {

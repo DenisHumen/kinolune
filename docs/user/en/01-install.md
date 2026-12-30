@@ -6,12 +6,12 @@ Download Kinolune from [GitHub Releases](https://github.com/DenisHumen/kinolune/
 
 | Device | File |
 |---|---|
-| Windows 10 and 11 (64-bit) | `kinolune-<version>-windows-x64-setup.exe` — installer (recommended), or `…-windows-x64.zip` — portable copy |
+| Windows 10 and 11 (64-bit) | `kinolune-<version>-windows-x64-setup.exe` |
 | Mac with Apple silicon (M1 or newer) | `kinolune-<version>-macos-arm64.dmg` |
 | Mac with an Intel processor | `kinolune-<version>-macos-x86_64.dmg` |
 | Linux (x86_64) | `kinolune-<version>-x86_64.AppImage` (recommended), `…-linux-amd64.deb` or `…-linux-x86_64.rpm` |
 | Linux on ARM (aarch64: Raspberry Pi 5, ARM laptops) | `kinolune-<version>-aarch64.AppImage`, `…-linux-arm64.deb` or `…-linux-aarch64.rpm` |
-| Android phone, tablet, Android TV, Google TV | `kinolune-<version>-android-universal.apk` works everywhere. If you know the processor: `arm64-v8a` (nearly all modern devices), `armeabi-v7a` (old and budget TV boxes), `x86_64` (emulators) |
+| Android phone, tablet, Android TV, Google TV | `kinolune-<version>-android-arm64-v8a.apk` — nearly all modern devices. If Android answers "App not installed", take `…-android-armeabi-v7a.apk` (old and budget TV boxes) |
 
 There are no builds for iPhone, iPad or Apple TV yet.
 
@@ -24,8 +24,6 @@ GitHub builds are "full" builds: they include in-app updates and Twitch download
 3. The first time Kinolune searches for network folders, Windows asks about the firewall. Allow Kinolune on **private** networks, or computers and NAS boxes on your home network will not be found.
 
 To uninstall: Settings → Apps → Kinolune → Uninstall. Your library and settings stay; network passwords are kept in Windows Credential Manager.
-
-**Portable copy (zip).** Unpack the whole archive to any folder you can write to (for example Documents\Kinolune) and run `Kinolune.exe`. Keep the exe together with the other files. A portable copy does not update itself: the app tells you about a new version, and you unpack it yourself.
 
 ## macOS
 
@@ -74,7 +72,7 @@ You need a distribution with glibc 2.39 or newer (for example Ubuntu 24.04+, Fed
 
 2. Start the AppImage with a double-click or from a terminal.
 
-If the AppImage does not start and mentions FUSE, install `libfuse2` (on Ubuntu 24.04: `libfuse2t64`), or use the `tar.gz`: unpack it and run `./kinolune`.
+If the AppImage does not start and mentions FUSE, install `libfuse2` (on Ubuntu 24.04: `libfuse2t64`), or run it without FUSE: `./kinolune-<version>-x86_64.AppImage --appimage-extract-and-run`.
 
 `kinolune://` links and "Open With → Kinolune" appear once the AppImage is integrated into your menu (for example with Gear Lever or AppImageLauncher).
 
@@ -87,6 +85,8 @@ If the AppImage does not start and mentions FUSE, install `libfuse2` (on Ubuntu 
 On Android TV and Google TV the app appears in the launcher with the Kinolune banner and works with the remote right away.
 
 If Android says the app was "not installed" while Kinolune is already there, the old version was signed with a different key (as the very first alphas were). Uninstall the old version and install the new one. The library is then scanned again.
+
+**With Obtainium.** If you update your apps with [Obtainium](https://github.com/ImranR98/Obtainium), add `https://github.com/DenisHumen/kinolune` and turn on "Include prereleases" (only pre-releases exist so far). The same page also has releases of the server, which contain no APK, so keep "Fallback to older releases" on and put `^Kinolune [0-9]` into "Filter release titles by regex". Obtainium picks the processor itself.
 
 ## First start
 
@@ -104,7 +104,7 @@ You can open the assistant again: Settings → About → Setup assistant.
 |---|---|
 | Windows installer, macOS, Linux AppImage | The update is downloaded and verified in the background. When it is ready, press "Restart". On Windows it is also installed when you quit the app; if you open Kinolune again right away, the update waits until the next time you quit. Kinolune never restarts by itself in the middle of a movie or a stream |
 | Android | "Download" → system installer → Update. If Android asks, allow Kinolune to install apps ("Allow installs", then "Try again") |
-| Windows zip, Linux tar.gz, .deb/.rpm packages, Flatpak, Snap | The app only tells you about the new version; "Download" opens the right file in your browser |
+| .deb and .rpm packages | The app only tells you about the new version. If you installed from the repository, update with the system: `sudo apt update && sudo apt install --only-upgrade kinolune` or `sudo dnf upgrade --refresh kinolune` |
 
 Every downloaded file is checked against the release signature. If the file is damaged or tampered with, Kinolune deletes it and installs nothing.
 

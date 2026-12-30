@@ -21,6 +21,7 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/system_transparency.dart';
+import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
 import 'package:kinolune/screens/episode_row.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
@@ -520,7 +521,13 @@ void main() {
     film('show: every episode, $name', (t) async {
       await start(t, Section.shows);
       await _open(t, 'Orchard Street');
-      await showClearOfBar(t, find.byKey(showAllEpisodesKey));
+      if (tv) {
+        // DSN-067: in «…» there.
+        await t.tap(find.byKey(detailMoreKey));
+        await settle(t, 8);
+      } else {
+        await showClearOfBar(t, find.byKey(showAllEpisodesKey));
+      }
       await t.tap(find.byKey(showAllEpisodesKey));
       await settle(t, 14);
       if (tv) await pressKey(t, LogicalKeyboardKey.arrowDown);
@@ -562,6 +569,27 @@ void main() {
         player.setStatsVisible(true);
         await settle(t, 14);
         await _frame(t, 'panel-$id-stats-$name');
+        if (tv && id == 'dark') {
+          // What a TV offers over the clean film (DSN-068).
+          player.setStatsVisible(false);
+          player.osd.hide();
+          player.upNext.show(
+            UpNextItem(
+              request: const PlayRequest(uri: '/e2.mkv', title: 'S1 E2 Memory'),
+              onProgress: (_, _) {},
+              picture: (_) => const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF7A3B12), Color(0xFFE0A050)],
+                  ),
+                ),
+              ),
+            ),
+          );
+          await settle(t, 20);
+          await _frame(t, 'offer-next-$name');
+          player.upNext.hide();
+        }
         await _done(t);
       });
     }

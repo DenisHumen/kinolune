@@ -19,6 +19,7 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 import '../diagnostics/install_count_notice.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../plus/plus_free_end.dart';
 import '../profiles/grown_ups_only.dart';
 import '../review/frame_search_notice.dart';
 import '../review/hash_notices.dart';
@@ -32,7 +33,12 @@ import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
 import '../start/start_trace.dart';
 import '../sync/live_progress.dart';
+import '../sync/own_devices_cards.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/home/tv_first_cards.dart';
+import '../tv_mode/home/tv_first_row.dart';
+import '../tv_mode/home/tv_wall_page.dart';
+import '../tv_mode/home/tv_turn.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 import '../shell/glass_nav_bar.dart' show BelowBar;
@@ -42,6 +48,7 @@ import '../widgets/format.dart';
 import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/local_pictures.dart';
+import '../widgets/reach_art.dart';
 import '../widgets/moon.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
@@ -121,6 +128,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Null until they are read.
   final _recent = ValueNotifier<List<HomeShelf>?>(null);
   final _shelves = ValueNotifier<List<HomeShelf>?>(null);
+
+  /// All of the favourites, for the wall behind their shelf (DSN-065).
+  final _starred = ValueNotifier<List<LibraryItem>?>(null);
   final _debounce = Debouncer(const Duration(milliseconds: 200));
 
   /// The library changed: rows of this screen were read again.
@@ -133,9 +143,11 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<List<ContinueEntry>>? _continueSub;
   StreamSubscription<List<UpNextEntry>>? _nextSub;
   StreamSubscription<List<HomeShelf>>? _recentSub, _shelvesSub;
+  StreamSubscription<List<LibraryItem>>? _starredSub;
   Library? _lib;
   late HomeFeed _feed;
-  Stream<List<LibraryItem>>? _movies, _shows, _tracks;
+  Stream<LibraryPage>? _movies, _shows;
+  Stream<List<LibraryItem>>? _tracks;
 
   @override
   void didChangeDependencies() {
@@ -178,6 +190,8 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(_recentSub?.cancel());
       _recentSub = _follow(_feed.recentShelves(), _recent);
       _shelvesSub = _follow(_feed.moreShelves(), _shelves);
+      unawaited(_starredSub?.cancel());
+      _starredSub = _follow(_feed.allFavorites(), _starred);
     }
   }
 
@@ -187,12 +201,14 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(_recentSub?.cancel());
     unawaited(_nextSub?.cancel());
     unawaited(_shelvesSub?.cancel());
+    unawaited(_starredSub?.cancel());
     _debounce.dispose();
     _featured.dispose();
     _continue.dispose();
     _recent.dispose();
     _next.dispose();
     _shelves.dispose();
+    _starred.dispose();
     _mainAction.dispose();
     super.dispose();
   }
@@ -220,9 +236,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final family = Services.of(context).serverFamily;
-    return StreamBuilder<List<LibraryItem>>(
+    return StreamBuilder<LibraryPage>(
       stream: _movies,
-      builder: (context, moviesSnap) => StreamBuilder<List<LibraryItem>>(
+      builder: (context, moviesSnap) => StreamBuilder<LibraryPage>(
         stream: _shows,
         builder: (context, showsSnap) => StreamBuilder<List<LibraryItem>>(
           stream: _tracks,
@@ -236,23 +252,34 @@ class _HomeScreenState extends State<HomeScreen> {
               // is far down, and all of its tracks may take a while.
               bool known(AsyncSnapshot<Object?> s) => s.hasData || s.hasError;
               final films =
-                  (moviesSnap.data?.isNotEmpty ?? false) ||
-                  (showsSnap.data?.isNotEmpty ?? false);
+                  (moviesSnap.data?.items.isNotEmpty ?? false) ||
+                  (showsSnap.data?.items.isNotEmpty ?? false);
               final read =
                   known(moviesSnap) &&
                   known(showsSnap) &&
                   (films || known(tracksSnap));
               if (!read || !_continueRead) return const SizedBox.expand();
               StartTrace.instance.mark('home');
+              List<LibraryItem> titles(
+                ItemKind kind,
+                AsyncSnapshot<LibraryPage> page,
+              ) {
+                final own = page.data?.items ?? const <LibraryItem>[];
+                return family?.merge(kind, own) ?? own;
+              }
+
+              // With those of the servers the list is whole; else it is the
+              // first page, and the library says how many there are.
+              int total(List<LibraryItem> all, AsyncSnapshot<LibraryPage> p) =>
+                  math.max(all.length, p.data?.total ?? 0);
+              final movies = titles(ItemKind.movie, moviesSnap);
+              final shows = titles(ItemKind.show, showsSnap);
               return _build(
                 context,
-                family?.merge(ItemKind.movie, moviesSnap.data ?? const []) ??
-                    moviesSnap.data ??
-                    const [],
-                family?.merge(ItemKind.show, showsSnap.data ?? const []) ??
-                    showsSnap.data ??
-                    const [],
+                movies,
+                shows,
                 tracksSnap.data ?? const [],
+                totals: (total(movies, moviesSnap), total(shows, showsSnap)),
               );
             },
           ),
@@ -265,8 +292,9 @@ class _HomeScreenState extends State<HomeScreen> {
     BuildContext context,
     List<LibraryItem> movies,
     List<LibraryItem> shows,
-    List<LibraryItem> tracks,
-  ) {
+    List<LibraryItem> tracks, {
+    required (int, int) totals,
+  }) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final albums = groupAlbums(l, tracks);
@@ -324,8 +352,12 @@ class _HomeScreenState extends State<HomeScreen> {
             const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
             // BUG-072: another device of the user's is on the LAN.
             const GrownUpsOnly(child: HomeFamilyBanner(padTop: true)),
+            // SUB-043: a source the other devices removed, cloud sync on.
+            const GrownUpsOnly(child: HomeOwnDevices(padTop: true)),
             // SUB-030: what is counted, said before the first count.
             const GrownUpsOnly(child: InstallCountNoticeBanner(padTop: true)),
+            // SUB-028: free Kinolune+ is ending.
+            const GrownUpsOnly(child: PlusFreeEndBanner(padTop: true)),
             Expanded(child: empty),
           ],
         ),
@@ -336,12 +368,26 @@ class _HomeScreenState extends State<HomeScreen> {
         : (shows.isNotEmpty ? shows.first : null);
     final feed = _feed;
     final books = Services.of(context).audiobooks;
+    // DSN-065: on a TV one low row under the picture of the film.
+    final first = d.isTv && initial != null;
+    final services = Services.of(context);
+    final live = first && services.twitchShown.value
+        ? HomeLiveController.of(services)
+        : null;
     final list = ListView(
       key: const ValueKey('home-list'),
       padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
       clipBehavior: Clip.none,
       children: [
-        if (initial != null)
+        if (first)
+          ListenableBuilder(
+            listenable: Listenable.merge([_continue, _next, _recent, ?live]),
+            builder: (context, _) => _HomePart(
+              read: _next.value != null && _recent.value != null,
+              child: _tvFirst(context, initial, live),
+            ),
+          )
+        else if (initial != null)
           ListenableBuilder(
             listenable: Listenable.merge([_featured, _continue, _next]),
             // The hero may be the next episode: the first frame waits for it.
@@ -356,7 +402,22 @@ class _HomeScreenState extends State<HomeScreen> {
         else
           SizedBox(height: d.safeTop(context)),
         // TWI-046: «Сейчас в эфире», the first row while Streams is on.
-        const HomeLiveShelf(key: ValueKey('home-live')),
+        ListenableBuilder(
+          listenable: Listenable.merge([_continue, _next, ?live]),
+          builder: (context, _) => HomeLiveShelf(
+            key: const ValueKey('home-live'),
+            shownAbove: live != null && _tvEntries().isEmpty,
+          ),
+        ),
+        // UI-085: why some of the cards have no colour.
+        ServerOffNotice(
+          margin: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            0,
+            d.pageInsets.right,
+            d.rowGap,
+          ),
+        ),
         // SYNC-003: a title another paired device plays right now.
         const HandoffBanner(),
         // META-034: unsure recognitions, one tap from home.
@@ -367,15 +428,19 @@ class _HomeScreenState extends State<HomeScreen> {
         const GrownUpsOnly(child: FrameSearchNoticeBanner()),
         // SUB-030: installs are counted — said before the first count.
         const GrownUpsOnly(child: InstallCountNoticeBanner()),
+        // SUB-028: free Kinolune+ is ending.
+        const GrownUpsOnly(child: PlusFreeEndBanner()),
         // SRV-021: a Kinolune server without an owner on the network.
         const GrownUpsOnly(child: ServerFoundBanner()),
         // BUG-072: another device of the user's is on the LAN.
         const GrownUpsOnly(child: HomeFamilyBanner()),
+        // SUB-043: a source the other devices removed, cloud sync on.
+        const GrownUpsOnly(child: HomeOwnDevices()),
         ValueListenableBuilder<List<ContinueEntry>>(
           key: const ValueKey('home-continue'),
           valueListenable: _continue,
           builder: (context, cw, _) => _ContinueRow(
-            entries: cw,
+            entries: first ? const [] : cw,
             onFocus: (e, f) =>
                 _feature(_HeroPick(e.show ?? e.item!, resume: e), f),
           ),
@@ -384,7 +449,7 @@ class _HomeScreenState extends State<HomeScreen> {
           key: const ValueKey('home-up-next'),
           valueListenable: _next,
           builder: (context, next, _) => _UpNextRow(
-            entries: next ?? const [],
+            entries: first ? const [] : next ?? const [],
             onFocus: (e, f) => _feature(_HeroPick.upNext(e), f),
           ),
         ),
@@ -395,14 +460,20 @@ class _HomeScreenState extends State<HomeScreen> {
           onFocus: _featureItem,
         ),
         // One «Недавно добавленные» row of movies and shows.
-        ValueListenableBuilder<List<HomeShelf>?>(
+        ListenableBuilder(
           key: const ValueKey('home-shelves-recent'),
-          valueListenable: _recent,
-          builder: (context, shelves, _) {
+          listenable: Listenable.merge([_rowsRead, ?live]),
+          builder: (context, _) {
+            final shelves = _recent.value;
             final recent = homeRecentlyAdded(shelves ?? const []);
             return _HomePart(
               read: shelves != null,
-              child: recent.isEmpty
+              // Not twice: it may be the first row of a TV.
+              child:
+                  recent.isEmpty ||
+                      (first &&
+                          _tvEntries().isEmpty &&
+                          (live?.streams.isEmpty ?? true))
                   ? const SizedBox.shrink()
                   : _PosterShelf(
                       key: const ValueKey('home-shelf-recent'),
@@ -419,11 +490,19 @@ class _HomeScreenState extends State<HomeScreen> {
           create: feed.favorites,
           builder: (context, items) => (items == null || items.isEmpty)
               ? const SizedBox.shrink()
-              : _PosterShelf(
-                  key: const ValueKey('home-shelf-favorites'),
-                  title: l.homeFavorites,
-                  items: items,
-                  onFocus: _featureItem,
+              : ValueListenableBuilder<List<LibraryItem>?>(
+                  valueListenable: _starred,
+                  builder: (context, all, _) => _PosterShelf(
+                    key: const ValueKey('home-shelf-favorites'),
+                    title: l.homeFavorites,
+                    items: items,
+                    onFocus: _featureItem,
+                    // Elsewhere the library has the filter at hand.
+                    onSeeAll: d.isTv && (all?.isNotEmpty ?? false)
+                        ? _openStarred
+                        : null,
+                    total: all?.length,
+                  ),
                 ),
         ),
         // UI-083: the user's playlists and those of a media server.
@@ -451,6 +530,7 @@ class _HomeScreenState extends State<HomeScreen> {
             key: const ValueKey('home-row-movies'),
             title: l.navMovies,
             items: movies.take(HomeFeed.rowLimit).toList(),
+            total: totals.$1,
             onSeeAll: () => widget.onOpenSection?.call(1),
             onFocus: _featureItem,
           ),
@@ -459,6 +539,7 @@ class _HomeScreenState extends State<HomeScreen> {
             key: const ValueKey('home-row-shows'),
             title: l.navShows,
             items: shows.take(HomeFeed.rowLimit).toList(),
+            total: totals.$2,
             onSeeAll: () => widget.onOpenSection?.call(2),
             onFocus: _featureItem,
           ),
@@ -496,7 +577,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
                 (d.isTv ? 12 : 6),
             onSeeAll: () => widget.onOpenSection?.call(3),
-            seeAllTileWidth: d.landscapeWidth,
+            seeAllTileWidth: d.albumWidth,
+            seeAllAspect: 1,
+            total: albums.length,
             itemBuilder: (context, i) => AlbumCard(
               width: d.albumWidth,
               seed: albums[i].artSeed,
@@ -527,7 +610,69 @@ class _HomeScreenState extends State<HomeScreen> {
     // rail the fade ended at the rail's edge as a vertical seam (BUG-124).
     return NavLayout.of(context) == NavLayout.tabs
         ? _PhoneTopFade(child: list)
+        : first
+        ? TvTurns(child: list)
         : list;
+  }
+
+  List<Object> _tvEntries({bool all = false}) =>
+      tvFirstEntries(_continue.value, _next.value ?? const [], all: all);
+
+  void _openStarred() => Navigator.of(context)
+      .push(
+        MaterialPageRoute<void>(
+          builder: (_) => TvWallPage(
+            title: (context, n) => '${context.l10n.homeFavorites} · $n',
+            changes: _starred,
+            cards: (context) =>
+                tvTitleCards(context, _starred.value ?? const []),
+          ),
+        ),
+      )
+      .ignore();
+
+  /// DSN-065: what the first row had no place for is there too.
+  void _openStarted() => Navigator.of(context)
+      .push(
+        MaterialPageRoute<void>(
+          builder: (_) => TvWallPage(
+            title: (context, n) => context.l10n.tvAllStarted(n),
+            changes: Listenable.merge([_continue, _next]),
+            cards: (context) =>
+                tvFirstCards(context, _tvEntries(all: true), const []),
+          ),
+        ),
+      )
+      .ignore();
+
+  Widget _tvFirst(
+    BuildContext context,
+    LibraryItem initial,
+    HomeLiveController? live,
+  ) {
+    final l = context.l10n;
+    final entries = _tvEntries();
+    final streams = entries.isEmpty && live != null
+        ? tvLiveCards(context, live)
+        : const <TvFirstCard>[];
+    if (streams.isNotEmpty) {
+      return TvFirstRow(
+        key: const ValueKey('tv-home-first'),
+        cards: streams,
+        label: l.twitchLiveNow,
+        allWide: true,
+      );
+    }
+    final recent = homeRecentlyAdded(_recent.value ?? const []);
+    final all = _tvEntries(all: true).length;
+    return TvFirstRow(
+      key: const ValueKey('tv-home-first'),
+      cards: [
+        ...tvFirstCards(context, entries, recent.isEmpty ? [initial] : recent),
+        if (all > entries.length) tvAllStartedCard(context, all, _openStarted),
+      ],
+      label: entries.isEmpty ? l.homeRecentlyAdded : l.homeContinueWatching,
+    );
   }
 
   void _featureItem(LibraryItem item, bool focused) =>
@@ -711,7 +856,9 @@ class _BooksRow extends StatelessWidget {
         itemCount: list.length,
         height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
         onSeeAll: onSeeAll,
-        seeAllTileWidth: d.landscapeWidth,
+        seeAllTileWidth: d.albumWidth,
+        seeAllAspect: 1,
+        total: books.length,
         itemBuilder: (context, i) => BookCard(
           book: list[i],
           width: d.albumWidth,
@@ -843,6 +990,7 @@ class _ContinueRow extends StatelessWidget {
     return LandscapeCard(
       width: d.landscapeWidth,
       seed: e.id,
+      itemId: item?.id,
       imageUrl: e.imageUrl,
       art: vod && (e.imageUrl ?? '').isEmpty ? ContinueVodArt(entry: e) : null,
       title: vodTitle ?? e.title,
@@ -929,6 +1077,7 @@ class _UpNextRow extends StatelessWidget {
             key: ValueKey('up-next-${e.episode.id}'),
             width: d.landscapeWidth,
             seed: e.episode.id,
+            itemId: e.episode.id,
             imageUrl: e.episode.backdropUrl ?? e.show.backdropUrl,
             title: e.show.title,
             subtitle: upNextSubtitle(l, e),
@@ -961,9 +1110,13 @@ class _PosterShelf extends StatelessWidget {
     required this.items,
     required this.onFocus,
     this.onSeeAll,
+    this.total,
   });
 
   final String title;
+
+  /// Of all behind «Все»; [items] are the first of them.
+  final int? total;
   final List<LibraryItem> items;
   final VoidCallback? onSeeAll;
   final void Function(LibraryItem item, bool focused) onFocus;
@@ -982,7 +1135,9 @@ class _PosterShelf extends StatelessWidget {
             (d.isTv ? 12 : 6),
         onSeeAll: onSeeAll,
         // TV: «Все» ends the row (no header link there).
-        seeAllTileWidth: d.landscapeWidth,
+        seeAllTileWidth: d.posterWidth,
+        seeAllAspect: 2 / 3,
+        total: total,
         itemBuilder: (context, i) => PosterCard(
           item: items[i],
           width: d.posterWidth,

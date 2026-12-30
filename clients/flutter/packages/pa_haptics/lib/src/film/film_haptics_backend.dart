@@ -13,8 +13,8 @@ import 'haptic_scheduler.dart';
 abstract class FilmHapticsBackend {
   const FilmHapticsBackend();
 
-  /// The device can follow a curve (a Taptic Engine; on Android a motor
-  /// with amplitude control).
+  /// The device can do it: a Taptic Engine, or an Android motor. Without
+  /// amplitude control the motor plays only the blows.
   Future<bool> supported();
 
   /// The device's clock now, seconds: the one of [HapticBatch] times.
@@ -68,8 +68,8 @@ class NoopFilmHapticsBackend extends FilmHapticsBackend {
   Future<void> watch(FilmHapticsWatcher? watcher) async {}
 }
 
-/// Channel `app.kinolune/haptics_film`. iPhone: `FilmHapticsChannel.swift`.
-/// A platform without the native part (Android for now) is not [supported].
+/// Channel `app.kinolune/haptics_film`: `FilmHapticsChannel.swift` on the
+/// iPhone, `FilmHapticsChannel.kt` on Android.
 ///
 /// To the platform: `supported` → bool, `now` → seconds, `start`, `play`
 /// `{points, hits, ends}` (Float64List of time, intensity, sharpness),

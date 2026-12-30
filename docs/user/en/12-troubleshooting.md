@@ -28,7 +28,7 @@ Logs are written while "Keep logs and crash reports" is on. "Delete logs and cra
 
 **No sound, or the wrong subtitles.** Choose the track in the Audio or Subtitles tab — the choice is remembered for the show. Automatic choice is in Settings → Playback → Languages and sound.
 
-**Linux: "Video playback needs the mpv library".** This only happens with self-built copies: the AppImage and tar.gz already include libmpv. Install libmpv with your package manager as the bar suggests.
+**Linux: "Video playback needs the mpv library".** This only happens with self-built copies: the AppImage and the packages already include libmpv. Install libmpv with your package manager as the bar suggests.
 
 **Linux: a warning that passwords are kept in an encrypted file.** The system has no Secret Service (GNOME Keyring or KWallet). Kinolune works and keeps passwords in an encrypted file. To use the system storage, install and run GNOME Keyring or KWallet.
 
@@ -45,6 +45,8 @@ Logs are written while "Keep logs and crash reports" is on. "Delete logs and cra
 **macOS: "Kinolune can't be opened".** See step 2 in [Installing](01-install.md#macos).
 
 **The computer does not see the NAS in the list.** Type the address. On Windows, allow Kinolune on private networks in the firewall.
+
+**A new device does not find the others.** Make sure that both are signed in to the same account, Kinolune is open on both and, without Kinolune+, they are on the same home network. On iPhone, iPad and Mac allow Kinolune to use the local network in the system settings. If somebody answered "No, it is not me" on the other device, take it back: Settings → Devices → Not let in. The other way is the [6-digit code](10-devices-and-tv.md#pair-two-devices-with-a-code).
 
 **Devices do not pair.** Both must be on the same network, and the code is valid for a few minutes. Guest networks and "client isolation" on the router stop devices from seeing each other.
 

@@ -225,6 +225,60 @@
   "@accountDeletedStoreNote": {
     "description": "Snackbar after the account was deleted while a store subscription may still be running (Apple and Google do not let the app cancel it)."
   },
+  "accountDevicesEmpty": "The devices where you signed in will show up here.",
+  "@accountDevicesEmpty": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesFailed": "The list of devices could not be read. Check the internet and try again.",
+  "@accountDevicesFailed": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesHint": "Where you are signed in. A lost device can be signed out.",
+  "@accountDevicesHint": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesSeen": "seen: {when}",
+  "@accountDevicesSeen": {
+    "description": "BUG-410: the devices of the account.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDevicesSignOut": "Sign out",
+  "@accountDevicesSignOut": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesSignOutConfirm": "That device will have to sign in again. Its library and marks stay on it.",
+  "@accountDevicesSignOutConfirm": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesSignOutFailed": "The device could not be signed out. Check the internet and try again.",
+  "@accountDevicesSignOutFailed": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesSignOutTitle": "Sign “{name}” out of the account?",
+  "@accountDevicesSignOutTitle": {
+    "description": "BUG-410: the devices of the account.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDevicesThis": "this device",
+  "@accountDevicesThis": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesTitle": "My devices",
+  "@accountDevicesTitle": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountDevicesUnknown": "Device",
+  "@accountDevicesUnknown": {
+    "description": "BUG-410: the devices of the account."
+  },
   "accountErrorDenied": "Sign-in was cancelled",
   "@accountErrorDenied": {
     "description": "Error: the user cancelled in the browser."
@@ -253,6 +307,18 @@
   "@accountErrorUnauthorized": {
     "description": "Error: the session is no longer valid."
   },
+  "accountEverywhere": "Sign out on all devices",
+  "@accountEverywhere": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountEverywhereConfirm": "The account signs out everywhere, here too. Local libraries, profiles and progress stay on their devices.",
+  "@accountEverywhereConfirm": {
+    "description": "BUG-410: the devices of the account."
+  },
+  "accountEverywhereFailed": "Could not sign out everywhere. Nothing changed, check the internet and try again.",
+  "@accountEverywhereFailed": {
+    "description": "BUG-410: the devices of the account."
+  },
   "accountExport": "Export my data",
   "@accountExport": {
     "description": "Button: download everything the account service keeps."
@@ -261,7 +327,7 @@
   "@accountExportFailed": {
     "description": "Snackbar when the export file could not be saved."
   },
-  "accountExportHint": "The data of your account as a JSON file: email, sign-ins, devices, Kinolune+.",
+  "accountExportHint": "The data of your account as a JSON file: email, photo, sign-ins, devices, Kinolune+.",
   "@accountExportHint": {
     "description": "Hint under the export button."
   },
@@ -314,7 +380,7 @@
       }
     }
   },
-  "accountFreeGives": "The account is free, one for all your devices. Kinolune+ gift codes are added to it. We keep your email and the list of devices, and nothing about your library or viewing.",
+  "accountFreeGives": "The account is free, one for all your devices. Kinolune+ gift codes are added to it. We keep your email, your photo if there is one and the list of devices, and nothing about your library or viewing.",
   "@accountFreeGives": {
     "description": "Under the sign-in buttons: what a free account gives and what the service keeps"
   },
@@ -352,8 +418,8 @@
   "accountPageCopied": "Code copied",
   "accountPageCopy": "Copy the code",
   "accountPageCopyFirst": "We copy the code and open the page. Then paste it and sign in.",
-  "accountPageFor": "The account is free. Only the cloud features of Kinolune+ need it, everything else works without it.",
-  "accountPageForSoon": "The account is free. Only the Kinolune+ cloud needs it, and its subscription comes later. Everything else works without it.",
+  "accountPageFor": "The account is free: with it your devices find each other. Kinolune+ needs it, too; everything else works without it.",
+  "accountPageForSoon": "The account is free: with it your devices find each other. Everything else works without it. The Kinolune+ subscription comes later.",
   "accountPageOffer": "Sign in to an account",
   "accountPageOpenHere": "Open the browser here",
   "accountPageOpened": "The page is open in the browser. Enter the code and sign in.",
@@ -368,6 +434,50 @@
   "accountPageSkip": "Continue without an account",
   "accountPageTitle": "Sign in to Kinolune",
   "accountPageWaiting": "Waiting for you to sign in…",
+  "accountPhotoChange": "Change photo",
+  "@accountPhotoChange": {
+    "description": "SUB-042: opens the menu of the account photo"
+  },
+  "accountPhotoChoose": "Choose a photo",
+  "@accountPhotoChoose": {
+    "description": "SUB-042: opens the file window, also its title"
+  },
+  "accountPhotoFailed": "Could not save the photo. Try again later",
+  "@accountPhotoFailed": {
+    "description": "SUB-042: the service did not take the new photo or its removal"
+  },
+  "accountPhotoRemove": "Remove photo",
+  "@accountPhotoRemove": {
+    "description": "SUB-042"
+  },
+  "accountPhotoRemoveNote": "Signing in with Google again will not bring it back.",
+  "@accountPhotoRemoveNote": {
+    "description": "SUB-042: under the question whether to remove the photo"
+  },
+  "accountPhotoRemoveTitle": "Remove the photo?",
+  "@accountPhotoRemoveTitle": {
+    "description": "SUB-042"
+  },
+  "accountPhotoRemoved": "Photo removed",
+  "@accountPhotoRemoved": {
+    "description": "SUB-042"
+  },
+  "accountPhotoSaved": "Photo saved",
+  "@accountPhotoSaved": {
+    "description": "SUB-042"
+  },
+  "accountPhotoTooLarge": "This picture is too large. Choose a smaller one",
+  "@accountPhotoTooLarge": {
+    "description": "SUB-042: more megabytes or pixels than the app opens"
+  },
+  "accountPhotoTooMany": "The photo was changed too often. Try again later",
+  "@accountPhotoTooMany": {
+    "description": "SUB-042: the service asked to wait"
+  },
+  "accountPhotoUnreadable": "This file cannot be opened. Choose a JPEG or PNG",
+  "@accountPhotoUnreadable": {
+    "description": "SUB-042: not a picture, or of a kind this system does not read (HEIC)"
+  },
   "accountPlanActive": "Kinolune+ is active",
   "@accountPlanActive": {
     "description": "Subscription status: active, end unknown."
@@ -1555,6 +1665,14 @@
       }
     }
   },
+  "cloudNewsBody": "We cannot read it.",
+  "@cloudNewsBody": {
+    "description": "SUB-043: under cloudNewsTitle."
+  },
+  "cloudNewsTitle": "Kinolune+ cloud sync is on",
+  "@cloudNewsTitle": {
+    "description": "SUB-043: said once after cloud sync went on by itself; a switch stands beside it."
+  },
   "commonBack": "Back",
   "commonCancel": "Cancel",
   "commonCardMenuClose": "Close menu",
@@ -1780,7 +1898,12 @@
   "detailTechSubtitles": "Subtitles",
   "detailTechVersion": "Version",
   "detailTechVideo": "Video",
+  "detailTechWays": "Available from",
   "detailTrailer": "Trailer",
+  "detailTrailerLanguage": "Trailer language",
+  "@detailTrailerLanguage": {
+    "description": "Movie or show page, «•••» menu: opens the list of languages the trailer from the internet exists in; also the title of that list."
+  },
   "detailTrailerTitle": "{title}: trailer",
   "@detailTrailerTitle": {
     "description": "Title of the full-screen trailer of a movie or show.",
@@ -2439,10 +2562,6 @@
   "@familyIntro": {
     "description": "Intro of the merge-servers wizard."
   },
-  "familyJoinAllow": "Allow",
-  "@familyJoinAllow": {
-    "description": "SYNC-015: button."
-  },
   "familyJoinCode": "Code: {code}",
   "@familyJoinCode": {
     "description": "SYNC-015: the short code, XXXX-XXXX.",
@@ -2451,10 +2570,6 @@
         "type": "String"
       }
     }
-  },
-  "familyJoinDecline": "Decline",
-  "@familyJoinDecline": {
-    "description": "SYNC-015: button."
   },
   "familyJoinDoneBody": "Profiles and watch progress show up in a few seconds.",
   "@familyJoinDoneBody": {
@@ -2477,6 +2592,27 @@
   "@familyJoinFailed": {
     "description": "SYNC-015: error."
   },
+  "familyJoinKeptOut": "“{device}” was not let in",
+  "@familyJoinKeptOut": {
+    "description": "SUB-043: title after familyJoinNo.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinKeptOutBody": "If you are not signing in anywhere right now, somebody knows your account. Change its password.",
+  "@familyJoinKeptOutBody": {
+    "description": "SUB-043: under familyJoinKeptOut. The account is Google or Apple."
+  },
+  "familyJoinKid": "A new device asks to be let in",
+  "@familyJoinKid": {
+    "description": "SUB-043: shown instead of the question in a child profile."
+  },
+  "familyJoinKidBody": "Open the profile of a grown-up to answer.",
+  "@familyJoinKidBody": {
+    "description": "SUB-043: under familyJoinKid."
+  },
   "familyJoinKindDesktop": "computer",
   "@familyJoinKindDesktop": {
     "description": "SYNC-015: device kind."
@@ -2496,6 +2632,19 @@
   "familyJoinKindTv": "TV",
   "@familyJoinKindTv": {
     "description": "SYNC-015: device kind."
+  },
+  "familyJoinNew": "New device: {device}. Is it you?",
+  "@familyJoinNew": {
+    "description": "SUB-043: the question on the devices the person already uses.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinNo": "No, it is not me",
+  "@familyJoinNo": {
+    "description": "SUB-043: button, keeps the new device out for good."
   },
   "familyJoinOfferAction": "Join",
   "@familyJoinOfferAction": {
@@ -2526,28 +2675,31 @@
   "@familyJoinOfferTitle": {
     "description": "SYNC-015: a new device sees the user's devices on the LAN."
   },
-  "familyJoinRequestBody": "A new device on your network asks for your profiles and watch progress. Allow it only if it is yours and shows the same code:",
-  "@familyJoinRequestBody": {
-    "description": "SYNC-015: dialog on a trusted device."
+  "familyJoinOk": "OK",
+  "@familyJoinOk": {
+    "description": "SUB-043: closes a message about devices."
   },
-  "familyJoinRequestDuplicate": "Several devices with this name are asking. Compare the code carefully.",
+  "familyJoinRequestDuplicate": "Several devices with this name are asking. Compare especially carefully.",
   "@familyJoinRequestDuplicate": {
     "description": "SYNC-015: warning."
-  },
-  "familyJoinRequestTitle": "«{device}» wants to join",
-  "@familyJoinRequestTitle": {
-    "description": "SYNC-015: dialog on a trusted device.",
-    "placeholders": {
-      "device": {
-        "type": "String"
-      }
-    }
   },
   "familyJoinRetry": "Ask again",
   "@familyJoinRetry": {
     "description": "SYNC-015: button."
   },
-  "familyJoinWaitingBody": "A request shows up on {devices}. Tap «Allow» there if the code matches:",
+  "familyJoinSignOutFailed": "Could not sign out the others. Try again later.",
+  "@familyJoinSignOutFailed": {
+    "description": "SUB-043: message when familyJoinSignOutOthers failed."
+  },
+  "familyJoinSignOutOthers": "Sign out my other devices",
+  "@familyJoinSignOutOthers": {
+    "description": "SUB-043: button: ends the account sign-in everywhere but here."
+  },
+  "familyJoinSignedOutOthers": "Signed out on the other devices",
+  "@familyJoinSignedOutOthers": {
+    "description": "SUB-043: message after familyJoinSignOutOthers."
+  },
+  "familyJoinWaitingBody": "“{devices}” will show a request. Say yes there if it shows the same:",
   "@familyJoinWaitingBody": {
     "description": "SYNC-015: where to confirm.",
     "placeholders": {
@@ -2559,6 +2711,32 @@
   "familyJoinWaitingTitle": "Confirm on one of your devices",
   "@familyJoinWaitingTitle": {
     "description": "SYNC-015: the request is sent."
+  },
+  "familyJoinYes": "Yes, it is me",
+  "@familyJoinYes": {
+    "description": "SUB-043: button, lets the new device in."
+  },
+  "familyJoinedNews": "“{device}” is one of your devices now",
+  "@familyJoinedNews": {
+    "description": "SUB-043: told once on every device after another one let a new device in.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinedNewsBy": "It was let in on “{device}”.",
+  "@familyJoinedNewsBy": {
+    "description": "SUB-043: under familyJoinedNews; {device} is the one where the button was pressed.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "familyJoinedNotMe": "It is not me",
+  "@familyJoinedNotMe": {
+    "description": "SUB-043: button: removes that device again (a question follows)."
   },
   "familyJoinedTitle": "One library on all of these",
   "@familyJoinedTitle": {
@@ -2572,6 +2750,27 @@
         "type": "int"
       }
     }
+  },
+  "familyLeftKeep": "Keep",
+  "@familyLeftKeep": {
+    "description": "SUB-043: button on familyLeftSource."
+  },
+  "familyLeftRemove": "Remove here, too",
+  "@familyLeftRemove": {
+    "description": "SUB-043: button on familyLeftSource."
+  },
+  "familyLeftSource": "“{source}” was removed on your other devices",
+  "@familyLeftSource": {
+    "description": "SUB-043: card on Home.",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "familyLeftSourceBody": "Your films stay where they are.",
+  "@familyLeftSourceBody": {
+    "description": "SUB-043: under familyLeftSource: removing a source deletes no files."
   },
   "familyMembers": "Family",
   "@familyMembers": {
@@ -2605,6 +2804,10 @@
   "@familyNotInFamily": {
     "description": "State of a server outside a family."
   },
+  "familyNoticeAsk": "Open Kinolune and answer whether it is you.",
+  "@familyNoticeAsk": {
+    "description": "SUB-043: text of a system notification whose title is familyJoinNew."
+  },
   "familyNoticeBody": "Join it so progress and the library are shared.",
   "@familyNoticeBody": {
     "description": "BUG-072: system notification body; a tap opens Home with the join offer."
@@ -2629,6 +2832,10 @@
   "familyOffline": "Switched off or out of reach",
   "@familyOffline": {
     "description": "A server that does not answer."
+  },
+  "familyOpening": "Opening the page…",
+  "@familyOpening": {
+    "description": "A title that is only on the user's server so far is being taken into the library (BUG-415)."
   },
   "familyOtherFamily": "In another family",
   "@familyOtherFamily": {
@@ -2658,6 +2865,14 @@
   "familyPickHint": "Pick two servers or more",
   "@familyPickHint": {
     "description": "Hint above the server checkboxes."
+  },
+  "familyRefusedForgive": "Let it ask again",
+  "@familyRefusedForgive": {
+    "description": "SUB-043: what pressing a row under familyRefusedTitle does."
+  },
+  "familyRefusedTitle": "Not let in",
+  "@familyRefusedTitle": {
+    "description": "SUB-043: heading in Devices over devices that got “No, it is not me”."
   },
   "familyRemove": "Remove",
   "@familyRemove": {
@@ -3085,6 +3300,145 @@
         "type": "int"
       }
     }
+  },
+  "findDevicesAction": "Find my devices",
+  "@findDevicesAction": {
+    "description": "SUB-043: button that opens the search for own devices again."
+  },
+  "findDevicesActionHint": "Sources, profiles and history will come from them.",
+  "@findDevicesActionHint": {
+    "description": "SUB-043: second line of findDevicesAction in Devices."
+  },
+  "findDevicesAgain": "Ask again",
+  "@findDevicesAgain": {
+    "description": "SUB-043: button after a refusal or an error."
+  },
+  "findDevicesAlone": "Do you have your own server?",
+  "@findDevicesAlone": {
+    "description": "SUB-043: title after findDevicesNoOthers."
+  },
+  "findDevicesAloneNo": "Without a server they cannot be brought back. They are encrypted with a key that was only on your devices; we do not have it.",
+  "@findDevicesAloneNo": {
+    "description": "SUB-043: under findDevicesAloneServer."
+  },
+  "findDevicesAloneServer": "Sign in to it: the library, profiles and history will come back.",
+  "@findDevicesAloneServer": {
+    "description": "SUB-043: under findDevicesAlone."
+  },
+  "findDevicesArrived": "Already here: {names}",
+  "@findDevicesArrived": {
+    "description": "SUB-043: replaces findDevicesDoneHint once sources came; {names} is their names with commas.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "findDevicesChoose": "Which devices are yours?",
+  "@findDevicesChoose": {
+    "description": "SUB-043: two groups of the same person answered; a button for each group follows."
+  },
+  "findDevicesConfirmOn": "Confirm on “{device}”",
+  "@findDevicesConfirmOn": {
+    "description": "SUB-043: the new device waits for a tap on the other one.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "findDevicesDone": "Done: this device is with your others now",
+  "@findDevicesDone": {
+    "description": "SUB-043: title after joining."
+  },
+  "findDevicesDoneHint": "Sources, profiles and history will appear in a few seconds.",
+  "@findDevicesDoneHint": {
+    "description": "SUB-043: under findDevicesDone."
+  },
+  "findDevicesFresh": "Start afresh",
+  "@findDevicesFresh": {
+    "description": "SUB-043: button under findDevicesAlone: goes on without the old library."
+  },
+  "findDevicesIsYours": "Is “{device}” your device?",
+  "@findDevicesIsYours": {
+    "description": "SUB-043: away from home the new device asks, too.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "findDevicesLooking": "Looking for your devices…",
+  "@findDevicesLooking": {
+    "description": "SUB-043: title of the page a new device shows right after signing in."
+  },
+  "findDevicesLookingHint": "Sources, profiles and history will come from them.",
+  "@findDevicesLookingHint": {
+    "description": "SUB-043: under findDevicesLooking."
+  },
+  "findDevicesNetworkApple": "Asked about the local network? Allow it: devices cannot be found without it. It can be changed in the system settings, under Kinolune.",
+  "@findDevicesNetworkApple": {
+    "description": "SUB-043: iPhone, iPad and Mac only, under findDevicesNobodyHome."
+  },
+  "findDevicesNo": "No",
+  "@findDevicesNo": {
+    "description": "SUB-043: button, answer to findDevicesSameQuestion."
+  },
+  "findDevicesNoOthers": "I have no other devices",
+  "@findDevicesNoOthers": {
+    "description": "SUB-043: button under findDevicesNobody."
+  },
+  "findDevicesNobody": "Open Kinolune on another device of yours",
+  "@findDevicesNobody": {
+    "description": "SUB-043: nobody has answered for 15 seconds; it keeps looking."
+  },
+  "findDevicesNobodyHome": "Both have to be in the same home network.",
+  "@findDevicesNobodyHome": {
+    "description": "SUB-043: under findDevicesNobody without Kinolune+."
+  },
+  "findDevicesNobodyPlus": "It can be anywhere.",
+  "@findDevicesNobodyPlus": {
+    "description": "SUB-043: under findDevicesNobody with Kinolune+."
+  },
+  "findDevicesNotMine": "These are not mine",
+  "@findDevicesNotMine": {
+    "description": "SUB-043: quiet button after joining at home: leaves the group again."
+  },
+  "findDevicesRefused": "The answer on the other device was “No”",
+  "@findDevicesRefused": {
+    "description": "SUB-043: title on the new device."
+  },
+  "findDevicesRefusedHint": "Was it by mistake? Open Kinolune there: Devices, Not let in.",
+  "@findDevicesRefusedHint": {
+    "description": "SUB-043: under findDevicesRefused. The names are devicesTitle and familyRefusedTitle."
+  },
+  "findDevicesSameCode": "The code must be the same on both screens.",
+  "@findDevicesSameCode": {
+    "description": "SUB-043: like findDevicesSamePictures, when the other device has an older app."
+  },
+  "findDevicesSamePictures": "The pictures must be the same on both screens.",
+  "@findDevicesSamePictures": {
+    "description": "SUB-043: over the four pictures, on both devices."
+  },
+  "findDevicesSameQuestion": "Are the pictures the same on both screens?",
+  "@findDevicesSameQuestion": {
+    "description": "SUB-043: under findDevicesIsYours, over the four pictures."
+  },
+  "findDevicesServer": "Sign in to the server",
+  "@findDevicesServer": {
+    "description": "SUB-043: button under findDevicesAlone."
+  },
+  "findDevicesSkip": "Skip",
+  "@findDevicesSkip": {
+    "description": "SUB-043: leaves the search for own devices."
+  },
+  "findDevicesWatch": "Watch",
+  "@findDevicesWatch": {
+    "description": "SUB-043: the main button after joining; leads to the library."
+  },
+  "findDevicesYesSame": "Yes, the same",
+  "@findDevicesYesSame": {
+    "description": "SUB-043: button, answer to findDevicesSameQuestion."
   },
   "fixMatchFieldTitle": "Title",
   "fixMatchFieldTmdbId": "TMDB ID (optional)",
@@ -3868,6 +4222,24 @@
   "@installCountNoticeWhere": {
     "description": "SUB-030: where the switch is"
   },
+  "joinPictureName": "{picture, select, moon{moon} anchor{anchor} key{key} sun{sun} star{star} cloud{cloud} umbrella{umbrella} lightning{lightning} flower{flower} tree{tree} paw{paw} sailboat{sailboat} plane{plane} car{car} bicycle{bicycle} train{train} rocket{rocket} cake{cake} cup{cup} pizza{pizza} icecream{ice cream} burger{burger} fish{fish} egg{egg} house{house} castle{castle} watch{watch} camera{camera} piano{piano} note{musical note} headphones{headphones} book{book} brush{brush} scissors{scissors} wrench{wrench} hammer{hammer} bulb{light bulb} flame{flame} drop{drop} snowflake{snowflake} mountains{mountains} padlock{padlock} envelope{envelope} chair{armchair} bed{bed} bath{bathtub} backpack{backpack} diamond{diamond} heart{heart} trophy{trophy} ball{ball} die{die} puzzle{puzzle piece} robot{robot} rabbit{rabbit} beetle{beetle} flag{flag} hanger{hanger} scales{scales} piggybank{piggy bank} globe{globe} hourglass{hourglass} bell{bell} tractor{tractor} other{?}}",
+  "@joinPictureName": {
+    "description": "SUB-043: what one of the 64 small pictures shows, read out by a screen reader. Every name must be different.",
+    "placeholders": {
+      "picture": {
+        "type": "String"
+      }
+    }
+  },
+  "joinPicturesRead": "Pictures: {names}",
+  "@joinPicturesRead": {
+    "description": "SUB-043: the four pictures both devices show, for a screen reader; {names} is joinPictureName four times, with commas.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "justWatchContinue": "Continue",
   "@justWatchContinue": {
     "description": "UI-047: row of started titles on the 'just watch' screen."
@@ -4062,6 +4434,14 @@
   "@libraryDeleteNothing": {
     "description": "LIB-029: an empty delete plan."
   },
+  "libraryDeleteOutdated": "This server is too old to delete files. Update it and try again.",
+  "@libraryDeleteOutdated": {
+    "description": "SRV-030: the user's own server has no deletion yet."
+  },
+  "libraryDeleteOwnerOnly": "Only the owner of the server can delete from it.",
+  "@libraryDeleteOwnerOnly": {
+    "description": "SRV-030: signed in at the server, but not as its owner."
+  },
   "libraryDeletePermanent": "Delete permanently",
   "@libraryDeletePermanent": {
     "description": "LIB-029: the delete without trash."
@@ -4136,6 +4516,10 @@
   "libraryFilterYears": "Year",
   "@libraryFilterYears": {
     "description": "Heading of the decade filters."
+  },
+  "libraryJumpTo": "Go to…",
+  "@libraryJumpTo": {
+    "description": "TV: a line of the sheet of choices; opens the list of letters, years or months to go to"
   },
   "libraryMenuCopyLink": "Copy link",
   "@libraryMenuCopyLink": {
@@ -4367,6 +4751,10 @@
   "librarySortRating": "My rating",
   "librarySortTitle": "Title",
   "librarySortYear": "Year",
+  "libraryThisWeek": "This week",
+  "@libraryThisWeek": {
+    "description": "TV: mark of the titles added in the last seven days"
+  },
   "libraryUnplayableDiscImage": "Disc images play from the library: add the folder with this image as a source, and the film opens with all its tracks.",
   "libraryUnplayableOk": "OK",
   "libraryUnplayableOther": "Kinolune can't play this file yet.",
@@ -6033,6 +6421,10 @@
   "onboardingFindSearching": "Looking on your network…",
   "onboardingFindTitle": "Where are your movies?",
   "onboardingFinish": "Done",
+  "onboardingHaveDevices": "I already use Kinolune",
+  "@onboardingHaveDevices": {
+    "description": "SUB-043: quiet button on the first page of the first run: signs in, then the other devices hand everything over."
+  },
   "onboardingHeadline": "Movies, shows and music\non every screen",
   "onboardingLanguageTitle": "Language",
   "onboardingModeApp": "Just this app",
@@ -6213,6 +6605,57 @@
       }
     }
   },
+  "outOfReachMark": "server is off",
+  "@outOfReachMark": {
+    "description": "UI-085: said after the title of a grey card."
+  },
+  "outOfReachNoNetwork": "This device has no network. Everything opens again as soon as it is back.",
+  "@outOfReachNoNetwork": {
+    "description": "UI-085: the page of a film without a network."
+  },
+  "outOfReachOpenDownloads": "Downloads",
+  "@outOfReachOpenDownloads": {
+    "description": "Button of that notice: opens the page of what is downloaded."
+  },
+  "outOfReachPlaysHere": "What is downloaded plays now. The grey cards come back to life when it is on.",
+  "@outOfReachPlaysHere": {
+    "description": "Second line of that notice when something is downloaded on this device."
+  },
+  "outOfReachServer": "“{name}” does not answer right now. Turn it on and everything opens again.",
+  "@outOfReachServer": {
+    "description": "UI-085: the only server with this film is off.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "outOfReachSeveral": "Not answering: {names}",
+  "@outOfReachSeveral": {
+    "description": "Notice over the films while several servers or disks are off; their names with commas.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "outOfReachSome": "The server or disk with this file does not answer right now. Turn it on and everything opens again.",
+  "@outOfReachSome": {
+    "description": "UI-085: as outOfReachServer, several are off."
+  },
+  "outOfReachTitle": "“{name}” is not answering",
+  "@outOfReachTitle": {
+    "description": "Notice over the films while the home server or disk is off.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "outOfReachWait": "Turn it on and the grey cards come back to life by themselves.",
+  "@outOfReachWait": {
+    "description": "Second line of that notice."
+  },
   "personalAddFolder": "Add a folder",
   "personalAllVideos": "All videos",
   "personalCannotPlay": "This video cannot be played here.",
@@ -6340,6 +6783,19 @@
       }
     }
   },
+  "plusFreeEndBody": "It will not turn into a paid one by itself and nothing will be charged. Subscribe to keep cloud sync and access away from home.",
+  "plusFreeEndLater": "Not now",
+  "plusFreeEndOver": "Your free subscription has ended",
+  "plusFreeEndOverBody": "Nothing was charged. Everything on your devices and at home works as before; cloud sync and access away from home need a subscription.",
+  "plusFreeEndSoon": "Your free subscription runs until {date}",
+  "@plusFreeEndSoon": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "plusFreeEndToday": "Last day of your free subscription",
   "plusPaywallActive": "Active until {date}",
   "@plusPaywallActive": {
     "placeholders": {
@@ -7651,6 +8107,38 @@
   "secretsWhyLocked": "is locked",
   "secretsWhyTimeout": "did not respond",
   "secretsWhyUnavailable": "is not available on this system",
+  "serverAwayConnect": "Get Kinolune+",
+  "@serverAwayConnect": {
+    "description": "SRV-029: button; opens the purchase this build offers"
+  },
+  "serverAwayGift": "Enter a gift code",
+  "@serverAwayGift": {
+    "description": "SRV-029: button; opens the account page"
+  },
+  "serverAwayNeutral": "It will be available again in your home network.",
+  "@serverAwayNeutral": {
+    "description": "SRV-029: body in a store build that sells nothing: no word about paying"
+  },
+  "serverAwayOffer": "If the server at home is on, you can watch it from anywhere with Kinolune+, through our servers.",
+  "@serverAwayOffer": {
+    "description": "SRV-029: body of the offer away from home"
+  },
+  "serverAwayOnceHome": "It starts working once a device with Kinolune+ has been at home, next to the server.",
+  "@serverAwayOnceHome": {
+    "description": "SRV-029: under the offer; access does not start at once"
+  },
+  "serverAwaySalesSoon": "The subscription is not on sale yet. Soon.",
+  "@serverAwaySalesSoon": {
+    "description": "SRV-029: under the offer while nothing is sold"
+  },
+  "serverAwaySoon": "You will be able to watch from here with Kinolune+, through our servers. Soon.",
+  "@serverAwaySoon": {
+    "description": "SRV-029: body while our relay does not run yet"
+  },
+  "serverAwayTitle": "The server cannot be reached from here",
+  "@serverAwayTitle": {
+    "description": "SRV-029: title of the window away from home"
+  },
   "serverCompatServerOutdated": "The server is outdated: Kinolune {version} no longer works with it. Update the server.",
   "@serverCompatServerOutdated": {
     "description": "Server screen (PKG-001): the server's own check says the newest app no longer speaks its API.",
@@ -7676,6 +8164,162 @@
   "serverCompatUpdateServer": "The server is too old for this version of the app. Update the server.",
   "@serverCompatUpdateServer": {
     "description": "Server screen (PKG-001): the server is too old for this app."
+  },
+  "serverFamilyAsk": "Let your other devices in without the password?",
+  "@serverFamilyAsk": {
+    "description": "SRV-029."
+  },
+  "serverFamilyAskNo": "Not now",
+  "@serverFamilyAskNo": {
+    "description": "SRV-029."
+  },
+  "serverFamilyAskYes": "Let them in",
+  "@serverFamilyAskYes": {
+    "description": "SRV-029."
+  },
+  "serverFamilyDetail": "They sign in as your account and see your whole library, but cannot change the server",
+  "@serverFamilyDetail": {
+    "description": "SRV-029."
+  },
+  "serverFamilyDetailNames": "{devices}: they sign in as your account and see your whole library, but cannot change the server",
+  "@serverFamilyDetailNames": {
+    "description": "SRV-029.",
+    "placeholders": {
+      "devices": {
+        "type": "String"
+      }
+    }
+  },
+  "serverFamilyLost": "If one of them is lost, remove it in “Devices” first.",
+  "@serverFamilyLost": {
+    "description": "SRV-029."
+  },
+  "serverFamilyPassword": "You can change it on a device where you signed in to the server with the password.",
+  "@serverFamilyPassword": {
+    "description": "SRV-029."
+  },
+  "serverFamilyTitle": "My other devices, without the password",
+  "@serverFamilyTitle": {
+    "description": "SRV-029."
+  },
+  "serverFolderClosed": "Closed to the server",
+  "@serverFolderClosed": {
+    "description": "Under a folder of the server that it has no rights to read, in the folder list."
+  },
+  "serverFolderClosedBody": "The server isn’t allowed to read {path}, so nothing there can be played.",
+  "@serverFolderClosedBody": {
+    "description": "Why nothing is found in a folder of the server: it has no rights to read it.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "serverFolderClosedCommand": "Run this in a terminal on the server’s computer. It lets the server read this, everything else that is closed stays closed:",
+  "@serverFolderClosedCommand": {
+    "description": "Above a ready command that lets the server into a folder."
+  },
+  "serverFolderCommandCopied": "Command copied",
+  "@serverFolderCommandCopied": {
+    "description": "Short notice after copying the command that opens a folder."
+  },
+  "serverFolderCommandCopy": "Copy the command",
+  "@serverFolderCommandCopy": {
+    "description": "Button next to the command that opens a folder."
+  },
+  "serverFolderComputer": "Whole computer",
+  "@serverFolderComputer": {
+    "description": "The root (/) of the server’s computer in the folder list."
+  },
+  "serverFolderDisk": "This disk or network folder is connected for one user only. Connect it so that others may read it (for a disk with FAT, exFAT or NTFS: the mount option umask=022), then try again.",
+  "@serverFolderDisk": {
+    "description": "Instead of a command, when a closed folder is on a disk where rights cannot be given to the server."
+  },
+  "serverFolderExample": "/path/to/films",
+  "@serverFolderExample": {
+    "description": "A made-up folder at the end of a command, to be replaced by a real one."
+  },
+  "serverFolderMayChange": "This system does not let the server give up the right to change files on disks that are plugged in later. It needs Linux 6.2 or newer: was an older one started?",
+  "@serverFolderMayChange": {
+    "description": "On the page of the server: its protection against changing files does not work on this system."
+  },
+  "serverFolderMissing": "No folder you need? Run this in a terminal on the server’s computer, with your folder at the end:",
+  "@serverFolderMissing": {
+    "description": "Under the first list of folders of a server that sees the whole computer."
+  },
+  "serverFolderMissingLimited": "No folder you need? The server sees only the folders named at the install. To choose from all of them, run this in a terminal on its computer:",
+  "@serverFolderMissingLimited": {
+    "description": "Under the first list of folders of a server that sees only some folders."
+  },
+  "serverFolderNoAccess": "No access",
+  "@serverFolderNoAccess": {
+    "description": "In place of the number of files of a server folder that is empty because the server has no rights to read it."
+  },
+  "serverMachineFree": "{free} free of {total}",
+  "@serverMachineFree": {
+    "description": "UI-086: the computer under the server.",
+    "placeholders": {
+      "free": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "serverMachineMemory": "Memory",
+  "@serverMachineMemory": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineName": "Name",
+  "@serverMachineName": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineNameDetail": "What all your devices call this server",
+  "@serverMachineNameDetail": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineRename": "Server name",
+  "@serverMachineRename": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineRenameFailed": "The name was not saved. Check the connection to the server. A name has up to 40 characters",
+  "@serverMachineRenameFailed": {
+    "description": "UI-086: renaming the server."
+  },
+  "serverMachineService": "Linux",
+  "@serverMachineService": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineTight": "almost full",
+  "@serverMachineTight": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineTitle": "About the server",
+  "@serverMachineTitle": {
+    "description": "UI-086: the computer under the server."
+  },
+  "serverMachineVersion": "version {version}",
+  "@serverMachineVersion": {
+    "description": "UI-086: the computer under the server.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverMachineWatching": "{count, plural, one{{count} device is watching now} other{{count} devices are watching now}}",
+  "@serverMachineWatching": {
+    "description": "On the page of the home server: how many devices watch or listen from it now.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverMachineWatchingDetail": "Restarting the server now would interrupt them.",
+  "@serverMachineWatchingDetail": {
+    "description": "Second line of that row."
   },
   "serverManageAddFolder": "Add a folder",
   "@serverManageAddFolder": {
@@ -7775,6 +8419,14 @@
   "serverManageStatusScanning": "Scanning…",
   "@serverManageStatusScanning": {
     "description": "Server status: a scan runs."
+  },
+  "serverMore": "More options",
+  "@serverMore": {
+    "description": "SRV-029: the row that opens the settings almost nobody needs"
+  },
+  "serverMoreDetail": "Access away from home, own address, own relay",
+  "@serverMoreDetail": {
+    "description": "SRV-029: what is inside «More options»"
   },
   "serverOsAuto": "Update automatically",
   "@serverOsAuto": {
@@ -7995,9 +8647,30 @@
   "@serverRemoteDirectHint": {
     "description": "Hint of the outside address field."
   },
+  "serverRemoteDirectLan": "The server answers only the home network now. For this address to work, add the line clients = \"any\" to its config file.",
+  "@serverRemoteDirectLan": {
+    "description": "SRV-029: under the own address when the server refuses the internet; clients = \"any\" is not translated"
+  },
+  "serverRemoteFromConfig": "Set in the server’s config file. Change it there.",
+  "@serverRemoteFromConfig": {
+    "description": "SRV-029: the config file wins over the app"
+  },
   "serverRemoteInvalid": "Check the address: it must start with https:// or http://",
   "@serverRemoteInvalid": {
     "description": "Error: a relay or server address cannot be used."
+  },
+  "serverRemotePlusUsers": "The server uses our relay because of the Kinolune+ of: {names}",
+  "@serverRemotePlusUsers": {
+    "description": "SRV-029.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRemotePrivacy": "Through our servers everything goes encrypted: we cannot see what you watch. We count the amount of traffic and, like any server, see the IP address.",
+  "@serverRemotePrivacy": {
+    "description": "SRV-029: small print about our relay. Must stay true, see the privacy policy"
   },
   "serverRemoteProblemNoPath": "Without a relay the server needs an address outside home: a port forward or DDNS",
   "@serverRemoteProblemNoPath": {
@@ -8011,15 +8684,23 @@
   "@serverRemoteProblemNoTunnel": {
     "description": "Remote access status: no tunnel in this build."
   },
-  "serverRemoteProblemNotLearned": "Open this screen at home, on the server's network: the app remembers how to find it outside",
+  "serverRemoteProblemNotLearned": "Open Kinolune at home, on the server’s network: the app remembers how to find it outside",
   "@serverRemoteProblemNotLearned": {
     "description": "Remote access status: the app has not seen the server at home yet."
   },
-  "serverRemoteProblemPlus": "The Kinolune+ relay works with the subscription",
+  "serverRemoteProblemNotReady": "Our relay is not running yet. At home everything works as usual.",
+  "@serverRemoteProblemNotReady": {
+    "description": "SRV-029: the person has Kinolune+, we run no relay yet"
+  },
+  "serverRemoteProblemPlus": "At home: directly and for free. Away from home: with Kinolune+.",
   "@serverRemoteProblemPlus": {
     "description": "Remote access status: our relay needs Kinolune+."
   },
-  "serverRemoteProblemServerOff": "Remote access is off on the server: turn it on in the server settings ([remote])",
+  "serverRemoteProblemPlusSoon": "At home: directly and for free. Away from home it will work with Kinolune+. Soon.",
+  "@serverRemoteProblemPlusSoon": {
+    "description": "SRV-029: status without Kinolune+ while our relay does not run"
+  },
+  "serverRemoteProblemServerOff": "Access away from home is off on the server. Its owner can turn it on; an old server must be updated first.",
   "@serverRemoteProblemServerOff": {
     "description": "Remote access status: the server's owner has not turned remote access on."
   },
@@ -8027,9 +8708,17 @@
   "@serverRemoteProblemUnreachable": {
     "description": "Remote access status: every way was tried and failed."
   },
+  "serverRemoteProblemWaiting": "Open Kinolune at home once, next to the server. After that everything works by itself.",
+  "@serverRemoteProblemWaiting": {
+    "description": "SRV-029: has Kinolune+, the server does not know yet"
+  },
   "serverRemoteRelay": "How to connect outside home",
   "@serverRemoteRelay": {
     "description": "Choice: which relay the app uses outside the home."
+  },
+  "serverRemoteRelayAuto": "Automatic",
+  "@serverRemoteRelayAuto": {
+    "description": "SRV-029: the default way away from home"
   },
   "serverRemoteRelayBuiltin": "The server's relay (built-in)",
   "@serverRemoteRelayBuiltin": {
@@ -8126,13 +8815,48 @@
       }
     }
   },
+  "serverRemoteStillOn": "Off on your devices. The server itself can still be reached from outside. If it is yours, it switches off when the app where you signed in with the password is near it.",
+  "@serverRemoteStillOn": {
+    "description": "SRV-029."
+  },
   "serverRemoteSubtitle": "Watch this server outside home: over mobile data or someone else's Wi-Fi",
   "@serverRemoteSubtitle": {
     "description": "Subtitle of the remote access switch."
   },
-  "serverRemoteTitle": "Remote access",
+  "serverRemoteTitle": "Access away from home",
   "@serverRemoteTitle": {
     "description": "Settings switch and section: reach the own server outside the home (SRV-013)."
+  },
+  "serverRemoteTold": "Server “{name}” can now be reached away from home too",
+  "@serverRemoteTold": {
+    "description": "SRV-029: said once; the server has its own relay",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRemoteToldChange": "Change",
+  "@serverRemoteToldChange": {
+    "description": "SRV-029: button of the notice; opens «More options» of the server"
+  },
+  "serverRemoteToldPlus": "Server “{name}” can now be reached away from home too, with Kinolune+",
+  "@serverRemoteToldPlus": {
+    "description": "SRV-029: said once",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRemoteToldSoon": "Access to server “{name}” away from home is on. It will work with Kinolune+ when our relay starts.",
+  "@serverRemoteToldSoon": {
+    "description": "SRV-029: said once while our relay does not run",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "serverSetupAddServer": "Add this server",
   "@serverSetupAddServer": {
@@ -8146,6 +8870,27 @@
         "type": "String"
       }
     }
+  },
+  "serverSetupAdded": "The server is added",
+  "@serverSetupAdded": {
+    "description": "SRV-029: title when the folders are saved"
+  },
+  "serverSetupAddedAlone": "To see it on your other devices, connect them in “Devices”.",
+  "@serverSetupAddedAlone": {
+    "description": "SRV-029: this device has no family"
+  },
+  "serverSetupAddedDevices": "It will appear on your other devices too, without the password: {devices}.",
+  "@serverSetupAddedDevices": {
+    "description": "SRV-029: the family of devices signs in by itself",
+    "placeholders": {
+      "devices": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSetupAddedPassword": "On your other devices the server asks for the password once.",
+  "@serverSetupAddedPassword": {
+    "description": "SRV-029: the devices could not be let in without it"
   },
   "serverSetupAlreadyAdded": "This server is already connected.",
   "@serverSetupAlreadyAdded": {
@@ -8164,23 +8909,27 @@
   "@serverSetupChecking": {
     "description": "While the app asks the server who it is."
   },
-  "serverSetupCode": "Setup code",
+  "serverSetupCode": "Code from the server",
   "@serverSetupCode": {
     "description": "Field: one-time setup code of the server."
   },
-  "serverSetupCodeHint": "The server showed it when it was installed. It is also in the file setup-code.txt in the server's data folder and in its log.",
+  "serverSetupCodeEmpty": "Enter the code",
+  "@serverSetupCodeEmpty": {
+    "description": "SRV-029: under the empty field"
+  },
+  "serverSetupCodeHint": "The install command showed it. It is also in setup-code.txt in the server’s data folder.",
   "@serverSetupCodeHint": {
     "description": "Where the setup code is."
   },
-  "serverSetupCreateOwner": "Create and connect",
-  "@serverSetupCreateOwner": {
-    "description": "Button: create the owner and connect this device."
+  "serverSetupContinue": "Continue",
+  "@serverSetupContinue": {
+    "description": "SRV-029: sends the code, the name and the password"
   },
   "serverSetupDismiss": "Not now",
   "@serverSetupDismiss": {
     "description": "Closes the server setup offer for this run."
   },
-  "serverSetupErrorCode": "The setup code is wrong. Check it and try again.",
+  "serverSetupErrorCode": "The code did not match. Check the letters and digits.",
   "@serverSetupErrorCode": {
     "description": "Wrong setup code."
   },
@@ -8225,22 +8974,11 @@
   "@serverSetupErrorUpdate": {
     "description": "Incompatible API."
   },
-  "serverSetupFailedBody": "The server itself is set up. Fix the folders and scan them again on the server’s page in Settings.",
-  "@serverSetupFailedBody": {
-    "description": "Under serverSetupFailedTitle."
-  },
-  "serverSetupFailedTitle": "The folders couldn’t be read",
-  "@serverSetupFailedTitle": {
-    "description": "The last step of the setup of a server: none of the folders could be read."
-  },
   "serverSetupFoldersAddThis": "Add this folder",
   "@serverSetupFoldersAddThis": {
     "description": "Adds the open folder as a library."
   },
-  "serverSetupFoldersBody": "Pick the folders on the server with your media — anything, mixed, is fine: the app sorts movies, shows, anime, music and your own videos by itself. Kinolune sees nothing outside the folders the server allows.",
-  "@serverSetupFoldersBody": {
-    "description": "Explains the folder step."
-  },
+  "serverSetupFoldersBody": "Pick the folders on the server with your media — anything, mixed, is fine: the app sorts movies, shows, anime, music and your own videos by itself. The server changes nothing in them.",
   "serverSetupFoldersChosen": "Chosen",
   "@serverSetupFoldersChosen": {
     "description": "Heading of the chosen folders."
@@ -8249,7 +8987,16 @@
   "@serverSetupFoldersEmpty": {
     "description": "Empty folder listing."
   },
-  "serverSetupFoldersNone": "No folders chosen yet",
+  "serverSetupFoldersFailed": "Not added: {folders}",
+  "@serverSetupFoldersFailed": {
+    "description": "SRV-029: names of folders the server refused",
+    "placeholders": {
+      "folders": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSetupFoldersNone": "Open the folder with your films and press “Add this folder”",
   "@serverSetupFoldersNone": {
     "description": "No folder chosen."
   },
@@ -8261,7 +9008,7 @@
   "@serverSetupFoldersRoots": {
     "description": "Goes back to the list of allowed root folders."
   },
-  "serverSetupFoldersTitle": "Choose folders",
+  "serverSetupFoldersTitle": "Where are your films?",
   "@serverSetupFoldersTitle": {
     "description": "Server setup step: folders."
   },
@@ -8285,6 +9032,10 @@
   "serverSetupFoundTitle": "Kinolune server found",
   "@serverSetupFoundTitle": {
     "description": "Title when a Kinolune server without an owner is on the network (SRV-021)."
+  },
+  "serverSetupIntro": "Enter the code from the server and make up a name and a password. Then choose the folder with your films.",
+  "@serverSetupIntro": {
+    "description": "SRV-029: under the name of the server"
   },
   "serverSetupKindAnime": "Anime",
   "@serverSetupKindAnime": {
@@ -8323,41 +9074,29 @@
       }
     }
   },
+  "serverSetupNameEmpty": "Enter a name",
+  "@serverSetupNameEmpty": {
+    "description": "SRV-029: under the empty field"
+  },
+  "serverSetupNotConnected": "The folders are saved, but the app could not connect to the server.",
+  "@serverSetupNotConnected": {
+    "description": "SRV-029."
+  },
   "serverSetupOpenLibrary": "Open the library",
   "@serverSetupOpenLibrary": {
     "description": "Ends the setup and opens the library."
-  },
-  "serverSetupOwnerBody": "The owner manages the server: folders, users and devices. This device is connected at once.",
-  "@serverSetupOwnerBody": {
-    "description": "Explains the owner step."
   },
   "serverSetupOwnerName": "Your name",
   "@serverSetupOwnerName": {
     "description": "Field: owner name."
   },
-  "serverSetupOwnerTitle": "Create the owner",
-  "@serverSetupOwnerTitle": {
-    "description": "Server setup step: the owner account."
-  },
   "serverSetupPassword": "Password",
   "@serverSetupPassword": {
     "description": "Field: owner password."
   },
-  "serverSetupPasswordMismatch": "The passwords differ",
-  "@serverSetupPasswordMismatch": {
-    "description": "Error when the two passwords differ."
-  },
-  "serverSetupPasswordRepeat": "Repeat the password",
-  "@serverSetupPasswordRepeat": {
-    "description": "Field: owner password again."
-  },
   "serverSetupPasswordShort": "At least 8 characters",
   "@serverSetupPasswordShort": {
     "description": "Password rule and error."
-  },
-  "serverSetupReadyTitle": "Your library is ready",
-  "@serverSetupReadyTitle": {
-    "description": "The last step of the setup of a server: the folders are read."
   },
   "serverSetupScanBody": "The server is reading the folders. The library is ready to open — it fills while the scan runs.",
   "@serverSetupScanBody": {
@@ -8376,33 +9115,26 @@
       }
     }
   },
-  "serverSetupScanTitle": "Scanning",
-  "@serverSetupScanTitle": {
-    "description": "Server setup step: scan."
-  },
   "serverSetupScanWaiting": "Waiting",
   "@serverSetupScanWaiting": {
     "description": "A folder waits for its scan."
   },
-  "serverSetupStartScan": "Scan",
-  "@serverSetupStartScan": {
-    "description": "Starts the scan of the chosen folders."
-  },
-  "serverSetupStep": "Step {step} of {total}",
-  "@serverSetupStep": {
-    "description": "Progress of the server setup.",
-    "placeholders": {
-      "step": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
+  "serverSetupShowPassword": "Show the password",
+  "@serverSetupShowPassword": {
+    "description": "SRV-029: switch on a TV, where the field has no eye"
   },
   "serverSetupTitle": "Server setup",
   "@serverSetupTitle": {
     "description": "Title of the server setup screen."
+  },
+  "serverSetupYours": "The server is yours · {name}",
+  "@serverSetupYours": {
+    "description": "SRV-029: in place of the fields once the owner exists",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "serverSyncBody": "Your devices keep watched marks and your place in a film the same through this server.",
   "serverSyncConnect": "Turn on sync",
@@ -8413,6 +9145,19 @@
   "serverSyncOffline": "No connection to the server now. Changes wait on this device.",
   "serverSyncOn": "Your devices sync through this server",
   "serverSyncTitle": "Sync between devices",
+  "serverTrashDaysLeft": "{n, plural, one{{n} day left} other{{n} days left}}",
+  "@serverTrashDaysLeft": {
+    "description": "SRV-030: how long a deleted film can be brought back.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "serverTrashTaken": "There is already such a file in its old place. Move it away and try again.",
+  "@serverTrashTaken": {
+    "description": "SRV-030: a film cannot come back from the trash."
+  },
   "serverTwitchAdd": "Record",
   "@serverTwitchAdd": {
     "description": "Button next to the channel field."
@@ -10200,6 +10945,7 @@
   "@sourcesCodeCopied": {
     "description": "A press on the code of a sign-in copied it."
   },
+  "sourcesConnectAgain": "Connect again",
   "sourcesDetails": "Details",
   "@sourcesDetails": {
     "description": "An entry of the menu of a source: where it is, who signs in, when it was looked through."
@@ -10218,6 +10964,7 @@
   "sourcesEmpty": "No sources yet. Add a folder on this device or a network share.",
   "sourcesErrorAlreadyAdded": "This folder is already in the library.",
   "sourcesErrorAuth": "Wrong user name or password, or this user has no access to the share.",
+  "sourcesErrorCertificateChanged": "The server has a new certificate: it looks like it was set up again. If this is your server, connect to it once more. Nothing was sent to it.",
   "sourcesErrorDetails": "Details",
   "@sourcesErrorDetails": {
     "description": "Expands the technical error message."
@@ -10239,6 +10986,7 @@
   "@sourcesErrorShareNotFound": {
     "description": "SMB: the share name is wrong (not a moved folder)."
   },
+  "sourcesErrorSignedOut": "Sign in to the server once more. Nothing is lost: your films and your places in them are where they were.",
   "sourcesErrorSourceMissing": "This source no longer exists. It may have been removed meanwhile.",
   "sourcesErrorTimedOut": "The server did not answer in time. The network may be slow or the server busy.",
   "sourcesErrorUnreachable": "The server cannot be reached. Check that it is turned on and on the same network.",
@@ -10270,10 +11018,6 @@
   "sourcesFactWhere": "Address",
   "@sourcesFactWhere": {
     "description": "A fact of a source: its address."
-  },
-  "sourcesFirstConnectCodeProves": "The code also checks that this is your server: Kinolune sends the code and the password only after the server proves it knows the code.",
-  "@sourcesFirstConnectCodeProves": {
-    "description": "BUG-046: appended to the setup code hint over HTTPS."
   },
   "sourcesFirstConnectPlainHttpAck": "I understand, continue anyway",
   "@sourcesFirstConnectPlainHttpAck": {
@@ -11442,6 +12186,162 @@
   "@traktWhatSyncs": {
     "description": "Trakt (SYNC-011)."
   },
+  "tvAddFromPhone": "Add from phone",
+  "@tvAddFromPhone": {
+    "description": "TV mode, Home without a library: adds a source with the phone."
+  },
+  "tvAllCount": "All · {count}",
+  "@tvAllCount": {
+    "description": "TV mode: last card of a row, opens all of its titles.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tvAllStarted": "All in progress · {count}",
+  "@tvAllStarted": {
+    "description": "TV mode, Home: last card of the first row, opens everything that was started.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tvAmbientAfter": "Idle screen",
+  "@tvAmbientAfter": {
+    "description": "TV mode, settings: after how long the idle screen comes."
+  },
+  "tvAskOnWake": "Ask who is watching on wake",
+  "@tvAskOnWake": {
+    "description": "TV mode, settings: asks who is watching when the TV wakes up."
+  },
+  "tvBackToWindow": "Back to window",
+  "@tvBackToWindow": {
+    "description": "TV mode of a computer, quick menu: leaves the TV mode, the app goes on in its window."
+  },
+  "tvCaptionsAfterSkip": "Subtitles after skipping back",
+  "@tvCaptionsAfterSkip": {
+    "description": "TV mode, settings: subtitles for the part that is played again after a skip back."
+  },
+  "tvEmptyTitle": "Show us where your films are",
+  "@tvEmptyTitle": {
+    "description": "TV mode, Home without a library: the title of the page."
+  },
+  "tvEndsAt": "Ends at {time}",
+  "@tvEndsAt": {
+    "description": "TV mode, player: when the film ends; time is a clock time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "tvExitApp": "Quit Kinolune",
+  "@tvExitApp": {
+    "description": "TV mode, quick menu: closes the app."
+  },
+  "tvFilterButton": "Sort and filter",
+  "@tvFilterButton": {
+    "description": "TV mode, library: button that opens sorting and filters."
+  },
+  "tvFromPhone": "From phone",
+  "@tvFromPhone": {
+    "description": "TV mode, keyboard: types with the phone."
+  },
+  "tvGlassAuto": "Automatic",
+  "@tvGlassAuto": {
+    "description": "TV mode, settings: the app chooses how the glass is drawn."
+  },
+  "tvGlassFull": "Full",
+  "@tvGlassFull": {
+    "description": "TV mode, settings: the glass with blur and light."
+  },
+  "tvGlassLevel": "Glass",
+  "@tvGlassLevel": {
+    "description": "TV mode, settings: how the glass is drawn."
+  },
+  "tvGlassQuiet": "Quiet",
+  "@tvGlassQuiet": {
+    "description": "TV mode, settings: the glass without blur, for a weak device."
+  },
+  "tvHoldBackHint": "To leave, open the menu by the clock or hold Back",
+  "@tvHoldBackHint": {
+    "description": "TV mode, shown once after entering it: how to leave."
+  },
+  "tvHoldOkHint": "Hold OK for more",
+  "@tvHoldOkHint": {
+    "description": "TV mode, a hint under a focused card: holding OK opens its menu."
+  },
+  "tvHomeDense": "More rows",
+  "@tvHomeDense": {
+    "description": "TV mode, settings: Home with more rows and a smaller picture."
+  },
+  "tvHomeLarge": "Large picture",
+  "@tvHomeLarge": {
+    "description": "TV mode, settings: Home with a large picture."
+  },
+  "tvJumpNeverWatched": "Not watched",
+  "@tvJumpNeverWatched": {
+    "description": "TV mode, library sorted by last watched: mark of the titles nobody watched."
+  },
+  "tvJumpThisWeek": "This week",
+  "@tvJumpThisWeek": {
+    "description": "TV mode, library sorted by date: mark of the titles of this week while moving fast."
+  },
+  "tvJumpTo": "Jump to…",
+  "@tvJumpTo": {
+    "description": "TV mode, sorting sheet of the library: opens the list of places to jump to."
+  },
+  "tvKeyDelete": "Delete",
+  "@tvKeyDelete": {
+    "description": "TV mode, keyboard: the key that deletes one letter."
+  },
+  "tvKeyErase": "Erase",
+  "@tvKeyErase": {
+    "description": "Key of the keyboard on the screen: takes the last letter away. Read by a screen reader."
+  },
+  "tvKeyHide": "Hide",
+  "@tvKeyHide": {
+    "description": "Key of the keyboard on the screen: hides a password that is shown; stands on the key."
+  },
+  "tvKeyLanguage": "Language of the keys",
+  "@tvKeyLanguage": {
+    "description": "Key of the keyboard on the screen: the next alphabet. Read by a screen reader."
+  },
+  "tvKeyShift": "Capital letters",
+  "@tvKeyShift": {
+    "description": "Key of the keyboard on the screen: capital letters. Read by a screen reader."
+  },
+  "tvKeySpace": "Space",
+  "@tvKeySpace": {
+    "description": "TV mode, keyboard: the space key."
+  },
+  "tvKeySymbols": "Signs",
+  "@tvKeySymbols": {
+    "description": "Key of the keyboard on the screen: brackets and other signs instead of letters. Read by a screen reader."
+  },
+  "tvLiveCount": "Live now · {count}",
+  "@tvLiveCount": {
+    "description": "TV mode, Home: title of the row of live channels.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tvLivingStills": "Moving previews",
+  "@tvLivingStills": {
+    "description": "TV mode, settings: the picture under the focus comes to life."
+  },
+  "tvLowerPicture": "Put picture back",
+  "@tvLowerPicture": {
+    "description": "TV mode, menu of a film page: undoes tvRaisePicture."
+  },
+  "tvMicDenied": "Microphone access is needed",
+  "@tvMicDenied": {
+    "description": "TV mode, voice input: the microphone is not allowed."
+  },
   "tvModeLeave": "Leave TV mode",
   "@tvModeLeave": {
     "description": "TV-005: the TV mode of a computer"
@@ -11474,6 +12374,84 @@
   "tvModeTitle": "TV mode",
   "@tvModeTitle": {
     "description": "TV-005: the TV mode of a computer"
+  },
+  "tvNoFullscreen": "Could not go full screen",
+  "@tvNoFullscreen": {
+    "description": "TV mode of a computer: message when the window did not fill the screen."
+  },
+  "tvNotHeard": "Didn’t catch that. Say it again",
+  "@tvNotHeard": {
+    "description": "TV mode, voice input: nothing was understood."
+  },
+  "tvNotices": "Notifications",
+  "@tvNotices": {
+    "description": "TV mode, quick menu: opens the list of notifications."
+  },
+  "tvOpenSettings": "Open settings",
+  "@tvOpenSettings": {
+    "description": "TV mode, voice input: opens the settings of the system to allow the microphone."
+  },
+  "tvPadLost": "Gamepad disconnected. The remote and keyboard still work",
+  "@tvPadLost": {
+    "description": "TV mode: message when the gamepad is gone."
+  },
+  "tvPadLow": "Gamepad battery is low",
+  "@tvPadLow": {
+    "description": "TV mode: message when the gamepad runs out of battery."
+  },
+  "tvPersonalTab": "Personal in the top bar",
+  "@tvPersonalTab": {
+    "description": "TV mode, settings: shows personal media as a tab of the top bar."
+  },
+  "tvPhoneLost": "Phone disconnected",
+  "@tvPhoneLost": {
+    "description": "TV mode, keyboard: the phone that typed is gone."
+  },
+  "tvPickDisplay": "Which screen?",
+  "@tvPickDisplay": {
+    "description": "TV mode of a computer with several screens: asks where to show it."
+  },
+  "tvPlayFromHere": "Play from here",
+  "@tvPlayFromHere": {
+    "description": "TV mode, player: plays from the chosen frame or chapter."
+  },
+  "tvQuickMenu": "Quick menu",
+  "@tvQuickMenu": {
+    "description": "TV mode: name of the menu with network, sound, timer and the way out."
+  },
+  "tvRaisePicture": "Move picture up",
+  "@tvRaisePicture": {
+    "description": "TV mode, menu of a film page: moves the large picture up so that a face is not behind the cards."
+  },
+  "tvResumeLeft": "Resume · {time} left",
+  "@tvResumeLeft": {
+    "description": "TV mode, main button of a started film; time is what is left, for example 42 min.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "tvSourceSilent": "“{name}” is not responding",
+  "@tvSourceSilent": {
+    "description": "TV mode, an error page; name is the source, for example a NAS.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tvSpeak": "Speak",
+  "@tvSpeak": {
+    "description": "TV mode, keyboard: starts voice input."
+  },
+  "tvVolume": "Volume",
+  "@tvVolume": {
+    "description": "TV mode, quick menu: the volume of this device."
+  },
+  "tvWaitingNetwork": "Waiting for the network",
+  "@tvWaitingNetwork": {
+    "description": "TV mode, player: the film waits for the network."
   },
   "twitchAccountRefresh": "Update name and avatar",
   "@twitchAccountRefresh": {
@@ -14428,6 +15406,11 @@
   "updatesNeverChecked": "Not checked yet",
   "updatesNoNotes": "This release has no changelog.",
   "updatesOpenReleasePage": "Open the release page",
+  "updatesPackageCommandCopy": "Copy the command",
+  "updatesPackageCommandHint": "This copy was installed as a system package. Update it with this command, or download the new file.",
+  "@updatesPackageCommandHint": {
+    "description": "Linux .deb/.rpm: shown above the update command of apt or dnf."
+  },
   "updatesPackageHint": "This copy was installed by a package manager ({kind}). Update it there, or download the new file.",
   "@updatesPackageHint": {
     "description": "Linux packages: how to update.",

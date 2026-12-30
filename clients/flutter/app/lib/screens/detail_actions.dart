@@ -19,6 +19,7 @@
 import 'dart:async';
 
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show PaGlass, PaGlassLevel, PaMoonRing, PaMotion;
@@ -142,8 +143,8 @@ Future<bool> runDetailAction(
 }
 
 /// The global box of [context], where the menu of a button opens.
-Rect? _boxOf(BuildContext context) {
-  final box = context.findRenderObject();
+Rect? detailBoxOf(BuildContext? context) {
+  final box = context?.findRenderObject();
   if (box is! RenderBox || !box.hasSize || !box.attached) return null;
   return box.localToGlobal(Offset.zero) & box.size;
 }
@@ -262,11 +263,12 @@ class DetailRoundButton extends StatelessWidget {
               ? Colors.transparent
               : KColors.onArt.withValues(alpha: .12);
           final fg = focused ? KColors.focusLabel : KColors.onArt;
-          return AnimatedContainer(
-            duration: KMotion.focus,
-            width: size,
-            height: size,
-            decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+          // DSN-067: a sign without a word cannot be read from three metres:
+          // in the focus of a TV the circle opens into a capsule that says
+          // what it does.
+          final opens = d.isTv && this.size == null;
+          final sign = SizedBox.square(
+            dimension: size,
             child: ExcludeSemantics(
               child: Stack(
                 alignment: Alignment.center,
@@ -304,6 +306,51 @@ class DetailRoundButton extends StatelessWidget {
                 ],
               ),
             ),
+          );
+          final motion = PaMotion.of(context);
+          return AnimatedContainer(
+            duration: KMotion.focus,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(size / 2),
+            ),
+            child: !opens
+                ? sign
+                : AnimatedSize(
+                    duration: motion.duration(KMotion.focus),
+                    curve: Curves.easeOutCubic,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        sign,
+                        if (focused)
+                          ExcludeSemantics(
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                end: 18,
+                              ),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 240,
+                                ),
+                                child: Text(
+                                  label,
+                                  key: const ValueKey('detail-round-word'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: d.type.callout,
+                                    fontWeight: FontWeight.w600,
+                                    color: fg,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
           );
         },
       ),
@@ -379,7 +426,7 @@ class DetailMoreButton extends StatelessWidget {
           showDetailMenu(
             context,
             label: l.commonCardMenuLabel(title),
-            anchor: _boxOf(context),
+            anchor: detailBoxOf(context),
             sections: sections(),
           ),
         ),
@@ -557,16 +604,35 @@ class DetailActionRow extends StatelessWidget {
         ],
       );
     }
-    return Wrap(
+    // DSN-067: on a TV every circle is of one group and the row is one line,
+    // also when one of them has opened into its word.
+    final (words, signs) = d.isTv
+        ? (
+            [
+              for (final w in secondary)
+                if (w is! DetailRoundButton) w,
+            ],
+            [...secondary.whereType<DetailRoundButton>(), ...round],
+          )
+        : (secondary, round);
+    final row = Wrap(
       key: const ValueKey('detail-actions'),
       spacing: gap,
       runSpacing: gap,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         ?primary,
-        ...secondary,
-        if (round.isNotEmpty) GlassGroup(children: round),
+        ...words,
+        if (signs.isNotEmpty) GlassGroup(children: signs),
       ],
+    );
+    if (!d.isTv) return row;
+    return OverflowBox(
+      alignment: AlignmentDirectional.centerStart,
+      fit: OverflowBoxFit.deferToChild,
+      minWidth: 0,
+      maxWidth: MediaQuery.sizeOf(context).width - d.pageInsets.horizontal,
+      child: row,
     );
   }
 }

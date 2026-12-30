@@ -29,6 +29,7 @@ import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/liquid_tabs.dart';
+import '../widgets/tv_focus.dart' show TvFocus;
 
 /// Episodes per range chip.
 const episodeRangeSize = 50;
@@ -120,6 +121,13 @@ class _EpisodeRowState extends State<EpisodeRow> {
     super.initState();
     FocusManager.instance.addHighlightModeListener(_onHighlightMode);
     _scroll.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The remote comes to the episode the row opened on, whatever stands
+      // under the season it left.
+      if (mounted && KDensity.of(context).isTv) {
+        TvFocus.beginRowAt(_node(widget.startIndex ?? 0));
+      }
+    });
   }
 
   void _onScroll() {
@@ -209,7 +217,9 @@ class _EpisodeRowState extends State<EpisodeRow> {
     final left = _padLeft + i * _extent;
     final right = left + widget.cardWidth;
     // Neighbours wholly inside the row.
-    var lo = (i < widget.count - 1 ? right + _extent : right) - _viewport;
+    var lo =
+        (i < widget.count - 1 ? right + _extent : right + _padRight) -
+        _viewport;
     var hi = i > 0 ? left - _extent : 0.0;
     if (lo > hi) {
       // No room for them: the card itself inside the page margins.
@@ -291,7 +301,8 @@ class _EpisodeRowState extends State<EpisodeRow> {
         final chip = _rangeNode(i ~/ episodeRangeSize)..requestFocus();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final ctx = chip.context;
-          if (ctx != null && ctx.mounted) {
+          // On a TV the whole of the episodes stands in its place already.
+          if (ctx != null && ctx.mounted && !PlacedByPage.holds(ctx)) {
             Scrollable.ensureVisible(
               ctx,
               // Clear of the menu that floats over the page.

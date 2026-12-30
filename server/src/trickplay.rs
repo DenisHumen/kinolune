@@ -300,10 +300,8 @@ impl Previews {
             .media
             .catalog()
             .sources()
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .find(|s| s.id == source)
-            .and_then(|s| s.local_root);
+            .map(|s| self.inner.media.chosen().of(&s, source))
+            .map_err(|e| e.to_string())?;
         let Some(root) = root else { return Ok(None) };
         // Only inside the library root (links out are refused).
         if crate::media::inside(&root, &rel).is_none() {
