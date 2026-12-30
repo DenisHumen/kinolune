@@ -26,6 +26,8 @@ func (m *Model) poolTrouble(p client.Pool) string {
 		return m.t("tui.pool_checking")
 	case p.Health.State == "down":
 		return m.t("tui.pool_not_mounted")
+	case p.Health.ReadOnly:
+		return m.t("tui.pool_read_only")
 	}
 	return m.t("tui.pool_disk_lost")
 }
@@ -241,7 +243,13 @@ func (m *Model) poolPage(name string) *page {
 			if x.Health.Interrupted {
 				rows = append(rows, m.indented(m.t("pool.replace_interrupted"))...)
 			}
-			rows = append(rows, m.indented(m.t("notice.raid_degraded.text"))...)
+			if x.Health.ReadOnly {
+				rows = append(rows, m.indented(m.t("pool.read_only"))...)
+			} else {
+				rows = append(rows, m.indented(m.t("notice.raid_degraded.text"))...)
+			}
+		case x.Health != nil && x.Health.ReadOnly:
+			rows = append(rows, m.indented(m.t("pool.read_only_back"))...)
 		case x.Health != nil && x.Health.OneCopy && x.Health.State != "rebuilding":
 			rows = append(rows, m.indented(m.t("pool.one_copy"))...)
 		case x.Health != nil && x.Health.State == "rebuilding":

@@ -28,7 +28,10 @@ log "Starting systemd of ${BASE_IMAGE%%@*} in ${NAME}"
 rm -r "${out}"
 "${ENGINE}" exec -i "${NAME}" bash -s <<'EOS'
 set -euo pipefail
-timeout 60 systemctl is-system-running --wait >/dev/null || true
+for _ in $(seq 1 60); do # on a busy machine systemd does not answer at once
+    [[ "$(timeout 60 systemctl is-system-running --wait 2>/dev/null || true)" == @(running|degraded) ]] && break
+    sleep 1
+done
 for i in $(seq 0 63); do [[ -e "/dev/loop$i" ]] || mknod "/dev/loop$i" b 7 "$i"; done
 mount --make-rshared / # as systemd does on a machine; in a container mounts would not reach the sandbox
 cd /var/lab && mkdir -p pools/mirror media units

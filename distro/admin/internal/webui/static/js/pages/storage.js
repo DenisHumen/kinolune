@@ -729,6 +729,7 @@ function poolSummary(p, s) {
   for (const d of (hl && hl.old_disks) || []) alerts.push(alert('warn', t('pool.old_disk', { model: d.model || d.device, serial: d.serial || '—', size: bytes(d.size) })));
   if (hl && hl.interrupted) alerts.push(alert('bad', t('pool.replace_interrupted')));
   if (hl && hl.folder_away) alerts.push(alert('bad', t('pool.folder_away')));
+  if (hl && hl.read_only) alerts.push(alert('warn', bad.length ? t('pool.read_only') : t('pool.read_only_back')));
   if (hl && hl.one_copy) alerts.push(alert('warn', t('pool.one_copy')));
   if (bad.length) {
     alerts.push(alert(hl.state === 'degraded' ? 'bad' : 'warn', bad.map((m) => h('p', memberSentence(m))),

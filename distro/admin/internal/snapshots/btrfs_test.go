@@ -297,3 +297,30 @@ func TestMassChangeOnBtrfs(t *testing.T) {
 		t.Fatalf("%+v %v", l.Load().Paused, l.notices)
 	}
 }
+
+// A pool that lacks a disk is open for reading only (BUG-421): its versions can
+// be looked at, the hourly run leaves it alone, and a change is refused.
+func TestPoolForReadingOnly(t *testing.T) {
+	l := newLab(t, "1G")
+	ctx := context.Background()
+	l.write(t, "a.txt", "v1")
+	l.tick(t)
+	id := l.times("tank", "media")[0].Format(Layout)
+	btrfslab.Must(t, "mount", "-o", "remount,ro", l.pool("tank"))
+	l.now = l.now.AddDate(0, 0, 2)
+	l.tick(t)
+	if ls, err := l.Browse("tank", "media", id, ""); err != nil || len(ls.Entries) != 1 {
+		t.Fatalf("%+v %v", ls, err)
+	}
+	_, err1 := l.Create(ctx, "tank", "media", true)
+	_, _, err2 := l.Restore(ctx, "tank", "media", id, "a.txt", true)
+	_, err3 := l.Rollback(ctx, "tank", "media", id)
+	for i, err := range []error{err1, err2, err3, l.Delete(ctx, "tank", "media", id)} {
+		if !errors.Is(err, ErrBusy) {
+			t.Errorf("%d: %v", i, err)
+		}
+	}
+	if fs, _ := filepath.Glob(l.Manager.Dir + "/pending-*"); len(fs) != 0 {
+		t.Errorf("%v", fs)
+	}
+}

@@ -27,6 +27,7 @@ var absent = map[string]string{
 	"storage: pools.health.members.errors":   "sent only when there are some",
 	"storage: pools.health.interrupted":      "sent only after a replacement that was cut off (BUG-396)",
 	"storage: pools.health.folder_away":      "sent only while the media folder is not mounted (BUG-396)",
+	"storage: pools.health.read_only":        "sent only for a pool that started without a disk (BUG-421)",
 	"storage: pools.health.problem":          "sent only when something is wrong (BUG-396)",
 	"storage: pools.health.old_disks":        "sent only while a replaced disk is in the machine (BUG-396)",
 	"storage: pools.health.old_disks.device": "sent only while a replaced disk is in the machine (BUG-396)",

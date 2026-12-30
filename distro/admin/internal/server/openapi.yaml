@@ -1097,6 +1097,7 @@ paths:
                             interrupted: {type: boolean, description: the last replacement of a disk was cut off, nothing fills the new disk (BUG-396)}
                             one_copy: {type: boolean, description: "all disks are there, but part of the pool lies on one of them only; the system makes the second copy by itself (BUG-396)"}
                             folder_away: {type: boolean, description: "the pool is mounted, its media folder is not; a restart brings it back (BUG-396)"}
+                            read_only: {type: boolean, description: "a disk was missing at the start: files can be read, nothing can be written until it is replaced or back (BUG-421)"}
                             problem: {type: string, enum: [disk_missing, two_same, disk_older, refused, check_failed], description: why the pool is not mounted or its check failed (BUG-396)}
                             old_disks:
                               type: array
