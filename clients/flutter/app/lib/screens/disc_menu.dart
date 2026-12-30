@@ -578,7 +578,7 @@ class _DiscMenuScreenState extends State<DiscMenuScreen>
     final l = context.l10n;
     return Scaffold(
       key: const ValueKey('disc-menu'),
-      backgroundColor: Colors.black,
+      backgroundColor: KColors.sunken,
       body: Semantics(
         label: l.discMenuTitle,
         child: Focus(
