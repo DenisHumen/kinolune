@@ -465,6 +465,9 @@ pub struct CoreOsUpdate {
     pub window: String,
     /// Devices playing something of this server now.
     pub watching: u32,
+    /// Data is being copied between the disks: a restart may make it begin
+    /// again.
+    pub disks_busy: bool,
 }
 
 impl From<pa_remote::admin::OsUpdate> for CoreOsUpdate {
@@ -483,6 +486,7 @@ impl From<pa_remote::admin::OsUpdate> for CoreOsUpdate {
             auto: u.auto,
             window: u.window,
             watching: u.watching,
+            disks_busy: u.disks_busy,
         }
     }
 }

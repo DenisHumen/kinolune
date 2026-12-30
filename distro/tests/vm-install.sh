@@ -623,6 +623,15 @@ if (( HDDS >= 7 )); then
     admin POST /api/v1/storage/pools/media/replace \
         '{"disk":"QEMU-HARDDISK-kinolunehdd4","admin_password":"kinolune-test-pw"}' | tee -a "${W}/admin.log" \
         || die "FAILED: replace in RAID 5 (see ${W}/admin.log)"
+    # BUG-397: slowed down, so that there is time to look. A person who restarts now is told,
+    # the update agent does not restart by itself, the media server sees it in /sys too.
+    vm "echo 1000 > /sys/block/\$(basename \$(readlink -f /dev/md/media))/md/sync_speed_max"
+    wait_pool media rebuilding 60
+    check "a restart by hand names the pool that is being rebuilt" sh -c \
+        "grep -q '\"why\":\"media: rebuilding\"'" < <(admin GET /api/v1/power)
+    check "the update agent would wait" test "$(vm /usr/libexec/alpha/alpha-notify busy)" = "pool media: rebuilding"
+    check "the media server can see it" test "$(vm "cat /sys/block/md*/md/sync_action")" = recover
+    vm "echo system > /sys/block/\$(basename \$(readlink -f /dev/md/media))/md/sync_speed_max"
     wait_pool media ok 600
     check "md array whole again: 3 working disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Working Devices : //p'")" = 3
     check "the file survived the rebuild" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
@@ -688,10 +697,13 @@ if (( HDDS >= 7 )); then
                 vm "! touch /var/srv/media/mirror/past 2>/dev/null && ! touch /var/srv/pools/mirror/past 2>/dev/null"
             ((round == 2)) || vm "btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block; ! mountpoint -q /var/srv/pools/mirror"
         fi
+        # BUG-397: what btrfs says while it works; a small disk is done in seconds.
+        vm "systemd-run -q --unit=bug397-${round} sh -c 'for i in \$(seq 600); do cat /sys/fs/btrfs/*/exclusive_operation; sleep 0.1; done > /root/exclusive-${round}'"
         admin POST /api/v1/storage/pools/mirror/replace \
             "{\"disk\":\"QEMU-HARDDISK-kinolunehdd${spare}\",\"admin_password\":\"kinolune-test-pw\"}" | tee -a "${W}/admin.log" \
             || die "FAILED: replace in RAID 1, round ${round} (see ${W}/admin.log)"
         wait_pool mirror ok 600
+        check "round ${round}: the media server could see the replacement" vm "grep -qE '^(device replace|balance)$' /root/exclusive-${round}"
         check "round ${round}: the system disk was not touched" test "${system_disk}" = \
             "$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
         check "round ${round}: the pool is mounted for everybody, with the media folder and its versions" in_place

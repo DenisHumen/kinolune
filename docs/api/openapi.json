@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.26"
+    "version": "1.28"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -10299,7 +10299,8 @@
           "channel",
           "auto",
           "window",
-          "watching"
+          "watching",
+          "disks_busy"
         ],
         "properties": {
           "auto": {
@@ -10316,6 +10317,10 @@
           "channel": {
             "type": "string",
             "description": "`stable` or `beta`."
+          },
+          "disks_busy": {
+            "type": "boolean",
+            "description": "Data is being copied between the disks: one is being replaced or a\nsecond copy is made. A restart may make it begin again."
           },
           "error": {
             "type": [
