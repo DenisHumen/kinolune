@@ -138,8 +138,9 @@ import UserNotifications
     didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    if let k = PushBridge.sealed(response.notification.request.content.userInfo) {
-      PushBridge.shared.received(k)
+    let info = response.notification.request.content.userInfo
+    if let k = PushBridge.sealed(info) {
+      if !PushBridge.shown(info) { PushBridge.shared.received(k) }
       // The plugin says nothing about a notification that is not its own.
       completionHandler()
       return

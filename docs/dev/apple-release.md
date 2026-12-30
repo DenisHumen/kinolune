@@ -63,8 +63,9 @@ Settings → Environments → New environment → `store`. Те же **Required 
 |---|---|---|
 | `group.app.kinolune.tv` (App Group) | общая папка приложения и верхней полки Apple TV | — |
 | `group.app.kinolune` (App Group) | общая папка приложения и виджета iPhone | — |
-| `app.kinolune` | приложение для iPhone и iPad | App Groups → `group.app.kinolune`; Sign in with Apple (как основной App ID) |
+| `app.kinolune` | приложение для iPhone и iPad | App Groups → `group.app.kinolune`; Sign in with Apple (как основной App ID); Push Notifications |
 | `app.kinolune.RemoteActivity` | пульт на экране блокировки и виджет «Продолжить просмотр» | App Groups → `group.app.kinolune` |
+| `app.kinolune.PushText` | настоящий текст уведомления, пока приложение закрыто | App Groups → `group.app.kinolune` |
 | `app.kinolune.tv` | приложение для Apple TV | App Groups → `group.app.kinolune.tv` |
 | `app.kinolune.tv.topshelf` | верхняя полка Apple TV | App Groups → `group.app.kinolune.tv` |
 
@@ -73,7 +74,7 @@ Settings → Environments → New environment → `store`. Те же **Required 
 ### 7. Сертификат, профили, ключ
 
 1. Сертификат **Apple Distribution** — как в шаге 3, экспорт в `.p12` с паролем.
-2. Profiles → «+» → Distribution → **App Store Connect** (для Apple TV — tvOS App Store Connect). Нужны четыре, по одному на каждый идентификатор `app.…` из таблицы, все с этим сертификатом. Создавайте после шага 6: профиль запоминает возможности на момент создания.
+2. Profiles → «+» → Distribution → **App Store Connect** (для Apple TV — tvOS App Store Connect). Нужны пять, по одному на каждый идентификатор `app.…` из таблицы, все с этим сертификатом. Создавайте после шага 6: профиль запоминает возможности на момент создания.
 3. Ещё один ключ API: имя `kinolune-testflight`, роль **Developer**. Если Apple откажет в загрузке, нужна роль App Manager.
 
 ### 8. Секреты и запуск
@@ -87,6 +88,7 @@ gh secret set APP_STORE_CONNECT_KEY_ID ${=R}
 gh secret set APP_STORE_CONNECT_ISSUER_ID ${=R}
 base64 -i ios-app.mobileprovision | gh secret set APPLE_PROFILE_IOS_APP ${=R}
 base64 -i ios-remote-activity.mobileprovision | gh secret set APPLE_PROFILE_IOS_REMOTE_ACTIVITY ${=R}
+base64 -i ios-push-text.mobileprovision | gh secret set APPLE_PROFILE_IOS_PUSH_TEXT ${=R}
 base64 -i tvos-app.mobileprovision | gh secret set APPLE_PROFILE_TVOS_APP ${=R}
 base64 -i tvos-topshelf.mobileprovision | gh secret set APPLE_PROFILE_TVOS_TOPSHELF ${=R}
 ```

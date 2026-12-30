@@ -17,6 +17,7 @@ import '../features/updates/update_setup.dart' show runningVersion;
 import '../notices/account_push.dart';
 import '../notices/platform_push.dart';
 import '../notices/push_relay.dart';
+import '../notices/push_text_key.dart';
 import '../offline/background_downloads.dart';
 import '../platform/carplay.dart';
 import '../platform/form_factor.dart';
@@ -238,6 +239,8 @@ void _followAccount(AppServices services) {
     start: tokens.start,
   );
   AppLifecycleListener(onResume: () => unawaited(tokens.takePending()));
+  // SUB-048: the text of a push on the Lock Screen of an iPhone.
+  if (Platform.isIOS) followPushText(services, account);
 }
 
 /// BUG-030: the signed config is checked soon after start and then
