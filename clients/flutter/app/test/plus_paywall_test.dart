@@ -382,7 +382,7 @@ void main() {
     await open(t);
     await t.tap(_key('plus-paywall-terms'));
     await t.tap(_key('plus-paywall-privacy'));
-    expect(opened, [Uri.parse(kPlusTermsUrl), Uri.parse(kPrivacyPolicyUrl)]);
+    expect(opened, [plusTermsUrl('ru'), privacyPolicyUrl('ru')]);
   });
 
   testWidgets('with an account the purchase is traded for our token', (

@@ -341,14 +341,15 @@ class _PlusPaywallState extends State<PlusPaywall> {
           FilterPill(
             key: const ValueKey('plus-paywall-terms'),
             selected: false,
-            onTap: () => unawaited(openExternalLink(Uri.parse(kPlusTermsUrl))),
+            onTap: () =>
+                unawaited(openExternalLink(plusTermsUrl(l.localeName))),
             label: l.plusPaywallTerms,
           ),
           FilterPill(
             key: const ValueKey('plus-paywall-privacy'),
             selected: false,
             onTap: () =>
-                unawaited(openExternalLink(Uri.parse(kPrivacyPolicyUrl))),
+                unawaited(openExternalLink(privacyPolicyUrl(l.localeName))),
             label: l.plusPaywallPrivacy,
           ),
         ],

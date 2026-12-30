@@ -306,7 +306,9 @@ class _Legal extends StatelessWidget {
         selected: false,
         label: l.accountPagePrivacy,
         semanticLabel: l.accountPrivacy,
-        onTap: () => unawaited(openExternalLink(Uri.parse(kPrivacyPolicyUrl))),
+        onTap: () => unawaited(
+          openExternalLink(privacyPolicyUrl(context.l10n.localeName)),
+        ),
       ),
     );
   }
