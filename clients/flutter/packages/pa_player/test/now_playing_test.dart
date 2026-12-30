@@ -347,7 +347,7 @@ void main() {
         MaterialApp(home: NowPlayingScreen(controller: c, tv: true)),
       );
       await t.pump(const Duration(milliseconds: 500));
-      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await t.pump();
       await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await t.pump();

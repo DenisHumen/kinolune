@@ -56,6 +56,57 @@ String _left(AppLocalizations l, int ms) {
 Widget bookArt(Audiobook b) =>
     Artwork(url: b.coverUri, seed: b.id, style: ArtStyle.album, title: b.title);
 
+/// Audiobooks: books in progress first (MUS-018), «Все» opens the section.
+class BooksRow extends StatelessWidget {
+  const BooksRow({
+    super.key,
+    required this.books,
+    required this.onSeeAll,
+    this.rowKey = const ValueKey('home-row-audiobooks'),
+  });
+
+  final Key rowKey;
+
+  /// Cards of the row; the last one opens all of them.
+  static const limit = 20;
+
+  final List<Audiobook> books;
+  final VoidCallback onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    if (books.isEmpty) return const SizedBox.shrink();
+    final d = KDensity.of(context);
+    final started = [
+      for (final b in books)
+        if (b.inProgress) b,
+    ]..sort((a, b) => b.progress!.updatedAt.compareTo(a.progress!.updatedAt));
+    final list = [
+      ...started,
+      for (final b in books)
+        if (!b.inProgress) b,
+    ].take(limit).toList();
+    return Padding(
+      padding: EdgeInsets.only(bottom: d.rowGap),
+      child: MediaRow(
+        key: rowKey,
+        title: context.l10n.navAudiobooks,
+        itemCount: list.length,
+        height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
+        onSeeAll: onSeeAll,
+        seeAllTileWidth: d.albumWidth,
+        seeAllAspect: 1,
+        total: books.length,
+        itemBuilder: (context, i) => BookCard(
+          book: list[i],
+          width: d.albumWidth,
+          onTap: () => openAudiobook(context, list[i]),
+        ),
+      ),
+    );
+  }
+}
+
 class AudiobooksScreen extends StatelessWidget {
   const AudiobooksScreen({super.key});
 
@@ -299,50 +350,48 @@ class AudiobookScreen extends StatelessWidget {
         : l.audiobookContinueFrom(formatTimecode(p.positionMs));
     final series = book.series;
     return MusicPage(
-      slivers: [
-        SliverToBoxAdapter(
-          child: CoverPageHeader(
-            art: bookArt(book),
-            artUrl: book.coverUri,
-            artSeed: book.id,
-            overline: l.audiobookLabel,
-            title: book.title,
-            link: bookByline(book).isEmpty
-                ? null
-                : HeaderLink(label: bookByline(book), onTap: null),
-            facts: [
-              if (book.year != null) '${book.year}',
-              if (book.chapters.isNotEmpty)
-                l.audiobookChapterCount(book.chapters.length),
-              formatRuntime(l, book.durationMs),
-            ].where((s) => s.isNotEmpty).join('  ·  '),
-            details: [
-              if (book.narrator != null) l.audiobookNarrator(book.narrator!),
-              if (series != null)
-                book.seriesNumberLabel == null
-                    ? series
-                    : l.audiobookSeriesNumber(series, book.seriesNumberLabel!),
-            ].join('  ·  '),
-            primary: KButton(
-              key: const ValueKey('audiobook-listen'),
-              label: label,
-              detail: book.inProgress ? bookCardSubtitle(l, book) : null,
-              icon: Icons.play_arrow_rounded,
-              primary: true,
-              lens: true,
-              progress: book.inProgress ? p!.fraction : null,
-              expand: CoverHero.stacked(context),
-              autofocus: !d.isPhone,
-              onPressed: () async {
-                await service.play(
-                  book,
-                  startMs: p != null && p.finished ? 0 : null,
-                );
-                if (context.mounted) openBookPlayer(context);
-              },
-            ),
-          ),
+      header: CoverPageHeader(
+        art: bookArt(book),
+        artUrl: book.coverUri,
+        artSeed: book.id,
+        overline: l.audiobookLabel,
+        title: book.title,
+        link: bookByline(book).isEmpty
+            ? null
+            : HeaderLink(label: bookByline(book), onTap: null),
+        facts: [
+          if (book.year != null) '${book.year}',
+          if (book.chapters.isNotEmpty)
+            l.audiobookChapterCount(book.chapters.length),
+          formatRuntime(l, book.durationMs),
+        ].where((s) => s.isNotEmpty).join('  ·  '),
+        details: [
+          if (book.narrator != null) l.audiobookNarrator(book.narrator!),
+          if (series != null)
+            book.seriesNumberLabel == null
+                ? series
+                : l.audiobookSeriesNumber(series, book.seriesNumberLabel!),
+        ].join('  ·  '),
+        primary: KButton(
+          key: const ValueKey('audiobook-listen'),
+          label: label,
+          detail: book.inProgress ? bookCardSubtitle(l, book) : null,
+          icon: Icons.play_arrow_rounded,
+          primary: true,
+          lens: true,
+          progress: book.inProgress ? p!.fraction : null,
+          expand: CoverHero.stacked(context),
+          autofocus: !d.isPhone,
+          onPressed: () async {
+            await service.play(
+              book,
+              startMs: p != null && p.finished ? 0 : null,
+            );
+            if (context.mounted) openBookPlayer(context);
+          },
         ),
+      ),
+      slivers: [
         // MUS-019: the description of the matched Open Library work; a
         // book not recognized for sure says so instead.
         if (book.description != null || book.needsReview)

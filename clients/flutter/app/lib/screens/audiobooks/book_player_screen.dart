@@ -20,6 +20,7 @@ import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../shell/film_route.dart';
 import '../../theme/kinolune_theme.dart';
+import '../../tv_mode/tv_input_signal.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/format.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;
@@ -167,6 +168,7 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
         ?.copyWith(color: KColors.onArt.withValues(alpha: .8), height: 1.4);
     return PlayingStage(
       tv: d.isTv,
+      activity: TvInputSignal.instance,
       cover: PlayingBookArt(service: service, named: !_chapters && !d.isTv),
       playing: player.playing || player.buffering,
       title: book.title,
@@ -176,6 +178,9 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
       closeLabel: l.audiobookClose,
       detail: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: d.isTv
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
           Text(
             chapterTitle,
