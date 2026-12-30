@@ -1003,9 +1003,10 @@ print(f[0]["uuid"] if len(f) == 1 else "")')"
     admin GET "${pools}/cinema/contents" > "${W}/contents.json"
     check "before it is deleted: what will be lost" grep -q 'Наші документи' "${W}/contents.json"
     pool_refuses "deleting without the name" DELETE cinema "{${PW}}"
-    pool_refuses "deleting with another name" DELETE cinema "{${PW},\"confirm\":\"media\"}"
+    # The pool brought its own name along, and that is the one people see.
+    pool_refuses "deleting with another name" DELETE cinema "{${PW},\"confirm\":\"cinema\"}"
     check "the files are still there" mirror_files cinema
-    pool_ask "deleting" DELETE cinema "{${PW},\"confirm\":\"cinema\"}"
+    pool_ask "deleting" DELETE cinema "{${PW},\"confirm\":\"Кіно вдома\"}"
     check "deleted: the pool is gone" test "$(pool_state cinema)" = none
     check "deleted: three disks are free" test "$(admin GET /api/v1/storage | grep -o '"id":"QEMU-HARDDISK-kinolunehdd[567]"' | sort -u | wc -l)" = 3
     check "the other pool is as it was" vm "cd /var/srv/media/media && sha256sum --quiet -c /root/media.sha"
