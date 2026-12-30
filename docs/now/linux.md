@@ -20,7 +20,8 @@
 | Меню Blu-ray: открывается, управляется и выключается в настройках | PLAY-018 | [#1505](https://github.com/DenisHumen/kinolune/pull/1505) | Готово, ждёт CI |
 | HDR и верные цвета Dolby Vision 5 на Linux под Wayland | PLAY-DSK-003 | [#1509](https://github.com/DenisHumen/kinolune/pull/1509) | Готово, ждёт CI; монитора с HDR для проверки нет |
 | Второе устройство получает описания большой медиатеки в четыре раза меньшим числом запросов | SRV-032 | [#1515](https://github.com/DenisHumen/kinolune/pull/1515) | Готово, ждёт CI; дальше проверка на устройствах |
-| Установщик Kinolune OS на компьютере без UEFI говорит, что включить, и не трогает диск | BUG-426 | [#1517](https://github.com/DenisHumen/kinolune/pull/1517) | В работе: проверяю на собранном ISO |
+| Установщик Kinolune OS на компьютере без UEFI говорит, что включить, и не трогает диск | BUG-426 | [#1517](https://github.com/DenisHumen/kinolune/pull/1517) | Готово, ждёт CI; проверено на собранном ISO |
+| Kinolune OS везде называет одну версию, номер сборки в подробностях | BUG-428 | [#1518](https://github.com/DenisHumen/kinolune/pull/1518) | Код готов; идёт прогон обновлений на настоящем образе |
 
 ## Ждёт владельца
 
