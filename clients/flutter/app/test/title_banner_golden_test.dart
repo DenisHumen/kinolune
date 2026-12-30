@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,7 +61,11 @@ void main() {
     setSurface(t, const Size(960, 540), dpr: 2);
     await t.pumpWidget(
       testApp(
-        await demoServices(),
+        // The hint about holding OK was seen this evening (DSN-073).
+        await demoServices(
+          preferences: MemoryPreferences()
+            ..values[Preferences.tvHoldHintAt] = demoNow.toIso8601String(),
+        ),
         formFactor: FormFactor.tv,
         section: Section.movies,
       ),
