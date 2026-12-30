@@ -11,12 +11,15 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart' show GamepadAxis, GamepadButton;
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/tv_mode/gamepad_input.dart';
+import 'package:kinolune/tv_mode/keyboard/tv_keyboard.dart';
 import 'package:kinolune/tv_mode/pad_actions.dart';
 import 'package:kinolune/tv_mode/tv_input_signal.dart';
 import 'package:kinolune/tv_mode/tv_root.dart';
@@ -331,5 +334,62 @@ void main() {
         closeTo(960 / 1.15, .01),
       );
     });
+  });
+
+  testWidgets('App Lock: what is open closes, nothing opens until the PIN', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540));
+    final words = TextEditingController(text: 'secret');
+    addTearDown(words.dispose);
+    Widget app({required bool locked}) => MaterialApp(
+      theme: buildKinoluneTheme(FormFactor.tv),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: kLocalizationsDelegates,
+      builder: (_, page) =>
+          TvRoot(enabled: true, keys: true, locked: locked, child: page!),
+      home: Scaffold(
+        body: locked
+            ? Center(
+                child: TextButton(
+                  key: const ValueKey('unlock'),
+                  autofocus: true,
+                  onPressed: () {},
+                  child: const Text('PIN'),
+                ),
+              )
+            : TextField(controller: words, autofocus: true),
+      ),
+    );
+    await t.pumpWidget(app(locked: false));
+    await settle(t, 6);
+    expect(TvKeyboard.current.value!.open, isTrue);
+    expect(find.byKey(const ValueKey('tv-keyboard')), findsOneWidget);
+    for (final slot in TvSlot.values) {
+      expect(_root(t).show(slot, (_) => _panel(slot.name)), isTrue);
+    }
+    await settle(t, 6);
+
+    await t.pumpWidget(app(locked: true));
+    await settle(t, 6);
+    for (final slot in TvSlot.values) {
+      expect(_root(t).shows(slot), isFalse, reason: slot.name);
+      expect(find.byKey(ValueKey('panel-${slot.name}')), findsNothing);
+      expect(_root(t).show(slot, (_) => _panel(slot.name)), isFalse);
+    }
+    expect(TvKeyboard.current.value!.open, isFalse);
+    expect(find.byKey(const ValueKey('tv-keyboard')), findsNothing);
+    // The remote is with the lock.
+    expect(_in(find.byKey(const ValueKey('unlock'))), isTrue);
+
+    await t.pumpWidget(app(locked: false));
+    await settle(t, 6);
+    expect(_root(t).shows(TvSlot.quickMenu), isFalse, reason: 'not by itself');
+    expect(_root(t).show(TvSlot.quickMenu, (_) => _panel('menu')), isTrue);
+    await settle(t, 4);
+    expect(find.byKey(const ValueKey('panel-menu')), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 4);
+    expect(t.takeException(), isNull);
   });
 }

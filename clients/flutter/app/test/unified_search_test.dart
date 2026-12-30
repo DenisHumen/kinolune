@@ -293,6 +293,54 @@ void main() {
       expect(find.byType(SearchAllScreen), findsOneWidget);
     });
 
+    testWidgets('TV: one kind of what is found, computers show all of it '
+        '(DSN-070)', (t) async {
+      setSurface(t, const Size(960, 540));
+      Finder kind(String k) => find.byKey(ValueKey('search-kind-$k'));
+      Finder group(String s) => find.byKey(ValueKey('search-$s'));
+      await t.pumpWidget(
+        testApp(
+          await demoServices(),
+          formFactor: FormFactor.tv,
+          section: Section.search,
+        ),
+      );
+      await settle(t);
+      await t.enterText(find.byType(TextField).first, 'the');
+      await settle(t, 20);
+      final there = [
+        for (final k in SearchKind.values)
+          if (kind(k.name).evaluate().isNotEmpty) k,
+      ];
+      expect(there.length, greaterThan(1));
+      expect(kind('all'), findsOneWidget);
+      for (final k in there) {
+        await t.ensureVisible(kind(k.name));
+        await t.tap(kind(k.name));
+        await settle(t, 8);
+        for (final s in SearchSection.values) {
+          if (!k.sections.contains(s)) {
+            expect(group(s.name), findsNothing, reason: '${k.name}: ${s.name}');
+          }
+        }
+        expect(
+          k.sections.where((s) => group(s.name).evaluate().isNotEmpty),
+          isNotEmpty,
+        );
+        // The choice keeps its place for the remote.
+        expect(kind(k.name), findsOneWidget);
+      }
+      await capture(t, 'dsn-070-kinds');
+      // Words of one kind: nothing to choose from, all of it is shown.
+      await t.drag(kind('all'), const Offset(0, 2000));
+      await settle(t, 6);
+      await t.enterText(find.byType(TextField).first, 'copper sky');
+      await settle(t, 20);
+      expect(kind('all'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 3);
+    });
+
     testWidgets('TV: voice and phone buttons beside the field, → reaches '
         'them, ↓ goes to the results, voice fills the field', (t) async {
       setSurface(t, const Size(1920, 1080));

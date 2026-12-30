@@ -116,6 +116,8 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
       for (final slot in [..._shown.keys]) {
         _close(slot);
       }
+      // What was typed is for the page under the lock.
+      _keyboard?.close();
       // The lock takes the focus itself.
       _before = null;
       _tellBack();
