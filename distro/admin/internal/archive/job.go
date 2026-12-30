@@ -44,8 +44,9 @@ type State struct {
 	// Held: so many files are gone or changed that the protection waits: the
 	// old ones can still be brought back.
 	Held int `json:"held,omitempty"`
-	// Errors that the last check found in files.
+	// Errors that the last check found in files; Broken of them could not be put right.
 	Errors int `json:"errors,omitempty"`
+	Broken int `json:"broken,omitempty"`
 	// Error: why the last run stopped.
 	Error string `json:"error,omitempty"`
 	// Restore: the slot whose files are being brought back.
@@ -166,7 +167,7 @@ func (m *Manager) Status(ctx context.Context, a Archive) Status {
 	case s.Job != "":
 	case s.Last.Held > 0:
 		s.State = StateHeld
-	case s.Last.Error != "" || s.Last.Errors > 0:
+	case s.Last.Error != "" || s.Last.Broken > 0:
 		s.State = StateFailed
 	}
 	return s
@@ -179,6 +180,15 @@ var usage = func(dir string) (size, free uint64) {
 		return 0, 0
 	}
 	return st.Blocks * uint64(st.Bsize), st.Bavail * uint64(st.Bsize)
+}
+
+// used is what the files at dir take; free room that btrfs keeps back is not used.
+func used(dir string) uint64 {
+	var st syscall.Statfs_t
+	if syscall.Statfs(dir, &st) != nil {
+		return 0
+	}
+	return (st.Blocks - st.Bfree) * uint64(st.Bsize)
 }
 
 // Start runs a job in its unit.
@@ -273,8 +283,7 @@ func (m *Manager) sync(ctx context.Context, a Archive, anyway bool, st *State) e
 	}
 	st.LastSync, st.Used = now().UTC(), map[string]uint64{}
 	for _, d := range a.data() {
-		size, free := usage(m.Paths.dir(a, d.Slot))
-		st.Used[d.Slot] = size - free
+		st.Used[d.Slot] = used(m.Paths.dir(a, d.Slot))
 	}
 	return nil
 }
@@ -285,15 +294,17 @@ func (m *Manager) check(ctx context.Context, a Archive, st *State) error {
 	bad := sums["error_io"] + sums["error_data"]
 	if bad == 0 {
 		if err == nil {
-			st.LastCheck, st.Errors = now().UTC(), 0
+			st.LastCheck, st.Errors, st.Broken = now().UTC(), 0, 0
 		}
 		return err
 	}
-	if _, err := m.snapraid(ctx, a, "-e", "fix"); err != nil {
-		st.Errors = bad
+	st.Errors, st.Broken = bad, bad
+	fixed, err := m.snapraid(ctx, a, "-e", "fix")
+	if st.Broken = fixed["error_unrecoverable"]; err != nil && st.Broken == 0 {
+		st.Broken = bad
 		return err
 	}
-	st.LastCheck, st.Errors = now().UTC(), bad
+	st.LastCheck = now().UTC()
 	return nil
 }
 

@@ -479,6 +479,14 @@ function noticeWords(n, s) {
       return { title: [t('notice.raid_rebuilt.title', { array: p.array || '—' })], body: t('notice.raid_rebuilt.text') };
     case 'pool_change':
       return { title: [t('notice.pool_change.title', { pool: p.pool || '—' })], body: t('notice.pool_change.text'), link: '#/storage' };
+    case 'archive_degraded':
+      return { title: [t('notice.archive_degraded.title', { pool: p.pool || '—' })], body: t('notice.archive_degraded.text'), link: '#/storage' };
+    case 'archive_held':
+      return { title: [t('notice.archive_held.title', { pool: p.pool || '—', files: num(Number(p.files) || 0) })], body: t('notice.archive_held.text', { files: num(Number(p.files) || 0) }), link: '#/storage' };
+    case 'archive_lost':
+      return { title: [t('notice.archive_lost.title', { pool: p.pool || '—', files: num(Number(p.files) || 0) })], body: t('notice.archive_lost.text', { files: num(Number(p.files) || 0) }), link: '#/storage' };
+    case 'archive_failed':
+      return { title: [t('notice.archive_failed.title', { pool: p.pool || '—' })], body: t('notice.archive_failed.text', { error: p.error || '—' }), link: '#/storage' };
     case 'no_reserve':
       return { title: [t('notice.no_reserve.title', { pool: p.pool || '—' })], body: t('notice.no_reserve.text'), link: '#/backups' };
     case 'snapshot_failed':

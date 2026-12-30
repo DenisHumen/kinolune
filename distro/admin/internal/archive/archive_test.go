@@ -129,3 +129,16 @@ func TestLog(t *testing.T) {
 		t.Errorf("no log: %v", p)
 	}
 }
+
+func TestADiskIsInTheArchiveOnce(t *testing.T) {
+	const branches = "var/srv/archive/films/d1/files=RW:/var/srv/archive/films/d2/files=RW"
+	for dir, want := range map[string]bool{
+		"/var/srv/archive/films/d1/files": true,
+		"/var/srv/archive/films/d2/files": true,
+		"/var/srv/archive/films/d3/files": false,
+	} {
+		if got := hasBranch(branches, dir); got != want {
+			t.Errorf("%s: %v, want %v", dir, got, want)
+		}
+	}
+}

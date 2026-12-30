@@ -12,6 +12,8 @@ import subprocess
 import sys
 import time
 
+os.umask(0o002)  # as Samba and the media server write
+
 SOCK = "/run/alpha-admin/storage.sock"
 ADMIN = {"actor": "anna", "actor_password": "Anna-pass-1"}
 DISKS = open("/var/lab/devs", encoding="ascii").read().split()  # 4G 3G 6G 3G 3G 6G
@@ -128,8 +130,8 @@ if r.get("error") != "conflict":
 ok("disks of the archive are not free")
 
 # --- files -----------------------------------------------------------------------------------
-run(f"""cd {TOP}; for f in 1 2 3 4 5 6; do mkdir -p "Film $f"; head -c 350M /dev/urandom > "Film $f/film $f.mkv"; echo "$f" > "Film $f/film $f.nfo"; sync; done
-mkdir -p Show/s01; for e in 1 2 3; do head -c 200M /dev/urandom > Show/s01/e$e.mkv; done
+run(f"""cd {TOP}; for f in 1 2 3 4 5 6; do mkdir -p "Film $f"; head -c 220M /dev/urandom > "Film $f/film $f.mkv"; echo "$f" > "Film $f/film $f.nfo"; sync; done
+mkdir -p Show/s01; for e in 1 2 3; do head -c 150M /dev/urandom > Show/s01/e$e.mkv; done
 mkdir -p Many; for n in $(seq 300); do echo $n > Many/$n.nfo; done; sync""")
 note_sums()
 if any(run(f"find {OWN}/{d}/files -name '*.mkv' | wc -l") == "0" for d in ("d1", "d2")):
@@ -242,7 +244,7 @@ wait("ok", "they were deleted on purpose")
 note_sums()
 
 # --- away and back -----------------------------------------------------------------------------
-run(f"exec 7<'{TOP}/Film 1/film 1.mkv'; sleep 30 <&7 & echo $! > /var/lab/tail; sleep 0.5")
+run(f"exec 7<'{TOP}/Film 1/film 1.mkv'; sleep 60 <&7 >/dev/null 2>&1 & echo $! > /var/lab/tail; sleep 0.5")
 refused("in_use", "archive_detach", pool="films", **ADMIN)
 run("kill $(cat /var/lab/tail)")
 same("a refused detach")

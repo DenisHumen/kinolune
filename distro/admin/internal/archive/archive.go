@@ -490,12 +490,22 @@ var showDisk = func(mount, dir string) error {
 	if err != nil {
 		return err
 	}
-	for _, b := range strings.Split(string(buf[:n]), ":") {
-		if at, _, _ := strings.Cut(b, "="); at == dir {
-			return nil
-		}
+	if hasBranch(string(buf[:n]), dir) {
+		return nil
 	}
 	return syscall.Setxattr(control, attr, []byte("+>"+dir), 0)
+}
+
+// hasBranch reports whether dir is among the branches of mergerfs ("PATH=RW:…").
+// The unit names them without the first "/": a disk that is there twice makes
+// mergerfs delete a folder twice and report the second time as a failure.
+func hasBranch(branches, dir string) bool {
+	for _, b := range strings.Split(branches, ":") {
+		if at, _, _ := strings.Cut(b, "="); strings.TrimPrefix(at, "/") == strings.TrimPrefix(dir, "/") {
+			return true
+		}
+	}
+	return false
 }
 
 // ready returns the archive when no job runs in it and every disk but that of
