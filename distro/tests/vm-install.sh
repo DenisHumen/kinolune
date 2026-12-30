@@ -146,7 +146,7 @@ vm_start() {
                 extra+=(-device "ahci,id=${ctl}")
             fi
             [[ "${i}" != "${WITHOUT_HDD:-}" ]] || continue # taken out while the machine was off
-            extra+=(-drive "file=${W}/hdd${i}.raw,format=raw,if=none,id=hdd${i},cache=unsafe"
+            extra+=(-drive "file=${W}/hdd${i}.raw,format=raw,if=none,id=hdd${i},cache=unsafe,discard=unmap,detect-zeroes=unmap"
                     -device "ide-hd,drive=hdd${i},bus=${ctl}.$(( (i - 1) % 6 )),serial=kinolunehdd${i}")
         done
     fi
@@ -670,8 +670,15 @@ if (( HDDS >= 7 )); then
     vm "systemctl restart var-srv-media-mirror-.snapshots.mount && systemctl start kinolune-pool-mounts.service"
     check "not tied to a disk after a mount by hand" test -z "$(tied)"
     in_place() { vm "for d in pools/mirror media/mirror media/mirror/.snapshots; do mountpoint -q /var/srv/\$d || exit 1; done"; }
+    # BUG-420: a room of 2 GiB on every disk (30 GB) in which nobody can write.
+    room() { test "$(vm "btrfs filesystem show --raw /var/srv/pools/mirror | awk '/devid.*path \/dev/ {print \$4}' | sort -u")" = $((28 << 30)); }
+    vm "rm -f /run/kinolune-reserve-mirror; systemctl start alpha-pool-health.service"
+    check "the new mirror keeps room for replacing a disk" room
     for round in $(seq 1 "${MIRROR_ROUNDS:-5}"); do
-        out="${present[0]}"
+        out="${present[0]}" full=
+        # The last round: the mirror is full to the last megabyte (BUG-420).
+        ((round < ${MIRROR_ROUNDS:-5})) || full=1
+        [[ -z "${full}" ]] || vm "cd /var/srv/pools/mirror && n=0; for s in 1024 64 8 1; do while fallocate -l \${s}M fill-\$n 2>/dev/null; do n=\$((n+1)); done; done; sync; df -h .; btrfs filesystem usage ."
         victim="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'")"
         # What systemd does with the mounts then, and why, goes into the journal (BUG-398).
         vm "systemctl log-level debug; echo 1 > /sys/block/${victim}/device/delete; udevadm settle; sleep 3; systemctl log-level info"
@@ -681,7 +688,7 @@ if (( HDDS >= 7 )); then
             die "FAILED: round ${round}: systemd took the pool down with its disk (see ${W}/bug398-round${round}.log)"
         fi
         check "round ${round}: not tied to a disk after one was lost" test -z "$(tied)"
-        vm "cd /var/srv/media/mirror && head -c 60M /dev/urandom > without-${round}.bin && sync && sha256sum without-${round}.bin >> /root/mirror.sha"
+        [[ -n "${full}" ]] || vm "cd /var/srv/media/mirror && head -c 60M /dev/urandom > without-${round}.bin && sync && sha256sum without-${round}.bin >> /root/mirror.sha"
         if ((round == 2 || round == 3)); then
             vm "systemctl stop var-srv-media-mirror.mount var-srv-pools-mirror.mount && ! mountpoint -q /var/srv/pools/mirror"
             check "round ${round}: nothing can be written past the pool" \
@@ -691,7 +698,7 @@ if (( HDDS >= 7 )); then
         admin POST /api/v1/storage/pools/mirror/replace \
             "{\"disk\":\"QEMU-HARDDISK-kinolunehdd${spare}\",\"admin_password\":\"kinolune-test-pw\"}" | tee -a "${W}/admin.log" \
             || die "FAILED: replace in RAID 1, round ${round} (see ${W}/admin.log)"
-        wait_pool mirror ok 600
+        wait_pool mirror ok "$([[ -n "${full}" ]] && echo 1800 || echo 600)"
         check "round ${round}: the system disk was not touched" test "${system_disk}" = \
             "$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
         check "round ${round}: the pool is mounted for everybody, with the media folder and its versions" in_place
@@ -703,6 +710,9 @@ if (( HDDS >= 7 )); then
         check "round ${round}: everything has its second copy" test -z \
             "$(vm "btrfs filesystem df /var/srv/pools/mirror 2>/dev/null | grep -v '^GlobalReserve' | grep -v ', RAID1: ' | grep -v 'total=0.00B' || true")"
         check "round ${round}: the files on the mirror are intact" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+        vm "for n in \$(seq 1 60); do systemctl is-active -q kinolune-replace-mirror.service || break; sleep 1; done"
+        check "round ${round}: the room for replacing a disk is there again" room
+        [[ -z "${full}" ]] || vm "rm -f /var/srv/pools/mirror/fill-*; sync"
         # btrfs reserves space for every replacement and gives it back later, by itself. Nobody
         # replaces a disk every few seconds; doing so uses the disk up with reservations (BUG-420).
         ((round == ${MIRROR_ROUNDS:-5})) || { vm sync; sleep 40; }

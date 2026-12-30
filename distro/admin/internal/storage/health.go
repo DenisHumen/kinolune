@@ -544,19 +544,13 @@ func (c *Creator) startReplace(ctx context.Context, pool string, devid int, disk
 // The pool is as it was, its files can be read (BUG-420).
 var ErrPoolFull = errors.New("btrfs has too little free space in the pool to replace the disk")
 
-// poolScript is the only place that starts a replacement or a balance. It runs
-// in a unit of its own and trusts nobody: when the pool is not mounted, its
-// folder is a plain one on the disk of the system, and btrfs would take that
-// disk for the pool (BUG-396). It stands inside the pool all the time, so
-// nobody can unmount it between the check and the work, and names it ".".
-//
-// systemd must not expand the variables in it: --expand-environment=no.
-//
-// Arguments: folder, UUID, data and metadata profile ("" keeps them), and for
-// a replacement the devid and the new disk; for a check both empty and the mark
-// that it takes away.
-const poolScript = `set -u
-mnt=$1 uuid=$2 data=$3 meta=$4 devid=${5:-} disk=${6:-} mark=${7:-}
+// poolGuard begins every script that changes a pool. It trusts nobody: when the
+// pool is not mounted, its folder is a plain one on the disk of the system, and
+// btrfs would take that disk for the pool (BUG-396). The script stands inside
+// the pool all the time, so nobody can unmount it between the check and the
+// work, and names it ".". Arguments: folder, UUID, data profile.
+const poolGuard = `set -u
+mnt=$1 uuid=$2 data=${3:-} meta=${4:-} devid=${5:-} disk=${6:-} mark=${7:-}
 refuse() { echo "refused, nothing was changed: $1" >&2; exit 1; }
 fsid() { btrfs filesystem show "$1" 2>/dev/null | sed -n 's/.* uuid: //p'; }
 [ -n "$uuid" ] || refuse "the filesystem of the pool is unknown"
@@ -567,7 +561,44 @@ mountpoint -q -- "$mnt" || refuse "$mnt is not mounted"
 for system in / /var /sysroot; do
   [ "$(fsid "$system")" != "$uuid" ] || refuse "$uuid is the filesystem of $system"
 done
-if [ -n "$mark" ]; then
+# Every disk of a mirror ends 2 GiB before its end: a room in which nobody can
+# write. A dead disk is replaced with it; btrfs refuses without it in a full
+# pool. Measured with 8 GiB to 4 TB: 1 GiB is enough, 512 MiB is not (BUG-420).
+reserve=2147483648
+devices() { btrfs filesystem show --raw . | sed -n 's|^[[:space:]]*devid *\([0-9]*\) size \([0-9]*\) used \([0-9]*\) path \(/dev/[^ ]*\)$|\1 \2 \3 \4|p'; }
+release() { devices | while read -r id size used dev; do btrfs filesystem resize --enqueue "$id:max" . || true; done; }
+# keep takes the room (again). In a pool that is too full btrfs refuses and
+# changes nothing; "now" asks it even when it will most likely say so.
+keep() {
+  case $data in raid1*) ;; *) return 0 ;; esac
+  short=0
+  free=$(($(stat -f -c '%a * %S' .)))
+  while read -r id size used dev; do
+    [ -n "$id" ] && whole=$(blockdev --getsize64 "$dev") || continue
+    [ "$whole" -ge $((8 * reserve)) ] || continue
+    want=$(((whole - reserve) / 4096 * 4096))
+    [ "$size" -ne "$want" ] || continue
+    if [ $((size - used)) -lt $((size - want)) ] && [ "$free" -lt $((2 * reserve)) ] && [ "${1:-}" != now ]; then short=1; continue; fi
+    btrfs filesystem resize --enqueue "$id:$want" . || short=1
+  done <<EOF
+$(devices)
+EOF
+  return "$short"
+}
+`
+
+// reserveScript takes the room for a replacement in a healthy mirror.
+const reserveScript = poolGuard + `keep || { echo "no room"; exit 28; }`
+
+// poolScript is the only place that starts a replacement or a balance. It runs
+// in a unit of its own.
+//
+// systemd must not expand the variables in it: --expand-environment=no.
+//
+// Arguments: folder, UUID, data and metadata profile ("" keeps them), and for
+// a replacement the devid and the new disk; for a check both empty and the mark
+// that it takes away.
+const poolScript = poolGuard + `if [ -n "$mark" ]; then
   # Both copies are compared, and the older one is put right. The mark goes only
   # after a pass that found nothing. A replacement that goes on comes first.
   while btrfs replace status -1 . | grep -q '% done'; do sleep 10; done
@@ -588,11 +619,12 @@ if [ -n "$devid" ]; then
   # reserved and quite empty is given back, and it is asked again. Nothing more:
   # packing half empty reservations ("usage" above 0) stopped the filesystem of
   # a nearly full pool with an error (BUG-420).
+  release
   try=1
   until said=$(LC_ALL=C btrfs replace start -B -f "$devid" "$disk" . 2>&1); do
     echo "$said" >&2
-    case $said in *"No space left on device"*) ;; *) exit 1 ;; esac
-    [ "$try" -lt 3 ] || exit 28
+    case $said in *"No space left on device"*) ;; *) keep now; exit 1 ;; esac
+    [ "$try" -lt 3 ] || { keep now; exit 28; }
     try=$((try + 1))
     btrfs balance start -dusage=0 -musage=0 . >/dev/null 2>&1 || true
     btrfs filesystem sync . || true
@@ -602,7 +634,9 @@ if [ -n "$devid" ]; then
   [ ! -x /usr/libexec/alpha/alpha-notify ] || /usr/libexec/alpha/alpha-notify mounts || true
 fi
 said=0
+[ -z "$data" ] || release
 [ -z "$data" ] || btrfs balance start --force "-dconvert=$data,soft" "-mconvert=$meta,soft" "-sconvert=$meta,soft" . || said=$?
+keep now || true
 # udev has seen the new disk while it was being filled and called it not ready.
 # Whoever starts a mount of the pool later would wait for it in vain.
 btrfs filesystem show . | sed -n 's|.* path \(/dev/[^ ]*\)$|\1|p' | xargs -r timeout 30 udevadm trigger --settle --action=change || true
@@ -618,6 +652,27 @@ func poolCommand(x Pool, mnt string, replace ...string) []string {
 		data, meta = m[1], m[2]
 	}
 	return append([]string{"sh", "-c", poolScript, "kinolune-pool", mnt, x.UUID, data, meta}, replace...)
+}
+
+// ErrNoReserve: a disk of this pool could not be replaced if it died now.
+var ErrNoReserve = errors.New("the pool is too full to keep room for replacing a disk")
+
+// Reserve keeps room for a replacement in a healthy btrfs mirror (BUG-420). It
+// does nothing when the room is there; pools of earlier versions get it, too.
+func Reserve(ctx context.Context, run Runner, p Paths, pool string) error {
+	x := info(p, pool)
+	m := layoutRE.FindStringSubmatch(x.Layout)
+	if m == nil || !strings.HasPrefix(m[1], "raid1") {
+		return nil
+	}
+	out, err := run.Run(ctx, "", "sh", "-c", reserveScript, "kinolune-pool", filepath.Join(p.Pools, pool), x.UUID, m[1])
+	if err != nil && strings.HasSuffix(strings.TrimSpace(out), "no room") {
+		return ErrNoReserve
+	}
+	if err != nil {
+		return fmt.Errorf("room for a replacement: %w: %s", err, strings.TrimSpace(out))
+	}
+	return nil
 }
 
 // Mirror finishes what a replacement leaves when it is cut off, and heals

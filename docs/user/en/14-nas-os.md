@@ -124,6 +124,8 @@ The chosen disks are **erased**. Films on the pool appear in the `Media` share, 
 
 **If a disk fails.** The pool on the Disks page shows "a disk is missing" and a Replace disk button. Connect a new disk at least as big as the old one, press the button, choose it and enter the administrator's password. The files move onto the new disk by themselves, with the progress on the same page; the pool can be used all the while. Take the failed disk out once the pool is "all good" again.
 
+The system keeps 2 GB of spare room on every disk of a mirror: without it btrfs refuses to replace a disk in a full pool. That is why there is slightly less free space than the size of the disk suggests. If the pool was full before the room was there, you get a notice; delete files you do not need and their old versions, at least 5 GB.
+
 ### Notices
 
 The system watches its disks by itself: it checks their health (SMART) every week, verifies all data of the pools once a month and looks at the free space every hour. When a pool disk fails or goes missing, space nearly runs out or a check finds errors, a notice appears on the admin home page (for a missing disk, within a couple of minutes).
