@@ -401,64 +401,56 @@ class AlbumScreen extends StatelessWidget {
     final title = albumTitle(l, album);
     final artUrl = coverOf(context, album.artItem, album.artUrl);
     return MusicPage(
-      slivers: [
-        SliverToBoxAdapter(
-          child: CoverPageHeader(
-            art: Artwork(
-              url: artUrl,
-              seed: album.artSeed,
-              style: ArtStyle.album,
-            ),
-            artUrl: artUrl,
-            artSeed: album.artSeed,
-            // «Album» goes without saying.
-            overline: switch (album.albumType) {
-              'Single' => l.musicSingleLabel,
-              'EP' => l.musicEpLabel,
-              _ => null,
-            },
-            title: title,
-            link: HeaderLink(
-              key: const ValueKey('music-album-artist'),
-              label: albumArtist(l, album),
-              // On a TV the way is in «•••»: one more stop above the button
-              // would stand in the way of the remote.
-              onTap: artist == null || d.isTv
-                  ? null
-                  : () => openArtist(context, index, artist),
-            ),
-            facts: [
-              if (album.year != null) '${album.year}',
-              l.musicTrackCount(tracks.length),
-              formatRuntime(l, album.durationMs),
-            ].where((s) => s.isNotEmpty).join('  ·  '),
-            // META-021: MusicBrainz genres, label and first release.
-            details: [
-              if (album.genres.isNotEmpty) album.genres.join(', '),
-              ?album.label,
-              if (album.originalYear != null &&
-                  album.year != null &&
-                  album.originalYear! < album.year!)
-                l.musicFirstReleased(album.originalYear!),
-            ].join('  ·  '),
-            badges: [
-              if (format != null) FormatBadge(format, hiRes: album.isHiRes),
-            ],
-            primary: _playButton(context, tracks, source: title),
-            round: [
-              _shuffleButton(context, tracks, source: title),
-              // NET-019: the album's network tracks on the device.
-              ?offlineListButton(
-                context,
-                key: const ValueKey('music-album-download'),
-                label: l.offlineDownloadAlbum,
-                items: [for (final t in tracks) t.item],
-                round: true,
-              ),
-              _AlbumMore(index: index, album: album, artist: artist),
-            ],
-          ),
+      header: CoverPageHeader(
+        art: Artwork(url: artUrl, seed: album.artSeed, style: ArtStyle.album),
+        artUrl: artUrl,
+        artSeed: album.artSeed,
+        // «Album» goes without saying.
+        overline: switch (album.albumType) {
+          'Single' => l.musicSingleLabel,
+          'EP' => l.musicEpLabel,
+          _ => null,
+        },
+        title: title,
+        link: HeaderLink(
+          key: const ValueKey('music-album-artist'),
+          label: albumArtist(l, album),
+          // On a TV the way is in «•••»: one more stop above the button
+          // would stand in the way of the remote.
+          onTap: artist == null || d.isTv
+              ? null
+              : () => openArtist(context, index, artist),
         ),
+        facts: [
+          if (album.year != null) '${album.year}',
+          l.musicTrackCount(tracks.length),
+          formatRuntime(l, album.durationMs),
+        ].where((s) => s.isNotEmpty).join('  ·  '),
+        // META-021: MusicBrainz genres, label and first release.
+        details: [
+          if (album.genres.isNotEmpty) album.genres.join(', '),
+          ?album.label,
+          if (album.originalYear != null &&
+              album.year != null &&
+              album.originalYear! < album.year!)
+            l.musicFirstReleased(album.originalYear!),
+        ].join('  ·  '),
+        badges: [if (format != null) FormatBadge(format, hiRes: album.isHiRes)],
+        primary: _playButton(context, tracks, source: title),
+        round: [
+          _shuffleButton(context, tracks, source: title),
+          // NET-019: the album's network tracks on the device.
+          ?offlineListButton(
+            context,
+            key: const ValueKey('music-album-download'),
+            label: l.offlineDownloadAlbum,
+            items: [for (final t in tracks) t.item],
+            round: true,
+          ),
+          _AlbumMore(index: index, album: album, artist: artist),
+        ],
+      ),
+      slivers: [
         for (final disc in discs) ...[
           if (discs.length > 1)
             SliverPadding(
@@ -671,31 +663,27 @@ class TrackListScreen extends StatelessWidget {
     final total = tracks.fold<int>(0, (s, t) => s + (t.item.durationMs ?? 0));
     final artUrl = posterOf(context, artItem) ?? coverUrl;
     return MusicPage(
-      slivers: [
-        SliverToBoxAdapter(
-          child: CoverPageHeader(
-            art:
-                art ??
-                Artwork(url: artUrl, seed: artSeed, style: ArtStyle.album),
-            artUrl: artUrl,
-            artSeed: artSeed,
-            overline: overline,
+      header: CoverPageHeader(
+        art: art ?? Artwork(url: artUrl, seed: artSeed, style: ArtStyle.album),
+        artUrl: artUrl,
+        artSeed: artSeed,
+        overline: overline,
+        title: title,
+        facts: [
+          l.musicTrackCount(tracks.length),
+          formatRuntime(l, total),
+        ].where((s) => s.isNotEmpty).join('  ·  '),
+        primary: _playButton(context, tracks, source: title),
+        round: [
+          _shuffleButton(context, tracks, source: title),
+          ...round,
+          DetailMoreButton(
             title: title,
-            facts: [
-              l.musicTrackCount(tracks.length),
-              formatRuntime(l, total),
-            ].where((s) => s.isNotEmpty).join('  ·  '),
-            primary: _playButton(context, tracks, source: title),
-            round: [
-              _shuffleButton(context, tracks, source: title),
-              ...round,
-              DetailMoreButton(
-                title: title,
-                sections: () => [_queueSection(context, tracks), ...more],
-              ),
-            ],
+            sections: () => [_queueSection(context, tracks), ...more],
           ),
-        ),
+        ],
+      ),
+      slivers: [
         if (empty case final text? when tracks.isEmpty)
           SliverToBoxAdapter(
             child: Padding(

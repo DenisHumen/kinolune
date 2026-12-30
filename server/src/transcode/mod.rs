@@ -540,6 +540,8 @@ pub(crate) struct Session {
     pub(crate) decision: Decision,
     /// The subtitle stream in the segments, with its language (SRV-031).
     pub(crate) subtitle: Option<(u32, Option<String>)>,
+    /// The subtitle stream drawn into the video.
+    pub(crate) picture: Option<u32>,
     /// Reads the lines on the screen where the current run starts.
     before: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Hardware chosen when the session opened (SRV-009).
@@ -700,6 +702,8 @@ pub(crate) struct Source<'a> {
     pub(crate) keyframes: Option<&'a [u64]>,
     /// The text subtitles to carry.
     pub(crate) subtitle: Option<u32>,
+    /// The subtitles that are pictures, to draw into the video.
+    pub(crate) picture: Option<u32>,
 }
 
 /// The transcode manager; cheap to clone.
@@ -956,6 +960,7 @@ impl Transcoder {
             info,
             keyframes,
             subtitle,
+            picture,
         } = source;
         let tools = self.tools().await.ok_or(TranscodeError::Unavailable)?;
         let hw = Arc::clone(&self.hw());
@@ -986,7 +991,7 @@ impl Transcoder {
         );
         let level = hw.first_level(hwaccel::Level::Full, &source.0, source.1);
         let key = format!(
-            "{owner}\n{file_id}\n{:?}\n{:?}\n{subtitle:?}",
+            "{owner}\n{file_id}\n{:?}\n{:?}\n{subtitle:?}\n{picture:?}",
             decision.video, decision.audio
         );
         let existing = self.sessions().values().find(|s| s.key == key).cloned();
@@ -1014,6 +1019,7 @@ impl Transcoder {
                     let stream = info.subtitles.get(n as usize);
                     (n, stream.and_then(|s| s.language.clone()))
                 }),
+                picture,
                 before: tokio::sync::Mutex::new(None),
                 hw,
                 source,
@@ -1155,6 +1161,7 @@ impl Transcoder {
             dir: &s.dir,
             generation: proc.generation,
             subtitle: s.subtitle.as_ref().map(|(n, _)| *n),
+            picture: s.picture,
         };
         *s.before.lock().await = args::cues_before(&run).map(|argv| {
             let mut cmd = tools.command(&tools.ffmpeg);

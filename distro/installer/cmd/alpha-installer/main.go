@@ -125,6 +125,7 @@ type env struct {
 	resolve func(string) (string, error)
 	isTTY   func() bool
 	isRoot  func() bool
+	uefi    func() bool
 	live    disks.Source
 }
 
@@ -137,6 +138,7 @@ func liveEnv() env {
 			return err == nil && st.Mode()&os.ModeCharDevice != 0
 		},
 		isRoot: func() bool { return os.Geteuid() == 0 },
+		uefi:   func() bool { return install.UEFI("/") },
 		live:   disks.System{},
 	}
 }
@@ -161,6 +163,12 @@ func runInstall(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	}
 	if *from != "" && !*dryRun {
 		return errors.New("--from works only with --dry-run")
+	}
+
+	// Before anything about disks (BUG-426). A plan may be looked at anywhere.
+	bios := *from == "" && !e.uefi()
+	if bios && !*dryRun {
+		return install.ErrBIOS
 	}
 
 	f, err := os.Open(answersPath)
@@ -197,6 +205,9 @@ func runInstall(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	}
 	if *dryRun {
 		fmt.Fprintln(stdout, "\nDry run: nothing was written.")
+		if bios {
+			fmt.Fprintln(stdout, "A real installation would be refused:", install.ErrBIOS)
+		}
 		return nil
 	}
 	if !e.isRoot() {

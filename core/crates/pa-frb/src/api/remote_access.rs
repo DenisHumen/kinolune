@@ -639,8 +639,9 @@ impl CoreLibrary {
 
     /// The path (same source) of the playlist of film `rel_path` made at
     /// `kbps` while it plays, with the audio stream `audio` (position among
-    /// the audio streams; the default one without) and the text of the
-    /// subtitle stream `subtitle`. Asks nothing.
+    /// the audio streams; the default one without) and the subtitle stream
+    /// `subtitle`: its text, or its pictures drawn into the video. Asks
+    /// nothing.
     pub fn kinolune_live_path(
         &self,
         rel_path: String,
@@ -699,6 +700,9 @@ impl CoreLibrary {
         r::network_changed();
         if had {
             self.opener().reset();
+        }
+        if let Some(sync) = self.sync_service() {
+            sync.network_changed();
         }
     }
 }

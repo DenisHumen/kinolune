@@ -13,7 +13,8 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaCardRow, PaGlass, PaGlassLevel;
+import 'package:pa_design/pa_design.dart'
+    show PaAnimatedSize, PaCardRow, PaGlass, PaGlassLevel;
 
 import '../cast/cast_plan.dart' show containerOf;
 import '../integration/library.dart';
@@ -1503,7 +1504,7 @@ class _TechInfoSectionState extends State<TechInfoSection> {
                         inset: inset,
                         onTap: () => setState(() => _open = !_open),
                       ),
-                      AnimatedSize(
+                      PaAnimatedSize(
                         duration: MediaQuery.disableAnimationsOf(context)
                             ? Duration.zero
                             : const Duration(milliseconds: 280),

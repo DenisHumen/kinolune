@@ -11,7 +11,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaCrescent, PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaAnimatedSize, PaCrescent, PaMotion;
 
 import '../branding.dart';
 import '../errors/error_view.dart';
@@ -1045,7 +1046,7 @@ class _SpeedTestDialogState extends State<SpeedTestDialog> {
           onPressed: () => Navigator.pop(context),
         ),
       ],
-      child: AnimatedSize(
+      child: PaAnimatedSize(
         duration: PaMotion.of(context).normal,
         alignment: Alignment.topCenter,
         child: body,

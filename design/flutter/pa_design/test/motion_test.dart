@@ -348,4 +348,72 @@ void main() {
     final src = File('lib/src/motion.dart').readAsStringSync();
     expect(RegExp(r'Color\(0x|Colors\.').hasMatch(src), isFalse);
   });
+
+  group('PaAnimatedSize', () {
+    // Relaid out from inside, as a form is when a hint appears under a field:
+    // the size changes while the layout is running.
+    Widget sized(double height, {bool reduce = false}) => _host(
+          Builder(
+            builder: (context) => PaAnimatedSize(
+              duration: PaMotion.of(context).normal,
+              child: LayoutBuilder(
+                builder: (_, constraints) =>
+                    SizedBox(width: 10, height: height),
+              ),
+            ),
+          ),
+          osReduce: reduce,
+        );
+    double height(WidgetTester t) =>
+        t.getSize(find.byType(PaAnimatedSize)).height;
+
+    testWidgets('follows its child with motion', (tester) async {
+      await tester.pumpWidget(sized(100));
+      await tester.pumpWidget(sized(200));
+      expect(height(tester), 100);
+      await tester.pumpAndSettle();
+      expect(height(tester), 200);
+    });
+
+    testWidgets('Reduce Motion: its new size at once, no error (BUG-432)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(sized(100, reduce: true));
+      for (final h in [200.0, 50.0, 300.0]) {
+        await tester.pumpWidget(sized(h, reduce: true));
+        expect(tester.takeException(), isNull);
+        expect(height(tester), h);
+      }
+    });
+
+    testWidgets('its child lives on when motion is switched off', (
+      tester,
+    ) async {
+      Widget field({required bool reduce}) => _host(
+            Builder(
+              builder: (context) => PaAnimatedSize(
+                duration: PaMotion.of(context).normal,
+                child: const _Kept(),
+              ),
+            ),
+            osReduce: reduce,
+          );
+      await tester.pumpWidget(field(reduce: false));
+      final state = tester.state(find.byType(_Kept));
+      await tester.pumpWidget(field(reduce: true));
+      expect(tester.state(find.byType(_Kept)), same(state));
+    });
+  });
+}
+
+class _Kept extends StatefulWidget {
+  const _Kept();
+
+  @override
+  State<_Kept> createState() => _KeptState();
+}
+
+class _KeptState extends State<_Kept> {
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 10, height: 10);
 }

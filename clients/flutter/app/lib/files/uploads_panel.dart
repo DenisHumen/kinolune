@@ -17,7 +17,8 @@ import '../widgets/thing_row.dart';
 import '../widgets/focusable.dart';
 
 import 'package:pa_library/pa_library.dart' show FilesError, FilesException;
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaAnimatedSize, PaGlass, PaGlassLevel, PaMotion;
 
 /// The uploads of [sourceId] (all of them when null); nothing while there
 /// are none.
@@ -45,7 +46,7 @@ class _UploadsPanelState extends State<UploadsPanel> {
           if (widget.sourceId == null || j.sourceId == widget.sourceId) j,
       ];
       final motion = PaMotion.of(context);
-      return AnimatedSize(
+      return PaAnimatedSize(
         duration: motion.normal,
         curve: motion.emphasized,
         alignment: Alignment.bottomCenter,

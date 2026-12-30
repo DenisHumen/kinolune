@@ -104,6 +104,9 @@ func (t *tuiEnv) Install(ctx context.Context, a *answers.Answers, ui io.Writer) 
 	if !t.e.isRoot() {
 		return "", errors.New("the installation must run as root")
 	}
+	if !t.e.uefi() {
+		return "", install.ErrBIOS
+	}
 	unlock, err := lockInstall(t.lockPath)
 	if err != nil {
 		return "", err
@@ -210,6 +213,7 @@ func runTUI(args []string, stdin io.Reader, stdout, stderr io.Writer, e env) err
 	}
 
 	opt := tui.Options{Version: version, DryRun: t.dryRun, Lang: *lang, LogPath: t.logPath, Tick: time.Second,
+		BIOS: !t.dryRun && !e.uefi(),
 		// The console font may settle after the first frame (BUG-033).
 		Repaint: []time.Duration{time.Second, 3 * time.Second, 8 * time.Second}}
 	if *langFile != "" && opt.Lang == "" {

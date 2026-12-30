@@ -267,7 +267,7 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
         m.item.title,
         if (_count > 1) l.noticeMediaPosition(_index + 1, _count),
       ].join(', '),
-      builder: (context, _) => AnimatedSize(
+      builder: (context, _) => PaAnimatedSize(
         duration: motion.normal,
         curve: motion.standard,
         alignment: Alignment.topCenter,

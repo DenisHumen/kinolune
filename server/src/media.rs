@@ -1127,27 +1127,53 @@ pub(crate) async fn image(
                     Err(AuthError::NotFound("no such image"))
                 });
             }
-            Ok(images.get(&url, query.width).map_err(|e| match e {
-                pa_imagecache::Error::Status(404) | pa_imagecache::Error::Unsupported => {
-                    AuthError::NotFound("no such image")
-                }
-                other => AuthError::Internal(format!("image: {other}")),
-            }))
+            Ok(images.get(&url, query.width).map_err(image_error))
         })
         .await?;
-    let path = match found {
-        Ok(path) => path,
+    found_image(found).await
+}
+
+fn image_error(e: pa_imagecache::Error) -> AuthError {
+    match e {
+        pa_imagecache::Error::Status(404) | pa_imagecache::Error::Unsupported => {
+            AuthError::NotFound("no such image")
+        }
+        other => AuthError::Internal(format!("image: {other}")),
+    }
+}
+
+async fn found_image(found: Result<PathBuf, AuthError>) -> Result<Response, AuthError> {
+    match found {
+        Ok(path) => image_response(&path).await,
         Err(AuthError::Internal(e)) => {
             tracing::warn!(error = %e, "media: image unavailable");
-            return Ok((
+            Ok((
                 StatusCode::BAD_GATEWAY,
                 Json(ApiError::new("the image could not be fetched")),
             )
-                .into_response());
+                .into_response())
         }
-        Err(e) => return Err(e),
-    };
-    let body = tokio::fs::read(&path)
+        Err(e) => Err(e),
+    }
+}
+
+/// A poster of a provider at `url`, through the image cache. The caller
+/// checks whose address it is.
+pub(crate) async fn provider_image(
+    media: &Media,
+    url: String,
+    width: Option<u32>,
+) -> Result<Response, AuthError> {
+    let images = Arc::clone(&media.images);
+    let found = media
+        .run(move |_| Ok(images.get(&url, width).map_err(image_error)))
+        .await?;
+    found_image(found).await
+}
+
+/// The image file at `path`, if it is one.
+async fn image_response(path: &std::path::Path) -> Result<Response, AuthError> {
+    let body = tokio::fs::read(path)
         .await
         .map_err(|_| AuthError::NotFound("no such image"))?;
     let Some(ext) = pa_imagecache::sniff_image(&body) else {

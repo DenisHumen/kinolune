@@ -303,6 +303,43 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("GET", "/api/v1/system/machine", 200)],
         ),
         (
+            "GET /api/v1/review",
+            vec![call("GET", "/api/v1/review?limit=5", 200)],
+        ),
+        (
+            "GET /api/v1/review/poster",
+            vec![call(
+                "GET",
+                "/api/v1/review/poster?url=http://10.0.0.1/a",
+                400,
+            )],
+        ),
+        (
+            "PUT /api/v1/review/{work}",
+            vec![
+                json(
+                    "PUT",
+                    "/api/v1/review/999",
+                    r#"{"decision":"own_video"}"#,
+                    404,
+                ),
+                json("PUT", "/api/v1/review/999", r#"{"decision":"?"}"#, 400),
+            ],
+        ),
+        (
+            "POST /api/v1/review/{work}/search",
+            vec![json(
+                "POST",
+                "/api/v1/review/999/search",
+                r#"{"text":" "}"#,
+                400,
+            )],
+        ),
+        (
+            "GET /api/v1/system/log",
+            vec![call("GET", "/api/v1/system/log?after=0", 200)],
+        ),
+        (
             "GET /api/v1/libraries/status",
             vec![call("GET", "/api/v1/libraries/status", 200)],
         ),

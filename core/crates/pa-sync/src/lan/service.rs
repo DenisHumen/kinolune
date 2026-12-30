@@ -1502,6 +1502,14 @@ impl SyncService {
         Ok(true)
     }
 
+    /// This device is in another network now: the family's servers are
+    /// looked for anew, at home first ([`LanConfig::routes`]).
+    pub fn network_changed(&self) {
+        if let Some(running) = &lock(&self.inner.state).running {
+            running.node.network_changed();
+        }
+    }
+
     /// Removes a device from the family. For another device: revokes it
     /// (the family key rotates; the others learn it on their next link).
     /// For this device: leaves the family (forgets it and stops syncing).
@@ -2540,16 +2548,16 @@ impl Inner {
             .filter(|id| id != self.identity.device_id())
             .collect();
         for id in known {
-            let addresses = if active.contains(id.as_str()) {
-                saved
-                    .get(&id)
-                    .into_iter()
-                    .chain(state.servers_seen.get(&id))
-                    .cloned()
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            if !active.contains(id.as_str()) {
+                running.node.forget_server(&id);
+                continue;
+            }
+            let addresses = saved
+                .get(&id)
+                .into_iter()
+                .chain(state.servers_seen.get(&id))
+                .cloned()
+                .collect();
             running.node.set_server(&id, addresses);
         }
     }

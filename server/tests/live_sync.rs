@@ -19,7 +19,7 @@ use pa_library::progress::{self, PositionReport, Thresholds};
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
 use pa_secrets::{MemoryStore, SecretStore};
-use pa_server::config::DiscoveryConfig;
+use pa_server::config::{DiscoveryConfig, RelayServerConfig, RemoteConfig};
 use pa_server::{Config, Server};
 use pa_sync::lan::server::{ServerAddress, ServerTrust};
 use pa_sync::lan::service::{ServiceConfig, ServiceEvent, SyncLibrary, SyncService};
@@ -159,12 +159,19 @@ fn device_in(
     mdns: Option<MdnsConfig>,
     restored: u64,
 ) -> Device {
+    let config = ServiceConfig {
+        mdns,
+        ..ServiceConfig::new(dir, name, class)
+    };
+    device_with(config, store, restored)
+}
+
+fn device_with(config: ServiceConfig, store: Arc<dyn SecretStore>, restored: u64) -> Device {
     let library = Library::new(restored);
     let config = ServiceConfig {
         bind_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
-        mdns,
         flush_interval: Duration::from_millis(200),
-        ..ServiceConfig::new(dir, name, class)
+        ..config
     };
     let service =
         SyncService::open(config, store, Arc::clone(&library) as Arc<dyn SyncLibrary>).unwrap();
@@ -188,6 +195,15 @@ struct Home {
 
 impl Home {
     fn start(data: &Path, listen: SocketAddr, mdns: Option<MdnsConfig>) -> Self {
+        Self::start_with(data, listen, mdns, RemoteConfig::default())
+    }
+
+    fn start_with(
+        data: &Path,
+        listen: SocketAddr,
+        mdns: Option<MdnsConfig>,
+        remote: RemoteConfig,
+    ) -> Self {
         std::fs::create_dir_all(data).unwrap();
         let rt = Runtime::new().unwrap();
         let config = Config {
@@ -196,6 +212,7 @@ impl Home {
                 enabled: mdns.is_some(),
                 ..DiscoveryConfig::default()
             },
+            remote,
             ..Config::default()
         };
         let mut server = rt.block_on(Server::bind(&config, data)).unwrap();
@@ -842,5 +859,153 @@ fn the_first_device_gives_the_server_its_profile_and_the_next_one_takes_it() {
     // And its own blank one never goes out over it.
     std::thread::sleep(Duration::from_secs(2));
     assert_eq!((first(&phone), first(&tv)), ("Mom".into(), "Mom".into()));
+    home.stop();
+}
+
+/// The door of the home network: the server's address as the phone knows it.
+/// Shut, nobody is there and every connection through it is cut.
+struct Door {
+    addr: SocketAddr,
+    open: Arc<AtomicU32>,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl Door {
+    fn open(home: &Home, at: SocketAddr) -> Self {
+        let listener = home.rt.block_on(tokio::net::TcpListener::bind(at)).unwrap();
+        let (addr, target) = (listener.local_addr().unwrap(), home.addr);
+        let open = Arc::new(AtomicU32::new(0));
+        let count = Arc::clone(&open);
+        let task = home.rt.spawn(async move {
+            let mut through = tokio::task::JoinSet::new();
+            while let Ok((mut a, _)) = listener.accept().await {
+                let count = Arc::clone(&count);
+                through.spawn(async move {
+                    let mut b = tokio::net::TcpStream::connect(target).await.unwrap();
+                    count.fetch_add(1, Ordering::Relaxed);
+                    let _ = tokio::io::copy_bidirectional(&mut a, &mut b).await;
+                    count.fetch_sub(1, Ordering::Relaxed);
+                });
+            }
+        });
+        Self {
+            addr,
+            open,
+            task: Some(task),
+        }
+    }
+
+    fn shut(mut self, home: &Home) -> SocketAddr {
+        let task = self.task.take().unwrap();
+        task.abort();
+        let _ = home.rt.block_on(task);
+        self.addr
+    }
+}
+
+/// The phone leaves home: its marks and its live position still go to the
+/// TV through the server, by the relay that brings it the files. Back home
+/// it takes the home network again.
+#[test]
+fn a_phone_away_from_home_syncs_through_the_relay() {
+    use pa_iroh::{IrohTunnel, Options, Relays};
+    use pa_sources::SourceManager;
+    use pa_sources::remote::{self, RelayChoice, RemoteHooks, RemoteSettings};
+
+    const PASSWORD: &str = "correct horse battery";
+    let tmp = tempfile::tempdir().unwrap();
+    let relay = RemoteConfig {
+        enabled: Some(true),
+        relay: Some("builtin".into()),
+        direct: false,
+        relay_server: Some(RelayServerConfig {
+            listen: any_port(),
+            url: None,
+        }),
+        ..RemoteConfig::default()
+    };
+    let home = Home::start_with(&tmp.path().join("home"), any_port(), None, relay);
+    let door = Door::open(&home, any_port());
+    let url = format!("https://{}", door.addr);
+    let pin = home.pin.to_string();
+
+    // The app: the server is a source with remote access, seen at home once.
+    remote::set_remote_hooks(RemoteHooks {
+        tunnel: Some(Arc::new(
+            IrohTunnel::new(Options {
+                relays: Relays::Disabled,
+                direct: false,
+                bind: None,
+            })
+            .unwrap(),
+        )),
+        our_relay: None,
+    });
+    let trust = pa_remote::Trust::Pinned(home.pin);
+    pa_remote::Client::new(&pa_remote::Config::new(&url, trust).unwrap())
+        .unwrap()
+        .setup("Admin", PASSWORD, None)
+        .unwrap();
+    let catalog = Arc::new(Catalog::open(tmp.path().join("library.db")).unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(MemoryStore::new());
+    catalog.set_source_secrets(Arc::clone(&secrets));
+    let manager = SourceManager::open(catalog.path(), secrets).unwrap();
+    let password = pa_secrets::SecretString::new(PASSWORD);
+    let account = pa_sources::kinolune_sign_in(&url, Some(&pin), "Admin", &password).unwrap();
+    let source = manager.create_kinolune(account, Some("Home")).unwrap().id;
+    let settings = RemoteSettings {
+        enabled: true,
+        relay: RelayChoice::Builtin,
+        ..RemoteSettings::default()
+    };
+    manager.set_kinolune_remote(source, settings).unwrap();
+    let seen = manager.check_kinolune_remote(source).unwrap();
+    assert_eq!(seen.problem, None, "{seen:?}");
+
+    let mut config = ServiceConfig {
+        mdns: None,
+        ..ServiceConfig::new(tmp.path().join("phone"), "phone", DeviceClass::Mobile)
+    };
+    config.lan.routes = Some(pa_catalog::server_ways::server_routes(Arc::downgrade(
+        &catalog,
+    )));
+    let phone = device_with(config, Arc::new(MemoryStore::new()), 0);
+    let tv = device(tmp.path(), "tv", DeviceClass::Tv, None);
+    let code = home.pairing.invite(false).unwrap().code;
+    let at_home = ServerAddress::parse(&url, Some(&pin)).unwrap();
+    phone
+        .service
+        .connect_server(&home.id, at_home, &code)
+        .unwrap();
+    home.connect(&tv).unwrap();
+    for device in [&phone, &tv] {
+        wait("a link at home", SETTLE, || home.sees(device));
+    }
+    both_ways(&phone, &tv, 1);
+    wait("a link through the door", SETTLE, || {
+        door.open.load(Ordering::Relaxed) > 0
+    });
+
+    let addr = door.shut(&home);
+    phone.service.network_changed();
+    wait("the old link is gone", SETTLE, || !linked(&phone, &home.id));
+    // Watched on the way, before there is a link again.
+    let on_the_way = movie(900);
+    phone.library.play(&on_the_way, 42_000);
+    phone.service.library_changed();
+    let took = wait("a link away from home", SETTLE, || {
+        linked(&phone, &home.id) && tv.library.get(&on_the_way) == Some((42_000, false))
+    });
+    println!("away from home, a link after {took:?}");
+    both_ways(&phone, &tv, 5);
+
+    let door = Door::open(&home, addr);
+    phone.service.network_changed();
+    let took = wait("home again", SETTLE, || {
+        door.open.load(Ordering::Relaxed) > 0 && linked(&phone, &home.id)
+    });
+    println!("at home again after {took:?}");
+    both_ways(&phone, &tv, 9);
+    drop((phone, tv));
     home.stop();
 }
