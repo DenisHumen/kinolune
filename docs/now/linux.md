@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Linux-ПК и сервер сборки: что в работе
 
-Обновлено: 2026-12-30, 15:30 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
+Обновлено: 2026-12-30, 14:07 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
 
 **Снова в работе с 30.12** (решение владельца): задачи одна за другой, без агентов, тесты только на изменённый код. Живые проверки приложения — когда оно будет готово. Беру общий код приложения, ядро и сервер; Kinolune OS — в конце.
 
@@ -16,6 +16,8 @@
 | Устройства вне дома обмениваются через свой сервер | SYNC-023 | [#1499](https://github.com/DenisHumen/kinolune/pull/1499) | Готово, исправляю сборку сервера, ждёт CI |
 | Руководство по серверу: видеокарты, доступ вне дома, резервная копия | DOC-006 | [#1500](https://github.com/DenisHumen/kinolune/pull/1500) | Влито |
 | Веб-страница сервера: медиатека, журнал, состояние | SRV-034 | [#1502](https://github.com/DenisHumen/kinolune/pull/1502) | В работе: макеты готовы, пишу серверную часть |
+| Субтитры Blu-ray и DVD остаются и в меньшем качестве вне дома | SRV-031 | [#1504](https://github.com/DenisHumen/kinolune/pull/1504) | Готово, ждёт CI |
+| Меню Blu-ray: открывается, управляется и выключается в настройках | PLAY-018 | [#1505](https://github.com/DenisHumen/kinolune/pull/1505) | В работе |
 
 ## Ждёт владельца
 
