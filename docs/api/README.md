@@ -29,6 +29,8 @@
 - **Семья серверов** (SRV-025): `GET|PUT|DELETE /api/v1/family`, ключ — `GET /api/v1/family/key`.
 - **WebSocket:** привязка `GET /api/v1/pair`, синхронизация `GET /api/v1/sync` (протокол — [`sync-protocol.md`](sync-protocol.md)), живые события `GET /api/v1/events` (SRV-011: JSON-кадры `ServerEvent` с полем `type` — `hello`, `job.*`, `scan.progress`, `library.updated`, `playback.now`, `server.discovered`, `events.lagged`; таблица событий — на странице справочника, раздел «События WebSocket»).
 - **Активность сервера** (SRV-019): `GET /api/v1/system/activity` — занят ли сервер (просмотр, запись, сканирование), чтобы агент обновлений ОС отложил перезагрузку. Только с самой машины сервера (loopback), без токена.
+- **Журнал сервера** (SRV-034): `GET /api/v1/system/log?after=<id>` — последние строки без паролей, ключей, имён и путей; администратор.
+- **Нераспознанное** (SRV-034): `GET /api/v1/review`, `POST /api/v1/review/{work}/search`, `PUT /api/v1/review/{work}` — что сервер не узнал, поиск и решение; администратор.
 - **Проверка живости:** `/health`, `/healthz` — без токена.
 - Ошибки — JSON `{"error": "…"}`. Внутри major-версии API только добавления; клиенты и серверы, чьи major отличаются не больше чем на один, работают вместе (ADR-0118).
 

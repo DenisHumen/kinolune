@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::cache::{CacheEntry, CacheError, ProviderCache};
+use crate::cache::{CacheEntry, CacheError, ProviderCache, SqliteCache};
 
 /// Providers whose answers are the same for everybody and may be kept
 /// (docs/legal/providers.md). Not TheTVDB and Fanart.tv (the person's own
@@ -41,6 +41,14 @@ const SILENT: Duration = Duration::from_secs(60);
 /// What a server did not have it may have learned by then.
 const UNKNOWN: Duration = Duration::from_secs(10 * 60);
 
+/// Of a search: the results whose cards come along. The first is almost
+/// always the one.
+const ALONG_RESULTS: usize = 3;
+/// Most answers that come along with one.
+const ALONG: usize = 60;
+/// Most text that comes along with one answer.
+pub const ALONG_BYTES: usize = 512 * 1024;
+
 /// The provider of `key`.
 #[must_use]
 pub fn provider_of(key: &str) -> &str {
@@ -53,9 +61,70 @@ pub fn is_shared(key: &str) -> bool {
     key.len() <= MAX_KEY && SHARED.contains(&provider_of(key))
 }
 
+/// The value of `language` in `key`.
+fn language(key: &str) -> Option<&str> {
+    let (_, query) = key.split_once('?')?;
+    query.split('&').find_map(|p| p.strip_prefix("language="))
+}
+
+/// The TMDB titles that `key` and the answer to it are about, as the paths
+/// of their cards: of a search its first results, of a card itself.
+fn titles(key: &str, body: &str) -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct Page {
+        #[serde(default)]
+        results: Vec<Found>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Found {
+        id: u64,
+    }
+    let path = key.split('?').next().unwrap_or_default();
+    let parts: Vec<&str> = path.split('/').collect();
+    match parts.as_slice() {
+        ["tmdb:", "search", kind @ ("movie" | "tv")] => serde_json::from_str::<Page>(body)
+            .map(|p| p.results)
+            .unwrap_or_default()
+            .iter()
+            .take(ALONG_RESULTS)
+            .map(|r| format!("tmdb:/{kind}/{}", r.id))
+            .collect(),
+        ["tmdb:", "movie" | "tv", id] if id.parse::<u64>().is_ok() => vec![path.to_owned()],
+        _ => Vec::new(),
+    }
+}
+
+/// What a device asks next once it knows the answer `body` to `key`: the
+/// card of the title, its people, seasons, ratings and translations, as far
+/// as `cache` has them. One trip instead of one for each: a library of 5000
+/// files has more than ten thousand questions. Only about the title that was
+/// asked for, so nothing is said about other films of the server.
+#[must_use]
+pub fn along(cache: &SqliteCache, key: &str, body: &str) -> Vec<(String, CacheEntry)> {
+    let wanted = language(key);
+    let mut out: Vec<(String, CacheEntry)> = Vec::new();
+    let mut bytes = 0;
+    for title in titles(key, body) {
+        // Not a prefix of the number alone: 12 is not 123.
+        for start in [format!("{title}?"), format!("{title}/")] {
+            for (k, e) in cache.beginning_with(&start, ALONG).unwrap_or_default() {
+                let theirs = language(&k);
+                let other = wanted.is_some() && theirs.is_some() && theirs != wanted;
+                if k == key || other || out.len() >= ALONG || bytes + e.body.len() > ALONG_BYTES {
+                    continue;
+                }
+                bytes += e.body.len();
+                out.push((k, e));
+            }
+        }
+    }
+    out
+}
+
 /// Somebody who may have the answer already: the user's own server.
 pub trait AnswerSource: Send + Sync {
-    /// The answers it has to `keys`, by key; the others are left out.
+    /// The answers it has to `keys`, by key; the others are left out. More
+    /// may come along: what is asked next ([`along`]).
     ///
     /// # Errors
     ///
@@ -100,6 +169,20 @@ impl SharedCache {
         self.memory.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// What came along, for when it is asked.
+    fn keep(&self, more: HashMap<String, CacheEntry>, now: u64) {
+        for (key, e) in more {
+            let known = |own: CacheEntry| own.is_fresh(now) || own.fetched_at >= e.fetched_at;
+            if !is_shared(&key)
+                || !e.is_fresh(now)
+                || self.own.get(&key).ok().flatten().is_some_and(known)
+            {
+                continue;
+            }
+            let _ = self.own.put(provider_of(&key), &key, &e);
+        }
+    }
+
     fn ask(&self, key: &str) -> Option<CacheEntry> {
         {
             let mut m = self.memory();
@@ -123,7 +206,9 @@ impl SharedCache {
             match source.answers(&[key.to_owned()]) {
                 Ok(mut found) => {
                     self.memory().silent.remove(&i);
-                    let Some(e) = found.remove(key).filter(|e| e.is_usable(now)) else {
+                    let answer = found.remove(key).filter(|e| e.is_usable(now));
+                    self.keep(found, now);
+                    let Some(e) = answer else {
                         continue;
                     };
                     let fresh = e.is_fresh(now);
@@ -196,6 +281,8 @@ mod tests {
         has: Mutex<HashMap<String, CacheEntry>>,
         asked: AtomicUsize,
         off: AtomicBool,
+        /// Sends all it has with every answer.
+        generous: AtomicBool,
     }
 
     impl AnswerSource for Server {
@@ -205,6 +292,9 @@ mod tests {
                 return Err(CacheError("off".into()));
             }
             let has = self.has.lock().unwrap();
+            if self.generous.load(Ordering::SeqCst) {
+                return Ok(has.clone());
+            }
             let found = keys
                 .iter()
                 .filter_map(|k| Some((k.clone(), has.get(k)?.clone())));
@@ -247,6 +337,84 @@ mod tests {
         assert_eq!(server.asked.load(Ordering::SeqCst), 1);
         server.off.store(true, Ordering::SeqCst);
         assert_eq!(own.get("tmdb:/movie/1").unwrap(), Some(e));
+    }
+
+    #[test]
+    fn what_comes_along_is_not_asked_for() {
+        let (own, server, c) = pair();
+        let (card, people) = (entry("card", NOW - 10, 100), entry("people", NOW - 10, 100));
+        // This server sends everything it has.
+        *server.has.lock().unwrap() = [
+            ("tmdb:/movie/1?language=ru".to_owned(), card.clone()),
+            ("tmdb:/movie/1/credits".to_owned(), people.clone()),
+            ("tmdb:/movie/1/old".to_owned(), entry("old", NOW - 200, 100)),
+            ("tvdb:/movies/1".to_owned(), card.clone()),
+        ]
+        .into();
+        server.generous.store(true, Ordering::SeqCst);
+        let mine = entry("mine", NOW - 5, 100);
+        own.put("tmdb", "tmdb:/movie/1/videos", &mine).unwrap();
+        server.has.lock().unwrap().insert(
+            "tmdb:/movie/1/videos".into(),
+            entry("theirs", NOW - 50, 100),
+        );
+        let got = |k: &str| c.get(k).unwrap();
+        assert_eq!(got("tmdb:/movie/1?language=ru"), Some(card));
+        assert_eq!(got("tmdb:/movie/1/credits"), Some(people));
+        assert_eq!(got("tmdb:/movie/1/videos"), Some(mine));
+        assert_eq!(server.asked.load(Ordering::SeqCst), 1);
+        assert_eq!(own.get("tmdb:/movie/1/old").unwrap(), None);
+        assert_eq!(own.get("tvdb:/movies/1").unwrap(), None);
+    }
+
+    #[test]
+    fn a_title_comes_with_its_card_and_no_other() {
+        let cache = SqliteCache::in_memory().unwrap();
+        let e = entry("{}", NOW, 100);
+        for key in [
+            "tmdb:/movie/12?language=ru",
+            "tmdb:/movie/12?language=uk",
+            "tmdb:/movie/12/credits?language=ru",
+            "tmdb:/movie/12/translations",
+            "tmdb:/movie/12/images?include_image_language=uk,en",
+            "tmdb:/movie/123?language=ru",
+            "tmdb:/movie/9/credits?language=ru",
+            "tmdb:/tv/12?language=ru",
+        ] {
+            cache.put("tmdb", key, &e).unwrap();
+        }
+        let with = |key: &str, body: &str| -> Vec<String> {
+            along(&cache, key, body)
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect()
+        };
+        let film = [
+            "tmdb:/movie/12?language=ru",
+            "tmdb:/movie/12/credits?language=ru",
+            "tmdb:/movie/12/images?include_image_language=uk,en",
+            "tmdb:/movie/12/translations",
+        ];
+        let found = r#"{"results":[{"id":12},{"id":77}]}"#;
+        assert_eq!(with("tmdb:/search/movie?language=ru&query=x", found), film);
+        assert_eq!(with("tmdb:/movie/12?language=ru", "{}"), film[1..]);
+        for nothing in [
+            "tmdb:/movie/12/credits?language=ru",
+            "tmdb:/movie/12/",
+            "tmdb:/collection/12",
+            "anilist:/movie/12",
+        ] {
+            assert_eq!(with(nothing, found), Vec::<String>::new(), "{nothing}");
+        }
+        assert!(with("tmdb:/search/movie?query=x", "not json").is_empty());
+
+        // Not without end.
+        let big = entry(&"x".repeat(200 * 1024), NOW, 100);
+        for season in 1..=9 {
+            let key = format!("tmdb:/tv/5/season/{season}?language=ru");
+            cache.put("tmdb", &key, &big).unwrap();
+        }
+        assert_eq!(with("tmdb:/tv/5?language=ru", "{}").len(), 2);
     }
 
     #[test]

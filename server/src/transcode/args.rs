@@ -143,6 +143,8 @@ pub struct Run<'a> {
     pub generation: u64,
     /// Subtitle stream whose text goes to [`cues_name`] (SRV-031).
     pub subtitle: Option<u32>,
+    /// Subtitle stream whose pictures are drawn into re-encoded video.
+    pub picture: Option<u32>,
 }
 
 /// Sample entry of copied HEVC video. Apple players open HEVC in HLS only
@@ -183,7 +185,7 @@ const KEYFRAMES: &str = "expr:gte(t,n_forced*4)";
 const _: () = assert!(SEGMENT_SECS == 4, "KEYFRAMES repeats SEGMENT_SECS");
 
 /// A whole number of milliseconds as FFmpeg seconds (`12.345`).
-fn seconds(ms: u64) -> String {
+pub(super) fn seconds(ms: u64) -> String {
     format!("{}.{:03}", ms / 1000, ms % 1000)
 }
 
@@ -226,7 +228,37 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
         ],
     );
     a.push(file_url(run.input));
-    if run.decision.video.is_some() {
+    let picture = run
+        .picture
+        .filter(|_| matches!(run.decision.video, Some(VideoPlan::H264 { .. })));
+    // The pictures around the start, read once more on their own.
+    let pictures_until_ms = picture.filter(|_| start_ms > 0).map(|_| {
+        let from_ms = start_ms.saturating_sub(CUES_BEFORE_MS);
+        let until_ms = start_ms + PICTURES_AFTER_MS;
+        if from_ms > 0 {
+            a.push("-ss".into());
+            a.push(seconds(from_ms).into());
+        }
+        a.push("-t".into());
+        a.push(seconds(until_ms - from_ms).into());
+        lit(
+            &mut a,
+            &[
+                "-vn",
+                "-an",
+                "-format_whitelist",
+                FORMATS,
+                "-copyts",
+                "-start_at_zero",
+                "-i",
+            ],
+        );
+        a.push(file_url(run.input));
+        until_ms
+    });
+    if picture.is_some() {
+        lit(&mut a, &["-map", "[v]"]);
+    } else if run.decision.video.is_some() {
         lit(&mut a, &["-map", "0:v:0"]);
     }
     if let Some(audio) = run.decision.audio {
@@ -263,12 +295,18 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
             bitrate_kbps,
         }) => {
             let (w, h) = run.source_size;
-            a.push("-vf".into());
-            a.push(
-                run.video
-                    .filter(hwaccel::scaled_width(w, h, height), height)
-                    .into(),
-            );
+            let w = hwaccel::scaled_width(w, h, height);
+            if let Some(n) = picture {
+                a.push("-filter_complex".into());
+                a.push(
+                    run.video
+                        .filter_with_pictures(w, height, n, pictures_until_ms)
+                        .into(),
+                );
+            } else {
+                a.push("-vf".into());
+                a.push(run.video.filter(w, height).into());
+            }
             a.extend(run.video.encoder_args(run.encoder));
             a.push("-b:v".into());
             a.push(format!("{bitrate_kbps}k").into());
@@ -362,6 +400,8 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
 /// How far before a run its subtitles are read, ms: hardly a line stays on
 /// the screen longer.
 const CUES_BEFORE_MS: u64 = 15_000;
+/// How far into a run a line that began before it can last, ms.
+const PICTURES_AFTER_MS: u64 = 10_000;
 
 /// The FFmpeg command line that reads the subtitles just before `run`: a
 /// line that began there is still on the screen where the run starts, and
@@ -558,6 +598,10 @@ mod tests {
 
     /// Every literal an FFmpeg command line may contain.
     const ALLOWED: &[&str] = &[
+        "-filter_complex",
+        "[v]",
+        "-vn",
+        "-an",
         "-hide_banner",
         "-nostdin",
         "-nostats",
@@ -719,6 +763,50 @@ mod tests {
         })
     }
 
+    /// The graph that draws subtitles: the filter chain of the film between
+    /// its labels, then only these shapes, `#` for a number.
+    fn drawing(arg: &str) -> bool {
+        const OVER: &str = "overlay=(W-w)/#:(H-h)/#:format=yuv#";
+        const FIT: &str = "scale=#:#:force_original_aspect_ratio=decrease:flags=bilinear";
+        let Some((film, rest)) = arg
+            .strip_prefix("[0:v:0]")
+            .and_then(|a| a.split_once("[film];"))
+        else {
+            return false;
+        };
+        let mut shape = String::new();
+        for c in rest.chars() {
+            let number = c.is_ascii_digit() || (c == '.' && shape.ends_with('#'));
+            if !number {
+                shape.push(c);
+            } else if !shape.ends_with('#') {
+                shape.push('#');
+            }
+        }
+        let subs =
+            format!("[#:s:#]select='isnan(prev_selected_t)+gte(t-prev_selected_t,#)',{FIT}[subs];");
+        let Some(rest) = shape.strip_prefix(&subs) else {
+            return false;
+        };
+        let ends = [
+            ",format=yuv#p[v]",
+            ",format=nv#,hwupload[v]",
+            ",format=nv#,hwupload=extra_hw_frames=#[v]",
+        ];
+        let over = [
+            format!("[film][subs]{OVER}:shortest=#"),
+            format!(
+                "[#:s:#]{FIT}[first];\
+                 [film][first]{OVER}:eof_action=pass:enable='lt(t,#)'[begun];\
+                 [begun][subs]{OVER}:shortest=#:enable='gte(t,#)'"
+            ),
+        ];
+        filter_chain(film)
+            && over
+                .iter()
+                .any(|o| rest.strip_prefix(o).is_some_and(|e| ends.contains(&e)))
+    }
+
     /// The rule of the module: a literal, a number, a value made of
     /// numbers in a fixed shape, or one of the server's paths.
     fn allowed(arg: &str, input: &str, dir: &str) -> bool {
@@ -737,6 +825,7 @@ mod tests {
         ]
         .contains(&arg)
             || filter_chain(arg)
+            || drawing(arg)
         {
             return true;
         }
@@ -798,6 +887,7 @@ mod tests {
             dir: Path::new("/data/cache/transcode/7"),
             generation: 3,
             subtitle: None,
+            picture: None,
         }));
         let line = args.join(" ");
         assert!(line.contains(&format!(
@@ -840,6 +930,7 @@ mod tests {
             dir: Path::new("/d"),
             generation: 0,
             subtitle: None,
+            picture: None,
         }));
         assert!(!args.contains(&"-ss".to_owned()));
         assert!(args.join(" ").contains("-c:v libx264 -preset veryfast"));
@@ -869,6 +960,7 @@ mod tests {
             dir: Path::new("/t/2"),
             generation: 4,
             subtitle: None,
+            picture: None,
         }));
         let line = args.join(" ");
         assert!(
@@ -914,6 +1006,53 @@ mod tests {
                 assert!(!formats.contains(&bad), "{bad}");
             }
         }
+    }
+
+    #[test]
+    fn pictures_are_drawn_into_the_video() {
+        let d = decision(
+            Some(VideoPlan::H264 {
+                height: 720,
+                bitrate_kbps: 4000,
+            }),
+            None,
+        );
+        let setup = VideoSetup::default();
+        let line = |start_ms: u64, picture: Option<u32>| {
+            strings(&transcode(&Run {
+                input: Path::new("/m/a.mkv"),
+                decision: &d,
+                encoder: Encoder::OpenH264,
+                video: &setup,
+                source_size: (1920, 800),
+                start_segment: 0,
+                start_ms,
+                video_tag: None,
+                dolby_vision: false,
+                dir: Path::new("/srv/t/1"),
+                generation: 0,
+                subtitle: None,
+                picture,
+            }))
+            .join(" ")
+        };
+        let start = line(0, Some(2));
+        assert_eq!(start.matches("-i file:/m/a.mkv").count(), 1, "{start}");
+        assert!(start.contains("-map [v] "), "{start}");
+        assert!(start.contains("[0:s:2]select="), "{start}");
+        assert!(!start.contains("-vf "), "{start}");
+        // From the middle: the line on the screen there began earlier.
+        let middle = line(60_000, Some(2));
+        assert!(
+            middle.contains(&format!(
+                "-ss 45.000 -t 25.000 -vn -an -format_whitelist {FORMATS} -copyts \
+                 -start_at_zero -i file:/m/a.mkv"
+            )),
+            "{middle}"
+        );
+        assert!(middle.contains("enable='lt(t,70.000)'"), "{middle}");
+        assert!(middle.contains("enable='gte(t,70.000)'"), "{middle}");
+        assert!(line(60_000, None).contains("-map 0:v:0 "));
     }
 
     #[test]
@@ -1000,6 +1139,7 @@ mod tests {
             setup in setup(),
             size in (0u32..10_000, 0u32..10_000),
             subtitle in proptest::option::of(0u32..64),
+            picture in proptest::option::of(0u32..64),
         ) {
             let input = format!("/media/{name}");
             let d = decision(v, au);
@@ -1016,6 +1156,7 @@ mod tests {
                 dir: Path::new("/srv/t/1"),
                 generation,
                 subtitle,
+                picture,
             };
             for a in strings(&cues_before(&run).unwrap_or_default()) {
                 prop_assert!(allowed(&a, &input, "/srv/t/1"), "{}", a);
@@ -1024,9 +1165,12 @@ mod tests {
             for a in strings(&args) {
                 prop_assert!(allowed(&a, &input, "/srv/t/1"), "{}", a);
             }
-            // The file name is always exactly one argument.
+            // The file name is always one argument: once more for the
+            // pictures around the start.
             let file = format!("file:{input}");
-            prop_assert_eq!(args.iter().filter(|a| a.to_string_lossy() == file).count(), 1);
+            let drawn = picture.is_some() && matches!(v, Some(VideoPlan::H264 { .. }));
+            let times = if drawn && start_ms > 0 { 2 } else { 1 };
+            prop_assert_eq!(args.iter().filter(|a| a.to_string_lossy() == file).count(), times);
         }
     }
 

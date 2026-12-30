@@ -55,6 +55,7 @@ pub mod os_update;
 pub mod pairing;
 pub mod places;
 mod remote;
+mod review;
 pub mod storage;
 pub mod stream;
 pub mod sync;

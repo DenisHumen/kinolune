@@ -64,6 +64,8 @@ pa-runtime = { path = "../core/crates/pa-runtime" }
 # Which files are media (SRV-028): nothing else is served.
 pa-scanner = { path = "../core/crates/pa-scanner" }
 pa-secrets = { path = "../core/crates/pa-secrets" }
+# SRV-034: the log on the web page, without secrets.
+pa-log = { path = "../core/crates/pa-log" }
 # Storage targets, quotas, retention (SRV-015) of the core (CORE-012).
 pa-storage = { path = "../core/crates/pa-storage" }
 # SRV-023: new servers on the LAN, the push relay seam (no desktop parts).

@@ -88,11 +88,23 @@ T[en.payload]="Warning: the OS image is missing from this ISO, offline installat
 T[uk.payload]="Увага: образу ОС немає на цьому ISO, офлайн-встановлення неможливе."
 T[ru.payload]="Внимание: образа ОС нет на этом ISO, офлайн-установка невозможна."
 
+# BUG-426: started without UEFI. alpha-installer refuses too, in English.
+T[en.bios]="This computer was started in the old BIOS mode, and Kinolune OS needs UEFI: it cannot be
+installed now, the disks are untouched. Power off, turn UEFI on (Proxmox: Hardware, BIOS: OVMF;
+VirtualBox: Settings, System, Enable EFI) and start the installer again."
+T[uk.bios]="Комп'ютер запущено в старому режимі BIOS, а Kinolune OS потрібен UEFI: зараз її не
+встановити, диски не змінено. Вимкніть комп'ютер, увімкніть UEFI (Proxmox: Hardware, BIOS: OVMF;
+VirtualBox: Settings, System, Enable EFI) і запустіть інсталятор ще раз."
+T[ru.bios]="Компьютер запущен в старом режиме BIOS, а Kinolune OS нужен UEFI: сейчас её не
+установить, диски не тронуты. Выключите компьютер, включите UEFI (Proxmox: Hardware, BIOS: OVMF;
+VirtualBox: Settings, System, Enable EFI) и запустите установщик ещё раз."
+
 T[en.tuifail]="The full-screen installer did not start, switching to the text menu."
 T[uk.tuifail]="Повноекранний інсталятор не запустився, відкриваю текстове меню."
 T[ru.tuifail]="Полноэкранный установщик не запустился, открываю текстовое меню."
 
 say() { t "$1"; echo; }
+uefi() { [[ -d /sys/firmware/efi ]]; }
 pause() { printf '\n%s ' "$(t enter)"; read -r _ || true; }
 
 choose_language() {
@@ -155,6 +167,7 @@ need_answers() {
 }
 
 do_install() {
+    uefi || { say bios; return 0; }
     need_answers || return 0
     exec 9> "${LOCK}"
     if ! flock -n 9; then say busy; return 0; fi
@@ -216,6 +229,7 @@ while true; do
     printf '\n  Kinolune OS %s - %s\n\n' "${VERSION}" "$(t title)"
     printf '%s\n\n' "$(t intro)"
     payload_check
+    uefi || { say bios; echo; }
     if [[ -s "${ANSWERS}" ]]; then a="${ANSWERS}"; else a="$(t none)"; fi
     printf '%s: %s\n\n' "$(t answers)" "${a}"
     for i in 1 2 3 4 5 6 7 8 9; do printf '  %d) %s\n' "${i}" "$(t "m${i}")"; done

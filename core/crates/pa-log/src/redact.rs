@@ -18,7 +18,8 @@
 //!   (password, token, secret, cookie…);
 //! - `Authorization` schemes (`Bearer`, `OAuth`, `Basic`…), IRC `oauth:…`;
 //! - the pa-proxy path token (`http://127.0.0.1:<port>/<token>/…`);
-//! - JWTs and any hex run of 32+ digits (TMDB keys, Jellyfin tokens);
+//! - JWTs and any hex run of 32+ digits (TMDB keys, Jellyfin tokens), access
+//!   tokens and setup codes of our own server;
 //! - names of files and folders, which say what somebody watches (BUG-400,
 //!   the module `names`): `D:\<file:9f31c2ab.mkv>`; and the titles earlier
 //!   builds logged themselves (`title=…`, `query=…`, «Lyrics of …»);
@@ -149,6 +150,13 @@ impl Redactor {
                 "<jwt>",
             ),
             rule(r"\b[0-9A-Fa-f]{32,}\b", "<hex>"),
+            // SRV-034: what our own server hands out: access tokens (PASETO)
+            // and the code that makes its first administrator.
+            rule(
+                r"\bv4\.(?:public|local)\.[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]*)?",
+                "<token>",
+            ),
+            rule(r"\b[A-Z2-9]{4}(?:-[A-Z2-9]{4}){3}\b", "<setup-code>"),
             // Home directories nobody told us about.
             rule(r"(/home/)[^/\s\x22'<>]+", "${1}<user>"),
             rule(r"(/Users/)[^/\s\x22'<>]+", "${1}<user>"),
@@ -396,6 +404,23 @@ mod tests {
             r.redact("tmdb 0123456789abcdef0123456789abcdef"),
             "tmdb <hex>"
         );
+    }
+
+    #[test]
+    fn what_our_server_hands_out() {
+        let r = Redactor::default();
+        assert_eq!(
+            r.redact("got v4.public.eyJzdWIiOiJ4In0_-a.eyJraWQiOiJ5In0 from tv"),
+            "got <token> from tv"
+        );
+        assert_eq!(
+            r.redact("setup code: ABCD-2345-WXYZ-9876."),
+            "setup code: <setup-code>."
+        );
+        // Not codes: a date, an upper-case UUID.
+        for same in ["2026-12-30", "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0"] {
+            assert_eq!(r.redact(same), same);
+        }
     }
 
     #[test]

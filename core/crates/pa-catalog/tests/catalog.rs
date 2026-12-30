@@ -690,3 +690,55 @@ fn items_carry_local_posters_from_folder_groups() {
         Some("Music/Artist/Album/cover.jpg")
     );
 }
+
+/// SRV-034: an NFO that comes later, or changes, corrects what the name was
+/// taken for; what the user said stays, and an NFO that did not change says
+/// nothing new.
+#[test]
+fn a_later_nfo_corrects_the_guess() {
+    let (dir, cat) = setup();
+    let root = dir.path().join("media");
+    let nfo = |rel: &str, tag: &str, id: i64| {
+        std::fs::write(
+            root.join(rel),
+            format!("<{tag}><uniqueid type=\"tmdb\" default=\"true\">{id}</uniqueid></{tag}>"),
+        )
+        .unwrap();
+    };
+    let film = "Movies/Dune (2021)/movie.nfo";
+    let dune = || {
+        let movies = cat.movies().unwrap();
+        assert_eq!(movies.len(), 2, "{movies:?}");
+        movies
+            .into_iter()
+            .find(|m| m.rel_path.contains("Dune"))
+            .unwrap()
+    };
+    scan_all(&cat);
+    assert_eq!(dune().tmdb_id, None);
+
+    nfo(film, "movie", 438_631);
+    nfo("Shows/Dark/tvshow.nfo", "tvshow", 70_523);
+    scan_all(&cat);
+    assert_eq!(dune().tmdb_id, Some(438_631));
+    let shows = cat.shows().unwrap();
+    assert_eq!(shows.len(), 1, "{shows:?}");
+    assert_eq!(shows[0].tmdb_id, Some(70_523));
+
+    nfo(film, "movie", 841);
+    let source = cat.sources().unwrap()[0].id;
+    let folder = pa_vfs::VfsPath::parse("/Movies/Dune (2021)").unwrap();
+    cat.rescan_folders(source, &[folder], &CancelToken::new())
+        .unwrap();
+    assert_eq!(
+        dune().tmdb_id,
+        Some(841),
+        "a rescan of the folder is enough"
+    );
+
+    cat.fix_match(dune().id, Some("Dune"), Some(2021), Some(7))
+        .unwrap();
+    nfo(film, "movie", 8);
+    scan_all(&cat);
+    assert_eq!(dune().tmdb_id, Some(7), "the user decides");
+}

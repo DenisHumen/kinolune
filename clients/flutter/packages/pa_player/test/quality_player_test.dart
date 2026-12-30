@@ -136,7 +136,61 @@ void main() {
     await close(t);
   });
 
-  testWidgets('subtitles that are pictures keep the file', (t) async {
+  const pictures = MediaTrack(
+    id: '5',
+    language: 'uk',
+    codec: 'hdmv_pgs_subtitle',
+  );
+
+  Future<void> downWithPictures(WidgetTester t) async {
+    await open(t, subs: const [english, pictures]);
+    await seconds(t, 12);
+    engine
+      ..emit((s) => s.copyWith(subtitleTrack: pictures))
+      ..embeddedSubtitles = const [];
+    await seconds(t, 6, buffering: true);
+    expect(engine.uris, ['$_full/4000/index.m3u8']);
+    expect(source.asked.single, endsWith('/1'));
+  }
+
+  PlayerScreenState player(WidgetTester t) =>
+      t.state<PlayerScreenState>(find.byType(PlayerScreen));
+
+  testWidgets('subtitles that are pictures are in the video', (t) async {
+    await downWithPictures(t);
+    await seconds(t, 10);
+    expect(engine.uris, isNot([_full]), reason: 'no track is missed');
+    expect(player(t).drawnSubtitle, pictures);
+
+    source.kbps = 200000;
+    engine.embeddedSubtitles = const [english, pictures];
+    await seconds(t, 75);
+    expect(engine.uris, [_full]);
+    expect(engine.state.value.subtitleTrack, pictures);
+    expect(player(t).drawnSubtitle, isNull);
+    await close(t);
+  });
+
+  testWidgets('drawn subtitles can be turned off', (t) async {
+    await downWithPictures(t);
+    await player(t).selectSubtitle(pictures);
+    expect(source.asked, hasLength(1), reason: 'already chosen');
+    await player(t).selectSubtitle(MediaTrack.off);
+    await seconds(t, 3);
+    expect(source.asked.last, '4000/0');
+    expect(source.asked, hasLength(2));
+    expect(player(t).drawnSubtitle, isNull);
+
+    // The file again: they stay off.
+    source.kbps = 200000;
+    engine.embeddedSubtitles = const [english, pictures];
+    await seconds(t, 75);
+    expect(engine.uris, [_full]);
+    expect(engine.state.value.subtitleTrack?.isOff ?? true, isTrue);
+    await close(t);
+  });
+
+  testWidgets('a server that cannot take them along: the file', (t) async {
     await open(t, subs: const [english]);
     source.text = false;
     await seconds(t, 12);
