@@ -68,7 +68,8 @@ Future<T?> showKDialog<T>({
   Offset? anchorPoint,
   TraversalEdgeBehavior? traversalEdgeBehavior,
 }) {
-  final from = _openedFrom(context);
+  final opened = _openedFrom(context);
+  final from = opened == null ? null : onCanvas(context, opened);
   return showDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
@@ -98,6 +99,18 @@ Rect? globalBoxOf(BuildContext context) {
   return box is RenderBox && box.attached && box.hasSize
       ? box.localToGlobal(Offset.zero) & box.size
       : null;
+}
+
+/// A point of the screen on the canvas the pages are laid out on: the TV mode
+/// of a computer draws them larger ([TvModeScale]), so the two differ there.
+Offset onCanvas(BuildContext context, Offset global) {
+  final box = Navigator.maybeOf(
+    context,
+    rootNavigator: true,
+  )?.context.findRenderObject();
+  return box is RenderBox && box.attached && box.hasSize
+      ? box.globalToLocal(global)
+      : global;
 }
 
 /// Where the last touch or click was, and how long ago.
@@ -143,7 +156,8 @@ Offset? _openedFrom(BuildContext context) {
 class KGlassDialogScope extends StatelessWidget {
   const KGlassDialogScope({super.key, this.from, required this.child});
 
-  /// The place the window grows out of, global; null: its own middle.
+  /// The place the window grows out of, on the canvas ([onCanvas]); null: its
+  /// own middle.
   final Offset? from;
   final Widget child;
 
