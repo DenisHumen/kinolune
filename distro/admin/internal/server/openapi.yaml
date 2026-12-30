@@ -109,7 +109,7 @@ components:
       type: object
       properties:
         pool: {type: string}
-        subvolume: {type: string, enum: [media, photos]}
+        subvolume: {type: string, enum: [media, photos, shares]}
         policy: {$ref: "#/components/schemas/SnapshotPolicy"}
         default_policy: {$ref: "#/components/schemas/SnapshotPolicy"}
         paused:
@@ -134,7 +134,7 @@ components:
       required: [pool, subvolume]
       properties:
         pool: {type: string}
-        subvolume: {type: string, enum: [media, photos]}
+        subvolume: {type: string, enum: [media, photos, shares]}
         snapshot: {type: string}
     BackupPlan:
       type: object
@@ -148,7 +148,7 @@ components:
         bucket: {type: string}
         prefix: {type: string, description: Folder in the bucket}
         region: {type: string}
-        sources: {type: array, items: {type: string}, description: "`users`, `<pool>/photos`, `<pool>/media`"}
+        sources: {type: array, items: {type: string}, description: "`users`, `<pool>/photos`, `<pool>/media`, `<pool>/shares`"}
         every: {type: string, enum: [daily, weekly]}
         at: {type: string, example: "03:00"}
         enabled: {type: boolean}
@@ -270,10 +270,42 @@ components:
           items:
             type: object
             properties:
-              name: {type: string, enum: [Media, Users, TimeMachine]}
+              name: {type: string, description: "Media, Users, TimeMachine, or the name of a folder people made"}
               comment: {type: string}
               path: {type: string}
               guest: {type: boolean}
+              folder:
+                allOf: [{$ref: "#/components/schemas/Folder"}]
+                description: Only of folders people made
+              state:
+                type: object
+                description: Only with `folder`
+                properties:
+                  away: {type: boolean, description: "the pool is not mounted, or the files are not on it"}
+                  moved: {type: number, description: "how much of a move is done, 0 to 1"}
+    FolderAccess: {type: string, enum: [none, read, write]}
+    FolderSettings:
+      type: object
+      required: [name, everyone]
+      properties:
+        name: {type: string, maxLength: 40, description: "letters, digits, single spaces, `-` and `_`"}
+        everyone: {$ref: "#/components/schemas/FolderAccess"}
+        people:
+          type: object
+          description: What some users may do instead, by user name
+          additionalProperties: {$ref: "#/components/schemas/FolderAccess"}
+        trash: {type: boolean, description: "deleted files stay in `.trash` for 30 days"}
+        versions: {type: boolean, description: "the folder shows the previous versions of the pool"}
+    Folder:
+      allOf:
+        - {$ref: "#/components/schemas/FolderSettings"}
+        - type: object
+          properties:
+            id: {type: string}
+            pool: {type: string}
+            dir: {type: string, description: "folder in `<pool>/shares`; stays when the name changes"}
+            move_to: {type: string, description: "the pool the files are being copied to; read-only meanwhile"}
+            move_error: {type: string, enum: [no_room, failed], description: "why the last move did not happen"}
     SSH:
       type: object
       properties:
@@ -967,6 +999,100 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Sharing"}
+  /api/v1/sharing/folders:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Make a shared folder on a pool (DIST-047)
+      description: |
+        409 says why in `message`: `name_taken`, `files_there` (files of a removed folder with this name:
+        repeat with `adopt`), `pool_away`, `too_many`. 400 with `name`: the name will not do.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: "#/components/schemas/FolderSettings"}
+                - type: object
+                  required: [pool]
+                  properties:
+                    pool: {type: string}
+                    adopt: {type: boolean, description: "take the files that are there"}
+      responses:
+        "201":
+          description: Made
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sharing"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/sharing/folders/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Change the name, the access, the trash and the previous versions; all fields are replaced
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FolderSettings"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sharing"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Take the folder off the network; its files stay unless erase_files is set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                erase_files: {type: boolean}
+                admin_password: {type: string, description: "needed with erase_files"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sharing"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/sharing/folders/{id}/move:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Move the files to another pool, in the background; the folder is read-only meanwhile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pool]
+              properties:
+                pool: {type: string}
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sharing"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/ssh:
     get:
       summary: SSH server state (off by default, keys only)
@@ -1182,7 +1308,7 @@ paths:
       summary: Erase the chosen disks and build a pool (administrator's password)
       description: >-
         mdadm RAID 5/6 when the goal needs it, btrfs with the plan's profiles,
-        subvolumes media, photos and backups, mount units for every boot; the
+        subvolumes media, photos, shares and backups, mount units for every boot; the
         media subvolume appears as /var/srv/media/<name> for Samba and the
         media server.
       requestBody:

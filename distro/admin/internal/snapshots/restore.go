@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 )
 
 // maxEntries of a folder shown at once.
@@ -245,7 +247,8 @@ func (m *Manager) Rollback(ctx context.Context, pool, sv, id string) (saved stri
 	if err := m.note(w); err != nil {
 		return "", err
 	}
-	if sv == "media" {
+	if sv == "media" || sv == samba.FoldersDir {
+		// Whoever has files open here would go on writing to the old state.
 		media := filepath.Join(m.Paths.Media, pool)
 		var stopped []string
 		for _, s := range services {
@@ -259,7 +262,9 @@ func (m *Manager) Rollback(ctx context.Context, pool, sv, id string) (saved stri
 		defer func() {
 			// A request that ran out of time must not leave the shares off.
 			ctx := context.WithoutCancel(ctx)
-			if _, e := m.run(ctx, "systemctl", "start", unitOf(media)); e != nil {
+			if sv != "media" {
+				// Its place in the pool is no mount of its own.
+			} else if _, e := m.run(ctx, "systemctl", "start", unitOf(media)); e != nil {
 				err = errors.Join(err, e)
 			} else if e := m.Ensure(ctx, pool); e != nil {
 				err = errors.Join(err, e)
@@ -270,7 +275,11 @@ func (m *Manager) Rollback(ctx context.Context, pool, sv, id string) (saved stri
 				}
 			}
 		}()
-		for _, u := range []string{unitOf(filepath.Join(media, ".snapshots")), unitOf(media)} {
+		mounts := []string{unitOf(filepath.Join(media, ".snapshots")), unitOf(media)}
+		if sv != "media" {
+			mounts = nil
+		}
+		for _, u := range mounts {
 			if _, err := m.run(ctx, "systemctl", "stop", u); err != nil {
 				return "", err
 			}

@@ -11,6 +11,7 @@ import {
   linkButton, meter, num, objectHeader, panel, percent, poolWord, status, t, table, tabs, tag, time, tn, toast, uid, driveName,
   driveWord,
 } from '../ui.js';
+import { createFolder } from './folders.js';
 
 /** Where the pools are mounted on Kinolune OS (storage.DefaultPaths.Pools). */
 const POOLS_ROOT = '/var/srv/pools';
@@ -802,7 +803,9 @@ export async function pool(main, ctx) {
           const cur = ((store.data('storage') || {}).pools || []).find((x) => x.name === name);
           return replaceWizard(cur || p, started);
         }),
-      }] : [],
+      }, s.get('sharing').enabled && p.mounted ? {
+        label: t('folder.create_here'), icon: 'plus', testid: `pool-share-${name}`, onClick: () => createFolder(ctx, name),
+      } : null] : [],
     });
     if (first) {
       first = false;
