@@ -68,6 +68,7 @@ class OsdSidePanel extends StatelessWidget {
     required this.request,
     required this.osd,
     required this.onClose,
+    this.onQuickMenu,
     this.onSelectSubtitle,
     this.drawnSubtitle,
     this.onSubtitleFile,
@@ -125,6 +126,9 @@ class OsdSidePanel extends StatelessWidget {
   final PlayRequest request;
   final OsdController osd;
   final VoidCallback onClose;
+
+  /// Opens what the app has over any page of a TV (DSN-064).
+  final VoidCallback? onQuickMenu;
 
   /// Picks a subtitle track (PlayerScreen remembers it for the series);
   /// default: straight to the engine.
@@ -654,6 +658,16 @@ class OsdSidePanel extends StatelessWidget {
         null,
         OsdPanel.info,
       ),
+      if (sheet && onQuickMenu != null)
+        FocusListRow(
+          key: const ValueKey('osd-quick-menu'),
+          title: TrackPanelStrings.of(context).quickMenu,
+          leading: const Icon(Icons.tune_rounded),
+          onPressed: () {
+            onClose();
+            onQuickMenu!();
+          },
+        ),
     ];
   }
 

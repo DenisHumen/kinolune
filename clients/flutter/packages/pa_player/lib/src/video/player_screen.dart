@@ -167,6 +167,7 @@ class PlayerScreen extends StatefulWidget {
     this.liveSkips,
     this.mediaSession,
     this.loudness,
+    this.onQuickMenu,
     this.pip,
     this.pauseInBackground,
     this.tvLayout = false,
@@ -282,6 +283,10 @@ class PlayerScreen extends StatefulWidget {
   /// How loud the person set the app: the film starts so and says what they
   /// change; null: every film starts at 100.
   final PlayerLoudness? loudness;
+
+  /// DSN-064: opens the quick menu of the TV mode over the film, from the
+  /// last tab of the TV sheet. Null: no such line.
+  final VoidCallback? onQuickMenu;
 
   /// Picture-in-picture; default [SystemPip.instance].
   final SystemPip? pip;
@@ -4089,6 +4094,7 @@ class _Osd extends StatelessWidget {
                     request: req,
                     osd: state.osd,
                     onClose: state.closePanel,
+                    onQuickMenu: state.widget.onQuickMenu,
                     onSelectSubtitle: state.selectSubtitle,
                     drawnSubtitle: state.drawnSubtitle,
                     onSubtitleFile: state.addSubtitleFile,

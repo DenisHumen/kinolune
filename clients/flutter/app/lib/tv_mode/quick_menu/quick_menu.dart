@@ -33,10 +33,10 @@ import '../parts/tv_parts.dart';
 import '../tv_mode.dart';
 import '../tv_root.dart';
 
-/// Opens the quick menu over the pages, or closes it. False where there is
-/// no TV mode, and over a film: the player has a sheet of its own.
+/// Opens the quick menu over the pages or the film, or closes it. False where
+/// there is no TV mode.
 bool toggleTvQuickMenu(TvRootState? root) {
-  if (root == null || PlayerScreen.anyOpen.value) return false;
+  if (root == null) return false;
   if (root.shows(TvSlot.quickMenu)) {
     root.hide(TvSlot.quickMenu);
     return true;
@@ -47,6 +47,18 @@ bool toggleTvQuickMenu(TvRootState? root) {
     (_) => TvQuickMenu(key: menu, close: () => root.hide(TvSlot.quickMenu)),
     onBack: () => menu.currentState?.back() ?? false,
   );
+}
+
+/// The way to the menu from the sheet of a film (DSN-064); null outside the
+/// TV mode.
+VoidCallback? quickMenuOverFilm(BuildContext context) {
+  final root = TvRoot.maybeOf(context);
+  return root == null
+      ? null
+      // The sheet closes first and gives the remote back to the film.
+      : () => WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (root.mounted) toggleTvQuickMenu(root);
+        });
 }
 
 /// What a tile lets choose from, right in the panel.
@@ -67,10 +79,27 @@ class TvQuickMenuState extends State<TvQuickMenu> {
   /// The tile the focus goes back to after a choice.
   _Choice? _from;
 
+  /// Over a film: what the sheet of the player has, and what would act under
+  /// the film or after it, is not here.
+  final _film = PlayerScreen.anyOpen.value;
+
   @override
   void initState() {
     super.initState();
+    PlayerScreen.anyOpen.addListener(_filmChanged);
     _showFocused();
+  }
+
+  /// The film ended under the menu, or began: these lines are for another
+  /// place.
+  void _filmChanged() {
+    if (PlayerScreen.anyOpen.value != _film) widget.close();
+  }
+
+  @override
+  void dispose() {
+    PlayerScreen.anyOpen.removeListener(_filmChanged);
+    super.dispose();
   }
 
   /// What takes the focus by itself is brought into sight: with a large
@@ -180,7 +209,7 @@ class TvQuickMenuState extends State<TvQuickMenu> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _Clock(now: services.clock, oneLine: tight),
-                    const _Playing(),
+                    if (!_film) const _Playing(),
                     // A TV box is as loud as its television.
                     if (services.tvMode.on) _Volume(services.loudness),
                     SizedBox(height: tvPx(16)),
@@ -225,7 +254,7 @@ class TvQuickMenuState extends State<TvQuickMenu> {
     final shell = _shell;
     final profile = services.profileControl.active;
     final tiles = <Widget Function({required bool autofocus})>[
-      if (audioPassthroughAvailable)
+      if (!_film && audioPassthroughAvailable)
         ({required autofocus}) => ValueListenableBuilder<AudioOutputMode>(
           valueListenable: services.audioOutputMode,
           builder: (_, mode, _) => _Tile(
@@ -239,18 +268,19 @@ class TvQuickMenuState extends State<TvQuickMenu> {
             onTap: () => _show(_Choice.sound),
           ),
         ),
-      ({required autofocus}) => ListenableBuilder(
-        listenable: services.sleepTimer,
-        builder: (_, _) => _Tile(
-          key: const ValueKey('tv-quick-timer'),
-          icon: Icons.bedtime_outlined,
-          title: l.audiobookSleepTimer,
-          value: _timer(l, services.sleepTimer),
-          row: rows,
-          autofocus: _from == _Choice.timer || autofocus,
-          onTap: () => _show(_Choice.timer),
+      if (!_film)
+        ({required autofocus}) => ListenableBuilder(
+          listenable: services.sleepTimer,
+          builder: (_, _) => _Tile(
+            key: const ValueKey('tv-quick-timer'),
+            icon: Icons.bedtime_outlined,
+            title: l.audiobookSleepTimer,
+            value: _timer(l, services.sleepTimer),
+            row: rows,
+            autofocus: _from == _Choice.timer || autofocus,
+            onTap: () => _show(_Choice.timer),
+          ),
         ),
-      ),
       ({required autofocus}) => _Tile(
         key: const ValueKey('tv-quick-size'),
         icon: Icons.format_size_rounded,
@@ -260,20 +290,21 @@ class TvQuickMenuState extends State<TvQuickMenu> {
         autofocus: _from == _Choice.size || autofocus,
         onTap: () => _show(_Choice.size),
       ),
-      ({required autofocus}) => ListenableBuilder(
-        listenable: services.notices,
-        builder: (_, _) => _Tile(
-          key: const ValueKey('tv-quick-notices'),
-          icon: Icons.notifications_none_rounded,
-          title: l.tvNotices,
-          value: services.notices.kept.isEmpty
-              ? l.tvNoticesEmpty
-              : '${services.notices.kept.length}',
-          row: rows,
-          autofocus: _from == _Choice.notices || autofocus,
-          onTap: () => _show(_Choice.notices),
+      if (!_film)
+        ({required autofocus}) => ListenableBuilder(
+          listenable: services.notices,
+          builder: (_, _) => _Tile(
+            key: const ValueKey('tv-quick-notices'),
+            icon: Icons.notifications_none_rounded,
+            title: l.tvNotices,
+            value: services.notices.kept.isEmpty
+                ? l.tvNoticesEmpty
+                : '${services.notices.kept.length}',
+            row: rows,
+            autofocus: _from == _Choice.notices || autofocus,
+            onTap: () => _show(_Choice.notices),
+          ),
         ),
-      ),
       if (shell != null && services.profileControl.all.length > 1)
         ({required autofocus}) => _Tile(
           key: const ValueKey('tv-quick-profile'),

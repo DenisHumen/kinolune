@@ -32,6 +32,9 @@ class TrackPanelStrings {
   String get tabSubtitles => _t('Subtitles', 'Субтитры', 'Субтитри');
   String get tabVideo => _t('Video', 'Видео', 'Відео');
 
+  /// The menu of the app over the film (DSN-064).
+  String get quickMenu => _t('Quick menu', 'Быстрое меню', 'Швидке меню');
+
   /// Semantics label of the tab row.
   String get tracks => _t('Tracks', 'Дорожки', 'Доріжки');
 

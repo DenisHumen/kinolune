@@ -40,6 +40,7 @@ import 'playback_skip.dart';
 import 'playback_trickplay.dart';
 import 'routes.dart' show openItem;
 import 'video_opening.dart';
+import '../tv_mode/quick_menu/quick_menu.dart' show quickMenuOverFilm;
 import '../tv_mode/tv_input_signal.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
@@ -386,7 +387,7 @@ Future<void> _playVideo(
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (_) => HandoffScope(
+      builder: (context) => HandoffScope(
         controller: handoff,
         player: engineRef.player,
         child: PlayerScreen(
@@ -432,6 +433,7 @@ Future<void> _playVideo(
           skipMode: services.skipMode.value,
           sleepTimer: services.sleepTimer,
           tvLayout: tv,
+          onQuickMenu: quickMenuOverFilm(context),
         ),
       ),
     ),

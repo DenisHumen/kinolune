@@ -402,8 +402,10 @@ void main() {
     axis(GamepadAxis.rightTrigger, 1);
     down(GamepadButton.x);
     down(GamepadButton.y);
-    down(GamepadButton.start);
     expect(actions.calls, isEmpty);
+    // The quick menu is there over a film, too (DSN-064).
+    down(GamepadButton.start);
+    expect(actions.calls, ['settings']);
     expect(keys.where((k) => k.startsWith('+')), [
       '+Media Track Previous',
       '+Media Fast Forward',

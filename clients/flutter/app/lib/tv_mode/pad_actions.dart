@@ -66,7 +66,7 @@ class ShellPadActions implements PadActions {
     if (_type(TvPadKey.done)) return;
     // DSN-064: the menu button is the quick menu; Settings are in it.
     if (_tvMode().on && toggleTvQuickMenu(tv?.call())) return;
-    _shell?.select(Section.settings);
+    if (!playing) _shell?.select(Section.settings);
   }
 
   @override

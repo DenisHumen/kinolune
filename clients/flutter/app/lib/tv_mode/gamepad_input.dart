@@ -313,7 +313,7 @@ class GamepadInput {
       case GamepadButton.rightTrigger:
         _trigger(pad, button, 1);
       case GamepadButton.start:
-        if (!actions.playing) actions.settings();
+        actions.settings();
       case GamepadButton.back:
         pad.view?.cancel();
         pad.view = Timer(viewHold, () {
