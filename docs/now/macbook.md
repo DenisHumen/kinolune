@@ -15,7 +15,7 @@
 | «Войти через Apple» на iPhone, iPad и Mac открывает системное окно | SUB-046 | [#1538](https://github.com/DenisHumen/kinolune/pull/1538) | Готово, ждёт CI; дальше проверка на устройстве |
 | Apple TV: HDR в MKV со своего сервера играет системный проигрыватель | PLAY-APL-002 | [#1539](https://github.com/DenisHumen/kinolune/pull/1539) | Готово, ждёт CI; дальше проверка на телевизоре |
 | Apple TV говорит, когда кончается бесплатный Kinolune+ | SUB-047 | [#1544](https://github.com/DenisHumen/kinolune/pull/1544) | Написано, тесты ждут CI; на телевизоре не смотрели |
-| Подпись Mac и TestFlight на настоящих ключах | PKG-008, PKG-012, SUB-038 | — | Владелец разрешил 31.12. Окружения `release` и `store` на GitHub настроены. Жду его входа в аккаунт Apple и ключей: [шаги](../dev/apple-release.md) |
+| Подпись Mac и TestFlight на настоящих ключах | PKG-008, PKG-012, SUB-038 | — | Владелец разрешил 31.12. Окружения `release` и `store`, обе App Groups и четыре идентификатора созданы. Жду от него: условия App Store Connect, сертификаты и ключи ([шаги](../dev/apple-release.md)) |
 
 ## Дальше
 
