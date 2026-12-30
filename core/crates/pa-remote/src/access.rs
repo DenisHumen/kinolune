@@ -139,6 +139,19 @@ impl fmt::Debug for Route {
 }
 
 impl Route {
+    /// The home address, taken as it is: nobody asked whether the server
+    /// answers there.
+    #[must_use]
+    pub fn home(address: &str, trust: Trust) -> Self {
+        Self {
+            transport: Transport::Lan,
+            address: address.to_owned(),
+            trust,
+            guard: None,
+            via_relay: None,
+        }
+    }
+
     /// True when the traffic goes through a relay now (limit the bitrate).
     /// A tunnel that found a direct path (hole punching) is not relayed any
     /// more; without a probe a tunnel counts as relayed.

@@ -51,14 +51,13 @@ import '../widgets/local_pictures.dart';
 import '../widgets/reach_art.dart';
 import '../widgets/moon.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
-import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
+import 'audiobooks/audiobooks_screen.dart' show BooksRow;
 import 'file_browser_screen.dart';
 import 'home_continue_vod.dart';
 import 'home_feed.dart';
 import 'home_for_you.dart';
 import 'home_live_shelf.dart';
 import 'library_item_menu.dart';
-import 'music/music_widgets.dart' show albumRowHeight;
 import 'onboarding_screen.dart' show FoundNearbyButton;
 import 'own_videos.dart';
 import 'playback.dart';
@@ -594,7 +593,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // MUS-018: audiobooks, when there are any.
         ListenableBuilder(
           listenable: books,
-          builder: (context, _) => _BooksRow(
+          builder: (context, _) => BooksRow(
             books: books.books,
             onSeeAll: () => widget.onOpenSection?.call(4),
           ),
@@ -826,47 +825,6 @@ List<LibraryItem> homeRecentlyAdded(List<HomeShelf> shelves) {
       return c != 0 ? c : a.$1.compareTo(b.$1);
     });
   return [for (final (_, item) in indexed.take(HomeFeed.rowLimit)) item];
-}
-
-/// Audiobooks: books in progress first (MUS-018), «Все» opens the section.
-class _BooksRow extends StatelessWidget {
-  const _BooksRow({required this.books, required this.onSeeAll});
-
-  final List<Audiobook> books;
-  final VoidCallback onSeeAll;
-
-  @override
-  Widget build(BuildContext context) {
-    if (books.isEmpty) return const SizedBox.shrink();
-    final d = KDensity.of(context);
-    final started = [
-      for (final b in books)
-        if (b.inProgress) b,
-    ]..sort((a, b) => b.progress!.updatedAt.compareTo(a.progress!.updatedAt));
-    final list = [
-      ...started,
-      for (final b in books)
-        if (!b.inProgress) b,
-    ].take(HomeFeed.rowLimit).toList();
-    return Padding(
-      padding: EdgeInsets.only(bottom: d.rowGap),
-      child: MediaRow(
-        key: const ValueKey('home-row-audiobooks'),
-        title: context.l10n.navAudiobooks,
-        itemCount: list.length,
-        height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
-        onSeeAll: onSeeAll,
-        seeAllTileWidth: d.albumWidth,
-        seeAllAspect: 1,
-        total: books.length,
-        itemBuilder: (context, i) => BookCard(
-          book: list[i],
-          width: d.albumWidth,
-          onTap: () => openAudiobook(context, list[i]),
-        ),
-      ),
-    );
-  }
 }
 
 /// Listens to a stream made by [create] for as long as it is mounted (a new

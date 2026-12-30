@@ -358,4 +358,85 @@ void main() {
     expect(await s.preferences.read('audiobook_speed'), '1.75');
     await _close(t);
   });
+
+  // DSN-071: one tab of a TV for all that is listened to.
+  testWidgets('TV: the books are a shelf of «Music»', (t) async {
+    await _open(
+      t,
+      size: const Size(960, 540),
+      formFactor: FormFactor.tv,
+      dpr: 2,
+      section: Section.music,
+    );
+    expect(_key('tv-tab-music'), findsOneWidget);
+    expect(_key('tv-tab-audiobooks'), findsNothing);
+    await t.scrollUntilVisible(
+      _key('music-audiobooks'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView).hitTestable().first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await settle(t, 6);
+    expect(_key('music-audiobooks'), findsOneWidget);
+    expect(find.text('Часовщик'), findsWidgets);
+    await capture(t, 'dsn-071-books-shelf');
+    // «All» of it is the page of the books, still under «Music».
+    final shell = t.state<AppShellState>(find.byType(AppShell))
+      ..select(Section.audiobooks);
+    await settle(t, 6);
+    expect(_key('audiobooks-screen'), findsOneWidget);
+    expect(shell.tab, Section.music);
+    await _close(t);
+  });
+
+  testWidgets('TV: books and no music: the tab is «Books»', (t) async {
+    final library = _NoMusic();
+    library.audiobookList.value = [_clockmaker()];
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await demoServices(library: library);
+    s.locale.value = const Locale('ru');
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    expect(_key('tv-tab-music'), findsNothing);
+    expect(_key('tv-tab-audiobooks'), findsOneWidget);
+    expect(find.text(ru.navAudiobooks), findsWidgets);
+    await _close(t);
+  });
+
+  testWidgets('TV: the page of a book that plays', (t) async {
+    final (s, _, _) = await _open(
+      t,
+      size: const Size(960, 540),
+      formFactor: FormFactor.tv,
+      dpr: 2,
+    );
+    await s.audiobooks.play(s.audiobooks.books.first);
+    await settle(t);
+    openBookPlayer(t.element(find.byType(AppShell)));
+    await settle(t, 20);
+    expect(t.takeException(), isNull);
+    expect(
+      t.getRect(_key('book-title')).left,
+      greaterThan(360),
+      reason: 'beside the cover',
+    );
+    await capture(t, 'dsn-071-book-player');
+    await t.tap(_key('book-chapters'));
+    await settle(t, 20);
+    expect(t.takeException(), isNull);
+    await capture(t, 'dsn-071-book-chapters');
+    s.audiobooks.player.pause();
+    await _close(t);
+  });
+}
+
+class _NoMusic extends FakeLibrary {
+  _NoMusic() : super.demo(scanStepDelay: Duration.zero);
+
+  @override
+  Stream<List<LibraryItem>> tracks() => Stream.value(const []);
 }

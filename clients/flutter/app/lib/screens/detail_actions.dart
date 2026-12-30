@@ -22,7 +22,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaGlass, PaGlassLevel, PaMoonRing, PaMotion;
+    show PaAnimatedSize, PaGlass, PaGlassLevel, PaMoonRing, PaMotion;
 
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
@@ -316,7 +316,7 @@ class DetailRoundButton extends StatelessWidget {
             ),
             child: !opens
                 ? sign
-                : AnimatedSize(
+                : PaAnimatedSize(
                     duration: motion.duration(KMotion.focus),
                     curve: Curves.easeOutCubic,
                     alignment: AlignmentDirectional.centerStart,

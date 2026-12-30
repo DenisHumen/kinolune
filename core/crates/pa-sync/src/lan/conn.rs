@@ -16,7 +16,7 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message as Ws;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
-use super::server::{self, ServerAddress, ServerTrust};
+use super::server::{self, ServerAddress, ServerRoutes, ServerTrust};
 use super::state::{Shared, Side};
 use super::tls::{self, TlsSide, channel_nonce, io_err};
 use crate::proto::{self, Auth, ErrorFrame, Message, ProtoRange, code, negotiate};
@@ -60,13 +60,98 @@ async fn dial_inner(shared: &Arc<Shared>, hub_id: String, addr: SocketAddr) -> i
     run(shared, ws, Side::Up { hub_id }, nonces).await
 }
 
+/// How a link to a server was reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Served {
+    /// There was none.
+    No,
+    /// At one of its addresses.
+    Home,
+    /// By a way of [`LanConfig::routes`](super::LanConfig::routes).
+    Away,
+}
+
 /// Dials the user's server `hub_id` (SYNC-023) at the first of `addresses`
-/// that answers and serves the link until it breaks. Whether there was one.
+/// that answers, or else by one of `routes` (`routes_first`: the other way
+/// round), and serves the link until it breaks.
 pub(crate) async fn dial_server(
     shared: Arc<Shared>,
     hub_id: String,
     addresses: Vec<ServerAddress>,
+    routes: Option<ServerRoutes>,
+    routes_first: bool,
+) -> Served {
+    if routes_first && dial_routes(&shared, &hub_id, &addresses, routes.as_ref()).await {
+        return Served::Away;
+    }
+    if dial_addresses(&shared, &hub_id, &addresses).await {
+        return Served::Home;
+    }
+    if !routes_first && dial_routes(&shared, &hub_id, &addresses, routes.as_ref()).await {
+        return Served::Away;
+    }
+    Served::No
+}
+
+/// The ways the app finds, without the `addresses` already known.
+async fn dial_routes(
+    shared: &Arc<Shared>,
+    hub_id: &str,
+    addresses: &[ServerAddress],
+    routes: Option<&ServerRoutes>,
 ) -> bool {
+    let Some(routes) = routes.cloned() else {
+        return false;
+    };
+    let found = tokio::task::spawn_blocking(move || routes.find())
+        .await
+        .unwrap_or_default();
+    for route in found {
+        if addresses.contains(&route.address) {
+            continue;
+        }
+        let result = serve_at(shared, hub_id, &route.address, true).await;
+        if let Err(e) = result {
+            tracing::debug!(hub = %hub_id, error = %e, "sync: server link away closed");
+        }
+        if shared.lock().take_served(hub_id) {
+            return true;
+        }
+    }
+    false
+}
+
+/// One link to the server `hub_id` at `address`, until it breaks. `exact`:
+/// no other server may answer for it.
+async fn serve_at(
+    shared: &Arc<Shared>,
+    hub_id: &str,
+    address: &ServerAddress,
+    exact: bool,
+) -> io::Result<()> {
+    let (ws, seen) = within(
+        shared.config.handshake_timeout,
+        server::connect(address, server::SYNC_PATH, ws_config()),
+    )
+    .await?;
+    let nonces = Nonces::of_server(seen, address.trust == ServerTrust::Vouched)?;
+    let side = Side::Server {
+        hub_id: hub_id.to_owned(),
+    };
+    run(shared, ws, side, Nonces { exact, ..nonces }).await
+}
+
+/// Nobody is there: another trust would not change that.
+fn nobody_there(e: &io::Error) -> bool {
+    use io::ErrorKind as K;
+    matches!(
+        e.kind(),
+        K::TimedOut | K::ConnectionRefused | K::HostUnreachable | K::NetworkUnreachable
+    )
+}
+
+async fn dial_addresses(shared: &Arc<Shared>, hub_id: &str, addresses: &[ServerAddress]) -> bool {
+    let mut empty: Vec<(&str, u16)> = Vec::new();
     // SUB-043: a server that was set up anew has another certificate. When
     // the confirmed one is not there, whoever answers may prove with its
     // paired key that it is a server of this family.
@@ -83,29 +168,17 @@ pub(crate) async fn dial_server(
         })
         .collect();
     for address in addresses.iter().chain(&again) {
-        let opened = within(
-            shared.config.handshake_timeout,
-            server::connect(address, server::SYNC_PATH, ws_config()),
-        )
-        .await;
-        let result = match opened {
-            Ok((ws, seen)) => {
-                let nonces = Nonces::of_server(seen, address.trust == ServerTrust::Vouched);
-                let side = Side::Server {
-                    hub_id: hub_id.clone(),
-                };
-                match nonces {
-                    Ok(nonces) => run(&shared, ws, side, nonces).await,
-                    Err(e) => Err(e),
-                }
+        if empty.contains(&(address.host.as_str(), address.port)) {
+            continue;
+        }
+        if let Err(e) = serve_at(shared, hub_id, address, false).await {
+            if nobody_there(&e) {
+                empty.push((&address.host, address.port));
             }
-            Err(e) => Err(e),
-        };
-        if let Err(e) = result {
             tracing::debug!(hub = %hub_id, host = %address.host, error = %e, "sync: server link closed");
         }
         let mut state = shared.lock();
-        if state.take_served(&hub_id) || state.take_moved(&hub_id) {
+        if state.take_served(hub_id) || state.take_moved(hub_id) {
             return true;
         }
     }
@@ -116,6 +189,9 @@ pub(crate) async fn dial_server(
 struct Nonces {
     own: String,
     peer: PeerNonce,
+    /// Only the server that was dialed may answer, not one that took its
+    /// place: the address may be the one of another server of the family.
+    exact: bool,
 }
 
 /// What the peer's nonce has to be.
@@ -148,6 +224,7 @@ impl Nonces {
             peer: PeerNonce::Server {
                 vouches_for: vouched.then_some(seen),
             },
+            exact: false,
         })
     }
 }
@@ -188,6 +265,7 @@ fn nonces<D>(conn: &rustls::ConnectionCommon<D>, side: TlsSide) -> io::Result<No
     Ok(Nonces {
         own: channel_nonce(conn, side).map_err(io_err)?,
         peer: PeerNonce::Exactly(channel_nonce(conn, side.peer()).map_err(io_err)?),
+        exact: true,
     })
 }
 
@@ -219,6 +297,7 @@ where
     let (mut sink, mut stream) = ws.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<Option<String>>();
     let own_nonce = nonces.own;
+    let exact = nonces.exact;
     // The way to a server may be a mobile network: not as nervous.
     let patience = if matches!(side, Side::Server { .. }) {
         3
@@ -284,7 +363,7 @@ where
     // SUB-043: another server at the address of a known one may be the same
     // server set up anew; the roster has to say so below.
     let (side, replaced) = match side {
-        Side::Server { hub_id } if hub_id != hello.device_id => {
+        Side::Server { hub_id } if hub_id != hello.device_id && !exact => {
             let side = Side::Server {
                 hub_id: hello.device_id.clone(),
             };

@@ -25,7 +25,11 @@ class ArtRoomSource extends StatefulWidget {
     required this.seed,
     required this.child,
     this.ceiling,
+    this.settle,
   });
+
+  /// [KRoomSource.settle].
+  final Duration? settle;
 
   /// The brightest light the page takes; null: [roomCeiling]. A page whose
   /// words are all large or nearly white may be lit more (what is playing).
@@ -141,6 +145,7 @@ class _ArtRoomSourceState extends State<ArtRoomSource> {
         art: art(colour),
         peek: (aspect) => PaRoomField.peek(colour, aspect, ceiling),
         load: (aspect) => PaRoomField.solid(colour, aspect, ceiling),
+        settle: widget.settle,
         child: child,
       );
     }
@@ -148,6 +153,7 @@ class _ArtRoomSourceState extends State<ArtRoomSource> {
       art: art(url),
       peek: (aspect) => PaRoomField.peek(url, aspect, ceiling),
       load: (aspect) => PaRoomField.load(url, _image(url), aspect, ceiling),
+      settle: widget.settle,
       child: child,
     );
   }
