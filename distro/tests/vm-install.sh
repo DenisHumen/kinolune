@@ -863,7 +863,8 @@ if (( HDDS >= 7 )); then
 fi
 
 # --- 12. changing, moving and deleting a pool (DIST-046) ------------------------------------
-if (( HDDS >= 7 )); then
+# It goes on with the disk that step 9 took out, so not after ONLY_MIRROR.
+if (( HDDS >= 7 )) && [[ "${ONLY_MIRROR:-0}" != 1 ]]; then
     log "Step 12: a pool grows, shrinks, changes its protection, goes away, comes back and is deleted"
     PW='"admin_password":"kinolune-test-pw"'
     pools=/api/v1/storage/pools
