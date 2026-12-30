@@ -845,6 +845,12 @@ class CoverPageHeader extends StatelessWidget {
       color: KColors.textSecondary,
       height: 1.45,
     );
+    final actions = compact
+        ? SizedBox(
+            width: double.infinity,
+            child: DetailActionRow(primary: primary, round: round),
+          )
+        : DetailActionRow(primary: primary, round: round, oneRow: true);
     final words = Column(
       crossAxisAlignment: compact
           ? CrossAxisAlignment.center
@@ -875,7 +881,7 @@ class CoverPageHeader extends StatelessWidget {
         else
           const SizedBox(height: 8),
         Text(facts, style: quiet, textAlign: align),
-        if (details != null && details!.isNotEmpty)
+        if (!aside && details != null && details!.isNotEmpty)
           Text(
             details!,
             key: const ValueKey('music-header-details'),
@@ -888,14 +894,7 @@ class CoverPageHeader extends StatelessWidget {
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: badges),
         ],
-        SizedBox(height: aside ? 12 : 20),
-        if (compact)
-          SizedBox(
-            width: double.infinity,
-            child: DetailActionRow(primary: primary, round: round),
-          )
-        else
-          DetailActionRow(primary: primary, round: round, oneRow: true),
+        if (!aside) ...[const SizedBox(height: 20), actions],
       ],
     );
     final radius = circle ? size / 2 : LiftedCover.coverRadius(size);
@@ -929,6 +928,8 @@ class CoverPageHeader extends StatelessWidget {
                 ),
               ),
             ),
+            const SizedBox(height: 10),
+            FilmWords(child: actions),
           ],
         ),
       );
