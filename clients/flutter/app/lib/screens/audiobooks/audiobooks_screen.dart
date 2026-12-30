@@ -56,6 +56,57 @@ String _left(AppLocalizations l, int ms) {
 Widget bookArt(Audiobook b) =>
     Artwork(url: b.coverUri, seed: b.id, style: ArtStyle.album, title: b.title);
 
+/// Audiobooks: books in progress first (MUS-018), «Все» opens the section.
+class BooksRow extends StatelessWidget {
+  const BooksRow({
+    super.key,
+    required this.books,
+    required this.onSeeAll,
+    this.rowKey = const ValueKey('home-row-audiobooks'),
+  });
+
+  final Key rowKey;
+
+  /// Cards of the row; the last one opens all of them.
+  static const limit = 20;
+
+  final List<Audiobook> books;
+  final VoidCallback onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    if (books.isEmpty) return const SizedBox.shrink();
+    final d = KDensity.of(context);
+    final started = [
+      for (final b in books)
+        if (b.inProgress) b,
+    ]..sort((a, b) => b.progress!.updatedAt.compareTo(a.progress!.updatedAt));
+    final list = [
+      ...started,
+      for (final b in books)
+        if (!b.inProgress) b,
+    ].take(limit).toList();
+    return Padding(
+      padding: EdgeInsets.only(bottom: d.rowGap),
+      child: MediaRow(
+        key: rowKey,
+        title: context.l10n.navAudiobooks,
+        itemCount: list.length,
+        height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
+        onSeeAll: onSeeAll,
+        seeAllTileWidth: d.albumWidth,
+        seeAllAspect: 1,
+        total: books.length,
+        itemBuilder: (context, i) => BookCard(
+          book: list[i],
+          width: d.albumWidth,
+          onTap: () => openAudiobook(context, list[i]),
+        ),
+      ),
+    );
+  }
+}
+
 class AudiobooksScreen extends StatelessWidget {
   const AudiobooksScreen({super.key});
 
