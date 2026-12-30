@@ -9,6 +9,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart' as mk;
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/src/engine/exclusive_device.dart';
 
@@ -131,6 +132,12 @@ void main() {
       '96000 s16',
       '44100 s16',
     ]);
+
+    // The HDMI receiver is libmpv's own business here, as before.
+    await engine.setAudioPassthrough('ac3');
+    final mpv = engine.player.platform! as mk.NativePlayer;
+    expect(await mpv.getProperty('audio-spdif'), 'ac3');
+    expect(dac.asked, hasLength(5));
 
     // Paused, the DAC belongs to everyone; playing on, it is taken again.
     await engine.pause();

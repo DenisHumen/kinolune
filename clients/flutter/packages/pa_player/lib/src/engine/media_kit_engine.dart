@@ -1416,6 +1416,12 @@ class MediaKitEngine
       // The stream has to be opened after the DAC was given its format, even
       // where the properties are the same as before.
       await p.command(const ['ao-reload']);
+      // To the same place: what was buffered is heard after all. Without it
+      // libmpv stands still when it is reloaded twice in a row (a new track,
+      // then a pause).
+      await p.command(const ['seek', '0', 'relative+exact']);
+      // The same format as before the reload may come without an event.
+      await _checkOutput(p);
     } catch (e) {
       debugPrint('pa_player: exclusive audio output failed: $e');
     }
@@ -1469,6 +1475,10 @@ class MediaKitEngine
   Future<void> _readOutput(mk.NativePlayer p) async {
     if (_disposed) return;
     if (_device.perFormat) await _applyExclusive();
+    await _checkOutput(p);
+  }
+
+  Future<void> _checkOutput(mk.NativePlayer p) async {
     if (_disposed || !_exclusiveSet) return;
     try {
       final output = {
