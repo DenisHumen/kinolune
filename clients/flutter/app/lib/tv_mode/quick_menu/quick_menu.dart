@@ -19,6 +19,7 @@ import 'package:pa_player/pa_player.dart'
 
 import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
+import '../../notices/in_app_notices.dart';
 import '../../platform/app_menu.dart' show AppMenuModel, ShellMenuActions;
 import '../../profiles/profile_avatar.dart' show profileName;
 import '../../profiles/profile_picker.dart';
@@ -48,7 +49,7 @@ bool toggleTvQuickMenu(TvRootState? root) {
 }
 
 /// What a tile lets choose from, right in the panel.
-enum _Choice { sound, timer, size }
+enum _Choice { sound, timer, size, notices }
 
 class TvQuickMenu extends StatefulWidget {
   const TvQuickMenu({super.key, required this.close});
@@ -224,6 +225,20 @@ class TvQuickMenuState extends State<TvQuickMenu> {
         autofocus: _from == _Choice.size || autofocus,
         onTap: () => _show(_Choice.size),
       ),
+      ({required autofocus}) => ListenableBuilder(
+        listenable: services.notices,
+        builder: (_, _) => _Tile(
+          key: const ValueKey('tv-quick-notices'),
+          icon: Icons.notifications_none_rounded,
+          title: l.tvNotices,
+          value: services.notices.kept.isEmpty
+              ? l.tvNoticesEmpty
+              : '${services.notices.kept.length}',
+          row: rows,
+          autofocus: _from == _Choice.notices || autofocus,
+          onTap: () => _show(_Choice.notices),
+        ),
+      ),
       if (shell != null && services.profileControl.all.length > 1)
         ({required autofocus}) => _Tile(
           key: const ValueKey('tv-quick-profile'),
@@ -342,6 +357,18 @@ class TvQuickMenuState extends State<TvQuickMenu> {
         onPick: (o) {
           services.sleepTimer.set(o);
           back();
+        },
+      ),
+      _Choice.notices => _Notices(
+        notices: services.notices,
+        onBack: back,
+        onOpen: (n) {
+          final page = _shell?.context;
+          _leave(() async {
+            if (page != null && page.mounted) {
+              await services.notices.open(n, page);
+            }
+          });
         },
       ),
       _Choice.size => _Options<double>(
@@ -700,6 +727,87 @@ class _Pill extends StatelessWidget {
 }
 
 /// The options of a tile, in the place of the tiles.
+/// What came while nobody looked, the newest first; «OK» does what its button
+/// does in a window.
+class _Notices extends StatelessWidget {
+  const _Notices({
+    required this.notices,
+    required this.onOpen,
+    required this.onBack,
+  });
+
+  final InAppNotices notices;
+  final ValueChanged<InAppNotice> onOpen;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return ListenableBuilder(
+      listenable: notices,
+      builder: (context, _) {
+        final kept = notices.kept;
+        return Column(
+          key: const ValueKey('tv-quick-notices-list'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(bottom: tvPx(16)),
+              child: Text(l.tvNotices, style: _text(31)),
+            ),
+            if (kept.isEmpty)
+              _Line(
+                key: const ValueKey('tv-quick-notices-empty'),
+                height: tvPx(88),
+                radius: tvPx(24),
+                autofocus: true,
+                semanticLabel: l.tvNoticesEmpty,
+                onTap: onBack,
+                builder: (context, ink, _) =>
+                    Text(l.tvNoticesEmpty, style: _text(29, color: ink)),
+              ),
+            for (final (i, n) in kept.indexed)
+              Padding(
+                padding: EdgeInsets.only(bottom: tvPx(12)),
+                child: _Line(
+                  key: ValueKey('tv-quick-notice-$i'),
+                  height: tvPx(n.body == null ? 88 : 104),
+                  radius: tvPx(24),
+                  autofocus: i == 0,
+                  semanticLabel: [
+                    n.title(l),
+                    ?n.body?.call(l),
+                    ?n.actionLabel?.call(l),
+                  ].join('. '),
+                  onTap: () => onOpen(n),
+                  builder: (context, ink, second) => Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        n.title(l),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _text(29, color: ink),
+                      ),
+                      if (n.body case final body?)
+                        Text(
+                          body(l),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _text(25, color: second),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _Options<T> extends StatelessWidget {
   const _Options({
     required this.title,

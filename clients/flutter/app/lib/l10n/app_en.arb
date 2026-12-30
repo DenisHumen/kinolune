@@ -12395,6 +12395,10 @@
   "@tvNotices": {
     "description": "TV mode, quick menu: opens the list of notifications."
   },
+  "tvNoticesEmpty": "Nothing new",
+  "@tvNoticesEmpty": {
+    "description": "Quick menu of the TV mode, under «Notifications»: none came."
+  },
   "tvOpenSettings": "Open settings",
   "@tvOpenSettings": {
     "description": "TV mode, voice input: opens the settings of the system to allow the microphone."

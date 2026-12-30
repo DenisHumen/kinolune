@@ -28,6 +28,7 @@ import 'package:pa_design/pa_design.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/parts/tv_parts.dart' show tvPx;
 import '../widgets/artwork.dart';
 import '../widgets/focusable.dart' show KFocusLook;
 import '../widgets/notice_capsule.dart';
@@ -35,6 +36,7 @@ import '../widgets/popup_route_watch.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart';
 import 'notice_room.dart';
+import 'tv_message.dart';
 
 /// Wraps the app (inside `MaterialApp.builder`) and shows [notices] over
 /// [child].
@@ -225,7 +227,10 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
 
   // ---------------------------------------------------------------- focus
 
-  bool get _hasCard => _notices.current != null && !_held;
+  /// On a TV a message is only read: what it offers is in «Уведомления» of
+  /// the quick menu (docs/design/tv-mode.md 10.12).
+  bool get _hasCard =>
+      _notices.current != null && !_held && !KDensity.of(context).isTv;
 
   /// The first thing to press on the capsule that stays, if one is shown.
   FocusNode? get _standingFirst => _standing.context == null
@@ -396,20 +401,22 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
           ? const SizedBox.shrink(key: ValueKey(-1))
           : KeyedSubtree(
               key: ValueKey(serial),
-              child: FloatingCard(
-                child: _NoticeCard(
-                  key: _cardKey,
-                  notice: n,
-                  more: _notices.queued.length,
-                  compact: compact,
-                  tv: tv,
-                  onActivate: _activate,
-                  onDismiss: _dismiss,
-                  onFocusChange: _onCardFocus,
-                  onHover: _onHover,
-                  onLeave: _restoreFocus,
-                ),
-              ),
+              child: tv
+                  ? TvMessage(notice: n)
+                  : FloatingCard(
+                      child: _NoticeCard(
+                        key: _cardKey,
+                        notice: n,
+                        more: _notices.queued.length,
+                        compact: compact,
+                        tv: tv,
+                        onActivate: _activate,
+                        onDismiss: _dismiss,
+                        onFocusChange: _onCardFocus,
+                        onHover: _onHover,
+                        onLeave: _restoreFocus,
+                      ),
+                    ),
             ),
     );
     // The card, and under it what stays.
@@ -459,7 +466,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
             top: low
                 ? null
                 : tv
-                ? 92
+                ? tvPx(156)
                 : math.max(78, (widget.top?.value ?? 0) + 16),
             bottom: bottom,
             // On the edge of the page, as the end of the bar.
