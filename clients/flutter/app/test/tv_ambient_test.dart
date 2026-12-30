@@ -113,23 +113,40 @@ void main() {
     await close(t, s);
   });
 
-  testWidgets('never: the setting, a player, a page over the shell', (t) async {
-    final s = await open(t, minutes: 0);
-    await pressKey(t, LogicalKeyboardKey.arrowDown);
-    await wait(t, const Duration(minutes: 30));
-    expect(_screen, findsNothing);
+  testWidgets(
+    'never by the setting; over the music its cover, not over a page',
+    (t) async {
+      final s = await open(t, minutes: 0);
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await wait(t, const Duration(minutes: 30));
+      expect(_screen, findsNothing);
 
-    await s.tvMode.setAmbientMinutes(2);
-    final tracks = await libraryMusic(s.library).musicTracks().first;
-    await s.music.play([musicRequest(tracks.first)]);
-    openNowPlaying(t.element(find.byType(AppShell)));
-    await settle(t, 20);
-    expect(find.byType(NowPlayingScreen), findsOneWidget);
-    await wait(t, const Duration(minutes: 5));
-    expect(_screen, findsNothing);
-    s.music.pause();
-    await close(t, s);
-  });
+      await s.tvMode.setAmbientMinutes(2);
+      final tracks = await libraryMusic(s.library).musicTracks().first;
+      await s.music.play([musicRequest(tracks.first)]);
+      openNowPlaying(t.element(find.byType(AppShell)));
+      await settle(t, 20);
+      expect(find.byType(NowPlayingScreen), findsOneWidget);
+      // The last press: the minutes count from it.
+    TvInputSignal.instance.report();
+    // The music plays on: its cover, not a film (docs/design/tv-mode.md 8).
+      await wait(t, const Duration(minutes: 2, seconds: 2));
+      expect(_screen, findsOneWidget);
+      expect(find.byKey(const ValueKey('tv-ambient-cover')), findsOneWidget);
+      expect(title(t), startsWith(tracks.first.title));
+      await capture(t, 'dsn-074-ambient-music');
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await settle(t, 8);
+      expect(_screen, findsNothing);
+      expect(find.byType(NowPlayingScreen), findsOneWidget);
+      // Paused, it is a page somebody left open.
+      s.music.pause();
+      await settle(t, 2);
+      await wait(t, const Duration(minutes: 5));
+      expect(_screen, findsNothing);
+      await close(t, s);
+    },
+  );
 
   test('only titles that wait to be watched, or favourites', () async {
     final s = await demoServices();

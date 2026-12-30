@@ -1195,6 +1195,11 @@ Future<void> playLooseFile(
 /// Marks of the pages that grow out of the mini player.
 const _nowPlayingOrigin = 'now-playing';
 
+/// «Now Playing» is open: the idle screen of a TV stands over it, with the
+/// cover (DSN-074).
+bool get nowPlayingOpen => _nowPlayingOpen > 0;
+int _nowPlayingOpen = 0;
+
 /// Opens «Now Playing». From the mini player ([cover] and [body] of it) the
 /// page grows out of the capsule and the cover flies to its place; pulled
 /// down it goes back (DSN-054).
@@ -1218,32 +1223,37 @@ void openNowPlaying(
           player.Artwork(request: services.music.current, radius: 0),
     ),
   );
-  Navigator.of(context, rootNavigator: true).push(
-    filmRoute(
-      context,
-      _nowPlayingOrigin,
-      (context) => NowPlayingScreen(
-        controller: services.music,
-        tv: d.isTv,
-        activity: TvInputSignal.instance,
-        onSaveQueue: saveQueueAsPlaylist,
-        // MUS-006: tags, .lrc next to the track, then LRCLIB.
-        lyrics: services.lyrics.load,
-        lamp: (track, child) => PlayingRoom(
-          url: track.artworkUri,
-          seed: coverSeedOf(track),
-          child: child,
+  _nowPlayingOpen++;
+  Navigator.of(context, rootNavigator: true)
+      .push(
+        filmRoute(
+          context,
+          _nowPlayingOrigin,
+          (context) => NowPlayingScreen(
+            controller: services.music,
+            tv: d.isTv,
+            activity: TvInputSignal.instance,
+            onSaveQueue: saveQueueAsPlaylist,
+            // MUS-006: tags, .lrc next to the track, then LRCLIB.
+            lyrics: services.lyrics.load,
+            lamp: (track, child) => PlayingRoom(
+              url: track.artworkUri,
+              seed: coverSeedOf(track),
+              child: child,
+            ),
+            route: (page) => MaterialPageRoute<void>(builder: page),
+            landing: (cover, radius) =>
+                FilmLanding(radius: radius, child: cover),
+            // MUS-015: «Продолжить на…» / «Забрать сюда» (hidden while no other
+            // device is paired).
+            tools: (layout) => [
+              if (MusicHandoffButton.shownIn(context))
+                MusicHandoffButton(layout: layout),
+            ],
+          ),
+          pull: true,
         ),
-        route: (page) => MaterialPageRoute<void>(builder: page),
-        landing: (cover, radius) => FilmLanding(radius: radius, child: cover),
-        // MUS-015: «Продолжить на…» / «Забрать сюда» (hidden while no other
-        // device is paired).
-        tools: (layout) => [
-          if (MusicHandoffButton.shownIn(context))
-            MusicHandoffButton(layout: layout),
-        ],
-      ),
-      pull: true,
-    ),
-  );
+      )
+      .whenComplete(() => _nowPlayingOpen--)
+      .ignore();
 }

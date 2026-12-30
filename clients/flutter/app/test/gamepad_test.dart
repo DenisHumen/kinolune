@@ -37,6 +37,8 @@ class _Actions implements PadActions {
   @override
   void back() => calls.add('back');
   @override
+  void padLost({required bool drove}) => calls.add('lost $drove');
+  @override
   void scroll(double by) => scrolled += by;
 }
 
@@ -215,7 +217,7 @@ void main() {
     final n = keys.length;
     await t.pump(const Duration(seconds: 5));
     expect(keys.length, n, reason: 'the arrow does not go on by itself');
-    expect(actions.calls, isEmpty, reason: 'nor does View');
+    expect(actions.calls, ['lost true'], reason: 'nor does View');
     // Back again: the first press counts.
     down(GamepadButton.a);
     expect(keys.last, '+Game Button A');

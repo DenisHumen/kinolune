@@ -57,6 +57,7 @@ import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
 import 'screens/music/player_covers.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/playback.dart' show nowPlayingOpen;
 import 'screens/routes.dart' show openItem;
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
@@ -562,7 +563,9 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
         profiles.pickerPending ||
         profiles.justWatchActive ||
         PlayerScreen.anyOpen.value ||
-        (_navigatorKey.currentState?.canPop() ?? false);
+        // The page of the music that plays has an idle screen of its own.
+        (!(nowPlayingOpen && _services.music.playing) &&
+            (_navigatorKey.currentState?.canPop() ?? false));
   }
 
   void _openFromAmbient(LibraryItem item) {
