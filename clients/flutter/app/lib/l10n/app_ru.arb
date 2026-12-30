@@ -1733,6 +1733,8 @@
   "plusPaywallRestore": "Восстановить покупки",
   "plusPaywallRestored": "Покупки восстановлены",
   "plusPaywallRetry": "Повторить",
+  "plusPaywallSignIn": "Войти",
+  "plusPaywallSignInWhy": "Остался один шаг: войдите, и подписка заработает на всех ваших устройствах",
   "plusPaywallStartTrial": "Попробовать бесплатно",
   "plusPaywallSubscribe": "Оформить подписку",
   "plusPaywallTerms": "Условия использования",

@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Same package name as ../pa_store_billing on purpose: store release builds
+# swap this variant in with a pubspec_overrides.yaml (docs/dev/store-purchases.md,
+# ADR-0220), so full builds never link the store SDK.
+name: pa_store_billing
+description: "Kinolune+ store billing for store builds (SUB-016): the App Store through StoreKit 2, with no service in between."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # StoreKit 2 (BSD-3-Clause), by the Flutter team.
+  in_app_purchase_platform_interface: ^1.4.1
+  in_app_purchase_storekit: ^0.4.17
+  pa_purchases:
+    path: ../pa_purchases
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

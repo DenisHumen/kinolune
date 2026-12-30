@@ -16,6 +16,7 @@ import 'package:pa_design/pa_design.dart'
     show PaMoonRing, PaMotion, PaSpectralEdge;
 import 'package:pa_purchases/pa_purchases.dart';
 
+import '../account/account_controller.dart';
 import '../branding.dart';
 import '../l10n/l10n.dart';
 import '../screens/detail_sections.dart' show heroTitleStyle;
@@ -30,10 +31,23 @@ import '../widgets/sliding_lens.dart' show KLens;
 import 'plus_purchase_controller.dart';
 
 class PlusPaywall extends StatefulWidget {
-  const PlusPaywall({super.key, required this.controller});
+  const PlusPaywall({
+    super.key,
+    required this.controller,
+    this.account,
+    this.onSignIn,
+  });
 
   /// Owned by the paywall: started on open, disposed on close.
   final PlusPurchaseController controller;
+
+  /// Everything the subscription gives lives on our servers, so it works for
+  /// an account. It can be bought without one (App Review 5.1.1); then the
+  /// page asks to sign in. Null: a build without accounts.
+  final AccountController? account;
+
+  /// Opens the sign-in.
+  final VoidCallback? onSignIn;
 
   @override
   State<PlusPaywall> createState() => _PlusPaywallState();
@@ -41,6 +55,11 @@ class PlusPaywall extends StatefulWidget {
 
 class _PlusPaywallState extends State<PlusPaywall> {
   PlusPurchaseController get c => widget.controller;
+
+  bool get _unsigned =>
+      widget.onSignIn != null &&
+      widget.account != null &&
+      widget.account!.phase != AccountPhase.signedIn;
 
   @override
   void initState() {
@@ -67,7 +86,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
         child: Stack(
           children: [
             ListenableBuilder(
-              listenable: c,
+              listenable: Listenable.merge([c, widget.account]),
               builder: (context, _) => LayoutBuilder(
                 builder: (context, box) => SingleChildScrollView(
                   padding: d.pageInsets,
@@ -205,6 +224,24 @@ class _PlusPaywallState extends State<PlusPaywall> {
     final active = c.status.active;
     return [
       if (active) _status(context),
+      if (active && _unsigned) ...[
+        const SizedBox(height: 18),
+        Text(
+          l.plusPaywallSignInWhy,
+          key: const ValueKey('plus-paywall-sign-in-why'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 14),
+        KButton(
+          key: const ValueKey('plus-paywall-sign-in'),
+          lens: true,
+          expand: true,
+          autofocus: KDensity.of(context).isTv,
+          icon: Icons.login_rounded,
+          label: l.plusPaywallSignIn,
+          onPressed: widget.onSignIn,
+        ),
+      ],
       if (!active && c.plans.isEmpty)
         Text(
           l.plusPaywallNoPlans,

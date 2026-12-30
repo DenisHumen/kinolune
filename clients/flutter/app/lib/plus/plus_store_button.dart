@@ -9,7 +9,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
 
+import '../account/account_controller.dart';
+import '../account/account_entry.dart' show openAccount;
+import '../config.dart';
 import '../l10n/l10n.dart';
+import '../services/app_services.dart';
 import '../store_payments.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
@@ -35,6 +39,10 @@ Future<void> openPlusPaywall(BuildContext context, PurchaseBackend billing) =>
       MaterialPageRoute<void>(
         builder: (route) => PlusPaywall(
           controller: plusController(accountBoundBilling(route, billing)),
+          account: AppConfig.accountBackendUrl.isEmpty
+              ? null
+              : sharedAccountController(Services.read(route).secureStore),
+          onSignIn: () => openAccount(route),
         ),
       ),
     );
