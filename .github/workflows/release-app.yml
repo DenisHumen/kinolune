@@ -323,7 +323,10 @@ jobs:
           tar -xzf "dist/kinolune-$VERSION-linux-$ARCH.tar.gz" -C "$RUNNER_TEMP"
           dir="$RUNNER_TEMP/kinolune-$VERSION-linux-$ARCH"
           exe=$(find "$dir" -maxdepth 1 -type f -perm -u+x | head -n1)
-          if ldd "$exe" "$dir"/lib/*.so* | grep 'not found'; then
+          # libdartjni needs the libjvm of Android only; on Linux nothing loads it.
+          libs=$(find "$dir/lib" -maxdepth 1 -name '*.so*' ! -name libdartjni.so)
+          # shellcheck disable=SC2086 # One path per word: the bundle has no spaces.
+          if ldd "$exe" $libs | grep 'not found'; then
             echo "::error::unresolved shared libraries"; exit 1
           fi
           # The plugin must resolve libmpv from the bundle (RUNPATH=$ORIGIN).
