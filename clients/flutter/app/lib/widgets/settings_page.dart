@@ -72,6 +72,9 @@ class _SettingsPageState extends State<SettingsPage> {
   );
   bool _asked = false;
 
+  /// The row the remote is on, told whole beside the rows (TV).
+  final _aim = ValueNotifier<SettingsTvRow?>(null);
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -88,6 +91,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
+    _aim.dispose();
     _rows.dispose();
     super.dispose();
   }
@@ -237,7 +241,7 @@ class _SettingsPageState extends State<SettingsPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              flex: 11,
+              flex: 1052,
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
                   d.pageInsets.left,
@@ -277,10 +281,15 @@ class _SettingsPageState extends State<SettingsPage> {
     controller: widget.controller,
     left:
         widget.beside ??
-        SettingsTvSign(
-          icon: widget.icon,
-          title: widget.title,
-          lines: [?widget.about],
+        ExcludeSemantics(
+          child: ValueListenableBuilder(
+            valueListenable: _aim,
+            builder: (context, row, _) => SettingsTvSign(
+              icon: widget.icon,
+              title: widget.title,
+              lines: [?(row == null ? widget.about : row.about)],
+            ),
+          ),
         ),
     over: widget.beside == null
         ? null
@@ -289,7 +298,12 @@ class _SettingsPageState extends State<SettingsPage> {
             textScaler: headingScaler(context),
             style: Theme.of(context).textTheme.headlineLarge,
           ),
-    children: [_list(context, widget.children)],
+    children: [
+      if (widget.beside == null)
+        SettingsTvAim(row: _aim, child: _list(context, widget.children))
+      else
+        _list(context, widget.children),
+    ],
   );
 }
 
@@ -319,13 +333,14 @@ class SettingsTvPanes extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Of 1920: the words to 720, the rows from 880 (10.11).
         Expanded(
-          flex: 9,
+          flex: 868,
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               d.pageInsets.left,
               d.safeTop(context),
-              d.gap * 2,
+              MediaQuery.sizeOf(context).width * .07,
               24,
             ),
             child: Column(
@@ -346,7 +361,7 @@ class SettingsTvPanes extends StatelessWidget {
             controller: controller,
             // Room for the ring of a button at the edge.
             padding: EdgeInsets.fromLTRB(
-              12,
+              6,
               d.safeTop(context),
               d.pageInsets.right,
               d.bottomOf(context) + 60,
@@ -381,7 +396,7 @@ class SettingsTvSign extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    const disc = 88.0;
+    const disc = 80.0;
     return AnimatedSwitcher(
       duration: PaMotion.of(context).fast,
       layoutBuilder: (current, before) =>
@@ -409,14 +424,25 @@ class SettingsTvSign extends StatelessWidget {
             ),
             const SizedBox(height: 20),
           ],
-          WholeWords(title, style: theme.displayMedium),
+          WholeWords(
+            title,
+            style: theme.displayMedium?.copyWith(
+              fontSize: 24,
+              height: 56 / 48,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           const SizedBox(height: 10),
           for (final line in lines)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
                 line,
-                style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+                style: theme.bodyLarge?.copyWith(
+                  color: KColors.textSecondary,
+                  fontSize: 14.5,
+                  height: 40 / 29,
+                ),
               ),
             ),
         ],

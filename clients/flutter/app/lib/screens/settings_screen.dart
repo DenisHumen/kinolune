@@ -218,6 +218,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// what is inside.
   final _aimed = ValueNotifier<SettingsGroup?>(null);
 
+  bool _searching = false;
+
+  /// On a TV the field goes from the end of the list to its top with the
+  /// first letter, and the page goes with it.
+  void _follow() {
+    final searching = _query.text.trim().isNotEmpty;
+    if (searching == _searching) return;
+    _searching = searching;
+    if (!KDensity.of(context).isTv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final field = _field.context;
+      if (mounted && field != null && field.mounted) {
+        unawaited(Scrollable.ensureVisible(field, alignment: .5));
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _query.addListener(_follow);
+  }
+
   @override
   void dispose() {
     _aimed.dispose();
@@ -418,10 +441,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
       children: [
+        // Looking for something is the last row, and the first one once
+        // there is what was found. The key keeps the field and its focus.
+        if (found != null)
+          KeyedSubtree(
+            key: const ValueKey('settings-tv-search'),
+            child: search,
+          ),
         // SUB-002: the account place, hidden until M13.
-        const KinolunePlusAccountSlot(),
-        search,
-        if (_query.text.trim().isEmpty && Services.of(context).sources.isEmpty)
+        if (found == null) const KinolunePlusAccountSlot(),
+        if (found == null && Services.of(context).sources.isEmpty)
           const _FirstSourceButton(),
         found ??
             _GroupList(
@@ -429,6 +458,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onAim: (g) => _aimed.value = g,
               onOpen: (g) => _openGroup(context, g, entries),
             ),
+        if (found == null)
+          KeyedSubtree(
+            key: const ValueKey('settings-tv-search'),
+            child: search,
+          ),
       ],
     );
   }
@@ -903,18 +937,21 @@ class _GroupTile extends StatelessWidget {
           final ink = plaque ? KColors.focusLabel : null;
           return AnimatedContainer(
             duration: PaMotion.of(context).duration(KMotion.focus),
-            margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
+            margin: d.isTv ? tvRowMargin : EdgeInsets.zero,
+            constraints: BoxConstraints(minHeight: d.isTv ? 52 : 0),
             padding: EdgeInsets.symmetric(
-              horizontal: d.isTv ? 14 - tvPlaqueGap : 12,
-              vertical: d.isTv ? 9 - tvPlaqueGap : 10,
+              horizontal: d.isTv ? 16 : 12,
+              vertical: d.isTv ? 8 : 10,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(d.controlRadius),
+              borderRadius: BorderRadius.circular(
+                d.isTv ? tvRowRadius : d.controlRadius,
+              ),
               color: plaque
                   ? KColors.focusFill
                   : focused
                   ? KColors.overlay(.09)
-                  : KColors.overlay(0),
+                  : settingsRowColour(context),
             ),
             child: Row(
               children: [
