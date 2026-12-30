@@ -37887,8 +37887,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreOsUpdate dco_decode_core_os_update(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13)
-      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 14)
+      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
     return CoreOsUpdate(
       state: dco_decode_String(arr[0]),
       version: dco_decode_opt_String(arr[1]),
@@ -37903,6 +37903,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       auto: dco_decode_String(arr[10]),
       window: dco_decode_String(arr[11]),
       watching: dco_decode_u_32(arr[12]),
+      disksBusy: dco_decode_bool(arr[13]),
     );
   }
 
@@ -47922,6 +47923,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_auto = sse_decode_String(deserializer);
     var var_window = sse_decode_String(deserializer);
     var var_watching = sse_decode_u_32(deserializer);
+    var var_disksBusy = sse_decode_bool(deserializer);
     return CoreOsUpdate(
       state: var_state,
       version: var_version,
@@ -47936,6 +47938,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       auto: var_auto,
       window: var_window,
       watching: var_watching,
+      disksBusy: var_disksBusy,
     );
   }
 
@@ -59800,6 +59803,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.auto, serializer);
     sse_encode_String(self.window, serializer);
     sse_encode_u_32(self.watching, serializer);
+    sse_encode_bool(self.disksBusy, serializer);
   }
 
   @protected

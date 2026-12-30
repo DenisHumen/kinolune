@@ -43641,6 +43641,7 @@ impl SseDecode for crate::api::server_admin::CoreOsUpdate {
         let mut var_auto = <String>::sse_decode(deserializer);
         let mut var_window = <String>::sse_decode(deserializer);
         let mut var_watching = <u32>::sse_decode(deserializer);
+        let mut var_disksBusy = <bool>::sse_decode(deserializer);
         return crate::api::server_admin::CoreOsUpdate {
             state: var_state,
             version: var_version,
@@ -43655,6 +43656,7 @@ impl SseDecode for crate::api::server_admin::CoreOsUpdate {
             auto: var_auto,
             window: var_window,
             watching: var_watching,
+            disks_busy: var_disksBusy,
         };
     }
 }
@@ -59289,6 +59291,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::server_admin::CoreOsUpdate {
             self.auto.into_into_dart().into_dart(),
             self.window.into_into_dart().into_dart(),
             self.watching.into_into_dart().into_dart(),
+            self.disks_busy.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -67877,6 +67880,7 @@ impl SseEncode for crate::api::server_admin::CoreOsUpdate {
         <String>::sse_encode(self.auto, serializer);
         <String>::sse_encode(self.window, serializer);
         <u32>::sse_encode(self.watching, serializer);
+        <bool>::sse_encode(self.disks_busy, serializer);
     }
 }
 

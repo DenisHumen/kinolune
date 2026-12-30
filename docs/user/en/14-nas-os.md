@@ -119,6 +119,15 @@ Use the name and password of a user of the system. The folders don't open withou
 
 New users are added in the admin page → Users: each gets their own folder and access to `Media`.
 
+### A folder of your own on any storage
+
+The admin page → Shared folders → Create a shared folder (the page of a storage has the same button). Name it, choose the storage and decide who may read and who may also write: first for everyone, then exceptions for single people. When it is made, the admin page shows the addresses for Windows, Mac and a phone, ready to copy.
+
+- **Trash.** Files deleted over the network stay in the `.trash` folder inside the shared folder for 30 days, a separate one for each person.
+- **Previous versions.** On Windows: right-click a file → Properties → Previous Versions. The server makes the versions itself; the schedule is under Backups.
+- **Move.** A folder can move to another storage: its address, rights and files stay the same. During the move the files can only be read. Previous versions stay on the old storage.
+- **Remove.** The admin page asks what to do with the files: keep them on the server or erase them. Erasing needs the administrator's password. Kept files come back when you create a folder with the same name.
+
 ## Disks
 
 The admin page → Disks lists every disk, its health (SMART: temperature, hours on, bad sectors) and its partitions. A data disk can be mounted or unmounted. The admin page never touches the system's own partitions.
@@ -137,6 +146,32 @@ Free disks can be joined into a pool: admin page → Disks → Create pool. Choo
 The chosen disks are **erased**. Films on the pool appear in the `Media` share, in a folder named after the pool, and the Kinolune server sees them by itself. If a pool disk fails or doesn't show up, the system still starts.
 
 **If a disk fails.** The pool on the Disks page shows "a disk is missing" and a Replace disk button. Connect a new disk at least as big as the old one, press the button, choose it and enter the administrator's password. The files move onto the new disk by themselves, with the progress on the same page; the pool can be used all the while. Take the failed disk out once the pool is "all good" again.
+
+If the server started without one disk of a mirror, files can be watched and copied but not saved or deleted. Replace the disk or, if only its cable was loose, connect it: saving comes back by itself within five minutes.
+
+The system keeps 2 GB of spare room on every disk of a mirror: without it btrfs refuses to replace a disk in a full pool. That is why there is slightly less free space than the size of the disk suggests. If the pool was full before the room was there, you get a notice; delete files you do not need and their old versions, at least 5 GB.
+
+### Change, move or delete a pool
+
+Admin → “Storage” → the pool. Before every action you see how much room there will be, how many disks may fail, how long it takes and what is on the pool.
+
+- **Change.** Add a disk, clear the tick of a disk you want to take out, or choose another protection. The work runs in the background: files can be used, and after a power cut it goes on by itself. Do not take disks out until it is done. “Go back” works while it still can.
+- **Rename.** Only the name in the admin changes, the addresses of the folders stay the same.
+- **Disconnect.** The files stay on the disks, and you can take the disks out.
+- **Connect.** Put the disks into this or another server with Kinolune OS: the pool appears under “Pools found”. On another server its shared folders are closed to everyone at first, so give access again.
+- **Delete.** All files are erased. The admin shows what will be lost and asks for the name of the pool and your password.
+
+What is not possible: taking a disk out when the files would not fit on the others; taking a disk out of RAID 5 and 6 or changing their protection (a disk can be added); turning an existing pool into “Balance” (RAID 5). In the last two cases create a new pool and move the folders there.
+
+### Media archive: disks of different sizes
+
+Good for films and music when the disks were bought over the years. The admin page → Storage → Create pool → Media archive. It needs at least two disks. The largest one protects the others, and the room of the others adds up.
+
+- **New files are protected at night.** If a disk fails before that, what was added during the day may be lost. "Protect new files now" does it at once. Keep documents and photos in an ordinary pool.
+- **A disk fails.** Only the files that were on it are unavailable. Press "Replace disk" and they come back on the new disk. Until then, delete nothing from the archive.
+- **One more disk.** "Add a disk": the room is there at once. The disk cannot be larger than the one that protects the archive.
+- **Many files are gone.** The protection stops and asks you. If you deleted them yourself, press "Deleted on purpose".
+- **Another computer.** Files lie on the disks whole: any disk of the archive can be read without Kinolune OS, on Linux.
 
 ### Notices
 

@@ -217,6 +217,7 @@ async fn an_administrator_updates_the_system() {
     assert_eq!(v["previous_version"], "45.0");
     assert_eq!(v["channel"], "stable");
     assert_eq!(v["watching"], 0);
+    assert!(v["disks_busy"].is_boolean(), "{v}");
 
     let act = |action: &'static str| {
         let admin = admin.clone();

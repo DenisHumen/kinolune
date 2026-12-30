@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -333,7 +334,7 @@ func TestSambaSync(t *testing.T) {
 func TestSharing(t *testing.T) {
 	h, r, _ := newHelper(t)
 	resp, err := h.Handle(ctx, Request{Op: OpSharingGet})
-	if err != nil || *resp.Settings != (samba.Settings{}) {
+	if err != nil || !reflect.DeepEqual(*resp.Settings, samba.Settings{}) {
 		t.Fatal(resp, err)
 	}
 	on := samba.Settings{MediaGuestRead: true}
@@ -353,7 +354,7 @@ func TestSharing(t *testing.T) {
 	if _, err := h.Handle(ctx, Request{Op: OpSharingSet, Settings: &off}); err == nil {
 		t.Fatal("accepted")
 	}
-	if s, _ := samba.LoadSettings(h.Paths.Settings); s != on {
+	if s, _ := samba.LoadSettings(h.Paths.Settings); !reflect.DeepEqual(s, on) {
 		t.Fatalf("settings not rolled back: %+v", s)
 	}
 	if conf2, _ := os.ReadFile(h.Paths.SambaConf); string(conf2) != string(conf) {

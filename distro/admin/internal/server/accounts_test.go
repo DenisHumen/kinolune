@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -74,7 +75,24 @@ func (f *fakeAccounts) Do(_ context.Context, req privhelper.Request) (privhelper
 		s := f.settings
 		return privhelper.Response{OK: true, Settings: &s}, nil
 	case privhelper.OpSharingSet:
+		folders := f.settings.Folders
 		f.settings = *req.Settings
+		f.settings.Folders = folders // as the helper does
+		s := f.settings
+		return privhelper.Response{OK: true, Settings: &s}, nil
+	case privhelper.OpFolderCreate, privhelper.OpFolderSet, privhelper.OpFolderMove, privhelper.OpFolderDelete:
+		if req.Erase {
+			if err := adminOK(); err != nil {
+				return privhelper.Response{}, err
+			}
+		}
+		x := *req.Folder
+		if req.Op == privhelper.OpFolderCreate {
+			x.ID, x.Dir = "0123456789ab", x.Name
+			f.settings.Folders = append(f.settings.Folders, x)
+		}
+		s := f.settings
+		return privhelper.Response{OK: true, Settings: &s, FolderStates: map[string]privhelper.FolderState{x.ID: {Moved: 0.5}}}, nil
 	case privhelper.OpSSHGet:
 		s := f.ssh
 		return privhelper.Response{OK: true, SSH: &s}, nil
@@ -190,13 +208,55 @@ func TestSharingAPI(t *testing.T) {
 	want(t, c.do("PUT", "/api/v1/sharing", map[string]any{"media_guest_read": "yes"}), 400, "bad_request")
 	r = c.do("PUT", "/api/v1/sharing", map[string]any{"media_guest_read": true})
 	want(t, r, 200, "")
-	if f.settings != (samba.Settings{MediaGuestRead: true}) || r.body["time_machine"] != true {
+	if !reflect.DeepEqual(f.settings, samba.Settings{MediaGuestRead: true}) || r.body["time_machine"] != true {
 		t.Fatalf("%+v %s", f.settings, r.raw)
 	}
 	r = c.do("PUT", "/api/v1/sharing", map[string]any{"time_machine": false})
 	want(t, r, 200, "")
-	if f.settings != (samba.Settings{MediaGuestRead: true, TimeMachineOff: true}) || len(r.body["shares"].([]any)) != 2 {
+	if !reflect.DeepEqual(f.settings, samba.Settings{MediaGuestRead: true, TimeMachineOff: true}) || len(r.body["shares"].([]any)) != 2 {
 		t.Fatalf("%+v %s", f.settings, r.raw)
+	}
+}
+
+func TestFoldersAPI(t *testing.T) {
+	e := newEnv(t)
+	f := withAccounts(e)
+	c := e.admin()
+	body := map[string]any{"name": "Docs", "pool": "tank", "everyone": "read", "people": map[string]string{"anna": "write"}, "trash": true, "versions": true}
+	want(t, c.do("POST", "/api/v1/sharing/folders", body), 503, "unavailable")
+	e.srv.Storage = f
+	want(t, c.do("POST", "/api/v1/sharing/folders", body, CSRFHeader, ""), 403, "csrf")
+	want(t, e.client().do("POST", "/api/v1/sharing/folders", body), 401, "")
+	r := c.do("POST", "/api/v1/sharing/folders", body)
+	want(t, r, 201, "")
+	shares := r.body["shares"].([]any)
+	last := shares[len(shares)-1].(map[string]any)
+	if last["name"] != "Docs" || last["path"] != "/var/srv/pools/tank/shares/Docs" || last["state"].(map[string]any)["moved"] != 0.5 ||
+		last["folder"].(map[string]any)["people"].(map[string]any)["anna"] != "write" {
+		t.Fatalf("%s", r.raw)
+	}
+	at := "/api/v1/sharing/folders/0123456789ab"
+	want(t, c.do("PUT", "/api/v1/sharing/folders/..%2fx", body), 404, "")
+	want(t, c.do("PUT", at, body), 200, "")
+	if q := f.last(); q.Op != privhelper.OpFolderSet || q.Folder.ID != "0123456789ab" || !q.Folder.Trash {
+		t.Fatalf("%+v", q)
+	}
+	want(t, c.do("POST", at+"/move", map[string]any{"pool": "new"}), 202, "")
+	if q := f.last(); q.Op != privhelper.OpFolderMove || q.Folder.Pool != "new" {
+		t.Fatalf("%+v", q)
+	}
+	// The files go only with the password; without them none is asked for.
+	want(t, c.do("DELETE", at, map[string]any{"erase_files": true}), 400, "bad_request")
+	want(t, c.do("DELETE", at, map[string]any{"erase_files": true, "admin_password": "guess"}), 403, "wrong_admin_password")
+	want(t, c.do("DELETE", at, map[string]any{"erase_files": true, "admin_password": "correct horse"}), 200, "")
+	want(t, c.do("DELETE", at, map[string]any{}), 200, "")
+	if q := f.last(); q.Erase {
+		t.Fatalf("%+v", q)
+	}
+	// The switches never touch the folders.
+	want(t, c.do("PUT", "/api/v1/sharing", map[string]any{"media_guest_read": true}), 200, "")
+	if q := f.last(); q.Settings.Folders != nil || len(f.settings.Folders) != 1 {
+		t.Fatalf("%+v", q)
 	}
 }
 

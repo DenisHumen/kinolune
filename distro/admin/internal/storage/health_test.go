@@ -196,6 +196,30 @@ func TestMirrorRunsInItsOwnUnit(t *testing.T) {
 	}
 }
 
+// fullRun is a pool in which btrfs finds no room.
+type fullRun struct{ fakeRun }
+
+func (f *fullRun) Run(ctx context.Context, in, name string, args ...string) (string, error) {
+	_, _ = f.fakeRun.Run(ctx, in, name, args...)
+	return "ERROR: unable to resize\nno room\n", errors.New("exit status 28")
+}
+
+func TestReserve(t *testing.T) {
+	p := paths(t)
+	addPool(t, p, "mirror", "1a2b")
+	f := &fullRun{}
+	if err := Reserve(context.Background(), f, p, "mirror"); !errors.Is(err, ErrNoReserve) {
+		t.Errorf("%v", err)
+	}
+	if len(f.calls) != 1 || !strings.HasSuffix(f.calls[0], " "+filepath.Join(p.Pools, "mirror")+" 1a2b raid1") {
+		t.Errorf("%q", f.calls)
+	}
+	f.calls = nil
+	if err := Reserve(context.Background(), f, p, "other"); err != nil || f.calls != nil {
+		t.Errorf("not a mirror: %v %q", err, f.calls)
+	}
+}
+
 // replaceRun plays btrfs and systemd: status answers from a list, the last
 // one repeats.
 type replaceRun struct {

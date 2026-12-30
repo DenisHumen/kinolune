@@ -8526,6 +8526,10 @@
   "@serverOsChecking": {
     "description": "Updates of Kinolune OS on the server screen (DIST-035)."
   },
+  "serverOsDisksBusy": "Data is being copied between the server’s disks. After a restart this may begin again.",
+  "@serverOsDisksBusy": {
+    "description": "Before a restart of Kinolune OS: a disk of the server is being replaced or a second copy is made (BUG-397)."
+  },
   "serverOsDownloading": "Downloading the update…",
   "@serverOsDownloading": {
     "description": "Updates of Kinolune OS on the server screen (DIST-035)."
