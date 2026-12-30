@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Draws the pictures of README.md and README.ru.md.
+"""Draws the pictures of README.md, README.uk.md and README.ru.md.
 
     python docs/readme/build.py [InterVariable.ttf]
 
@@ -36,6 +36,9 @@ WORDS = {
     'en': {'hero': ('Your own films,', 'on every screen at home.'), 'download': 'Download', 'guide': 'Read the guide',
            'house': ('Phone', 'Computer', 'TV', 'Server'), 'house_alt': 'A house: the phone, the computer, the TV and the server are connected directly',
            'away': ('At home', 'Our relay, encrypted', 'Away'), 'away_alt': 'Away from home the phone reaches the home server through the encrypted relay of Kinolune+'},
+    'uk': {'hero': ('Ваше кіно', 'на всіх екранах удома.'), 'download': 'Завантажити', 'guide': 'Посібник',
+           'house': ('Телефон', 'Компʼютер', 'Телевізор', 'Сервер'), 'house_alt': 'Дім: телефон, компʼютер, телевізор і сервер повʼязані напряму',
+           'away': ('Удома', 'Наш сервер, зашифровано', 'У дорозі'), 'away_alt': 'Поза домом телефон потрапляє на домашній сервер через зашифроване зʼєднання Kinolune+'},
     'ru': {'hero': ('Ваше кино', 'на всех экранах дома.'), 'download': 'Скачать', 'guide': 'Руководство',
            'house': ('Телефон', 'Компьютер', 'Телевизор', 'Сервер'), 'house_alt': 'Дом: телефон, компьютер, телевизор и сервер связаны напрямую',
            'away': ('Дома', 'Наш сервер, зашифровано', 'В пути'), 'away_alt': 'Вне дома телефон попадает на домашний сервер через зашифрованное соединение Kinolune+'},

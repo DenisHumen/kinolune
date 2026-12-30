@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-<p align="right"><a href="README.md">English</a> &nbsp;·&nbsp; <b>Русский</b></p>
+<p align="right"><a href="README.md">English</a> &nbsp;·&nbsp; <a href="README.uk.md">Українська</a> &nbsp;·&nbsp; <b>Русский</b></p>
 
 <img alt="Kinolune. Ваше кино на всех экранах дома. Ниже — главная страница приложения: фильм, кнопка просмотра и начатые фильмы." src="docs/readme/ru/hero.svg" width="100%">
 

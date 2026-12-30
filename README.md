@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-<p align="right"><b>English</b> &nbsp;·&nbsp; <a href="README.ru.md">Русский</a></p>
+<p align="right"><b>English</b> &nbsp;·&nbsp; <a href="README.uk.md">Українська</a> &nbsp;·&nbsp; <a href="README.ru.md">Русский</a></p>
 
 <img alt="Kinolune. Your own films, on every screen at home. Below, the home page of the app: a film, a Play button and the films you started." src="docs/readme/en/hero.svg" width="100%">
 

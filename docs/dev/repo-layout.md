@@ -7,7 +7,7 @@
 ## Корень сейчас
 
 - **Видимые папки (10):** `clients`, `config`, `core`, `design`, `distro`, `docs`, `packaging`, `server`, `tools`, `LICENSES`.
-- **Видимые файлы (8):** `AGENTS.md`, `Cargo.lock`, `Cargo.toml`, `LICENSE`, `README.md`, `README.ru.md`, `REUSE.toml`, `rust-toolchain.toml`.
+- **Видимые файлы (9):** `AGENTS.md`, `Cargo.lock`, `Cargo.toml`, `LICENSE`, `README.md`, `README.uk.md`, `README.ru.md`, `REUSE.toml`, `rust-toolchain.toml`.
 - **Скрытые:** `.cargo/`, `.claude/`, `.config/`, `.devcontainer/`, `.github/`, `.editorconfig`, `.env.example`, `.gitattributes`, `.gitignore`, `.justfile`, `.pre-commit-config.yaml`.
 
 До переноса было 18 папок и 23 файла.
@@ -43,7 +43,7 @@
 
 | Файл / папка | Почему |
 |---|---|
-| `README.md`, `README.ru.md`, `LICENSE` | GitHub показывает их на главной; лицензию ищет в корне |
+| `README.md`, `README.uk.md`, `README.ru.md`, `LICENSE` | GitHub показывает их на главной; лицензию ищет в корне |
 | `LICENSES/`, `REUSE.toml` | спецификация REUSE требует корень |
 | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/` | корень Cargo workspace (core, server, tools); rustup ищет toolchain вверх по дереву |
 | `AGENTS.md` | AI-агенты (Codex, Cursor, Copilot и др.) читают его из корня |
@@ -56,7 +56,7 @@
 
 ## Главная страница GitHub
 
-- README: логотип, одна строка «что это», бейджи (лицензия, CI, последний релиз, платформы), скриншоты (компьютер, телефон, телевизор), блоки «Скачать», «Возможности», «Участвовать», «Пожертвовать», ссылка на русскую версию.
+- README: логотип, одна строка «что это», бейджи (лицензия, CI, последний релиз, платформы), скриншоты (компьютер, телефон, телевизор), блоки «Скачать», «Возможности», «Участвовать», «Пожертвовать», ссылки на украинскую и русскую версии.
 - **«About» и social preview — только владелец** (настройки репозитория): описание, сайт, темы (topics) и картинка превью ссылок (`design/brand/export/logo/social-preview.png`, 1280×640).
 
 ## После слияния
