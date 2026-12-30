@@ -149,10 +149,18 @@ class _HomeScreenState extends State<HomeScreen> {
   Stream<LibraryPage>? _movies, _shows;
   Stream<List<LibraryItem>>? _tracks;
 
+  /// «Больше полок» of a TV (DSN-073): this page is there while it changes.
+  ValueNotifier<bool>? _dense;
+  void _onDense() => setState(() {});
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final services = Services.of(context);
+    if (!identical(services.tvMode.denseHome, _dense)) {
+      _dense?.removeListener(_onDense);
+      _dense = services.tvMode.denseHome..addListener(_onDense);
+    }
     final lib = services.library;
     if (!identical(lib, _lib)) {
       _lib = lib;
@@ -197,6 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _dense?.removeListener(_onDense);
     unawaited(_continueSub?.cancel());
     unawaited(_recentSub?.cancel());
     unawaited(_nextSub?.cancel());
