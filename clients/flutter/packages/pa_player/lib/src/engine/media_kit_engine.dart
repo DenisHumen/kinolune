@@ -677,6 +677,7 @@ class MediaKitEngine
       audioDescription:
           (f?.visualImpaired ?? false) || byTitle.audioDescription,
       channels: f?.channels ?? t.channelscount ?? t.audiochannels,
+      sourceId: f?.sourceId,
     );
   }
 
@@ -707,6 +708,7 @@ class MediaKitEngine
       isDefault: f?.isDefault ?? t.isDefault ?? false,
       commentary:
           (f?.commentary ?? false) || audioFlagsFromTitle(t.title).commentary,
+      sourceId: f?.sourceId,
     );
   }
 

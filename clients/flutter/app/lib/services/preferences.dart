@@ -215,6 +215,10 @@ abstract class Preferences {
   /// (UI-013); absent = 10.
   static const skipSeconds = 'playback_skip_seconds';
 
+  /// PLAY-018: 'false' — a Blu-ray plays its film at once, without the menu
+  /// of the disc.
+  static const discMenus = 'playback_disc_menus';
+
   /// PLAY-DSK-005: 'true' — the other monitors go dark while a film fills
   /// one of them.
   static const dimOtherDisplays = 'playback_dim_other_displays';

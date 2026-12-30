@@ -2131,6 +2131,22 @@ class _PlaybackSection extends StatelessWidget {
             onChanged: services.setSkipMode,
           ),
         ),
+        // PLAY-018: the menus of Blu-ray discs.
+        if (services.library is LibraryDiscMenu)
+          ValueListenableBuilder<bool>(
+            valueListenable: services.discMenus,
+            builder: (context, on, _) => SettingsChoiceTile<bool>(
+              key: const ValueKey('settings-disc-menus'),
+              icon: Icons.album_outlined,
+              title: l.discMenuTitle,
+              hint: l.settingsDiscMenuHint,
+              value: on,
+              options: const [true, false],
+              label: (show) =>
+                  show ? l.settingsDiscMenuShow : l.settingsDiscMenuSkip,
+              onChanged: services.setDiscMenus,
+            ),
+          ),
         if (services.library is LibraryTrickplay)
           ValueListenableBuilder<bool>(
             valueListenable: services.trickplayGenerate,

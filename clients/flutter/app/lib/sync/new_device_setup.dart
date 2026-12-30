@@ -73,6 +73,7 @@ final Set<String> setupSettingKeys = {
   Preferences.continuousPlayback,
   Preferences.skipSeconds,
   Preferences.skipMode,
+  Preferences.discMenus,
   Preferences.stillWatchingAfter,
   Preferences.trickplayGenerate,
   Preferences.animeDataUpdates,

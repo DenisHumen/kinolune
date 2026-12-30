@@ -1219,6 +1219,10 @@ class AppServices extends ChangeNotifier {
   /// once, or off. A button by default.
   final ValueNotifier<SkipMode> skipMode = ValueNotifier(SkipMode.button);
 
+  /// PLAY-018: a Blu-ray from its beginning opens the menu of the disc;
+  /// false: its film plays at once.
+  final ValueNotifier<bool> discMenus = ValueNotifier(true);
+
   /// The sleep timer and «Вы ещё смотрите?» (PLAY-022): one for the app,
   /// shared by the video player and both Twitch players. The number of
   /// episodes before the question is stored.
@@ -1680,6 +1684,7 @@ class AppServices extends ChangeNotifier {
       await preferences.read(Preferences.stillWatchingAfter) ?? '',
     );
     if (after != null) sleepTimer.restoreStillWatchingAfter(after);
+    discMenus.value = await preferences.read(Preferences.discMenus) != 'false';
     final mode = await preferences.read(Preferences.skipMode);
     skipMode.value = SkipMode.values.firstWhere(
       (m) => m.name == mode,
@@ -2998,6 +3003,11 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  Future<void> setDiscMenus(bool value) async {
+    discMenus.value = value;
+    await preferences.write(Preferences.discMenus, value ? null : 'false');
+  }
+
   Future<void> setSkipMode(SkipMode value) async {
     skipMode.value = value;
     await preferences.write(
@@ -3538,6 +3548,7 @@ class AppServices extends ChangeNotifier {
     forYou.dispose();
     skipSeconds.dispose();
     skipMode.dispose();
+    discMenus.dispose();
     sleepTimer.dispose();
     trackPolicy.dispose();
     audioProcessing.dispose();

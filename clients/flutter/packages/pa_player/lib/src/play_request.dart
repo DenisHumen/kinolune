@@ -35,6 +35,8 @@ class PlayRequest {
     this.audioFormat,
     this.angles = const [],
     this.streamLanguages = const {},
+    this.audioStream,
+    this.subtitleStream,
     this.fileFacts = const {},
     this.quality,
     this.outsideName,
@@ -139,6 +141,12 @@ class PlayRequest {
   /// them, the disc's playlist does. Used for tracks without a language.
   final Map<int, String> streamLanguages;
 
+  /// The audio and subtitle streams chosen in the menu of a disc
+  /// (PLAY-018), by the ids of [streamLanguages]; they win over the usual
+  /// choice. Subtitle 0: none. Null: nothing was chosen.
+  final int? audioStream;
+  final int? subtitleStream;
+
   /// What the library knows about the file, for an engine that chooses by it
   /// (PLAY-APL-014): the names of the core's `AppleMediaFacts`. Empty:
   /// unknown.
@@ -199,6 +207,8 @@ class PlayRequest {
     audioFormat: audioFormat,
     angles: angles,
     streamLanguages: streamLanguages,
+    audioStream: audioStream,
+    subtitleStream: subtitleStream,
     // Those of another file are not known.
     fileFacts: uri == null || uri == this.uri ? fileFacts : const {},
     quality: quality,

@@ -59,6 +59,7 @@ detail-round-progress  # DSN-038: download ring inside the round «Скачат�
 detail-round-word  # DSN-067: the word of a round button in the focus of a TV, the button has a key of its own
 detail-top-shade  # DSN-054: shade under «Назад» of a phone, cited as CARD-69
 devices-folder-picked  # DSN-054: words «picked automatically / by you» under the folder
+disc-menu-buttons  # picture of the disc's own buttons over the menu (PLAY-018), presses are PLAY-744
 downloads-page  # page scaffold of the Downloads screen
 downloads-unavailable  # empty-state text of Downloads without offline support (DSN-030)
 equalizer-page  # DSN-054: scrolling content of the equalizer

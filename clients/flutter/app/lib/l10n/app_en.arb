@@ -2194,6 +2194,18 @@
   "@devicesWayShowHint": {
     "description": "Under «Show code»: what it is for."
   },
+  "discMenuBack": "Back to the disc menu",
+  "@discMenuBack": {
+    "description": "Button in the player of a Blu-ray film that returns to the menu of the disc."
+  },
+  "discMenuFilm": "Straight to the film",
+  "@discMenuFilm": {
+    "description": "Button over the menu of a Blu-ray disc: plays the film without the menu."
+  },
+  "discMenuTitle": "Disc menu",
+  "@discMenuTitle": {
+    "description": "The menu of a Blu-ray disc: a setting, an entry on the film page and the name of the menu screen."
+  },
   "downloadsCleanupOff": "Auto-cleanup is off: copies stay until you delete them",
   "@downloadsCleanupOff": {
     "description": "Downloads screen: auto-cleanup is set to Never."
@@ -9525,6 +9537,18 @@
   "settingsDimWatchedSubtitle": "Watched titles look a little greyer",
   "@settingsDimWatchedSubtitle": {
     "description": "Explanation under the «Dim watched» switch."
+  },
+  "settingsDiscMenuHint": "A Blu-ray with its own menu opens it when you start from the beginning. Discs with a Java menu play the film at once.",
+  "@settingsDiscMenuHint": {
+    "description": "Hint of the setting about Blu-ray disc menus."
+  },
+  "settingsDiscMenuShow": "Show",
+  "@settingsDiscMenuShow": {
+    "description": "Option of the disc menu setting: the menu opens first."
+  },
+  "settingsDiscMenuSkip": "Straight to the film",
+  "@settingsDiscMenuSkip": {
+    "description": "Option of the disc menu setting: the film plays without the menu."
   },
   "settingsDynamicRangeMatch": "Match dynamic range",
   "@settingsDynamicRangeMatch": {
