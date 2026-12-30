@@ -22,6 +22,10 @@ Where the source code is:
 If something is missing or does not download, write to
 https://github.com/DenisHumen/kinolune/issues and we will send it, free of charge.
 
+Kinolune OS is based on Fedora Linux, changed and with other software added. The Fedora
+Project neither provides nor supports it. The unmodified Fedora Linux is at
+https://fedoraproject.org/ . Fedora is a trademark of Red Hat, Inc.
+
 
 Kinolune OS: исходный код
 =========================
@@ -46,6 +50,10 @@ Kinolune OS состоит из множества программ разных
 Если чего-то не хватает или не скачивается, напишите на
 https://github.com/DenisHumen/kinolune/issues, и мы пришлём бесплатно.
 
+Kinolune OS основана на Fedora Linux, изменена и дополнена другими программами. Проект
+Fedora её не выпускает и не поддерживает. Исходная Fedora Linux:
+https://fedoraproject.org/ . Fedora — товарный знак Red Hat, Inc.
+
 
 Kinolune OS: вихідний код
 =========================
@@ -69,3 +77,7 @@ Kinolune OS складається з багатьох програм різни
 
 Якщо чогось бракує або щось не завантажується, напишіть на
 https://github.com/DenisHumen/kinolune/issues, і ми надішлемо безкоштовно.
+
+Kinolune OS заснована на Fedora Linux, змінена й доповнена іншими програмами. Проєкт
+Fedora її не випускає і не підтримує. Незмінена Fedora Linux:
+https://fedoraproject.org/ . Fedora — торговельна марка Red Hat, Inc.
