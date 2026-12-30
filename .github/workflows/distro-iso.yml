@@ -62,8 +62,11 @@ jobs:
 
       - name: Build the ISO (OS image, installer image, image-builder generic-iso, size check)
         env:
-          VERSION: ${{ github.event_name == 'pull_request' && format('0.0.0-pr.{0}', github.event.pull_request.number) || format('0.0.0-ci.{0}', github.run_number) }}
-        run: distro/scripts/build-iso.sh "$ISO_DIR"
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          VERSION="${PR:+0.0.0-pr.$PR}"
+          export VERSION="${VERSION:-$(distro/scripts/os-version.sh "iso$GITHUB_RUN_NUMBER")}"
+          distro/scripts/build-iso.sh "$ISO_DIR"
 
       - name: Boot the ISO in QEMU/OVMF up to the installer (serial console)
         run: |

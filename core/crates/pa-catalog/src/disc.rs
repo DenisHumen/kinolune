@@ -12,11 +12,13 @@
 
 use std::sync::Arc;
 
+pub use pa_scanner::disc::menu::program::Languages;
+pub use pa_scanner::disc::menu::{AtEnd, DiscMenu, Key, Picture, Step};
 pub use pa_scanner::disc::{DiscKind, DiscStream, Protection};
 use pa_scanner::disc::{DiscPlan, DiscSegment, DiscTitle};
 pub use pa_scanner::mpls::StreamKind;
-use pa_vfs::VfsPath;
 use pa_vfs::iso::{IsoFs, is_image_name};
+use pa_vfs::{Vfs, VfsPath};
 
 use crate::items::{local_path, relative};
 use crate::{Error, SourceOpener};
@@ -64,6 +66,8 @@ pub struct DiscPlayback {
     /// `None`: no playable title.
     pub main: Option<DiscTitleFiles>,
     pub extras: Vec<DiscTitleFiles>,
+    /// The disc has a menu ([`SourceOpener::disc_menu`]).
+    pub menu: bool,
 }
 
 /// Where the disc of a file is.
@@ -129,6 +133,7 @@ fn playback(
     local: &dyn Fn(&str) -> Option<String>,
 ) -> DiscPlayback {
     DiscPlayback {
+        menu: plan.menu,
         kind: plan.kind,
         protection: plan.protection,
         volume_id,
@@ -138,6 +143,100 @@ fn playback(
             .into_iter()
             .map(|t| title_files(t, rel, local))
             .collect(),
+    }
+}
+
+/// A disc found on a source: its file system and folder there, and how its
+/// files are called on the source.
+struct Located {
+    vfs: Arc<dyn Vfs>,
+    root: VfsPath,
+    volume_id: String,
+    names: Names,
+}
+
+#[derive(Debug)]
+struct Names {
+    /// The image the files are in; empty for a folder.
+    image: String,
+    /// The address of a local source.
+    local: Option<String>,
+}
+
+impl Names {
+    fn rel(&self, path: &VfsPath) -> String {
+        relative(&format!("{}{}", self.image, path.as_str()))
+    }
+
+    fn local(&self, rel: &str) -> Option<String> {
+        self.local.as_ref().and_then(|uri| local_path(uri, rel))
+    }
+}
+
+/// The menu of a disc with the files of its clips and titles (PLAY-018).
+#[derive(Debug)]
+pub struct DiscMenuSession {
+    menu: DiscMenu,
+    names: Names,
+}
+
+/// What the player does next: a clip of the menu or the chosen title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuStep {
+    Stay,
+    Play {
+        title: DiscTitleFiles,
+        start_ms: u64,
+        at_end: AtEnd,
+        /// Has buttons.
+        menu: bool,
+        /// The same clip again: from its start.
+        again: bool,
+    },
+    Seek(u64),
+    Title {
+        title: DiscTitleFiles,
+        start_ms: u64,
+        film: bool,
+        /// Stream ids; `Some(None)`: no subtitles.
+        audio: Option<u16>,
+        subtitle: Option<Option<u16>>,
+        angle: usize,
+    },
+    Finished,
+}
+
+impl DiscMenuSession {
+    /// Runs `call` on the menu; its step comes with the files to play.
+    pub fn step(&mut self, call: impl FnOnce(&mut DiscMenu) -> Step) -> MenuStep {
+        let step = call(&mut self.menu);
+        let files = |t| title_files(t, &|p| self.names.rel(p), &|r| self.names.local(r));
+        match step {
+            Step::Stay => MenuStep::Stay,
+            Step::Finished => MenuStep::Finished,
+            Step::Seek(ms) => MenuStep::Seek(ms),
+            Step::Play(c) => MenuStep::Play {
+                title: files(c.title),
+                start_ms: c.start_ms,
+                at_end: c.at_end,
+                menu: c.menu,
+                again: c.again,
+            },
+            Step::Title(c) => MenuStep::Title {
+                title: files(c.title),
+                start_ms: c.start_ms,
+                film: c.film,
+                audio: c.audio,
+                subtitle: c.subtitle,
+                angle: c.angle,
+            },
+        }
+    }
+
+    /// The menu itself, for its picture.
+    #[must_use]
+    pub fn menu(&self) -> &DiscMenu {
+        &self.menu
     }
 }
 
@@ -153,6 +252,41 @@ impl SourceOpener {
     /// [`Error::NotFound`] for a file the active profile may not open;
     /// [`Error::Io`] when the source or image cannot be read.
     pub fn disc_plan(&self, source_id: i64, rel_path: &str) -> Result<Option<DiscPlayback>, Error> {
+        let Some(at) = self.locate(source_id, rel_path)? else {
+            return Ok(None);
+        };
+        let plan = pa_scanner::disc::plan(at.vfs.as_ref(), &at.root)?;
+        Ok(plan.map(|plan| {
+            playback(plan, at.volume_id, &|p| at.names.rel(p), &|r| {
+                at.names.local(r)
+            })
+        }))
+    }
+
+    /// The menu of that disc (PLAY-018); `None`: it has none to show.
+    ///
+    /// # Errors
+    ///
+    /// As [`SourceOpener::disc_plan`].
+    pub fn disc_menu(
+        &self,
+        source_id: i64,
+        rel_path: &str,
+        languages: &Languages,
+    ) -> Result<Option<DiscMenuSession>, Error> {
+        let Some(at) = self.locate(source_id, rel_path)? else {
+            return Ok(None);
+        };
+        Ok(
+            DiscMenu::open(at.vfs, &at.root, languages).map(|menu| DiscMenuSession {
+                menu,
+                names: at.names,
+            }),
+        )
+    }
+
+    /// The disc the file `rel_path` belongs to.
+    fn locate(&self, source_id: i64, rel_path: &str) -> Result<Option<Located>, Error> {
         let path = VfsPath::parse(rel_path)?;
         let Some(root) = disc_root(&path) else {
             return Ok(None);
@@ -162,40 +296,29 @@ impl SourceOpener {
         }
         let source = crate::sources::get(&self.catalog().lock(), source_id)?
             .ok_or_else(|| Error::NotFound(format!("source {source_id}")))?;
-        match root {
+        Ok(Some(match root {
             DiscRoot::Image(image) => {
                 let fs = self.image(source_id, &image)?;
-                let Some(plan) = pa_scanner::disc::plan(fs.as_ref(), &VfsPath::root())? else {
-                    return Ok(None);
-                };
-                let rel = |p: &VfsPath| relative(&format!("{}{}", image.as_str(), p.as_str()));
-                Ok(Some(playback(
-                    plan,
-                    fs.volume_id().to_owned(),
-                    &rel,
-                    &|_| None,
-                )))
+                Located {
+                    volume_id: fs.volume_id().to_owned(),
+                    vfs: fs,
+                    root: VfsPath::root(),
+                    names: Names {
+                        image: image.as_str().to_owned(),
+                        local: None,
+                    },
+                }
             }
-            DiscRoot::Folder(folder) => {
-                let vfs = self.vfs(source_id)?;
-                let Some(plan) = pa_scanner::disc::plan(vfs.as_ref(), &folder)? else {
-                    return Ok(None);
-                };
-                let rel = |p: &VfsPath| relative(p.as_str());
-                let local = |r: &str| {
-                    source
-                        .local_root
-                        .as_ref()
-                        .and_then(|_| local_path(&source.uri, r))
-                };
-                Ok(Some(playback(
-                    plan,
-                    folder.file_name().unwrap_or_default().to_owned(),
-                    &rel,
-                    &local,
-                )))
-            }
-        }
+            DiscRoot::Folder(folder) => Located {
+                vfs: self.vfs(source_id)?,
+                volume_id: folder.file_name().unwrap_or_default().to_owned(),
+                root: folder,
+                names: Names {
+                    image: String::new(),
+                    local: source.local_root.is_some().then_some(source.uri),
+                },
+            },
+        }))
     }
 
     /// The image `image` of source `id` opened as a file system; the

@@ -67,6 +67,7 @@ fn blu_ray(extra_files: &[(&str, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
                 time: T0 + 900 * 45_000,
             },
         ],
+        ..Playlist::default()
     };
     let simple = |items| {
         Playlist {
@@ -285,4 +286,112 @@ fn discs_play_from_folders_and_images() {
         )
         .unwrap_err();
     assert_eq!(err.kind(), pa_vfs::ErrorKind::NotFound);
+}
+
+/// PLAY-018: the menu of a disc in the library, in a folder and in an image,
+/// opens and the chosen film comes with files of the source.
+#[test]
+fn the_menu_of_a_disc_plays_files_of_the_source() {
+    use pa_catalog::disc::{Key, Languages, MenuStep};
+    use pa_scanner::disc::menu::fixture::{self as f, cmd};
+    use pa_scanner::disc::menu::program::Entry;
+    use pa_scanner::mpls::MenuStream;
+
+    let menu = f::Menu {
+        width: 1920,
+        height: 1080,
+        pages: vec![f::Page {
+            buttons: vec![f::Button::new(1, (100, 100), 1, vec![cmd::jump_title(1)])],
+            ..f::Page::default()
+        }],
+        pictures: (1..=3).map(|id| (id, 64, 32, 1)).collect(),
+        colors: vec![(1, [235, 128, 128, 255])],
+    };
+    let list = Playlist {
+        items: vec![item("00099", 20)],
+        menus: vec![MenuStream {
+            pid: 0x1400,
+            lang: "eng".into(),
+            clip: None,
+        }],
+        ..Playlist::default()
+    };
+    let mut files = blu_ray(&[]);
+    files.retain(|(p, _)| {
+        !["index.bdmv", "00000.mpls", "00099.m2ts"]
+            .iter()
+            .any(|n| p.ends_with(n))
+    });
+    files.extend([
+        (
+            "BDMV/index.bdmv".to_owned(),
+            f::index_bytes(None, Some(0), &[Entry::Object(1)]),
+        ),
+        (
+            "BDMV/MovieObject.bdmv".into(),
+            f::object_bytes(&[
+                (false, &[cmd::play(0), cmd::go_to(0)]),
+                (true, &[cmd::play(1), cmd::jump_title(0)]),
+            ]),
+        ),
+        ("BDMV/PLAYLIST/00000.mpls".into(), list.to_bytes()),
+        (
+            "BDMV/STREAM/00099.m2ts".into(),
+            f::with_menu(&f::padding(10), 0x1400, T0, &menu),
+        ),
+    ]);
+    let dir = tempfile::tempdir().unwrap();
+    let media = dir.path().join("media");
+    let folder = media.join("Menu Folder (2020)");
+    for (path, data) in &files {
+        let path = folder.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, data).unwrap();
+    }
+    let image = files
+        .into_iter()
+        .fold(ImageBuilder::new(Layout::BluRay, "MENU"), |b, (p, d)| {
+            b.file(&p, d)
+        })
+        .build();
+    std::fs::write(media.join("Menu Image (2021).iso"), image).unwrap();
+
+    let catalog = Arc::new(Catalog::open(dir.path().join("library.db")).unwrap());
+    let source = catalog
+        .add_source(None, "local", "Media", media.to_str().unwrap(), None)
+        .unwrap()
+        .id;
+    let opener = SourceOpener::new(Arc::clone(&catalog));
+    for (disc, local) in [
+        ("Menu Folder (2020)/BDMV/STREAM/00010.m2ts", true),
+        ("Menu Image (2021).iso", false),
+    ] {
+        assert!(opener.disc_plan(source, disc).unwrap().unwrap().menu);
+        let mut menu = opener
+            .disc_menu(source, disc, &Languages::default())
+            .unwrap()
+            .unwrap();
+        let MenuStep::Play {
+            title, menu: true, ..
+        } = menu.step(|m| m.start())
+        else {
+            panic!("no menu on {disc}");
+        };
+        let root = disc.split("/BDMV").next().unwrap();
+        let file = &title.angles[0][0];
+        assert_eq!(file.rel_path, format!("{root}/BDMV/STREAM/00099.m2ts"));
+        assert_eq!(file.local_path.is_some(), local);
+        menu.step(|m| m.tick(10, 10));
+        assert_eq!(menu.menu().picture().pieces.len(), 1);
+        menu.step(|m| m.press(Key::Enter));
+        let MenuStep::Title {
+            title, film: true, ..
+        } = menu.step(|m| m.tick(500, 500))
+        else {
+            panic!("no film on {disc}");
+        };
+        assert_eq!(title.id, "00001");
+        assert_eq!(title.angles.len(), 2);
+        assert!(title.angles[0][0].rel_path.starts_with(root));
+    }
 }

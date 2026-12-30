@@ -1871,6 +1871,14 @@
       }
     }
   },
+  "detailSizeTb": "{value} TB",
+  "@detailSizeTb": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "detailTechAudio": "Audio",
   "detailTechBitDepth": "{bits}-bit",
   "@detailTechBitDepth": {
@@ -2185,6 +2193,18 @@
   "devicesWayShowHint": "For a device with Kinolune already set up",
   "@devicesWayShowHint": {
     "description": "Under «Show code»: what it is for."
+  },
+  "discMenuBack": "Back to the disc menu",
+  "@discMenuBack": {
+    "description": "Button in the player of a Blu-ray film that returns to the menu of the disc."
+  },
+  "discMenuFilm": "Straight to the film",
+  "@discMenuFilm": {
+    "description": "Button over the menu of a Blu-ray disc: plays the film without the menu."
+  },
+  "discMenuTitle": "Disc menu",
+  "@discMenuTitle": {
+    "description": "The menu of a Blu-ray disc: a setting, an entry on the film page and the name of the menu screen."
   },
   "downloadsCleanupOff": "Auto-cleanup is off: copies stay until you delete them",
   "@downloadsCleanupOff": {
@@ -9526,6 +9546,18 @@
   "@settingsDimWatchedSubtitle": {
     "description": "Explanation under the «Dim watched» switch."
   },
+  "settingsDiscMenuHint": "A Blu-ray with its own menu opens it when you start from the beginning. Discs with a Java menu play the film at once.",
+  "@settingsDiscMenuHint": {
+    "description": "Hint of the setting about Blu-ray disc menus."
+  },
+  "settingsDiscMenuShow": "Show",
+  "@settingsDiscMenuShow": {
+    "description": "Option of the disc menu setting: the menu opens first."
+  },
+  "settingsDiscMenuSkip": "Straight to the film",
+  "@settingsDiscMenuSkip": {
+    "description": "Option of the disc menu setting: the film plays without the menu."
+  },
   "settingsDynamicRangeMatch": "Match dynamic range",
   "@settingsDynamicRangeMatch": {
     "description": "Playback settings on TV: send Dolby Vision and HDR to the TV as they are (PLAY-AND-005)."
@@ -9798,11 +9830,15 @@
   },
   "settingsMusicExclusive": "Exclusive output (bit-perfect)",
   "@settingsMusicExclusive": {
-    "description": "Music settings on Windows and Linux: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."
+    "description": "Music settings on the desktops and Android 14: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."
   },
   "settingsMusicExclusiveSubtitle": "Other apps go silent. Turn the amplifier down first",
   "@settingsMusicExclusiveSubtitle": {
     "description": "Under the switch of exclusive output (MUS-009)."
+  },
+  "settingsMusicExclusiveUsbSubtitle": "For a USB DAC. Turn the amplifier down first",
+  "@settingsMusicExclusiveUsbSubtitle": {
+    "description": "Under the switch of exclusive output on Android 14 (MUS-009), where it works only with a DAC on USB."
   },
   "settingsMusicGapless": "Gapless playback",
   "settingsMusicGaplessSubtitle": "The next track starts without a pause, as on the album.",

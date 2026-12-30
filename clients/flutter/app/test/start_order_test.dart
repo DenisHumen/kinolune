@@ -147,6 +147,7 @@ void main() {
       '_loadAdvancedSettingsGroups', // Settings.
       'systemTransparency.start', // A quarter of a second at most.
       'ownMusicEngine.load', // A setting.
+      'AndroidExclusiveDevice.probe', // One question to Android, no waiting.
       'music.setAudioProfile', // No player yet: keeps the values.
       '_loadProfile', // The library.
       'profileControl.init', // The library.

@@ -118,7 +118,7 @@ pub fn plan(vfs: &dyn Vfs, media: &[VfsPath], floor: &VfsPath) -> Result<Deletio
     let mut sizes: std::collections::BTreeMap<VfsPath, u64> = std::collections::BTreeMap::new();
     let mut dirs: BTreeSet<VfsPath> = BTreeSet::new();
     for path in media {
-        if !below(path, floor) || path.components().next() == Some(TRASH_DIR) {
+        if !below(path, floor) || files::in_trash(path) {
             return Err(VfsError::new(
                 ErrorKind::InvalidPath,
                 format!("{path}: not a file of this library"),
@@ -148,10 +148,15 @@ pub fn plan(vfs: &dyn Vfs, media: &[VfsPath], floor: &VfsPath) -> Result<Deletio
         dirs.insert(dir);
     }
     // Folders left with nothing but satellites, deepest first.
+    // A disk mounted there stays, however empty: it cannot be removed.
+    let disks = vfs.mounts();
     let mut pruned: BTreeSet<VfsPath> = BTreeSet::new();
     let mut queue: Vec<VfsPath> = dirs.into_iter().collect();
     while let Some(dir) = queue.pop() {
-        if !below(&dir, floor) || pruned.contains(&dir) {
+        if !below(&dir, floor)
+            || pruned.contains(&dir)
+            || disks.iter().any(|d| *d == dir || below(d, &dir))
+        {
             continue;
         }
         if only_accessories(vfs, &dir, &gone, &pruned, 0)? {

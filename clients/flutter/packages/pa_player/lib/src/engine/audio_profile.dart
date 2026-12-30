@@ -56,8 +56,8 @@ class AudioProfile {
   final double fallbackDb;
 
   /// The audio device belongs to the player alone while it plays (MUS-009):
-  /// WASAPI exclusive on Windows, ALSA on Linux; not offered on other
-  /// systems yet. How it is done is `ExclusiveDevice`.
+  /// WASAPI exclusive on Windows, hog mode on a Mac, ALSA on Linux, a USB
+  /// DAC on Android 14. How it is done is `ExclusiveDevice`.
   final bool exclusive;
 
   /// The 10-band equalizer of the profile (MUS-015); off by default.

@@ -10,7 +10,8 @@
 //!
 //! Only what the folder analysis needs is read: the play items, their clip
 //! names, the first angle of multi-angle items and the in / out times.
-//! Sub-paths, stream tables, marks and extension data are skipped. The
+//! Of the sub-paths only the one of a menu outside the clip is read
+//! (PLAY-018); extension data is skipped. The
 //! layout follows the public descriptions of the format (the field sizes
 //! of `PlayList()` and `PlayItem()`); no code of other projects is used.
 //! AVCHD `.mpl` files have the same layout.
@@ -116,6 +117,24 @@ pub struct Mark {
     pub time: u32,
 }
 
+/// A picture that stays on the screen when its play item ends (menus).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Still {
+    pub item: u16,
+    /// `None`: until the viewer does something.
+    pub seconds: Option<u16>,
+}
+
+/// Interactive graphics of a playlist: the buttons of a menu (PLAY-018).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MenuStream {
+    pub pid: u16,
+    /// ISO 639-2 language of the menu; may be empty.
+    pub lang: String,
+    /// The clip that holds it; `None`: the first play item's own.
+    pub clip: Option<String>,
+}
+
 /// A parsed playlist: its play items in order, the streams of the first
 /// item and the chapter marks.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -126,6 +145,9 @@ pub struct Playlist {
     pub streams: Vec<Stream>,
     /// Entry marks (chapters), in order.
     pub marks: Vec<Mark>,
+    /// Menus of the first play item.
+    pub menus: Vec<MenuStream>,
+    pub stills: Vec<Still>,
 }
 
 impl Playlist {
@@ -185,7 +207,13 @@ impl Playlist {
             body.extend_from_slice(&it.in_time.to_be_bytes());
             body.extend_from_slice(&it.out_time.to_be_bytes());
             body.extend_from_slice(&[0; 8]); // UO mask
-            body.extend_from_slice(&[0, 0, 0, 0]); // random access, still mode, still time
+            let still = self.stills.iter().find(|s| usize::from(s.item) == n);
+            let (mode, secs) = match still {
+                Some(s) => s.seconds.map_or((2, 0), |t| (1, t)),
+                None => (0, 0),
+            };
+            body.extend_from_slice(&[0, mode]); // random access, still mode
+            body.extend_from_slice(&secs.to_be_bytes());
             if !it.angles.is_empty() {
                 body.push(u8::try_from(it.angles.len() + 1).expect("few angles"));
                 body.push(0x01); // seamless angle change
@@ -195,8 +223,12 @@ impl Playlist {
                     body.push(0);
                 }
             }
-            let streams: &[Stream] = if n == 0 { &self.streams } else { &[] };
-            body.extend_from_slice(&stn_table(streams));
+            let (streams, menus): (&[Stream], &[MenuStream]) = if n == 0 {
+                (&self.streams, &self.menus)
+            } else {
+                (&[], &[])
+            };
+            body.extend_from_slice(&stn_table(streams, menus));
             let len = u16::try_from(body.len()).expect("small item");
             items.extend_from_slice(&len.to_be_bytes());
             items.extend_from_slice(&body);
@@ -205,8 +237,23 @@ impl Playlist {
         list.extend_from_slice(&[0, 0]); // reserved
         let n = u16::try_from(self.items.len()).expect("fewer than 65536 items");
         list.extend_from_slice(&n.to_be_bytes());
-        list.extend_from_slice(&0u16.to_be_bytes()); // sub-paths
+        let menu_clips: Vec<&str> = self
+            .menus
+            .iter()
+            .filter_map(|m| m.clip.as_deref())
+            .collect();
+        let n = u16::try_from(menu_clips.len()).expect("few menus");
+        list.extend_from_slice(&n.to_be_bytes()); // sub-paths
         list.extend_from_slice(&items);
+        for clip in menu_clips {
+            // SubPath: type 3 (menu), one sub play item.
+            list.extend_from_slice(&36u32.to_be_bytes());
+            list.extend_from_slice(&[0, SUB_PATH_MENU, 0, 0, 0, 1]);
+            list.extend_from_slice(&28u16.to_be_bytes());
+            list.extend_from_slice(&clip_bytes(clip));
+            list.extend_from_slice(b"M2TS");
+            list.extend_from_slice(&[0; 19]);
+        }
         let list_len = u32::try_from(list.len()).expect("small playlist");
         let marks_at = PLAYLIST_AT + 4 + list_len;
 
@@ -244,9 +291,12 @@ fn clip_bytes(name: &str) -> [u8; 5] {
     out
 }
 
+/// Type of a sub-path that holds a menu.
+const SUB_PATH_MENU: u8 = 3;
+
 /// An STN table with `streams` (each a type-1 entry: a stream of the
-/// play item's own clip).
-fn stn_table(streams: &[Stream]) -> Vec<u8> {
+/// play item's own clip) and `menus` (type 2 if in a clip of a sub-path).
+fn stn_table(streams: &[Stream], menus: &[MenuStream]) -> Vec<u8> {
     let count = |k: StreamKind| {
         u8::try_from(streams.iter().filter(|s| s.kind == k).count()).expect("few streams")
     };
@@ -254,7 +304,8 @@ fn stn_table(streams: &[Stream]) -> Vec<u8> {
     body.push(count(StreamKind::Video));
     body.push(count(StreamKind::Audio));
     body.push(count(StreamKind::Subtitle) + count(StreamKind::TextSubtitle));
-    body.extend_from_slice(&[0; 9]); // IG, secondary, PiP counts, reserved
+    body.push(u8::try_from(menus.len()).expect("few menus"));
+    body.extend_from_slice(&[0; 8]); // secondary, PiP counts, reserved
     for kind in [
         StreamKind::Video,
         StreamKind::Audio,
@@ -281,6 +332,22 @@ fn stn_table(streams: &[Stream]) -> Vec<u8> {
             body.extend_from_slice(&attr);
             body.resize(body.len() + 5 - attr.len(), 0);
         }
+    }
+    let mut sub_path = 0;
+    for m in menus {
+        body.push(9);
+        let pid = m.pid.to_be_bytes();
+        if m.clip.is_some() {
+            body.extend_from_slice(&[2, sub_path, 0, pid[0], pid[1], 0, 0, 0, 0]);
+            sub_path += 1;
+        } else {
+            body.extend_from_slice(&[1, pid[0], pid[1], 0, 0, 0, 0, 0, 0]);
+        }
+        let mut lang = [b' '; 3];
+        for (o, b) in lang.iter_mut().zip(m.lang.bytes()) {
+            *o = b;
+        }
+        body.extend_from_slice(&[5, 0x91, lang[0], lang[1], lang[2], 0]);
     }
     let mut out = u16::try_from(body.len())
         .expect("small")
@@ -350,8 +417,18 @@ fn clip_name(raw: &[u8]) -> Result<String, MplsError> {
     }
 }
 
+fn language(raw: &[u8]) -> String {
+    raw.iter()
+        .filter(|c| c.is_ascii_alphabetic())
+        .map(|c| char::from(c.to_ascii_lowercase()))
+        .collect()
+}
+
+/// A menu of the stream table and the sub-path it is in.
+type MenuEntry = (MenuStream, Option<u8>);
+
 /// The streams of an STN table starting at `r` (its length field).
-fn streams(r: &mut Reader<'_>, end: usize) -> Result<Vec<Stream>, MplsError> {
+fn streams(r: &mut Reader<'_>, end: usize) -> Result<(Vec<Stream>, Vec<MenuEntry>), MplsError> {
     let len = usize::from(r.u16()?);
     let table_end = r.at.checked_add(len).ok_or(MplsError::Truncated)?;
     if table_end > end {
@@ -361,16 +438,18 @@ fn streams(r: &mut Reader<'_>, end: usize) -> Result<Vec<Stream>, MplsError> {
     let video = r.u8()?;
     let audio = r.u8()?;
     let pg = r.u8()?;
-    let _ig = r.u8()?;
+    let ig = r.u8()?;
     let _secondary_audio = r.u8()?;
     let _secondary_video = r.u8()?;
     let pip_pg = r.u8()?;
     r.bytes(5)?;
     let mut out = Vec::new();
+    let mut menus = Vec::new();
     let groups = [
         (video, Some(StreamKind::Video)),
         (audio, Some(StreamKind::Audio)),
         (pg.saturating_add(pip_pg), Some(StreamKind::Subtitle)),
+        (ig, None),
     ];
     for (count, kind) in groups {
         for _ in 0..count {
@@ -380,6 +459,20 @@ fn streams(r: &mut Reader<'_>, end: usize) -> Result<Vec<Stream>, MplsError> {
             let attr = r.bytes(attr_len)?;
             if r.at > table_end {
                 return Err(MplsError::Invalid("stream past the table"));
+            }
+            if kind.is_none() {
+                let (pid, sub_path) = match entry {
+                    [1, hi, lo, ..] => ([*hi, *lo], None),
+                    [2, path, _, hi, lo, ..] => ([*hi, *lo], Some(*path)),
+                    _ => continue,
+                };
+                let menu = MenuStream {
+                    pid: u16::from_be_bytes(pid),
+                    lang: attr.get(1..4).map(language).unwrap_or_default(),
+                    clip: None,
+                };
+                menus.push((menu, sub_path));
+                continue;
             }
             // Type 1: a stream of the item's own clip; others live in
             // sub-paths (other clips) and are not played here.
@@ -400,12 +493,7 @@ fn streams(r: &mut Reader<'_>, end: usize) -> Result<Vec<Stream>, MplsError> {
             };
             let lang = lang_at
                 .and_then(|i| rest.get(i..i + 3))
-                .map(|l| {
-                    l.iter()
-                        .filter(|c| c.is_ascii_alphabetic())
-                        .map(|c| char::from(c.to_ascii_lowercase()))
-                        .collect()
-                })
+                .map(language)
                 .unwrap_or_default();
             out.push(Stream {
                 kind,
@@ -416,7 +504,7 @@ fn streams(r: &mut Reader<'_>, end: usize) -> Result<Vec<Stream>, MplsError> {
         }
     }
     r.at = table_end;
-    Ok(out)
+    Ok((out, menus))
 }
 
 /// Parses an MPLS (or AVCHD MPL) file.
@@ -441,9 +529,11 @@ pub fn parse(data: &[u8]) -> Result<Playlist, MplsError> {
     let _length = r.u32()?;
     let _reserved = r.u16()?;
     let count = r.u16()?;
-    let _sub_paths = r.u16()?;
+    let sub_paths = r.u16()?;
     let mut items = Vec::with_capacity(usize::from(count));
     let mut streams_of_first = Vec::new();
+    let mut menus = Vec::new();
+    let mut stills = Vec::new();
     for n in 0..count {
         let len = usize::from(r.u16()?);
         let start = r.at;
@@ -467,7 +557,20 @@ pub fn parse(data: &[u8]) -> Result<Playlist, MplsError> {
             return Err(MplsError::Invalid("out time before in time"));
         }
         // UO mask, random access flag, still mode and time.
-        let _rest = it.bytes(12);
+        if let Ok(rest) = it.bytes(12) {
+            let seconds = u16::from_be_bytes([rest[10], rest[11]]);
+            match rest[9] {
+                1 => stills.push(Still {
+                    item: n,
+                    seconds: Some(seconds),
+                }),
+                2 => stills.push(Still {
+                    item: n,
+                    seconds: None,
+                }),
+                _ => {}
+            }
+        }
         let mut angles = Vec::new();
         if flags & 0x10 != 0 && it.at <= end {
             let n_angles = it.u8()?;
@@ -485,7 +588,7 @@ pub fn parse(data: &[u8]) -> Result<Playlist, MplsError> {
         // Streams of the first item: later items repeat the same table
         // for the next clips. A broken table only loses the languages.
         if n == 0 && it.at + 2 <= end {
-            streams_of_first = streams(&mut it, end).unwrap_or_default();
+            (streams_of_first, menus) = streams(&mut it, end).unwrap_or_default();
         }
         items.push(PlayItem {
             clip_id: name,
@@ -495,11 +598,46 @@ pub fn parse(data: &[u8]) -> Result<Playlist, MplsError> {
         });
         r.at = end;
     }
+    let clips = if menus.iter().any(|(_, sub)| sub.is_some()) {
+        sub_path_clips(&mut r, sub_paths).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    // A menu in a clip that is not named cannot be read.
+    let menus = menus
+        .into_iter()
+        .filter_map(|(mut menu, sub)| {
+            if let Some(sub) = sub {
+                menu.clip = Some(clips.get(usize::from(sub))?.clone());
+            }
+            Some(menu)
+        })
+        .collect();
     Ok(Playlist {
         items,
         streams: streams_of_first,
         marks: marks(data, marks_at),
+        menus,
+        stills,
     })
+}
+
+/// The first clip of each of `n` sub-paths at `r`.
+fn sub_path_clips(r: &mut Reader<'_>, n: u16) -> Result<Vec<String>, MplsError> {
+    let mut out = Vec::new();
+    for _ in 0..n {
+        let len = usize::try_from(r.u32()?).map_err(|_| MplsError::Truncated)?;
+        let mut sub = Reader {
+            data: r.bytes(len)?,
+            at: 0,
+        };
+        // Reserved, type, reserved and repeat, reserved, item count; then
+        // the length of the first item and its clip.
+        sub.bytes(6)?;
+        sub.u16()?;
+        out.push(clip_name(sub.bytes(5)?)?);
+    }
+    Ok(out)
 }
 
 /// Entry marks (chapters) of the PlayListMark at `at`; none if it is
@@ -554,6 +692,35 @@ mod tests {
     }
 
     #[test]
+    fn menus_and_stills_round_trip() {
+        let menu = |pid, lang: &str, clip: Option<&str>| MenuStream {
+            pid,
+            lang: lang.into(),
+            clip: clip.map(Into::into),
+        };
+        let pl = Playlist {
+            items: vec![item("00001", 10), item("00002", 10)],
+            menus: vec![
+                menu(0x1400, "eng", None),
+                menu(0x1401, "ukr", Some("00077")),
+                menu(0x1402, "", Some("00078")),
+            ],
+            stills: vec![
+                Still {
+                    item: 0,
+                    seconds: Some(30),
+                },
+                Still {
+                    item: 1,
+                    seconds: None,
+                },
+            ],
+            ..Playlist::default()
+        };
+        assert_eq!(parse(&pl.to_bytes()).unwrap(), pl);
+    }
+
+    #[test]
     fn streams_angles_and_chapters_round_trip() {
         let stream = |kind, pid, coding, lang: &str| Stream {
             kind,
@@ -597,6 +764,7 @@ mod tests {
                     time: 27_000_000,
                 },
             ],
+            ..Playlist::default()
         };
         let back = parse(&pl.to_bytes()).unwrap();
         assert_eq!(back, pl);

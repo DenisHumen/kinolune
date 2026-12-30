@@ -13,7 +13,9 @@
 //!   into `/.kinolune-trash/<id>/` of the same source, next to a
 //!   `.kinolune-origin` file with the original path; [`restore`] puts it
 //!   back, [`purge_trash`] removes items older than [`TRASH_KEEP`]
-//!   (30 days). [`delete_permanently`] is the separate, explicit call.
+//!   (30 days). An entry on another disk inside the source
+//!   ([`Vfs::mounts`]) goes to the trash of that disk, so gigabytes are
+//!   never copied to delete them. [`delete_permanently`] is the separate, explicit call.
 //! - **Nothing leaves the source root.** Paths are [`VfsPath`]s (no `..`),
 //!   new names are single components without `\` or control characters,
 //!   the root and the trash folder itself cannot be moved or deleted, a
@@ -42,7 +44,7 @@ use crate::source::{ByteSource, SourceReader};
 use crate::vfs::{EntryKind, Metadata, Vfs};
 use crate::write::VfsWrite;
 
-/// The trash folder at the source root.
+/// The trash folder: at the source root and on every disk mounted in it.
 pub const TRASH_DIR: &str = ".kinolune-trash";
 /// The file in a trash item that holds the original path.
 pub const TRASH_ORIGIN: &str = ".kinolune-origin";
@@ -418,7 +420,7 @@ pub fn trash(vfs: &dyn Vfs, path: &VfsPath) -> Result<Outcome> {
         ));
     }
     vfs.stat(path)?;
-    let root = trash_root();
+    let root = trash_for(vfs, path);
     ensure_dir(vfs, w, &root)?;
     let item = new_trash_item(w, &root)?;
     let origin = item.join(TRASH_ORIGIN)?;
@@ -446,7 +448,7 @@ pub fn trash(vfs: &dyn Vfs, path: &VfsPath) -> Result<Outcome> {
 /// removes one item (`/.kinolune-trash/<id>`).
 pub fn delete_permanently(vfs: &dyn Vfs, path: &VfsPath) -> Result<Outcome> {
     let w = writer(vfs)?;
-    if path.is_root() || *path == trash_root() {
+    if path.is_root() || path.file_name() == Some(TRASH_DIR) {
         return Err(VfsError::new(
             ErrorKind::InvalidPath,
             format!("{path}: cannot be deleted"),
@@ -530,9 +532,18 @@ pub fn restore(vfs: &dyn Vfs, id: &str, conflict: Conflict) -> Result<Outcome> {
         &mut |_, _| true,
     )?;
     if !out.skipped {
-        let _ = delete_tree(vfs, w, &trash_root().join(id)?, 0);
+        let _ = delete_tree(vfs, w, &parent_of(&item.path), 0);
     }
     Ok(out)
+}
+
+/// Deletes trash item `id` for good.
+pub fn delete_from_trash(vfs: &dyn Vfs, id: &str) -> Result<Outcome> {
+    let item = trash_items(vfs)?
+        .into_iter()
+        .find(|i| i.name == id)
+        .ok_or_else(|| VfsError::new(ErrorKind::NotFound, format!("trash item {id:?}")))?;
+    delete_permanently(vfs, &item.path)
 }
 
 /// Deletes trash items older than `keep` (normally [`TRASH_KEEP`]) at
@@ -575,13 +586,23 @@ pub fn now_ms() -> i64 {
 // ---------------------------------------------------------------------------
 // Internals
 
-fn trash_root() -> VfsPath {
-    VfsPath::root().join(TRASH_DIR).unwrap_or_default()
+fn trash_in(dir: &VfsPath) -> VfsPath {
+    dir.join(TRASH_DIR).unwrap_or_default()
 }
 
-/// `true` for the trash folder and anything in it.
-fn in_trash(path: &VfsPath) -> bool {
-    path.components().next() == Some(TRASH_DIR)
+/// The trash on the same disk as `path`: a rename takes it there.
+fn trash_for(vfs: &dyn Vfs, path: &VfsPath) -> VfsPath {
+    let disk = vfs
+        .mounts()
+        .into_iter()
+        .filter(|m| m != path && is_under(path, m))
+        .max_by_key(|m| m.components().count());
+    trash_in(&disk.unwrap_or_default())
+}
+
+/// `true` for a trash folder and anything in it.
+pub(crate) fn in_trash(path: &VfsPath) -> bool {
+    path.components().any(|c| c == TRASH_DIR)
 }
 
 /// `true` if `path` is `dir` or below it.
@@ -1073,8 +1094,9 @@ fn clean_cancelled(
         Ok(part) => drop_cancelled_part(w, &part, e),
         Err(_) => e,
     };
-    // `/.kinolune-trash/<id>/<name>`
-    if let Some(id) = replaced.and_then(|o| o.path.components().nth(1)) {
+    // `…/.kinolune-trash/<id>/<name>`
+    let item = replaced.map(|o| parent_of(&o.path));
+    if let Some(id) = item.as_ref().and_then(VfsPath::file_name) {
         let _ = restore(vfs, id, Conflict::Skip);
     }
     e
@@ -1114,13 +1136,17 @@ struct RawItem {
     path: VfsPath,
 }
 
-/// Folders directly in the trash.
+/// Folders directly in the trash of the source and of the disks in it.
 fn trash_items(vfs: &dyn Vfs) -> Result<Vec<RawItem>> {
-    let entries = match vfs.list(&trash_root()) {
+    let mut entries = match vfs.list(&trash_in(&VfsPath::root())) {
         Ok(e) => e,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
         Err(e) => return Err(e),
     };
+    // One disk that does not answer hides its own trash, not all of it.
+    for disk in vfs.mounts() {
+        entries.extend(vfs.list(&trash_in(&disk)).unwrap_or_default());
+    }
     Ok(entries
         .into_iter()
         .filter(|e| e.metadata.is_dir())
@@ -1207,7 +1233,8 @@ mod tests {
     fn paths() {
         assert!(in_trash(&p("/.kinolune-trash")));
         assert!(in_trash(&p("/.kinolune-trash/1-a/x")));
-        assert!(!in_trash(&p("/a/.kinolune-trash")));
+        assert!(in_trash(&p("/disk/.kinolune-trash/1-a")));
+        assert!(!in_trash(&p("/a/kinolune-trash")));
         assert!(is_under(&p("/a/b"), &p("/a")));
         assert!(is_under(&p("/a"), &p("/a")));
         assert!(!is_under(&p("/ab"), &p("/a")));

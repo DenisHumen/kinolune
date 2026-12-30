@@ -272,6 +272,17 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// version the item plays.
   Future<CoreItemDetails> details({required String itemId});
 
+  /// The menu of the disc of the file `rel_path` of source `source_id`;
+  /// `None`: the disc has none to show. The languages are ISO 639-2
+  /// (`ukr`), empty if not known.
+  Future<CoreDiscMenu?> discMenu({
+    required PlatformInt64 sourceId,
+    required String relPath,
+    required String audio,
+    required String subtitle,
+    required String menu,
+  });
+
   /// What the disc of the file `rel_path` of source `source_id` plays
   /// (as in `CoreItem` and `CoreVersion`: the first clip of a disc
   /// folder or the image itself). `None` for a file that is not on a

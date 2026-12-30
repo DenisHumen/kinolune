@@ -23,6 +23,7 @@ pub mod files;
 pub mod folder_rules;
 pub mod for_you;
 pub mod franchise;
+pub mod handler;
 pub mod hash_dataset;
 pub mod images;
 pub mod jellyfin;

@@ -314,7 +314,7 @@ func TestUpdateApply(t *testing.T) {
 	a.open(secUpdates)
 	a.has("Есть обновление", "Быстрее сканирование", "734 МБ")
 	a.press1("apply")
-	a.has("Установить обновление 45.20261218.1?", "Медиасервер: идёт воспроизведение", "вернётся к 45.20261201.1")
+	a.has("Установить обновление 0.1.0-alpha.1 (45.20261218.1)?", "Медиасервер: идёт воспроизведение", "вернётся к 0.1.0-alpha.1 (45.20261201.1)")
 	if a.page().focus != "cancel" {
 		t.Error("focus", a.page().focus)
 	}
@@ -323,7 +323,7 @@ func TestUpdateApply(t *testing.T) {
 	a.press1("apply")
 	a.api.ForgetTokens() // the page stood open too long
 	a.press1("ok")
-	a.has("Установить обновление 45.20261218.1?", "Подтверждение устарело")
+	a.has("Установить обновление 0.1.0-alpha.1 (45.20261218.1)?", "Подтверждение устарело")
 	a.press1("ok")
 	a.has("Установка обновления, затем перезагрузка…")
 	a.sent(`POST /system/update/apply {"when":"now"}`, `POST /system/update/apply {"when":"now"}`,
@@ -338,7 +338,7 @@ func TestUpdateOther(t *testing.T) {
 	a.press1("window")
 	a.has("Обновление установится в назначенное время.")
 	a.press1("rollback")
-	a.has("Откатить к 45.20261120.1?")
+	a.has("Откатить к 0.1.0-alpha.0 (45.20261120.1)?")
 	a.press1("ok")
 	a.sent(`POST /system/update/download null`, `POST /system/update/apply {"when":"maintenance"}`,
 		`POST /system/update/rollback {"reboot":true}`, `POST /system/update/rollback {"confirm":"t2","reboot":true}`)

@@ -139,6 +139,43 @@ impl Vfs for LocalFs {
     fn as_write(&self) -> Option<&dyn VfsWrite> {
         Some(self)
     }
+
+    #[cfg(target_os = "linux")]
+    fn mounts(&self) -> Vec<VfsPath> {
+        let root = fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone());
+        fs::read_to_string("/proc/self/mountinfo")
+            .map(|table| mounts_below(&table, &root))
+            .unwrap_or_default()
+    }
+}
+
+/// The mount points below `root` in the text of `/proc/self/mountinfo`
+/// (proc(5): the fifth field, with spaces and the like as `\040`).
+#[cfg(any(target_os = "linux", test))]
+fn mounts_below(table: &str, root: &Path) -> Vec<VfsPath> {
+    let mut out: Vec<VfsPath> = table
+        .lines()
+        .filter_map(|line| line.split(' ').nth(4))
+        .filter_map(|field| {
+            let mut name = Vec::with_capacity(field.len());
+            let mut rest = field.as_bytes();
+            while let [first, tail @ ..] = rest {
+                let octal = tail.get(..3).filter(|_| *first == b'\\');
+                let code = octal
+                    .and_then(|o| std::str::from_utf8(o).ok())
+                    .and_then(|o| u8::from_str_radix(o, 8).ok());
+                name.push(code.unwrap_or(*first));
+                rest = if code.is_some() { &tail[3..] } else { tail };
+            }
+            let at = PathBuf::from(String::from_utf8(name).ok()?);
+            let below = at.strip_prefix(root).ok()?.to_str()?;
+            VfsPath::parse(&format!("/{below}")).ok()
+        })
+        .filter(|p| !p.is_root() && !p.components().any(|c| c.starts_with('.')))
+        .collect();
+    out.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
+    out.dedup();
+    out
 }
 
 impl LocalFs {
@@ -428,6 +465,26 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The pools of Kinolune OS are disks inside the media folder.
+    #[test]
+    fn disks_inside_a_folder() {
+        let table = "\
+22 1 0:21 / / rw,relatime shared:1 - ext4 /dev/sda1 rw
+60 22 9:0 /media /srv/media/pool rw shared:2 - btrfs /dev/md0 rw,subvol=/media
+61 60 9:0 /snap /srv/media/pool/.snapshots ro shared:3 - btrfs /dev/md0 ro
+62 22 8:17 / /srv/media/My\\040disk rw shared:4 - ext4 /dev/sdb1 rw
+63 62 8:18 / /srv/media/My\\040disk/a\\134b rw shared:5 - ext4 /dev/sdb2 rw
+64 22 8:33 / /srv/media rw shared:6 - ext4 /dev/sdc1 rw
+65 22 8:49 / /srv/media2 rw shared:7 - ext4 /dev/sdd1 rw
+66 60 9:0 /media /srv/media/pool rw shared:2 - btrfs /dev/md0 rw,subvol=/media
+";
+        let found = mounts_below(table, Path::new("/srv/media"));
+        let found: Vec<_> = found.iter().map(VfsPath::as_str).collect();
+        assert_eq!(found[..2], ["/My disk", "/My disk/a\\b"]);
+        assert_eq!(found[2..], ["/pool"]);
+        assert!(mounts_below(table, Path::new("/home")).is_empty());
+    }
 
     #[test]
     fn unix_ms_conversion() {
