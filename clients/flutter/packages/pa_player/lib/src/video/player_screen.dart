@@ -2524,6 +2524,17 @@ class PlayerScreenState extends State<PlayerScreen>
     exit();
   }
 
+  /// «Back» of the system, a gesture or a button that is no key (Android 16):
+  /// it puts away what the Back key puts away first (BUG-442).
+  void _systemBack() {
+    if (sleepTimer.asking) return sleepTimer.stillWatching();
+    if (thread case final t? when t.open) return t.cancel();
+    if (upNext.visible) return upNext.hide();
+    if (playbackError != null) return exit();
+    if (!osd.visible && skipOffer.value != null) return _dropSkipOffer();
+    handleBack();
+  }
+
   /// Where [retry] opens the item: kept while it does not open.
   Duration? _retryAt;
 
@@ -2992,7 +3003,7 @@ class PlayerScreenState extends State<PlayerScreen>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) handleBack();
+        if (!didPop) _systemBack();
       },
       child: PaGlassSettings(
         scheme: PaTokens.glassScheme,

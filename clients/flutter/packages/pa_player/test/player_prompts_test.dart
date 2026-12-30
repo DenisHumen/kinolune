@@ -304,6 +304,15 @@ void main() {
       await _close(t);
     });
 
+    testWidgets('«Back» of the system cancels too (BUG-442)', (t) async {
+      final (_, state) = await card(t);
+      await t.binding.handlePopRoute();
+      await _wait(t);
+      expect(state.upNext.visible, isFalse);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      await _close(t);
+    });
+
     testWidgets('it stays lit when the controls hide', (t) async {
       final (_, state) = await card(t);
       state.osd.hide();
