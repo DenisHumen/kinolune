@@ -93,6 +93,7 @@ def profile(platform: str, bundle_id: str, number: int = 1, **changes) -> dict:
             "application-identifier": f"{TEAM}.{bundle_id}",
             "get-task-allow": False,
             "com.apple.security.application-groups": list(code.groups),
+            **({signing.APPLE_SIGN_IN: ["Default"]} if code.apple_sign_in else {}),
         },
         **changes,
     }
@@ -262,6 +263,19 @@ class Store(unittest.TestCase):
             with self.assertRaisesRegex(signing.SigningError, message):
                 signing.check_profile("tvos", bundle, TEAM, {**good, **change}, NOW)
 
+    def test_the_app_needs_sign_in_with_apple(self) -> None:
+        """SUB-046: App Review wants it beside Google (guideline 4.8)."""
+        bundle = "app.kinolune"
+        good = profile("ios", bundle)
+        rights = {k: v for k, v in good["Entitlements"].items() if k != signing.APPLE_SIGN_IN}
+        with self.assertRaisesRegex(signing.SigningError, "Sign in with Apple"):
+            signing.check_profile("ios", bundle, TEAM, {**good, "Entitlements": rights}, NOW)
+        signed = signing.store_entitlements(bundle, TEAM)
+        signing.check_store_signature(bundle, TEAM, signed)
+        del signed[signing.APPLE_SIGN_IN]
+        with self.assertRaisesRegex(signing.SigningError, "Sign in with Apple"):
+            signing.check_store_signature(bundle, TEAM, signed)
+
     def test_export_options(self) -> None:
         profiles = {c.bundle_id: "u" for c in signing.STORE_CODE["ios"]}
         options = signing.export_options("ios", TEAM, profiles)
@@ -313,6 +327,8 @@ class Store(unittest.TestCase):
             file = files.pop()
             wanted = plistlib.loads((REPO / "clients/flutter/app/ios" / file).read_bytes()) if file else {}
             store = {"com.apple.security.application-groups": list(code.groups)} if code.groups else {}
+            if code.apple_sign_in:
+                store[signing.APPLE_SIGN_IN] = ["Default"]
             waiting = signing.SIMULATOR_ONLY.get(code.bundle_id, {})
             self.assertEqual(wanted, {**store, **waiting})
 
