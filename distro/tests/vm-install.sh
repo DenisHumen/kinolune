@@ -796,16 +796,24 @@ if (( HDDS >= 7 )); then
     for late in $(seq 1 "${LATE_DISKS:-3}"); do
         out="${present[$((late % 2))]}"
         # systemd learns of a mount made past it a moment later (it slows down reading many
-        # changes): until then "stop" does nothing, and the disk would leave an open pool.
-        vm "for i in \$(seq 30); do
+        # changes): until then "stop" does nothing, and the disk would leave an open pool. The
+        # service that runs after every mount would mount the pool again: it has to be through.
+        vm "disk=\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'); test -n \"\$disk\" || exit 1
+            quiet=0
+            for i in \$(seq 60); do
                 systemctl stop var-srv-media-mirror.mount var-srv-pools-mirror.mount
-                mountpoint -q /var/srv/pools/mirror || break; sleep 1
-            done; ! mountpoint -q /var/srv/pools/mirror" || die "FAILED: late disk ${late}: the pool stays mounted"
-        vm "echo 1 > /sys/block/\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}')/device/delete
-            btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block
+                if mountpoint -q /var/srv/pools/mirror || [ \"\$(systemctl show -P ActiveState kinolune-pool-mounts.service)\" != inactive ]
+                then quiet=0; else quiet=\$((quiet + 1)); fi
+                [ \$quiet -lt 4 ] || break; sleep 1
+            done
+            [ \$quiet -ge 4 ] || exit 1
+            echo 1 > /sys/block/\$disk/device/delete
+            ! mountpoint -q /var/srv/pools/mirror" || die "FAILED: late disk ${late}: the pool stays mounted"
+        vm "btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block
             systemctl start var-srv-pools-mirror.mount; systemctl start kinolune-pool-mounts.service" || true
         check "late disk ${late}: open for reading without it" in_place
         check "late disk ${late}: the files can be read" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+        vm "findmnt -rno TARGET,SOURCE,OPTIONS | grep mirror; journalctl -b --no-pager -n 150" > "${W}/late-${late}.log" || true
         check "late disk ${late}: nothing can be written" vm "! touch /var/srv/media/mirror/new 2>/dev/null && ! touch /var/srv/pools/mirror/new 2>/dev/null"
         vm "for h in /sys/class/scsi_host/host*/scan; do echo '- - -' > \$h; done; udevadm settle; systemctl start alpha-pool-health.service"
         wait_pool mirror ok 120
