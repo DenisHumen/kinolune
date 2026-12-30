@@ -253,35 +253,6 @@ struct InvisibleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
-/// A round button of the player: `on` shows a mode that is turned on.
-struct RoundControlStyle: ButtonStyle {
-    let size: CGFloat
-    let on: Bool
-
-    func makeBody(configuration: Configuration) -> some View { Circle_(configuration: configuration, size: size, on: on) }
-
-    private struct Circle_: View {
-        let configuration: ButtonStyleConfiguration
-        let size: CGFloat
-        let on: Bool
-        @Environment(\.isFocused) private var focused
-        @Environment(\.isEnabled) private var enabled
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        var body: some View {
-            let p = V2.palette
-            configuration.label
-                .foregroundStyle(focused ? p.focusLabel : on ? p.text : p.textMuted)
-                .frame(width: size, height: size)
-                .background(Circle().fill(focused ? p.focusFill : p.text.opacity(on ? 0.16 : 0)))
-                .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.95 : focused ? 1.12 : 1)
-                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 18, y: 10)
-                .opacity(enabled ? 1 : 0.3)
-                .animation(.spring(response: 0.28, dampingFraction: 0.75), value: focused)
-        }
-    }
-}
-
 /// The time bar. Focused, left and right move by 10 seconds.
 private struct MusicScrubber: View {
     @ObservedObject var clock: MusicClock

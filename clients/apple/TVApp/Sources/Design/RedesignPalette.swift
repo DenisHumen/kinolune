@@ -30,6 +30,8 @@ struct RedesignPalette: Equatable {
     var progressTrack: Color
     var focusFill: Color
     var focusLabel: Color
+    /// The word of an error (`status.danger`); never a fill.
+    var danger: Color
 
     /// Name of the palette file the app uses now (owner 2026-12-18:
     /// «Оникс», DSN-036).
@@ -69,7 +71,8 @@ struct RedesignPalette: Equatable {
         edgeStrong: Theme.colors.borderStrong,
         progressTrack: Theme.colors.stateProgressTrack,
         focusFill: Theme.colors.focusFill,
-        focusLabel: Theme.colors.focusLabel
+        focusLabel: Theme.colors.focusLabel,
+        danger: Theme.colors.statusDanger
     )
 
     /// Reads `<name>.tokens.json` from `bundle`.
@@ -84,15 +87,20 @@ struct RedesignPalette: Equatable {
     /// The roles of a DTCG palette file (`bg.base`, `text.primary`, …).
     static func parse(_ data: Data) -> RedesignPalette? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        func color(_ path: String) -> Color? {
+        func value(_ path: String) -> [String: Any]? {
             var node: Any? = root
             for key in path.split(separator: ".") {
                 node = (node as? [String: Any])?[String(key)]
             }
-            guard let value = (node as? [String: Any])?["$value"] as? [String: Any],
-                  let c = value["components"] as? [Double], c.count >= 3
-            else { return nil }
-            let alpha = value["alpha"] as? Double ?? 1
+            return (node as? [String: Any])?["$value"] as? [String: Any]
+        }
+        func parts(_ path: String) -> [Double]? {
+            guard let c = value(path)?["components"] as? [Double], c.count >= 3 else { return nil }
+            return c
+        }
+        func color(_ path: String) -> Color? {
+            guard let c = parts(path) else { return nil }
+            let alpha = value(path)?["alpha"] as? Double ?? 1
             return Color(.sRGB, red: c[0], green: c[1], blue: c[2], opacity: alpha)
         }
         guard let bg = color("bg.base"), let surface = color("bg.elevated"),
@@ -105,13 +113,7 @@ struct RedesignPalette: Equatable {
         // bg and text — a light accent such as silver (DSN-036) gets the
         // graphite label.
         func luminance(_ path: String) -> Double? {
-            var node: Any? = root
-            for key in path.split(separator: ".") {
-                node = (node as? [String: Any])?[String(key)]
-            }
-            guard let c = ((node as? [String: Any])?["$value"] as? [String: Any])?["components"] as? [Double],
-                  c.count >= 3
-            else { return nil }
+            guard let c = parts(path) else { return nil }
             func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
             return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
         }
@@ -121,10 +123,17 @@ struct RedesignPalette: Equatable {
            let lb = luminance("bg.base"), let lt = luminance("text.primary") {
             onAccent = contrast(lb, la) >= contrast(lt, la) ? bg : text
         }
+        // A palette file without these roles gets them from its own colours,
+        // as palette.derive.json does: the dark theme has another tint.
+        func raised() -> Color? {
+            guard let s = parts("bg.elevated"), let t = parts("text.primary") else { return nil }
+            func mix(_ i: Int) -> Double { s[i] * 0.95 + t[i] * 0.05 }
+            return Color(.sRGB, red: mix(0), green: mix(1), blue: mix(2), opacity: 1)
+        }
         return RedesignPalette(
             bg: bg,
             surface: surface,
-            surfaceRaised: color("bg.elevated-2") ?? f.surfaceRaised,
+            surfaceRaised: color("bg.elevated-2") ?? raised() ?? f.surfaceRaised,
             text: text,
             textMuted: color("text.secondary") ?? f.textMuted,
             textFaint: color("text.tertiary") ?? f.textFaint,
@@ -135,81 +144,76 @@ struct RedesignPalette: Equatable {
             edge: color("border.subtle") ?? f.edge,
             edgeStrong: color("border.strong") ?? f.edgeStrong,
             progressTrack: color("state.progress-track") ?? f.progressTrack,
-            focusFill: color("focus.fill") ?? f.focusFill,
-            focusLabel: color("focus.label") ?? f.focusLabel
+            focusFill: color("focus.fill") ?? text,
+            focusLabel: color("focus.label") ?? bg,
+            danger: color("status.danger") ?? f.danger
         )
     }
 }
 
-// MARK: - Liquid glass
+// MARK: - Glass and matte
 
-/// Material levels of the redesign (01 §4.6): thin for the OSD and chips,
-/// regular for panels, thick for modal sheets.
+/// How much of what is behind stays away from the text: `thick` is for long
+/// text (the whole overview, a question over a film).
 enum GlassLevel {
     case thin, regular, thick
 
-    var opacity: Double {
-        switch self {
-        case .thin: PaTokens.glassThinOpacity
-        case .regular: PaTokens.glassRegularOpacity
-        case .thick: PaTokens.glassThickOpacity
-        }
-    }
+    var veil: Double { self == .thick ? Look.thickVeil : Look.veil }
 }
 
-/// «Жидкое стекло» (palette-v2 «Требование 2»): the system blur, tinted
-/// with the palette's surface at ~45–55 %, a 1 px edge, a soft highlight
-/// at the top and a shadow. With «Reduce Transparency» it is the surface at
-/// ~88 % without blur.
+/// DSN-055: glass is only for what comes and goes over a picture — the
+/// player, a notice, a question; panels of a page are `matte`. tvOS 26 draws
+/// its own Liquid Glass over a veil of ours (the strength of a system tint is
+/// not told); older systems get an even surface: a live blur over a film is
+/// the dearest thing an Apple TV HD can draw. With «Reduce Transparency» or
+/// «Increase Contrast» the panel is solid.
 struct GlassBackground: ViewModifier {
     var level: GlassLevel = .regular
-    var cornerRadius: CGFloat = 36
+    var cornerRadius: CGFloat = Look.panelRadius
     var palette: RedesignPalette = .current
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var solid: Bool { reduceTransparency || contrast == .increased }
 
     @ViewBuilder
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        // DSN-030: on tvOS 26 the system's own Liquid Glass, tinted with the
-        // palette's surface; older systems keep the material below.
         #if compiler(>=6.2)
-        if #available(tvOS 26.0, *), !reduceTransparency {
+        if #available(tvOS 26.0, *), !solid {
             content
-                .glassEffect(.regular.tint(palette.surface.opacity(level.opacity)), in: shape)
-                .overlay { shape.strokeBorder(palette.edge, lineWidth: 1).allowsHitTesting(false) }
+                .background(shape.fill(palette.bg.opacity(level.veil)))
+                .glassEffect(.regular, in: shape)
+                .overlay {
+                    shape.strokeBorder(palette.text.opacity(Look.glassEdge), lineWidth: 1).allowsHitTesting(false)
+                }
         } else {
-            legacy(content, shape: shape)
+            flat(content, shape: shape)
         }
         #else
-        legacy(content, shape: shape)
+        flat(content, shape: shape)
         #endif
     }
 
-    private func legacy(_ content: Content, shape: RoundedRectangle) -> some View {
-        content
-            .background {
-                ZStack {
-                    if reduceTransparency {
-                        shape.fill(palette.surface.opacity(0.88))
-                    } else {
-                        shape.fill(.ultraThinMaterial)
-                        shape.fill(palette.surface.opacity(level.opacity))
-                        // Highlight at the top edge (inner sheen).
-                        shape.fill(LinearGradient(
-                            colors: [palette.text.opacity(0.10), .clear],
-                            startPoint: .top, endPoint: .center
-                        ))
-                    }
-                    shape.strokeBorder(palette.edge, lineWidth: 1)
-                }
-                .compositingGroup()
-                .shadow(color: .black.opacity(0.35), radius: 30, y: 14)
+    private func flat(_ content: Content, shape: RoundedRectangle) -> some View {
+        content.background {
+            ZStack {
+                shape.fill(solid ? palette.bg : palette.surface.opacity(Look.flatVeil))
+                shape.strokeBorder(
+                    palette.text.opacity(solid ? Look.mainEdge : Look.glassEdge), lineWidth: solid ? 2 : 1
+                )
             }
+        }
     }
 }
 
 extension View {
-    func glass(_ level: GlassLevel = .regular, cornerRadius: CGFloat = 36) -> some View {
+    func glass(_ level: GlassLevel = .regular, cornerRadius: CGFloat = Look.panelRadius) -> some View {
         modifier(GlassBackground(level: level, cornerRadius: cornerRadius))
+    }
+
+    /// A panel of a page: an even surface, nothing behind it to see.
+    func matte(cornerRadius: CGFloat = Look.panelRadius) -> some View {
+        background(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).fill(V2.palette.surface))
     }
 }

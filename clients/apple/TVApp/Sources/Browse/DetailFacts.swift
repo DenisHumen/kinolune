@@ -69,7 +69,7 @@ struct RatingChip: View {
         .font(.system(size: 24, weight: .semibold))
         .padding(.horizontal, 18)
         .padding(.vertical, 8)
-        .glass(.thin, cornerRadius: 999)
+        .matte(cornerRadius: 999)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(rating.service) rating \(rating.valueText()) of 10"))
     }
@@ -276,7 +276,7 @@ struct OverviewSheet: View {
                     .mask { fade }
             }
             .padding(60)
-            .glass(.thick, cornerRadius: V2.panelRadius)
+            .glass(.thick)
         }
         .buttonStyle(OverviewSheetStyle())
         .accessibilityIdentifier("overview-full")

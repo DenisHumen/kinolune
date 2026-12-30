@@ -251,7 +251,7 @@ struct TwitchPlayerView: View {
                 .frame(width: 260, height: 260)
         }
         .padding(56)
-        .glass(.thick, cornerRadius: 48)
+        .glass(.thick)
     }
 
     private var videoID: String {
@@ -277,7 +277,7 @@ struct TwitchPlayerView: View {
             .accessibilityIdentifier("twitch-phone-done")
         }
         .padding(56)
-        .glass(.thick, cornerRadius: 48)
+        .glass(.thick)
         .focusSection()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("twitch-phone")

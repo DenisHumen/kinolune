@@ -321,7 +321,7 @@ struct MusicAnnouncement: View {
                 }
                 .padding(18)
                 .padding(.trailing, 14)
-                .glass(.regular, cornerRadius: 34)
+                .glass()
                 .transition(.opacity.combined(with: .offset(y: 12)))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("music-announcement")

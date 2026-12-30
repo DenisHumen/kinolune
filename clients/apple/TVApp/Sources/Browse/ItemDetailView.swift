@@ -6,7 +6,7 @@
 // show plays the episode it goes on with, the button names it.
 // DSN-030 (v2): the light of the screen is the colour of the poster
 // (ArtworkTint), the poster beside the title, facts as glass chips, Play as
-// the accent pill, season tabs as chips (the player's style).
+// the main pill, season tabs as chips (the player's style).
 // TV-019 (owner 2026-12-08): a short overview with «More», the ratings and
 // the age rating on the one line of facts (DetailFacts.swift); a show has a
 // compact hero, so the season tabs and the first episodes are on the first
@@ -304,7 +304,7 @@ struct ItemDetailView: View {
                             } label: {
                                 Text(season.title)
                             }
-                            .buttonStyle(TabChipStyle(selected: season.number == selectedSeason, palette: V2.palette))
+                            .buttonStyle(TabChipStyle(selected: season.number == selectedSeason))
                             .focused($focusedSeason, equals: season.number)
                             .accessibilityIdentifier("season-tab-\(season.number)")
                             .accessibilityAddTraits(season.number == selectedSeason ? .isSelected : [])

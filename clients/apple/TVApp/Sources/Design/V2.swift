@@ -6,7 +6,6 @@
 //    wash of the poster's colour from the top (UI-073).
 //  - ArtworkTint: a muted colour of a poster for the light of Detail.
 //  - PlaceholderArt: a calm gradient card when an item has no artwork.
-//  - PillButtonStyle: the main action (accent) and the secondary ones (glass).
 //  - FocusDwell + `dimmedUnlessFocused`: after 3 s on one card its neighbours
 //    lose some colour (ease-in, 0.5 s), as the card rule of palette-v2 says.
 //  - SelectionPlaque: the glass plaque about the focused item.
@@ -24,8 +23,8 @@ enum V2 {
     static let dimDuration = 0.5
 
     /// Corner radius of panels and plaques (one per role, palette-v2 «Требование 2»).
-    static let panelRadius: CGFloat = 40
-    static let artRadius: CGFloat = 18
+    static let panelRadius = Look.panelRadius
+    static let artRadius = Look.cardRadius
 }
 
 // MARK: - Ambient background
@@ -192,72 +191,6 @@ struct PlaceholderArt: View {
     }
 }
 
-// MARK: - Buttons
-
-/// A capsule button: `.primary` is the accent (Play), `.secondary` glass.
-/// Focus lifts it (×1.08) with a soft shadow; Reduce Motion keeps the size
-/// and shows the focus with colour only.
-struct PillButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary }
-    var kind: Kind = .secondary
-
-    func makeBody(configuration: Configuration) -> some View {
-        PillBody(configuration: configuration, kind: kind)
-    }
-}
-
-private struct PillBody: View {
-    let configuration: ButtonStyleConfiguration
-    let kind: PillButtonStyle.Kind
-    @Environment(\.isFocused) private var focused
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var p: RedesignPalette { V2.palette }
-
-    var body: some View {
-        configuration.label
-            .font(.system(size: 30, weight: .semibold))
-            .foregroundStyle(foreground)
-            .padding(.horizontal, 44)
-            .padding(.vertical, 20)
-            .background { background }
-            .scaleEffect(scale)
-            .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: focused ? 24 : 0, y: focused ? 12 : 0)
-            .opacity(enabled ? 1 : 0.45)
-            .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.3, dampingFraction: 0.72), value: focused)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
-    }
-
-    private var scale: CGFloat {
-        if reduceMotion { return 1 }
-        if configuration.isPressed { return 0.97 }
-        return focused ? 1.08 : 1
-    }
-
-    private var foreground: Color {
-        switch kind {
-        case .primary: p.onAccent
-        case .secondary: focused ? p.focusLabel : p.text
-        }
-    }
-
-    @ViewBuilder
-    private var background: some View {
-        switch kind {
-        case .primary:
-            Capsule().fill(focused ? p.accent : p.accent.opacity(0.82))
-                .overlay(Capsule().strokeBorder(p.text.opacity(focused ? 0.35 : 0.12), lineWidth: 1))
-        case .secondary:
-            if focused {
-                Capsule().fill(p.focusFill)
-            } else {
-                Color.clear.glass(.thin, cornerRadius: 999)
-            }
-        }
-    }
-}
-
 // MARK: - Focus dwell
 
 /// Which card has the focus and whether it has kept it for `V2.dwellDelay`.
@@ -365,7 +298,7 @@ struct SelectionPlaque: View {
         .padding(.horizontal, 44)
         .padding(.vertical, compact ? 26 : 36)
         .frame(maxWidth: compact ? 1300 : 980, alignment: .leading)
-        .glass(.regular, cornerRadius: V2.panelRadius)
+        .glass()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("selection-plaque")
     }

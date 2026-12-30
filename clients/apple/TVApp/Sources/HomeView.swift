@@ -242,7 +242,7 @@ struct EmptyLibraryNote: View {
         }
         .focusScope(focusScope)
         .padding(48)
-        .glass(.regular, cornerRadius: V2.panelRadius)
+        .matte()
         .padding(.top, 40)
     }
 }

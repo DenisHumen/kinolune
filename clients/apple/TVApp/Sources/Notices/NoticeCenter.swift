@@ -105,7 +105,7 @@ private struct NoticeBanner: View {
                 .padding(.horizontal, 30)
                 .padding(.vertical, 24)
                 .frame(width: 620, alignment: .leading)
-                .glass(.regular, cornerRadius: 34)
+                .glass()
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("notice")

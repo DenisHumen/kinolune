@@ -236,12 +236,7 @@ private struct BottomBar: View {
             .foregroundStyle(palette.text)
             .padding(.horizontal, 36)
             .padding(.vertical, 30)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
-                shape.fill(.black.opacity(0.62))
-                    .background(Color.clear.glass(.thin, cornerRadius: 40))
-                    .overlay(shape.strokeBorder(palette.text.opacity(0.1)))
-            }
+            .glass()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
@@ -297,7 +292,7 @@ private struct Scrubber: View {
                 }
                 Capsule()
                     .fill(palette.text)
-                    .overlay(Capsule().strokeBorder(palette.accent, lineWidth: head == nil ? 0 : 4))
+                    .overlay(Capsule().strokeBorder(palette.bg.opacity(0.4), lineWidth: head == nil ? 0 : 2))
                     .frame(width: Self.pill.width, height: Self.pill.height)
                     .scaleEffect(head == nil ? 0.86 : 1)
                     .shadow(color: .black.opacity(0.4), radius: 6)
@@ -415,7 +410,7 @@ private struct UpNextCard: View {
         }
         .padding(30)
         .frame(width: 520, alignment: .leading)
-        .glass(.regular, cornerRadius: 36)
+        .glass()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("player-up-next")
     }
@@ -439,7 +434,7 @@ private struct PreparingCard: View {
             }
         }
         .padding(60)
-        .glass(.regular, cornerRadius: 44)
+        .glass()
         // Focusable so Menu reaches it: leaving while the source answers
         // closes the player (the model then opens nothing).
         .focusable()
@@ -459,7 +454,7 @@ private struct FailureCard: View {
         VStack(spacing: 28) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 56))
-                .foregroundStyle(palette.accent)
+                .foregroundStyle(palette.danger)
             Text("This title can't be played")
                 .font(.system(size: 38, weight: .bold))
                 .foregroundStyle(palette.text)
@@ -473,7 +468,7 @@ private struct FailureCard: View {
                 .accessibilityIdentifier("player-error-back")
         }
         .padding(60)
-        .glass(.thick, cornerRadius: 48)
+        .glass(.thick)
         .onExitCommand(perform: onClose)
     }
 }

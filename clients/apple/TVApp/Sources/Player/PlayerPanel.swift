@@ -27,7 +27,7 @@ struct PlayerPanel: View {
                     } label: {
                         Text(title(tab))
                     }
-                    .buttonStyle(TabChipStyle(selected: tab == panel, palette: palette))
+                    .buttonStyle(TabChipStyle(selected: tab == panel))
                     .focused($focus, equals: .tab(tab))
                     .accessibilityIdentifier("player-tab-\(tab.rawValue)")
                     .accessibilityAddTraits(tab == panel ? .isSelected : [])
@@ -53,7 +53,7 @@ struct PlayerPanel: View {
         .padding(.horizontal, 44)
         .padding(.vertical, 34)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glass(.regular, cornerRadius: 44)
+        .glass()
         .onAppear { focus = .tab(panel) }
         .onExitCommand { model.closePanel() }
         .accessibilityElement(children: .contain)
@@ -179,7 +179,7 @@ struct PlayerPanel: View {
                 Text(LocalizedStringKey(label))
             }
         }
-        .buttonStyle(OptionChipStyle(selected: selected, palette: palette))
+        .buttonStyle(OptionChipStyle(selected: selected))
         .focused($focus, equals: .option(id))
         .accessibilityIdentifier("player-option-\(id)")
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -199,55 +199,5 @@ struct PlayerPanel: View {
         if t.forced { parts.append(String(localized: "Forced")) }
         if parts.isEmpty { parts.append(t.codec?.uppercased() ?? t.id) }
         return parts.joined(separator: " · ")
-    }
-}
-
-/// A tab of the panel: a pill; the focused one is filled (focus colours of
-/// the palette), the open one has an accent dot.
-struct TabChipStyle: ButtonStyle {
-    var selected: Bool
-    var palette: RedesignPalette
-
-    func makeBody(configuration: Configuration) -> some View {
-        ChipBody(configuration: configuration, selected: selected, palette: palette, tab: true)
-    }
-}
-
-/// An option of the panel.
-struct OptionChipStyle: ButtonStyle {
-    var selected: Bool
-    var palette: RedesignPalette
-
-    func makeBody(configuration: Configuration) -> some View {
-        ChipBody(configuration: configuration, selected: selected, palette: palette, tab: false)
-    }
-}
-
-private struct ChipBody: View {
-    let configuration: ButtonStyleConfiguration
-    let selected: Bool
-    let palette: RedesignPalette
-    let tab: Bool
-    @Environment(\.isFocused) private var focused
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        configuration.label
-            .font(.system(size: tab ? 30 : 26, weight: selected ? .bold : .semibold))
-            .foregroundStyle(focused ? palette.focusLabel : (selected ? palette.text : palette.textMuted))
-            .padding(.horizontal, tab ? 34 : 28)
-            .padding(.vertical, tab ? 14 : 16)
-            .background {
-                Capsule().fill(focused ? palette.focusFill : (selected && !tab ? palette.accent.opacity(0.28) : palette.surfaceRaised.opacity(0.7)))
-            }
-            .overlay(alignment: .bottom) {
-                if tab, selected, !focused {
-                    Capsule().fill(palette.accent).frame(width: 28, height: 5).offset(y: 10)
-                }
-            }
-            .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .shadow(color: .black.opacity(focused ? 0.35 : 0), radius: 16, y: 8)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: focused)
     }
 }

@@ -102,12 +102,14 @@ struct TwitchView: View {
 
 struct LiveBadge: View {
     var body: some View {
-        Text("LIVE")
-            .font(.system(size: 20, weight: .bold))
-            .foregroundStyle(V2.palette.onAccent)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(V2.palette.accent))
+        HStack(spacing: 10) {
+            Circle().fill(V2.palette.text).frame(width: 10, height: 10)
+            Text("LIVE").font(.system(size: 23, weight: .semibold))
+        }
+        .foregroundStyle(V2.palette.text)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(V2.palette.bg.opacity(0.8)))
     }
 }
 

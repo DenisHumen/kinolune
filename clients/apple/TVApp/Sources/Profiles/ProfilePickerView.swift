@@ -29,7 +29,7 @@ struct ProfileGateView: View {
                 )
                 .padding(.horizontal, 80)
                 .padding(.vertical, 50)
-                .glass(.regular, cornerRadius: V2.panelRadius)
+                .glass()
             }
         }
     }

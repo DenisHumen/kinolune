@@ -70,7 +70,7 @@ struct SetupView: View {
                 .frame(width: 860, alignment: .leading)
             }
             .padding(44)
-            .glass(.regular, cornerRadius: V2.panelRadius)
+            .matte()
         case let .received(got):
             card {
                 Text("Settings from «\(got.deviceName)» are here")
@@ -107,7 +107,7 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 20, content: content)
             .padding(44)
             .frame(maxWidth: 1300, alignment: .leading)
-            .glass(.regular, cornerRadius: V2.panelRadius)
+            .matte()
             .focusSection()
     }
 
@@ -139,7 +139,7 @@ struct FillCard: View {
                     .accessibilityIdentifier("fill-stop")
             }
             .padding(36)
-            .glass(.regular, cornerRadius: V2.panelRadius)
+            .matte()
             .focusSection()
         } else if let report = setup.report {
             VStack(alignment: .leading, spacing: 8) {
@@ -350,25 +350,6 @@ struct AddSourceView: View {
         Task {
             await work()
             busy = false
-        }
-    }
-}
-
-private struct ChoiceStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration) }
-
-    private struct Row: View {
-        let configuration: ButtonStyleConfiguration
-        @Environment(\.isFocused) private var focused
-
-        var body: some View {
-            configuration.label
-                .foregroundStyle(focused ? V2.palette.focusLabel : V2.palette.text)
-                .padding(.horizontal, 24).padding(.vertical, 16)
-                .background(RoundedRectangle(cornerRadius: V2.artRadius, style: .continuous)
-                    .fill(focused ? V2.palette.focusFill : V2.palette.text.opacity(0.06)))
-                .scaleEffect(focused ? 1.02 : 1)
-                .animation(.easeOut(duration: 0.15), value: focused)
         }
     }
 }

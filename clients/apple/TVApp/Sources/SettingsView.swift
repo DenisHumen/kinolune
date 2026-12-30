@@ -38,7 +38,7 @@ struct SettingsView: View {
                 )
                 .padding(.horizontal, 60)
                 .padding(.vertical, 44)
-                .glass(.regular, cornerRadius: V2.panelRadius)
+                .matte()
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier(profiles.settingsLocked ? "settings-locked" : "settings-pin")
             } else {
@@ -169,7 +169,7 @@ struct SettingsView: View {
         }
         .padding(48)
         .frame(maxWidth: 640, alignment: .leading)
-        .glass(.regular, cornerRadius: V2.panelRadius)
+        .matte()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("settings-summary")
     }
