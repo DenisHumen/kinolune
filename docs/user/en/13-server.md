@@ -65,7 +65,7 @@ The rest of this page is for those who want the details.
 
 - **At home** the app talks to the server directly. Our servers take no part in it.
 - **Away with Kinolune+** the app goes through our relay by itself, there is nothing to set up. Open Kinolune at home once, near the server: that is how the server learns of the subscription. We have not switched the relay on for everybody yet; until it runs, the app works at home as usual.
-- **Without Kinolune+** neither the app nor the server contacts our relay. When Kinolune+ ends, the app tells the server as soon as it is near it; if the app is not opened there, the server may keep its connection to the relay for up to 30 days. At home it asks nothing. When you want to watch a film from the server away from home, it says what that needs. The free ways stay: an address of your own (port forwarding, DDNS) or a relay of your own, in “Settings → Server → your server → More options”. For an address of your own the server must be told to accept connections from outside the home network: the line `clients = "any"` in its settings file.
+- **Without Kinolune+** neither the app nor the server contacts our relay. When Kinolune+ ends, the app tells the server as soon as it is near it; if the app is not opened there, the server may keep its connection to the relay for up to 30 days. At home it asks nothing. When you want to watch a film from the server away from home, it says what that needs. The free ways stay: Tailscale, a relay of your own or an address of your own — [how to set them up](#free-access-away-from-home).
 - **Switch it off** in the same “More options”. On the server itself, for everybody, access goes off when the app where the owner signed in with the password is near it; until then “More options” says that the server can still be reached. What is off does not come back by itself, not after an update either. What the server's settings file (section `[remote]`) or `ALPHA_MEDIA_REMOTE` says goes before the app.
 - The film travels encrypted: we do not see what you watch. We count the amount of traffic and, like any server, see the IP address.
 
@@ -94,7 +94,7 @@ The script installs what it needs and creates the system user `kinolune-server`,
 - **Update:** run the same command again. Your library and settings are kept. If the power went out during an update, run the command once more: it keeps what the server has saved since then.
 - **After a failed update** the files of the version that did not start stay in the data folder, in `.failed-update-<date>`: the last two or three. You can delete them.
 - **Remove:** the same command, ending with ` --uninstall`. Your library and settings stay in `/var/lib/kinolune-server` and `/etc/kinolune-server`. If you install the server again, they come back. To delete them as well, end the command with ` --uninstall --purge`. If a disk or another folder is connected inside these folders, nothing is deleted: the script names it.
-- **Intel/AMD hardware video:** add `--with-vaapi` and the script installs the VA-API drivers.
+- **Video on the graphics card:** [its own section](#video-on-the-graphics-card).
 - **Log:** `journalctl -u kinolune-server -f`. **Settings:** `/etc/kinolune-server/env`. After you edit it, run `sudo systemctl restart kinolune-server`.
 - **Secrets key.** The server's keys (sign-in signing, device family keys) are encrypted with `/etc/kinolune-server/secrets.key`, which only root and the server service can read. It is kept apart from the data: a copy of `/var/lib/kinolune-server` without it opens nothing. Keep a copy of the key apart from your data backups: without it, devices have to be connected to the server again.
 
@@ -144,8 +144,157 @@ If the key is lost, your devices have to be connected to the server again. If yo
 - The server uses the host network (`network_mode: host`) so that the apps can find it by themselves.
 - **Update:** `docker compose pull && docker compose up -d`. **Log:** `docker compose logs -f`.
 - **Setup code.** On the first start the server writes to the log (`docker compose logs kinolune-server`) that the code is in `/var/lib/kinolune-server/setup-code.txt`. To show it: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. The app asks for it when you add the server.
-- Hardware video (`/dev/dri`) is off by default. To turn it on, uncomment the `devices` block in `compose.yaml`.
+- Intel or AMD graphics card: remove the `#` from the `devices` block in `compose.yaml` ([more](#video-on-the-graphics-card)).
 - **Set up earlier, without a key?** Download the new `compose.yaml` and run `docker compose up -d`. The server makes the key, re-encrypts its secrets with it and deletes the old key from the data volume.
+
+## Settings file
+
+The server's page is enough for most people. The file is needed for the sections below.
+
+- **Linux service:** create `/etc/kinolune-server/server.toml` and connect it once:
+
+  ```bash
+  echo 'ALPHA_MEDIA_CONFIG=/etc/kinolune-server/server.toml' | sudo tee -a /etc/kinolune-server/env
+  sudo systemctl restart kinolune-server
+  ```
+
+- **Docker Compose:** put `server.toml` next to `compose.yaml`, add `ALPHA_MEDIA_CONFIG: /etc/kinolune/server.toml` to `environment` and `- ./server.toml:/etc/kinolune/server.toml:ro` to `volumes`, then run `docker compose up -d`.
+- **Docker with the one command:** the file cannot be connected. If you need it, install the server with Compose or as a service.
+
+Restart the server after every change: `sudo systemctl restart kinolune-server` or `docker compose restart`. If the file has a mistake, the server does not start and its log says what is wrong.
+
+## Video on the graphics card
+
+The server usually sends a film as it is and needs no graphics card. The card helps when a film has to be converted while you watch: the device cannot play it, you are away from home, or you are preparing a smaller copy to download. All of this works without a card too, but 4K will keep the processor fully busy.
+
+| Graphics card | Docker | Linux service |
+|---|---|---|
+| **Intel** (built in, since 2014) | with the one command it works by itself; in Compose remove the `#` from the `devices` block | steps below |
+| **AMD** | the image has no driver: install the server as a service or [build your own image](../../../packaging/server/README.md#docker) | steps below |
+| **NVIDIA** | not yet: FFmpeg in the image does not support it | steps below |
+| **Raspberry Pi and other ARM** | not yet | by itself, if the system's FFmpeg can do it |
+
+At start the server tries every method and takes the first one that works. The log shows which:
+
+```bash
+docker logs kinolune-server 2>&1 | grep 'transcoding ready' | tail -n 1       # Docker
+journalctl -u kinolune-server | grep 'transcoding ready' | tail -n 1          # service
+```
+
+`encoder="h264_vaapi"`, `h264_qsv` or `h264_nvenc` means the graphics card; `libopenh264` or `libx264` means the processor. We have tested this little on real cards. If it is the processor, films still play, only the load is higher.
+
+**Intel and AMD, service.** Install the drivers and your system's FFmpeg: only that one can use them.
+
+```bash
+curl -fsSL https://kinolune.com/install.sh | sh -s -- --service --with-vaapi
+sudo apt install ffmpeg        # Fedora: sudo dnf install ffmpeg-free, Arch: sudo pacman -S ffmpeg
+sudo systemctl restart kinolune-server
+```
+
+In Fedora `ffmpeg-free` and the stock AMD drivers do not encode H.264: you need the packages from RPM Fusion.
+
+**NVIDIA, service.** Install NVIDIA's driver (`nvidia-smi` must show the card) and `ffmpeg` from your system, then restart the server.
+
+To choose the method yourself or turn the card off, use the [settings file](#settings-file):
+
+```toml
+[transcode]
+hwaccel = "vaapi"        # auto, none, nvenc, qsv, vaapi, amf, rkmpp, v4l2m2m
+max_transcodes = 2       # how many films to convert at once
+```
+
+## Free access away from home
+
+With Kinolune+ there is nothing to set up ([how it works](#when-you-are-away-from-home)). Without it there are three ways. The fields named here are in the app: "Settings → Server → your server → More options", section "Access away from home". Open it once at home, near the server: the app remembers how to find the server.
+
+**1. Tailscale: the easiest.** [Tailscale](https://tailscale.com/) joins your devices into a private network. It needs an account with them.
+
+1. Install Tailscale on the server's computer and on the phone, and sign in to the same account.
+2. Run one command on the server's computer, once. The server itself does not let Tailscale addresses (100.x.y.z) in; the command hands it connections from your private network only.
+
+   ```bash
+   sudo tailscale serve --bg --tcp 8487 tcp://localhost:8487
+   ```
+
+3. In the app fill in "Server address outside home": `https://<Tailscale name or address>:8487`. You can ignore the line saying that the server answers the home network only.
+
+**2. Your own relay.** It passes on data that is already encrypted and cannot read it. Where the network allows, the connection becomes direct by itself; through the relay the quality is up to 4 Mbit/s.
+
+- **Built into the server**, if your home has an internet address of its own. Add this to the [settings file](#settings-file) and forward TCP port 3340 on the router to the server's computer:
+
+  ```toml
+  [remote.relay_server]
+  listen = "0.0.0.0:3340"
+  url = "http://my-home.example.net:3340"     # how it looks from the internet
+  ```
+
+  Then in the app "How to connect outside home" → "The server's relay (built-in)".
+- **On a rented server**, if the provider gives your home no address of its own (CGNAT). Any [iroh-relay](https://github.com/n0-computer/iroh) will do. In the app choose "Your own relay" and enter its address.
+
+**3. Port forwarding or DDNS.** The whole internet can see the server then, so take this way only if the first two do not suit you, and set a long password.
+
+1. Add `clients = "any"` at the very top of the [settings file](#settings-file).
+2. Forward TCP port 8487 on the router to the server's computer. The server never opens router ports itself.
+3. In the app fill in "Server address outside home": `https://my-home.example.net:8487`.
+
+At the end press "Check": the app shows which way the connection goes.
+
+## Backup
+
+Two things need copying, and they should be **kept apart from each other**: the data (library, what you watched, people, settings) and the key that encrypts the passwords. The films themselves are not included.
+
+**Linux service.** The server stops for a minute so that the database in the copy is whole:
+
+```bash
+sudo systemctl stop kinolune-server
+sudo tar -czf kinolune-data-$(date +%F).tar.gz --exclude=./cache -C /var/lib/kinolune-server .
+sudo cp /etc/kinolune-server/secrets.key kinolune-secrets.key
+sudo cp /etc/kinolune-server/env kinolune-env
+sudo systemctl start kinolune-server
+```
+
+If you made a `server.toml`, copy it too. Take the copies to another disk and the key to another place.
+
+**Restoring**, on this computer or a new one. First install the server with the usual command, the same version as before or a newer one. Then:
+
+```bash
+sudo systemctl stop kinolune-server
+sudo find /var/lib/kinolune-server -mindepth 1 -delete
+sudo tar -xzf kinolune-data-<date>.tar.gz -C /var/lib/kinolune-server
+sudo cp kinolune-env /etc/kinolune-server/env
+sudo install -o root -g kinolune-server -m 0640 kinolune-secrets.key /etc/kinolune-server/secrets.key
+sudo chown -R kinolune-server:kinolune-server /var/lib/kinolune-server
+sudo systemctl start kinolune-server
+```
+
+The devices connect by themselves: to them it is the same server.
+
+**Docker**, both the one command and Compose. If Docker asks for rights, run `sudo -i` first.
+
+```bash
+IMAGE=$(docker inspect -f '{{.Config.Image}}' kinolune-server)
+docker stop kinolune-server
+docker run --rm --user 0 --volumes-from kinolune-server --entrypoint tar "$IMAGE" \
+  -cz --exclude=./cache -C /var/lib/kinolune-server . > kinolune-data.tar.gz
+docker cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-secrets.key
+docker start kinolune-server
+```
+
+Take both files to another disk, and the key to another place.
+
+**Restoring in Docker.** First install the server the usual way, the same version as before or a newer one. Then, in the folder with the copy:
+
+```bash
+IMAGE=$(docker inspect -f '{{.Config.Image}}' kinolune-server)
+docker stop kinolune-server
+docker run --rm -i --user 0 --volumes-from kinolune-server --entrypoint sh "$IMAGE" \
+  -c 'find /var/lib/kinolune-server -mindepth 1 -delete; tar -xz -C /var/lib/kinolune-server' < kinolune-data.tar.gz
+docker run --rm -i --user 0 --volumes-from kinolune-server --entrypoint sh "$IMAGE" \
+  -c 'cat > /var/lib/kinolune-keys/secrets.key' < kinolune-secrets.key
+docker start kinolune-server
+```
+
+Every few months check that a copy can be restored, for example on another computer.
 
 ## If the keys may have leaked
 
@@ -166,4 +315,4 @@ If a copy of the server's data got into someone else's hands, give the server a 
 
 On a Mac use the command above with Docker Desktop. The apps do not find such a server by themselves: scan the QR code or enter the address from the server's page. Do not forward the server's port on your router: in Docker Desktop the server cannot tell your home network from the internet.
 
-On Windows you install the server by hand, as a service: see the [guide](../../packaging/server/README.md).
+On Windows you install the server by hand, as a service: see the [guide](../../../packaging/server/README.md).
