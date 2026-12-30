@@ -22,6 +22,8 @@ import 'package:pa_player/pa_player.dart'
         kSkipStepsSeconds;
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import 'package:pa_player/pa_player.dart' show PlayerLoudness;
+
 import '../diagnostics/install_count.dart';
 import '../tv_mode/tv_mode.dart';
 import '../build_info.dart';
@@ -210,7 +212,9 @@ class AppServices extends ChangeNotifier {
         music ??
         MusicPlayerController(
           engineFactory: ownMusicEngine.engineFactory(playerEngineFactory),
+          loudness: loudness,
         );
+    loudness.addListener(_keepLoudness);
     // DSN-031: the choice or the system flag reaches the glass at once.
     reduceTransparencyMode.addListener(_applyReduceTransparency);
     this.systemTransparency.reduce.addListener(_applyReduceTransparency);
@@ -696,6 +700,22 @@ class AppServices extends ChangeNotifier {
   /// Core source id → id of the v0 source it was imported from in this
   /// start (LIB-015): the app kept SMB passwords under the v0 id.
   final Map<String, String> v0SourceIds;
+
+  /// How loud the music and every film play (DSN-064).
+  final PlayerLoudness loudness = PlayerLoudness();
+  Timer? _loudnessKept;
+
+  /// «Mute» is for now: silence is not kept for the next start.
+  void _keepLoudness() {
+    _loudnessKept?.cancel();
+    _loudnessKept = Timer(const Duration(milliseconds: 600), () {
+      final to = loudness.heard.round();
+      unawaited(
+        preferences.write(Preferences.loudness, to == 100 ? null : '$to'),
+      );
+    });
+  }
+
   final Preferences preferences;
   late final MusicPlayerController music;
 
@@ -1683,6 +1703,10 @@ class AppServices extends ChangeNotifier {
     uiSounds.enabled.value = sounds == null
         ? uiSounds.onByDefault
         : sounds == 'true';
+    final loud = int.tryParse(
+      await preferences.read(Preferences.loudness) ?? '',
+    );
+    if (loud != null) loudness.value = loud.toDouble();
     final skip = int.tryParse(
       await preferences.read(Preferences.skipSeconds) ?? '',
     );
@@ -3578,6 +3602,8 @@ class AppServices extends ChangeNotifier {
     traktSync?.dispose();
     _audiobooks?.dispose();
     music.dispose();
+    _loudnessKept?.cancel();
+    loudness.dispose();
     ownMusicEngine.dispose();
     super.dispose();
   }

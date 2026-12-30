@@ -54,6 +54,7 @@ export 'src/subtitles/subtitle_style.dart';
 export 'src/system/audio_output.dart';
 export 'src/system/audio_passthrough.dart';
 export 'src/system/display_match.dart';
+export 'src/system/loudness.dart';
 export 'src/system/media_session.dart';
 export 'src/system/music_session.dart';
 export 'src/system/pcm_output.dart';

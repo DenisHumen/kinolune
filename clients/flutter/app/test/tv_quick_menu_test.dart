@@ -13,6 +13,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/quick_menu/quick_menu.dart';
 import 'package:kinolune/tv_mode/pad_actions.dart';
@@ -273,6 +274,36 @@ void main() {
     await t.pump();
   });
 
+  testWidgets('the volume: left and right, «OK» is silence and back', (
+    t,
+  ) async {
+    final s = await open(t);
+    s.loudness.value = 50;
+    toggleTvQuickMenu(_root(t));
+    await settle(t, 6);
+    final line = _key('tv-quick-volume');
+    for (var i = 0; i < 8 && !_on(line); i++) {
+      await _press(t, LogicalKeyboardKey.arrowUp);
+    }
+    expect(_on(line), isTrue);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    expect(s.loudness.value, 60);
+    await _press(t, LogicalKeyboardKey.arrowLeft);
+    expect(s.loudness.value, 55);
+    expect(_on(line), isTrue, reason: 'the arrows are its own');
+    await capture(t, 'dsn-064-volume');
+    await _press(t, LogicalKeyboardKey.enter);
+    expect(s.loudness.value, 0);
+    await _press(t, LogicalKeyboardKey.enter);
+    expect(s.loudness.value, 55);
+    // Kept for the next start.
+    await t.pump(const Duration(seconds: 1));
+    expect(await s.preferences.read(Preferences.loudness), '55');
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   for (final locale in AppLocalizations.supportedLocales.where(
     (l) =>
         const {'ru', 'uk', 'en'}.contains(l.languageCode) &&
@@ -293,6 +324,7 @@ void main() {
         final seen = <String>{};
         void look() {
           for (final k in [
+            'tv-quick-volume',
             'tv-quick-sound',
             'tv-quick-timer',
             'tv-quick-size',

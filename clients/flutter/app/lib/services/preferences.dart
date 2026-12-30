@@ -182,6 +182,10 @@ abstract class Preferences {
   /// 'true': «Только громкие сцены»; absent = off.
   static const filmHapticsLoudOnly = 'haptics_film_loud_only';
 
+  /// DSN-064: how loud the app plays, whole per cent; absent = 100. Only a
+  /// computer changes it, elsewhere the system does.
+  static const loudness = 'loudness';
+
   /// When «Удерживайте ОК» was shown last on this TV (DSN-073).
   static const tvHoldHintAt = 'tv_hold_hint_at';
 

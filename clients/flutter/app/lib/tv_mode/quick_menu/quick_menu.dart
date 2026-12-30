@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart'
     show SleepTimerController, SleepTimerOption;
+import 'package:pa_player/pa_player.dart' show PlayerLoudness;
 
 import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
@@ -180,6 +181,8 @@ class TvQuickMenuState extends State<TvQuickMenu> {
                   children: [
                     _Clock(now: services.clock, oneLine: tight),
                     const _Playing(),
+                    // A TV box is as loud as its television.
+                    if (services.tvMode.on) _Volume(services.loudness),
                     SizedBox(height: tvPx(16)),
                     Expanded(
                       child: LayoutBuilder(
@@ -589,6 +592,99 @@ class _Playing extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// «Left» and «Right» are quieter and louder, «OK» is silence and back.
+class _Volume extends StatelessWidget {
+  const _Volume(this.loudness);
+
+  final PlayerLoudness loudness;
+
+  /// A press; a held key repeats it.
+  static const step = 5.0;
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final by = switch (e.logicalKey) {
+      LogicalKeyboardKey.arrowLeft => -step,
+      LogicalKeyboardKey.arrowRight => step,
+      _ => null,
+    };
+    if (by == null) return KeyEventResult.ignored;
+    loudness.step(by);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Padding(
+      padding: EdgeInsets.only(top: tvPx(16)),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: ValueListenableBuilder<double>(
+          valueListenable: loudness,
+          builder: (context, level, _) => Semantics(
+            slider: true,
+            value: '${level.round()} %',
+            onIncrease: () => loudness.step(step),
+            onDecrease: () => loudness.step(-step),
+            child: _Line(
+              key: const ValueKey('tv-quick-volume'),
+              height: tvPx(88),
+              radius: tvPx(24),
+              semanticLabel: '${l.tvVolume}, ${level.round()} %',
+              onTap: loudness.toggle,
+              builder: (context, ink, second) => Row(
+                children: [
+                  Icon(
+                    level == 0
+                        ? Icons.volume_off_rounded
+                        : level < 50
+                        ? Icons.volume_down_rounded
+                        : Icons.volume_up_rounded,
+                    size: tvPx(40),
+                    color: ink,
+                  ),
+                  SizedBox(width: tvPx(24)),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(tvPx(6)),
+                      child: SizedBox(
+                        height: tvPx(8),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(color: ink.withValues(alpha: .24)),
+                            FractionallySizedBox(
+                              alignment: AlignmentDirectional.centerStart,
+                              widthFactor: level / 100,
+                              child: ColoredBox(color: ink),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: tvPx(24)),
+                  SizedBox(
+                    width: tvPx(84),
+                    child: Text(
+                      '${level.round()}',
+                      textAlign: TextAlign.end,
+                      style: _text(29, color: ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

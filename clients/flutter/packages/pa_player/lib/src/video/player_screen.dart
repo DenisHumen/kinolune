@@ -32,6 +32,7 @@ import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
 import '../subtitles/subtitle_style.dart';
 import '../system/hdr_window.dart';
+import '../system/loudness.dart';
 import '../system/media_session.dart';
 import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
@@ -165,6 +166,7 @@ class PlayerScreen extends StatefulWidget {
     this.onGoLive,
     this.liveSkips,
     this.mediaSession,
+    this.loudness,
     this.pip,
     this.pauseInBackground,
     this.tvLayout = false,
@@ -276,6 +278,10 @@ class PlayerScreen extends StatefulWidget {
 
   /// The system media session; default [SystemMediaSession.instance].
   final SystemMediaSession? mediaSession;
+
+  /// How loud the person set the app: the film starts so and says what they
+  /// change; null: every film starts at 100.
+  final PlayerLoudness? loudness;
 
   /// Picture-in-picture; default [SystemPip.instance].
   final SystemPip? pip;
@@ -583,6 +589,12 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     request = widget.request;
     _onProgress = widget.onProgress;
+    if (widget.loudness case final loud?) {
+      // A film muted before is no reason for this one to be silent.
+      if (loud.value == 0) loud.value = loud.heard;
+      if (loud.value != 100) engine.setVolume(loud.value);
+      loud.addListener(_onLoudness);
+    }
     _sessionClaim = (widget.mediaSession ?? SystemMediaSession.instance).claim(
       _onSessionCommand,
       debugLabel: 'video',
@@ -1961,6 +1973,7 @@ class PlayerScreenState extends State<PlayerScreen>
   @override
   void dispose() {
     _qualityTimer?.cancel();
+    widget.loudness?.removeListener(_onLoudness);
     if (_engineUnavailable) {
       _disposeUnavailable();
       return;
@@ -2311,9 +2324,13 @@ class PlayerScreenState extends State<PlayerScreen>
     _feedbackTimer = Timer(time, () => feedback.value = null);
   }
 
-  void setVolume(double v) {
-    if (_engineUnavailable) return;
-    final value = v.clamp(0.0, 100.0);
+  /// Changed elsewhere: the quick menu of a TV over the film.
+  void _onLoudness() {
+    final to = widget.loudness!.value;
+    if ((to - _userVolume).abs() > .01) _loud(to);
+  }
+
+  void _loud(double value) {
     // While the sleep timer fades, the new level is the user's; the fade
     // goes on from it.
     if (_sleepVolume != null) {
@@ -2322,6 +2339,13 @@ class PlayerScreenState extends State<PlayerScreen>
     } else {
       engine.setVolume(value);
     }
+  }
+
+  void setVolume(double v) {
+    if (_engineUnavailable) return;
+    final value = v.clamp(0.0, 100.0);
+    _loud(value);
+    widget.loudness?.value = value;
     final l = PaPlayerStrings.of(context);
     showFeedback(
       OsdFeedback(

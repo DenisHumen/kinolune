@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../engine/audio_profile.dart';
 import '../engine/media_kit_engine.dart';
 import '../engine/player_engine.dart';
 import '../play_request.dart';
+import '../system/loudness.dart';
 import '../system/media_session.dart';
 import '../system/music_session.dart';
 import 'audio_format.dart';
@@ -29,6 +32,7 @@ class MusicPlayerController extends ChangeNotifier {
     MusicQueue? queue,
     AudioProfile audioProfile = const AudioProfile(),
     SystemMediaSession? mediaSession,
+    this.loudness,
   }) : _factory = engineFactory ?? MediaKitEngine.create,
        queue = queue ?? MusicQueue(),
        _profile = audioProfile {
@@ -36,7 +40,13 @@ class MusicPlayerController extends ChangeNotifier {
       this,
       mediaSession ?? SystemMediaSession.instance,
     );
+    loudness?.addListener(_onLoudness);
   }
+
+  /// How loud the person set the app; null: as loud as the track.
+  final PlayerLoudness? loudness;
+
+  void _onLoudness() => unawaited(_engine?.setVolume(_volume));
 
   late final MusicSessionBinding _session;
 
@@ -99,6 +109,8 @@ class MusicPlayerController extends ChangeNotifier {
     if (e != null) return e;
     final created = _factory(video: false);
     created.state.addListener(_onEngine);
+    // Untouched at 100: what goes to the output stays bit for bit.
+    if (_volume != 100) unawaited(created.setVolume(_volume));
     return _engine = created;
   }
 
@@ -254,7 +266,8 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   double _fade = 1;
-  double get _volume => (_ducked ? duckedVolume : 100) * _fade;
+  double get _volume =>
+      (_ducked ? duckedVolume : 100) * _fade * ((loudness?.value ?? 100) / 100);
 
   /// The sleep timer fades the music out before the pause; 1 is its volume.
   Future<void> setFade(double factor) async {
@@ -534,6 +547,7 @@ class MusicPlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    loudness?.removeListener(_onLoudness);
     _session.dispose();
     _engine?.state.removeListener(_onEngine);
     _engine?.dispose();

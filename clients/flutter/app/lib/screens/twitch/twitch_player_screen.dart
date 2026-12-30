@@ -1157,6 +1157,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
             return KeyEventResult.handled;
           },
           child: PlayerScreen(
+            loudness: Services.read(context).loudness,
             key: _playerKey,
             request: request,
             engineFactory: ({bool video = true}) => _createEngine(),

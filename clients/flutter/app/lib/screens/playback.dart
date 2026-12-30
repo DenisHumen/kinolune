@@ -390,6 +390,7 @@ Future<void> _playVideo(
         controller: handoff,
         player: engineRef.player,
         child: PlayerScreen(
+          loudness: Services.read(context).loudness,
           filmHaptics: true,
           request: request,
           engineFactory: engineRef.wrap(

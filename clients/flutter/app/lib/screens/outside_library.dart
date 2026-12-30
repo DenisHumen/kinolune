@@ -50,6 +50,7 @@ Future<void> playOutsideLibrary(
     await passthrough.prepare();
     if (context.mounted && mine.wanted) {
       Widget player(BuildContext context) => PlayerScreen(
+        loudness: Services.read(context).loudness,
         filmHaptics: true,
         request: request,
         onProgress: onProgress ?? (_, _) {},

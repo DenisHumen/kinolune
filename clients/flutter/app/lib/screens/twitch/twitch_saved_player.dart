@@ -267,6 +267,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
     final services = _services;
     final tv = FormFactorScope.of(context) == FormFactor.tv;
     return PlayerScreen(
+      loudness: Services.read(context).loudness,
       key: _playerKey,
       request: widget.request,
       onProgress: widget.onProgress,
