@@ -25,6 +25,7 @@ export const TARGETS = [
   { lang: 'CSS', file: path.join(GEN, 'web', 'tokens.css'), emit: emitCss },
   // go:embed takes files of its own package only: the server admin has a copy.
   { lang: 'CSS (admin)', file: path.join(REPO_DIR, 'distro', 'admin', 'internal', 'webui', 'static', 'tokens.css'), emit: emitCss },
+  { lang: 'CSS (installer)', file: path.join(REPO_DIR, 'distro', 'installer', 'internal', 'web', 'static', 'tokens.css'), emit: emitCss },
 ];
 
 /** Generates every target from `dir`. @returns {Promise<{lang, file, content}[]>} */

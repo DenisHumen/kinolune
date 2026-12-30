@@ -78,6 +78,10 @@ type Options struct {
 	// glyphs of the old font: the first screen came out in Latin letters.
 	// Empty: no repaints (tests).
 	Repaint []time.Duration
+	// Web reads what the web page of the installer says (DIST-021); nil: there
+	// is none. It is asked again every WebPoll: the network comes up later.
+	Web     func() *WebState
+	WebPoll time.Duration
 }
 
 // Model is the Bubble Tea model of the installer.
@@ -115,6 +119,8 @@ type Model struct {
 	err      error
 	hash     string
 
+	web *WebState
+
 	menu    []string
 	menuIdx int
 
@@ -140,6 +146,7 @@ type (
 		err  error
 	}
 	tickMsg time.Time
+	webMsg  struct{}
 )
 
 // New builds the model.
@@ -160,6 +167,9 @@ func New(env Env, opt Options) *Model {
 	m.ifaces = env.Interfaces()
 	m.buildForms()
 	m.confirm = kit.NewInput("", false)
+	if opt.Web != nil {
+		m.web = opt.Web()
+	}
 	return m
 }
 
@@ -172,7 +182,14 @@ func (m *Model) Lang() string { return Languages[m.lang].Code }
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	return kit.Repaints(m.opt.Repaint)
+	return tea.Batch(kit.Repaints(m.opt.Repaint), m.pollWeb())
+}
+
+func (m *Model) pollWeb() tea.Cmd {
+	if m.opt.Web == nil || m.opt.WebPoll <= 0 {
+		return nil
+	}
+	return tea.Tick(m.opt.WebPoll, func(time.Time) tea.Msg { return webMsg{} })
 }
 
 func (m *Model) base() answers.Answers {
@@ -217,6 +234,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Clear the screen: the next frame is drawn whole, with the font
 		// the console has now.
 		return m, tea.ClearScreen
+	case webMsg:
+		m.web = m.opt.Web()
+		return m, m.pollWeb()
 	case tickMsg:
 		if m.scr != scrProgress {
 			return m, nil
@@ -293,25 +313,7 @@ func (m *Model) langKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m *Model) loadDisks() {
 	m.all, m.diskErr = m.env.Disks()
-	m.cands, m.blocked = nil, nil
-	for _, d := range m.all {
-		if d.Excluded {
-			m.blocked = append(m.blocked, blockedDisk{d, excludeText(m.lang, d)})
-			continue
-		}
-		if _, err := install.ResolveTarget(d.Path, m.all, nil); err != nil {
-			reason := err.Error()
-			for _, f := range d.Findings {
-				if f.Kind == disks.FindingMounted {
-					reason = tr(m.lang, "excl.mounted", f.Device, f.Detail)
-					break
-				}
-			}
-			m.blocked = append(m.blocked, blockedDisk{d, reason})
-			continue
-		}
-		m.cands = append(m.cands, d)
-	}
+	m.cands, m.blocked = splitDisks(m.lang, m.all)
 	if m.diskIdx >= len(m.cands) {
 		m.diskIdx = 0
 	}
@@ -534,38 +536,11 @@ var fieldRules = map[screen][]struct{ prefix, key string }{
 func (m *Model) checkScreen(s screen) string {
 	a := m.buildAnswers()
 	if s == scrUser {
-		pw, pw2 := m.forms[scrUser].Get("pw").In.Value(), m.forms[scrUser].Get("pw2").In.Value()
-		keep := pw == "" && pw2 == "" && a.User.PasswordHash != ""
-		switch {
-		case keep:
-		case len([]rune(pw)) < MinPasswordLen:
-			return tr(m.lang, "err.pw_short", MinPasswordLen)
-		case pw != pw2:
-			return tr(m.lang, "err.pw_mismatch")
+		if msg := passwordError(m.lang, a, m.forms[s].Get("pw").In.Value(), m.forms[s].Get("pw2").In.Value()); msg != "" {
+			return msg
 		}
 	}
-	a.ApplyDefaults()
-	if err := a.Validate(); err != nil {
-		for _, line := range strings.Split(err.Error(), "\n") {
-			for _, r := range fieldRules[s] {
-				if strings.HasPrefix(line, r.prefix) {
-					switch r.key {
-					case "err.root_size":
-						return tr(m.lang, r.key, answers.MinRootSizeGiB)
-					case "err.network":
-						return tr(m.lang, r.key, line)
-					}
-					return tr(m.lang, r.key)
-				}
-			}
-		}
-	}
-	if s == scrLayout && m.target != nil {
-		if _, err := install.PlanLayout(m.target.Path, m.target.Size, a.Disk); err != nil {
-			return tr(m.lang, "err.layout", err.Error())
-		}
-	}
-	return ""
+	return checkAnswers(m.lang, s, a, m.target)
 }
 
 // --- summary -------------------------------------------------------------
@@ -721,16 +696,7 @@ func (m *Model) doneKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 // SavedAnswers is the repeat-install answer file: what the user entered,
 // with the yescrypt hash instead of the password when the install made one.
 func (m *Model) SavedAnswers() ([]byte, bool) {
-	a := cloneAnswers(m.raw)
-	hashed := false
-	if m.hash != "" {
-		a.User.Password, a.User.PasswordHash = "", m.hash
-	}
-	if a.User.Password == "" {
-		hashed = true
-	}
-	b, _ := json.MarshalIndent(a, "", "  ")
-	return append(b, '\n'), hashed
+	return AnswerFile(m.raw, m.hash)
 }
 
 func (m *Model) saveKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {

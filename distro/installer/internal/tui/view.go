@@ -110,10 +110,45 @@ func (m *Model) viewLang(cw int) []string {
 		return out
 	}
 	out = append(out, kit.Wrap(tr(m.langIdx, "lang.intro"), cw)...)
+	out = append(out, m.viewWeb(cw)...)
 	if m.opt.DryRun {
 		out = append(out, "", kit.OK.Render(tr(m.langIdx, "sum.dryrun")))
 	}
 	return out
+}
+
+// viewWeb: where the page of the installer is and its PIN (DIST-021).
+func (m *Model) viewWeb(cw int) []string {
+	if m.web == nil {
+		return nil
+	}
+	out := []string{""}
+	switch {
+	case m.web.Phase == "installing":
+		return append(out, kit.Wrap(tr(m.langIdx, "web.installing"), cw)...)
+	case m.web.Phase == "done":
+		return append(out, kit.Wrap(tr(m.langIdx, "web.done"), cw)...)
+	case len(m.web.Addresses) == 0:
+		return append(out, kit.Wrap(tr(m.langIdx, "web.nonet"), cw)...)
+	}
+	out = append(out, tr(m.langIdx, "web.title"))
+	for i, a := range m.web.Addresses {
+		if i == 3 {
+			break
+		}
+		out = append(out, "  https://"+a)
+	}
+	out = append(out, "  "+kit.Sel.Render(tr(m.langIdx, "web.pin", spaced(m.web.PIN))))
+	return append(out, kit.Wrap(tr(m.langIdx, "web.warn"), cw)...)
+}
+
+// spaced splits a PIN in the middle: it is read from one screen and typed on
+// another.
+func spaced(pin string) string {
+	if len(pin) != 6 {
+		return pin
+	}
+	return pin[:3] + " " + pin[3:]
 }
 
 func (m *Model) viewDisk(cw int) []string {

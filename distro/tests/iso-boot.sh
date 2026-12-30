@@ -8,6 +8,7 @@
 # Checks: the GRUB menu shows "Install Kinolune OS"; the live system boots to the
 # full-screen installer (TUI, DIST-006; it owns tty1, not kmscon), which offers the empty
 # NVMe and explains why the ISO drive is not offered; Ctrl+C leads to the text menu; the
+# page for a phone (DIST-021) answers only with the PIN of the first screen; the text
 # menu lists the disks; in its shell the live system is Kinolune OS and the offline OS
 # image (payload) is in containers-storage; the installer passes a dry run on the NVMe,
 # from an answer file and through every TUI screen (wrong disk name refused).
@@ -25,11 +26,15 @@
 #      BOOT_TIMEOUT    seconds until the installer prompt (default 600);
 #      INSTALL=tui     the same through the TUI screens (DIST-006), plus the saved
 #                      repeat-install answer file (yescrypt hash, valid for --dry-run);
+#      INSTALL=web     the same from the page of the installer (DIST-021): PIN, answers,
+#                      progress, answer file, medium ejected, «Reboot» on the page;
 #      INSTALL=1       then install offline from the ISO onto the NVMe (unsigned payload,
 #                      ~10 min more), eject the ISO through QMP and reboot with the live
 #                      system's own `live_power` (BUG-032: no squashfs errors without the
 #                      medium), and boot the installed disk up to its login prompt;
 #      QMP_PORT        TCP port of the QEMU monitor on 127.0.0.1 (default 22542);
+#      WEB_PORT        TCP ports of the page on 127.0.0.1: HTTPS, and plain HTTP on the next
+#                      one (default 22543);
 #      SHOT            write a PNG of the VGA screen (tty1) when the first installer screen
 #                      is up (BUG-033: Cyrillic on the first screen).
 set -euo pipefail
@@ -40,6 +45,7 @@ LOG="${2:-${ISO%.iso}-serial.log}"
 PAYLOAD_TARGET="${PAYLOAD_TARGET:-ghcr.io/denishumen/alpha-os:stable}"
 SERIAL_PORT="${SERIAL_PORT:-22541}"
 QMP_PORT="${QMP_PORT:-22542}"
+WEB_PORT="${WEB_PORT:-22543}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"
 INSTALL="${INSTALL:-0}"
 FIRMWARE="${FIRMWARE:-uefi}"
@@ -93,19 +99,53 @@ nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
     -device ide-cd,drive=cd,id=cdrom0,bootindex=0 \
     -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
     -device nvme,serial=kinolunetarget,drive=nvm \
-    -nic none -display none \
+    -nic "user,restrict=on,hostfwd=tcp:127.0.0.1:${WEB_PORT}-:443,hostfwd=tcp:127.0.0.1:$((WEB_PORT + 1))-:80" -display none \
     -chardev "socket,id=s0,host=127.0.0.1,port=${SERIAL_PORT},server=on,wait=off" \
     -serial chardev:s0 \
     -qmp "tcp:127.0.0.1:${QMP_PORT},server=on,wait=off" \
     -daemonize -pidfile "${W}/qemu.pid"
 
 # Drive the serial console: wait for a pattern, then type. The transcript goes to LOG.
-python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" "${QMP_PORT}" "${SHOT:-}" "${FIRMWARE}" <<'EOF'
-import codecs, json, re, socket, sys, time
+python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" "${QMP_PORT}" "${SHOT:-}" "${FIRMWARE}" "${WEB_PORT}" <<'EOF'
+import codecs, http.client, json, re, socket, ssl, sys, time
 
 port, log_path, boot_timeout, payload = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4]
 mode = sys.argv[5]
 qmp_port, shot, firmware = int(sys.argv[6]), sys.argv[7], sys.argv[8]
+web_port = int(sys.argv[9])
+cookie = ""
+
+def web(method, path, body=None, timeout=60):
+    """The page of the installer (DIST-021), as a phone on the network: (status, answer)."""
+    global cookie
+    ctx = ssl.create_default_context()
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # made by the installer itself
+    c = http.client.HTTPSConnection("127.0.0.1", web_port, timeout=timeout, context=ctx)
+    headers = {"Cookie": cookie, "Origin": f"https://127.0.0.1:{web_port}"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    c.request(method, path, None if body is None else json.dumps(body), headers)
+    r = c.getresponse()
+    data = r.read()
+    if r.getheader("Set-Cookie"):
+        cookie = r.getheader("Set-Cookie").split(";")[0]
+    c.close()
+    return r.status, json.loads(data) if data else {}
+
+def web_must(want, what, method, path, body=None):
+    code, answer = web(method, path, body)
+    if code != want:
+        sys.exit(f"FAILED: web: {what}: {code}, expected {want}: {answer}")
+    print(f"==> OK web: {what}", flush=True)
+    return answer
+
+def web_form(password):
+    """The answers of the page with the empty NVMe chosen."""
+    m = web_must(200, "disks and ports", "GET", "/api/machine?lang=en")
+    found = [d for d in m["disks"] if d["name"] == "nvme0n1"]
+    if len(m["disks"]) != 1 or not found or not m["blocked"]:
+        sys.exit(f"FAILED: web: disks: {m}")
+    return {**m["defaults"], "lang": "en", "disk": found[0]["id"], "password": password, "again": password, "confirm": ""}
 
 def qmp(command, **arguments):
     """One command on the QEMU monitor (QMP); returns its reply."""
@@ -122,7 +162,7 @@ def qmp(command, **arguments):
     if "error" in reply:
         sys.exit(f"FAILED: QMP {command}: {reply['error']}")
     return reply["return"]
-install = mode in ("1", "tui")
+install = mode in ("1", "tui", "web")
 log = open(log_path, "wb")
 dec = codecs.getincrementaldecoder("utf-8")("replace")
 buf = ""
@@ -204,6 +244,23 @@ if shot:
     qmp("screendump", filename=shot)
     print(f"==> OK VGA screen of the first installer screen: {shot}", flush=True)
 wait(r"Українська", 30, "language list")
+# DIST-021: the first screen says where the page is and its PIN; nothing without the PIN.
+m = wait(r"https://10\.0\.2\.\d+[\s\S]*?PIN-код: (\d{3}) (\d{3})", 90, "first screen shows the address and the PIN of the page")
+pin = m.group(1) + m.group(2)
+c = http.client.HTTPConnection("127.0.0.1", web_port + 1, timeout=60)
+c.request("GET", "/", headers={"Host": "10.0.2.15"})
+r = c.getresponse()
+if r.status != 307 or r.getheader("Location") != "https://10.0.2.15/":
+    sys.exit(f"FAILED: web: plain HTTP: {r.status} {r.getheader('Location')}")
+web_must(401, "no disks without the PIN", "GET", "/api/machine")
+web_must(401, "no installation without the PIN", "POST", "/api/install", {})
+web_must(401, "no reboot without the PIN", "POST", "/api/power", {"action": "reboot"})
+web_must(401, "a wrong PIN is refused", "POST", "/api/login", {"pin": f"{(int(pin) + 1) % 1000000:06d}"})
+web_must(200, "the PIN of the screen lets in", "POST", "/api/login", {"pin": pin})
+form = web_form("smoke-test-pw")
+if web_must(200, "answers checked", "POST", "/api/check", form)["errors"]:
+    sys.exit("FAILED: web: the default answers are refused")
+web_must(422, "nothing is erased without the name of the disk", "POST", "/api/install", {**form, "confirm": "sda"})
 send(DOWN)
 send(ENTER)
 wait(r"System disk", 60, "TUI disk screen (English)")
@@ -330,6 +387,41 @@ if mode == "tui":
     if m.groups() != ("1", "0", "0"):
         sys.exit(f"FAILED: saved answer file: hash/clear-text/dry-run = {m.groups()}")
     send("systemctl poweroff\r")
+elif mode == "web":
+    # Real offline installation from a "phone". The page starts again with an answer file
+    # for what it does not ask (unsigned test payload, serial console).
+    send("printf '%s' '{\"version\":1,\"image\":{\"enforce_signature_policy\":false},"
+         "\"kernel_args\":[\"console=ttyS0,115200\"]}' > /root/base.json; systemctl stop alpha-live-web; "
+         "systemd-run --unit=web-test --setenv=HOME=/root alpha-installer web --answers /root/base.json --pin 271828; "
+         "sleep 5; echo WEB\"\"TEST=$(systemctl is-active web-test)\r")
+    wait(r"WEBTEST=active\r?\n", 60, "web install: page started with an answer file")
+    web_must(401, "the old session is gone", "GET", "/api/status")
+    web_must(200, "signed in", "POST", "/api/login", {"pin": "271828"})
+    form = {**web_form("smoke-test-pw"), "hostname": "kinolune-iso", "data": True, "root_gib": 20, "confirm": "nvme0n1"}
+    web_must(202, "installation started", "POST", "/api/install", form)
+    web_must(409, "no reboot in the middle", "POST", "/api/power", {"action": "reboot"})
+    # The other console cannot install over it.
+    send("flock -n /run/alpha-live/install.lock true; echo LO\"\"CK=$?\r")
+    wait(r"LOCK=1\r?\n", 30, "web install: the consoles are locked out")
+    end, moved, st = time.time() + 1800, 0, {}
+    while time.time() < end:
+        _, st = web("GET", "/api/status")
+        if st["phase"] != "installing":
+            break
+        copy = next(t for t in st["tasks"] if t["id"] == "copy")
+        moved += bool(copy.get("speed")) and 0 < copy["fraction"] < 1
+        time.sleep(2)
+    if st["phase"] != "done" or moved < 3:
+        sys.exit(f"FAILED: web install: {st}, progress of the copy seen {moved} times")
+    print(f"==> OK web install finished in {st['elapsed']} s, {st['url']}", flush=True)
+    saved = web_must(200, "answer file", "GET", "/api/answers")
+    if not saved["user"].get("password_hash", "").startswith("$y$") or "smoke-test-pw" in json.dumps(saved):
+        sys.exit("FAILED: web: the answer file has no hash or has the password")
+    # The stick is out first, then «Reboot» on the phone (BUG-032).
+    qmp("eject", id="cdrom0", force=True)
+    print("==> OK installer medium ejected (QMP)", flush=True)
+    web_must(202, "reboot", "POST", "/api/power", {"action": "reboot"})
+    wait(r"kinolune-iso login:", 600, "rebooted without the medium into the installed system")
 elif install:
     # Real offline installation from the ISO onto the NVMe (unsigned test payload).
     send("printf '%s' '{\"version\":1,\"disk\":{\"path\":\"/dev/nvme0n1\",\"data_partition\":true,\"root_size_gib\":20},"
