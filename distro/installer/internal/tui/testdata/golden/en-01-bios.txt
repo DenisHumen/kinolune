@@ -1,0 +1,24 @@
+ Kinolune OS 0.1.0 - Встановлення
+
+ Мова / Language / Язык
+
+   Українська
+ > English
+   Русский
+
+ This computer was started in the old BIOS mode
+ Kinolune OS works only with UEFI. It will not be installed, the disks are
+ untouched.
+
+ Power off, turn UEFI on and start the installer again:
+ - Computer: turn off CSM (Legacy) in the BIOS settings (Del or F2), then
+   choose the USB stick marked UEFI in the boot menu.
+ - Proxmox: Hardware, BIOS: OVMF (UEFI), then Add, EFI Disk.
+ - VirtualBox: Settings, System, Enable EFI.
+
+
+
+
+
+
+ Up/Down: language  Enter: power off or reboot
