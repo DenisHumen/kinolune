@@ -2,6 +2,8 @@
 
 package client
 
+import "cmp"
+
 import "time"
 
 // The parts of the API answers the screens show. The names are checked
@@ -63,12 +65,24 @@ type Storage struct {
 // Pool is a storage pool.
 type Pool struct {
 	Name    string      `json:"name"`
+	Title   string      `json:"title"`
 	Layout  string      `json:"layout"`
 	UUID    string      `json:"uuid"`
 	Mounted bool        `json:"mounted"`
 	Size    uint64      `json:"size"`
 	Free    uint64      `json:"free"`
 	Health  *PoolHealth `json:"health"`
+}
+
+// Label is what people call the pool (DIST-046).
+func (p Pool) Label() string { return cmp.Or(p.Title, p.Name) }
+
+// PoolChange is a change of the disks or the protection of a pool (DIST-046).
+type PoolChange struct {
+	Phase    string  `json:"phase"`
+	Back     bool    `json:"back"`
+	Progress float64 `json:"progress"`
+	Error    string  `json:"error"`
 }
 
 // PoolHealth is the state of a pool and its disks.
@@ -80,8 +94,12 @@ type PoolHealth struct {
 	Interrupted bool `json:"interrupted"`
 	// OneCopy: part of the pool lies on one disk only (BUG-396).
 	OneCopy bool `json:"one_copy"`
+	// Change is under way or has stopped (DIST-046).
+	Change *PoolChange `json:"change"`
 	// FolderAway: the pool is mounted, its media folder is not (BUG-396).
 	FolderAway bool `json:"folder_away"`
+	// ReadOnly: a disk is missing, files can only be read (BUG-421).
+	ReadOnly bool `json:"read_only"`
 	// Problem: why the pool is not mounted, or its check failed (BUG-396).
 	Problem string `json:"problem"`
 	// Old: replaced disks that are still in the machine (BUG-396).

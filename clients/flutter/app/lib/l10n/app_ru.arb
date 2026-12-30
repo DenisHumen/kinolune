@@ -2156,6 +2156,7 @@
   "serverOsCheck": "Проверить обновления",
   "serverOsChecked": "Проверено: {when}",
   "serverOsChecking": "Проверяем обновления…",
+  "serverOsDisksBusy": "Сейчас данные копируются между дисками сервера. После перезагрузки это может начаться заново.",
   "serverOsDownloading": "Скачиваем обновление…",
   "serverOsInstall": "Установить сейчас",
   "serverOsInstallConfirm": "Установить обновление {version}?",

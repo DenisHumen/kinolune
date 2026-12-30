@@ -429,6 +429,7 @@ class ServerOsUpdate {
     this.auto = 'off',
     this.window = '',
     this.watching = 0,
+    this.disksBusy = false,
     this.notes = const {},
     this.downloadSize,
   });
@@ -466,6 +467,10 @@ class ServerOsUpdate {
 
   /// Devices playing something of this server now.
   final int watching;
+
+  /// Data is being copied between the disks of the server: a restart may make
+  /// it begin again.
+  final bool disksBusy;
 
   /// Release notes of [availableVersion] by language (`ru`, `en`, `uk`),
   /// from the channel manifest (DIST-036); empty when there are none.
