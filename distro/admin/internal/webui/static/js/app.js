@@ -6,7 +6,7 @@
 
 import { pending as addressPending } from './pages/address.js';
 import { ApiError, detectFeatures, get, info, login, logout, onLoggedOut, session } from './api.js';
-import { LANGS, currentLang, has, initI18n, langSaved, setLang, t, tn } from './i18n.js';
+import { LANGS, currentLang, has, initI18n, langSaved, osFullName, setLang, t, tn } from './i18n.js';
 import { buildLens } from './glass.js';
 import { levels, store, worst } from './store.js';
 import {
@@ -625,7 +625,7 @@ function syncSyntheticTasks() {
   const upd = store.data('update');
   const op = upd && upd.operation;
   if (op) {
-    const v = (upd.available && upd.available.version) || '';
+    const v = osFullName(upd.available && upd.available.version);
     const prog = Number(op.progress);
     lastUpdOp = { kind: op.kind, at: Date.parse(op.started_at) || Date.now() };
     tasks.upsert('sys-update', { label: t(`task.op.${op.kind}`, { v }), progress: Number.isFinite(prog) ? (prog > 1 ? prog / 100 : prog) : undefined });

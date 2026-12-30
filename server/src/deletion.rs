@@ -3,7 +3,7 @@
 //!
 //! Whatever is in a library can be deleted, with nothing to set up first; the
 //! owner may forbid it (`[folders] keep_files`). What is deleted goes to the
-//! trash of its library (`.kinolune-trash`) with its subtitles and pictures,
+//! trash of its disk (`.kinolune-trash` in the library) with its subtitles and pictures,
 //! comes back from there with its history, and leaves for good after
 //! [`TRASH_KEEP`]. With `permanent` it goes at once.
 //!
@@ -538,15 +538,8 @@ pub(crate) async fn purge(
 ) -> Result<StatusCode, AuthError> {
     admin(&auth, who, peer)?;
     blocking(move || {
-        let gone = || AuthError::NotFound("no such item in the trash");
         let fs = trash_of(&libraries, library)?;
-        let item = files::list_trash(fs.as_ref())
-            .map_err(|e| vfs_error(&e))?
-            .into_iter()
-            .find(|i| i.id == id)
-            .ok_or_else(gone)?;
-        let folder = item.path.parent().ok_or_else(gone)?;
-        files::delete_permanently(fs.as_ref(), &folder).map_err(|e| vfs_error(&e))?;
+        files::delete_from_trash(fs.as_ref(), &id).map_err(|e| vfs_error(&e))?;
         Ok(())
     })
     .await?;

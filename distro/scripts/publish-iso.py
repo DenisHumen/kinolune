@@ -255,6 +255,12 @@ def read_index():
 def prepare(a):
     if not VERSION.fullmatch(a.version) or ".." in a.version:
         die(f"bad version {a.version!r}")
+    # The installer and the installed system call themselves what the build put inside
+    # (BUG-428: alpha.1 went out with 0.0.0-ci.131 in it). build-iso.sh writes it into the name.
+    inside = re.fullmatch(r"kinolune-os-(.+?)(?:_[0-9a-z.]+)?-x86_64\.iso", os.path.basename(a.iso))
+    if not inside or inside[1] != a.version:
+        die(f"the system in {os.path.basename(a.iso)} is version {inside[1] if inside else 'unknown'}, not {a.version}: "
+            "put the version into distro/version.txt and build the ISO again")
     os.makedirs(a.out, exist_ok=True)
     sha = hashes(a.iso)
     checked_results(a.results, sha)

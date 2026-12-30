@@ -315,6 +315,9 @@ check "admin's share folders" test "$(vm stat -c '%U:%a' /var/srv/users/admin)" 
 check "SSH on (keys were given), keys only" test "$(vm systemctl is-enabled sshd.service)" = enabled
 # DIST-008: services answer on their health endpoints.
 check "media server answers (/health)" vm "curl -fsSk https://127.0.0.1:8487/health"
+# UI-086: the name given to the installer is the one the apps show.
+check "the media server has the name of the installer" python3 -c 'import json,sys; assert json.load(sys.stdin)["name"]=="kinolune-test"' \
+    <<< "$(vm "curl -fsSk https://127.0.0.1:8487/api/v1/web/info")"
 check "admin answers (/healthz)" vm "curl -fsSk https://127.0.0.1/healthz"
 if [[ "${VM_SECURE_BOOT:-0}" == 1 ]]; then
     # SecureBoot EFI variable: 4 attribute bytes, then 1 = on.
@@ -480,6 +483,16 @@ POOL
     check "file kept on the pool" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
     # The media server runs as a dynamic user in alpha-users: the same here.
     check "the media server's user reads the pool" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users cat /var/srv/media/media/from-the-pool.txt")" = pool-ok
+    # SRV-030: the owner deletes a film of the pool from the app; under SELinux here,
+    # everything else about it is film-keeper.sh.
+    vm "mkdir -p '/var/srv/media/media/Solaris (1972)' && head -c 90000 /dev/urandom > '/var/srv/media/media/Solaris (1972)/Solaris.1972.mkv'"
+    vm "cat > /root/film_api.py" < "${DISTRO_DIR}/tests/film_api.py"
+    vm "python3 -I /root/film_api.py add" > "${W}/film.txt" || true
+    check "a film of the pool goes to the trash of the pool" \
+        vm "python3 -I /root/film_api.py delete Solaris false | grep ^200 && ls /var/srv/media/media/.kinolune-trash/*/Solaris*/Solaris.1972.mkv && test ! -e /var/srv/media/.kinolune-trash"
+    check "the keeper of films runs, the server cannot change them" \
+        vm "systemctl is-active alpha-media-keeper && journalctl -b -u alpha-media | grep 'changes files only in its own folders'"
+    vm "rm -rf /var/srv/media/media/.kinolune-trash"
     # The first sync goes on over the restart: when it ends, nothing may be left to say
     # about the pool (the steps below restart the machine three more times).
     vm "mdadm --wait /dev/md/media" || true
@@ -797,16 +810,24 @@ if (( HDDS >= 7 )) && [[ "${ONLY_ARCHIVE:-0}" != 1 ]]; then
     for late in $(seq 1 "${LATE_DISKS:-3}"); do
         out="${present[$((late % 2))]}"
         # systemd learns of a mount made past it a moment later (it slows down reading many
-        # changes): until then "stop" does nothing, and the disk would leave an open pool.
-        vm "for i in \$(seq 30); do
+        # changes): until then "stop" does nothing, and the disk would leave an open pool. The
+        # service that runs after every mount would mount the pool again: it has to be through.
+        vm "disk=\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'); test -n \"\$disk\" || exit 1
+            quiet=0
+            for i in \$(seq 60); do
                 systemctl stop var-srv-media-mirror.mount var-srv-pools-mirror.mount
-                mountpoint -q /var/srv/pools/mirror || break; sleep 1
-            done; ! mountpoint -q /var/srv/pools/mirror" || die "FAILED: late disk ${late}: the pool stays mounted"
-        vm "echo 1 > /sys/block/\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}')/device/delete
-            btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block
+                if mountpoint -q /var/srv/pools/mirror || [ \"\$(systemctl show -P ActiveState kinolune-pool-mounts.service)\" != inactive ]
+                then quiet=0; else quiet=\$((quiet + 1)); fi
+                [ \$quiet -lt 4 ] || break; sleep 1
+            done
+            [ \$quiet -ge 4 ] || exit 1
+            echo 1 > /sys/block/\$disk/device/delete
+            ! mountpoint -q /var/srv/pools/mirror" || die "FAILED: late disk ${late}: the pool stays mounted"
+        vm "btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block
             systemctl start var-srv-pools-mirror.mount; systemctl start kinolune-pool-mounts.service" || true
         check "late disk ${late}: open for reading without it" in_place
         check "late disk ${late}: the files can be read" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+        vm "findmnt -rno TARGET,SOURCE,OPTIONS | grep mirror; journalctl -b --no-pager -n 150" > "${W}/late-${late}.log" || true
         check "late disk ${late}: nothing can be written" vm "! touch /var/srv/media/mirror/new 2>/dev/null && ! touch /var/srv/pools/mirror/new 2>/dev/null"
         vm "for h in /sys/class/scsi_host/host*/scan; do echo '- - -' > \$h; done; udevadm settle; systemctl start alpha-pool-health.service"
         wait_pool mirror ok 120
@@ -856,7 +877,8 @@ if (( HDDS >= 7 )) && [[ "${ONLY_ARCHIVE:-0}" != 1 ]]; then
 fi
 
 # --- 12. changing, moving and deleting a pool (DIST-046) ------------------------------------
-if (( HDDS >= 7 )) && [[ "${ONLY_ARCHIVE:-0}" != 1 ]]; then
+# It goes on with the disk that step 9 took out, so not after ONLY_MIRROR.
+if (( HDDS >= 7 )) && [[ "${ONLY_MIRROR:-0}" != 1 && "${ONLY_ARCHIVE:-0}" != 1 ]]; then
     log "Step 12: a pool grows, shrinks, changes its protection, goes away, comes back and is deleted"
     PW='"admin_password":"kinolune-test-pw"'
     pools=/api/v1/storage/pools
@@ -899,7 +921,7 @@ sys.exit(0 if eval(sys.argv[1], {"p": p}) else 1)' "$3"
     disk2="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd2/ {print \$1}'")"
     [[ -n "${disk2}" ]] || die "the second SATA disk is not there"
     vm "wipefs -aq /dev/${disk2}; udevadm settle; head -c 400M /dev/urandom > /var/srv/media/media/grow.bin && sync &&
-        cd /var/srv/media/media && sha256sum grow.bin from-the-pool.txt > /root/media.sha"
+        cd /var/srv/media/media && sha256sum grow.bin from-the-pool.txt > /root/media.sha && sync"
     before="$(pool_size media)"
     grow='{"goal":"balanced","disks":["QEMU-HARDDISK-kinolunehdd2"],"remove":[]'
     check "the plan of the fourth disk: more room, one disk may still fail" \
@@ -934,7 +956,7 @@ sys.exit(0 if eval(sys.argv[1], {"p": p}) else 1)' "$3"
     settled mirror
     check "the mirror has three copies" mirror_is 3 RAID1C3
     check "the files are intact with three copies" mirror_files mirror
-    vm "cd /var/srv/media/mirror && head -c 3G /dev/urandom > shrink.bin && sync && sha256sum shrink.bin >> /root/mirror.sha"
+    vm "cd /var/srv/media/mirror && head -c 3G /dev/urandom > shrink.bin && sync && sha256sum shrink.bin >> /root/mirror.sha && sync"
     leaves="$(vm "btrfs filesystem show /var/srv/pools/mirror | awk '/devid/ {print \$2}' | sort -n | tail -1")"
     out_node="$(vm "btrfs filesystem show /var/srv/pools/mirror | awk '/devid *${leaves} / {print \$NF}'")"
     out_serial="$(vm "lsblk -dno SERIAL ${out_node}")"
@@ -994,7 +1016,8 @@ fi
 # --- 13. a media archive (DIST-023) ----------------------------------------------------------
 # All its operations are in admin/tests/archive-container.sh; here is what only the installed
 # system has: SELinux, Samba, the timer, a start of the machine, a disk that really goes away.
-if (( HDDS >= 7 )); then
+# The three disks are free after step 12.
+if (( HDDS >= 7 )) && [[ "${ONLY_MIRROR:-0}" != 1 ]]; then
     log "Step 13: a media archive loses a disk and gets its files back"
     PW='"admin_password":"kinolune-test-pw"'
     archives=/api/v1/storage/archives

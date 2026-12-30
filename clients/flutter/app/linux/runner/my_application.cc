@@ -95,6 +95,57 @@ static void set_initial_size(GtkWindow* window) {
   gtk_window_set_default_size(window, width, height);
 }
 
+// `--tv` among the arguments: the TV mode, over the whole screen.
+static gboolean starts_in_tv_mode(GStrv arguments) {
+  return arguments != nullptr &&
+         g_strv_contains(const_cast<const gchar* const*>(arguments), "--tv");
+}
+
+struct WindowSize {
+  gint width;
+  gint height;
+};
+
+// A window that opened over the whole screen has no size of its own to go
+// back to: it gets the usual one when it first leaves the full screen.
+static gboolean first_leave_cb(GtkWidget* widget, GdkEventWindowState* event,
+                               gpointer user_data) {
+  if ((event->changed_mask & GDK_WINDOW_STATE_FULLSCREEN) == 0 ||
+      (event->new_window_state & GDK_WINDOW_STATE_FULLSCREEN) != 0) {
+    return FALSE;
+  }
+  const WindowSize size = *static_cast<WindowSize*>(user_data);
+  g_signal_handlers_disconnect_by_func(
+      widget, reinterpret_cast<gpointer>(first_leave_cb), user_data);
+  gtk_window_resize(GTK_WINDOW(widget), size.width, size.height);
+  return FALSE;
+}
+
+// BUG-394: the TV mode opens over the whole screen. When Dart asked for that
+// after its first frame, the frame of a 1280x800 window was shown in a corner
+// of the screen, with noise in the rest. The first frame is drawn before the
+// window is shown, so it needs the size of the monitor too. With monitors of
+// different sizes the compositor may pick another one, and the first frame is
+// then drawn anew, as before.
+static void open_fullscreen(GtkWindow* window) {
+  GdkDisplay* display = gdk_display_get_default();
+  if (display == nullptr) return;
+  GdkMonitor* monitor = gdk_display_get_primary_monitor(display);
+  if (monitor == nullptr) monitor = gdk_display_get_monitor(display, 0);
+  if (monitor != nullptr) {
+    GdkRectangle area;
+    gdk_monitor_get_geometry(monitor, &area);
+    WindowSize* usual = g_new0(WindowSize, 1);
+    gtk_window_get_default_size(window, &usual->width, &usual->height);
+    g_signal_connect_data(
+        window, "window-state-event", G_CALLBACK(first_leave_cb), usual,
+        [](gpointer data, GClosure*) { g_free(data); },
+        static_cast<GConnectFlags>(0));
+    gtk_window_set_default_size(window, area.width, area.height);
+  }
+  gtk_window_fullscreen(window);
+}
+
 // UI-022: native window decorations. GNOME (and the desktops built like it)
 // draws the title bar inside the window, so there the window gets a GTK
 // header bar; KDE Plasma, Xfce, Cinnamon, MATE and the rest decorate windows
@@ -207,6 +258,9 @@ static void my_application_activate(GApplication* application) {
   g_object_add_weak_pointer(G_OBJECT(window),
                             reinterpret_cast<gpointer*>(&self->window));
   set_initial_size(window);
+  if (starts_in_tv_mode(self->dart_entrypoint_arguments)) {
+    open_fullscreen(window);
+  }
 
   if (use_header_bar()) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());

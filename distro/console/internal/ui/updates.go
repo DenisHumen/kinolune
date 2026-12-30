@@ -63,20 +63,22 @@ func (m *Model) updatesPage() *page {
 		}
 		if u.LastError != nil && u.Operation == nil {
 			if key := "upd.err." + u.LastError.Code; m.d.Has(key) {
-				rows = append(rows, m.indented(m.t(key, "v", u.LastError.Version))...)
+				rows = append(rows, m.indented(m.t(key, "v", client.ShowVersion(u.LastError.Version)))...)
 			} else {
 				rows = append(rows, m.indented(m.t("tui.upd_failed"))...)
 				rows = append(rows, m.indented(m.cut(u.LastError.Message, 3*(bodyW-2)))...)
 			}
 		}
 		rows = append(rows, row{})
-		current := u.CurrentVersion
+		current := client.ShowVersion(u.CurrentVersion)
 		if current == "" {
 			current = s.Booted.Name()
 		}
-		available, staged, last, checked, window := u.Available.Name(), "", "", "", ""
+		// A version with its build leaves no room beside it: the size and the result
+		// get a line of their own.
+		available, size, staged, last, result, checked, window := u.Available.Name(), "", "", "", "", "", ""
 		if available != "" && u.Rollout != nil && u.Rollout.Size > 0 {
-			available += ", " + m.t("tui.to_download", "size", m.bytes(u.Rollout.Size))
+			size = m.t("tui.to_download", "size", m.bytes(u.Rollout.Size))
 		}
 		if s.Staged.Name() != u.Available.Name() {
 			staged = s.Staged.Name()
@@ -88,14 +90,14 @@ func (m *Model) updatesPage() *page {
 			window = m.when(*s.NextWindow)
 		}
 		if a := s.LastApply; a != nil {
-			last = a.Version
+			last = client.ShowVersion(a.Version)
 			if key := "upd.result." + a.Result; m.d.Has(key) {
-				last += ", " + m.t(key)
+				result = m.t(key)
 			}
 		}
-		rows = append(rows, m.facts(m.t("upd.current"), current, m.t("upd.available"), available, m.t("upd.staged"), staged,
+		rows = append(rows, m.facts(m.t("upd.current"), current, m.t("upd.available"), available, "", size, m.t("upd.staged"), staged,
 			m.t("upd.previous"), s.Rollback.Name(), m.t("upd.last_check"), checked, m.t("upd.next_window"), window,
-			m.t("upd.last_apply"), last)...)
+			m.t("upd.last_apply"), last, "", result)...)
 		if u.Failed && u.Available != nil {
 			rows = append(rows, row{})
 			rows = append(rows, m.indented(m.t("upd.failed", "v", u.Available.Name()))...)
@@ -152,7 +154,7 @@ func (m *Model) updateActions(s *client.Update) []row {
 			return m.guarded(question{path: path + "apply", body: map[string]any{"when": "now"},
 				title: func() string { return m.t("node.apply_q", "v", v) },
 				texts: func() []string {
-					return []string{m.t("upd.apply_now_text"), m.t("tui.apply_safe", "v", u.CurrentVersion)}
+					return []string{m.t("upd.apply_now_text"), m.t("tui.apply_safe", "v", client.ShowVersion(u.CurrentVersion))}
 				},
 				ok:    func() string { return m.t("upd.apply_now_ok") },
 				after: func() tea.Cmd { m.say(m.t("upd.applying"), false); return nil }})

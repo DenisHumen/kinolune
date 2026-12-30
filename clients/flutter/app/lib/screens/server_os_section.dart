@@ -207,7 +207,7 @@ class _ServerOsSectionState extends State<ServerOsSection> {
   /// What is going on, in one line.
   (IconData, String) _headline(ServerOsUpdate os) {
     final l = context.l10n;
-    final next = os.availableVersion;
+    final next = os.availableName;
     final (from, to) = _window(os);
     if (_restarting != null && os.operation == null) {
       return (Icons.restart_alt, l.serverOsRestarting);
@@ -300,7 +300,7 @@ class _ServerOsSectionState extends State<ServerOsSection> {
                     const SizedBox(height: 2),
                     Text(
                       [
-                        if (os.version case final v?) l.serverOsVersion(v),
+                        if (os.versionName case final v?) l.serverOsVersion(v),
                         if (os.lastCheck case final t?)
                           l.serverOsChecked(_when(t)),
                       ].join('. '),
@@ -339,7 +339,7 @@ class _ServerOsSectionState extends State<ServerOsSection> {
                     onPressed: idle
                         ? () => _restart(
                             ServerOsAction.install,
-                            l.serverOsInstallConfirm(os.availableVersion ?? ''),
+                            l.serverOsInstallConfirm(os.availableName ?? ''),
                           )
                         : null,
                   ),
@@ -405,7 +405,7 @@ class _ServerOsSectionState extends State<ServerOsSection> {
           },
         ),
         // Seldom needed: a row at the end, not a button beside «Install».
-        if (os.previousVersion case final previous?
+        if (os.previousName case final previous?
             when !working && os.state != ServerOsState.rollbackQueued)
           SettingsTile(
             key: const ValueKey('server-os-rollback'),

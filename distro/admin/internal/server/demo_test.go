@@ -117,7 +117,7 @@ func demoUpdated(t *testing.T) string {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
-	state, current, next, prev := "available", "45.20261201.1", "45.20261218.1", "45.20261120.1"
+	state, current, next, prev := "available", "0.1.0-alpha.1+45.20261201.1", "0.1.0-alpha.1+45.20261218.1", "0.1.0-alpha.0+45.20261120.1"
 	settings := map[string]any{"channel": "stable", "auto": "download", "window": "03:00-05:00"}
 	checked := time.Now().Add(-2 * time.Hour)
 	// A download stays "running" for a while, so the task dock shows a live operation.

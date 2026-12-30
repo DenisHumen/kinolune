@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MPL-2.0
+# Deletes films for the owner of the media server (SRV-030). The server asks
+# over a socket that only its own account may use; the keeper touches media
+# files and what goes with them, nothing else (server/src/keeper.rs). Started
+# by alpha-media.service, there is nothing to set up.
+[Unit]
+Description=Kinolune media server: deletes films for the owner
+PartOf=alpha-media.service
+
+[Service]
+Type=simple
+# alpha-media is the dynamic user of alpha-media.service.
+ExecStart=/usr/libexec/alpha/alpha-media keep-files alpha-media /run/alpha-media-keeper/keeper.sock
+RuntimeDirectory=alpha-media-keeper
+Environment=NO_COLOR=1
+Restart=on-failure
+RestartSec=5
+# What it makes in the Media share (a folder a film comes back to) belongs to
+# the people of the share as everything there: group alpha-users may write.
+UMask=0002
+
+# The films belong to people: the one right it has is to pass permissions,
+# and the Media share is the only place it can change.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ReadWritePaths=/var/srv/media
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/var/srv/users -/var/srv/timemachine -/var/lib/private -/etc/alpha-media
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

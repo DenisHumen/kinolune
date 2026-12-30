@@ -160,6 +160,8 @@ func (c *Creator) TakeOff(ctx context.Context, pool string, erase bool) error {
 		}
 		_, _ = c.Run.Run(ctx, "", "systemctl", "stop", u+pool+".service")
 	}
+	// It mounts what is not mounted and could be in the middle of it.
+	_, _ = c.Run.Run(ctx, "", "systemctl", "stop", "kinolune-pool-mounts.service")
 	units, dirs := c.mountUnits(pool)
 	back := func() {
 		ctx := context.WithoutCancel(ctx)

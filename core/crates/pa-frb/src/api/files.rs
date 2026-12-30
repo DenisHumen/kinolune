@@ -424,11 +424,7 @@ impl CoreLibrary {
     /// Deletes trash item `id` for good.
     pub fn files_delete_from_trash(&self, source_id: i64, id: String) -> Result<()> {
         let vfs = self.files_vfs(source_id)?;
-        let item = VfsPath::root()
-            .join(f::TRASH_DIR)
-            .and_then(|t| t.join(&id))
-            .map_err(|e| vfs_error(&e))?;
-        f::delete_permanently(vfs.as_ref(), &item).map_err(|e| vfs_error(&e))?;
+        f::delete_from_trash(vfs.as_ref(), &id).map_err(|e| vfs_error(&e))?;
         Ok(())
     }
 

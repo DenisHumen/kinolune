@@ -27,7 +27,7 @@
   "modules": [
     "title",
     "separator",
-    "os",
+    { "type": "os", "format": "{name} {version} {arch}" },
     "host",
     "kernel",
     "uptime",
