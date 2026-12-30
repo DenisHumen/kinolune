@@ -11,6 +11,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "mini_window.h"
 #include "twitch_webview.h"
+#include "video_window.h"
 #include "window_presence.h"
 
 // UI-022 (ADR-0117): one copy of the app per user. GApplication owns the
@@ -264,6 +265,9 @@ static void my_application_activate(GApplication* application) {
 
   // PLAY-DSK-008: the monitor a film fills.
   display_window_register(view, window);
+
+  // PLAY-DSK-003: HDR films under the window.
+  video_window_register(view, window);
 
   // BUG-330: a minimized window is hidden under Wayland too.
   window_presence_register(view, window);

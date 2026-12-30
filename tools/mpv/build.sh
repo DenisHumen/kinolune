@@ -75,6 +75,7 @@ install_licenses() {
     if [ "$T_OS" = linux ]; then
         cp "$SRC_DIR/libdisplay_info/LICENSE" "$dst/libdisplay-info-LICENSE"
         cp /usr/share/doc/hwdata/copyright "$dst/hwdata-pnp.ids-copyright"
+        cp "$SRC_DIR/glslang/LICENSE.txt" "$dst/glslang-LICENSE.txt"
     fi
     if [ "$T_OS" = windows ]; then
         cp "$SRC_DIR/zlib/LICENSE" "$dst/zlib-LICENSE"
@@ -109,6 +110,9 @@ write_buildinfo() {
         if [ "$T_OS" = darwin ]; then
             echo "  static inside libmpv (Apple): glslang, MoltenVK (Vulkan on Metal)"
         fi
+        if [ "$T_OS" = linux ]; then
+            echo "  static inside libmpv (Linux): glslang; libvulkan.so.1 is opened at run time, if there is one"
+        fi
         if [ "$T_OS" = windows ]; then
             echo "  static inside libmpv (Windows): shaderc (glslang, SPIRV-Tools), SPIRV-Cross"
         fi
@@ -116,7 +120,7 @@ write_buildinfo() {
         [ "$T_OS" = darwin ] && pkgs="$pkgs $PA_MPV_APPLE_BINARIES"
         for pkg in $pkgs; do
             case "$pkg:$T_OS" in
-                glslang:darwin|glslang:windows|moltenvk:darwin) ;;
+                glslang:darwin|glslang:windows|glslang:linux|moltenvk:darwin) ;;
                 shaderc:windows|spirv_*:windows) ;;
                 glslang:*|moltenvk:*|shaderc:*|spirv_*) continue ;;
             esac
@@ -201,6 +205,7 @@ build_target() {
     build_deps
     build_ffmpeg            # installs into OUT_DIR (wipes it first)
     build_apple_vulkan     # Apple only: Vulkan headers, MoltenVK, glslang
+    build_linux_vulkan     # Linux only: Vulkan headers, loader stand-in, glslang
     build_windows_d3d11    # Windows only: shaderc, SPIRV-Cross (PLAY-DSK-003)
     build_libdovi          # Rust: static libdovi + dovi.pc (PLAY-014)
     build_libplacebo
