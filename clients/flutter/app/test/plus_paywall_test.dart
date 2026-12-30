@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/branding.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -25,6 +26,7 @@ import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/glass_pill.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
+import 'package:kinolune/services/secure_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
 
@@ -86,6 +88,45 @@ void main() {
     await t.pumpAndSettle();
     return c;
   }
+
+  // Everything it gives lives on our servers: bought without an account, it
+  // must say what is still to do (PKG-013).
+  testWidgets('bought without an account: one step left, to sign in', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(430, 932);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    var asked = 0;
+    final account = AccountController(
+      backend: null,
+      store: MemorySecureStore(),
+      entitlements: MemoryEntitlements(),
+    );
+    addTearDown(account.dispose);
+    await t.pumpWidget(
+      _app(
+        PlusPaywall(
+          controller: PlusPurchaseController(
+            backend: store,
+            entitlements: ents,
+          ),
+          account: account,
+          onSignIn: () => asked++,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(_key('plus-paywall-sign-in'), findsNothing, reason: 'not before');
+    await t.ensureVisible(_key('plus-paywall-buy'));
+    await t.tap(_key('plus-paywall-buy'));
+    await t.pumpAndSettle();
+    expect(find.text(ru.plusPaywallSignInWhy), findsOneWidget);
+    await t.ensureVisible(_key('plus-paywall-sign-in'));
+    await t.tap(_key('plus-paywall-sign-in'));
+    expect(asked, 1);
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets('plans with store prices and the trial; annual preselected', (
     t,
