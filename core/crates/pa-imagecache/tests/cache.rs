@@ -184,6 +184,29 @@ fn survives_restart_and_purge() {
     assert_eq!(cache.usage().files, 1);
 }
 
+/// BUG-441: the phone lost its power right after the download, the name is
+/// there and the bytes are not.
+#[test]
+fn a_file_without_its_bytes_is_downloaded_again() {
+    for lost in [Vec::new(), vec![0; 100]] {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::new(100);
+        let path = ImageCache::open(dir.path(), options(1 << 20), fake.clone())
+            .unwrap()
+            .get(POSTER, None)
+            .unwrap();
+        std::fs::write(&path, &lost).unwrap();
+        let cache = ImageCache::open(dir.path(), options(1 << 20), fake.clone()).unwrap();
+        assert_eq!(cache.cached(POSTER, None), None);
+        let again = cache.get(POSTER, None).unwrap();
+        assert_eq!(std::fs::read(&again).unwrap(), jpeg(100));
+        assert_eq!(cache.cached(POSTER, None), Some(again));
+        assert_eq!(fake.calls(POSTER), 2);
+        assert_eq!(cache.usage().files, 1);
+        assert_eq!(cache.usage().bytes, 100);
+    }
+}
+
 #[test]
 fn expired_files_are_fetched_again() {
     let dir = tempfile::tempdir().unwrap();

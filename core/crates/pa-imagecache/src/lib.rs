@@ -57,7 +57,7 @@ pub mod size;
 
 use std::collections::HashMap;
 use std::fs;
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -150,6 +150,9 @@ struct Entry {
     touched_ms: u64,
     /// An original or a whole-screen copy ([`WIDE_SHARE`]).
     wide: bool,
+    /// The file is known to be a picture. One of an earlier run is not until
+    /// its first use (BUG-441).
+    checked: bool,
 }
 
 #[derive(Debug)]
@@ -239,6 +242,17 @@ pub fn sniff_image(body: &[u8]) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// Whether the file at `path` starts as a picture does. A phone that lost its
+/// power soon after the download has the name but not the bytes: the file is
+/// empty or full of zeros, and its picture would be missing until it expires.
+fn is_picture(path: &Path) -> bool {
+    let mut head = Vec::with_capacity(12);
+    fs::File::open(path)
+        .and_then(|f| f.take(12).read_to_end(&mut head))
+        .is_ok()
+        && sniff_image(&head).is_some()
 }
 
 /// Local path of a `file://` URL or a plain absolute path; `None` for
@@ -332,6 +346,7 @@ impl ImageCache {
                 access_ms,
                 touched_ms: access_ms,
                 wide,
+                checked: false,
             };
             // Two files of one key (a crash between rename and delete):
             // keep the newer.
@@ -520,6 +535,13 @@ impl ImageCache {
             self.remove(&mut s, key);
             return None;
         }
+        if !entry.checked {
+            if !is_picture(&path) {
+                self.remove(&mut s, key);
+                return None;
+            }
+            entry.checked = true;
+        }
         entry.access_ms = now.max(entry.access_ms);
         if now.saturating_sub(entry.touched_ms) >= TOUCH_INTERVAL_MS {
             entry.touched_ms = now;
@@ -622,6 +644,7 @@ impl ImageCache {
             access_ms: now,
             touched_ms: now,
             wide,
+            checked: true,
         };
         s.total += entry.size;
         if let Some(old) = s.entries.insert(key.to_owned(), entry) {
