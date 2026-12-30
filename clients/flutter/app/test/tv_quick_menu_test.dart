@@ -296,6 +296,7 @@ void main() {
             'tv-quick-sound',
             'tv-quick-timer',
             'tv-quick-size',
+            'tv-quick-notices',
             'tv-quick-settings',
             'tv-quick-window',
             'tv-quick-exit',
@@ -319,15 +320,16 @@ void main() {
         for (var i = 0; i < 8; i++) {
           await _press(t, LogicalKeyboardKey.arrowUp);
           look();
-          await _press(
-            t,
-            i.isEven
-                ? LogicalKeyboardKey.arrowRight
-                : LogicalKeyboardKey.arrowLeft,
-          );
-          look();
+          for (final side in [
+            LogicalKeyboardKey.arrowRight,
+            LogicalKeyboardKey.arrowLeft,
+          ]) {
+            await _press(t, side);
+            look();
+          }
         }
         expect(seen, containsAll(['tv-quick-size', 'tv-quick-window']));
+        expect(seen, contains('tv-quick-notices'));
         expect(seen, containsAll(['tv-quick-settings', 'tv-quick-exit']));
         expect(t.takeException(), isNull);
       });

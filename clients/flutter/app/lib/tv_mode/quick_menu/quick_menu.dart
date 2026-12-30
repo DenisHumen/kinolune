@@ -66,6 +66,34 @@ class TvQuickMenuState extends State<TvQuickMenu> {
   /// The tile the focus goes back to after a choice.
   _Choice? _from;
 
+  @override
+  void initState() {
+    super.initState();
+    _showFocused();
+  }
+
+  /// What takes the focus by itself is brought into sight: with a large
+  /// interface the lines are more than the panel holds.
+  void _showFocused() {
+    final frames = WidgetsBinding.instance;
+    // The focus settles after the frame that asked for it.
+    frames.addPostFrameCallback(
+      (_) => frames
+        ..addPostFrameCallback((_) {
+          final at = FocusManager.instance.primaryFocus?.context;
+          if (!mounted || at == null || !at.mounted) return;
+          if (at.findAncestorStateOfType<TvQuickMenuState>() != this) return;
+          for (final edge in const [
+            ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          ]) {
+            unawaited(Scrollable.ensureVisible(at, alignmentPolicy: edge));
+          }
+        })
+        ..scheduleFrame(),
+    );
+  }
+
   /// «Back» inside of the menu: out of a choice first.
   bool back() {
     final open = _open;
@@ -74,10 +102,14 @@ class TvQuickMenuState extends State<TvQuickMenu> {
       _from = open;
       _open = null;
     });
+    _showFocused();
     return true;
   }
 
-  void _show(_Choice choice) => setState(() => _open = choice);
+  void _show(_Choice choice) {
+    setState(() => _open = choice);
+    _showFocused();
+  }
 
   /// Closes the menu, then does [action]: the page under it has the remote
   /// again.
