@@ -5,7 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaEdgeLight, PaGlass, PaGlassLevel, PaMotion, PaSpectralEdge;
+    show
+        PaAnimatedSize,
+        PaEdgeLight,
+        PaGlass,
+        PaGlassLevel,
+        PaMotion,
+        PaSpectralEdge;
 
 import '../engine/audio_processing.dart';
 import '../engine/player_engine.dart';
@@ -343,7 +349,7 @@ class OsdSidePanel extends StatelessWidget {
     final still = MediaQuery.of(context).disableAnimations;
     final content = FocusScope(
       autofocus: true,
-      child: AnimatedSize(
+      child: PaAnimatedSize(
         // Another page of the panel: it grows or draws in with its edge
         // where the button is.
         duration: still ? Duration.zero : const Duration(milliseconds: 260),

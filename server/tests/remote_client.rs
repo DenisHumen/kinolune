@@ -824,11 +824,15 @@ fn counted(to: std::net::SocketAddr) -> (std::net::SocketAddr, Arc<std::sync::at
                 std::thread::spawn(move || {
                     let mut buf = vec![0; 64 * 1024];
                     while let Ok(n) = from.read(&mut buf) {
-                        if n == 0 || to.write_all(&buf[..n]).is_err() {
+                        if n == 0 {
                             break;
                         }
+                        // Before the client can have it: what it read is counted.
                         if let Some(c) = &count {
                             c.fetch_add(n as u64, Ordering::SeqCst);
+                        }
+                        if to.write_all(&buf[..n]).is_err() {
+                            break;
                         }
                     }
                     let _ = to.shutdown(Shutdown::Write);

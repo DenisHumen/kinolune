@@ -138,7 +138,7 @@ class NoticeCapsule extends StatelessWidget {
         type: MaterialType.transparency,
         borderRadius: BorderRadius.circular(_radius),
         clipBehavior: Clip.antiAlias,
-        child: AnimatedSize(
+        child: PaAnimatedSize(
           duration: motion.normal,
           curve: motion.emphasized,
           alignment: Alignment.topCenter,
