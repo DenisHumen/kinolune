@@ -348,10 +348,15 @@ class AvatarPicker extends StatelessWidget {
   Widget _row(BuildContext context, String title, List<Widget> children) =>
       Column(
         children: [
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleSmall
-                ?.copyWith(color: KColors.textSecondary),
+          // Read on its own, not glued to the next title (BUG-447).
+          Semantics(
+            container: true,
+            header: true,
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(color: KColors.textSecondary),
+            ),
           ),
           const SizedBox(height: 10),
           // On a TV the line of the focus stands clear of the neighbours.

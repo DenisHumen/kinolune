@@ -21,6 +21,42 @@ import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('a row alone on a page is no larger than itself (BUG-447)', (
+    t,
+  ) async {
+    final handle = t.ensureSemantics();
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: [
+              Column(
+                children: [
+                  const SettingsSection(
+                    title: 'Devices',
+                    children: [SizedBox(height: 200)],
+                  ),
+                  SettingsSwitchTile(
+                    icon: Icons.tune,
+                    title: 'More options',
+                    value: false,
+                    onChanged: (_) {},
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final node = t.getSemantics(find.bySemanticsLabel('More options'));
+    expect(
+      node.rect.height,
+      closeTo(t.getSize(find.byType(SettingsSwitchTile)).height, 1),
+    );
+    handle.dispose();
+  });
+
   for (final on in [true, false]) {
     testWidgets('a switch row is a switch, ${on ? 'on' : 'off'}', (t) async {
       final handle = t.ensureSemantics();
