@@ -9,7 +9,7 @@ struct PushTextTests {
   /// The same key and container as in core/crates/pa-sync/src/seal.rs.
   private let familyText = "3.7c30bb934fff89e2c097f3a7b3824ac7777ba4bd29bf98357c53382fc9a69f4d"
   private let sealed =
-    "sb1.3._nd0Gmf8P1s4HBmptEfuNUyOeUDC1B_9HoaUZhjHHsTnnp1qom6UY3nDvDK7eWNidSZgR4AxHXCk52ZDQSbwookU309G8kJzVaOSpyMbwK8YDpdkrjt6-20_49Ql9Hf3gxZIp-ekK-gdNTZREQJNwaC_jurIcHMAZjxBmQbCIHTq7HMVhRK9R4WR4v0M1_pEtPqecmAQO1E8c6pLXFO7TBULdEf-ks5mDfDmfXoRI064i0azB2YgrVjlzRDC0gvCs13vTQ"
+    "sb1.3.cpYTPWnjs1qsyItf81tHHhR-Gl8lenEjQ65Ni7VRx1FhSnBd4U821EATyrj3ChOZS6UXH09ojtrdDFvUUCh0GZi1EWI11VAdcRCYiUdtB8MkrU5ZnxIitRQt2lO9yHl3fz9zPiUcniHQuoggIrEj_zVabF_wx1HpOT4MXSXKRLHBbJ_wLCiFgjEE9dpXDi6r1utn4-qk4pZv0DuW1e9WBQduuE5Vtbi9NyL7ZJsawzRoeDnA9v7S4cdYUYgV285NiPTTgQ"
 
   @Test func aPushSealedByTheCoreOpens() throws {
     let key = try #require(PushKey(familyText))
@@ -34,30 +34,6 @@ struct PushTextTests {
     for bad in ["", "sb1.", "sb1.3.", "sb1.3.AAAA", "sb1.x.AAAA", "sb1.3.!!", "3." + sealed, sealed + "."] {
       #expect(SealedPush.open(bad, key: good) == nil, "\(bad)")
     }
-  }
-
-  /// RFC 8439, 2.5.2 and the A.3 cases where the sum meets the prime.
-  @Test func poly1305OfTheStandard() {
-    func bytes(_ hex: String) -> [UInt8] {
-      stride(from: 0, to: hex.count, by: 2).map {
-        let i = hex.index(hex.startIndex, offsetBy: $0)
-        return UInt8(hex[i..<hex.index(i, offsetBy: 2)], radix: 16)!
-      }
-    }
-    #expect(
-      SealedPush.poly1305(
-        Array("Cryptographic Forum Research Group".utf8),
-        key: bytes("85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b"))
-        == bytes("a8061dc1305136c6c22b8baf0c0127a9"))
-    let two = bytes("02" + String(repeating: "00", count: 31))
-    #expect(
-      SealedPush.poly1305([UInt8](repeating: 0xff, count: 16), key: two)
-        == bytes("03" + String(repeating: "00", count: 15)))
-    let one = bytes("01" + String(repeating: "00", count: 31))
-    #expect(
-      SealedPush.poly1305(
-        bytes(String(repeating: "ff", count: 16) + "fb" + String(repeating: "fe", count: 15) + String(repeating: "01", count: 16)),
-        key: one) == [UInt8](repeating: 0, count: 16))
   }
 
   @Test(arguments: [

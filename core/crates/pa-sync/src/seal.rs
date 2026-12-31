@@ -2,9 +2,8 @@
 //! The E2E container of secrets that travel in sync ops (SYNC-010).
 //!
 //! A password of a synced source never goes into an op in clear text. When
-//! the user allows it, the op carries it sealed with NaCl `crypto_secretbox`
-//! (XSalsa20-Poly1305, RustCrypto `crypto_secretbox`, byte-compatible with
-//! libsodium's `crypto_secretbox_easy`). Only members of the device family
+//! the user allows it, the op carries it sealed with ChaCha20-Poly1305
+//! (RFC 8439). Only members of the device family
 //! can open it: the key comes from the family key of the pairing
 //! (`pa-pairing`, ADR-0026), which hubs, the outbox and journals never hold.
 //!
@@ -12,10 +11,18 @@
 //!   `kinolune/sync/seal/v1`, info = family id, epoch of the family key and
 //!   a *context* (e.g. `source:<sync id>`). A container moved into another
 //!   op (another source) or another family does not open.
-//! - Container: `sb1.<epoch>.<base64url(nonce ‖ box)>`, a 24-byte random
-//!   nonce per seal. The epoch says which family key sealed it; after a key
+//! - Container: `sb1.<epoch>.<base64url(salt ‖ box)>`, a 24-byte random salt
+//!   per seal. The key of one box is HKDF-SHA256 over the key above with that
+//!   salt, info `kinolune/sync/seal/box/v2`, so no two boxes share a key and
+//!   the nonce of the cipher is zero. The epoch says which family key sealed it; after a key
 //!   rotation (a revoked device) old containers no longer open and the
 //!   sender seals again with the new key.
+//! - Before BUG-482 the box was NaCl's `crypto_secretbox` (XSalsa20-Poly1305,
+//!   which no standards body has adopted). The container looks the same, so
+//!   servers and older devices pass it on; an older device cannot open it and
+//!   does what it does with another epoch. Old boxes are still opened, except
+//!   on iOS and tvOS: what Apple asks about encryption is answered by what is
+//!   in the binary.
 //!
 //! ```
 //! use pa_sync::seal::{self, SealKey};
@@ -32,12 +39,15 @@ use std::fmt;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use crypto_secretbox::aead::{Aead, KeyInit};
-use crypto_secretbox::{Nonce, XSalsa20Poly1305};
+use chacha20poly1305::aead::{Aead, KeyInit};
+use chacha20poly1305::{ChaCha20Poly1305, Nonce};
 use hkdf::Hkdf;
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
+/// Changes when secrets have to be sealed again in a newer form: a sender
+/// that remembers another number sends them once more.
+pub const FORM: u32 = 2;
 /// Prefix of a sealed container.
 pub const PREFIX: &str = "sb1.";
 /// Largest secret that can be sealed, in bytes.
@@ -50,9 +60,10 @@ pub const MAX_LARGE_LEN: usize = 160 * 1024;
 /// Longest container accepted by [`open_large`].
 pub const MAX_LARGE_SEALED_LEN: usize = MAX_LARGE_LEN * 4 / 3 + 128;
 
-const NONCE_LEN: usize = 24;
+const SALT_LEN: usize = 24;
 const TAG_LEN: usize = 16;
 const SALT: &[u8] = b"kinolune/sync/seal/v1";
+const BOX_INFO: &[u8] = b"kinolune/sync/seal/box/v2";
 
 /// Why a container cannot be made or opened. Never carries the secret.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -134,10 +145,31 @@ impl SealKey {
             .expect("32 bytes is a valid HKDF-SHA256 length");
         okm
     }
+}
 
-    fn cipher(&self, context: &str) -> XSalsa20Poly1305 {
-        XSalsa20Poly1305::new_from_slice(self.context_key(context).as_ref()).expect("32-byte key")
-    }
+/// The cipher of the one box with `salt`. Its key is used once, so the nonce
+/// ([`Nonce::default`]) is zero.
+fn cipher(context_key: &[u8; 32], salt: &[u8]) -> ChaCha20Poly1305 {
+    let mut okm = Zeroizing::new([0u8; 32]);
+    Hkdf::<Sha256>::new(Some(salt), context_key)
+        .expand(BOX_INFO, okm.as_mut())
+        .expect("32 bytes is a valid HKDF-SHA256 length");
+    ChaCha20Poly1305::new_from_slice(okm.as_ref()).expect("32-byte key")
+}
+
+/// A box of the versions before BUG-482.
+#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+fn open_old(context_key: &[u8; 32], nonce: &[u8], boxed: &[u8]) -> Option<Vec<u8>> {
+    use crypto_secretbox::aead::{Aead, KeyInit};
+    crypto_secretbox::XSalsa20Poly1305::new_from_slice(context_key)
+        .ok()?
+        .decrypt(crypto_secretbox::Nonce::from_slice(nonce), boxed)
+        .ok()
+}
+
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+fn open_old(_: &[u8; 32], _: &[u8], _: &[u8]) -> Option<Vec<u8>> {
+    None
 }
 
 /// Seals `secret` for `context` (e.g. `source:<sync id>`).
@@ -160,14 +192,13 @@ fn seal_limited(
     if secret.len() > limit {
         return Err(SealError::TooLong);
     }
-    let mut nonce = [0u8; NONCE_LEN];
-    getrandom::fill(&mut nonce).map_err(|e| SealError::Random(e.to_string()))?;
-    let boxed = key
-        .cipher(context)
-        .encrypt(Nonce::from_slice(&nonce), secret)
+    let mut salt = [0u8; SALT_LEN];
+    getrandom::fill(&mut salt).map_err(|e| SealError::Random(e.to_string()))?;
+    let boxed = cipher(&key.context_key(context), &salt)
+        .encrypt(&Nonce::default(), secret)
         .map_err(|_| SealError::Open)?;
-    let mut raw = Vec::with_capacity(NONCE_LEN + boxed.len());
-    raw.extend_from_slice(&nonce);
+    let mut raw = Vec::with_capacity(SALT_LEN + boxed.len());
+    raw.extend_from_slice(&salt);
     raw.extend_from_slice(&boxed);
     Ok(format!(
         "{PREFIX}{}.{}",
@@ -176,7 +207,7 @@ fn seal_limited(
     ))
 }
 
-/// Epoch and raw bytes (nonce ‖ box) of a container.
+/// Epoch and raw bytes (salt ‖ box) of a container.
 fn parse(sealed: &str) -> Result<(u32, Vec<u8>), SealError> {
     parse_limited(sealed, MAX_SEALED_LEN)
 }
@@ -194,7 +225,7 @@ fn parse_limited(sealed: &str, max: usize) -> Result<(u32, Vec<u8>), SealError> 
     let raw = URL_SAFE_NO_PAD
         .decode(data)
         .map_err(|_| SealError::Malformed)?;
-    if raw.len() < NONCE_LEN + TAG_LEN {
+    if raw.len() < SALT_LEN + TAG_LEN {
         return Err(SealError::Malformed);
     }
     Ok((epoch, raw))
@@ -235,17 +266,20 @@ fn open_raw(
             have: key.epoch,
         });
     }
-    let (nonce, boxed) = raw.split_at(NONCE_LEN);
-    key.cipher(context)
-        .decrypt(Nonce::from_slice(nonce), boxed)
+    let (salt, boxed) = raw.split_at(SALT_LEN);
+    let context_key = key.context_key(context);
+    cipher(&context_key, salt)
+        .decrypt(&Nonce::default(), boxed)
+        .ok()
+        .or_else(|| open_old(&context_key, salt, boxed))
         .map(Zeroizing::new)
-        .map_err(|_| SealError::Open)
+        .ok_or(SealError::Open)
 }
 
 /// Longest container of [`seal_up_to`] for a payload of at most `max`
-/// bytes: base64url of nonce, tag and payload, plus the prefix and epoch.
+/// bytes: base64url of salt, tag and payload, plus the prefix and epoch.
 pub fn sealed_len_for(max: usize) -> usize {
-    (NONCE_LEN + TAG_LEN + max).div_ceil(3) * 4 + PREFIX.len() + 11
+    (SALT_LEN + TAG_LEN + max).div_ceil(3) * 4 + PREFIX.len() + 11
 }
 
 /// [`seal`] with another size limit, e.g. a music queue handed to another
@@ -280,14 +314,15 @@ mod tests {
     use super::*;
 
     const IOS_KEY: &str = "7c30bb934fff89e2c097f3a7b3824ac7777ba4bd29bf98357c53382fc9a69f4d";
-    const IOS_SEALED: &str = "sb1.3._nd0Gmf8P1s4HBmptEfuNUyOeUDC1B_9HoaUZhjHHsTnnp1qom6UY3nDvDK7eWNidSZgR4AxHXCk52ZDQSbwookU309G8kJzVaOSpyMbwK8YDpdkrjt6-20_49Ql9Hf3gxZIp-ekK-gdNTZREQJNwaC_jurIcHMAZjxBmQbCIHTq7HMVhRK9R4WR4v0M1_pEtPqecmAQO1E8c6pLXFO7TBULdEf-ks5mDfDmfXoRI064i0azB2YgrVjlzRDC0gvCs13vTQ";
+    const IOS_SEALED: &str = "sb1.3.cpYTPWnjs1qsyItf81tHHhR-Gl8lenEjQ65Ni7VRx1FhSnBd4U821EATyrj3ChOZS6UXH09ojtrdDFvUUCh0GZi1EWI11VAdcRCYiUdtB8MkrU5ZnxIitRQt2lO9yHl3fz9zPiUcniHQuoggIrEj_zVabF_wx1HpOT4MXSXKRLHBbJ_wLCiFgjEE9dpXDi6r1utn4-qk4pZv0DuW1e9WBQduuE5Vtbi9NyL7ZJsawzRoeDnA9v7S4cdYUYgV285NiPTTgQ";
+    const OLD_SEALED: &str = "sb1.3._nd0Gmf8P1s4HBmptEfuNUyOeUDC1B_9HoaUZhjHHsTnnp1qom6UY3nDvDK7eWNidSZgR4AxHXCk52ZDQSbwookU309G8kJzVaOSpyMbwK8YDpdkrjt6-20_49Ql9Hf3gxZIp-ekK-gdNTZREQJNwaC_jurIcHMAZjxBmQbCIHTq7HMVhRK9R4WR4v0M1_pEtPqecmAQO1E8c6pLXFO7TBULdEf-ks5mDfDmfXoRI064i0azB2YgrVjlzRDC0gvCs13vTQ";
 
     #[test]
     fn round_trip_and_binding() {
         let key = SealKey::new("fam", 3, &[9; 32]);
         let a = seal(&key, "source:a", b"pw").unwrap();
         let b = seal(&key, "source:a", b"pw").unwrap();
-        assert_ne!(a, b, "a fresh nonce per seal");
+        assert_ne!(a, b, "a fresh salt per seal");
         assert_eq!(epoch_of(&a), Some(3));
         assert_eq!(&*open(&key, "source:a", &a).unwrap(), b"pw");
         assert_eq!(open(&key, "source:b", &a), Err(SealError::Open));
@@ -300,6 +335,18 @@ mod tests {
             open(&next, "source:a", &a),
             Err(SealError::Epoch { found: 3, have: 4 })
         );
+    }
+
+    /// A box of an older version still opens (BUG-482).
+    #[test]
+    fn a_container_of_an_older_version_opens() {
+        let key = SealKey::new("fam", 3, &[9; 32]);
+        assert!(
+            open(&key, "push", OLD_SEALED)
+                .unwrap()
+                .starts_with(b"{\"v\":1")
+        );
+        assert_eq!(open(&key, "other", OLD_SEALED), Err(SealError::Open));
     }
 
     /// SUB-048: the same key and container are in `PushTextTests.swift`, whose

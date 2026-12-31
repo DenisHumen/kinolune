@@ -180,11 +180,12 @@ fn row_by_sync_id(conn: &Connection, sync_id: &str) -> Result<Option<Row>, Error
 }
 
 /// What an upsert of `config` with `pin_hash` carries, in the form this
-/// device compares; the key epoch counts, so a new key sends the PIN again.
-fn seen_of(config: &SyncedProfile, pin_hash: Option<&str>, seal: Option<&SealKey>) -> String {
+/// device compares; the key epoch and the form of the seal count, so a new
+/// one sends the PIN again.
+fn seen_of(config: &SyncedProfile, pin_hash: Option<&str>, key: Option<&SealKey>) -> String {
     let config = serde_json::to_string(config).unwrap_or_default();
-    let epoch = match (pin_hash, seal) {
-        (Some(_), Some(k)) => k.epoch().to_string(),
+    let epoch = match (pin_hash, key) {
+        (Some(_), Some(k)) => format!("{}/{}", k.epoch(), seal::FORM),
         _ => String::new(),
     };
     format!(

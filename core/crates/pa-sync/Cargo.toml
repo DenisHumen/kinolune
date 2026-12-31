@@ -28,7 +28,7 @@ lan = [
 
 [dependencies]
 base64.workspace = true
-crypto_secretbox.workspace = true
+chacha20poly1305.workspace = true
 # TWI-053: pages of chat history are packed before they are sealed.
 flate2.workspace = true
 futures-util = { workspace = true, optional = true, features = ["sink"] }
@@ -55,6 +55,10 @@ tokio-tungstenite = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 uuid.workspace = true
 zeroize.workspace = true
+
+# BUG-482: boxes of older versions; not in the apps of Apple's stores.
+[target.'cfg(not(any(target_os = "ios", target_os = "tvos")))'.dependencies]
+crypto_secretbox.workspace = true
 
 [dev-dependencies]
 # BUG-040: the folder tests sign ops with a real family's keys.
