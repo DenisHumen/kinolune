@@ -38,12 +38,32 @@ LibraryContentKinds? contentKindsOf(BuildContext context) =>
       _ => null,
     };
 
-/// «12 июн. 2024 · 3 мин»: when it was shot and how long it is.
+/// A name the camera gave: the day and the time it was shot and no word of
+/// the user (`VID_20240612_183000`, `2024-06-12 18.30.00`).
+final _cameraName = RegExp(
+  r'^[a-z]*[-_ ]?(19|20)\d\d[-_.]?\d\d[-_.]?\d\d([-_ .~()t\d]|at|wa)*$',
+  caseSensitive: false,
+);
+
+/// BUG-660: the day it was shot instead of a name only a camera can read.
+String ownVideoTitle(BuildContext context, OwnVideo v) =>
+    _cameraName.hasMatch(v.title)
+    ? DateFormat.yMMMMd(Localizations.localeOf(context).toLanguageTag())
+          .format(v.takenAt)
+    : v.title;
+
+/// «12 июн. 2024 · 3 мин»: when it was shot and how long it is. Under a
+/// title that is the day, the time of it: «18:30 · 3 мин».
 String ownVideoSubtitle(BuildContext context, OwnVideo v) {
   final l = context.l10n;
   final locale = Localizations.localeOf(context).toLanguageTag();
+  final at = v.takenAt;
   return [
-    DateFormat.yMMMd(locale).format(v.takenAt),
+    if (!_cameraName.hasMatch(v.title))
+      DateFormat.yMMMd(locale).format(at)
+    // Noon sharp: the name has the day only.
+    else if (at.hour != 12 || at.minute != 0 || at.second != 0)
+      TimeOfDay.fromDateTime(at).format(context),
     formatRuntime(l, v.durationMs),
   ].where((s) => s.isNotEmpty).join(' · ');
 }
@@ -70,6 +90,7 @@ Future<void> playOwnVideo(
 ) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final title = ownVideoTitle(context, video);
   final playing = OutsideVideo(context);
   final uris = await kinds.ownVideoPlayUris(video).onError((Object e, st) {
     playing.ended(played: false);
@@ -82,11 +103,7 @@ Future<void> playOwnVideo(
   if (!context.mounted) return playing.ended(played: false);
   await playOutsideLibrary(
     context,
-    PlayRequest(
-      uri: uris.first,
-      title: video.title,
-      durationMs: video.durationMs,
-    ),
+    PlayRequest(uri: uris.first, title: title, durationMs: video.durationMs),
     video: playing,
   );
 }
@@ -166,7 +183,7 @@ Future<void> _ownVideoMenu(BuildContext context, OwnVideo video) async {
     context: context,
     maxWidth: 440,
     builder: (context) => FormWindow(
-      title: video.title,
+      title: ownVideoTitle(context, video),
       padded: false,
       children: [
         ThingRow(
@@ -251,7 +268,7 @@ class OwnVideosRow extends StatelessWidget {
                 width: d.landscapeWidth,
                 seed: 'own:${v.fileId}',
                 art: ownVideoArt(kinds, v),
-                title: v.title,
+                title: ownVideoTitle(context, v),
                 subtitle: ownVideoSubtitle(context, v),
                 onTap: () => playOwnVideo(context, kinds, v),
                 onContextMenu: (_) => _ownVideoMenu(context, v),
@@ -386,7 +403,7 @@ class OwnVideosScreen extends StatelessWidget {
             width: c.maxWidth,
             seed: 'own:${v.fileId}',
             art: ownVideoArt(kinds, v),
-            title: v.title,
+            title: ownVideoTitle(context, v),
             subtitle: ownVideoSubtitle(context, v),
             autofocus: first && i == 0 && d.isTv,
             onTap: () => playOwnVideo(context, kinds, v),
