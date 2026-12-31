@@ -12,6 +12,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/trailers/trailer_platform.dart';
 import 'package:kinolune/trailers/trailer_settings.dart';
+import 'package:kinolune/widgets/hero_art.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart' hide pressKey;
@@ -28,6 +29,30 @@ LibraryItem _film(int i) => LibraryItem(
   filePath: '/media/Movies/Film $i.mkv',
   durationMs: 100 * 60000,
   addedAt: _now.subtract(Duration(days: 60 + i)),
+);
+
+final _show = LibraryItem(
+  id: 'show',
+  kind: ItemKind.show,
+  title: 'Long Voyage',
+  year: 2021,
+  backdropUrl: 'demo:backdrop/show',
+  posterUrl: 'demo:poster/show',
+  filePath: '/media/Shows/Long Voyage',
+  addedAt: _now.subtract(const Duration(days: 70)),
+);
+
+LibraryItem _episode(int e) => LibraryItem(
+  id: 'e-$e',
+  kind: ItemKind.episode,
+  title: 'Part $e',
+  showId: 'show',
+  season: 1,
+  episode: e,
+  backdropUrl: 'demo:backdrop/e-$e',
+  filePath: '/media/Shows/Long Voyage/S1E$e.mkv',
+  durationMs: 44 * 60000,
+  addedAt: _now.subtract(const Duration(days: 70)),
 );
 
 const _own = ItemDetails(
@@ -108,6 +133,7 @@ void main() {
     WidgetTester t, {
     Map<String, String> prefs = const {},
     bool reduce = false,
+    int watched = 0,
   }) async {
     setSurface(t, const Size(960, 540), dpr: 2);
     if (reduce) {
@@ -118,7 +144,14 @@ void main() {
     // The last one watched is film 0; 1 has a trailer of its own, 2 one of a
     // site, 3 none.
     final library = FakeLibrary.items(
-      [for (var i = 0; i < 4; i++) _film(i)],
+      [
+        for (var i = 0; i < 4; i++) _film(i),
+        // Beside film 0: [watched] episodes, and the next one is started.
+        if (watched > 0) ...[
+          _show,
+          for (var e = 1; e <= watched + 3; e++) _episode(e),
+        ],
+      ],
       details: {'m-0': _own, 'm-1': _own},
       progress: [
         for (var i = 0; i < 4; i++)
@@ -127,6 +160,14 @@ void main() {
             positionMs: 30 * 60000,
             durationMs: 100 * 60000,
             updatedAt: _now.subtract(Duration(hours: 1 + i)),
+          ),
+        for (var e = 1; watched > 0 && e <= watched + 1; e++)
+          Progress(
+            itemId: 'e-$e',
+            positionMs: (e <= watched ? 44 : 20) * 60000,
+            durationMs: 44 * 60000,
+            updatedAt: _now.subtract(Duration(minutes: 100 - e)),
+            watched: e <= watched,
           ),
       ],
     );
@@ -232,6 +273,64 @@ void main() {
     await close(t);
   });
 
+  double stills(WidgetTester t) {
+    final f = find.byKey(const ValueKey('tv-first-stills'));
+    return f.evaluate().isEmpty ? 0 : t.widget<AnimatedOpacity>(f).opacity;
+  }
+
+  String? still(WidgetTester t) => t
+      .widgetList<HeroArt>(
+        find.descendant(
+          of: find.byKey(const ValueKey('tv-first-stills')),
+          matching: find.byType(HeroArt),
+        ),
+      )
+      .lastOrNull
+      ?.backdropUrl;
+
+  testWidgets('a show without a trailer: the last four watched episodes, '
+      'once', (t) async {
+    await open(t, watched: 6);
+    await right(t);
+    expect(_focus?.debugLabel, 'tv-first-e-7');
+    expect(stills(t), 0);
+    await stand(t);
+    expect(stills(t), 1);
+    final told = <String?>{};
+    for (var i = 0; i < 40 && stills(t) == 1; i++) {
+      told.add(still(t));
+      if (i == 1) await capture(t, 'dsn-065-home-stills');
+      await t.pump(const Duration(milliseconds: 500));
+    }
+    // Neither the started one nor those after it.
+    expect(told, {for (var e = 3; e <= 6; e++) 'demo:backdrop/e-$e'});
+    // The picture of the show is back and stays.
+    await settle(t, 10);
+    await stand(t);
+    await stand(t);
+    expect(stills(t), 0);
+    expect(platform.surfaces, isEmpty);
+    await close(t);
+  });
+
+  testWidgets('the stills go with the focus; one episode is not enough', (
+    t,
+  ) async {
+    await open(t, watched: 6);
+    await right(t);
+    await stand(t);
+    expect(stills(t), 1);
+    await right(t);
+    expect(stills(t), 0);
+    await close(t);
+    await open(t, watched: 1);
+    await right(t);
+    expect(_focus?.debugLabel, 'tv-first-e-2');
+    await stand(t);
+    expect(stills(t), 0);
+    await close(t);
+  });
+
   for (final (name, prefs, reduce) in [
     (
       '«Never» of trailers',
@@ -245,6 +344,11 @@ void main() {
       await right(t);
       await stand(t);
       expect(platform.surfaces, isEmpty);
+      await close(t);
+      await open(t, prefs: prefs, reduce: reduce, watched: 6);
+      await right(t);
+      await stand(t);
+      expect(stills(t), 0);
       await close(t);
     });
   }
