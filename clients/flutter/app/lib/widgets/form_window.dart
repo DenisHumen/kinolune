@@ -828,8 +828,13 @@ class _FormMoreState extends State<FormMore> {
   @override
   void didUpdateWidget(FormMore old) {
     super.didUpdateWidget(old);
-    // It became needed.
-    if (widget.open && !old.open) _open = true;
+    if (widget.rowKey != old.rowKey) {
+      // Another row in its place: the next step of the form.
+      _open = widget.open;
+    } else if (widget.open && !old.open) {
+      // It became needed.
+      _open = true;
+    }
   }
 
   @override

@@ -55,6 +55,8 @@ import '../services/app_services.dart';
 import '../services/image_cache_control.dart';
 import '../services/own_music_engine.dart';
 import '../sources/source_address.dart' show playlistDisplay;
+import '../sources/source_manager.dart' show SourceType;
+import '../sources/source_text.dart' show sourcePlaceIcon;
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_settings_section.dart';
 import '../subtitles/opensubtitles_section.dart'
@@ -1896,13 +1898,11 @@ class _SourceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
-    final smb = source.kind == SourceKind.smb;
+    final type = services.managedSource(source.id)?.type;
     final l = context.l10n;
     return SettingsTile(
-      icon: smb ? Icons.lan_outlined : Icons.folder_outlined,
-      title: smb
-          ? '${l.placeName(source.name)}  ${l.settingsSourceSmbSuffix}'
-          : l.placeName(source.name),
+      icon: sourcePlaceIcon(type ?? SourceType.local),
+      title: l.placeName(source.name),
       subtitle: [
         displayFilePath(l, playlistDisplay(source.path)),
         if (source.username != null) l.settingsSourceUser(source.username!),

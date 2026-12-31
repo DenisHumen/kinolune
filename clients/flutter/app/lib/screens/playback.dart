@@ -1156,7 +1156,7 @@ Future<UpNextItem?> Function()? _openedLoader(
         onProgress: (_, _) {},
         // The other devices do not hear about this file.
         onStart: () {
-          reporter.close();
+          reporter.leave();
           unawaited(playing.journal?.leave());
           handoff.leave(player: playing.player);
         },

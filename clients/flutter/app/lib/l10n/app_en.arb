@@ -10364,7 +10364,6 @@
     "description": "Settings → Playback: what the player does in intros and credits (PLAY-011)."
   },
   "settingsSkipSegmentsHint": "Intros and credits are found by comparing the episodes of a season while you watch; chapters named Opening or Credits count too.",
-  "settingsSourceSmbSuffix": "(SMB)",
   "settingsSourceUser": "as {username}",
   "@settingsSourceUser": {
     "placeholders": {
@@ -11154,7 +11153,7 @@
   "sourcesFormErrorUrlEmpty": "Enter the server address.",
   "sourcesFormErrorUrlScheme": "Use an address like https://server/folder.",
   "sourcesFormForgetPassword": "Forget the saved password",
-  "sourcesFormFtpUrlHelper": "The folder is relative to your login folder (empty: the login folder; /%2F… for an absolute path). ftpes:// — encrypted (AUTH TLS), ftps:// — encrypted from the start (port 990), ftp:// — not encrypted.",
+  "sourcesFormFtpUrlHelper": "ftpes:// and ftps:// are encrypted. Without a folder: the login folder.",
   "@sourcesFormFtpUrlHelper": {
     "description": "Keep the scheme names (ftpes://, ftps://, ftp://) and /%2F as they are."
   },
@@ -11179,7 +11178,7 @@
   },
   "sourcesFormPasswordKeep": "Leave empty to keep the saved password.",
   "sourcesFormScanIntoLibrary": "Add files to the library",
-  "sourcesFormSftpUrlHelper": "The folder is an absolute path on the server; /~/… is under your home folder, no folder is the home folder.",
+  "sourcesFormSftpUrlHelper": "Without a folder: your home folder.",
   "sourcesFormSftpUrlHint": "sftp://nas.local/srv/media",
   "@sourcesFormSftpUrlHint": {
     "description": "Example SFTP address in the empty field."
@@ -11772,9 +11771,9 @@
     "description": "Source status chip."
   },
   "sourcesSubsonicApiKey": "Sign in with an API key",
-  "sourcesSubsonicApiKeyHint": "For OpenSubsonic servers that issue API keys. Without one, Kinolune signs in with your user name and password and sends only a salted hash of the password, unless the server cannot check one.",
+  "sourcesSubsonicApiKeyHint": "If the server gives out API keys.",
   "sourcesSubsonicKeyField": "API key",
-  "sourcesSubsonicNote": "Music from the server goes to the Music section. Played songs are reported to the server (scrobbles), so its play counts and Last.fm or ListenBrainz, if set up there, see them.",
+  "sourcesSubsonicNote": "The server counts the songs you play.",
   "sourcesSubsonicUrlHint": "http://192.168.1.10:4533",
   "@sourcesSubsonicUrlHint": {
     "description": "Example Subsonic/Navidrome server address in the empty field."

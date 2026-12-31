@@ -36,6 +36,29 @@ String sourceTypeLabel(AppLocalizations l, SourceType t) => switch (t) {
   SourceType.dropbox => 'Dropbox', // l10n-ignore
 };
 
+/// Where a source is, for a row of the lists that show all of them: a folder
+/// here, a computer or a server of the home network, a cloud (BUG-452).
+IconData sourcePlaceIcon(SourceType t) => switch (t) {
+  SourceType.local => Icons.folder_outlined,
+  SourceType.smb ||
+  SourceType.nfs ||
+  SourceType.webdav ||
+  SourceType.sftp ||
+  SourceType.ftp => Icons.lan_outlined,
+  SourceType.plex ||
+  SourceType.jellyfin ||
+  SourceType.emby ||
+  SourceType.subsonic ||
+  SourceType.dlna ||
+  SourceType.kinolune => Icons.dns_outlined,
+  SourceType.playlist => Icons.playlist_play_rounded,
+  SourceType.nextcloud ||
+  SourceType.mega ||
+  SourceType.gdrive ||
+  SourceType.onedrive ||
+  SourceType.dropbox => Icons.cloud_outlined,
+};
+
 /// The source and service icon of a kind (DSN-007, design/icons/sources.json):
 /// neutral glyphs; third-party products are named in text only, their logos
 /// are not used (design/LICENSES.md).
