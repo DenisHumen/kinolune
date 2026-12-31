@@ -38,7 +38,7 @@ function Step([string]$id, [string]$what, [scriptblock]$do) {
 }
 function Wait-Text([string]$text, [int]$seconds) {
   $r = Kq wait $text -Timeout $seconds
-  if (($r -join "`n") -match 'FAIL') { throw "no '$text' in $seconds s" }
+  if (($r -join "`n") -notmatch 'shown after') { throw "no '$text' in $seconds s" }
 }
 function Click([string]$text) {
   $r = Kq click $text
@@ -49,6 +49,7 @@ function Install-Old {
   Get-Process Kinolune -ErrorAction SilentlyContinue | Stop-Process -Force
   $p = Start-Process $Setup -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
   if ($p.ExitCode -ne 0) { throw "setup exit $($p.ExitCode)" }
+  if (-not (Until 30 { (Version) -like "$Old*" })) { throw "version $(Version)" }
 }
 function Until([int]$seconds, [scriptblock]$ok) {
   $end = (Get-Date).AddSeconds($seconds)
@@ -58,6 +59,7 @@ function Until([int]$seconds, [scriptblock]$ok) {
 function Open-About {
   Click 'Settings'; Start-Sleep 2
   Click 'About'; Start-Sleep 2
+  Click 'About Kinolune'; Start-Sleep 2
 }
 
 Step 'install' "setup $Old" { Install-Old; if ((Version) -notlike "$Old*") { throw "version $(Version)" } }
@@ -78,6 +80,8 @@ Step 'UPD-38' 'the new version says so once' { Wait-Text "updated to $New" 30 }
 
 # UPD-49: closed with an update ready, and opened again at once.
 Kq stop | Out-Null
+Get-Process Kinolune -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep 5
 Step 'UPD-49-install' "setup $Old again" { Install-Old; if ((Version) -notlike "$Old*") { throw "version $(Version)" } }
 Step 'UPD-49-ready' 'an update is ready' {
   Kq start -Fresh -Exe $exe | Out-Null; Wait-Text 'Skip' 60; Click 'Skip'; Open-About
