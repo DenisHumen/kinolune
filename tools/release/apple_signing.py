@@ -71,6 +71,7 @@ class StoreCode:
     profile_secret: str
     groups: tuple[str, ...] = field(default=())  # App Groups
     apple_sign_in: bool = False  # the system window of Sign in with Apple (SUB-046)
+    push: bool = False  # Push Notifications (SUB-048)
 
 
 # The one list of what is signed for the App Store. A new extension joins here
@@ -84,8 +85,10 @@ STORE_CODE: dict[str, tuple[StoreCode, ...]] = {
     "ios": (
         # The group of the "Continue" widget (UI-040). In the project it is only
         # for the simulator; a store build gets its rights from here.
-        StoreCode("app.kinolune", "", "APPLE_PROFILE_IOS_APP", ("group.app.kinolune",), apple_sign_in=True),
+        StoreCode("app.kinolune", "", "APPLE_PROFILE_IOS_APP", ("group.app.kinolune",), apple_sign_in=True, push=True),
         StoreCode("app.kinolune.RemoteActivity", "PlugIns/RemoteActivity.appex", "APPLE_PROFILE_IOS_REMOTE_ACTIVITY", ("group.app.kinolune",)),
+        # The real text of a push while the app is closed (SUB-048).
+        StoreCode("app.kinolune.PushText", "PlugIns/PushText.appex", "APPLE_PROFILE_IOS_PUSH_TEXT", ("group.app.kinolune",)),
     ),
     "tvos": (
         StoreCode("app.kinolune.tv", "", "APPLE_PROFILE_TVOS_APP", ("group.app.kinolune.tv",)),
@@ -367,6 +370,7 @@ def check_store_code(platform: str, app: pathlib.Path) -> None:
 
 
 APPLE_SIGN_IN = "com.apple.developer.applesignin"
+PUSH = "aps-environment"
 
 
 def store_entitlements(bundle_id: str, team: str) -> dict:
@@ -380,6 +384,8 @@ def store_entitlements(bundle_id: str, team: str) -> dict:
         rights["com.apple.security.application-groups"] = list(code.groups)
     if code.apple_sign_in:
         rights[APPLE_SIGN_IN] = ["Default"]
+    if code.push:
+        rights[PUSH] = "production"
     return rights
 
 
@@ -406,6 +412,8 @@ def check_profile(platform: str, bundle_id: str, team: str, profile: dict, now: 
         problems.append(f"without the App Group {', '.join(sorted(absent))}")
     if store_code(bundle_id).apple_sign_in and not rights.get(APPLE_SIGN_IN):
         problems.append("without Sign in with Apple (turn it on for the App ID, then make the profile anew)")
+    if store_code(bundle_id).push and rights.get(PUSH) != "production":
+        problems.append("without Push Notifications (turn them on for the App ID, then make the profile anew)")
     uuid = str(profile.get("UUID", ""))
     if not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid):
         problems.append("no UUID")
@@ -446,6 +454,8 @@ def check_store_signature(bundle_id: str, team: str, rights: dict) -> None:
         problems.append("App Groups differ")
     if rights.get(APPLE_SIGN_IN) != wanted.get(APPLE_SIGN_IN):
         problems.append("Sign in with Apple differs")
+    if rights.get(PUSH) != wanted.get(PUSH):
+        problems.append("Push Notifications differ")
     if problems:
         raise SigningError(f"{bundle_id} in the exported app: {', '.join(problems)}")
 
