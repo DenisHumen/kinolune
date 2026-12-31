@@ -107,6 +107,15 @@ class ReachArt extends StatelessWidget {
   }
 }
 
+/// It is not the servers: this device itself has no network.
+bool _noNetwork(AppServices services, List<ManagedSource> off) =>
+    off.isNotEmpty &&
+    off.every(
+      (m) =>
+          services.availability.ofSource(m.id)?.status ==
+          Availability.noNetwork,
+    );
+
 /// Why the title does not play now, in one sentence.
 String outOfReachText(AppServices services, AppLocalizations l, String path) {
   final reach = services.outOfReach;
@@ -114,14 +123,7 @@ String outOfReachText(AppServices services, AppLocalizations l, String path) {
     for (final m in services.managedSources)
       if (reach.down.contains(m.id)) m,
   ];
-  if (off.isNotEmpty &&
-      off.every(
-        (m) =>
-            services.availability.ofSource(m.id)?.status ==
-            Availability.noNetwork,
-      )) {
-    return l.outOfReachNoNetwork;
-  }
+  if (_noNetwork(services, off)) return l.outOfReachNoNetwork;
   ManagedSource? of;
   for (final m in off) {
     final root = m.address.endsWith('/') ? m.address : '${m.address}/';
@@ -188,9 +190,11 @@ class ServerOffNotice extends StatelessWidget {
         final services = Services.read(context);
         final off = [
           for (final m in services.managedSources)
-            if (reach.down.contains(m.id)) m.name,
+            if (reach.down.contains(m.id)) m,
         ];
         final shown = reach.value.isNotEmpty && off.isNotEmpty;
+        // BUG-458: a phone in flight mode blames no server.
+        final noNetwork = _noNetwork(services, off);
         final here =
             services.offline?.downloads.any(
               (d) => d.state == OfflineState.done,
@@ -214,12 +218,23 @@ class ServerOffNotice extends StatelessWidget {
                   liveRegion: true,
                   child: WorkNotice(
                     key: const ValueKey('server-off-notice'),
-                    icon: Icons.power_settings_new_rounded,
+                    icon: noNetwork
+                        ? Icons.wifi_off_rounded
+                        : Icons.power_settings_new_rounded,
                     margin: margin,
-                    text: off.length == 1
-                        ? l.outOfReachTitle(off.single)
-                        : l.outOfReachSeveral(off.join(', ')),
-                    detail: here ? l.outOfReachPlaysHere : l.outOfReachWait,
+                    text: noNetwork
+                        ? l.availabilityLineNoNetwork
+                        : off.length == 1
+                        ? l.outOfReachTitle(off.single.name)
+                        : l.outOfReachSeveral(
+                            off.map((m) => m.name).join(', '),
+                          ),
+                    detail: switch ((noNetwork, here)) {
+                      (true, true) => l.outOfReachNoNetworkHere,
+                      (true, false) => l.outOfReachNoNetworkWait,
+                      (false, true) => l.outOfReachPlaysHere,
+                      (false, false) => l.outOfReachWait,
+                    },
                     trailing: compact ? null : button,
                     child: !compact || button == null
                         ? null

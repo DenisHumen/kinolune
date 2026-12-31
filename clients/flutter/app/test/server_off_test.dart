@@ -234,6 +234,22 @@ void main() {
     await close(t);
   });
 
+  testWidgets('without a network no server is blamed (BUG-458)', (t) async {
+    await open(t, device: FormFactor.phone);
+    server.online = false;
+    monitor.targets = [target(Availability.noNetwork, server.sourceId)];
+    await s.serverFamily!.refreshAll();
+    await t.pump(const Duration(seconds: 11));
+    await settle(t, 8);
+    expect(notice, findsOneWidget);
+    expect(find.text(l.availabilityLineNoNetwork), findsOneWidget);
+    expect(find.text(l.outOfReachNoNetworkHere), findsOneWidget);
+    expect(find.text(l.outOfReachTitle('Home server')), findsNothing);
+    await power(t, on: true);
+    expect(notice, findsNothing);
+    await close(t);
+  });
+
   test('a film another server has too is the card of that server', () async {
     FakeFamilyServer has(String id, String address) => FakeFamilyServer(
       sourceId: id,
