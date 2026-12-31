@@ -127,11 +127,7 @@ impl WebDavFs {
             .timeout(config.timeout)
             .user_agent(concat!("Kinolune/", env!("CARGO_PKG_VERSION")));
         let builder = match config.tls {
-            TlsTrust::System => {
-                // Fails only if a provider is already installed: that is fine.
-                let _ = ring_provider().install_default();
-                builder
-            }
+            TlsTrust::System => builder.tls_backend_preconfigured(tls::system_config()?),
             TlsTrust::Pinned(fp) => builder.tls_backend_preconfigured(tls::pinned_config(fp)?),
         };
         let http = builder.build().map_err(|e| {
@@ -593,8 +589,9 @@ pub(crate) fn request_error(e: reqwest::Error, what: &dyn fmt::Display) -> VfsEr
     }
     let kind = if e.is_timeout() {
         ErrorKind::TimedOut
-    } else if e.is_connect() || e.is_request() {
-        // The server was not there, or went away in the middle (BUG-196).
+    } else if e.is_connect() || e.is_request() || e.is_body() {
+        // The server was not there, or went away in the middle (BUG-196),
+        // of an upload too (BUG-454).
         ErrorKind::Unavailable
     } else {
         ErrorKind::Other
@@ -609,12 +606,4 @@ pub(crate) fn request_error(e: reqwest::Error, what: &dyn fmt::Display) -> VfsEr
         cur = s.source();
     }
     VfsError::new(kind, msg).with_source(e)
-}
-
-/// BUG-116: rustls deprecated its ring provider (no post-quantum key
-/// exchange); kept on purpose until aws-lc-rs builds on every platform
-/// (ADR «TLS: ring до перехода на aws-lc-rs»).
-#[allow(deprecated)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }

@@ -361,6 +361,8 @@ SourceDraft draftOf(
   String? password,
   String? address,
   String? name,
+  String? tlsPin,
+  String? sshHostKey,
 }) => SourceDraft(
   type: m.type,
   name: name ?? m.name,
@@ -368,8 +370,8 @@ SourceDraft draftOf(
   username: m.username,
   password: password,
   smb: m.smb,
-  tlsPin: m.tlsPin,
-  sshHostKey: m.sshHostKey,
+  tlsPin: tlsPin ?? m.tlsPin,
+  sshHostKey: sshHostKey ?? m.sshHostKey,
   altAddresses: m.altAddresses,
   scanIntoLibrary: m.scanIntoLibrary,
   autoScan: m.autoScan,
@@ -432,6 +434,13 @@ enum SourceErrorCode {
   /// The server shows another certificate than the one it was added with: it
   /// was set up anew, or it is another server.
   certificateChanged,
+
+  /// The server made its certificate itself, as most NAS do; nobody said yet
+  /// that it is the right one (BUG-475).
+  certificateUnknown,
+
+  /// `https://` was asked for, and the server speaks plain HTTP (BUG-475).
+  notEncrypted,
 
   /// The own server knows the account, but the sign-in of this device has
   /// ended (BUG-425).
@@ -524,6 +533,15 @@ const _kindTexts = <(String, SourceErrorCode)>[
   ('not found', SourceErrorCode.pathNotFound), // l10n-ignore
 ];
 
+/// The connection broke, and the message names no kind (BUG-453): an FTP
+/// server that stopped in the middle of an answer.
+const _brokenTexts = <String>[
+  'connection closed', // l10n-ignore
+  'connection reset', // l10n-ignore
+  'connection refused', // l10n-ignore
+  'broken pipe', // l10n-ignore
+];
+
 const _specificTexts = <(String, SourceErrorCode)>[
   // Our relay's own codes in "source unavailable: …" (BUG-349).
   ('relay_limit_reached', SourceErrorCode.relayLimitReached), // l10n-ignore
@@ -546,6 +564,17 @@ const _specificTexts = <(String, SourceErrorCode)>[
     'applicationverificationfailure', // l10n-ignore
     SourceErrorCode.certificateChanged,
   ),
+  // `pa_vfs_webdav::UntrustedCertificate`, and rustls behind FTPS (BUG-475).
+  (
+    'untrusted tls certificate', // l10n-ignore
+    SourceErrorCode.certificateUnknown,
+  ),
+  (
+    'invalid peer certificate', // l10n-ignore
+    SourceErrorCode.certificateUnknown,
+  ),
+  // rustls: the answer to its greeting was not TLS.
+  ('invalidcontenttype', SourceErrorCode.notEncrypted), // l10n-ignore
   ('rsa keys are turned off', SourceErrorCode.rsaDisabled), // l10n-ignore
   // `pa_vfs_smb::SHARE_NOT_FOUND` (UI-028): a "not found" of the share.
   ('share not found', SourceErrorCode.shareNotFound), // l10n-ignore
@@ -572,7 +601,10 @@ SourceErrorCode classifySourceMessage(String message) {
       bestAt = at;
     }
   }
-  return best ?? SourceErrorCode.other;
+  if (best != null) return best;
+  return _brokenTexts.any(text.contains)
+      ? SourceErrorCode.unreachable
+      : SourceErrorCode.other;
 }
 
 /// An entry of a live folder listing ([SourceManager.listFolder]).

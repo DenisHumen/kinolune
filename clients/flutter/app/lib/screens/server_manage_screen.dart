@@ -60,17 +60,6 @@ class ServerSettingsSection extends StatelessWidget {
       title: l.settingsServerTitle,
       subtitle: l.settingsServerSubtitle,
       children: [
-        if (servers.isEmpty)
-          Padding(
-            // In the title column of the header and of the rows below.
-            padding: const EdgeInsets.fromLTRB(50, 8, 0, 8),
-            child: Text(
-              l.settingsServerNone,
-              key: const ValueKey('settings-server-none'),
-              // The same size as the other notes in the section cards.
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
         for (final s in servers)
           SettingsTile(
             key: ValueKey('settings-server-${s.id}'),
@@ -97,7 +86,20 @@ class ServerSettingsSection extends StatelessWidget {
             ),
           ),
         // Servers on the network that wait for a setup or are not added.
-        const FoundKinoluneServers(),
+        FoundKinoluneServers(
+          none: servers.isNotEmpty
+              ? null
+              : Padding(
+                  // In the title column of the header and of the rows below.
+                  padding: const EdgeInsets.fromLTRB(50, 8, 0, 8),
+                  child: Text(
+                    l.settingsServerNone,
+                    key: const ValueKey('settings-server-none'),
+                    // The same size as the other notes in the section cards.
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+        ),
         // SRV-023: tell about new servers while the app is closed.
         if (services.serverNotices case final notices?
             when notices.backgroundSupported)
@@ -476,6 +478,13 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
       ),
       title: l.serverManageSignInTitle,
       lead: l.serverManageSignInBody,
+      main: FormAction(
+        key: const ValueKey('server-manage-sign-in'),
+        icon: Icons.login_rounded,
+        label: l.serverManageSignIn,
+        busy: _busy,
+        onPressed: _signIn,
+      ),
       children: [
         _compat(),
         KField(
@@ -495,19 +504,6 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
           onSubmitted: (_) => _busy ? null : _signIn(),
         ),
         _trouble(context),
-        FormFrame(
-          sheet: KDensity.of(context).isCompact(context),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FormAction(
-              key: const ValueKey('server-manage-sign-in'),
-              icon: Icons.login_rounded,
-              label: l.serverManageSignIn,
-              busy: _busy,
-              onPressed: _signIn,
-            ),
-          ),
-        ),
         if (_remote(context) case final remote?) ...[
           const SizedBox(height: 18),
           remote,

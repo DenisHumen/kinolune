@@ -51,6 +51,20 @@ class _LaggingEngine extends FakePlayerEngine {
 
   bool lateIndex = false;
 
+  /// Reports the old index once more, then the new one (BUG-444).
+  @override
+  Future<void> jump(int index) async {
+    calls.add('jump:$index');
+    _tick();
+    await Future<void>.delayed(Duration.zero);
+    _tick();
+    if (lateIndex) {
+      scheduleMicrotask(() => emit((s) => s.copyWith(playlistIndex: index)));
+    } else {
+      emit((s) => s.copyWith(playlistIndex: index));
+    }
+  }
+
   @override
   Future<void> setRepeat(QueueRepeat mode) async {
     await super.setRepeat(mode);
@@ -331,6 +345,31 @@ void main() {
           ]);
           expect(m.current!.title, 'B 5');
           expect(_titles(m.recent), ['B 5', 'Track 2']);
+        });
+
+        test('next and previous do not go back on the way (BUG-444)', () async {
+          await m.play(_tracks(6), index: 1);
+          await pumpEventQueue();
+          final seen = <String>[];
+          m.addListener(() {
+            final t = m.current!.title;
+            if (seen.isEmpty || seen.last != t) seen.add(t);
+          });
+          m.next();
+          await pumpEventQueue();
+          expect(seen, ['Track 2']);
+          m.previous();
+          await pumpEventQueue();
+          expect(seen, ['Track 2', 'Track 1']);
+          // Two quick presses: the track between them is passed once.
+          m
+            ..next()
+            ..next();
+          await pumpEventQueue();
+          expect(seen, ['Track 2', 'Track 1', 'Track 2', 'Track 3']);
+          // The engine leads again once it is there.
+          e.emit((s) => s.copyWith(playlistIndex: 2));
+          expect(m.current!.title, 'Track 2');
         });
 
         test('shuffle goes on with the playing track', () async {

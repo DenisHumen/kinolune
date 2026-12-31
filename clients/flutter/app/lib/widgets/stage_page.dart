@@ -14,6 +14,7 @@ import 'package:pa_design/pa_design.dart' show PaAnimatedSize, PaMotion;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'back_icon.dart';
 import 'form_window.dart' show FormFrame, FormOutset;
 import 'soft_end.dart';
 import 'thing_row.dart';
@@ -110,7 +111,7 @@ class StagePage extends StatelessWidget {
               offset: const Offset(-10, 0),
               child: RowButton(
                 key: backKey,
-                icon: Icons.arrow_back_rounded,
+                icon: paBackIcon,
                 label: context.l10n.commonBack,
                 onPressed: onBack ?? () => Navigator.of(context).maybePop(),
               ),
@@ -237,55 +238,60 @@ class StagePage extends StatelessWidget {
             builder: (context, room) => SoftEnd(
               on: fixed,
               height: 24,
-              child: SingleChildScrollView(
-                key: scrollKey,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: room.maxHeight),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      side,
-                      // Room for the light of the devices.
-                      typing || (fixed && !d.isTv) ? 12 : 28,
-                      side,
-                      fixed ? 28 : foot + 20,
-                    ),
-                    child: Column(
-                      // Little to say: it stands in the middle of the height.
-                      mainAxisAlignment: asks
-                          ? MainAxisAlignment.start
-                          : MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // While something is typed the page is the question.
-                        PaAnimatedSize(
-                          duration: motion.normal,
-                          curve: motion.emphasized,
-                          alignment: Alignment.topCenter,
-                          child: typing && asks
-                              ? const SizedBox(width: double.infinity)
-                              : Padding(
-                                  padding: EdgeInsets.only(
-                                    bottom: fixed ? 14 : 22,
+              child: MediaQuery.removePadding(
+                context: context,
+                // The action under it stands clear of the mini player.
+                removeBottom: fixed,
+                child: SingleChildScrollView(
+                  key: scrollKey,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: room.maxHeight),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        side,
+                        // Room for the light of the devices.
+                        typing || (fixed && !d.isTv) ? 12 : 28,
+                        side,
+                        fixed ? 28 : foot + 20,
+                      ),
+                      child: Column(
+                        // Little to say: it stands in the middle of the height.
+                        mainAxisAlignment: asks
+                            ? MainAxisAlignment.start
+                            : MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // While something is typed the page is the question.
+                          PaAnimatedSize(
+                            duration: motion.normal,
+                            curve: motion.emphasized,
+                            alignment: Alignment.topCenter,
+                            child: typing && asks
+                                ? const SizedBox(width: double.infinity)
+                                : Padding(
+                                    padding: EdgeInsets.only(
+                                      bottom: fixed ? 14 : 22,
+                                    ),
+                                    child: Center(child: art),
                                   ),
-                                  child: Center(child: art),
-                                ),
-                        ),
-                        _words(
-                          context,
-                          centred: true,
-                          small: fixed,
-                          // What is typed needs the height.
-                          brief: typing && asks,
-                        ),
-                        if (asks) ...[
-                          SizedBox(height: fixed ? 16 : 24),
-                          ...children,
+                          ),
+                          _words(
+                            context,
+                            centred: true,
+                            small: fixed,
+                            // What is typed needs the height.
+                            brief: typing && asks,
+                          ),
+                          if (asks) ...[
+                            SizedBox(height: fixed ? 16 : 24),
+                            ...children,
+                          ],
+                          if (_acts && !fixed) ...[
+                            const SizedBox(height: 26),
+                            _actions(context, sheet: true),
+                          ],
                         ],
-                        if (_acts && !fixed) ...[
-                          const SizedBox(height: 26),
-                          _actions(context, sheet: true),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

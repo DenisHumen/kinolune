@@ -554,8 +554,12 @@ void main() {
         expect(find.text(l.serverSetupCodeEmpty), findsOneWidget);
         expect(find.text(l.serverSetupNameEmpty), findsOneWidget);
         expect(_focusIn('server-owner-code'), isTrue);
+        // Put right: what was wrong goes at once, not with the next press.
         await _enter(tester, 'server-owner-code', 'WRONG');
+        expect(find.text(l.serverSetupCodeEmpty), findsNothing);
+        expect(find.text(l.serverSetupNameEmpty), findsOneWidget);
         await _enter(tester, 'server-owner-name', 'Denys');
+        expect(find.text(l.serverSetupNameEmpty), findsNothing);
         await _enter(tester, 'server-owner-password', 'short');
         await _tap(tester, 'server-owner-submit');
         expect(_focusIn('server-owner-password'), isTrue);

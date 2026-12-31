@@ -32,6 +32,9 @@
 #                      ~10 min more), eject the ISO through QMP and reboot with the live
 #                      system's own `live_power` (BUG-032: no squashfs errors without the
 #                      medium), and boot the installed disk up to its login prompt;
+#      ENCRYPT=1       with INSTALL=web: a TPM 2.0 (swtpm), the system disk is encrypted
+#                      from the page, and the installed system starts without a question
+#                      (DIST-022; the recovery key is tested in vm-install.sh);
 #      QMP_PORT        TCP port of the QEMU monitor on 127.0.0.1 (default 22542);
 #      WEB_PORT        TCP ports of the page on 127.0.0.1: HTTPS, and plain HTTP on the next
 #                      one (default 22543);
@@ -49,6 +52,8 @@ WEB_PORT="${WEB_PORT:-22543}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"
 INSTALL="${INSTALL:-0}"
 FIRMWARE="${FIRMWARE:-uefi}"
+ENCRYPT="${ENCRYPT:-0}"
+[[ "${ENCRYPT}" == 0 || "${INSTALL}" == web ]] || die "ENCRYPT=1 needs INSTALL=web"
 [[ "${FIRMWARE}" == uefi || "${FIRMWARE}" == bios ]] || die "FIRMWARE is uefi or bios"
 [[ "${FIRMWARE}" == uefi || "${INSTALL}" == 0 ]] || die "FIRMWARE=bios cannot install"
 W="$(dirname "${ISO}")/iso-boot"
@@ -91,6 +96,17 @@ else
     blocks_before="$(stat -c %b "${W}/target.raw")"
 fi
 
+if [[ "${ENCRYPT}" == 1 ]]; then
+    "${QEMU_EXEC_ARR[@]}" rm -rf "${W}/tpm" "${W}/swtpm.sock"
+    "${QEMU_EXEC_ARR[@]}" mkdir -p "${W}/tpm"
+    "${QEMU_EXEC_ARR[@]}" swtpm socket --tpm2 --tpmstate "dir=${W}/tpm" \
+        --ctrl "type=unixio,path=${W}/swtpm.sock" --terminate --daemon
+    for _ in $(seq 1 20); do "${QEMU_EXEC_ARR[@]}" test -S "${W}/swtpm.sock" && break; sleep 0.5; done
+    # shellcheck disable=SC2054 # commas are QEMU's
+    firmware_args+=(-chardev "socket,id=chrtpm,path=${W}/swtpm.sock"
+        -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0)
+fi
+
 log "Booting ${ISO} (${FIRMWARE}, ${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), serial on 127.0.0.1:${SERIAL_PORT}"
 nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
     -enable-kvm -machine q35 -cpu host -smp "${VM_CPUS}" -m "${VM_MEM_MB}" \
@@ -106,13 +122,14 @@ nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
     -daemonize -pidfile "${W}/qemu.pid"
 
 # Drive the serial console: wait for a pattern, then type. The transcript goes to LOG.
-python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" "${QMP_PORT}" "${SHOT:-}" "${FIRMWARE}" "${WEB_PORT}" <<'EOF'
+python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" "${QMP_PORT}" "${SHOT:-}" "${FIRMWARE}" "${WEB_PORT}" "${ENCRYPT}" <<'EOF'
 import codecs, http.client, json, re, socket, ssl, sys, time
 
 port, log_path, boot_timeout, payload = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4]
 mode = sys.argv[5]
 qmp_port, shot, firmware = int(sys.argv[6]), sys.argv[7], sys.argv[8]
 web_port = int(sys.argv[9])
+encrypt = sys.argv[10] == "1"
 cookie = ""
 
 def web(method, path, body=None, timeout=60):
@@ -326,6 +343,9 @@ wait(r"System disk", 60, "TUI: disk")
 send(ENTER)
 wait(r"Disk layout", 30, "TUI: layout")
 send(ENTER)
+if encrypt:  # one more field: «Encrypt the disk»
+    wait(r"\[ \] Encrypt the disk", 30, "TUI: encryption is offered and off")
+    send(ENTER)
 wait(r"Computer name", 30, "TUI: host name")
 send(ENTER)
 wait(r"Administrator", 30, "TUI: user")
@@ -401,7 +421,11 @@ elif mode == "web":
     wait(r"WEBTEST=active\r?\n", 60, "web install: page started with an answer file")
     web_must(401, "the old session is gone", "GET", "/api/status")
     web_must(200, "signed in", "POST", "/api/login", {"pin": "271828"})
-    form = {**web_form("smoke-test-pw"), "hostname": "kinolune-iso", "data": True, "root_gib": 20, "confirm": "nvme0n1"}
+    form = {**web_form("smoke-test-pw"), "hostname": "kinolune-iso", "data": True, "root_gib": 20, "confirm": "nvme0n1", "encrypt": encrypt}
+    if web_must(200, "machine", "GET", "/api/machine?lang=en")["tpm"] != encrypt:
+        sys.exit("FAILED: web: the TPM is not seen, or seen without one")
+    if not encrypt and "layout" not in web_must(200, "no encryption without a TPM", "POST", "/api/check", {**form, "encrypt": True})["errors"]:
+        sys.exit("FAILED: web: encryption is offered without a TPM")
     web_must(202, "installation started", "POST", "/api/install", form)
     web_must(409, "no reboot in the middle", "POST", "/api/power", {"action": "reboot"})
     # The other console cannot install over it.
@@ -418,6 +442,14 @@ elif mode == "web":
     if st["phase"] != "done" or moved < 3:
         sys.exit(f"FAILED: web install: {st}, progress of the copy seen {moved} times")
     print(f"==> OK web install finished in {st['elapsed']} s, {st['url']}", flush=True)
+    key = st.get("recovery_key", "")
+    if encrypt != bool(re.fullmatch(r"([cbdefghijklnrtuv]{8}-){7}[cbdefghijklnrtuv]{8}", key)):
+        sys.exit("FAILED: web: recovery key")
+    if key:
+        log.flush()
+        if key.encode() in open(log_path, "rb").read() or key in json.dumps({**st, "recovery_key": ""}):
+            sys.exit("FAILED: web: the recovery key is in the log")
+        print("==> OK web: the recovery key is shown, and only there", flush=True)
     saved = web_must(200, "answer file", "GET", "/api/answers")
     if not saved["user"].get("password_hash", "").startswith("$y$") or "smoke-test-pw" in json.dumps(saved):
         sys.exit("FAILED: web: the answer file has no hash or has the password")
@@ -426,6 +458,8 @@ elif mode == "web":
     print("==> OK installer medium ejected (QMP)", flush=True)
     web_must(202, "reboot", "POST", "/api/power", {"action": "reboot"})
     wait(r"kinolune-iso login:", 600, "rebooted without the medium into the installed system")
+    if encrypt:
+        print("==> OK the TPM opened the encrypted disk, nobody was asked", flush=True)
 elif install:
     # Real offline installation from the ISO onto the NVMe (unsigned test payload).
     send("printf '%s' '{\"version\":1,\"disk\":{\"path\":\"/dev/nvme0n1\",\"data_partition\":true,\"root_size_gib\":20},"

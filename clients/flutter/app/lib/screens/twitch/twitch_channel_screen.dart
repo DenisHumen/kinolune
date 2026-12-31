@@ -169,6 +169,9 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
             line: Text(
               c.lastLiveAt != null
                   ? l.twitchLastLive(timeAgo(l, now, c.lastLiveAt!))
+                  // Nobody has asked Twitch about it yet: not «offline».
+                  : c.userId == null
+                  ? l.twitchNotResolved
                   : l.twitchOffline,
               style: theme.bodyMedium?.copyWith(color: textOnHero),
             ),

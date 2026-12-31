@@ -75,17 +75,24 @@ struct HomeContent: Equatable, Sendable {
 
     var isEmpty: Bool { continueWatching.isEmpty && recentMovies.isEmpty && recentShows.isEmpty }
 
-    /// Item of the hero at the top of Home: what the user watches now,
-    /// otherwise the newest movie or show, with a backdrop if there is one.
-    var hero: TVItem? {
-        let candidates = continueWatching + recentMovies + recentShows
-        return candidates.first { $0.backdropURL != nil } ?? candidates.first
+    /// The first row of Home: what is being watched, else what is new.
+    var lead: [TVItem] { rows.first.map(items) ?? [] }
+
+    enum Row: String {
+        case continueWatching = "row-continue"
+        case movies = "row-recent-movies"
+        case shows = "row-recent-shows"
     }
 
-    /// Item of the plaque and the backdrop: the focused card as the rows
-    /// have it now, else the hero.
-    func shown(focused: TVItem?) -> TVItem? {
-        (continueWatching + recentMovies + recentShows).current(focused) ?? hero
+    /// The rows that have something, from the top.
+    var rows: [Row] { [Row.continueWatching, .movies, .shows].filter { !items($0).isEmpty } }
+
+    func items(_ row: Row) -> [TVItem] {
+        switch row {
+        case .continueWatching: continueWatching
+        case .movies: recentMovies
+        case .shows: recentShows
+        }
     }
 }
 
@@ -184,12 +191,15 @@ struct SeasonGroup: Identifiable, Hashable, Sendable {
     /// (`showContinueTarget`). The last played one decides: not finished —
     /// that one; finished — the next regular episode; nothing played, or
     /// everything finished — the first regular episode.
+    /// Of episodes marked together the last one decides, and of episodes
+    /// marked unwatched together the first (BUG-439).
     static func next(in seasons: [SeasonGroup]) -> TVItem? {
         let regular = seasons.filter { $0.number != 0 }.flatMap(\.episodes)
         let all = seasons.flatMap(\.episodes)
         let first = regular.first ?? all.first
-        guard let last = all.filter({ $0.playedAtMs != nil })
-            .max(by: { ($0.playedAtMs ?? 0) < ($1.playedAtMs ?? 0) })
+        guard let latest = all.compactMap(\.playedAtMs).max() else { return first }
+        let together = all.filter { $0.playedAtMs == latest }
+        guard let last = together.last(where: { $0.watched || ($0.progress ?? 0) > 0 }) ?? together.first
         else { return first }
         let finished = last.watched || (last.progress ?? 0) > 0.95
         if !finished { return last }

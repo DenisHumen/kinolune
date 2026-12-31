@@ -218,7 +218,7 @@ fn plan_on(vfs: &dyn Vfs, files: &[MediaFile]) -> Result<DeletionPlan, Error> {
         let paths = on_source(vfs, files)?;
         return Ok(media_delete::plan(vfs, &paths, &VfsPath::root())?);
     };
-    source.look_again();
+    vfs.look_again();
     let paths = on_source(vfs, files)?;
     if paths.is_empty() {
         return Ok(DeletionPlan::default());
@@ -245,7 +245,7 @@ fn apply_on(
     }
     let paths = on_source(vfs, files)?;
     source.delete(&paths, permanent).map_err(source_error)?;
-    source.look_again();
+    vfs.look_again();
     let mut dirs: Vec<Touched> = Vec::new();
     for e in &plan.entries {
         let dir = e.path.parent().unwrap_or_else(VfsPath::root);

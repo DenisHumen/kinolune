@@ -271,7 +271,7 @@ pub fn upload(
     let total = data
         .seek(SeekFrom::End(0))
         .map_err(|e| VfsError::from_io(e, "upload data"))?;
-    let part = part_of(&target)?;
+    let part = part_of(w, &target)?;
     write_part(vfs, w, &part, data, total, on_progress)
         .map_err(|e| drop_cancelled_part(w, &part, e))?;
     finish_part(vfs, w, &part, &target, replace)?;
@@ -330,6 +330,12 @@ pub fn copy_within(
             format!("{from}: a folder cannot be copied into itself"),
         ));
     }
+    // A copy next to its original is a second one: «replace» would put the
+    // original into the trash and find nothing to copy (BUG-454).
+    let conflict = match conflict {
+        Conflict::Replace if parent_of(from) == *to_dir => Conflict::KeepBoth,
+        c => c,
+    };
     let meta = vfs.stat(from)?;
     let name = file_name(from)?;
     let Some((target, replace)) = resolve_target(vfs, to_dir, name, meta.is_dir(), conflict)?
@@ -425,14 +431,12 @@ pub fn trash(vfs: &dyn Vfs, path: &VfsPath) -> Result<Outcome> {
     let item = new_trash_item(w, &root)?;
     let origin = item.join(TRASH_ORIGIN)?;
     let dest = item.join(name)?;
-    let moved = write_bytes(w, &origin, path.as_str().as_bytes()).and_then(|()| {
-        match w.rename(path, &dest) {
-            Err(e) if e.kind() == ErrorKind::Unsupported => {
-                copy_tree(vfs, path, vfs, w, &dest, 0, &mut |_, _| true)?;
-                delete_tree(vfs, w, path, 0)
-            }
-            r => r,
+    let moved = write_origin(w, &origin, path).and_then(|()| match w.rename(path, &dest) {
+        Err(e) if e.kind() == ErrorKind::Unsupported => {
+            copy_tree(vfs, path, vfs, w, &dest, 0, &mut |_, _| true)?;
+            delete_tree(vfs, w, path, 0)
         }
+        r => r,
     });
     if let Err(e) = moved {
         // The entry is still where it was; drop the empty item.
@@ -695,6 +699,7 @@ fn resolve_target(
 /// `name (2).ext`, `name (3).ext`, … : the first that does not exist
 /// (and whose `.part` does not either, so a parallel upload keeps its own).
 fn free_name(vfs: &dyn Vfs, dir: &VfsPath, name: &str, is_dir: bool) -> Result<String> {
+    let w = writer(vfs)?;
     let (stem, ext) = match name.rfind('.') {
         Some(i) if !is_dir && i > 0 => name.split_at(i),
         _ => (name, ""),
@@ -702,7 +707,7 @@ fn free_name(vfs: &dyn Vfs, dir: &VfsPath, name: &str, is_dir: bool) -> Result<S
     for n in 2..10_000 {
         let candidate = format!("{stem} ({n}){ext}");
         let path = dir.join(&candidate)?;
-        if stat_opt(vfs, &path)?.is_none() && stat_opt(vfs, &part_of(&path)?)?.is_none() {
+        if stat_opt(vfs, &path)?.is_none() && stat_opt(vfs, &part_of(w, &path)?)?.is_none() {
             return Ok(candidate);
         }
     }
@@ -712,9 +717,18 @@ fn free_name(vfs: &dyn Vfs, dir: &VfsPath, name: &str, is_dir: bool) -> Result<S
     ))
 }
 
-fn part_of(target: &VfsPath) -> Result<VfsPath> {
-    let name = format!("{}{PART_SUFFIX}", file_name(target)?);
-    parent_of(target).join(&name)
+fn part_of(w: &dyn VfsWrite, target: &VfsPath) -> Result<VfsPath> {
+    parent_of(target).join(&w.part_name(file_name(target)?))
+}
+
+/// `.name.part.ext`: a hidden unfinished file that keeps its extension, for
+/// a place that takes files by their type (BUG-643).
+#[must_use]
+pub fn typed_part_name(name: &str) -> String {
+    match name.rfind('.') {
+        Some(i) if i > 0 => format!(".{}{PART_SUFFIX}{}", &name[..i], &name[i..]),
+        _ => format!(".{name}{PART_SUFFIX}"),
+    }
 }
 
 /// Where a copied or moved entry landed, for [`Outcome::touched`].
@@ -856,7 +870,9 @@ fn send(
         return Err(cancelled(part));
     }
     let r = w.write_file(part, offset, &mut reader, len);
-    if reader.cancelled {
+    // The last bytes may wait in the network's buffers long after they were
+    // read: a cancel pressed then counts as well (BUG-454).
+    if reader.cancelled || !(reader.on_progress)(reader.done, total) {
         return Err(cancelled(part));
     }
     let n = r?;
@@ -1046,7 +1062,7 @@ fn copy_tree(
             let source = src.open(from)?;
             let size = source.size();
             let mut r = SourceReader::new(source);
-            let part = part_of(to)?;
+            let part = part_of(wd, to)?;
             write_part(dst, wd, &part, &mut r, size, on_progress)?;
             finish_part(dst, wd, &part, to, false)?;
             let landed = dst.stat(to)?.size;
@@ -1090,7 +1106,7 @@ fn clean_cancelled(
     if let Ok(Some(_)) = stat_opt(vfs, target) {
         let _ = delete_tree(vfs, w, target, 0);
     }
-    let e = match part_of(target) {
+    let e = match part_of(w, target) {
         Ok(part) => drop_cancelled_part(w, &part, e),
         Err(_) => e,
     };
@@ -1188,7 +1204,43 @@ fn new_trash_item(w: &dyn VfsWrite, root: &VfsPath) -> Result<VfsPath> {
     Err(last.unwrap_or_else(|| VfsError::new(ErrorKind::AlreadyExists, "trash item")))
 }
 
+/// Notes where a trashed entry was: a small file with its path. Android
+/// lets an app put only films into the folder of films (songs into the one
+/// of songs), but any folder: there the note is a chain of empty folders
+/// with the names of the path (BUG-643).
+fn write_origin(w: &dyn VfsWrite, origin: &VfsPath, path: &VfsPath) -> Result<()> {
+    match write_bytes(w, origin, path.as_str().as_bytes()) {
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => {
+            let mut dir = origin.clone();
+            w.create_dir(&dir)?;
+            for name in path.components() {
+                dir = dir.join(name)?;
+                w.create_dir(&dir)?;
+            }
+            Ok(())
+        }
+        r => r,
+    }
+}
+
+/// The path that [`write_origin`] noted as folders.
+fn read_origin_dirs(vfs: &dyn Vfs, note: &VfsPath) -> Option<VfsPath> {
+    let mut at = note.clone();
+    let mut path = VfsPath::root();
+    for _ in 0..MAX_DEPTH {
+        let Some(next) = vfs.list(&at).ok()?.into_iter().next() else {
+            break;
+        };
+        path = path.join(&next.name).ok()?;
+        at = next.path;
+    }
+    (!path.is_root()).then_some(path)
+}
+
 fn read_origin(vfs: &dyn Vfs, path: &VfsPath) -> Option<VfsPath> {
+    if stat_opt(vfs, path).ok()??.is_dir() {
+        return read_origin_dirs(vfs, path);
+    }
     let src = vfs.open(path).ok()?;
     let len = usize::try_from(src.size()).ok()?.min(64 * 1024);
     let mut buf = vec![0u8; len];
@@ -1242,7 +1294,9 @@ mod tests {
         assert!(check_movable(&VfsPath::root()).is_err());
         assert!(check_movable(&p("/.kinolune-trash")).is_err());
         assert!(check_movable(&p("/a")).is_ok());
-        assert_eq!(part_of(&p("/d/a.mkv")).unwrap(), p("/d/a.mkv.part"));
+        assert_eq!(typed_part_name("a.b.mkv"), ".a.b.part.mkv");
+        assert_eq!(typed_part_name("README"), ".README.part");
+        assert_eq!(typed_part_name(".hidden"), "..hidden.part");
     }
 
     #[test]

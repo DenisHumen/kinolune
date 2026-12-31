@@ -129,7 +129,11 @@ class _MovieDetailState extends State<_MovieDetail> {
       for (final (i, p) in cw) {
         if (i.id == _item.id) progress = p;
       }
-      _watched = await _readWatched(library) ?? _watched;
+      final own = await _readProgress(library);
+      if (own != null) _watched = own.watched;
+      // BUG-442: a film watched again is not in «Continue watching», its
+      // place is saved all the same.
+      if (progress == null && resumePositionMs(own) > 0) progress = own;
       return progress;
     });
     unawaited(_load());
@@ -222,10 +226,17 @@ class _MovieDetailState extends State<_MovieDetail> {
     if (ok && mounted) setState(() => _favorite = on);
   }
 
-  /// Whether the film is watched now; null when it can't be read.
-  Future<bool?> _readWatched(Library library) async {
+  /// The place of the film and its «watched» mark now, the start of an
+  /// unwatched one if it was never played; null when it can't be read.
+  Future<Progress?> _readProgress(Library library) async {
     try {
-      return (await library.progress(_item.id))?.watched ?? false;
+      return await library.progress(_item.id) ??
+          Progress(
+            itemId: _item.id,
+            positionMs: 0,
+            durationMs: 0,
+            updatedAt: DateTime.fromMillisecondsSinceEpoch(0),
+          );
     } catch (e) {
       debugPrint('Progress of ${_item.id} not read: $e');
       return null;
@@ -286,17 +297,18 @@ class _MovieDetailState extends State<_MovieDetail> {
     final details = _details;
     final lists = libraryListsOf(context);
 
+    // The file knows its length better than a database of films (BUG-519).
+    final runtime = switch (item.durationMs) {
+      final ms? when ms > 0 => ms,
+      _ => details.runtimeMs,
+    };
     final meta = [
       if (item.year != null) '${item.year}',
       // UI-056: a started movie «всего 2 ч 28 мин · осталось 40 мин».
       if (progress != null)
-        formatMovieProgress(
-          l,
-          progress,
-          totalMs: details.runtimeMs ?? item.durationMs,
-        )
+        formatMovieProgress(l, progress, totalMs: runtime)
       else
-        formatRuntime(l, details.runtimeMs ?? item.durationMs),
+        formatRuntime(l, runtime),
       if (details.genres.isNotEmpty)
         details.genres.take(3).map((g) => genreName(l, g)).join(', '),
     ].where((s) => s.isNotEmpty).toList();
@@ -345,12 +357,14 @@ class _MovieDetailState extends State<_MovieDetail> {
           castMenuEntry(context, castTo),
       ]),
       DetailMenuSection(title: l.detailMenuSectionLibrary, [
-        DetailMenuEntry(
-          key: detailFixMatchKey,
-          icon: Icons.manage_search,
-          label: l.commonFixMatch,
-          onPick: fixMatch,
-        ),
+        // BUG-624: not for a kid, as in the menu of a card.
+        if (!Services.read(context).profileControl.restricted)
+          DetailMenuEntry(
+            key: detailFixMatchKey,
+            icon: Icons.manage_search,
+            label: l.commonFixMatch,
+            onPick: fixMatch,
+          ),
         if (watched != null && (!watched || canUnmark))
           DetailMenuEntry(
             key: detailMenuWatchedKey,

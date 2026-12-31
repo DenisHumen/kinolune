@@ -28,11 +28,11 @@
 
 | Вариант | Когда | Ответ |
 |---|---|---|
-| А | Нет `KINOLUNE_ACCOUNT_URL` и RevenueCat (так собраны все сборки до `0.1.0-alpha.30`) | **Data Not Collected** |
+| А | Нет `KINOLUNE_ACCOUNT_URL` (так собраны все сборки до `0.1.0-alpha.30`) | **Data Not Collected** |
 | Б | Есть только счётчик (таких сборок нет: адрес включает и аккаунт) | Счётчик установок (таблица ниже) |
 | В | Есть `KINOLUNE_ACCOUNT_URL` и вход в аккаунт (с `0.1.0-alpha.31`, SUB-040) | Таблица «Аккаунты и Kinolune+» ниже; строка о покупках — только когда они включены |
 
-Анкета одна на карточку приложения, поэтому отвечать надо по самой полной из сборок в сторе. Приложение Apple TV счётчик не отправляет.
+**Для первой отправки iPhone и iPad — вариант В целиком.** Анкета одна на карточку приложения, поэтому отвечать надо по самой полной из сборок в сторе. Приложение Apple TV счётчик не отправляет, фото и покупок у него нет: для него только Email Address, User ID и Device ID.
 
 ### Вариант А: Data Not Collected
 
@@ -54,26 +54,25 @@ Apple относит запуски приложения к *Product Interaction
 
 ### Вариант В: аккаунты и Kinolune+
 
-По [ADR-0228](../adr/0228-accounts-achievements-backend-admin.md) и [ADR-0220](../adr/0220-store-purchases-revenuecat.md), дополнительно к варианту Б **[проверить]**:
+По [ADR-0228](../adr/0228-accounts-achievements-backend-admin.md), дополнительно к варианту Б. Сверено 2026-12-31 с адресами, к которым обращается приложение, и с маршрутами сервера:
 
 | Категория → тип | Что это | Связано с пользователем | Трекинг | Цель |
 |---|---|---|---|---|
 | Contact Info → Email Address | почта от Apple или Google при входе | Да | Нет | App Functionality |
 | Identifiers → User ID | номер аккаунта, случайный номер для магазинов | Да | Нет | App Functionality |
 | Identifiers → Device ID | ключ устройства, токен пушей | Да | Нет | App Functionality |
-| Purchases → Purchase History | подписка, через RevenueCat | Да | Нет | App Functionality |
-| Usage Data → Product Interaction | достижения | Да | Нет | App Functionality |
+| Purchases → Purchase History | подписка: транзакция, подписанная Apple, уходит на наш сервер | Да | Нет | App Functionality |
 | Usage Data → Other Usage Data | сколько байт за месяц прошло через ретранслятор Kinolune+ | Да | Нет | App Functionality |
-| User Content → Customer Support | отзыв, который отправил сам пользователь | Да | Нет | App Functionality |
 | User Content → Photos or Videos | фото аккаунта: из Google или выбранное человеком (SUB-042) | Да | Нет | App Functionality |
 
-- RevenueCat — «third-party partner» в смысле Apple: его данные декларируем мы.
+- На iPhone, iPad и Mac покупка идёт через StoreKit прямо на наш сервер, RevenueCat в этих сборках нет (SUB-016). В Google Play он остаётся; там его данные декларируем мы.
+- Достижения и отзывы в таблицу не входят: достижения считаются на устройстве и уходят только в зашифрованной синхронизации, а формы отзыва в приложении нет.
 - Вход через Google просит `openid`, `email` и `profile`. Из `profile` берётся только фото (SUB-042). Имя приходит вместе с ним, сервер его не хранит; нужна ли из-за этого строка Contact Info → Name — **[проверить]**. Apple фото не передаёт.
 - Токен пушей уходит на сервер только у аккаунта с Kinolune+ (SUB-040). У остальных Device ID — это открытый ключ устройства.
 - Облачная синхронизация у подписчика включается сама, когда у него есть второе устройство, с сообщением и выключателем (SUB-043). На сервере — записи, которые мы не можем прочитать; надо ли их называть, решить до сборки с Kinolune+ **[проверить]**.
 - Запрос нового устройства вне дома (SUB-043) проходит через сервер зашифрованным и не хранится. Новых строк в таблице он не требует: Device ID и User ID в ней уже есть.
 - Для аккаунтов Apple требует удаление аккаунта из приложения.
-- `NSPrivacyCollectedDataTypes` в манифестах сейчас пуст. Для вариантов Б и В его надо заполнить теми же строками **до** сборки; для фото аккаунта это `NSPrivacyCollectedDataTypePhotosorVideos` (связано с человеком, без трекинга, App Functionality).
+- `NSPrivacyCollectedDataTypes` заполнен теми же строками (iPhone, iPad, Mac; у Apple TV — свои три). `python3 tools/legal/privacy_manifests.py check` падает, если манифест разошёлся со списком. Меняется таблица — менять и список `APP` или `ACCOUNT` там.
 
 **Синхронизация переписки через облако Kinolune+** (TWI-053, только сборки с `KINOLUNE_ACCOUNT_URL`): содержимое не декларируем — оно зашифровано ключом, которого у нас нет, то есть доступа к нему в смысле определения Apple мы не получаем. Учётная запись Kinolune+ — отдельный вопрос анкеты, эта строка его не решает **[проверить]**.
 
@@ -86,7 +85,7 @@ Apple относит запуски приложения к *Product Interaction
 Остальные поля: **Tracking — No** (App Tracking Transparency не нужен), **Privacy Policy URL** — ссылка на опубликованную `privacy-policy` (сайт или GitHub), **Account deletion** — для вариантов А и Б не применимо (аккаунтов нет).
 
 Дополнительно для App Store:
-- **Privacy manifest** (`PrivacyInfo.xcprivacy`): `NSPrivacyTracking = false`, `NSPrivacyTrackingDomains` пусто, `NSPrivacyCollectedDataTypes` пусто (или как в консервативном варианте). Причины **Required Reason API** указаны по факту кода (PKG-013), сверяет `python3 tools/legal/privacy_manifests.py check`, а собранное приложение — `check-binary`. Для `statfs` в SQLite и libmpv (тип файловой системы) точной причины у Apple нет, указана ближайшая — E174.1 **[проверить при первой загрузке]**.
+- **Privacy manifest** (`PrivacyInfo.xcprivacy`): `NSPrivacyTracking = false`, `NSPrivacyTrackingDomains` пусто, `NSPrivacyCollectedDataTypes` — строки варианта В. Причины **Required Reason API** указаны по факту кода (PKG-013), сверяет `python3 tools/legal/privacy_manifests.py check`, а собранное приложение — `check-binary`. Для `statfs` в SQLite и libmpv (тип файловой системы) точной причины у Apple нет, указана ближайшая — E174.1 **[проверить при первой загрузке]**.
 - **Манифест часов** — свой: `clients/apple/WatchApp/Resources/PrivacyInfo.xcprivacy` (такой же у виджета, `Widget/PrivacyInfo.xcprivacy`, EXT-003), данных не собирает, причин Required Reason API нет (EXT-005: возраст картинок хранится в своём файле, даты файлов и `UserDefaults` не читаются). Попал ли он в собранное приложение, ещё не проверено **[проверить при первой сборке]**.
 - Строки разрешений: `NSLocalNetworkUsageDescription` и `NSBonjourServices` (mDNS, SMB, наш сервер) — объяснить, что приложение ищет медиасерверы и устройства в домашней сети.
 
@@ -153,6 +152,6 @@ Draft answers for the App Store "App Privacy" label and the Google Play Data saf
 
 - **App Store:** **"Data Not Collected"** holds only for builds without `KINOLUNE_ACCOUNT_URL`, accounts and RevenueCat (all builds up to `0.1.0-alpha.30`). There the developer receives no data; there are no third-party SDKs ("third-party partners" in Apple's definition means code you add to the app); crash reports are exported manually by the user; data collected by Apple itself is not the developer's to disclose. Conservative alternative: *Search History — not linked to user, no tracking, App Functionality*. Tracking: No. Also ship a `PrivacyInfo.xcprivacy` with no tracking and correct Required Reason API entries.
 - **Builds with the install count** (`KINOLUNE_ACCOUNT_URL` is set, SUB-030): "Data Not Collected" no longer holds; declare *Usage Data — Product Interaction, not linked to the user, no tracking, Analytics* (App Store) and *Other app performance data, optional, Analytics* (Google Play).
-- **Builds with accounts and Kinolune+** additionally declare, linked to the user and without tracking: Email Address, User ID, Device ID, Purchase History (RevenueCat), Product Interaction (achievements) and Customer Support. The privacy manifests must then list the same types.
+- **Builds with accounts and Kinolune+** additionally declare, linked to the user and without tracking: Email Address, User ID, Device ID, Purchase History, Photos (the account photo) and Other Usage Data (relay traffic), next to the install count, which is not linked. The privacy manifests list the same types.
 - **Twitch conversations** (TWI-053) stay on the device; they reach the Kinolune+ cloud only if the user turns that on, and only end-to-end encrypted with the family's key, so their content is not declared as collected in either store (**[проверить]**). The Kinolune+ account itself is a separate question.
 - **Google Play:** Google defines "collect" as any transmission off the device, so the recommended conservative answer declares: In-app search history (metadata lookups), Other actions (Trakt, opt-in), Other in-app messages (Twitch chat), User IDs (sign-in to Twitch/Trakt/OpenSubtitles/AniDB), and possibly the AcoustID fingerprint (opt-in). All are for App functionality, none are shared (user-initiated), and all are encrypted in transit. Crash logs, location, device IDs and financial info are not declared. "No data collected" is a possible but riskier alternative.

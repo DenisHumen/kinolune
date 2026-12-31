@@ -3,6 +3,8 @@
 // NET-014 in the app: adding a Jellyfin server with a password or Quick
 // Connect, addresses, and the playback reports of a player session.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/screens/jellyfin_source_form.dart';
@@ -190,6 +192,7 @@ void main() {
     for (var s = 0; s <= 25; s++) {
       r.report('e1', s * 1000);
       now = now.add(const Duration(seconds: 1));
+      await Future<void>.delayed(Duration.zero);
     }
     // A seek forward goes out at once.
     r.report('e1', 600000);
@@ -203,4 +206,62 @@ void main() {
       'stopped e1 600000',
     ]);
   });
+
+  test('nothing goes after the stop, and all go in order (BUG-452)', () async {
+    final link = _SlowLink();
+    final r = JellyfinReporter(link)
+      ..report('e1', 0)
+      // While the server is still answering: only the last place waits.
+      ..report('e1', 60000)
+      ..report('e1', 120000)
+      ..close()
+      // The player saves its place once more as its page leaves.
+      ..report('e1', 121000);
+    expect(link.calls, ['report e1 0']);
+    for (var i = 0; i < 3; i++) {
+      link.answer();
+      await Future<void>.delayed(Duration.zero);
+    }
+    r.close();
+    expect(link.calls, [
+      'report e1 0',
+      'report e1 120000',
+      'stopped e1 120000',
+    ]);
+  });
+
+  test('a file of no server between two titles stops the first', () async {
+    final link = FakeJellyfinLink();
+    JellyfinReporter(link)
+      ..report('e1', 5000)
+      ..leave()
+      ..report('e2', 0)
+      ..close();
+    await Future<void>.delayed(Duration.zero);
+    expect(link.calls, [
+      'report e1 5000',
+      'stopped e1 5000',
+      'report e2 0',
+      'stopped e2 0',
+    ]);
+  });
+}
+
+/// A server that answers when told to.
+class _SlowLink extends FakeJellyfinLink {
+  Completer<void>? _open;
+
+  void answer() => _open?.complete();
+
+  @override
+  Future<void> report(String itemId, int positionMs, {bool paused = false}) {
+    unawaited(super.report(itemId, positionMs, paused: paused));
+    return (_open = Completer<void>()).future;
+  }
+
+  @override
+  Future<void> stopped(String itemId, int positionMs) {
+    unawaited(super.stopped(itemId, positionMs));
+    return (_open = Completer<void>()).future;
+  }
 }

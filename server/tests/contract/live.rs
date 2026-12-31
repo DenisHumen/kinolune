@@ -572,6 +572,15 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             )],
         ),
         (
+            "PUT /api/v1/auth/session/device",
+            vec![json(
+                "PUT",
+                "/api/v1/auth/session/device",
+                r#"{"device_id":"d","nonce":"n","challenge":"c","sig":"s","user":"u"}"#,
+                401,
+            )],
+        ),
+        (
             "GET /api/v1/family",
             vec![call("GET", "/api/v1/family", 200)],
         ),

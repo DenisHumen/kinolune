@@ -2,6 +2,7 @@
 //! The signed-in user: tokens in the secret store, refreshed before they
 //! expire and once more on a `401`.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use pa_secrets::{SecretKey, SecretStore, SecretString};
@@ -32,6 +33,12 @@ pub struct Session {
     store: Arc<dyn SecretStore>,
     key: SecretKey,
     tokens: Mutex<Option<Tokens>>,
+    /// The store did not answer: whether someone is signed in is not known.
+    unread: AtomicBool,
+    /// `tokens` are newer than what the store holds.
+    unsaved: AtomicBool,
+    /// One refresh at a time: Trakt takes each refresh token once.
+    refreshing: Mutex<()>,
     clock: Clock,
 }
 
@@ -46,22 +53,37 @@ impl std::fmt::Debug for Session {
 
 impl Session {
     /// A session over `client` with tokens in `store`; a stored sign-in is
-    /// restored (no network). A store that fails to read means "signed
-    /// out".
+    /// restored (no network). A store that fails to read (a locked iPhone
+    /// or keyring) leaves the session [`is_unread`](Self::is_unread): it
+    /// acts as signed out, and nothing kept is touched.
     pub fn open(client: Client, store: Arc<dyn SecretStore>) -> Result<Self> {
-        let key = SecretKey::trakt_tokens(ACCOUNT_ID)?;
-        let tokens = store
-            .get(&key)
-            .ok()
-            .flatten()
-            .and_then(|s| serde_json::from_str::<Tokens>(s.expose()).ok());
+        let me = Self::unread(client, store)?;
+        if let Ok(kept) = me.store.get(&me.key) {
+            *me.lock() = kept.and_then(|s| serde_json::from_str::<Tokens>(s.expose()).ok());
+            me.unread.store(false, Ordering::Relaxed);
+        }
+        Ok(me)
+    }
+
+    /// A session that did not look into `store`: the caller could not read
+    /// which client the kept tokens belong to.
+    pub fn unread(client: Client, store: Arc<dyn SecretStore>) -> Result<Self> {
         Ok(Self {
             client,
             store,
-            key,
-            tokens: Mutex::new(tokens),
+            key: SecretKey::trakt_tokens(ACCOUNT_ID)?,
+            tokens: Mutex::new(None),
+            unread: AtomicBool::new(true),
+            unsaved: AtomicBool::new(false),
+            refreshing: Mutex::new(()),
             clock: Arc::new(system_ms),
         })
+    }
+
+    /// Whether the kept sign-in could not be read: open the session again
+    /// once the store answers.
+    pub fn is_unread(&self) -> bool {
+        self.unread.load(Ordering::Relaxed)
     }
 
     /// The same session with a custom clock (tests).
@@ -86,7 +108,19 @@ impl Session {
             }
         }
         *self.lock() = tokens;
+        self.unread.store(false, Ordering::Relaxed);
+        self.unsaved.store(false, Ordering::Relaxed);
         Ok(())
+    }
+
+    /// Keeps refreshed tokens. The old ones are void from now on, so a
+    /// store that refuses does not lose the new: they serve from memory and
+    /// are saved at the next call.
+    fn keep(&self, fresh: Tokens) {
+        *self.lock() = Some(fresh.clone());
+        if self.save(Some(fresh)).is_err() {
+            self.unsaved.store(true, Ordering::Relaxed);
+        }
     }
 
     /// The client.
@@ -135,10 +169,19 @@ impl Session {
 
     /// Refreshes the tokens; a refused refresh signs out.
     fn refresh(&self, current: &Tokens) -> Result<Tokens> {
+        let _one = self
+            .refreshing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // Another call was faster: its tokens are good, ours are void.
+        let now = self.lock().clone().ok_or(Error::SignedOut)?;
+        if now.refresh_token != current.refresh_token {
+            return Ok(now);
+        }
         match self.client.refresh(&current.refresh_token) {
             Ok(mut fresh) => {
                 fresh.username.clone_from(&current.username);
-                self.save(Some(fresh.clone()))?;
+                self.keep(fresh.clone());
                 Ok(fresh)
             }
             Err(Error::SignedOut) => {
@@ -152,6 +195,9 @@ impl Session {
     /// A valid access token, refreshed when it expires within a day.
     fn access(&self) -> Result<Tokens> {
         let tokens = self.lock().clone().ok_or(Error::SignedOut)?;
+        if self.unsaved.load(Ordering::Relaxed) {
+            self.keep(tokens.clone());
+        }
         if tokens.expires_at_ms - (self.clock)() < REFRESH_AHEAD_MS {
             return self.refresh(&tokens);
         }
@@ -232,5 +278,46 @@ impl Session {
             return Ok(());
         }
         self.call(|c, t| c.remove_ratings(t, targets))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::Credentials;
+    use crate::client::Endpoints;
+    use crate::http::Method;
+    use crate::testing::{Exchange, Recorded};
+    use pa_secrets::MemoryStore;
+
+    /// Two calls find the token old at once: the second must not spend the
+    /// refresh token again, Trakt would refuse it and sign the user out.
+    #[test]
+    fn a_second_refresh_takes_the_tokens_of_the_first() {
+        let token = include_str!("../tests/fixtures/token.json");
+        let sent = Arc::new(Recorded::new(vec![Exchange::new(
+            Method::Post,
+            "/oauth/token",
+            200,
+            token,
+        )]));
+        let client = Client::new(
+            Credentials::new("test-client-id", None).unwrap(),
+            sent.clone(),
+            Endpoints::default(),
+        );
+        let s = Session::open(client, Arc::new(MemoryStore::new())).unwrap();
+        let old = Tokens {
+            access_token: "old".into(),
+            refresh_token: "old-refresh".into(),
+            expires_at_ms: 0,
+            username: None,
+        };
+        s.save(Some(old.clone())).unwrap();
+        let first = s.refresh(&old).unwrap();
+        let second = s.refresh(&old).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(sent.sent().len(), 1);
+        assert!(s.is_signed_in());
     }
 }

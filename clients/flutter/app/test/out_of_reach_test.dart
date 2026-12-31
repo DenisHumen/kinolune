@@ -137,12 +137,17 @@ void main() {
       reach.dispose();
     });
 
-    testWidgets('a wrong password is not a server that is off', (t) async {
+    testWidgets('a refused password is out of reach too (BUG-517)', (t) async {
       setUpReach();
       monitor.targets = [_target('1', Availability.noAccess)];
       await t.pump();
-      await t.pump(const Duration(seconds: 30));
-      expect(reach.down, isEmpty);
+      await t.pump(const Duration(seconds: 11));
+      expect(reach.down, {'1'});
+      expect(reach.value, {'a', 'b'});
+      final before = fired;
+      monitor.targets = [_target('1', Availability.unavailable)];
+      await t.pump();
+      expect(fired, before + 1, reason: 'the words change');
       reach.dispose();
     });
   });
@@ -215,6 +220,14 @@ void main() {
         await t.pump(const Duration(seconds: 11));
         await settle(t, 6);
         expect(mark, findsWidgets);
+        final fresh = find.byKey(const ValueKey('badge-new-m-alpha'));
+        if (fresh.evaluate().isNotEmpty) {
+          expect(
+            t.getRect(fresh).overlaps(t.getRect(mark.first)),
+            isFalse,
+            reason: '«New» stands aside for the sign',
+          );
+        }
         expect(
           find.bySemanticsLabel(RegExp('Alpha Station.*${l.outOfReachMark}')),
           findsWidgets,
@@ -248,6 +261,32 @@ void main() {
       monitor.targets = [_target(nas, Availability.available)];
       await settle(t, 8);
       expect(find.byKey(const ValueKey('out-of-reach-notice')), findsNothing);
+      await close(t);
+    });
+
+    testWidgets('a refused password says so and asks for it (BUG-517)', (
+      t,
+    ) async {
+      await open(t);
+      monitor.targets = [_target(nas, Availability.noAccess)];
+      await t.pump(const Duration(seconds: 11));
+      await settle(t, 6);
+      expect(find.text(l.availabilityLineNoAccess('NAS')), findsOneWidget);
+      expect(find.text(l.availabilityReasonPassword), findsOneWidget);
+      Navigator.of(t.element(find.byType(AppShell))).push(
+        MaterialPageRoute<void>(builder: (_) => MovieDetailScreen(item: film)),
+      );
+      await settle(t, 10);
+      final words = find.text(
+        '${l.availabilityLineNoAccess('NAS')}. ${l.availabilityReasonPassword}',
+      );
+      expect(words, findsOneWidget);
+      await t.tap(find.text(l.commonPlay));
+      await settle(t, 8);
+      expect(words, findsNWidgets(2));
+      await t.tap(find.byKey(const ValueKey('out-of-reach-fix')).last);
+      await settle(t, 8);
+      expect(find.text(l.sourcesEditTitle), findsOneWidget);
       await close(t);
     });
   });

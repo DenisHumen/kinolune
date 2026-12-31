@@ -1029,7 +1029,12 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
         l.devicesFolderAutoHint,
       ),
       for (final s in _sources)
-        ('source:${s.id}', Icons.folder_shared_outlined, s.name, null),
+        (
+          'source:${s.id}',
+          Icons.folder_shared_outlined,
+          l.placeName(s.name),
+          null,
+        ),
       ('off', Icons.block_rounded, l.devicesFolderOff, null),
     ];
     final picked = await showKForm<String>(
@@ -1121,7 +1126,10 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
             null => null,
           },
           actions: [
-            if (!off)
+            // Without a network source there is nothing to look in.
+            if (!off &&
+                (state.sourceId != null ||
+                    _sources.any((s) => s.type != SourceType.local)))
               RowButton(
                 key: const ValueKey('devices-folder-now'),
                 icon: Icons.sync_rounded,

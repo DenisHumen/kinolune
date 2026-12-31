@@ -61,6 +61,25 @@ class ManifestTest(unittest.TestCase):
         data["NSPrivacyTracking"] = True
         self.assertIn("must be false", self.check("", plistlib.dumps(data))[0])
 
+    def test_collected_data(self) -> None:
+        kind = "NSPrivacyCollectedDataType"
+        email = {
+            kind: f"{kind}EmailAddress",
+            f"{kind}Linked": True,
+            f"{kind}Tracking": False,
+            f"{kind}Purposes": [f"{kind}PurposeAppFunctionality"],
+        }
+
+        def wrong(*entries: dict) -> list[str]:
+            return self.check("", plistlib.dumps(plistlib.loads(manifest()) | {f"{kind}s": list(entries)}))
+
+        self.assertIn("declared but not collected", wrong(email)[0])
+        self.target = pm.Target("p.xcprivacy", ("src",), collects={"EmailAddress": (True, {"AppFunctionality"})})
+        self.assertEqual(wrong(email), [])
+        self.assertIn("collected but not declared", wrong()[0])
+        self.assertIn("differ", wrong(email | {f"{kind}Linked": False})[0])
+        self.assertIn("tracking", wrong(email | {f"{kind}Tracking": True})[0])
+
     def test_missing(self) -> None:
         self.assertIn("missing", pm.check_target(pm.Target("none.xcprivacy"), self.root)[0])
 
@@ -77,7 +96,7 @@ class BinaryTest(unittest.TestCase):
             fw.mkdir(parents=True)
             (fw / "L").write_bytes(b"\xcf\xfa\xed\xfe")
             uses = lambda _: {"DiskSpace"}  # noqa: E731
-            self.assertEqual(pm.check_bundle(app, uses), ["Frameworks/L.framework/L: DiskSpace is not declared"])
+            self.assertEqual([w.replace("\\", "/") for w in pm.check_bundle(app, uses)], ["Frameworks/L.framework/L: DiskSpace is not declared"])
             engine = app / "Frameworks/FlutterMacOS.framework"
             engine.mkdir()
             (engine / "FlutterMacOS").write_bytes(b"\xcf\xfa\xed\xfe")

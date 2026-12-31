@@ -280,6 +280,7 @@ pub use query::{
     AlphabetEntry, FacetValue, Facets, FolderEntry, HdrFilter, ItemPage, LibraryFilter,
     LibraryQuery, LibrarySort, Resolution, SmartShelf, SortField, ViewPrefs, WatchState,
 };
+pub use reach::SourceHoldings;
 pub use review::{ReviewCandidate, ReviewCount, ReviewItem, ReviewState};
 pub use review_lookup::{FixReport, IdLookup, PastedId, parse_pasted};
 pub use runtime::{RuntimeTotal, SeasonRuntime, ShowRuntime};

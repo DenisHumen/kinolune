@@ -259,9 +259,16 @@ class AvailabilityDot extends StatelessWidget {
 /// The dot of source [sourceId], following the monitor; nothing while the
 /// source is not watched.
 class SourceAvailabilityDot extends StatelessWidget {
-  const SourceAvailabilityDot({super.key, required this.sourceId});
+  const SourceAvailabilityDot({
+    super.key,
+    required this.sourceId,
+    this.local = false,
+  });
 
   final String sourceId;
+
+  /// A folder of this device.
+  final bool local;
 
   @override
   Widget build(BuildContext context) {
@@ -271,6 +278,12 @@ class SourceAvailabilityDot extends StatelessWidget {
       builder: (context, _) {
         final t = availability.ofSource(sourceId);
         if (t == null) return const SizedBox.shrink();
+        // A folder of this device is not «online»: only trouble is told.
+        if (local &&
+            (t.status == Availability.available ||
+                t.status == Availability.unknown)) {
+          return const SizedBox.shrink();
+        }
         return AvailabilityDot(
           t.status,
           key: ValueKey('availability-dot-${t.id}'),
@@ -439,10 +452,17 @@ class SyncChannelsModel extends ChangeNotifier {
   List<SyncChannelState> get channels =>
       syncChannels(availability.targets, folder: _folder, outbox: _outbox);
 
-  /// The channels sync through which is paused.
+  /// The channels sync through which is paused. A folder the app found by
+  /// itself and no other device uses yet has nobody to wait for (BUG-473).
+  /// Another device or an own server that is switched off is an ordinary
+  /// evening, not a trouble, until something waits for it (BUG-655).
   List<SyncChannelState> get paused => [
     for (final c in channels)
-      if (c.paused) c,
+      if (c.paused &&
+          (_folder.enabled && c.target.sourceId == _folder.sourceId
+              ? _folder.mode != FolderSyncMode.auto || _folder.devices != 0
+              : c.pending > 0))
+        c,
   ];
 
   /// Changes waiting on this device across all channels.
@@ -469,6 +489,8 @@ class SyncChannelsModel extends ChangeNotifier {
     if (folder.pending == _folder.pending &&
         folder.lastSync == _folder.lastSync &&
         folder.sourceId == _folder.sourceId &&
+        folder.mode == _folder.mode &&
+        folder.devices == _folder.devices &&
         outbox == _outbox) {
       return;
     }

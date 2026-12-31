@@ -75,6 +75,10 @@ def store_app(folder: pathlib.Path, platform: str) -> pathlib.Path:
     for code in signing.STORE_CODE[platform]:
         bundle = app / code.path if code.path else app
         info = {"CFBundleExecutable": bundle.stem, "CFBundleIdentifier": code.bundle_id}
+        if platform == "tvos":
+            info["UIRequiredDeviceCapabilities"] = ["arm64"]
+        elif not code.path:
+            info |= dict.fromkeys(signing.IOS_PURPOSES, "why")
         write(bundle / "Info.plist", plistlib.dumps(info))
         write(bundle / bundle.stem, MACHO)
     write(app / "Frameworks/Mpv.framework/Mpv", MACHO)
@@ -93,6 +97,8 @@ def profile(platform: str, bundle_id: str, number: int = 1, **changes) -> dict:
             "application-identifier": f"{TEAM}.{bundle_id}",
             "get-task-allow": False,
             "com.apple.security.application-groups": list(code.groups),
+            **({signing.APPLE_SIGN_IN: ["Default"]} if code.apple_sign_in else {}),
+            **({signing.PUSH: "production"} if code.push else {}),
         },
         **changes,
     }
@@ -262,6 +268,21 @@ class Store(unittest.TestCase):
             with self.assertRaisesRegex(signing.SigningError, message):
                 signing.check_profile("tvos", bundle, TEAM, {**good, **change}, NOW)
 
+    def test_the_app_needs_its_capabilities(self) -> None:
+        """SUB-046: App Review wants Sign in with Apple beside Google (guideline
+        4.8). SUB-048: Kinolune+ promises notifications."""
+        bundle = "app.kinolune"
+        good = profile("ios", bundle)
+        for right, message in ((signing.APPLE_SIGN_IN, "Sign in with Apple"), (signing.PUSH, "Push Notifications")):
+            rights = {k: v for k, v in good["Entitlements"].items() if k != right}
+            with self.assertRaisesRegex(signing.SigningError, message):
+                signing.check_profile("ios", bundle, TEAM, {**good, "Entitlements": rights}, NOW)
+            signed = signing.store_entitlements(bundle, TEAM)
+            signing.check_store_signature(bundle, TEAM, signed)
+            del signed[right]
+            with self.assertRaisesRegex(signing.SigningError, message):
+                signing.check_store_signature(bundle, TEAM, signed)
+
     def test_export_options(self) -> None:
         profiles = {c.bundle_id: "u" for c in signing.STORE_CODE["ios"]}
         options = signing.export_options("ios", TEAM, profiles)
@@ -278,6 +299,30 @@ class Store(unittest.TestCase):
             write(app / "Watch/WatchApp.app/Info.plist", plistlib.dumps(watch))
             with self.assertRaisesRegex(signing.SigningError, "watchkitapp"):
                 signing.check_store_code("ios", app)
+
+    def test_apple_tv_bundles_name_their_processor(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app = store_app(pathlib.Path(tmp), "tvos")
+            signing.check_store_code("tvos", app)
+            extension = next(c for c in signing.STORE_CODE["tvos"] if c.path)
+            write(app / extension.path / "Info.plist", plistlib.dumps({"CFBundleIdentifier": extension.bundle_id}))
+            with self.assertRaisesRegex(signing.SigningError, "topshelf.*arm64"):
+                signing.check_store_code("tvos", app)
+
+    def test_iphone_app_says_why_it_needs_the_photos(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app = store_app(pathlib.Path(tmp), "ios")
+            info = signing.bundle_info(app)
+            del info["NSPhotoLibraryUsageDescription"]
+            write(app / "Info.plist", plistlib.dumps(info))
+            with self.assertRaisesRegex(signing.SigningError, "NSPhotoLibraryUsageDescription"):
+                signing.check_store_code("ios", app)
+        source = REPO / "clients/flutter/app"
+        for key in signing.IOS_PURPOSES:
+            self.assertIn(key, (source / "ios/Runner/Info.plist").read_text(encoding="utf-8"))
+            for language in ("ru", "uk"):
+                strings = source / f"darwin/SystemIndex/{language}.lproj/InfoPlist.strings"
+                self.assertIn(key, strings.read_text(encoding="utf-8"))
 
     def test_exported_rights(self) -> None:
         bundle = "app.kinolune.tv"
@@ -313,6 +358,11 @@ class Store(unittest.TestCase):
             file = files.pop()
             wanted = plistlib.loads((REPO / "clients/flutter/app/ios" / file).read_bytes()) if file else {}
             store = {"com.apple.security.application-groups": list(code.groups)} if code.groups else {}
+            if code.apple_sign_in:
+                store[signing.APPLE_SIGN_IN] = ["Default"]
+            if code.push:
+                # Apple gives the simulator and debug builds the other gateway.
+                store[signing.PUSH] = "development"
             waiting = signing.SIMULATOR_ONLY.get(code.bundle_id, {})
             self.assertEqual(wanted, {**store, **waiting})
 
@@ -597,6 +647,15 @@ class Workflows(unittest.TestCase):
 
     def test_testflight_is_started_only_by_hand(self) -> None:
         self.assertEqual(set(self.load("testflight.yml")[True]), {"workflow_dispatch"})
+
+    def test_store_builds_have_the_clip_of_the_demo(self) -> None:
+        # BUG-434: without it a reviewer has nothing to play.
+        jobs = self.load("testflight.yml")["jobs"]
+        for name, build in (("ios", "flutter build ipa"), ("tvos", "xcodegen\" generate")):
+            self.assertIn("demo", jobs[name]["needs"])
+            runs = [s.get("run", "") for s in jobs[name]["steps"]]
+            check = next(i for i, run in enumerate(runs) if "clips.py check --require" in run)
+            self.assertLess(check, next(i for i, run in enumerate(runs) if build in run), name)
 
     def test_builds_of_testflight_do_not_see_the_keys(self) -> None:
         apple = set().union(*signing.GROUPS.values())

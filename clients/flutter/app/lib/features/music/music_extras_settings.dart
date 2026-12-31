@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show Equalizer, EqualizerPreset;
 
@@ -37,7 +38,17 @@ String equalizerPresetName(AppLocalizations l, EqualizerPreset p) =>
       EqualizerPreset.custom => l.eqPresetCustom,
     };
 
-String _band(int hz) => hz >= 1000 ? '${hz ~/ 1000}k' : '$hz';
+String _band(AppLocalizations l, int hz) =>
+    hz >= 1000 ? l.eqBandKhz('${hz ~/ 1000}') : l.eqBandHz('$hz');
+
+/// «+6,0 дБ», «−4,0 дБ», in the numbers of the language (BUG-618).
+String decibelsLabel(AppLocalizations l, double v) => l.eqDecibels(
+  '${v > 0
+      ? '+'
+      : v < 0
+      ? '−'
+      : ''}${NumberFormat('0.0', l.localeName).format(v.abs())}',
+);
 
 /// «Эквалайзер» in the music settings: on/off and the preset; opens
 /// [EqualizerScreen].
@@ -124,7 +135,7 @@ class EqualizerScreen extends StatelessWidget {
                 for (var i = 0; i < Equalizer.bands.length; i++)
                   _GainRow(
                     key: ValueKey('eq-band-$i'),
-                    label: l.eqBandHz(_band(Equalizer.bands[i])),
+                    label: _band(l, Equalizer.bands[i]),
                     value: i < eq.gainsDb.length ? eq.gainsDb[i] : 0,
                     onChanged: (v) => set(eq.withBand(i, v)),
                   ),
@@ -151,19 +162,17 @@ class _GainRow extends StatelessWidget {
 
   static const _step = .5;
 
-  static String _db(double v) =>
-      '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)} dB';
-
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final v = value.clamp(Equalizer.minGainDb, Equalizer.maxGainDb).toDouble();
     double at(double step) => Equalizer.minGainDb + step * _step;
     return SettingsSliderTile(
       title: label,
-      value: _db(v),
+      value: decibelsLabel(l, v),
       position: (v - Equalizer.minGainDb) / _step,
       steps: ((Equalizer.maxGainDb - Equalizer.minGainDb) / _step).round(),
-      say: (step) => _db(at(step)),
+      say: (step) => decibelsLabel(l, at(step)),
       onChanged: (step) => onChanged(at(step)),
     );
   }
@@ -189,9 +198,13 @@ class ScrobbleSettingsSection extends StatelessWidget {
           key: const ValueKey('settings-section-scrobble'),
           icon: Icons.podcasts_outlined,
           title: l.scrobbleTitle,
-          subtitle: s.available ? l.scrobbleSubtitle : l.scrobbleUnavailable,
+          subtitle: !s.available
+              ? l.scrobbleUnavailable
+              : s.offersLastfm
+              ? l.scrobbleSubtitle
+              : l.scrobbleSubtitleListenbrainz,
           children: [
-            if (s.available) ...[
+            if (s.available && s.offersLastfm) ...[
               SettingsTile(
                 key: const ValueKey('scrobble-lastfm'),
                 icon: Icons.radio_outlined,
@@ -229,6 +242,8 @@ class ScrobbleSettingsSection extends StatelessWidget {
                     ? null
                     : () => unawaited(_editLastfmKey(context, s)),
               ),
+            ],
+            if (s.available) ...[
               SettingsTile(
                 key: const ValueKey('scrobble-listenbrainz'),
                 icon: Icons.headphones_outlined,
@@ -331,48 +346,51 @@ Future<void> _editLastfmKey(
   MusicScrobbleController s,
 ) async {
   final l = context.l10n;
-  final key = TextEditingController(text: s.accounts.lastfmApiKey);
-  final secret = TextEditingController(text: s.accounts.lastfmSecret);
-  final ok = await showKDialog<bool>(
+  final typed = await showKDialog<(String, String)>(
     context: context,
-    builder: (context) => KWindow(
-      title: l.scrobbleLastfmKey,
-      message: l.scrobbleLastfmKeyHint,
-      actions: [
-        KButton(
-          label: l.commonCancel,
-          onPressed: () => Navigator.pop(context, false),
-        ),
-        KButton(
-          label: l.commonSave,
-          primary: true,
-          onPressed: () => Navigator.pop(context, true),
-        ),
-      ],
-      child: Column(
-        children: [
-          TextField(
-            key: const ValueKey('scrobble-lastfm-api-key'),
-            controller: key,
-            autofocus: true,
-            decoration: InputDecoration(labelText: l.scrobbleLastfmApiKey),
+    builder: (context) => KDialogFields(
+      initial: [s.accounts.lastfmApiKey, s.accounts.lastfmSecret],
+      builder: (context, texts) {
+        final [key, secret] = texts;
+        return KWindow(
+          title: l.scrobbleLastfmKey,
+          message: l.scrobbleLastfmKeyHint,
+          actions: [
+            KButton(
+              label: l.commonCancel,
+              onPressed: () => Navigator.pop(context),
+            ),
+            KButton(
+              label: l.commonSave,
+              primary: true,
+              onPressed: () => Navigator.pop(context, (key.text, secret.text)),
+            ),
+          ],
+          child: Column(
+            children: [
+              TextField(
+                autocorrect: false,
+                key: const ValueKey('scrobble-lastfm-api-key'),
+                controller: key,
+                autofocus: true,
+                decoration: InputDecoration(labelText: l.scrobbleLastfmApiKey),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                autocorrect: false,
+                key: const ValueKey('scrobble-lastfm-secret'),
+                controller: secret,
+                obscureText: true,
+                decoration: InputDecoration(labelText: l.scrobbleLastfmSecret),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('scrobble-lastfm-secret'),
-            controller: secret,
-            obscureText: true,
-            decoration: InputDecoration(labelText: l.scrobbleLastfmSecret),
-          ),
-        ],
-      ),
+        );
+      },
     ),
   );
-  final k = key.text;
-  final sec = secret.text;
-  key.dispose();
-  secret.dispose();
-  if (ok != true || !context.mounted) return;
+  if (typed == null || !context.mounted) return;
+  final (k, sec) = typed;
   try {
     await saveSecret(context, () => s.setLastfmKey(k, sec));
   } catch (e) {
@@ -385,35 +403,38 @@ Future<void> _connectListenbrainz(
   MusicScrobbleController s,
 ) async {
   final l = context.l10n;
-  final token = TextEditingController();
-  final ok = await showKDialog<bool>(
+  final t = await showKDialog<String>(
     context: context,
-    builder: (context) => KWindow(
-      title: 'ListenBrainz', // l10n-ignore
-      message: l.scrobbleListenbrainzHint,
-      actions: [
-        KButton(
-          label: l.commonCancel,
-          onPressed: () => Navigator.pop(context, false),
-        ),
-        KButton(
-          label: l.scrobbleConnect,
-          primary: true,
-          onPressed: () => Navigator.pop(context, true),
-        ),
-      ],
-      child: TextField(
-        key: const ValueKey('scrobble-listenbrainz-token'),
-        controller: token,
-        autofocus: true,
-        obscureText: true,
-        decoration: InputDecoration(labelText: l.scrobbleListenbrainzToken),
-      ),
+    builder: (context) => KDialogFields(
+      initial: const [null],
+      builder: (context, texts) {
+        final [token] = texts;
+        return KWindow(
+          title: 'ListenBrainz', // l10n-ignore
+          message: l.scrobbleListenbrainzHint,
+          actions: [
+            KButton(
+              label: l.commonCancel,
+              onPressed: () => Navigator.pop(context),
+            ),
+            KButton(
+              label: l.scrobbleConnect,
+              primary: true,
+              onPressed: () => Navigator.pop(context, token.text),
+            ),
+          ],
+          child: TextField(
+            key: const ValueKey('scrobble-listenbrainz-token'),
+            controller: token,
+            autofocus: true,
+            obscureText: true,
+            decoration: InputDecoration(labelText: l.scrobbleListenbrainzToken),
+          ),
+        );
+      },
     ),
   );
-  final t = token.text;
-  token.dispose();
-  if (ok != true || t.trim().isEmpty) return;
+  if (t == null || t.trim().isEmpty) return;
   try {
     await s.connectListenbrainz(t);
     if (context.mounted) {

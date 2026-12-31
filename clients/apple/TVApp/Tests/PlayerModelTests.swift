@@ -95,6 +95,8 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
     var resumeMs: UInt64 = 0
     /// Items in HDR and MP4, which the core gives to the system player.
     var systemPlayer: Set<String> = []
+    /// Items in HDR and MKV, which the own server repacks into HLS.
+    var serverHLS: Set<String> = []
     var askPassword = false
     /// What the source says about every file.
     var check = PlayCheck.ready
@@ -113,9 +115,8 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
             itemId: itemID, kind: episode ? .episode : .movie, title: "Title \(itemID)",
             showTitle: episode ? "Show" : nil, posterUrl: "https://example.invalid/p.jpg", season: episode ? 1 : nil, episode: episode ? 1 : nil,
             uris: ["http://127.0.0.1:1/token/1/\(itemID).mkv"],
-            media: systemPlayer.contains(itemID)
-                ? AppleMediaFacts(container: "mov,mp4,m4a,3gp,3g2,mj2", videoCodec: "hevc", hdr: ["hdr10"])
-                : AppleMediaFacts(container: "matroska,webm", videoCodec: "h264"),
+            systemUri: serverHLS.contains(itemID) ? "http://127.0.0.1:1/token/1/\(itemID)/index.m3u8" : nil,
+            media: facts(itemID),
             startPositionMs: resumeMs, durationMs: durationMs,
             sourceId: 7, relPath: "\(itemID).mkv", sourceName: "NAS",
             passwordMissing: false,
@@ -124,6 +125,16 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
             skipSegments: segments,
             next: itemID == "e1" ? PlayNext(itemId: "e2", title: "Two", season: 1, episode: 2, imageUrl: nil) : nil
         )
+    }
+
+    private func facts(_ itemID: String) -> AppleMediaFacts {
+        if serverHLS.contains(itemID) {
+            return AppleMediaFacts(container: "matroska,webm", videoCodec: "hevc", hdr: ["dolby_vision"], serverHls: true)
+        }
+        if systemPlayer.contains(itemID) {
+            return AppleMediaFacts(container: "mov,mp4,m4a,3gp,3g2,mj2", videoCodec: "hevc", hdr: ["hdr10"])
+        }
+        return AppleMediaFacts(container: "matroska,webm", videoCodec: "h264")
     }
 
     func checkPlay(_ target: PlayTarget) -> PlayCheck {
@@ -426,6 +437,28 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(m.upNextSeconds, PlayerModel.upNextCountdown)
     }
 
+    /// DSN-055: with VoiceOver the next episode waits for the user.
+    func testNextUpDoesNotCountDownWithVoiceOver() async throws {
+        for goesOn in [true, false] {
+            let m = await started("e1")
+            m.autoAdvance = { goesOn }
+            backend.emit(.position(positionMs: 2_975_000, bufferedMs: 2_975_000))
+            await settle()
+            XCTAssertTrue(m.upNextVisible)
+            try await Task.sleep(for: .milliseconds(1500))
+            if goesOn {
+                XCTAssertLessThan(m.upNextSeconds, PlayerModel.upNextCountdown)
+            } else {
+                XCTAssertEqual(m.upNextSeconds, PlayerModel.upNextCountdown)
+            }
+            m.stop()
+        }
+    }
+
+    func testTheSheetHasRoomForItsContent() {
+        XCTAssertGreaterThanOrEqual(PlayerPanel.contentHeight, 112)
+    }
+
     func testSelectJumpsWhileScrubbingUnderNextUp() async {
         let m = await started("e1")
         backend.emit(.position(positionMs: 2_975_000, bufferedMs: 2_975_000))
@@ -697,6 +730,26 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertTrue(m.backend === second)
     }
 
+    /// PLAY-APL-002: the system player gets the HLS of the own server, and
+    /// the engine that takes over gets the file, from the same place.
+    func testHLSOfTheServerIsOnlyForTheSystemPlayer() async throws {
+        library.serverHLS = ["m1"]
+        library.resumeMs = 900_000
+        let target = try library.playTarget(itemID: "m1")
+        XCTAssertEqual(PlayerBackends.choose(for: target).engines.first, .avFoundation)
+        let next = FakePlayerBackend()
+        next.engines = [.mpv]
+        backend.engines = [.avFoundation, .mpv]
+        backend.refuses = "not found"
+        backend.fallback = { next }
+        let m = await started()
+        await settle()
+        XCTAssertEqual(backend.opened.first?.items.first?.uri, "http://127.0.0.1:1/token/1/m1/index.m3u8")
+        XCTAssertEqual(next.opened.first?.items.first?.uri, "http://127.0.0.1:1/token/1/m1.mkv")
+        XCTAssertEqual(next.opened.first?.startPositionMs, 900_000)
+        XCTAssertEqual(m.phase, .playing)
+    }
+
     /// PLAY-APL-011: the same order plays the next episode with the engine
     /// that is there.
     func testTheEngineStaysForTheSameKindOfFile() async {
@@ -756,6 +809,15 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(p.accent, Color(.sRGB, red: 0.76, green: 0.46, blue: 0.5, opacity: 1))
         XCTAssertEqual(p.edge, Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.12))
         XCTAssertNil(RedesignPalette.parse(Data("{}".utf8)))
+        // DSN-055: what the file leaves out comes from its own colours, not
+        // from another theme: white is the text, its label the background.
+        XCTAssertEqual(p.focusFill, p.text)
+        XCTAssertEqual(p.focusLabel, p.bg)
+        let grey = UIColor(p.surfaceRaised)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        XCTAssertTrue(grey.getRed(&r, green: &g, blue: &b, alpha: nil))
+        XCTAssertEqual(r, 0.24, accuracy: 0.005)
+        XCTAssertEqual(r, b, accuracy: 0.001)
         XCTAssertEqual(p.onAccent, .white, "white still reads on a mid accent")
         // DSN-036: a silver accent gets the graphite label, not white.
         let silver = json.replacingOccurrences(of: "[0.76,0.46,0.5]", with: "[0.79,0.81,0.84]")

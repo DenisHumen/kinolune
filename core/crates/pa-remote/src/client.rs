@@ -6,6 +6,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use pa_discovery::system_tls::{HTTP1, system_client_config};
 use pa_discovery::{Fingerprint, PinnedVerifier};
 use reqwest::Method;
 use reqwest::StatusCode;
@@ -375,17 +376,24 @@ struct Session {
     /// When the sign-in with the device key last did not work
     /// ([`crate::away::DEVICE_RETRY`]).
     device_refused: Option<Instant>,
+    /// Nothing more to do: the session ends with this device
+    /// ([`Client::bind_to_device`]), or the server cannot do that.
+    bound: bool,
+    /// When binding it was last tried.
+    bind_tried: Option<Instant>,
 }
 
 /// A client of one server. Every call blocks on the network; share it in
 /// an `Arc` and call it from worker threads.
 pub struct Client {
     base: String,
-    http: Http,
+    pub(crate) http: Http,
     /// TLS of the event stream (`None` for `http://`).
     ws_tls: Option<Arc<rustls::ClientConfig>>,
     connect_timeout: Duration,
-    session: Mutex<Session>,
+    /// One per sign-in: clients of other routes to the same server share it
+    /// ([`with_session_of`](Self::with_session_of)).
+    session: Arc<Mutex<Session>>,
     sink: Option<TokenSink>,
     /// The pinned certificate over HTTPS: the setup code is sent only
     /// after the server proved it for this certificate (BUG-046).
@@ -428,23 +436,9 @@ impl Client {
                 (builder.tls_backend_preconfigured(tls.clone()), Some(tls))
             }
             Trust::System => {
-                // Fails only if a provider is installed already: fine.
-                let _ = ring_provider().install_default();
-                let tls = if address.starts_with("https://") {
-                    use rustls_platform_verifier::BuilderVerifierExt as _;
-                    let mut tls =
-                        rustls::ClientConfig::builder_with_provider(Arc::new(ring_provider()))
-                            .with_safe_default_protocol_versions()
-                            .map_err(tls_error)?
-                            .with_platform_verifier()
-                            .map_err(tls_error)?
-                            .with_no_client_auth();
-                    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
-                    Some(tls)
-                } else {
-                    None
-                };
-                (builder, tls)
+                // BUG-478: reqwest's own default panics on Android.
+                let tls = system_client_config(HTTP1).map_err(tls_error)?;
+                (builder.tls_backend_preconfigured(tls.clone()), Some(tls))
             }
         };
         // Plain `http://` never gets TLS, whatever the trust.
@@ -463,7 +457,7 @@ impl Client {
             http,
             ws_tls,
             connect_timeout: config.connect_timeout,
-            session: Mutex::new(Session::default()),
+            session: Arc::default(),
             sink: None,
             pinned,
             route: None,
@@ -495,6 +489,24 @@ impl Client {
     pub fn with_refresh_token(self, refresh_token: &str, sink: Option<TokenSink>) -> Self {
         lock(&self.session).refresh = Some(refresh_token.to_owned());
         Self { sink, ..self }
+    }
+
+    /// Goes on with the session of `other`, and its sink. A refresh token
+    /// works once: a client made for another route takes the place of one
+    /// that may still have requests under way, and two sessions with one
+    /// token look like a stolen token to the server (BUG-642).
+    #[must_use]
+    pub fn with_session_of(self, other: &Self) -> Self {
+        // The user may have just fixed the source: ask the server at once.
+        // A locked session is asking it right now.
+        if let Ok(mut s) = other.session.try_lock() {
+            s.device_refused = None;
+        }
+        Self {
+            session: Arc::clone(&other.session),
+            sink: other.sink.clone(),
+            ..self
+        }
     }
 
     /// A client without a session yet; `sink` gets every refresh token.
@@ -534,6 +546,8 @@ impl Client {
             s.access = Some(tokens.access_token);
             s.refresh = Some(tokens.refresh_token);
             s.generation += 1;
+            s.bound = tokens.device_id.is_some();
+            s.bind_tried = None;
         }
         if let Some(sink) = &self.sink {
             sink(&refresh);
@@ -749,11 +763,43 @@ impl Client {
         s.access = Some(tokens.access_token);
         s.refresh = Some(tokens.refresh_token.clone());
         s.generation += 1;
+        s.bound |= tokens.device_id.is_some();
         drop(s);
         if let Some(sink) = &self.sink {
             sink(&tokens.refresh_token);
         }
         access
+    }
+
+    /// [`refresh`](Self::refresh); the session it gave belongs to this
+    /// device from then on, if the server has the device in its family.
+    fn renewed(&self, seen: u64) -> Result<String> {
+        let access = self.refresh(seen)?;
+        self.bind_to_device(&access, false);
+        Ok(access)
+    }
+
+    /// The access token in use, if any.
+    pub(crate) fn access(&self) -> Option<String> {
+        lock(&self.session).access.clone()
+    }
+
+    /// Whether to ask the server to bind the session. `now`: also right
+    /// after a try that did not work.
+    pub(crate) fn may_bind(&self, now: bool) -> bool {
+        let mut s = lock(&self.session);
+        let waits = s
+            .bind_tried
+            .is_some_and(|at| at.elapsed() < crate::away::DEVICE_RETRY);
+        if s.bound || (waits && !now) {
+            return false;
+        }
+        s.bind_tried = Some(Instant::now());
+        true
+    }
+
+    pub(crate) fn bind_done(&self) {
+        lock(&self.session).bound = true;
     }
 
     /// Sends an authorized request; on 401 refreshes once and retries.
@@ -764,7 +810,7 @@ impl Client {
         };
         let access = match access {
             Some(a) => a,
-            None => self.refresh(generation)?,
+            None => self.renewed(generation)?,
         };
         let response = build(&self.http)
             .header(AUTHORIZATION, format!("Bearer {access}"))
@@ -773,7 +819,7 @@ impl Client {
         if response.status() != StatusCode::UNAUTHORIZED {
             return Ok(response);
         }
-        let access = self.refresh(generation)?;
+        let access = self.renewed(generation)?;
         build(&self.http)
             .header(AUTHORIZATION, format!("Bearer {access}"))
             .send()
@@ -1009,6 +1055,8 @@ impl Client {
                     duration_ms: None,
                     subtitle_stream: None,
                     drawn_subtitle_stream: None,
+                    audio_streams: None,
+                    subtitle_streams: None,
                 })
             }
             other => other,
@@ -1264,7 +1312,7 @@ impl Client {
         };
         let access = match access {
             Some(a) => a,
-            None => self.refresh(generation)?,
+            None => self.renewed(generation)?,
         };
         let open = |access: &str| {
             crate::jobs::open(
@@ -1278,7 +1326,7 @@ impl Client {
             Ok(stream) => Ok(stream),
             Err(OpenError::Other(e)) => Err(e),
             Err(OpenError::Unauthorized(_)) => {
-                let access = self.refresh(generation)?;
+                let access = self.renewed(generation)?;
                 open(&access).map_err(|e| match e {
                     OpenError::Unauthorized(m) => Error::Unauthorized(m),
                     OpenError::Other(e) => e,
@@ -1363,6 +1411,7 @@ mod tests {
             access_token: "secret-a".into(),
             expires_in: 900,
             refresh_token: "secret-r".into(),
+            device_id: None,
         };
         let shown = format!("{t:?}");
         assert!(!shown.contains("secret"), "{shown}");

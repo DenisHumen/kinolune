@@ -406,18 +406,11 @@ class _Lifecycle with WidgetsBindingObserver {
 
 /// The row on Home; nothing while the module is off or no one is live.
 class HomeLiveShelf extends StatelessWidget {
-  const HomeLiveShelf({
-    super.key,
-    this.padTop = false,
-    this.shownAbove = false,
-  });
+  const HomeLiveShelf({super.key, this.shownAbove = false});
 
   /// The streams are the first row of a TV (DSN-065): the shelf only keeps
   /// them fresh and draws nothing.
   final bool shownAbove;
-
-  /// Keep clear of the status bar (the row is the top of the page).
-  final bool padTop;
 
   @override
   Widget build(BuildContext context) {
@@ -427,7 +420,6 @@ class HomeLiveShelf extends StatelessWidget {
       builder: (context, on, _) => on
           ? _LiveShelf(
               controller: HomeLiveController.of(services),
-              padTop: padTop,
               shownAbove: shownAbove,
             )
           : const SizedBox.shrink(),
@@ -443,16 +435,11 @@ class _Slot {
 }
 
 class _LiveShelf extends StatefulWidget {
-  const _LiveShelf({
-    required this.controller,
-    required this.padTop,
-    required this.shownAbove,
-  });
+  const _LiveShelf({required this.controller, required this.shownAbove});
 
   final bool shownAbove;
 
   final HomeLiveController controller;
-  final bool padTop;
 
   @override
   State<_LiveShelf> createState() => _LiveShelfState();
@@ -610,10 +597,7 @@ class _LiveShelfState extends State<_LiveShelf>
     final shell = context.findAncestorStateOfType<AppShellState>();
     return Padding(
       key: const ValueKey('home-live-shelf'),
-      padding: EdgeInsets.only(
-        top: widget.padTop ? d.safeTop(context) : 0,
-        bottom: d.rowGap,
-      ),
+      padding: EdgeInsets.only(bottom: d.rowGap),
       child: MediaRow(
         // On a TV the shelf says how many are on the air (DSN-065).
         title: d.isTv && live > 0

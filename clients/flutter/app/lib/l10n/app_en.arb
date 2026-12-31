@@ -23,7 +23,7 @@
     }
   },
   "aboutCoreMissing": "Not loaded",
-  "aboutDescription": "{appName} is a free, open-source media player for your own library: movies, shows and music from local folders and network shares. Your library and playback run on your devices, and no account is needed for that. We do not see what you watch. Licensed under the Mozilla Public License 2.0.",
+  "aboutDescription": "{appName} is a free, open-source player for your own library; no account is needed. We do not see what you watch.",
   "@aboutDescription": {
     "placeholders": {
       "appName": {
@@ -419,6 +419,7 @@
   "accountPageCopy": "Copy the code",
   "accountPageCopyFirst": "We copy the code and open the page. Then paste it and sign in.",
   "accountPageFor": "The account is free: with it your devices find each other. Kinolune+ needs it, too; everything else works without it.",
+  "accountPageForNow": "The account is free: with it your devices find each other. Everything else works without it.",
   "accountPageForSoon": "The account is free: with it your devices find each other. Everything else works without it. The Kinolune+ subscription comes later.",
   "accountPageOffer": "Sign in to an account",
   "accountPageOpenHere": "Open the browser here",
@@ -726,9 +727,17 @@
   "addSourceBrowse": "Browse…",
   "addSourceDisplayName": "Display name (optional)",
   "addSourceErrorNoFolder": "Choose a folder.",
-  "addSourceErrorPermission": "Storage permission is needed to read media files.",
+  "addSourceErrorPermission": "Kinolune needs access to videos and music to read this folder.",
   "addSourceErrorSmbForm": "Use the form smb://host/share/folder",
+  "addSourceErrorSomeFiles": "Only some videos are allowed, so this folder looks empty. Allow all videos.",
+  "@addSourceErrorSomeFiles": {
+    "description": "BUG-470: under the folder field when Android 14 gives access only to the videos the user picked"
+  },
   "addSourceFolder": "Folder",
+  "addSourceOpenSettings": "Open system settings",
+  "@addSourceOpenSettings": {
+    "description": "BUG-469: button under the folder field when Android no longer asks for access to files; opens the app page in the system settings"
+  },
   "addSourcePassword": "Password (optional)",
   "addSourcePasswordHelper": "Kept in the system keychain",
   "addSourcePickerTitle": "Choose a media folder",
@@ -1247,9 +1256,9 @@
   "@availabilityOriginAuto": {
     "description": "UI-053: picked automatically (sync folder)."
   },
-  "availabilityOriginSynced": "from another device",
+  "availabilityOriginSynced": "shared with your devices",
   "@availabilityOriginSynced": {
-    "description": "UI-053: the source arrived by sync."
+    "description": "UI-053: the source is synced: every device of the family has it. Which one added it is not known (BUG-635)."
   },
   "availabilityOutbox": "Waiting for the other devices",
   "@availabilityOutbox": {
@@ -1355,6 +1364,10 @@
   "availabilityStatusUnknown": "Not checked",
   "@availabilityStatusUnknown": {
     "description": "UI-053: status word: not checked yet."
+  },
+  "availabilitySyncAlone": "This is the only device so far. Changes go to the second one by themselves once you add it in “Devices”.",
+  "@availabilitySyncAlone": {
+    "description": "BUG-614: connection status, section Sync, on a device without a family."
   },
   "availabilitySyncLast": "Last sync via {name}: {when}",
   "@availabilitySyncLast": {
@@ -1764,6 +1777,11 @@
   },
   "demoBanner": "Demo library",
   "demoLeave": "Leave the demo",
+  "demoOwnText": "You add your own folders and servers in your library",
+  "@demoOwnText": {
+    "description": "BUG-603: in the sample library, in place of the sources and of the window that adds one."
+  },
+  "demoOwnTitle": "This is a sample",
   "detailActionFailed": "That didn't work. Try again.",
   "@detailActionFailed": {
     "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
@@ -2210,7 +2228,7 @@
   "@downloadsCleanupOff": {
     "description": "Downloads screen: auto-cleanup is set to Never."
   },
-  "downloadsCleanupRule": "{days, plural, =0{Auto-cleanup: watched copies are deleted right away, favourites stay} one{Auto-cleanup: watched copies are deleted {days} day after watching, favourites stay} other{Auto-cleanup: watched copies are deleted {days} days after watching, favourites stay}}",
+  "downloadsCleanupRule": "{days, plural, =0{Watched copies are deleted right away, except favourites} one{Watched copies are deleted after {days} day, except favourites} other{Watched copies are deleted after {days} days, except favourites}}",
   "@downloadsCleanupRule": {
     "description": "Downloads screen: the current auto-cleanup rule.",
     "placeholders": {
@@ -2359,9 +2377,27 @@
       }
     }
   },
+  "eqBandKhz": "{band} kHz",
+  "@eqBandKhz": {
+    "description": "MUS-015: the name of an equalizer band.",
+    "placeholders": {
+      "band": {
+        "type": "String"
+      }
+    }
+  },
   "eqBitPerfectNote": "Changes the sound: with the equalizer on, playback is no longer bit-perfect.",
   "@eqBitPerfectNote": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
+  },
+  "eqDecibels": "{gain} dB",
+  "@eqDecibels": {
+    "description": "MUS-015: how much a band is raised or lowered.",
+    "placeholders": {
+      "gain": {
+        "type": "String"
+      }
+    }
   },
   "eqEnabled": "Equalizer",
   "@eqEnabled": {
@@ -3065,7 +3101,7 @@
   "@filesErrCancelled": {
     "description": "Error."
   },
-  "filesErrDenied": "The server does not allow this.",
+  "filesErrDenied": "No permission: the system or the server does not allow changing this file.",
   "@filesErrDenied": {
     "description": "Error."
   },
@@ -3159,6 +3195,18 @@
   "@filesNoFolders": {
     "description": "The window «Move to…»: the folder holds no folders."
   },
+  "filesNowIn": "“{name}” is now in “{place}”",
+  "@filesNowIn": {
+    "description": "A file was copied or moved to another folder.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
   "filesNowhere": "There is nowhere to upload: add a source that can be written.",
   "@filesNowhere": {
     "description": "No personal storage."
@@ -3186,6 +3234,15 @@
   "filesRetry": "Retry",
   "@filesRetry": {
     "description": "Retry."
+  },
+  "filesShareFailed": "{count, plural, one{A shared file could not be added. Check the free space on this device and share it again.} other{{count} shared files could not be added. Check the free space on this device and share them again.}}",
+  "@filesShareFailed": {
+    "description": "Android: files another app shared to Kinolune could not be read or copied.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "filesSizeKb": "{size} KB",
   "@filesSizeKb": {
@@ -3273,15 +3330,6 @@
   "filesUploadDone": "Uploaded",
   "@filesUploadDone": {
     "description": "Upload state."
-  },
-  "filesUploadFailed": "Failed: {reason}",
-  "@filesUploadFailed": {
-    "description": "Upload state.",
-    "placeholders": {
-      "reason": {
-        "type": "String"
-      }
-    }
   },
   "filesUploadWaiting": "Waiting",
   "@filesUploadWaiting": {
@@ -3820,6 +3868,14 @@
       }
     }
   },
+  "formatSeconds": "{seconds} sec",
+  "@formatSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "formatTotal": "{time} total",
   "@formatTotal": {
     "description": "UI-056: total runtime of a show, a season or a movie, e.g. «21 h 40 min total».",
@@ -3956,7 +4012,7 @@
   "@healthSettingsTile": {
     "description": "Settings → Diagnostics: row that opens the health screen (UI-044)."
   },
-  "healthSettingsTileSubtitle": "Sources, space, sync, updates",
+  "healthSettingsTileSubtitle": "Sources, space, sync",
   "@healthSettingsTileSubtitle": {
     "description": "Subtitle of the health row in Settings."
   },
@@ -4038,6 +4094,10 @@
   "@healthSummaryWarning": {
     "description": "Health screen: summary with a yellow line."
   },
+  "healthSyncAlone": "This device is not linked to others",
+  "@healthSyncAlone": {
+    "description": "Status page, sync: no other device is paired and no folder was chosen; not a problem."
+  },
   "healthSyncAuto": "Starts by itself once a network folder is added",
   "@healthSyncAuto": {
     "description": "Health screen: automatic folder sync (SYNC-015) without a folder yet."
@@ -4113,7 +4173,7 @@
   "@healthUpdatesStore": {
     "description": "Health screen: store builds."
   },
-  "homeAddSource": "Add a source",
+  "homeAddSource": "Add movies",
   "@homeAddSource": {
     "description": "Empty Home: the main button that opens the add-source dialog."
   },
@@ -4226,6 +4286,10 @@
   "@homeTraktWatchlist": {
     "description": "Trakt (SYNC-011)."
   },
+  "homeTryDemo": "Look around with sample movies",
+  "@homeTryDemo": {
+    "description": "Button of an empty Home: opens the built-in sample library. Short."
+  },
   "homeUpNext": "Up Next",
   "@homeUpNext": {
     "description": "Home row: the next episode of shows the user finished an episode of."
@@ -4233,6 +4297,10 @@
   "installCountNoticeBody": "Once a day Kinolune tells our server that it is installed: the platform, the app version and a random number that changes every day. No account, no device id, nothing about your library or what you watch.",
   "@installCountNoticeBody": {
     "description": "SUB-030: what is sent"
+  },
+  "installCountNoticeShort": "Once a day, with nothing about you or your library.",
+  "@installCountNoticeShort": {
+    "description": "SUB-030: the one line of the home card; the rest is behind «More»"
   },
   "installCountNoticeTitle": "Counting installs",
   "@installCountNoticeTitle": {
@@ -4513,7 +4581,7 @@
   "@libraryDeleteTrashed": {
     "description": "LIB-029: snackbar after a delete to the trash."
   },
-  "libraryEmptyHint": "Add a source in Settings and scan your library",
+  "libraryEmptyHint": "Show the folder or the server they are on",
   "libraryFavoriteAdded": "Added to favorites",
   "libraryFavoriteRemoved": "Removed from favorites",
   "libraryFilterAll": "All",
@@ -5104,6 +5172,10 @@
   "@menuWindow": {
     "description": "macOS menu bar: the Window menu."
   },
+  "musicAddSource": "Add music",
+  "@musicAddSource": {
+    "description": "Button of an empty Music page: shows the app where the music is."
+  },
   "musicAddToPlaylist": "Add to playlist",
   "musicAddToQueue": "Add to queue",
   "musicAlbumCount": "{count, plural, one{{count} album} other{{count} albums}}",
@@ -5184,7 +5256,7 @@
       }
     }
   },
-  "musicEmptyMessage": "Folders with audio files are picked up by the scan.",
+  "musicEmptyMessage": "Show the folder or the server it is on",
   "musicEmptyTitle": "No music yet",
   "musicEpLabel": "EP",
   "@musicEpLabel": {
@@ -6478,6 +6550,7 @@
   "onboardingProfileNameHint": "For example, Alex",
   "onboardingProfileTitle": "Who is watching?",
   "onboardingServerFound": "Found on this network",
+  "onboardingServerLetsIn": "Your server is letting this device in. The films appear by themselves in a minute.",
   "onboardingServerNone": "No server found on this network.",
   "onboardingServerSearching": "Looking for servers on this network…",
   "onboardingServerSoonNote": "Connecting to a server comes in a later version. Until then, add folders and shares directly in the next step.",
@@ -6625,13 +6698,21 @@
       }
     }
   },
-  "outOfReachMark": "server is off",
+  "outOfReachMark": "not available right now",
   "@outOfReachMark": {
     "description": "UI-085: said after the title of a grey card."
   },
   "outOfReachNoNetwork": "This device has no network. Everything opens again as soon as it is back.",
   "@outOfReachNoNetwork": {
     "description": "UI-085: the page of a film without a network."
+  },
+  "outOfReachNoNetworkHere": "What is downloaded plays now. The grey cards come back to life together with the network.",
+  "@outOfReachNoNetworkHere": {
+    "description": "BUG-627: second line of the notice over the films when the device itself has no network and something is downloaded."
+  },
+  "outOfReachNoNetworkWait": "The grey cards come back to life together with the network.",
+  "@outOfReachNoNetworkWait": {
+    "description": "BUG-627: second line of that notice when nothing is downloaded."
   },
   "outOfReachOpenDownloads": "Downloads",
   "@outOfReachOpenDownloads": {
@@ -6734,7 +6815,6 @@
   "personalNewCategory": "New category",
   "personalNoMatches": "No videos match the filter",
   "personalNoOpenLibrary": "Open or create a personal library first.",
-  "personalNoSources": "Add a source in Settings first.",
   "personalParentPin": "Personal libraries are set up by a grown-up",
   "@personalParentPin": {
     "description": "Under the parent PIN title: why a restricted profile is asked before a personal library is created or changed"
@@ -6833,6 +6913,18 @@
     }
   },
   "plusPaywallAnnual": "Yearly",
+  "plusPaywallCancelled": "Won’t renew, active until {date}",
+  "@plusPaywallCancelled": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "plusPaywallElsewhere": "Your account already has Kinolune+: it was bought in another store or on the site. Everything works here too, there is nothing to buy.",
+  "@plusPaywallElsewhere": {
+    "description": "Page of the subscription, in place of the prices: the signed-in account has it from another store."
+  },
   "plusPaywallErrorAlreadyOwned": "You already have Kinolune+. Tap «Restore purchases».",
   "plusPaywallErrorNetwork": "No connection to the store. Check the internet and try again.",
   "plusPaywallErrorNotAllowed": "Purchases are turned off on this device.",
@@ -6840,15 +6932,31 @@
   "plusPaywallErrorUnavailable": "This plan isn't available for your account.",
   "plusPaywallErrorUnknown": "The purchase didn't go through. Try again.",
   "plusPaywallFeaturePush": "Instant notifications on all your devices",
+  "plusPaywallFeaturePushHow": "A download is ready: you know it on any device, even with the app closed",
+  "@plusPaywallFeaturePushHow": {
+    "description": "The same, under notifications."
+  },
   "plusPaywallFeatureRemote": "Your library away from home",
+  "plusPaywallFeatureRemoteHow": "With the free Kinolune server on your computer or NAS",
+  "@plusPaywallFeatureRemoteHow": {
+    "description": "Page of the subscription, small, under the first thing it gives: what it needs."
+  },
   "plusPaywallFeatureSync": "Cloud sync between your devices",
+  "plusPaywallFeatureSyncHow": "Your place in every film and your sources, encrypted so that we cannot read them",
+  "@plusPaywallFeatureSyncHow": {
+    "description": "The same, under cloud sync."
+  },
   "plusPaywallFree": "Everything that works on your own devices stays free forever.",
   "plusPaywallLegalAppStore": "Payment is charged to your Apple Account. The subscription renews automatically unless you cancel it at least 24 hours before the end of the current period. Manage or cancel it in your App Store account settings.",
   "plusPaywallLegalPlayStore": "Payment is charged to your Google Play account. The subscription renews automatically until you cancel it. Manage or cancel it in Google Play → Payments and subscriptions.",
   "plusPaywallLegalTrial": "Cancel during the free trial and you won't be charged.",
   "plusPaywallLoadError": "Couldn't load the plans from the store.",
+  "plusPaywallManage": "Manage subscription",
+  "@plusPaywallManage": {
+    "description": "Page of the subscription, for who has it: opens the subscriptions of the App Store or Google Play."
+  },
   "plusPaywallMonthly": "Monthly",
-  "plusPaywallNoPlans": "Kinolune+ isn't sold in your store's region yet.",
+  "plusPaywallNoPlans": "The store sent no prices. Try again in a minute. If nothing changes, Kinolune+ may not be sold in your region.",
   "plusPaywallNothingToRestore": "No purchases to restore for this store account.",
   "plusPaywallPending": "Waiting for the purchase to be approved. Kinolune+ turns on by itself when it is.",
   "plusPaywallPerMonth": "{price} / month",
@@ -6872,6 +6980,14 @@
   "plusPaywallRestore": "Restore purchases",
   "plusPaywallRestored": "Purchases restored",
   "plusPaywallRetry": "Try again",
+  "plusPaywallSignIn": "Sign in",
+  "@plusPaywallSignIn": {
+    "description": "Button of the subscription page after the purchase, when nobody is signed in."
+  },
+  "plusPaywallSignInWhy": "One step left: sign in, and the subscription works on all your devices",
+  "@plusPaywallSignInWhy": {
+    "description": "Under the subscription that was just bought without an account."
+  },
   "plusPaywallStartTrial": "Try free",
   "plusPaywallSubscribe": "Subscribe",
   "plusPaywallTerms": "Terms of use",
@@ -7004,6 +7120,14 @@
   "profilesFoldersFromKid": "In a restricted profile only its own folders are listed. Switch to a parent profile to choose others.",
   "profilesGateSearch": "Search is locked",
   "profilesGateSettings": "Settings are locked in this profile",
+  "profilesGuest": "Just watching",
+  "@profilesGuest": {
+    "description": "Last circle of the profile picker on a TV: watch without choosing a person; nothing watched is saved."
+  },
+  "profilesGuestAbout": "What you watch is not saved",
+  "@profilesGuestAbout": {
+    "description": "Under profilesGuest: progress and history are not kept."
+  },
   "profilesHasPin": "PIN",
   "@profilesHasPin": {
     "description": "Badge: the profile is protected by a PIN."
@@ -7039,7 +7163,7 @@
   "profilesName": "Name",
   "profilesNameRequired": "Enter a name for the profile",
   "profilesNeedsParentPin": "Set a PIN on a profile without limits first: parental controls need a parent PIN.",
-  "profilesNote": "Each profile has its own progress, favourites and lists. Parental controls hide everything outside the limits everywhere: in the library, search, Continue Watching and the file browser.",
+  "profilesNote": "Each profile has its own progress, favorites and lists.",
   "profilesParentPinAgain": "Enter the parent PIN again to change profiles.",
   "profilesParentPinLeave": "Needed to leave this profile",
   "profilesParentPinManage": "Needed to change profiles and locks",
@@ -7053,7 +7177,6 @@
   },
   "profilesParentPinSetTitle": "Set a parent PIN",
   "profilesParentPinTitle": "Parent PIN",
-  "profilesParentalSubtitle": "What this profile can see",
   "profilesParentalTitle": "Parental controls",
   "profilesPickerOnStart": "Ask who is watching at start",
   "profilesPickerOnStartSubtitle": "When there are two or more profiles",
@@ -7652,7 +7775,7 @@
       }
     }
   },
-  "reviewPasteField": "Link or ID: TMDB, TheTVDB, AniDB, MyAnimeList, Shikimori",
+  "reviewPasteField": "TMDB, TheTVDB, AniDB, MyAnimeList, Shikimori",
   "reviewPasteFromClipboard": "Paste from clipboard",
   "reviewPasteNothing": "Nothing found for this {site} ID",
   "@reviewPasteNothing": {
@@ -8011,6 +8134,10 @@
   "scrobbleSubtitle": "Last.fm and ListenBrainz: what you listen to goes to your own account",
   "@scrobbleSubtitle": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
+  },
+  "scrobbleSubtitleListenbrainz": "ListenBrainz: what you listen to goes to your own account",
+  "@scrobbleSubtitleListenbrainz": {
+    "description": "The same as scrobbleSubtitle in a build that has no Last.fm key."
   },
   "scrobbleTitle": "Scrobbling",
   "@scrobbleTitle": {
@@ -9592,7 +9719,7 @@
   "@settingsExperimentalTitle": {
     "description": "Experimental features (SUB-023)"
   },
-  "settingsExtraProvidersHint": "Daily shows by air date, logos and clear art work by themselves. The keys below are optional.",
+  "settingsExtraProvidersHint": "Daily shows by air date, logos and clear art work by themselves. These keys are optional.",
   "@settingsExtraProvidersHint": {
     "description": "Settings, metadata: what the extra sources do without setup."
   },
@@ -9626,9 +9753,9 @@
     "description": "Frame rate choice: never switch the TV (PLAY-AND-005)."
   },
   "settingsGroupAbout": "About",
-  "settingsGroupAboutSubtitle": "Version, updates, health check, storage and diagnostics",
+  "settingsGroupAboutSubtitle": "Version, health check, storage and diagnostics",
   "settingsGroupDevices": "Devices & sync",
-  "settingsGroupDevicesSubtitle": "Other screens, downloads, Trakt",
+  "settingsGroupDevicesSubtitle": "Other screens, downloads",
   "settingsGroupInterface": "Language & interface",
   "settingsGroupInterfaceSubtitle": "App language, audio and subtitle languages",
   "settingsGroupLibrary": "Library & sources",
@@ -9647,7 +9774,7 @@
   "settingsGroupPlaybackSubtitle": "Player, subtitles, skipping, shows, trailers, music",
   "settingsGroupProfile": "Profile",
   "settingsGroupProfileSubtitle": "Who is watching, parental controls, privacy",
-  "settingsGroupTwitchSubtitle": "Streams, chat, notifications, archive",
+  "settingsGroupTwitchSubtitle": "Streams, chat, notifications",
   "settingsHapticsFilm": "Vibrate with the sound",
   "@settingsHapticsFilm": {
     "description": "PLAY-023: a switch; the phone vibrates with the loud bass of a film."
@@ -9885,7 +10012,7 @@
     "description": "Name of the Onyx palette (near-black with a white-silver accent), the owner's choice of 2026-12-18."
   },
   "settingsPlaybackTitle": "Playback",
-  "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
+  "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices.",
   "@settingsPrivacyBody": {
     "placeholders": {
       "appName": {
@@ -9893,7 +10020,7 @@
       }
     }
   },
-  "settingsPrivacyBodyCounted": "{appName} does not know what is in your library or what you watch. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others). A cloud account is only for Kinolune+.",
+  "settingsPrivacyBodyCounted": "{appName} does not know what is in your library or what you watch. Your library, progress and keys stay on your devices.",
   "@settingsPrivacyBodyCounted": {
     "description": "SUB-030: the privacy section in builds with our backend",
     "placeholders": {
@@ -9970,7 +10097,7 @@
   "@settingsProviderProxyTitle": {
     "description": "Settings switch: posters, descriptions and subtitles through the paid service."
   },
-  "settingsRecognitionDone": "Everything is recognised",
+  "settingsRecognitionDone": "Recognition is finished",
   "settingsRecognitionRetry": "{count, plural, one{{count} title could not be loaded, will try again} other{{count} titles could not be loaded, will try again}}",
   "@settingsRecognitionRetry": {
     "placeholders": {
@@ -10322,7 +10449,6 @@
     "description": "Settings → Playback: what the player does in intros and credits (PLAY-011)."
   },
   "settingsSkipSegmentsHint": "Intros and credits are found by comparing the episodes of a season while you watch; chapters named Opening or Credits count too.",
-  "settingsSourceSmbSuffix": "(SMB beta)",
   "settingsSourceUser": "as {username}",
   "@settingsSourceUser": {
     "placeholders": {
@@ -10349,7 +10475,7 @@
   },
   "settingsSourcesTitle": "Sources",
   "settingsSshRsaKeys": "RSA keys for SFTP",
-  "settingsSshRsaKeysSubtitle": "Accept RSA server and login keys. The RSA library has a known unfixed weakness (RUSTSEC-2023-0071, Marvin attack): turn this off if you do not need RSA.",
+  "settingsSshRsaKeysSubtitle": "Older servers and keys need RSA. It has a known weakness (RUSTSEC-2023-0071): if everything works without it, leave it off.",
   "@settingsSshRsaKeysSubtitle": {
     "description": "Keep RUSTSEC-2023-0071 as is."
   },
@@ -10655,14 +10781,6 @@
   "@showMarkShowWatched": {
     "description": "UI-049: menu of the show: mark every episode watched."
   },
-  "showMarkUnwatched": "Mark as unwatched",
-  "@showMarkUnwatched": {
-    "description": "UI-049: menu of an episode: clear its watched mark."
-  },
-  "showMarkWatched": "Mark as watched",
-  "@showMarkWatched": {
-    "description": "UI-049: menu of an episode: mark it watched."
-  },
   "showMarkedUnwatched": "{count, plural, =1{1 episode marked as unwatched} other{{count} episodes marked as unwatched}}",
   "@showMarkedUnwatched": {
     "description": "UI-049: snack bar after a bulk unmark, with Undo.",
@@ -10812,10 +10930,6 @@
   "@sourcesAddDiscovered": {
     "description": "Add flow: shares found on the LAN."
   },
-  "sourcesAddDiscoveredEmpty": "Nothing on your network answered. Choose where your files are.",
-  "@sourcesAddDiscoveredEmpty": {
-    "description": "Adding a source: nobody on the network answered the search within a few seconds; the places are listed below."
-  },
   "sourcesAddManual": "Add manually",
   "sourcesAgoDays": "{count, plural, one{{count} day ago} other{{count} days ago}}",
   "@sourcesAgoDays": {
@@ -10845,6 +10959,7 @@
   "sourcesAutoScanOn": "Rescanned automatically",
   "sourcesBrowseOnly": "Not added to the library",
   "sourcesCheck": "Check connection",
+  "sourcesCheckCertificate": "Check the certificate",
   "sourcesCheckFailed": "The source did not answer",
   "@sourcesCheckFailed": {
     "description": "Title of the window that tells why a source did not answer."
@@ -10986,6 +11101,7 @@
     "description": "A press on the code of a sign-in copied it."
   },
   "sourcesConnectAgain": "Connect again",
+  "sourcesConnectPlain": "Connect without encryption",
   "sourcesDetails": "Details",
   "@sourcesDetails": {
     "description": "An entry of the menu of a source: where it is, who signs in, when it was looked through."
@@ -11002,20 +11118,23 @@
     "description": "Under the Emby sign-in form. Emby Connect is Emby's online account service; keep the name."
   },
   "sourcesEmpty": "No sources yet. Add a folder on this device or a network share.",
-  "sourcesErrorAlreadyAdded": "This folder is already in the library.",
-  "sourcesErrorAuth": "Wrong user name or password, or this user has no access to the share.",
+  "sourcesErrorAlreadyAdded": "This is already in the library.",
+  "sourcesErrorAuth": "Wrong user name or password, or this user has no access.",
   "sourcesErrorCertificateChanged": "The server has a new certificate: it looks like it was set up again. If this is your server, connect to it once more. Nothing was sent to it.",
+  "sourcesErrorCertificateUnknown": "The server made its certificate itself, as most NAS do. Check that it is yours, then connect.",
   "sourcesErrorDetails": "Details",
   "@sourcesErrorDetails": {
     "description": "Expands the technical error message."
   },
   "sourcesErrorHoldsAdded": "A folder inside this one is already in the library as a separate source. Remove that source first, then add this folder.",
-  "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was reinstalled, clear the server key in the source settings; otherwise someone may be intercepting the connection.",
+  "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was set up anew, connect again. If not, someone may be intercepting the connection.",
   "sourcesErrorInvalid": "The source settings were not accepted. Check the address and the options.",
   "sourcesErrorInvalidPath": "The path contains characters this source does not allow.",
+  "sourcesErrorNoSuchAddress": "The server answers, but there is nothing at this address. Check the address and the folder in it.",
   "sourcesErrorNotADirectory": "The address points to a file, not to a folder.",
+  "sourcesErrorNotEncrypted": "The server answers, but without encryption (http, not https).",
   "sourcesErrorNotIndexable": "Files from this kind of source cannot be added to the library yet.",
-  "sourcesErrorOther": "Something went wrong. The details below may help.",
+  "sourcesErrorOther": "Something went wrong. Try again.",
   "sourcesErrorPathNotFound": "The folder was not found. It may have been moved or renamed, or the drive is disconnected.",
   "sourcesErrorPermission": "Access denied. Check the permissions of the folder or the share.",
   "sourcesErrorRsaDisabled": "The server or the key uses RSA, and RSA keys are turned off in Settings → Library & sources. Turn them on or use an ed25519 or ECDSA key.",
@@ -11079,6 +11198,10 @@
   "@sourcesFormAdd": {
     "description": "Submit button when no scan follows."
   },
+  "sourcesFormAddAnyway": "Add anyway",
+  "@sourcesFormAddAnyway": {
+    "description": "Submit button after the server of a new source did not answer."
+  },
   "sourcesFormAddress": "Address: {address}",
   "@sourcesFormAddress": {
     "placeholders": {
@@ -11110,9 +11233,9 @@
   "sourcesFormErrorShareEmpty": "Enter the name of the shared folder.",
   "sourcesFormErrorTlsPin": "The fingerprint must be 64 hexadecimal characters (SHA-256).",
   "sourcesFormErrorUrlEmpty": "Enter the server address.",
-  "sourcesFormErrorUrlScheme": "Use an address like https://server/folder.",
+  "sourcesFormErrorUrlScheme": "Use an address like https://server.",
   "sourcesFormForgetPassword": "Forget the saved password",
-  "sourcesFormFtpUrlHelper": "The folder is relative to your login folder (empty: the login folder; /%2F… for an absolute path). ftpes:// — encrypted (AUTH TLS), ftps:// — encrypted from the start (port 990), ftp:// — not encrypted.",
+  "sourcesFormFtpUrlHelper": "ftpes:// and ftps:// are encrypted. Without a folder: the login folder.",
   "@sourcesFormFtpUrlHelper": {
     "description": "Keep the scheme names (ftpes://, ftps://, ftp://) and /%2F as they are."
   },
@@ -11137,7 +11260,7 @@
   },
   "sourcesFormPasswordKeep": "Leave empty to keep the saved password.",
   "sourcesFormScanIntoLibrary": "Add files to the library",
-  "sourcesFormSftpUrlHelper": "The folder is an absolute path on the server; /~/… is under your home folder, no folder is the home folder.",
+  "sourcesFormSftpUrlHelper": "Without a folder: your home folder.",
   "sourcesFormSftpUrlHint": "sftp://nas.local/srv/media",
   "@sourcesFormSftpUrlHint": {
     "description": "Example SFTP address in the empty field."
@@ -11195,6 +11318,10 @@
       }
     }
   },
+  "sourcesHoldsNothing": "No video or music found",
+  "sourcesHoldsNothingHint": "The connection works, but this folder has nothing to play. The films may be in another folder.",
+  "sourcesHoldsNothingPlaylistHint": "The playlist opens, but no film in it could be read. TV channels are left out, and links may be out of date.",
+  "sourcesHoldsNothingServerHint": "The server answers, but it has nothing to play yet. What you add there shows up here after the next scan.",
   "sourcesHoldsShows": "{count, plural, one{{count} show} other{{count} shows}}",
   "@sourcesHoldsShows": {
     "description": "How many shows a source holds, in its row.",
@@ -11204,6 +11331,8 @@
       }
     }
   },
+  "sourcesHostKeyAgainText": "Kinolune will remember the server's new key and sign in with your password. If nobody touched the server, do not connect: someone may be posing as it.",
+  "sourcesHostKeyAgainTitle": "Was the server set up anew?",
   "sourcesJellyfinAddressHint": "http://192.168.1.10:8096",
   "@sourcesJellyfinAddressHint": {
     "description": "Example Jellyfin server address in the empty field."
@@ -11252,7 +11381,7 @@
   "@sourcesKindNfsHint": {
     "description": "Under the NFS kind."
   },
-  "sourcesKindPlaylistHint": "A link or a file, TV channels too",
+  "sourcesKindPlaylistHint": "A link or an .m3u file",
   "@sourcesKindPlaylistHint": {
     "description": "Under the M3U playlist kind."
   },
@@ -11296,6 +11425,10 @@
         "type": "String"
       }
     }
+  },
+  "sourcesKinoluneNoOwner": "This server has no owner yet: it is new or was installed again. Set it up, and your films from it come back.",
+  "@sourcesKinoluneNoOwner": {
+    "description": "The own server answered, but nobody owns it yet; the button sets it up (BUG-639)"
   },
   "sourcesKinolunePlainHttp": "The server works without encryption (HTTP). Use it only at home.",
   "@sourcesKinolunePlainHttp": {
@@ -11414,7 +11547,7 @@
   "@sourcesPlaylistHint": {
     "description": "Example playlist link in the empty field."
   },
-  "sourcesPlaylistNote": "Files from the playlist's links go to the library and play over the network. Live channels (IPTV) are not shown yet. Links of a playlist from the Internet are not opened when they lead into the home network or to this device.",
+  "sourcesPlaylistNote": "Films and music from the playlist go to the library. TV channels are not shown. A playlist from the Internet cannot open home network addresses.",
   "sourcesPlaylistPick": "Choose an .m3u file",
   "@sourcesPlaylistPick": {
     "description": "Button: pick a playlist file on this device."
@@ -11440,9 +11573,18 @@
   },
   "sourcesPlexNewCode": "New code",
   "sourcesPlexNoServers": "This Plex account has no servers it can reach. Make sure the server is signed in to the same account or shared with you.",
-  "sourcesPlexNote": "Kinolune keeps only the server's access key. The connection is picked automatically: on your network first, then over the internet, then through Plex Relay.",
+  "sourcesPlexNote": "Kinolune keeps only the server's access key.",
   "@sourcesPlexNote": {
-    "description": "Plex Relay is Plex's own relay service; keep the name."
+    "description": "Under the Plex code: what is kept of the sign-in."
+  },
+  "sourcesPlexOpen": "Open {url}",
+  "@sourcesPlexOpen": {
+    "description": "Button under the Plex code: opens the page that asks for it.",
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
   },
   "sourcesPlexOwner": "Owner",
   "@sourcesPlexOwner": {
@@ -11713,6 +11855,10 @@
   "@sourcesStatusChecking": {
     "description": "Source status chip."
   },
+  "sourcesStatusHere": "Available",
+  "@sourcesStatusHere": {
+    "description": "State of a folder on this device: it can be read"
+  },
   "sourcesStatusNoAccess": "No access",
   "@sourcesStatusNoAccess": {
     "description": "UI-053: source status chip when the server refuses the password or rights."
@@ -11730,9 +11876,9 @@
     "description": "Source status chip."
   },
   "sourcesSubsonicApiKey": "Sign in with an API key",
-  "sourcesSubsonicApiKeyHint": "For OpenSubsonic servers that issue API keys. Without one, Kinolune signs in with your user name and password and sends only a salted hash of the password, unless the server cannot check one.",
+  "sourcesSubsonicApiKeyHint": "If the server gives out API keys.",
   "sourcesSubsonicKeyField": "API key",
-  "sourcesSubsonicNote": "Music from the server goes to the Music section. Played songs are reported to the server (scrobbles), so its play counts and Last.fm or ListenBrainz, if set up there, see them.",
+  "sourcesSubsonicNote": "The server counts the songs you play.",
   "sourcesSubsonicUrlHint": "http://192.168.1.10:4533",
   "@sourcesSubsonicUrlHint": {
     "description": "Example Subsonic/Navidrome server address in the empty field."
@@ -12000,6 +12146,10 @@
   "@subtitlesOnlineSubdlKeyHint": {
     "description": "Settings, subtitles from the internet: hint under the SubDL key field (PLAY-016)."
   },
+  "subtitlesOnlineSubdlOnly": "Open the player, then Subtitles → Find subtitles. They come from SubDL.com; no account is needed.",
+  "@subtitlesOnlineSubdlOnly": {
+    "description": "Settings, in a build with no OpenSubtitles key: the whole page of internet subtitles."
+  },
   "subtitlesOnlineSubtitle": "In the player: Subtitles → Find subtitles. The source is OpenSubtitles.com.",
   "subtitlesOnlineTitle": "Subtitles from the internet",
   "subtitlesOverrideAss": "Override ASS styles",
@@ -12087,10 +12237,6 @@
   },
   "traktNotConfigured": "Trakt is not available in this build",
   "@traktNotConfigured": {
-    "description": "Trakt (SYNC-011)."
-  },
-  "traktNotConfiguredHint": "Turn on advanced settings to enter the client ID of your own Trakt app.",
-  "@traktNotConfiguredHint": {
     "description": "Trakt (SYNC-011)."
   },
   "traktNotEndorsed": "Uses the Trakt API but is not endorsed or certified by Trakt.",

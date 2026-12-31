@@ -166,16 +166,9 @@ fn tls_config(trust: &ServerTrust) -> io::Result<Option<rustls::ClientConfig>> {
             let pin = fp.parse::<Fingerprint>().map_err(io_err)?;
             Some(PinnedVerifier::client_config(pin).map_err(io_err)?)
         }
+        // BUG-478: the system answers for itself, except on Android.
         ServerTrust::System => {
-            use rustls_platform_verifier::BuilderVerifierExt as _;
-            Some(
-                rustls::ClientConfig::builder_with_provider(tls::provider())
-                    .with_safe_default_protocol_versions()
-                    .map_err(io_err)?
-                    .with_platform_verifier()
-                    .map_err(io_err)?
-                    .with_no_client_auth(),
-            )
+            Some(pa_discovery::system_tls::system_client_config(&[]).map_err(io_err)?)
         }
     })
 }

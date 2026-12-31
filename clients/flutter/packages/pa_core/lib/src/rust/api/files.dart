@@ -8,7 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `catalog_error`, `conflict`, `entry`, `error`, `files_vfs`, `finish`, `hidden`, `item_refs`, `new`, `path`, `progress`, `rel`, `tasks`, `touched`, `upload_file`, `vfs_error`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `TaskGuard`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// One entry «Удалить» takes: a media file, a satellite of it (subtitles,
 /// cover, `.nfo`) or a folder left with nothing else.
@@ -154,6 +154,35 @@ class CoreFileOutcome {
           skipped == other.skipped &&
           touched == other.touched &&
           touchedOrigin == other.touchedOrigin;
+}
+
+/// What of the library lies in one source (BUG-476).
+class CoreSourceHoldings {
+  final PlatformInt64 sourceId;
+
+  /// Media files the last scan saw there, recognized or not.
+  final PlatformInt64 files;
+
+  /// Ids of its films and shows, those with copies elsewhere too.
+  final List<String> titles;
+
+  const CoreSourceHoldings({
+    required this.sourceId,
+    required this.files,
+    required this.titles,
+  });
+
+  @override
+  int get hashCode => sourceId.hashCode ^ files.hashCode ^ titles.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreSourceHoldings &&
+          runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
+          files == other.files &&
+          titles == other.titles;
 }
 
 /// A folder whose listing changed (`pa_vfs::files::Touched`).

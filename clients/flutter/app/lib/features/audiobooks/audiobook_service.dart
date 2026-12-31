@@ -27,6 +27,7 @@ class AudiobookService extends ChangeNotifier {
     required this.preferences,
     BookPlayerController? player,
     PlayerEngineFactory? engineFactory,
+    this.quiet,
   }) : _books = libraryAudiobooks(library),
        player = player ?? BookPlayerController(engineFactory: engineFactory) {
     this.player.onSave = _save;
@@ -42,6 +43,9 @@ class AudiobookService extends ChangeNotifier {
     if (_books == null) _knownNow();
     _loadSpeed();
   }
+
+  /// The place in a book is not kept now: a guest listens (DSN-073).
+  final bool Function()? quiet;
 
   final LibraryAudiobooks? _books;
   final MusicPlayerController music;
@@ -114,6 +118,7 @@ class AudiobookService extends ChangeNotifier {
     int durationMs, {
     required bool finished,
   }) async {
+    if (quiet?.call() ?? false) return;
     await _books?.saveBookProgress(
       key,
       positionMs: positionMs,

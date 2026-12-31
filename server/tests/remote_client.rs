@@ -360,6 +360,30 @@ async fn the_app_client_reads_the_server_library() {
         let now = tree.client().profile().unwrap();
         assert_eq!(now.name, "Kira");
 
+        // Settings changed (as after a change of networks) while the client
+        // before is still at work: both go on with one session (BUG-642).
+        let with_timeout = |secs: u32| {
+            manager
+                .update(
+                    source.id,
+                    pa_sources::SourceUpdate {
+                        options: Some(pa_sources::SourceOptions {
+                            timeout_secs: Some(secs),
+                            ..manager.get(source.id).unwrap().options
+                        }),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            manager.kinolune(source.id).unwrap()
+        };
+        let (one, two) = (with_timeout(21), with_timeout(22));
+        assert!(!Arc::ptr_eq(&one, &two));
+        assert_eq!(one.client().profile().unwrap().name, "Kira");
+        assert_eq!(two.client().profile().unwrap().name, "Kira");
+        assert_eq!(two.client().profile().unwrap().name, "Kira");
+        assert_eq!(one.client().profile().unwrap().name, "Kira");
+
         // Direct play (SRV-007): the player opens the app's loopback proxy,
         // which reads the server file through a stream link, seeking with
         // ranges like libmpv, Media3 and AVPlayer do.

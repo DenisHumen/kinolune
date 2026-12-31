@@ -171,9 +171,11 @@ targets:
       path: Info.plist
       properties:
         KinoluneAccountURL: $(KINOLUNE_ACCOUNT_URL)
-        # PKG-013: the app brings its own standard cryptography; the answer
-        # for App Store Connect is the owner's (docs/legal/export-compliance.md).
-        ITSAppUsesNonExemptEncryption: true
+        # App Store Connect refuses a bundle with 64-bit code without it
+        # (BUG-483): the app and every extension.
+        UIRequiredDeviceCapabilities: [arm64]
+        # BUG-481: no ITSAppUsesNonExemptEncryption: the answers for App Store
+        # Connect are the owner's (docs/legal/export-compliance.md).
         NSLocalNetworkUsageDescription: Kinolune looks for media servers and shared folders on your local network.
         NSBonjourServices:
           - _projectalpha._tcp
@@ -250,6 +252,8 @@ targets:
         # The same version as the app (App Store rule).
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # App Store Connect refuses the build without it (BUG-483).
+        UIRequiredDeviceCapabilities: [arm64]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.tv-top-shelf
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider

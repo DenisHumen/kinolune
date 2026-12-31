@@ -6,8 +6,11 @@
 // update banner in app.dart) step aside while one is open, so a modal
 // barrier is never under them and the remote cannot wander to them.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+
+import '../platform/form_factor.dart';
 
 /// Watches one navigator; every navigator needs its own instance, all of
 /// them share [open].
@@ -53,9 +56,29 @@ class PopupRouteWatch extends NavigatorObserver {
     open.value = 0;
   }
 
+  /// On a phone or a tablet the field that was being typed in is let go when
+  /// something opens over it: closed, it would call the keyboard up again and
+  /// the page would jump to the field (BUG-505). The remote and a keyboard on
+  /// a desk need their place back.
+  static void _letGoOfField() {
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    final focus = FocusManager.instance.primaryFocus;
+    final context = focus?.context;
+    if (focus == null || context == null || !context.mounted) return;
+    if (context.findAncestorWidgetOfExactType<EditableText>() == null) return;
+    final scope = context.getInheritedWidgetOfExactType<FormFactorScope>();
+    if (scope?.formFactor == FormFactor.tv) return;
+    focus.unfocus();
+  }
+
   @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _add(route);
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) _letGoOfField();
+    _add(route);
+  }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>

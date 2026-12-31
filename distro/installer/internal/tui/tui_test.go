@@ -40,6 +40,7 @@ type fakeEnv struct {
 	fixture string
 	mutate  func([]disks.Disk) []disks.Disk
 	ifaces  []Iface
+	tpm     bool
 
 	mu        sync.Mutex
 	installed []*answers.Answers
@@ -54,6 +55,8 @@ func (f *fakeEnv) Disks() ([]disks.Disk, error) {
 	}
 	return list, err
 }
+
+func (f *fakeEnv) TPM() bool { return f.tpm }
 
 func (f *fakeEnv) Interfaces() []Iface { return f.ifaces }
 

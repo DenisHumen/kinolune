@@ -334,11 +334,10 @@ impl Catalog {
                     continue;
                 }
             };
-            // Not the list of a minute ago: a film brought back from the
-            // trash of the server is there now (SRV-030).
-            if let Some(server) = vfs.as_media_deleter() {
-                server.look_again();
-            }
+            // Not the list of a minute ago: a film just added to the server,
+            // or brought back from its trash (SRV-030), is there now
+            // (BUG-451).
+            vfs.look_again();
             let vfs: &dyn Vfs = vfs.as_ref();
             // A bug on one source (a panic) is that source's error: the
             // scan goes on and the next scans are not blocked by it.
@@ -400,6 +399,11 @@ impl Catalog {
                 *found += n(report.files_seen);
                 if report.cancelled {
                     return Ok(Flow::Stop);
+                }
+                // Taken out of the library, maybe while its files were read.
+                if sources::outside_library(&conn, src.id)? {
+                    pa_library::nested_sources::leave_library(&conn, src.id, crate::now_ms())?;
+                    return Ok(Flow::Next);
                 }
 
                 // LIB-034: the hashes a server knows come before its music,

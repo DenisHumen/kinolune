@@ -160,6 +160,43 @@ fn matrix() -> Vec<Row> {
         everyday("DV 5 in MKV", dolby(MKV, 5, DV, &["eac3", "atmos"])),
         everyday("DV 7 in MKV", dolby(MKV, 7, DV_HDR10, &["truehd", "atmos"])),
         everyday("DV 8.1 in MKV", dolby(MKV, 8, DV_HDR10, &["eac3"])),
+        // The own server repacks it into HLS: the container does not matter.
+        system(
+            "DV 5 in MKV of the own server",
+            AppleMediaFacts {
+                server_hls: true,
+                ..dolby(MKV, 5, DV, &["eac3", "atmos"])
+            },
+        ),
+        system(
+            "HDR10 in MKV of the own server",
+            AppleMediaFacts {
+                server_hls: true,
+                ..film(MKV, "hevc", HDR10, &["ac3"])
+            },
+        ),
+        everyday(
+            "SDR in MKV of the own server",
+            AppleMediaFacts {
+                server_hls: true,
+                ..film(MKV, "hevc", &[], &["aac"])
+            },
+        ),
+        everyday(
+            "HDR10 with TrueHD of the own server",
+            AppleMediaFacts {
+                server_hls: true,
+                ..film(MKV, "hevc", HDR10, &["truehd"])
+            },
+        ),
+        everyday(
+            "HDR10 of the own server with an ASS file",
+            AppleMediaFacts {
+                server_hls: true,
+                subtitles: strings(&["ass"]),
+                ..film(MKV, "hevc", HDR10, &["aac"])
+            },
+        ),
         // HDR in MP4 that AVPlayer would play worse or not at all.
         everyday("HDR10 TrueHD in MP4", film(MP4, "hevc", HDR10, &["truehd"])),
         everyday(

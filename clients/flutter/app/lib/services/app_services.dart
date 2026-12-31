@@ -69,7 +69,10 @@ import '../sources/nextcloud_link.dart';
 import '../sources/plex_link.dart';
 import '../sources/subsonic_link.dart';
 import '../sources/library_source_manager.dart';
+import '../platform/picked_playlist.dart';
+import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
+import '../sources/source_overlap.dart';
 import '../start/late_sources.dart';
 import '../start/running_time.dart';
 import '../start/start_trace.dart';
@@ -252,7 +255,11 @@ class AppServices extends ChangeNotifier {
   void _followLinks() {
     // NET-016: what the music player plays reaches Subsonic servers.
     if (subsonic case final link?) {
-      scrobbler ??= MusicScrobbler(player: music, link: link)..start();
+      scrobbler ??= MusicScrobbler(
+        player: music,
+        link: link,
+        quiet: () => watchesAsGuest,
+      )..start();
     }
     // SYNC-011: watched marks and ratings with Trakt, now and every 6 h.
     if (trakt case final link?) traktSync ??= TraktAutoSync(link)..start();
@@ -674,6 +681,7 @@ class AppServices extends ChangeNotifier {
     player: music,
     secureStore: secureStore,
     profileId: _activeSyncId,
+    quiet: () => watchesAsGuest,
   );
 
   /// The poster and backdrop cache (LIB-013) for Settings → Storage; null
@@ -693,6 +701,14 @@ class AppServices extends ChangeNotifier {
   /// start (LIB-015): the app kept SMB passwords under the v0 id.
   final Map<String, String> v0SourceIds;
   final Preferences preferences;
+
+  /// Opens the built-in sample library (PKG-013), set by the app; null: there
+  /// is none to open, or this is it.
+  Future<void> Function()? openDemo;
+
+  /// Back to the user's own library; null: this is no demo. A demo has no
+  /// sources of its own to show or add to (BUG-603).
+  VoidCallback? leaveDemo;
   late final MusicPlayerController music;
 
   /// Audiobooks and their player (MUS-018), made on first use.
@@ -701,6 +717,7 @@ class AppServices extends ChangeNotifier {
     music: music,
     preferences: preferences,
     engineFactory: playerEngineFactory,
+    quiet: () => watchesAsGuest,
   );
   AudiobookService? _audiobooks;
 
@@ -1347,6 +1364,14 @@ class AppServices extends ChangeNotifier {
   /// Profiles other than the library's own (the demo, tests).
   final LibraryProfiles? profileStore;
 
+  /// Nothing that is played is written down ([ProfileController.guest]).
+  bool get watchesAsGuest => profileControl.guest;
+
+  /// Where a player that opens now keeps the place of what it plays: nowhere
+  /// for a guest, to its end.
+  Future<void> Function(Progress) get keepsPlace =>
+      watchesAsGuest ? (_) async {} : library.saveProgress;
+
   /// Profiles and parental control in the app (UI-015): the picker, PINs,
   /// App Lock, Search Lock, sections hidden for restricted profiles.
   late final ProfileController profileControl = ProfileController(
@@ -1970,7 +1995,21 @@ class AppServices extends ChangeNotifier {
         if (any) notifyListeners();
       }),
       currentAccountController?.cameToFront() ?? Future.value(),
+      _readTraktAgain(),
     ]);
+  }
+
+  /// The same for Trakt, whose sign-in the core keeps: what was watched
+  /// since goes there at once, not with the sync hours later.
+  Future<void> _readTraktAgain() async {
+    try {
+      if (!(await trakt?.readAgain() ?? false)) return;
+    } catch (e) {
+      debugPrint('Trakt sign-in not read again: $e');
+      return;
+    }
+    notifyListeners();
+    unawaited(traktSync?.run() ?? Future.value());
   }
 
   /// Starts the sync service if devices are paired; [initFirst] listens to
@@ -2085,11 +2124,35 @@ class AppServices extends ChangeNotifier {
       unawaited(startWatching(scanOnStart: false));
     }
     _arrived[next.id] = next.hasPassword;
+    if (next.type == SourceType.kinolune) _strangers.add(next.id);
     unawaited(
-      scan(sourceId: next.id).then((_) {
+      _scanAsArrived(next.id).then((_) {
         if (next.type == SourceType.kinolune) _lookAgain(next.id);
       }),
     );
+  }
+
+  /// First scans of sources of the other devices that run now, and when the
+  /// last one ended.
+  int _arriving = 0;
+  DateTime? _arrivedUntil;
+
+  Future<void> _scanAsArrived(String id) async {
+    _arriving++;
+    try {
+      await scan(sourceId: id);
+    } finally {
+      _arriving--;
+      _arrivedUntil = DateTime.now();
+    }
+  }
+
+  /// BUG-654: a title [addedAt] then came with a source the person has had
+  /// on another device: it is not new to them.
+  bool cameWithSource(DateTime? addedAt) {
+    final until = _arrivedUntil;
+    return _arriving > 0 ||
+        addedAt != null && until != null && !addedAt.isAfter(until);
   }
 
   /// Waits before the next look at an own server that came with sync.
@@ -2101,10 +2164,12 @@ class AppServices extends ChangeNotifier {
   /// until the films are there and no more come; then the usual rounds do.
   void _lookAgain(String id, [int round = 0]) {
     if (round >= arrivedLooks.length || _looks.containsKey(id)) return;
+    // Refused twice more: now it is an error like any other.
+    if (round >= 2 && _strangers.remove(id)) notifyListeners();
     final before = _filesOf(id);
     _looks[id] = Timer(arrivedLooks[round], () async {
       final m = managedSource(id);
-      if (m != null && m.enabled) await scan(sourceId: id);
+      if (m != null && m.enabled) await _scanAsArrived(id);
       _looks.remove(id);
       final now = _filesOf(id);
       if (m != null && (now == 0 || now != before)) _lookAgain(id, round + 1);
@@ -2208,14 +2273,66 @@ class AppServices extends ChangeNotifier {
 
   /// Adds a source through [sourceManager]. Its password stays in the
   /// core's secret store only (LIB-018): the core reads the share itself.
-  Future<ManagedSource> createSource(SourceDraft draft) async {
+  /// With [check] one that cannot be opened is not added, the reason is
+  /// thrown.
+  Future<ManagedSource> createSource(
+    SourceDraft draft, {
+    bool check = false,
+  }) async {
     if (draft.scanIntoLibrary) _refuseOverlap(draft);
-    return _addSource(draft);
+    if (!check) return _addSource(draft);
+    final known = {for (final s in await sourceManager.list()) s.id};
+    final added = await sourceManager.create(draft);
+    if (await sourceTrouble(added.id) case final trouble?) {
+      if (!known.contains(added.id)) {
+        await sourceManager.delete(added.id);
+        await removeSource(added.id);
+      }
+      throw trouble;
+    }
+    return _added(added);
+  }
+
+  /// Why the source cannot be opened now, or null.
+  Future<SourceException?> sourceTrouble(String id) async {
+    try {
+      final status = await sourceManager
+          .check(id)
+          .timeout(const Duration(seconds: 12));
+      if (status.online != false) return null;
+      final why = status.currentError;
+      return why == null
+          ? const SourceException(SourceErrorCode.unreachable)
+          : SourceException(classifySourceMessage(why), why);
+    } on TimeoutException {
+      return const SourceException(SourceErrorCode.timedOut);
+    } on SourceException catch (e) {
+      return e;
+    }
   }
 
   /// Throws when a library source other than [except] (the one being
-  /// edited) holds the local folder of [draft] or lies in it.
+  /// edited) holds the folder of [draft] or lies in it, or is the very
+  /// server of it (BUG-510).
   void _refuseOverlap(SourceDraft draft, {String? except}) {
+    for (final m in _managed) {
+      if (m.id == except || !m.scanIntoLibrary) continue;
+      final how = networkOverlap(
+        m,
+        type: draft.type,
+        address: draft.address,
+        username: draft.username,
+        lanName: draft.lanName,
+        altAddresses: draft.altAddresses,
+      );
+      if (how == null) continue;
+      throw SourceException(
+        how == SourceOverlap.within
+            ? SourceErrorCode.alreadyAdded
+            : SourceErrorCode.holdsAdded,
+        m.name,
+      );
+    }
     if (_sourceHolding(draft, except: except).$1 != null) {
       throw SourceException(SourceErrorCode.alreadyAdded, draft.address);
     }
@@ -2227,8 +2344,10 @@ class AppServices extends ChangeNotifier {
     }
   }
 
-  Future<ManagedSource> _addSource(SourceDraft draft) async {
-    final added = await sourceManager.create(draft);
+  Future<ManagedSource> _addSource(SourceDraft draft) async =>
+      _added(await sourceManager.create(draft));
+
+  Future<ManagedSource> _added(ManagedSource added) async {
     await refreshSources();
     // The add dialog scans the new source itself.
     unawaited(startWatching(scanOnStart: false));
@@ -2363,11 +2482,43 @@ class AppServices extends ChangeNotifier {
   /// A Jellyfin or Emby server was signed in to and added by [jellyfin]
   /// (NET-014, NET-015), a Plex server by [plex] (NET-012) or a Nextcloud
   /// by [nextcloud] (NET-025):
-  /// shows it like [createSource] does.
+  /// shows it like [createSource] does. One that is there already, with the
+  /// same account, is not kept twice (BUG-510).
   Future<ManagedSource> addedMediaServer(ManagedSource added) async {
+    final isNew = managedSource(added.id) == null;
+    final twin = isNew && added.scanIntoLibrary
+        ? _managed
+              .where(
+                (m) =>
+                    m.scanIntoLibrary &&
+                    networkOverlap(
+                          m,
+                          type: added.type,
+                          address: added.address,
+                          username: added.username,
+                          altAddresses: added.altAddresses,
+                        ) ==
+                        SourceOverlap.within,
+              )
+              .firstOrNull
+        : null;
+    if (twin != null) {
+      await deleteSource(added.id);
+      throw SourceException(SourceErrorCode.alreadyAdded, twin.name);
+    }
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
+    // BUG-640: signed in again, and the old error goes at once.
+    if (!isNew) unawaited(_checkAgain(added.id));
     return added;
+  }
+
+  Future<void> _checkAgain(String id) async {
+    try {
+      await checkSource(id);
+    } on SourceException {
+      // The result is in the source status.
+    }
   }
 
   /// After a scan of Jellyfin, Emby or Plex (NET-013) source [id]: the
@@ -2402,12 +2553,18 @@ class AppServices extends ChangeNotifier {
       _refuseOverlap(draft, except: id);
     }
     final saved = await sourceManager.update(id, draft);
-    final corrected = before != null && _otherWayIn(before, draft);
+    final corrected =
+        before != null && saved.scanIntoLibrary && _otherWayIn(before, draft);
     // Before anything is awaited: a scan of it may end meanwhile.
     if (corrected) _forgetOldWayIn(id);
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
-    if (corrected) unawaited(scan(sourceId: id));
+    // BUG-474: a source that is not in the library is not read into it, and
+    // one that comes back brings its titles at once.
+    if (corrected ||
+        (saved.scanIntoLibrary && before?.scanIntoLibrary == false)) {
+      unawaited(scan(sourceId: id));
+    }
     return saved;
   }
 
@@ -2415,7 +2572,7 @@ class AppServices extends ChangeNotifier {
   static bool _otherWayIn(ManagedSource m, SourceDraft draft) =>
       draft.password != null ||
       draft.sshPrivateKey != null ||
-      draft.address != m.address ||
+      _plainFolder(draft.address) != _plainFolder(m.address) ||
       (draft.username ?? '') != (m.username ?? '') ||
       draft.tlsPin != m.tlsPin ||
       draft.sshHostKey != m.sshHostKey ||
@@ -2491,6 +2648,9 @@ class AppServices extends ChangeNotifier {
         await FolderAccess.instance.forget(path);
       }
     }
+    if (gone != null && gone.type == SourceType.playlist) {
+      await PickedPlaylists.instance.forget(playlistDisplay(gone.address));
+    }
     await removeSource(id);
     try {
       await offline?.sourceRemoved();
@@ -2545,6 +2705,43 @@ class AppServices extends ChangeNotifier {
   /// Sources asked for while another scan ran (BUG-228).
   final _scanQueue = <String>{};
 
+  /// Why the last scan of source [id] here failed, as long as it is so. A
+  /// server that was not there may be back: a check that went well after the
+  /// scan says so, or the monitor, which saw it come back. The monitor alone
+  /// is not enough: it asks for the port only (BUG-454).
+  String? scanErrorOf(String id) {
+    final scan = sessionScans[id];
+    final error = scan?.error;
+    if (scan == null || error == null || waitsToBeLetIn(id)) return null;
+    if (!const {
+      SourceErrorCode.unreachable,
+      SourceErrorCode.timedOut,
+    }.contains(classifySourceMessage(error))) {
+      return error;
+    }
+    final seen = availability.ofSource(id);
+    final status = managedSource(id)?.status;
+    final back = [
+      if (seen?.status.isUp ?? false) seen?.since,
+      if (status?.online ?? false) status?.checkedAt,
+    ].any((at) => at != null && at.isAfter(scan.at));
+    return back ? null : error;
+  }
+
+  /// BUG-700: the own server [id] came from another device and has not let
+  /// this one in yet. It refuses as if the password were wrong, and asks to be
+  /// asked again in a minute, which happens by itself: nothing is to be done.
+  bool waitsToBeLetIn(String id) {
+    final error = sessionScans[id]?.error;
+    return error != null &&
+        _strangers.contains(id) &&
+        classifySourceMessage(error) == SourceErrorCode.authFailed;
+  }
+
+  /// Own servers that have just come and may not know this device; until it
+  /// was asked twice again.
+  final _strangers = <String>{};
+
   /// Forgets how the last scan of source [id] ended: it was corrected, and
   /// the old failure says nothing about it any more (BUG-405).
   void forgetScanResult(String id) {
@@ -2589,27 +2786,39 @@ class AppServices extends ChangeNotifier {
         // last update, which has no error of its own then.
         String? refused;
         String? failed;
-        await for (final p in library.scan(sourceId: s.id)) {
-          _scan = p;
-          sourceError ??= p.error;
-          if (p.phase == ScanPhase.connecting) refused ??= p.error;
-          if (p.isDone) {
-            found += p.filesFound;
-            _filesFound[s.id] = p.filesFound;
-            if (p.error != null) {
-              failed = '${s.name}: ${p.error}';
-            } else {
-              // The core has put the source's name in front.
-              failed = refused;
+        try {
+          await for (final p in library.scan(sourceId: s.id)) {
+            _scan = p;
+            sourceError ??= p.error;
+            if (p.phase == ScanPhase.connecting) refused ??= p.error;
+            if (p.isDone) {
+              found += p.filesFound;
+              _filesFound[s.id] = p.filesFound;
+              if (p.error != null) {
+                failed = '${s.name}: ${p.error}';
+              } else {
+                // The core has put the source's name in front.
+                failed = refused;
+              }
             }
+            notifyListeners();
           }
-          notifyListeners();
+        } catch (e) {
+          // One that cannot be opened does not stop the others (BUG-454).
+          sourceError ??= '$e';
+          failed = '${s.name}: $e';
         }
         scanningSources.remove(s.id);
         // Corrected meanwhile: its turn comes again, with the new way in.
         if (_correctedInScan.remove(s.id)) continue;
         if (failed != null) errors.add(failed);
         sessionScans[s.id] = (at: DateTime.now(), error: sourceError);
+        // The monitor's last look may be older than this scan: it looks again
+        // when the two say different things (BUG-454).
+        final seen = availability.ofSource(s.id)?.status;
+        if (seen != null && seen.isUp != (sourceError == null)) {
+          availability.retry('source:${s.id}');
+        }
         if (sourceError == null) await _importServerState(s.id);
       }
     } catch (e) {
@@ -3499,6 +3708,9 @@ class AppServices extends ChangeNotifier {
   @override
   void dispose() {
     tvMode.dispose();
+    for (final look in _looks.values) {
+      look.cancel();
+    }
     achievements.dispose();
     serverFamily?.dispose();
     unawaited(_syncSub?.cancel());

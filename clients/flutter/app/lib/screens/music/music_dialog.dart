@@ -91,6 +91,7 @@ class MusicField extends StatelessWidget {
       borderSide: side,
     );
     final field = TextField(
+      textCapitalization: TextCapitalization.sentences,
       key: fieldKey,
       controller: controller,
       autofocus: autofocus,

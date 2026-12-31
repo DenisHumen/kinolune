@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-009: the panel that Down opens over the picture (01 §2.2): tabs
-// Info · Subtitles · Audio · Video in a glass sheet at the top; the focus
+// Info · Subtitles · Audio · Video in a glass sheet at the bottom; the focus
 // engine moves between the tabs and their options (arrows or the
 // touchpad), Select picks, Menu or Up from the tabs closes it.
 import PACore
@@ -11,6 +11,12 @@ struct PlayerPanel: View {
     let panel: PlayerModel.Panel
     let palette: RedesignPalette
 
+    static let height: CGFloat = 320
+    static let margin: CGFloat = 34
+    static let gap: CGFloat = 30
+    /// What is left under the tabs.
+    static let contentHeight = height - 2 * margin - gap - Look.targetHeight
+
     private enum Focus: Hashable {
         case tab(PlayerModel.Panel)
         case option(String)
@@ -19,7 +25,7 @@ struct PlayerPanel: View {
     @FocusState private var focus: Focus?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 30) {
+        VStack(alignment: .leading, spacing: Self.gap) {
             HStack(spacing: 18) {
                 ForEach(PlayerModel.Panel.allCases) { tab in
                     Button {
@@ -27,7 +33,7 @@ struct PlayerPanel: View {
                     } label: {
                         Text(title(tab))
                     }
-                    .buttonStyle(TabChipStyle(selected: tab == panel, palette: palette))
+                    .buttonStyle(TabChipStyle(selected: tab == panel))
                     .focused($focus, equals: .tab(tab))
                     .accessibilityIdentifier("player-tab-\(tab.rawValue)")
                     .accessibilityAddTraits(tab == panel ? .isSelected : [])
@@ -44,16 +50,15 @@ struct PlayerPanel: View {
 
             ScrollView(.horizontal) {
                 HStack(spacing: 18) { content }
-                    .padding(.vertical, 18)
-                    .padding(.horizontal, 6)
+                    .frame(height: Self.contentHeight)
             }
             .scrollClipDisabled()
             .focusSection()
         }
-        .padding(.horizontal, 44)
-        .padding(.vertical, 34)
+        .padding(Self.margin)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glass(.regular, cornerRadius: 44)
+        .frame(height: Self.height)
+        .glass(cornerRadius: Look.panelRadius)
         .onAppear { focus = .tab(panel) }
         .onExitCommand { model.closePanel() }
         .accessibilityElement(children: .contain)
@@ -81,25 +86,21 @@ struct PlayerPanel: View {
         }
     }
 
+    /// The title and the episode were on the panel a moment ago: here is what
+    /// it does not say.
     private var info: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let sub = model.subheading {
-                Text(sub).font(.system(size: 26, weight: .semibold)).foregroundStyle(palette.accent2)
-            }
-            Text(model.target?.title ?? "")
-                .font(.system(size: 36, weight: .bold))
-                .foregroundStyle(palette.text)
+        VStack(alignment: .leading, spacing: 6) {
             Text(technical)
-                .font(.system(size: 24))
-                .foregroundStyle(palette.textMuted)
+                .font(.system(size: 29))
                 .accessibilityIdentifier("player-info-tech")
             if let source = model.target?.sourceName, !source.isEmpty {
                 Text("Source: \(source)")
-                    .font(.system(size: 24))
-                    .foregroundStyle(palette.textFaint)
+                    .font(.system(size: 25))
+                    .opacity(0.8)
             }
         }
-        .frame(minWidth: 900, alignment: .leading)
+        .lineLimit(1)
+        .modifier(Plate(lit: focus == .option("info")))
         // Something to focus, so Down from the tabs lands in the panel.
         .focusable()
         .focused($focus, equals: .option("info"))
@@ -128,7 +129,7 @@ struct PlayerPanel: View {
             model.nudgeSubtitleDelay(by: -PlayerModel.subtitleDelayStepMs)
         }
         Text("Delay \(String(format: "%+.1f", Double(model.subtitleDelayMs) / 1000)) s")
-            .font(.system(size: 26, weight: .semibold).monospacedDigit())
+            .font(.system(size: 29, weight: .medium).monospacedDigit())
             .foregroundStyle(palette.text)
             .accessibilityIdentifier("player-subtitle-delay")
         option("sub-delay-plus", "+0.1 s", selected: false) {
@@ -139,7 +140,9 @@ struct PlayerPanel: View {
     @ViewBuilder
     private var audio: some View {
         if model.audioTracks.isEmpty {
-            Text("No audio tracks").foregroundStyle(palette.textMuted)
+            Text("No audio tracks")
+                .font(.system(size: 29))
+                .modifier(Plate(lit: focus == .option("audio-none")))
                 .focusable().focused($focus, equals: .option("audio-none"))
         }
         ForEach(model.audioTracks, id: \.id) { t in
@@ -149,8 +152,8 @@ struct PlayerPanel: View {
         }
         if let note = model.soundNote {
             Text(note)
-                .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(palette.textMuted)
+                .font(.system(size: 25))
+                .foregroundStyle(palette.accent2)
                 .accessibilityIdentifier("player-sound-note")
         }
     }
@@ -158,14 +161,14 @@ struct PlayerPanel: View {
     @ViewBuilder
     private var video: some View {
         ForEach(PlayerModel.rates, id: \.self) { r in
-            option("rate-\(r)", r == 1 ? String(localized: "Normal speed") : "\(String(format: "%g", r))×", selected: model.rate == r) {
+            option("rate-\(r)", r == 1 ? String(localized: "Normal speed") : "\(r.formatted())×", selected: model.rate == r) {
                 model.setRate(r)
             }
         }
         if let note = model.pictureNote {
             Text(note)
-                .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(palette.textMuted)
+                .font(.system(size: 25))
+                .foregroundStyle(palette.accent2)
                 .accessibilityIdentifier("player-picture-note")
         }
     }
@@ -179,7 +182,7 @@ struct PlayerPanel: View {
                 Text(LocalizedStringKey(label))
             }
         }
-        .buttonStyle(OptionChipStyle(selected: selected, palette: palette))
+        .buttonStyle(OptionChipStyle(selected: selected))
         .focused($focus, equals: .option(id))
         .accessibilityIdentifier("player-option-\(id)")
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -202,52 +205,21 @@ struct PlayerPanel: View {
     }
 }
 
-/// A tab of the panel: a pill; the focused one is filled (focus colours of
-/// the palette), the open one has an accent dot.
-struct TabChipStyle: ButtonStyle {
-    var selected: Bool
-    var palette: RedesignPalette
+/// Words with the focus that press nothing: the same white as a button, but
+/// they do not grow.
+private struct Plate: ViewModifier {
+    let lit: Bool
 
-    func makeBody(configuration: Configuration) -> some View {
-        ChipBody(configuration: configuration, selected: selected, palette: palette, tab: true)
-    }
-}
-
-/// An option of the panel.
-struct OptionChipStyle: ButtonStyle {
-    var selected: Bool
-    var palette: RedesignPalette
-
-    func makeBody(configuration: Configuration) -> some View {
-        ChipBody(configuration: configuration, selected: selected, palette: palette, tab: false)
-    }
-}
-
-private struct ChipBody: View {
-    let configuration: ButtonStyleConfiguration
-    let selected: Bool
-    let palette: RedesignPalette
-    let tab: Bool
-    @Environment(\.isFocused) private var focused
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        configuration.label
-            .font(.system(size: tab ? 30 : 26, weight: selected ? .bold : .semibold))
-            .foregroundStyle(focused ? palette.focusLabel : (selected ? palette.text : palette.textMuted))
-            .padding(.horizontal, tab ? 34 : 28)
-            .padding(.vertical, tab ? 14 : 16)
+    func body(content: Content) -> some View {
+        let p = V2.palette
+        content
+            .foregroundStyle(lit ? p.focusLabel : p.text)
+            .padding(.horizontal, 26)
+            .padding(.vertical, 16)
             .background {
-                Capsule().fill(focused ? palette.focusFill : (selected && !tab ? palette.accent.opacity(0.28) : palette.surfaceRaised.opacity(0.7)))
+                RoundedRectangle(cornerRadius: Look.rowRadius, style: .continuous)
+                    .fill(lit ? p.focusFill : p.surfaceRaised.opacity(0))
             }
-            .overlay(alignment: .bottom) {
-                if tab, selected, !focused {
-                    Capsule().fill(palette.accent).frame(width: 28, height: 5).offset(y: 10)
-                }
-            }
-            .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .shadow(color: .black.opacity(focused ? 0.35 : 0), radius: 16, y: 8)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: focused)
+            .animation(.easeOut(duration: 0.2), value: lit)
     }
 }

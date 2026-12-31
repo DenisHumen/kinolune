@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/l10n.dart';
+import '../plus/plus_store_button.dart'
+    show openPlusPaywall, plusStoreBillingForPaywall;
 import '../profiles/profile_avatar.dart';
 import '../services/app_services.dart';
 import '../sync/cloud_sync_controller.dart';
@@ -31,11 +33,16 @@ bool get accountOffered => kinolunePlusLaunched || kinolunePlusActive;
 void openAccount(BuildContext context, {VoidCallback? onWatch}) {
   final services = Services.read(context);
   final account = sharedAccountController(services.secureStore);
+  // Where a store sells it, the page of the account does too.
+  final billing = kinolunePlusLaunched ? plusStoreBillingForPaywall() : null;
   Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => AccountScreen(
+      builder: (page) => AccountScreen(
         controller: account,
         onWatch: onWatch,
+        subscribe: billing == null
+            ? null
+            : () => unawaited(openPlusPaywall(page, billing)),
         cloudSync: sharedCloudSyncController(services.sync, account),
       ),
     ),
@@ -136,19 +143,21 @@ class AccountCard extends StatelessWidget {
             final ink = plaque ? KColors.focusLabel : null;
             return AnimatedContainer(
               duration: PaMotion.of(context).duration(KMotion.focus),
-              margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
+              margin: d.isTv ? tvRowMargin : EdgeInsets.zero,
               constraints: BoxConstraints(minHeight: d.isTv ? 56 : 64),
               padding: EdgeInsets.symmetric(
-                horizontal: d.isTv ? 14 - tvPlaqueGap : 12,
+                horizontal: d.isTv ? 16 : 12,
                 vertical: d.isTv ? 6 : 10,
               ),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(d.controlRadius),
+                borderRadius: BorderRadius.circular(
+                  d.isTv ? tvRowRadius : d.controlRadius,
+                ),
                 color: plaque
                     ? KColors.focusFill
                     : focused
                     ? KColors.overlay(.09)
-                    : KColors.overlay(0),
+                    : settingsRowColour(context),
               ),
               child: Row(
                 children: [

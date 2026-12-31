@@ -18,6 +18,8 @@ import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/personal/personal_screen.dart'
+    show PersonalFolderPicker;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/add_source_dialog.dart'
     show showEditSourceDialog;
@@ -410,6 +412,33 @@ void main() {
       expect(library.contentCallsAtScan.length, greaterThan(scans));
     });
 
+    testWidgets('BUG-659: no sources yet: asks where the files are, then '
+        'which folder, and only then scans', (t) async {
+      final (s, personal, library) = await _open(t, section: Section.personal);
+      await t.tap(_key('personal-library-2'));
+      await settle(t, 6);
+      await _tapKey(t, 'personal-menu');
+      await t.tap(find.text(en.personalAddFolder).last);
+      await settle(t, 6);
+      expect(_key('source-place-local'), findsOneWidget);
+
+      // The source is added: its folders are next, nothing is scanned yet.
+      final scans = library.contentCallsAtScan.length;
+      final source = await _addLocal(s);
+      Navigator.of(t.element(_key('source-place-local'))).pop(source);
+      await settle(t, 8);
+      expect(_key('personal-folder-entry-Отпуск'), findsOneWidget);
+      expect(library.contentCallsAtScan.length, scans);
+      await _tapKey(t, 'personal-folder-entry-Отпуск');
+      await _tapKey(t, 'personal-folder-ok');
+      final lib = (await personal.libraries()).firstWhere((l) => l.id == 2);
+      expect(
+        lib.folders,
+        contains(PersonalFolder(int.parse(source.id), '/Отпуск')),
+      );
+      expect(library.contentCallsAtScan.length, greaterThan(scans));
+    });
+
     testWidgets('a folder joins a library by browsing the source', (t) async {
       final (s, personal, _) = await _open(t, section: Section.personal);
       final source = await _addLocal(s);
@@ -440,6 +469,43 @@ void main() {
         contains(PersonalFolder(int.parse(source.id), '/Отпуск')),
       );
     });
+  });
+
+  testWidgets('BUG-647: sources to pick from read in the language of the app, '
+      'and those of one name tell where they are', (t) async {
+    setSurface(t, const Size(402, 900));
+    final services = await demoServices();
+    services.locale.value = const Locale('ru');
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t, 6);
+    ManagedSource source(int id, SourceType type, String name, String at) =>
+        ManagedSource(id: '$id', type: type, name: name, address: at);
+    t
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => Material(
+              child: PersonalFolderPicker(
+                sources: [
+                  source(1, SourceType.smb, 'media', 'smb://nas/media'),
+                  source(2, SourceType.local, 'On this device', '/data'),
+                  source(3, SourceType.sftp, 'media', 'sftp://box:2222/media'),
+                ],
+              ),
+            ),
+          ),
+        );
+    await settle(t, 10);
+    expect(find.text('media'), findsNWidgets(2));
+    expect(find.text('smb://nas'), findsOneWidget);
+    expect(find.text('sftp://box:2222'), findsOneWidget);
+    expect(find.text('On this device'), findsNothing);
+    expect(
+      find.text(lookupAppLocalizations(const Locale('ru')).filesStorageDevice),
+      findsOneWidget,
+    );
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
   });
 
   for (final (name, ff, size, dpr) in <(String, FormFactor, Size, double)>[

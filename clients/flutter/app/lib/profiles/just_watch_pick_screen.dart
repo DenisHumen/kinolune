@@ -156,6 +156,7 @@ class _JustWatchPickScreenState extends State<JustWatchPickScreen> {
                     name: l.justWatchPickSearch,
                     controller: _search,
                     child: TextField(
+                      autocorrect: false,
                       key: const ValueKey('just-watch-pick-search'),
                       controller: _search,
                       onChanged: (_) => setState(() {}),

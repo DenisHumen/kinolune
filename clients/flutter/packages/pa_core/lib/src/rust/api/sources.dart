@@ -224,11 +224,15 @@ class CoreKinoluneServer {
   /// `sha256:…` of its certificate; `None` over plain HTTP.
   final String? fingerprint;
 
+  /// It has no owner yet: there is nobody to sign in as (BUG-639).
+  final bool setupRequired;
+
   const CoreKinoluneServer({
     required this.address,
     required this.version,
     required this.apiMajor,
     this.fingerprint,
+    required this.setupRequired,
   });
 
   @override
@@ -236,7 +240,8 @@ class CoreKinoluneServer {
       address.hashCode ^
       version.hashCode ^
       apiMajor.hashCode ^
-      fingerprint.hashCode;
+      fingerprint.hashCode ^
+      setupRequired.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -246,7 +251,8 @@ class CoreKinoluneServer {
           address == other.address &&
           version == other.version &&
           apiMajor == other.apiMajor &&
-          fingerprint == other.fingerprint;
+          fingerprint == other.fingerprint &&
+          setupRequired == other.setupRequired;
 }
 
 /// A stored source.

@@ -36,6 +36,7 @@ import '../system/media_session.dart';
 import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
 import '../tracks/track_policy.dart';
+import '../ui/back_icon.dart';
 import '../ui/focus_button.dart';
 import '../ui/focus_look.dart';
 import '../ui/player_glyphs.dart';
@@ -353,11 +354,35 @@ class PlayerScreenState extends State<PlayerScreen>
   late final SleepTimerController sleepTimer;
   bool _ownSleepTimer = false;
 
-  /// The volume the user set while the sleep timer fades it.
-  double? _sleepVolume;
+  /// The level the user set while the film plays quieter than that: another
+  /// app's sound ducks it, the sleep timer fades it, or both. Null when the
+  /// engine plays at the user's level.
+  double? _levelUnder;
+  bool _ducked = false;
+  double _sleepFactor = 1;
 
-  /// What the user set, also while the sleep timer fades it (BUG-272).
-  double get _userVolume => _sleepVolume ?? engine.state.value.volume;
+  /// How quiet the ducked film is.
+  static const _duckFactor = 0.2;
+
+  /// What the user set, also while the film is quieter (BUG-272).
+  double get _userVolume => _levelUnder ?? engine.state.value.volume;
+
+  /// The user's level becomes [level]; what is quieter stays quieter.
+  void _applyVolume(double level) {
+    _levelUnder = _ducked || _sleepFactor < 1 ? level : null;
+    engine.setVolume(level * (_ducked ? _duckFactor : 1) * _sleepFactor);
+  }
+
+  void _setQuieter({bool? ducked, double? sleep}) {
+    final level = _userVolume;
+    if ((ducked ?? _ducked) == _ducked &&
+        (sleep ?? _sleepFactor) == _sleepFactor) {
+      return;
+    }
+    _ducked = ducked ?? _ducked;
+    _sleepFactor = sleep ?? _sleepFactor;
+    _applyVolume(level);
+  }
 
   /// The timer paused this item at its end: no Up Next card for it.
   bool _sleepHeldEnd = false;
@@ -560,9 +585,6 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// The device can show this player in a PiP window (the OSD button).
   bool pipSupported = false;
-
-  /// Volume before another app's sound ducked the video.
-  double? _duckedFrom;
 
   /// BUG-094: the engine factory threw [PlayerEngineUnavailable] (this
   /// build has no libmpv, see [paPlayerAvailable]); the screen only says so
@@ -784,7 +806,6 @@ class PlayerScreenState extends State<PlayerScreen>
   /// A command from the notification, lock screen, headset or audio focus.
   void _onSessionCommand(MediaSessionCommand command, Duration? position) {
     if (!mounted || _closing || _echoesCardKey(command)) return;
-    final s = engine.state.value;
     if (command != MediaSessionCommand.duck &&
         command != MediaSessionCommand.unduck) {
       sleepTimer.userInput();
@@ -809,13 +830,9 @@ class PlayerScreenState extends State<PlayerScreen>
           _progress?.onSeek(Duration.zero);
         }
       case MediaSessionCommand.duck:
-        if (_duckedFrom != null) return;
-        _duckedFrom = s.volume;
-        engine.setVolume(s.volume * 0.2);
+        _setQuieter(ducked: true);
       case MediaSessionCommand.unduck:
-        final v = _duckedFrom;
-        _duckedFrom = null;
-        if (v != null) engine.setVolume(v * sleepTimer.volume);
+        _setQuieter(ducked: false);
     }
   }
 
@@ -1628,7 +1645,11 @@ class PlayerScreenState extends State<PlayerScreen>
       // PLAY-022: «в конце серии» pauses here, without Up Next.
       _sleepHeldEnd = !_closing && sleepTimer.itemEnded();
       final next = _next;
-      if (next != null && !_closing && !_sleepHeldEnd) upNext.show(next);
+      if (next != null && !_closing && !_sleepHeldEnd) {
+        // BUG-503: a countdown the credits started goes on (some engines
+        // report a pause just before the end).
+        upNext.counts(next) ? upNext.resumeCountdown() : upNext.show(next);
+      }
     } else if (!ended && _endHandled) {
       // Played again or seeking back: the card is no longer relevant.
       _endHandled = false;
@@ -1672,14 +1693,7 @@ class PlayerScreenState extends State<PlayerScreen>
   void sleepFade(double factor) {
     if (_engineUnavailable) return;
     if (!mounted || _closing) return;
-    if (factor >= 1.0) {
-      final v = _sleepVolume;
-      _sleepVolume = null;
-      if (v != null) engine.setVolume(v);
-      return;
-    }
-    final base = _sleepVolume ??= engine.state.value.volume;
-    engine.setVolume(base * factor);
+    _setQuieter(sleep: math.min(factor, 1));
   }
 
   /// «Пауза» in «Вы ещё смотрите?».
@@ -1702,7 +1716,8 @@ class PlayerScreenState extends State<PlayerScreen>
     if (credits == null) {
       if (_creditsOffered != null) {
         _creditsOffered = null;
-        if (upNext.visible && !_endHandled) upNext.hide();
+        // Its last moment may come before «completed» (BUG-503).
+        if (upNext.visible && !_endHandled && !s.nearEnd) upNext.hide();
       }
       return;
     }
@@ -2288,7 +2303,10 @@ class PlayerScreenState extends State<PlayerScreen>
     final j = (i + direction).clamp(0, speeds.length - 1);
     engine.setRate(speeds[j]);
     showFeedback(
-      OsdFeedback(icon: Icons.speed_rounded, label: formatRate(speeds[j])),
+      OsdFeedback(
+        icon: Icons.speed_rounded,
+        label: PaPlayerStrings.of(context).times(speeds[j]),
+      ),
     );
   }
 
@@ -2334,14 +2352,9 @@ class PlayerScreenState extends State<PlayerScreen>
   void setVolume(double v) {
     if (_engineUnavailable) return;
     final value = v.clamp(0.0, 100.0);
-    // While the sleep timer fades, the new level is the user's; the fade
+    // While the film is quieter, the new level is the user's, and the fade
     // goes on from it.
-    if (_sleepVolume != null) {
-      _sleepVolume = value;
-      engine.setVolume(value * sleepTimer.volume);
-    } else {
-      engine.setVolume(value);
-    }
+    _applyVolume(value);
     final l = PaPlayerStrings.of(context);
     showFeedback(
       OsdFeedback(
@@ -2524,6 +2537,17 @@ class PlayerScreenState extends State<PlayerScreen>
     exit();
   }
 
+  /// «Back» of the system, a gesture or a button that is no key (Android 16):
+  /// it puts away what the Back key puts away first (BUG-625).
+  void _systemBack() {
+    if (sleepTimer.asking) return sleepTimer.stillWatching();
+    if (thread case final t? when t.open) return t.cancel();
+    if (upNext.visible) return upNext.hide();
+    if (playbackError != null) return exit();
+    if (!osd.visible && skipOffer.value != null) return _dropSkipOffer();
+    handleBack();
+  }
+
   /// Where [retry] opens the item: kept while it does not open.
   Duration? _retryAt;
 
@@ -2550,9 +2574,7 @@ class PlayerScreenState extends State<PlayerScreen>
     // PLAY-022: the timer belongs to this viewing.
     sleepTimer.detach(this);
     sleepTimer.cancel();
-    final v = _sleepVolume;
-    _sleepVolume = null;
-    if (v != null) engine.setVolume(v);
+    _setQuieter(sleep: 1);
     _progress?.report();
     final nav = Navigator.maybeOf(context);
     if (nav != null && nav.canPop()) nav.pop();
@@ -2992,7 +3014,7 @@ class PlayerScreenState extends State<PlayerScreen>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) handleBack();
+        if (!didPop) _systemBack();
       },
       child: PaGlassSettings(
         scheme: PaTokens.glassScheme,
@@ -3215,7 +3237,9 @@ class PlayerScreenState extends State<PlayerScreen>
         showFeedback(
           OsdFeedback(
             icon: Icons.zoom_in_rounded,
-            label: '${pinchScale.value.toStringAsFixed(1)}×',
+            label: PaPlayerStrings.of(
+              context,
+            ).times((pinchScale.value * 10).round() / 10),
           ),
         );
         return;
@@ -3943,7 +3967,7 @@ class _Osd extends StatelessWidget {
                           visible: visible,
                           duration: fade,
                           child: FocusIconButton(
-                            icon: Icons.arrow_back_rounded,
+                            icon: paBackIcon,
                             tooltip: l.back,
                             onPressed: state.exit,
                           ),
@@ -4427,6 +4451,7 @@ class _BottomBar extends StatelessWidget {
                             duration: s.duration,
                             buffer: s.buffer,
                             onSeek: state.seekTo,
+                            step: state.widget.seekStep,
                             trickplay: state.request.trickplay,
                             chapters: chapters,
                             chapterName: (i) => chapterTitle(chapters, i, l),
@@ -4487,7 +4512,7 @@ class _BottomBar extends StatelessWidget {
         facts: [
           if (chapter >= 0) chapterTitle(chapters, chapter, l),
           if (s.duration > Duration.zero)
-            bar.endsAt(endsAtLabel(state.now.value, s)),
+            bar.endsAt(endsAtLabel(context, state.now.value, s)),
         ].join(' · '),
         ring: transportButton(
           layout,
@@ -4559,6 +4584,7 @@ class _BottomBar extends StatelessWidget {
           duration: s.duration,
           buffer: s.buffer,
           onSeek: state.seekTo,
+          step: state.widget.seekStep,
           // A mouse on a computer in the TV mode.
           trickplay: state.request.trickplay,
           previewBottom: state.barHeight.value == null
@@ -4581,14 +4607,27 @@ Duration remainingOf(EngineState s) {
   return left.isNegative ? Duration.zero : left;
 }
 
-/// "21:40": when the video ends at the current speed, from [now].
-String endsAtLabel(DateTime now, EngineState s) {
+/// When the video ends at the current speed, from [now].
+DateTime endsAt(DateTime now, EngineState s) {
   final rate = s.rate <= 0 ? 1.0 : s.rate;
-  final endsAt = now.add(
+  return now.add(
     Duration(milliseconds: (remainingOf(s).inMilliseconds / rate).round()),
   );
-  return '${endsAt.hour.toString().padLeft(2, '0')}:'
-      '${endsAt.minute.toString().padLeft(2, '0')}';
+}
+
+/// "21:40", or "9:40 PM" in English where the device shows the time so
+/// (BUG-606). Written here: the app has the material_ui package, so its
+/// MaterialLocalizations are not those of `flutter/material.dart` and the
+/// player would find none.
+String endsAtLabel(BuildContext context, DateTime now, EngineState s) {
+  final at = endsAt(now, s);
+  final minute = at.minute.toString().padLeft(2, '0');
+  final language = Localizations.maybeLocaleOf(context)?.languageCode ?? 'en';
+  if (language != 'en' || MediaQuery.alwaysUse24HourFormatOf(context)) {
+    return '${at.hour.toString().padLeft(2, '0')}:$minute';
+  }
+  final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
+  return '$hour:$minute ${at.hour < 12 ? 'AM' : 'PM'}';
 }
 
 /// Under the title: the chapter playing now and when the film ends.
@@ -4626,7 +4665,7 @@ class _ChapterLine extends StatelessWidget {
               Text(
                 PlayerBarStrings.of(
                   context,
-                ).endsAt(endsAtLabel(state.now.value, s)),
+                ).endsAt(endsAtLabel(context, state.now.value, s)),
                 key: const ValueKey('osd-ends-at'),
                 style: style,
               ),

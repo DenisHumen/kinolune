@@ -17,10 +17,11 @@ struct TwitchView: View {
                 header
                 if twitch.allowed { content } else { note(String(localized: "Twitch is not available in this profile."), "twitch-restricted") }
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollClipDisabled()
+        .lampPage()
         .v2Background()
         .task { await twitch.follow() }
         .fullScreenCover(isPresented: $signsIn) { TwitchLoginView().environmentObject(twitch) }
@@ -102,12 +103,14 @@ struct TwitchView: View {
 
 struct LiveBadge: View {
     var body: some View {
-        Text("LIVE")
-            .font(.system(size: 20, weight: .bold))
-            .foregroundStyle(V2.palette.onAccent)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(V2.palette.accent))
+        HStack(spacing: 10) {
+            Circle().fill(V2.palette.text).frame(width: 10, height: 10)
+            Text("LIVE").font(.system(size: 23, weight: .semibold))
+        }
+        .foregroundStyle(V2.palette.text)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(V2.palette.bg.opacity(0.8)))
     }
 }
 
@@ -116,7 +119,7 @@ func viewersText(_ count: UInt64) -> String { String(localized: "\(count.formatt
 
 /// A live stream: a frame of it, the channel, the category.
 struct LiveCard: View {
-    static let width: CGFloat = 480
+    static let width: CGFloat = 410
 
     let channel: TwitchChannel
     let action: () -> Void
@@ -127,7 +130,7 @@ struct LiveCard: View {
             Button(action: action) {
                 ArtworkImage(
                     url: TVItem.imageURL(channel.stream?.previewUrl), placeholderIcon: .live,
-                    title: channel.stream?.title, tint: musicTint(channel.login)
+                    title: channel.stream?.title
                 )
                 .frame(width: Self.width, height: Self.width * 9 / 16)
                 .overlay(alignment: .topLeading) { LiveBadge().padding(16) }
@@ -142,8 +145,9 @@ struct LiveCard: View {
                             .padding(16)
                     }
                 }
+                .lampNeighbour(focused: focused)
             }
-            .buttonStyle(.card)
+            .buttonStyle(LampCardStyle())
             .focused($focused)
             .accessibilityIdentifier("live-card-" + channel.login)
             .accessibilityLabel([channel.name, channel.stream?.title].compactMap { $0 }.joined(separator: ", "))
@@ -201,10 +205,11 @@ struct TwitchSearchPage: View {
                 }
                 .focusSection()
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollClipDisabled()
+        .lampPage()
         .v2Background()
         .task(id: query) {
             let asked = query.trimmingCharacters(in: .whitespaces)
@@ -251,11 +256,12 @@ struct TwitchChannelPage: View {
                     }
                 }
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .v2Background(tint: musicTint(channel.login))
+        .scrollClipDisabled()
+        .lampPage()
+        .v2Background()
         .defaultFocus($watchFocused, true)
         .task { await load() }
         .fullScreenCover(item: $twitch.playing, onDismiss: { Task { await load() } }) { target in
@@ -277,7 +283,7 @@ struct TwitchChannelPage: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 50) {
-            ArtworkImage(url: TVItem.imageURL(channel.avatarUrl), placeholderIcon: .profile, tint: musicTint(channel.login))
+            ArtworkImage(url: TVItem.imageURL(channel.avatarUrl), placeholderIcon: .profile)
                 .frame(width: 240, height: 240)
                 .clipShape(Circle())
                 .accessibilityHidden(true)
@@ -348,10 +354,11 @@ private struct VideoCard: View {
         VStack(alignment: .leading, spacing: 22) {
             Button(action: action) {
                 ArtworkImage(
-                    url: TVItem.imageURL(video.thumbnailUrl), placeholderIcon: .live, title: video.title, tint: musicTint(video.id)
+                    url: TVItem.imageURL(video.thumbnailUrl), placeholderIcon: .live, title: video.title
                 )
                 .frame(width: WideCard.width, height: WideCard.width * 9 / 16)
                 .watchedArtwork(video.watched, focused: focused)
+                .lampNeighbour(focused: focused)
                 .overlay(alignment: .bottom) {
                     ProgressBar(progress: video.durationMs > 0 ? Double(video.positionMs) / Double(video.durationMs) : nil)
                 }
@@ -365,7 +372,7 @@ private struct VideoCard: View {
                         .padding(14)
                 }
             }
-            .buttonStyle(.card)
+            .buttonStyle(LampCardStyle())
             .focused($focused)
             .accessibilityIdentifier("twitch-video-" + video.id)
             .accessibilityLabel(video.title)
@@ -408,6 +415,7 @@ struct TwitchLoginView: View {
                 .accessibilityIdentifier("twitch-login-cancel")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .lampPage()
         .v2Background()
         .onAppear { twitch.startLogin() }
         .onDisappear { if twitch.login != .idle { twitch.cancelLogin() } }

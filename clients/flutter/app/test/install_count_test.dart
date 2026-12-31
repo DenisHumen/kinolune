@@ -224,6 +224,7 @@ void main() {
   for (final (name, ff, size, empty) in [
     ('desktop', FormFactor.desktop, const Size(1280, 800), false),
     ('phone, empty library', FormFactor.phone, const Size(390, 844), true),
+    ('small phone, empty', FormFactor.phone, const Size(375, 667), true),
   ]) {
     testWidgets('the Home card: «Понятно» counts ($name)', (t) async {
       setSurface(t, size, dpr: ff == FormFactor.phone ? 2 : 1);
@@ -237,6 +238,24 @@ void main() {
       await settle(t, 8);
       final card = find.byKey(const ValueKey('home-install-count-notice'));
       expect(card, findsOneWidget);
+      // One line; the whole of it is behind «Подробнее» (BUG-436).
+      expect(find.text(_ru.installCountNoticeShort), findsOneWidget);
+      expect(find.text(_ru.installCountNoticeBody), findsNothing);
+      if (empty) {
+        // Right under the profile button, with no second empty strip.
+        final profile = find.byKey(const ValueKey('top-profile'));
+        final under = profile.evaluate().isEmpty
+            ? 0.0
+            : t.getBottomLeft(profile).dy;
+        expect(t.getTopLeft(card).dy, lessThan(under + 80));
+      }
+      final more = find.byKey(const ValueKey('install-count-notice-more'));
+      if (Scrollable.maybeOf(t.element(more)) != null) {
+        Scrollable.ensureVisible(t.element(more), alignment: 0.5);
+        await settle(t, 4);
+      }
+      await t.tap(more);
+      await settle(t, 4);
       expect(find.text(_ru.installCountNoticeBody), findsOneWidget);
       expect(find.text(_ru.installCountNoticeWhere), findsOneWidget);
       expect(c.prefs.values[Preferences.installCountNotice], 'shown');

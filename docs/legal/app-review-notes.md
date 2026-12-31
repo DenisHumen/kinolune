@@ -1,6 +1,6 @@
 # Заметки для App Review (PKG-013)
 
-> Черновик · 2026-12-23. Английский текст владелец вставляет в App Store Connect → App Review Information → Notes. Перед отправкой пройти каждый путь на той же сборке.
+> Черновик · 2026-12-31. Английский текст владелец вставляет в App Store Connect → App Review Information → Notes. Перед отправкой пройти каждый путь на той же сборке.
 
 ## Для Apple: iPhone, iPad и Mac
 
@@ -18,6 +18,23 @@ No account and no media source are needed.
 The clip is the Sintel trailer, (c) Blender Foundation, durian.blender.org,
 Creative Commons Attribution 3.0, re-encoded at a lower resolution. The
 attribution is in the film's description ("More") and in the licences.
+
+KINOLUNE+ (AUTO-RENEWABLE SUBSCRIPTION, IN-APP PURCHASE)
+Everything on the user's own devices is free. The subscription is for what our
+servers do: reaching the user's own home library when away, encrypted sync
+between devices, and notifications.
+1. Leave the demo, press "Skip", then open Settings > Get Kinolune+.
+2. The page shows both plans with the App Store's prices, the terms, the
+   privacy policy and "Restore purchases".
+3. No account is needed to buy. After the purchase the page offers to sign in,
+   so that the subscription works on the user's other devices.
+Reaching a library away from home needs the user's own Kinolune server, which
+is free, on a computer or NAS.
+
+ACCOUNT (OPTIONAL)
+Settings > Kinolune account. Sign in with Apple or Google; any Apple Account
+will do, no test account is needed. "Delete account" is on the same page,
+under the data export.
 
 LOCAL NETWORK
 The permission is used to find the user's own media servers and shared folders.
@@ -66,5 +83,5 @@ FFmpeg and mpv are used as dynamic libraries under LGPL-2.1.
 - **Клип.** Перед сборкой для стора: `python3 tools/demo/clips.py fetch`, затем `check --require`. Без клипа на iPhone, iPad и Mac откроется демо из одних картинок (видео не играет), а на Apple TV кнопки демо не будет. Тогда текст выше неверен.
 - **Twitch на Apple TV.** Заметка намеренно прямая ([ADR-0246](../adr/0246-tvos-store-native-twitch.md)): отказ вероятен, пробуем один раз. Если отклонят — `PA_TVOS_TWITCH=off` и новая сборка; раздел Twitch в заметке тогда заменить на «The app shows a QR code of the channel and plays no Twitch video».
 - **Mac App Store.** Сейчас песочница выключена ([ADR-0089](../adr/0089-macos-app-packaging.md)), такую сборку магазин не примет. Раздел для Mac пригодится после решения о песочнице.
-- **Kinolune+.** Если в сборке включены аккаунт и подписка, добавить: как войти, что даёт подписка, где удалить аккаунт. Проверяющему понадобится способ войти; доступ создаёт владелец, в репозиторий он не попадает.
+- **Kinolune+.** Раздел о подписке и аккаунте верен, только когда продажа включена подписанным конфигом (`plus.enabled` для iOS), на сервере стоит ключ входа через Apple, а сборка сделана с `KINOLUNE_PLUS_MODE=live`. Проверяющий покупает в песочнице Apple, сервер её принимает. Обе подписки отправляются на проверку вместе с первой версией приложения.
 - **Анкеты:** [приватность](store-privacy.md), [шифрование](export-compliance.md).

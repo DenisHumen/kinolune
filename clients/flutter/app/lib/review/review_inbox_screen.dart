@@ -30,6 +30,7 @@ import '../services/app_services.dart';
 import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/art_room.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'field_sources.dart';
@@ -38,6 +39,7 @@ import 'knowledge_section.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/k_panel.dart';
 import '../widgets/form_window.dart';
+import '../widgets/format.dart';
 import '../widgets/thing_row.dart';
 import '../widgets/undo_snack.dart' show kUndoSnackDuration;
 import '../widgets/work_page.dart';
@@ -534,7 +536,7 @@ class _EntryRow extends StatelessWidget {
                 builder: (context) => Text(
                   entry.samplePath.isEmpty
                       ? entry.localTitle
-                      : entry.samplePath,
+                      : displayFilePath(context.l10n, entry.samplePath),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: rowDetailStyle(context)?.copyWith(
@@ -1177,7 +1179,7 @@ class _ReviewQuestionState extends State<ReviewQuestion> {
               offset: const Offset(-10, 0),
               child: RowButton(
                 key: const ValueKey('review-back'),
-                icon: Icons.arrow_back_rounded,
+                icon: paBackIcon,
                 label: l.commonBack,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
@@ -1244,7 +1246,7 @@ class _ReviewQuestionState extends State<ReviewQuestion> {
       children: [
         if (_e.samplePath.isNotEmpty)
           Text(
-            _e.samplePath,
+            displayFilePath(l, _e.samplePath),
             key: const ValueKey('review-sample-path'),
             textAlign: align,
             maxLines: 3,
@@ -1465,7 +1467,8 @@ class _ReviewQuestionState extends State<ReviewQuestion> {
             children: [
               year,
               const SizedBox(width: 12),
-              Padding(padding: const EdgeInsets.only(bottom: 14), child: go),
+              // Its middle on the middle of the field, which is higher.
+              Padding(padding: const EdgeInsets.only(bottom: 16), child: go),
             ],
           ),
         ] else

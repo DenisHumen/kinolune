@@ -46,7 +46,7 @@ class AccountControllerLink implements PurchaseAccountLink {
 
 /// A [PurchaseBackend] that binds purchases to the signed-in account and
 /// claims them after they complete. Everything else goes to [inner].
-class AccountBoundBilling implements PurchaseBackend {
+class AccountBoundBilling implements PurchaseBackend, ManagedSubscription {
   AccountBoundBilling(this.inner, this.link);
 
   final PurchaseBackend inner;
@@ -68,6 +68,13 @@ class AccountBoundBilling implements PurchaseBackend {
   @override
   Future<StoreProof> proof({required String accountId}) =>
       inner.proof(accountId: accountId);
+
+  @override
+  Future<bool> manage() async {
+    final billing = inner;
+    return billing is ManagedSubscription &&
+        await (billing as ManagedSubscription).manage();
+  }
 
   /// Tells [inner] who the purchases are for, once per account.
   Future<PurchaseBinding?> _bind() async {
@@ -105,9 +112,48 @@ class AccountBoundBilling implements PurchaseBackend {
   @override
   Future<PlusStatus> restore() async {
     // Restored purchases go to the account that asks for them.
-    await _bind();
-    return inner.restore();
+    final binding = await _bind();
+    final status = await inner.restore();
+    if (binding != null) await claimStorePurchases(inner, link);
+    return status;
   }
+}
+
+/// Gives our backend what [billing] has the store's signed proof of: a
+/// subscription bought before the sign-in, or restored. The backend decides
+/// whose it is, so asking again does no harm. Never throws.
+Future<void> claimStorePurchases(
+  PurchaseBackend billing,
+  PurchaseAccountLink link,
+) async {
+  if (billing is! SignedPurchases) return;
+  try {
+    for (final r in await (billing as SignedPurchases).receipts()) {
+      await link.claim(r);
+    }
+  } on PurchaseException {
+    // The next start of the app, or «Restore purchases», tries again.
+  }
+}
+
+/// Watches [controller]: whoever signs in with a subscription of the store on
+/// this device gets it into the account by itself. Returns what stops it.
+VoidCallback claimOnSignIn(
+  AccountController controller,
+  PurchaseBackend billing,
+) {
+  final link = AccountControllerLink(controller);
+  String? claimedFor;
+  void look() {
+    final id = controller.purchaseBinding?.accountId;
+    if (id == claimedFor) return;
+    claimedFor = id;
+    if (id != null) unawaited(claimStorePurchases(billing, link));
+  }
+
+  controller.addListener(look);
+  look();
+  return () => controller.removeListener(look);
 }
 
 /// [billing] tied to the app's cloud account, or [billing] itself in a

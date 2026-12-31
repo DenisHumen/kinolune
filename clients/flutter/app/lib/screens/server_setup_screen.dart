@@ -530,6 +530,11 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     });
   }
 
+  /// The person is putting it right: what was wrong with the field goes.
+  void _typed(VoidCallback clear, String? error) {
+    if (error != null) setState(clear);
+  }
+
   Future<void> _continue() async {
     final services = Services.read(context);
     final link = services.serverSetup;
@@ -1011,6 +1016,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
         autofocus: true,
         textInputAction: TextInputAction.next,
         error: _codeError,
+        onChanged: (_) => _typed(() => _codeError = null, _codeError),
         help: l.serverSetupCodeHint,
         trailing: tv
             ? null
@@ -1029,6 +1035,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
         enabled: !_busy,
         textInputAction: TextInputAction.next,
         error: _nameError,
+        onChanged: (_) => _typed(() => _nameError = null, _nameError),
       ),
       KField(
         fieldKey: const ValueKey('server-owner-password'),
@@ -1040,6 +1047,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
         textInputAction: TextInputAction.done,
         help: l.serverSetupPasswordShort,
         error: _passwordError,
+        onChanged: (_) => _typed(() => _passwordError = null, _passwordError),
         gap: 4,
         onSubmitted: (_) => unawaited(_continue()),
       ),
@@ -1852,7 +1860,10 @@ class _ServerScan extends ChangeNotifier {
 /// «Добавить этот сервер» for one that is set up and not added yet.
 /// Nothing when the build has no server client or nothing is found.
 class FoundKinoluneServers extends StatefulWidget {
-  const FoundKinoluneServers({super.key, this.onSetUp});
+  const FoundKinoluneServers({super.key, this.onSetUp, this.none});
+
+  /// Shown while there is none.
+  final Widget? none;
 
   /// After a setup that ended in «Открыть медиатеку».
   final VoidCallback? onSetUp;
@@ -1868,7 +1879,7 @@ class _FoundKinoluneServersState extends State<FoundKinoluneServers> {
   Widget build(BuildContext context) {
     final services = Services.of(context);
     if (services.serverSetup == null || services.kinolune == null) {
-      return const SizedBox.shrink();
+      return widget.none ?? const SizedBox.shrink();
     }
     final servers = _servers ??= services.discovery.watchServers();
     return StreamBuilder<List<DiscoveredServer>>(
@@ -1878,7 +1889,7 @@ class _FoundKinoluneServersState extends State<FoundKinoluneServers> {
           for (final s in snap.data ?? const <DiscoveredServer>[])
             if (s.needsSetup || !_added(services, s)) s,
         ];
-        if (list.isEmpty) return const SizedBox.shrink();
+        if (list.isEmpty) return widget.none ?? const SizedBox.shrink();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

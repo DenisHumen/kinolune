@@ -60,78 +60,78 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
     final trakt = services.trakt;
     final l = context.l10n;
     if (trakt == null) return const SizedBox.shrink();
+    // A build without a Trakt key: only for those who bring their own.
+    if (!trakt.configured && !SettingsAdvancedScope.of(context)) {
+      return const SizedBox.shrink();
+    }
     return SettingsSection(
       key: const ValueKey('settings-section-trakt'),
       icon: Icons.sync_alt,
       title: 'Trakt', // l10n-ignore
       subtitle: l.traktNotEndorsed,
       children: [
-        ValueListenableBuilder<String?>(
-          valueListenable: trakt.account,
-          builder: (context, account, _) {
-            if (!trakt.configured) {
-              return SettingsTile(
-                key: const ValueKey('settings-trakt-not-configured'),
-                icon: Icons.info_outline,
-                title: l.traktNotConfigured,
-                subtitle: l.traktNotConfiguredHint,
-              );
-            }
-            if (account == null) {
-              return SettingsTile(
-                key: const ValueKey('settings-trakt-sign-in'),
-                icon: Icons.login,
-                title: l.traktSignIn,
-                subtitle: l.traktSignInHint,
-                onTap: () async {
-                  final name = await showTraktSignIn(context);
-                  if (name != null && context.mounted) unawaited(_sync(trakt));
-                },
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SettingsTile(
-                  key: const ValueKey('settings-trakt-account'),
-                  icon: Icons.account_circle_outlined,
-                  title: account.isEmpty
-                      ? l.traktSignedIn
-                      : l.traktSignedInAs(account),
-                  subtitle: l.traktWhatSyncs,
-                  subtitleLines: 3,
-                  leading: Icon(
-                    Icons.account_circle_outlined,
-                    size: 32,
-                    color: KColors.textSecondary,
-                  ),
-                ),
-                SettingsTile(
-                  key: const ValueKey('settings-trakt-sync'),
-                  icon: Icons.sync,
-                  title: l.traktSyncNow,
-                  trailing: _syncing
-                      ? const KWaiting()
-                      : const SizedBox.shrink(),
-                  onTap: _syncing ? null : () => _sync(trakt),
-                ),
-                SettingsTile(
-                  key: const ValueKey('settings-trakt-sign-out'),
-                  icon: Icons.logout,
-                  title: l.traktSignOut,
-                  trailing: const SizedBox.shrink(),
+        // BUG-626: without a key there is only the user's own app below.
+        if (trakt.configured)
+          ValueListenableBuilder<String?>(
+            valueListenable: trakt.account,
+            builder: (context, account, _) {
+              if (account == null) {
+                return SettingsTile(
+                  key: const ValueKey('settings-trakt-sign-in'),
+                  icon: Icons.login,
+                  title: l.traktSignIn,
+                  subtitle: l.traktSignInHint,
                   onTap: () async {
-                    try {
-                      await trakt.signOut();
-                    } on TraktException catch (e) {
-                      _say(traktErrorText(l, e.code));
+                    final name = await showTraktSignIn(context);
+                    if (name != null && context.mounted) {
+                      unawaited(_sync(trakt));
                     }
                   },
-                ),
-              ],
-            );
-          },
-        ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SettingsTile(
+                    key: const ValueKey('settings-trakt-account'),
+                    icon: Icons.account_circle_outlined,
+                    title: account.isEmpty
+                        ? l.traktSignedIn
+                        : l.traktSignedInAs(account),
+                    subtitle: l.traktWhatSyncs,
+                    subtitleLines: 3,
+                    leading: Icon(
+                      Icons.account_circle_outlined,
+                      size: 32,
+                      color: KColors.textSecondary,
+                    ),
+                  ),
+                  SettingsTile(
+                    key: const ValueKey('settings-trakt-sync'),
+                    icon: Icons.sync,
+                    title: l.traktSyncNow,
+                    trailing: _syncing
+                        ? const KWaiting()
+                        : const SizedBox.shrink(),
+                    onTap: _syncing ? null : () => _sync(trakt),
+                  ),
+                  SettingsTile(
+                    key: const ValueKey('settings-trakt-sign-out'),
+                    icon: Icons.logout,
+                    title: l.traktSignOut,
+                    trailing: const SizedBox.shrink(),
+                    onTap: () async {
+                      try {
+                        await trakt.signOut();
+                      } on TraktException catch (e) {
+                        _say(traktErrorText(l, e.code));
+                      }
+                    },
+                  ),
+                ],
+              );
+            },
+          ),
         // Rare: behind «Дополнительно» of its group (or found by search).
         if (SettingsAdvancedScope.of(context))
           _OwnClient(trakt: trakt, onSaved: () => setState(() {})),

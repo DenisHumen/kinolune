@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use pa_remote::{Client, Config, Fingerprint, Probe, ServerFs, Trust};
 use pa_secrets::{SecretKey, SecretString};
-use pa_vfs::{ErrorKind, VfsError};
+use pa_vfs::{ErrorKind, VfsError, VfsPath};
 
 use crate::manager::Stored;
 use crate::{Error, NewSource, Result, Source, SourceKind, SourceManager, SourceOptions, scrub};
@@ -36,6 +36,8 @@ struct Tree {
     /// a rotation does not look like a new sign-in. `None` until the client
     /// signs in with the device key.
     held: Arc<Mutex<Option<String>>>,
+    /// The account it is signed in to.
+    user: Option<String>,
     fs: Arc<ServerFs>,
 }
 
@@ -64,6 +66,14 @@ pub(crate) fn forget(credential_ref: &str) {
 /// The slot of a source that has no session of its own yet.
 pub(crate) fn device_slot(db: Option<&Path>, id: i64) -> String {
     format!("device:{id}:{}", db.unwrap_or(Path::new("")).display())
+}
+
+/// The path (same source) of `film` of an own server as HLS for the system
+/// player of Apple, its streams copied (PLAY-APL-002). Asks nothing: a film
+/// that would lose sound or subtitles is not found when it is opened.
+#[must_use]
+pub fn kinolune_system_path(film: &VfsPath) -> Option<VfsPath> {
+    pa_remote::live::system_path(film).ok()
 }
 
 /// Default name of a new source.
@@ -336,6 +346,7 @@ impl SourceManager {
             }
             Ok(secret.map(|s| s.expose().to_owned()))
         };
+        let mut before = None;
         let secret = match &*slot {
             Some(tree) => {
                 let held = lock(&tree.held);
@@ -343,6 +354,10 @@ impl SourceManager {
                 if tree.key == key && *held == secret {
                     return Ok(Arc::clone(&tree.fs));
                 }
+                // The same sign-in over another route: its client may still
+                // be at work, so both share one session (BUG-642).
+                before = (*held == secret && tree.user == s.username)
+                    .then(|| (Arc::clone(tree.fs.client()), Arc::clone(&tree.held)));
                 secret
             }
             None => read()?,
@@ -364,7 +379,10 @@ impl SourceManager {
         if let Some(t) = s.options.timeout_secs {
             config.timeout = Duration::from_secs(t.into());
         }
-        let held = Arc::new(Mutex::new(secret.clone()));
+        let held = match &before {
+            Some((_, held)) => Arc::clone(held),
+            None => Arc::new(Mutex::new(secret.clone())),
+        };
         let sink: pa_remote::TokenSink = {
             let held = Arc::clone(&held);
             let store = self.secret_store();
@@ -405,9 +423,10 @@ impl SourceManager {
             })
         };
         let mut client = Client::new(&config).map_err(|e| pa_remote::vfs_error(&e))?;
-        client = match &secret {
-            Some(token) => client.with_refresh_token(token, Some(sink)),
-            None => client.with_sink(sink),
+        client = match (&before, &secret) {
+            (Some((old, _)), _) => client.with_session_of(old),
+            (None, Some(token)) => client.with_refresh_token(token, Some(sink)),
+            (None, None) => client.with_sink(sink),
         };
         if let (Some(prove), Some(user)) = (&prover, &s.username) {
             client = client.with_device_sign_in(user, prove.clone());
@@ -423,6 +442,7 @@ impl SourceManager {
         *slot = Some(Tree {
             key,
             held,
+            user: s.username.clone(),
             fs: Arc::clone(&fs),
         });
         Ok(fs)

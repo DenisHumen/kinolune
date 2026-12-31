@@ -32,6 +32,7 @@ import '../plus/plus_store.dart' show plusEntitlements;
 import '../services/secure_store.dart';
 import 'account_avatar.dart';
 import 'account_backend.dart';
+import 'apple_sheet.dart';
 import 'device_keys.dart';
 import 'sign_in_ways.dart';
 
@@ -144,6 +145,7 @@ class AccountController extends ChangeNotifier {
     int Function()? nowMs,
     this.claimFollowUp = const Duration(seconds: 20),
     this.avatarFollowUp = kAvatarFollowUp,
+    this._askApple,
   }) : _backend = backend,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
@@ -164,6 +166,7 @@ class AccountController extends ChangeNotifier {
       entitlements: const CoreEntitlements(),
       deviceKeys: backend == null ? null : const CoreDeviceKeys(),
       platform: kIsWeb ? null : defaultTargetPlatform.name.toLowerCase(),
+      askApple: appleSheetHere(),
     );
   }
 
@@ -185,6 +188,9 @@ class AccountController extends ChangeNotifier {
   /// `ios`, `macos`…).
   final String? platform;
   final int Function() _nowMs;
+
+  /// The system window of Sign in with Apple (null: the browser does it).
+  final AskAppleSheet? _askApple;
 
   /// After a claim that waits for the store's notification, the status is
   /// asked for again this much later (the webhook binds the purchase).
@@ -431,11 +437,14 @@ class AccountController extends ChangeNotifier {
   }
 
   /// Opens the sign-in page of [provider] with [openUrl] and waits until
-  /// the user finishes there. Returns whether the user is now signed in.
+  /// the user finishes there. Apple on its own devices has a system window,
+  /// which comes first (SUB-046). The page is in [language]. Returns whether
+  /// the user is now signed in.
   Future<bool> signIn(
     AccountProvider provider,
-    AccountUrlOpener openUrl,
-  ) async {
+    AccountUrlOpener openUrl, {
+    String? language,
+  }) async {
     final backend = _backend;
     if (backend == null || _phase == AccountPhase.signedIn) return false;
     final attempt = ++_attempt;
@@ -443,7 +452,12 @@ class AccountController extends ChangeNotifier {
     _busy = true;
     notifyListeners();
     try {
-      final request = await backend.startBrowserSignIn(provider);
+      if (provider == AccountProvider.apple) {
+        final done = await _signInWithSheet(backend, attempt);
+        if (done != null) return done;
+      }
+      final request = (await backend.startBrowserSignIn(provider))
+          .speaking(language);
       if (attempt != _attempt) return false;
       _wait(request);
       final deadline = DateTime.now().add(request.expiresIn);
@@ -454,6 +468,40 @@ class AccountController extends ChangeNotifier {
     } on AccountException catch (e) {
       if (attempt == _attempt) _failSignIn(e.code);
       return false;
+    }
+  }
+
+  /// The system window of Apple. Null: there is none here, or the backend
+  /// takes no tokens of it yet, so the browser is next.
+  Future<bool?> _signInWithSheet(AccountBackend backend, int attempt) async {
+    final ask = _askApple;
+    if (ask == null) return null;
+    final nonce = newSignInNonce();
+    final answer = await ask(nonce);
+    if (attempt != _attempt) return false;
+    switch (answer) {
+      case AppleSheetUnavailable():
+        return null;
+      case AppleSheetCancelled():
+        // Closed by the person: nothing went wrong, nothing to say.
+        cancelSignIn();
+        return false;
+      case AppleSheetToken(:final idToken):
+        final AccountSession session;
+        try {
+          session = await backend.signInWithIdToken(
+            AccountProvider.apple,
+            idToken,
+            nonce: nonce,
+          );
+        } on AccountException catch (e) {
+          if (attempt != _attempt) return false;
+          if (e.code == 'not_configured') return null;
+          rethrow;
+        }
+        if (attempt != _attempt) return false;
+        await _signedIn(session);
+        return true;
     }
   }
 

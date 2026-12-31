@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // UI-085: titles that cannot be played now, because the only server or disk
-// that has them does not answer. Their cards lose the colour and come back
+// that has them does not answer, or no longer lets us in (BUG-517). Their cards lose the colour and come back
 // to life by themselves; the page of a film says which server is off. One
 // lookup for the whole app, kept up to date while anything shows it: what
 // is down comes from the monitor (NET-024), what it means from the library.
@@ -52,6 +52,7 @@ class OutOfReach extends ChangeNotifier
   Set<String> _off = const {};
   Set<String> _value = const {};
   Set<String> _down = const {};
+  Set<String> _refused = const {};
 
   /// Silent, not long enough yet; each waits on its own.
   final _waiting = <String, Timer>{};
@@ -102,7 +103,7 @@ class OutOfReach extends ChangeNotifier
   }
 
   static bool _silent(TargetAvailability t) => switch (t.status) {
-    Availability.unavailable => true,
+    Availability.unavailable || Availability.noAccess => true,
     // Without a network a folder of this device still plays.
     Availability.noNetwork => t.kind != 'local', // l10n-ignore
     _ => false,
@@ -124,10 +125,23 @@ class OutOfReach extends ChangeNotifier
       _waiting[id] = Timer(after, () {
         _waiting.remove(id);
         _setDown({..._down, id});
+        _refused = _refusedNow();
       });
     }
     _setDown(_down.intersection(silent));
+    // Off or refusing us: the titles are the same, the words are not.
+    final refused = _refusedNow();
+    if (setEquals(refused, _refused)) return;
+    _refused = refused;
+    if (_value.isNotEmpty) notifyListeners();
   }
+
+  Set<String> _refusedNow() => {
+    for (final t in availability.targets)
+      if (t.sourceId case final id?
+          when t.status == Availability.noAccess && _down.contains(id))
+        id,
+  };
 
   void _setDown(Set<String> down) {
     if (setEquals(down, _down)) return;

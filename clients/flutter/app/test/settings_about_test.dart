@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/services/external_links.dart';
 import 'package:kinolune/branding.dart';
 import 'package:kinolune/build_info.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -467,7 +468,14 @@ void main() {
         kNativeComponents.map((c) => c.name),
         containsAll(['libmpv', 'FFmpeg', 'libsmb2']),
       );
-      // Activating a link copies it.
+      // A link opens in the browser; where nothing opens it, it is copied.
+      final opener = openExternalLink;
+      addTearDown(() => openExternalLink = opener);
+      final opened = <Uri>[];
+      openExternalLink = (url) async {
+        opened.add(url);
+        return opened.length == 1;
+      };
       String? copied;
       t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
@@ -484,6 +492,9 @@ void main() {
           null,
         ),
       );
+      await _tapKey(t, 'about-third-party');
+      expect(opened.single.toString(), kThirdPartyNoticesUrl);
+      expect(copied, isNull);
       await _tapKey(t, 'about-third-party');
       expect(copied, kThirdPartyNoticesUrl);
       expect(find.text(_en.aboutLinkCopied), findsOneWidget);

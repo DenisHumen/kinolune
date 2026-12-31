@@ -397,6 +397,7 @@ void main() {
             controller: account,
             openUrl: (_) async => true,
             subscribe: () {},
+            giftCodes: true,
           ),
         ),
       );

@@ -80,6 +80,13 @@ class FakePurchaseBackend implements PurchaseBackend {
     _changes.add(status);
   }
 
+  /// Something changed that the store tells only when it is asked.
+  // ignore: use_setters_to_change_properties
+  void quietly(PlusStatus status) => _status = status;
+
+  /// The period is over: the store knows it only when asked.
+  void expire() => _status = PlusStatus.none;
+
   @override
   Future<List<PlusPlan>> plans() async {
     calls.add('plans');

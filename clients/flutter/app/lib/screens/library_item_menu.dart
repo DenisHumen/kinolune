@@ -55,7 +55,10 @@ import '../trailers/trailer_settings.dart';
 import '../trakt/trakt_link.dart';
 import '../widgets/artwork.dart';
 import '../widgets/format.dart' show episodeCode;
+import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart' show KButton;
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/undo_snack.dart';
@@ -415,7 +418,7 @@ Future<void> showLibraryItemMenu(
       await _playTrailer(context, services, item, language);
     case LibraryItemAction.share:
       final link = AppLink.item(item.id);
-      if (await shareText(link)) {
+      if (await shareText(link, title: item.title)) {
         Haptics.play(HapticEvent.success);
       } else if (context.mounted) {
         await _copyLink(context, link);
@@ -570,11 +573,24 @@ class RateDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final accent = Theme.of(context).colorScheme.primary;
-    return AlertDialog(
+    return KWindow(
       key: const ValueKey('rate-dialog'),
-      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      content: Row(
-        mainAxisSize: MainAxisSize.min,
+      title: title,
+      actions: [
+        KButton(
+          key: const ValueKey('rate-cancel'),
+          label: l.commonCancel,
+          onPressed: () => Navigator.pop(context),
+        ),
+        if (current != null)
+          KButton(
+            key: const ValueKey('rate-clear'),
+            label: l.libraryRateClear,
+            onPressed: () => Navigator.pop(context, 0),
+          ),
+      ],
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           for (var n = 1; n <= 5; n++)
             IconButton(
@@ -594,19 +610,6 @@ class RateDialog extends StatelessWidget {
             ),
         ],
       ),
-      actions: [
-        if (current != null)
-          TextButton(
-            key: const ValueKey('rate-clear'),
-            onPressed: () => Navigator.pop(context, 0),
-            child: Text(l.libraryRateClear),
-          ),
-        TextButton(
-          key: const ValueKey('rate-cancel'),
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-      ],
     );
   }
 }
@@ -631,14 +634,21 @@ Future<void> _showFileInfo(
     builder: (context) => SafeArea(
       child: SingleChildScrollView(
         key: const ValueKey('item-file-info'),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        // The section stands on the page's insets itself.
+        padding: const EdgeInsets.only(top: 8, bottom: 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              context.l10n.libraryMenuFileInfo,
-              style: Theme.of(context).textTheme.titleLarge,
+            Padding(
+              padding: EdgeInsets.only(
+                left: KDensity.of(context).pageInsets.left,
+                right: KDensity.of(context).pageInsets.right,
+              ),
+              child: Text(
+                context.l10n.libraryMenuFileInfo,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
             const SizedBox(height: 12),
             TechInfoSection(
@@ -936,9 +946,9 @@ String _label(
   LibraryItemAction.lessLikeThis => l.forYouLessLikeThis,
 };
 
-/// Plays a movie from its saved position; a show from its episode in
-/// progress, else its first unwatched episode, else the first one.
-/// [wanted] and [clear]: as in [playVideo].
+/// Plays a movie from its saved position; a show from the episode its page
+/// goes on with ([showContinueTarget], BUG-629: a special is never the
+/// first). [wanted] and [clear]: as in [playVideo].
 Future<void> playLibraryItem(
   BuildContext context,
   LibraryItem item, {
@@ -946,48 +956,26 @@ Future<void> playLibraryItem(
   Future<bool> Function()? clear,
 }) async {
   final library = Services.read(context).library;
-  if (item.kind != ItemKind.show) {
-    final start = resumePositionMs(await library.progress(item.id));
-    if (context.mounted) {
-      await playVideo(
-        context,
-        item,
-        startPositionMs: start,
-        wanted: wanted,
-        clear: clear,
-      );
-    }
-    return;
-  }
-  final episodes = await library.episodes(item.id).first;
-  if (episodes.isEmpty) return;
-  LibraryItem? next;
+  var plays = item;
   var start = 0;
-  for (final (i, p) in await library.continueWatching().first) {
-    if (i.showId == item.id) {
-      next = i;
-      start = resumePositionMs(p);
-      break;
-    }
-  }
-  if (next == null) {
-    for (final e in episodes) {
-      if ((await library.progress(e.id))?.watched != true) {
-        next = e;
-        break;
-      }
-    }
-  }
-  next ??= episodes.first;
-  if (context.mounted) {
-    await playVideo(
-      context,
-      next,
-      startPositionMs: start,
-      wanted: wanted,
-      clear: clear,
+  if (item.kind == ItemKind.show) {
+    final next = showContinueTarget(
+      (await episodesOf(library, item.id)).episodes,
     );
+    if (next == null) return;
+    plays = next.episode.item;
+    if (next.resume) start = resumePositionMs(next.episode.progress);
+  } else {
+    start = resumePositionMs(await library.progress(item.id));
   }
+  if (!context.mounted) return;
+  await playVideo(
+    context,
+    plays,
+    startPositionMs: start,
+    wanted: wanted,
+    clear: clear,
+  );
 }
 
 /// Marks a movie (or every episode of a show) as watched, on the servers of

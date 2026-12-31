@@ -47,11 +47,15 @@ import '../platform/form_factor.dart';
 import '../profiles/pin_pad.dart';
 import '../profiles/profile_flows.dart';
 import '../shell/above_tab_bar.dart';
+import '../shell/section_active.dart';
+import '../screens/add_source_dialog.dart' show showAddSourceDialog;
 import '../screens/outside_library.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart' show ManagedSource;
+import '../sources/source_text.dart' show sourceTwinPlace;
 import '../theme/kinolune_theme.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
 import '../widgets/k_waiting.dart';
@@ -321,7 +325,7 @@ class _LibraryCoverState extends State<_LibraryCover> {
             autofocus: widget.autofocus,
             onActivate: open,
             radius: d.cardRadius,
-            semanticLabel: '${library.name}, $state',
+            semanticLabel: '${l.placeName(library.name)}, $state',
             builder: (context, active) => ExcludeSemantics(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(d.cardRadius),
@@ -373,7 +377,7 @@ class _LibraryCoverState extends State<_LibraryCover> {
               children: [
                 const SizedBox(height: 10),
                 Text(
-                  library.name,
+                  l.placeName(library.name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.titleMedium,
@@ -489,7 +493,7 @@ Future<bool> unlockPersonalLibrary(
     case PersonalLock.pin:
       return showPinDialog(
         context,
-        title: l.personalUnlockTitle(library.name),
+        title: l.personalUnlockTitle(l.placeName(library.name)),
         // BUG-331: too many wrong PINs: the pad says how long to wait.
         limiter: profiles.limiter,
         check: (pin) =>
@@ -556,7 +560,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     return FormWindow(
-      title: l.personalUnlockTitle(widget.library.name),
+      title: l.personalUnlockTitle(l.placeName(widget.library.name)),
       onCancel: () => Navigator.pop(context, false),
       main: FormAction(
         key: const ValueKey('personal-password-ok'),
@@ -842,6 +846,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final personal = _personal!;
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final guest = Services.read(context).watchesAsGuest;
     final playing = OutsideVideo(context);
     final uris = await personal.playUris(_library.id, v).onError((
       Object e,
@@ -869,15 +874,17 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       ),
       // UI-033: the position stays in this library — no shared
       // "Continue", no Watch Next, no sync.
-      onProgress: (pos, dur) => unawaited(
-        personal
-            .saveProgress(id, v, pos, dur)
-            .then<void>(
-              (_) {},
-              // Locked meanwhile (the app went to the background).
-              onError: (Object _) {},
+      onProgress: (pos, dur) => guest
+          ? null
+          : unawaited(
+              personal
+                  .saveProgress(id, v, pos, dur)
+                  .then<void>(
+                    (_) {},
+                    // Locked meanwhile (the app went to the background).
+                    onError: (Object _) {},
+                  ),
             ),
-      ),
       // PLAY-APL-014: the window of iOS would show the video over the home
       // screen after its library has locked.
       pip:
@@ -915,7 +922,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
           context,
           title: l.personalRename,
           label: l.personalName,
-          initial: _library.name,
+          initial: l.placeName(_library.name),
         );
         if (name != null && name.trim().isNotEmpty) {
           await personal.renameLibrary(_library.id, name.trim());
@@ -937,7 +944,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         final ok = await confirmDestructive(
           context,
           title: l.personalDelete,
-          message: l.personalDeleteConfirm(_library.name),
+          message: l.personalDeleteConfirm(l.placeName(_library.name)),
           confirmLabel: l.personalDelete,
           confirmKey: const ValueKey('personal-delete-ok'),
         );
@@ -992,7 +999,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     );
     final action = await showLongPressMenu<String>(
       context,
-      label: _library.name,
+      label: l.placeName(_library.name),
       anchor: globalBoxOf(at),
       sections: [
         [
@@ -1103,6 +1110,12 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         label: stars.isEmpty
             ? l.personalRating
             : stars.map((s) => s == 0 ? l.personalUnrated : '$s').join(', '),
+        // BUG-460: beside the star icon a bare «5» is clear, read aloud it
+        // is not.
+        semanticLabel: stars.isEmpty
+            ? null
+            : '${l.personalRating}: '
+                  '${stars.map((s) => s == 0 ? l.personalUnrated : l.personalStars(s)).join(', ')}',
         selected: stars.isNotEmpty,
         onTap: _chooseStars,
       ),
@@ -1321,7 +1334,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                         Transform.translate(
                           offset: const Offset(-10, 0),
                           child: RowButton(
-                            icon: Icons.arrow_back_rounded,
+                            icon: paBackIcon,
                             label: l.commonBack,
                             onPressed: () => Navigator.of(context).maybePop(),
                           ),
@@ -1332,7 +1345,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                             : Semantics(
                                 header: true,
                                 child: Text(
-                                  _library.name,
+                                  l.placeName(_library.name),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context)
@@ -1385,7 +1398,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                     child: Semantics(
                       header: true,
                       child: WholeWords(
-                        _library.name,
+                        l.placeName(_library.name),
                         style: Theme.of(context).textTheme.headlineLarge,
                       ),
                     ),
@@ -1403,6 +1416,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                           name: l.personalSearch,
                           controller: _search,
                           child: TextField(
+                            autocorrect: false,
                             key: const ValueKey('personal-search'),
                             controller: _search,
                             decoration: searchDecoration(
@@ -2043,30 +2057,38 @@ Future<String?> _askText(
 }
 
 /// Adds a folder of one of the sources to [library]: the user browses the
-/// source's folders (UI-034) instead of typing a path.
+/// source's folders (UI-034) instead of typing a path. Without a source it
+/// asks for one first.
 Future<void> showAddPersonalFolderDialog(
   BuildContext context,
   PersonalMedia personal,
   PersonalLibrary library,
 ) async {
   final services = Services.read(context);
-  final l = context.l10n;
-  final sources = [
+  List<ManagedSource> sources() => [
     for (final s in services.managedSources)
       if (int.tryParse(s.id) != null) s,
   ];
-  if (sources.isEmpty) {
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(l.personalNoSources)));
-    return;
+  MediaSource? added;
+  if (sources().isEmpty) {
+    // Nothing to choose from yet: first where the files are (BUG-659). Not
+    // scanned before the folder is chosen: a personal one is not looked up
+    // on the internet.
+    added = await showAddSourceDialog(context, scanAfter: false);
+    if (added == null) return;
   }
-  final result = await showKForm<(int, String)>(
-    context: context,
-    maxWidth: 520,
-    builder: (_) => PersonalFolderPicker(sources: sources),
-  );
-  if (result == null) return;
-  await personal.addFolder(library.id, result.$1, result.$2);
+  try {
+    if (!context.mounted || sources().isEmpty) return;
+    final result = await showKForm<(int, String)>(
+      context: context,
+      maxWidth: 520,
+      builder: (_) => PersonalFolderPicker(sources: sources()),
+    );
+    if (result == null) return;
+    await personal.addFolder(library.id, result.$1, result.$2);
+  } finally {
+    if (added != null) unawaited(services.scan(sourceId: added.id));
+  }
 }
 
 /// Picks a source, then a folder in it, by browsing (UI-034): the source's
@@ -2148,14 +2170,20 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
     final l = context.l10n;
     final source = _source;
     final entries = _entries;
-    Widget row(Key key, IconData icon, String title, VoidCallback onTap) =>
-        ThingRow(
-          key: key,
-          picture: ThingPicture(icon: icon, size: 40),
-          title: title,
-          trailing: const RowChevron(),
-          onTap: onTap,
-        );
+    Widget row(
+      Key key,
+      IconData icon,
+      String title,
+      VoidCallback onTap, {
+      String? detail,
+    }) => ThingRow(
+      key: key,
+      picture: ThingPicture(icon: icon, size: 40),
+      title: title,
+      detail: detail,
+      trailing: const RowChevron(),
+      onTap: onTap,
+    );
     final List<Widget> rows;
     if (source == null) {
       rows = [
@@ -2163,8 +2191,9 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
           row(
             ValueKey('personal-folder-source-${s.id}'),
             Icons.storage_rounded,
-            s.name,
+            l.placeName(s.name),
             () => _open(s, ''),
+            detail: sourceTwinPlace(l, s, widget.sources),
           ),
       ];
     } else if (_error != null) {
@@ -2206,7 +2235,9 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
       padded: false,
       title: source == null
           ? l.personalAddFolder
-          : (_dir.isEmpty ? source.name : '${source.name} / $_dir'),
+          : (_dir.isEmpty
+                ? l.placeName(source.name)
+                : '${l.placeName(source.name)} / $_dir'),
       lead: source == null
           ? l.personalFolderPickSource
           : (_dir.isEmpty
@@ -2256,7 +2287,7 @@ Future<PersonalLibrary?> pickPersonalLibrary(BuildContext context) async {
                 ThingRow(
                   key: ValueKey('personal-target-${lib.id}'),
                   picture: ThingPicture(icon: _lockIcon(lib), size: 40),
-                  title: lib.name,
+                  title: l.placeName(lib.name),
                   onTap: () => Navigator.pop(c, lib),
                 ),
             ],
@@ -2280,7 +2311,7 @@ Future<void> moveItemToPersonal(BuildContext context, LibraryItem item) async {
   if (target == null) return;
   await personal.moveToPersonal(item.id, target.id);
   messenger?.showSnackBar(
-    SnackBar(content: Text(l.personalMovedTo(target.name))),
+    SnackBar(content: Text(l.personalMovedTo(l.placeName(target.name)))),
   );
 }
 
@@ -2312,7 +2343,7 @@ Future<bool> moveFolderToPersonal(
     await personal.addFolder(target.id, id, folder);
   }
   messenger?.showSnackBar(
-    SnackBar(content: Text(l.personalMovedTo(target.name))),
+    SnackBar(content: Text(l.personalMovedTo(l.placeName(target.name)))),
   );
   return true;
 }
@@ -2526,7 +2557,8 @@ class _PersonalLockGuardState extends State<PersonalLockGuard> {
 
 /// Marks a personal library as open on screen while [child] is shown, and
 /// asks the platform to keep it out of screenshots and the app switcher
-/// (Android FLAG_SECURE).
+/// (Android FLAG_SECURE). Behind another section it is not on screen, and
+/// the rest of the app is no secret (BUG-462).
 class PersonalSecureScope extends StatefulWidget {
   const PersonalSecureScope({super.key, required this.child});
 
@@ -2552,15 +2584,27 @@ Future<void> _setSecure(bool on) async {
 }
 
 class _PersonalSecureScopeState extends State<PersonalSecureScope> {
+  bool _counted = false;
+
+  void _count(bool on) {
+    if (on == _counted) return;
+    _counted = on;
+    if (on) {
+      if (_secureScopes++ == 0) unawaited(_setSecure(true));
+    } else {
+      if (--_secureScopes == 0) unawaited(_setSecure(false));
+    }
+  }
+
   @override
-  void initState() {
-    super.initState();
-    if (_secureScopes++ == 0) unawaited(_setSecure(true));
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _count(SectionActive.of(context));
   }
 
   @override
   void dispose() {
-    if (--_secureScopes == 0) unawaited(_setSecure(false));
+    _count(false);
     super.dispose();
   }
 

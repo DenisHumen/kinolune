@@ -208,19 +208,10 @@ class DetailFacts extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (facts.isNotEmpty)
-            Text(
+            _FactsLine([
               // A fact breaks only where it must: «17 ч 50 мин» stays whole.
-              [for (final f in facts) _whole(context, f)].join(' · '),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                fontSize: KDensity.of(context).type.caption + 1,
-                // Whole pixels: 20 a line at the usual size.
-                height: 20 / (KDensity.of(context).type.caption + 1),
-                color: KColors.textPrimary,
-              ),
-            ),
+              for (final f in facts) _whole(context, f),
+            ]),
           if (badges.isNotEmpty || ratings.isNotEmpty) ...[
             if (facts.isNotEmpty) const SizedBox(height: 8),
             Wrap(
@@ -298,9 +289,73 @@ class DetailFacts extends StatelessWidget {
               ],
             ),
           ),
-        for (final b in badges) TechBadge(b),
-        ...ratingChips(context, ratings),
+        // Together: where the line is too short they all go to the next one,
+        // not the last of them alone.
+        if (badges.isNotEmpty || ratings.isNotEmpty)
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final b in badges) TechBadge(b),
+              ...ratingChips(context, ratings),
+            ],
+          ),
       ],
+    );
+  }
+}
+
+/// The facts of a phone, «2010 · 1 h 56 min · Drama», in the middle. A line
+/// that has to break does so between two facts, and the dot between them goes
+/// with it (BUG-456).
+class _FactsLine extends StatelessWidget {
+  const _FactsLine(this.facts);
+  final List<String> facts;
+
+  @override
+  Widget build(BuildContext context) {
+    final caption = KDensity.of(context).type.caption + 1;
+    final style = Theme.of(context).textTheme.labelMedium?.copyWith(
+      fontSize: caption,
+      // Whole pixels: 20 a line at the usual size.
+      height: 20 / caption,
+      color: KColors.textPrimary,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        const dot = ' · ';
+        final line = facts.join(dot);
+        final painter = TextPainter(
+          text: TextSpan(
+            text: line,
+            style: DefaultTextStyle.of(context).style.merge(style),
+          ),
+          textAlign: TextAlign.center,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout(maxWidth: box.maxWidth);
+        int lineOf(int at) =>
+            painter.getLineBoundary(TextPosition(offset: at)).start;
+        final text = StringBuffer(facts.first);
+        var end = facts.first.length;
+        for (final fact in facts.skip(1)) {
+          final start = end + dot.length;
+          text
+            ..write(lineOf(end - 1) == lineOf(start) ? dot : '\n')
+            ..write(fact);
+          end = start + fact.length;
+        }
+        painter.dispose();
+        return Text(
+          '$text',
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: style,
+        );
+      },
     );
   }
 }
@@ -1359,7 +1414,12 @@ String formatSize(AppLocalizations l, Locale locale, int bytes) {
   if (bytes >= 1000 * 1000 * 1000) {
     return l.detailSizeGb(NumberFormat('0.0#', tag).format(bytes / 1e9));
   }
-  return l.detailSizeMb(NumberFormat('0', tag).format(bytes / 1e6));
+  final mb = bytes / 1e6;
+  // A short clip is not «0 МБ».
+  if (mb < 10) {
+    return l.detailSizeMb(NumberFormat('0.#', tag).format(math.max(mb, 0.1)));
+  }
+  return l.detailSizeMb(NumberFormat('0', tag).format(mb));
 }
 
 /// `HEVC Main 10 · 3840×1600 · 10-bit · 23.976 fps · Dolby Vision, HDR10`.
@@ -1373,7 +1433,8 @@ String videoLine(AppLocalizations l, Locale locale, TechInfo t) {
       l.detailTechFps(NumberFormat('0.###', locale.toLanguageTag()).format(f)),
     if (t.hdr.isNotEmpty) t.hdr.map(hdrLabel).join(', '),
   ];
-  return parts.join('  ·  ');
+  // A number stays on one line with its unit.
+  return [for (final p in parts) p.replaceAll(' ', '\u00a0')].join('  ·  ');
 }
 
 String _languages(AppLocalizations l, List<String> codes) => codes.isEmpty

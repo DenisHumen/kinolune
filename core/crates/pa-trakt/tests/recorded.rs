@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The Trakt client on recorded answers (SYNC-011): no live network.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use pa_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
+use pa_secrets::{Backend, MemoryStore, SecretError, SecretKey, SecretStore, SecretString};
 use pa_trakt::sync::{self, Library, LocalRating};
 use pa_trakt::testing::{Exchange, Recorded};
 use pa_trakt::{
@@ -453,4 +454,119 @@ fn history_and_watchlist_writes_group_episodes_by_show() {
         rated_at_ms: 0,
     };
     assert_eq!(rated.rating, 8);
+}
+
+/// The keychain of an iPhone: refuses everything while the phone is locked.
+#[derive(Debug, Default)]
+struct Keychain {
+    kept: MemoryStore,
+    locked: AtomicBool,
+}
+
+impl Keychain {
+    fn with(tokens: &Tokens) -> Arc<Self> {
+        let me = Self::default();
+        me.kept
+            .set(
+                &main_key(),
+                &SecretString::new(serde_json::to_string(tokens).unwrap()),
+            )
+            .unwrap();
+        Arc::new(me)
+    }
+
+    fn lock(&self, on: bool) {
+        self.locked.store(on, Ordering::Relaxed);
+    }
+
+    fn ask(&self) -> Result<&MemoryStore, SecretError> {
+        if self.locked.load(Ordering::Relaxed) {
+            return Err(SecretError::Locked("test".into()));
+        }
+        Ok(&self.kept)
+    }
+
+    fn holds(&self, text: &str) -> bool {
+        let kept = self.kept.get(&main_key()).unwrap();
+        kept.is_some_and(|s| s.expose().contains(text))
+    }
+}
+
+impl SecretStore for Keychain {
+    fn get(&self, key: &SecretKey) -> pa_secrets::Result<Option<SecretString>> {
+        self.ask()?.get(key)
+    }
+
+    fn set(&self, key: &SecretKey, value: &SecretString) -> pa_secrets::Result<()> {
+        self.ask()?.set(key, value)
+    }
+
+    fn delete(&self, key: &SecretKey) -> pa_secrets::Result<bool> {
+        self.ask()?.delete(key)
+    }
+
+    fn backend(&self) -> Backend {
+        self.kept.backend()
+    }
+}
+
+fn main_key() -> SecretKey {
+    SecretKey::trakt_tokens("main").unwrap()
+}
+
+fn client(exchanges: Vec<Exchange>) -> Client {
+    Client::new(
+        Credentials::new("test-client-id", None).unwrap(),
+        Arc::new(Recorded::new(exchanges)),
+        Endpoints::default(),
+    )
+    .with_sleep(|_| {})
+}
+
+#[test]
+fn a_locked_store_is_not_a_sign_out() {
+    let store = Keychain::with(&signed_in().unwrap());
+    store.lock(true);
+    let s = Session::open(client(vec![]), store.clone()).unwrap();
+    assert!(s.is_unread());
+    assert!(!s.is_signed_in());
+    store.lock(false);
+    // What was kept is untouched, and the next look finds it.
+    let s = Session::open(client(vec![]), store).unwrap();
+    assert!(!s.is_unread());
+    assert_eq!(s.username().as_deref(), Some("kinolune-test"));
+    // Nobody signed in is an answer too.
+    let s = Session::open(client(vec![]), Arc::new(MemoryStore::new())).unwrap();
+    assert!(!s.is_unread());
+}
+
+#[test]
+fn tokens_refreshed_while_the_store_is_locked_are_not_lost() {
+    let mut tokens = signed_in().unwrap();
+    tokens.expires_at_ms = NOW + 3600 * 1000;
+    let store = Keychain::with(&tokens);
+    let s = Session::open(
+        client(vec![
+            Exchange::new(
+                Method::Post,
+                "/oauth/token",
+                200,
+                &fixture("token_refreshed.json"),
+            ),
+            get("/sync/watchlist/movies", "watchlist_movies.json"),
+            get("/sync/watchlist/shows", "watchlist_shows.json"),
+            get("/sync/watchlist/movies", "watchlist_movies.json"),
+            get("/sync/watchlist/shows", "watchlist_shows.json"),
+        ]),
+        store.clone(),
+    )
+    .unwrap()
+    .with_clock(|| NOW);
+    store.lock(true);
+    // Trakt voided the old refresh token: the new ones serve from memory.
+    assert_eq!(s.watchlist().unwrap().len(), 2);
+    assert!(store.holds("test-refresh-1"));
+    store.lock(false);
+    assert_eq!(s.watchlist().unwrap().len(), 2);
+    assert!(store.holds("test-refresh-2"));
 }

@@ -103,6 +103,19 @@ void main() {
       );
     });
 
+    test('an iPhone has its style with captions off as well (BUG-445)', () {
+      final off = SystemCaptionStyle.fromMap({
+        'enabled': false,
+        'applies': true,
+        'foregroundColor': 0xFFFFFF00,
+      });
+      expect(off.enabled, isFalse);
+      expect(
+        const SubtitleSettings().resolve(off).textColor,
+        const Color(0xFFFFFF00),
+      );
+    });
+
     test('custom style ignores the system one', () {
       const system = SystemCaptionStyle(
         enabled: true,
@@ -135,6 +148,16 @@ void main() {
       expect(box.backgroundColor.a, greaterThan(0));
       expect(box.backgroundColor.a, lessThan(1));
     });
+  });
+
+  test('each font has a family of its own on an iPhone (BUG-445)', () {
+    final firsts = <String>{};
+    for (final font in SubtitleFont.values) {
+      final (family, _) = SubtitleOverlay.family(font);
+      final fallback = SubtitleOverlay.fallback(font);
+      expect(fallback.isEmpty, family == null, reason: font.name);
+      if (family != null) expect(firsts.add(fallback.first), isTrue);
+    }
   });
 
   group('SystemCaptionStyle', () {

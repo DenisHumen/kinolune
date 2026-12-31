@@ -29,6 +29,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/thing_row.dart';
 import 'package:kinolune/widgets/undo_snack.dart';
 import 'package:material_ui/material_ui.dart';
@@ -196,6 +197,20 @@ void main() {
       expect(_key('files-uploads'), findsNothing);
     });
 
+    testWidgets('the capsule of finished uploads leaves (BUG-454)', (t) async {
+      final env = await _open(t);
+      await _openFiles(t, env);
+      pickUploads = ({required bool media, String? title}) async => [
+        const UploadRequest('/pick/IMG_0001.mp4'),
+      ];
+      await _tapKey(t, 'files-upload', 8);
+      expect(find.text(ru.filesUploadsDone), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await settle(t, 8);
+      expect(_key('files-uploads'), findsNothing);
+      expect(_key('files-entry-IMG_0001.mp4'), findsOneWidget);
+    });
+
     testWidgets('a failed upload says why and retries', (t) async {
       final env = await _open(t);
       await _openFiles(t, env);
@@ -204,12 +219,29 @@ void main() {
         const UploadRequest('/pick/a.mp4'),
       ];
       await _tapKey(t, 'files-upload', 10);
-      expect(
-        find.text(ru.filesUploadFailed(ru.filesErrUnavailable)),
-        findsOneWidget,
-      );
+      expect(find.text(ru.filesErrUnavailable), findsOneWidget);
       await _tapKey(t, 'files-upload-retry-a.mp4', 10);
       expect(env.files.exists(env.nas, 'a.mp4'), isTrue);
+    });
+
+    testWidgets('clearing takes a failed upload too (BUG-454)', (t) async {
+      final env = await _open(t);
+      await _openFiles(t, env);
+      env.files.failNextUpload = FilesError.unavailable;
+      pickUploads = ({required bool media, String? title}) async => [
+        const UploadRequest('/pick/a.mp4'),
+        const UploadRequest('/pick/b.mp4'),
+      ];
+      await _tapKey(t, 'files-upload', 10);
+      expect(_key('files-upload-a.mp4'), findsOneWidget);
+      expect(_key('files-upload-b.mp4'), findsOneWidget);
+      // First what is done, then what is left of the failures.
+      await _tapKey(t, 'files-uploads-clear', 6);
+      expect(_key('files-upload-a.mp4'), findsOneWidget);
+      expect(_key('files-upload-b.mp4'), findsNothing);
+      await _tapKey(t, 'files-uploads-clear', 6);
+      expect(_key('files-uploads'), findsNothing);
+      expect(env.files.exists(env.nas, 'a.mp4'), isFalse);
     });
 
     testWidgets('a phone picks from the gallery or from files', (t) async {
@@ -272,8 +304,16 @@ void main() {
       await _menu(t, 'Заметки.txt', 'copy');
       await _tapKey(t, 'files-pick-Фильмы', 6);
       await _tapKey(t, 'files-pick-here', 10);
+      expect(find.text('«Заметки.txt» теперь в «Фильмы»'), findsOneWidget);
       expect(env.files.exists(env.nas, 'Фильмы/Заметки.txt'), isTrue);
       expect(env.files.exists(env.nas, 'Заметки.txt'), isTrue);
+
+      // BUG-454: into its own folder it is a second copy, without a question.
+      await _menu(t, 'Заметки.txt', 'copy');
+      await _tapKey(t, 'files-pick-here', 10);
+      expect(_key('files-conflict'), findsNothing);
+      expect(env.files.exists(env.nas, 'Заметки.txt'), isTrue);
+      expect(env.files.exists(env.nas, 'Заметки (2).txt'), isTrue);
     });
 
     for (final tv in [false, true]) {
@@ -295,6 +335,18 @@ void main() {
         if (tv) await t.sendKeyEvent(LogicalKeyboardKey.gameButtonB);
         await settle(t, 4);
         expect(_key('files-transfer'), findsOneWidget, reason: 'it still goes');
+        // BUG-454: the press is seen while the work still stops.
+        expect(
+          t
+              .widget<KButton>(
+                find.descendant(
+                  of: _key('files-transfer'),
+                  matching: find.byType(KButton),
+                ),
+              )
+              .onPressed,
+          isNull,
+        );
         hold.complete();
         await settle(t, 10);
         expect(_key('files-transfer'), findsNothing);
@@ -303,6 +355,20 @@ void main() {
         expect(env.files.exists(env.nas, 'clip.mp4'), isTrue);
       });
     }
+
+    testWidgets('BUG-461: Back of the system goes a folder up', (t) async {
+      final env = await _open(t, formFactor: FormFactor.phone);
+      await _openFiles(t, env);
+      await _tapKey(t, 'files-entry-Фильмы', 8);
+      expect(_key('files-crumbs'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await settle(t, 8);
+      expect(_key('files-page'), findsOneWidget);
+      expect(_key('files-crumbs'), findsNothing);
+      await t.binding.handlePopRoute();
+      await settle(t, 8);
+      expect(_key('files-page'), findsNothing);
+    });
 
     testWidgets('drag and drop onto a folder moves on desktop', (t) async {
       final env = await _open(t);
@@ -722,6 +788,40 @@ void main() {
     intake.dispose();
   });
 
+  test('BUG-463: files that could not be taken are not passed over', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('test/share-failed');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => switch (call.method) {
+        'take' => <String>[],
+        'takeFailed' => 2,
+        _ => null,
+      },
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final failed = <int>[];
+    final intake = ShareIntake(
+      channel: channel,
+      onShared: (_) async => fail('nothing came'),
+      onFailed: failed.add,
+    );
+    // Before the app listened, and while it runs.
+    await intake.start();
+    expect(failed, [2]);
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('failed', 1),
+      ),
+      (_) {},
+    );
+    expect(failed, [2, 1]);
+    intake.dispose();
+  });
+
   // BUG-271: on a profile switch the new shell listens before the old one is
   // disposed, and the old one took the channel away with it.
   test('a share after a profile switch reaches the new shell', () async {
@@ -730,7 +830,8 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final takes = <Completer<List<String>>>[];
-    messenger.setMockMethodCallHandler(channel, (call) {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'take') return null;
       takes.add(Completer());
       return takes.last.future;
     });
@@ -905,6 +1006,26 @@ void main() {
       expect(await c.linkDeviceFolder(locked), isNull);
       expect(made, 0);
     });
+  });
+
+  test('BUG-646: an upload makes a folder removed on the NAS again', () async {
+    final files = FakeSourceFiles()..addFolder(4, 'Kinolune/Clips');
+    await files.deletePermanently(4, 'Kinolune/Clips');
+    expect(files.exists(4, 'Kinolune/Clips'), isFalse);
+    final c = FilesController(
+      files: files,
+      preferences: MemoryPreferences(),
+      sources: () => const [],
+    );
+    await c.enqueue(
+      const [UploadRequest('/p/a.mp4')],
+      sourceId: 4,
+      dir: 'Kinolune/Clips',
+    );
+    for (var i = 0; i < 200 && c.pendingUploads > 0; i++) {
+      await pumpEventQueue();
+    }
+    expect(files.exists(4, 'Kinolune/Clips/a.mp4'), isTrue);
   });
 
   test('a library of the personal storage keeps its folder', () async {

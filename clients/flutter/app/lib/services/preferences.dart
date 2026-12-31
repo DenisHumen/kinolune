@@ -182,6 +182,9 @@ abstract class Preferences {
   /// 'true': «Только громкие сцены»; absent = off.
   static const filmHapticsLoudOnly = 'haptics_film_loud_only';
 
+  /// When «Удерживайте ОК» was shown last on this TV (DSN-073).
+  static const tvHoldHintAt = 'tv_hold_hint_at';
+
   /// 'true' / 'false': «Звуки интерфейса» (UI-065); absent = on for TV,
   /// off elsewhere (`UiSounds.onByDefault`).
   static const uiSounds = 'ui_sounds';
@@ -335,6 +338,9 @@ abstract class Preferences {
   /// section (`true`/`false`; absent = hidden for restricted profiles) and
   /// the search history of a profile other than the first ([syncId]).
   static const profilesPickerOnStart = 'profiles_picker_on_start';
+
+  /// DSN-073: 'false' — a TV that wakes up does not ask who is watching.
+  static const profilesAskOnWake = 'profiles_ask_on_wake';
   static const profilesAppLock = 'profiles_app_lock';
   static const profilesSearchLock = 'profiles_search_lock';
   static const profilesPinAttempts = 'profiles_pin_attempts';

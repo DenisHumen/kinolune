@@ -4,8 +4,8 @@
 // BUG-090: it works on the core's library (`kinolune-core.db`), the one the
 // screens show, not on a database of its own.
 //
-// What survives a purge: the core's library in Application Support (items
-// and watch progress); recovery only reads it. What is rebuilt: the image
+// What the app keeps when it clears the images: the core's library in its own
+// directory (items and watch progress); recovery only reads it. What is rebuilt: the image
 // files in Caches. Recovery runs at launch when the cache marker is gone:
 // the art of the rows the user sees first (Continue Watching, then Recently
 // Added, then the grids). The rest is fetched when it is shown

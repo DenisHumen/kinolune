@@ -337,6 +337,21 @@ class PluginLiveNotifier implements RichLiveNotifier, TitleNotifier {
     // it when expanded); the next frame of the same id overwrites it.
   }
 
+  /// Whether a notice of the app itself may be shown. It comes while the app
+  /// is behind others, so it never asks the system for the permission: the
+  /// question would cover what the person comes back for (BUG-653).
+  Future<bool> _allowed() async {
+    if (Platform.isIOS) return mayShow();
+    if (!Platform.isAndroid) return init();
+    if (!await setUp()) return false;
+    return await _plugin
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >()
+            ?.areNotificationsEnabled() ??
+        false;
+  }
+
   /// A plain notice of the app itself (BUG-072 «Найдено ваше устройство»)
   /// on its own Android channel; the same plugin, so a tap goes through
   /// [NotificationTaps]. False when notifications are off or unavailable.
@@ -348,7 +363,7 @@ class PluginLiveNotifier implements RichLiveNotifier, TitleNotifier {
     required String channelId,
     required String channelName,
   }) async {
-    if (!await init()) return false;
+    if (!await _allowed()) return false;
     try {
       await _plugin.show(
         id: id,

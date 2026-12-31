@@ -4,6 +4,8 @@
 use pa_vfs::{ErrorKind, VfsError};
 use url::Url;
 
+use crate::names::extension_of_url;
+
 /// One link of a playlist.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlaylistEntry {
@@ -19,15 +21,19 @@ pub struct PlaylistEntry {
 }
 
 impl PlaylistEntry {
-    /// A live channel or an HLS stream rather than a file: `#EXTINF:-1`
-    /// (or 0), or a link to another `.m3u8`/`.m3u` playlist. These have no
-    /// size and cannot be a file of the source (ADR-0124).
+    /// A live channel or an HLS stream rather than a file: a link to
+    /// another `.m3u8`/`.m3u` playlist, or `#EXTINF:-1` (or 0) without the
+    /// name of a media file in the link. These have no size and cannot be a
+    /// file of the source (ADR-0124). Lists of films write `-1` too, for "not
+    /// known", so `…/film.mkv` is a file whatever it says (BUG-512); `.ts` and
+    /// `.flv` are how channels are sent.
     #[must_use]
     pub fn is_live(&self) -> bool {
         let path = self.url.path().to_ascii_lowercase();
-        self.duration_secs.is_some_and(|d| d <= 0.0)
-            || path.ends_with(".m3u8")
+        let file = extension_of_url(&self.url).is_some_and(|e| !matches!(e, "ts" | "flv"));
+        path.ends_with(".m3u8")
             || path.ends_with(".m3u")
+            || !file && self.duration_secs.is_some_and(|d| d <= 0.0)
     }
 }
 
@@ -196,6 +202,36 @@ mod tests {
         assert_eq!(s.url.as_str(), "http://media.example/lists/song.mp3");
         assert_eq!(s.group.as_deref(), Some("Music"));
         assert_eq!(s.title.as_deref(), Some("Song"));
+    }
+
+    #[test]
+    fn a_film_of_unknown_length_is_no_channel() {
+        let live = |link: &str| {
+            let text = format!("#EXTM3U\n#EXTINF:-1,Title\nhttp://a.example/{link}\n");
+            parse_m3u(&text, None).unwrap().entries[0].is_live()
+        };
+        for film in ["movie/1.mkv", "movie/2.MP4?token=x", "song.mp3"] {
+            assert!(!live(film), "{film}");
+        }
+        for channel in ["live/1", "live/1.ts", "live/1.m3u8", "live/1.flv"] {
+            assert!(live(channel), "{channel}");
+        }
+    }
+
+    #[test]
+    fn a_film_without_a_length_is_not_a_channel() {
+        let live = |link: &str| {
+            parse_m3u(&format!("#EXTM3U\n#EXTINF:-1,X\n{link}\n"), None)
+                .unwrap()
+                .entries[0]
+                .is_live()
+        };
+        assert!(!live("http://a.example/Film.MKV"));
+        assert!(!live("http://a.example/vod/1.mp4?token=x.y"));
+        assert!(live("http://a.example/live/1.ts"));
+        assert!(live("http://a.example/live/1"));
+        assert!(live("http://a.example/v1.mp4/channel"));
+        assert!(live("http://a.example/live/1.m3u8"));
     }
 
     #[test]

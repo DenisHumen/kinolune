@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use pa_vfs::{ByteSource, DirEntry, EntryKind, ErrorKind, Metadata, Vfs, VfsError, VfsPath};
 use pa_vfs_http::{HttpClient, LinkPolicy, Timeouts, UniqueNames, Zone, file_name, sanitize};
-use url::Url;
+use url::{Host, Url};
 
 use crate::browse::{DidlObject, browse_all};
 use crate::device::{MediaServer, fetch_server};
@@ -159,6 +159,7 @@ impl DlnaFs {
                     ext,
                     ..
                 } => {
+                    let url = at_reachable_host(url, &self.location);
                     let size = match size.filter(|&s| s > 0) {
                         Some(s) => s,
                         None => match self.client.probe(&url).ok().and_then(|p| p.size) {
@@ -208,6 +209,24 @@ impl DlnaFs {
     }
 }
 
+/// A server with two network addresses (a NAS with two ports, a container)
+/// often writes the first of them into every link, also when the app came by
+/// the other one and has no way to the first (BUG-509). The same port says it
+/// is the same server: it is asked where it answered before.
+fn at_reachable_host(mut url: Url, location: &Url) -> Url {
+    let is_address = matches!(url.host(), Some(Host::Ipv4(_) | Host::Ipv6(_)));
+    if is_address
+        && url.scheme() == location.scheme()
+        && url.port_or_known_default() == location.port_or_known_default()
+        && url.host() != location.host()
+        && let Some(host) = location.host_str()
+    {
+        // An address that cannot be set stays as the server wrote it.
+        let _ = url.set_host(Some(host));
+    }
+    url
+}
+
 fn metadata(node: &Node) -> Metadata {
     match node {
         Node::Dir { .. } => Metadata {
@@ -255,6 +274,45 @@ impl Vfs for DlnaFs {
                 ErrorKind::IsADirectory,
                 format!("{path}: a folder"),
             )),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(url: &str, location: &str) -> String {
+        at_reachable_host(
+            Url::parse(url).expect("a url"),
+            &Url::parse(location).expect("a url"),
+        )
+        .to_string()
+    }
+
+    #[test]
+    fn links_lead_to_the_address_the_server_answered_at() {
+        let nas = "http://192.168.1.10:8200/rootDesc.xml";
+        // BUG-509: the other address of the same server.
+        assert_eq!(
+            at("http://172.17.0.19:8200/MediaItems/23.mp4", nas),
+            "http://192.168.1.10:8200/MediaItems/23.mp4"
+        );
+        assert_eq!(
+            at(
+                "http://172.17.0.19:8200/1.mp4",
+                "http://nas.local:8200/d.xml"
+            ),
+            "http://nas.local:8200/1.mp4"
+        );
+        // Another port, name or scheme may be another server: left alone.
+        for other in [
+            "http://172.17.0.19:9000/1.mp4",
+            "http://media.local:8200/1.mp4",
+            "https://172.17.0.19:8200/1.mp4",
+            "http://192.168.1.10:8200/1.mp4",
+        ] {
+            assert_eq!(at(other, nas), other);
         }
     }
 }

@@ -26,10 +26,10 @@ mixin FakeOnlineSubtitles implements LibraryOnlineSubtitles {
   List<OnlineSubtitleOffer>? demoSubtitleOffers;
 
   @override
-  bool get openSubtitlesHasProjectKey => true;
+  bool openSubtitlesHasProjectKey = true;
 
   @override
-  bool get subdlHasProjectKey => true;
+  bool subdlHasProjectKey = true;
 
   OnlineSubtitleQuota? _quota(OpenSubtitlesAccount a) => a.hasLogin
       ? OnlineSubtitleQuota(

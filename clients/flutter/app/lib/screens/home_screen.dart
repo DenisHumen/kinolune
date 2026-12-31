@@ -19,6 +19,7 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 import '../diagnostics/install_count_notice.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../platform/picked_playlist.dart';
 import '../plus/plus_free_end.dart';
 import '../profiles/grown_ups_only.dart';
 import '../review/frame_search_notice.dart';
@@ -28,6 +29,8 @@ import '../services/app_services.dart';
 import '../shell/breakpoints.dart';
 import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
+import '../sources/source_manager.dart' show SourceType;
+import '../sources/source_text.dart' show sourcePlaceIcon;
 import '../start/first_frame.dart';
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
@@ -48,6 +51,7 @@ import '../widgets/format.dart';
 import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/local_pictures.dart';
+import '../widgets/pad_unless_empty.dart';
 import '../widgets/reach_art.dart';
 import '../widgets/moon.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
@@ -139,6 +143,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// first stop of the remote in the page (DSN-028 №1; TV starts in the
   /// menu, 01 §4.2, and Down lands here).
   final _mainAction = FocusNode(debugLabel: 'home-main-action');
+
+  /// An empty Home shows the card of the devices nearby.
+  final _joinOffered = ValueNotifier(false);
   StreamSubscription<List<ContinueEntry>>? _continueSub;
   StreamSubscription<List<UpNextEntry>>? _nextSub;
   StreamSubscription<List<HomeShelf>>? _recentSub, _shelvesSub;
@@ -209,6 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _shelves.dispose();
     _starred.dispose();
     _mainAction.dispose();
+    _joinOffered.dispose();
     super.dispose();
   }
 
@@ -299,65 +307,115 @@ class _HomeScreenState extends State<HomeScreen> {
     final albums = groupAlbums(l, tracks);
     if (movies.isEmpty && shows.isEmpty && albums.isEmpty) {
       final restricted = Services.of(context).profileControl.restricted;
+      // DSN-028 №4: one clear way to fix it — add a source; or what is
+      // on the network already (UI-042). SRV-021: a Kinolune server
+      // without an owner, to set up.
+      final action = restricted
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ServerFoundBanner(),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: d.isTv ? 20 : 12,
+                  runSpacing: 10,
+                  children: [
+                    KButton(
+                      key: const ValueKey('home-add-source'),
+                      label: l.homeAddSource,
+                      icon: Icons.add_rounded,
+                      lens: true,
+                      focusNode: _mainAction,
+                      onPressed: () => showAddSourceDialog(context),
+                    ),
+                    const FoundNearbyButton(key: ValueKey('home-find-sources')),
+                    // PKG-013: who skipped the setup and has no films
+                    // at hand still sees what the app does.
+                    if (Services.read(context).openDemo case final demo?)
+                      KButton(
+                        key: const ValueKey('home-try-demo'),
+                        label: l.homeTryDemo,
+                        icon: Icons.auto_awesome_outlined,
+                        onPressed: () => unawaited(demo()),
+                      ),
+                  ],
+                ),
+              ],
+            );
       // LIB-025: only the user's own clips — show them, not "empty".
       final empty = HomeOwnVideosOrEmpty(
+        below: action,
         // DSN-054: the glass moon is the lamp of a Home without films.
         empty: MoonPage(
           key: const ValueKey('home-empty'),
+          // Three buttons, one under the other on a phone (BUG-650).
+          wordsRoom: d.isPhone ? 370 : 290,
           title: l.homeEmptyTitle,
           // BUG-337: the sources are the parent's to choose.
           message: restricted ? l.profilesKidEmptyHint : l.homeEmptyMessage,
-          // DSN-028 №4: one clear way to fix it — add a source; or what is
-          // on the network already (UI-042). SRV-021: a Kinolune server
-          // without an owner, to set up.
-          action: restricted
-              ? null
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const ServerFoundBanner(),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: d.isTv ? 20 : 12,
-                      runSpacing: 10,
-                      children: [
-                        KButton(
-                          key: const ValueKey('home-add-source'),
-                          label: l.homeAddSource,
-                          icon: Icons.add_rounded,
-                          lens: true,
-                          focusNode: _mainAction,
-                          onPressed: () => showAddSourceDialog(context),
-                        ),
-                        const FoundNearbyButton(
-                          key: ValueKey('home-find-sources'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+          action: action,
         ),
       );
       // TWI-046: live streams above an empty library too (a Streams-only
       // user); the row takes no room when there is nothing live.
       return BelowBar(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // The round profile button of a phone stands in this corner: the
-            // first row and its «Все» begin under it (DSN-054).
-            if (NavLayout.of(context) == NavLayout.tabs)
-              const SizedBox(height: _PhoneTopFade._band - 12),
-            const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
-            // BUG-072: another device of the user's is on the LAN.
-            const GrownUpsOnly(child: HomeFamilyBanner(padTop: true)),
-            // SUB-043: a source the other devices removed, cloud sync on.
-            const GrownUpsOnly(child: HomeOwnDevices(padTop: true)),
-            // SUB-030: what is counted, said before the first count.
-            const GrownUpsOnly(child: InstallCountNoticeBanner(padTop: true)),
-            // SUB-028: free Kinolune+ is ending.
-            const GrownUpsOnly(child: PlusFreeEndBanner(padTop: true)),
-            Expanded(child: empty),
+        // One page: a card opened with «Подробнее» on the smallest phone is
+        // taller than the room (BUG-456). Without cards nothing scrolls here.
+        child: CustomScrollView(
+          primary: false,
+          slivers: [
+            SliverToBoxAdapter(
+              child:
+                  // Clear of the status bar and of the round profile button of a
+                  // phone, once, and only when there is a card (BUG-436).
+                  PadUnlessEmpty(
+                    padding: EdgeInsets.only(
+                      top: d.safeTop(context) + (d.isPhone ? 40 : 0),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const HomeLiveShelf(key: ValueKey('home-live')),
+                        // BUG-072: another device of the user's is on the LAN.
+                        GrownUpsOnly(
+                          child: HomeFamilyBanner(
+                            onOffer: (offered) => _joinOffered.value = offered,
+                          ),
+                        ),
+                        // SUB-043: a source the other devices removed, cloud sync
+                        // on.
+                        const GrownUpsOnly(child: HomeOwnDevices()),
+                        // SUB-030: what is counted, said before the first count.
+                        // BUG-650: after the answer to the card above, two of
+                        // them push «Добавить фильмы» off a phone's screen.
+                        ValueListenableBuilder<bool>(
+                          valueListenable: _joinOffered,
+                          builder: (context, offered, notice) =>
+                              offered ? const SizedBox.shrink() : notice!,
+                          child: const GrownUpsOnly(
+                            child: InstallCountNoticeBanner(),
+                          ),
+                        ),
+                        // SUB-028: free Kinolune+ is ending.
+                        const GrownUpsOnly(child: PlusFreeEndBanner()),
+                      ],
+                    ),
+                  ),
+            ),
+            SliverLayoutBuilder(
+              builder: (context, box) {
+                final cards = box.precedingScrollExtent;
+                final room = box.viewportMainAxisExtent - cards;
+                return SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: cards > 0 ? math.max(room, 420) : room,
+                    child: empty,
+                  ),
+                );
+              },
+            ),
           ],
         ),
       );
@@ -1167,13 +1225,13 @@ class _SourceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
-    final smb = source.kind == SourceKind.smb;
+    final type = Services.of(context).managedSource(source.id)?.type;
     return SizedBox(
       width: width,
       height: height(d),
       child: KFocusable(
         onActivate: () => _browse(context),
-        semanticLabel: source.name,
+        semanticLabel: context.l10n.placeName(source.name),
         light: false,
         builder: (context, focused) => DecoratedBox(
           decoration: BoxDecoration(
@@ -1186,7 +1244,7 @@ class _SourceCard extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  smb ? Icons.lan_outlined : Icons.folder_outlined,
+                  sourcePlaceIcon(type ?? SourceType.local),
                   color: KColors.textSecondary,
                 ),
                 const SizedBox(width: 12),
@@ -1197,7 +1255,7 @@ class _SourceCard extends StatelessWidget {
                     children: [
                       ExcludeSemantics(
                         child: Text(
-                          source.name,
+                          context.l10n.placeName(source.name),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall,
@@ -1206,7 +1264,9 @@ class _SourceCard extends StatelessWidget {
                       Text(
                         displayFilePath(
                           AppLocalizations.of(context),
-                          playlistDisplay(source.path),
+                          PickedPlaylists.instance.shown(
+                            playlistDisplay(source.path),
+                          ),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1292,7 +1352,8 @@ class _Hero extends StatelessWidget {
     } else {
       label = l.commonPlay;
       icon = Icons.play_arrow_rounded;
-      play = () => playVideo(context, item);
+      // From its saved place, if it has one: a film watched again (BUG-442).
+      play = () => playLibraryItem(context, item);
     }
     final compact = d.isCompact(context);
     // At least [heightOf]; taller when large text (QA-009) needs more room,

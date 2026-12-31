@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SUB-046: the system window of Sign in with Apple on an iPhone, an iPad and
+// a Mac, on the channel `app.kinolune/apple_sign_in`
+// (darwin/AppleSignIn/AppleSignInBridge.swift). A build without Apple's right
+// to it (signed by somebody else, or a Mac build outside the App Store) has
+// no window: the browser does the same there.
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// What the window gave.
+sealed class AppleSheetAnswer {
+  const AppleSheetAnswer();
+}
+
+/// The person signed in: the identity token for the backend.
+class AppleSheetToken extends AppleSheetAnswer {
+  const AppleSheetToken(this.idToken);
+
+  final String idToken;
+}
+
+/// The person closed the window.
+class AppleSheetCancelled extends AppleSheetAnswer {
+  const AppleSheetCancelled();
+}
+
+/// There is no window here, or it failed: the browser is next.
+class AppleSheetUnavailable extends AppleSheetAnswer {
+  const AppleSheetUnavailable();
+}
+
+/// Asks for a sign-in with the raw nonce that the backend gets as well.
+typedef AskAppleSheet = Future<AppleSheetAnswer> Function(String nonce);
+
+/// The window of this device; null where Apple has none.
+AskAppleSheet? appleSheetHere() =>
+    !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS)
+    ? askAppleSheet
+    : null;
+
+@visibleForTesting
+const appleSheetChannel = MethodChannel('app.kinolune/apple_sign_in');
+
+/// Whether the system draws the button «Sign in with Apple» itself
+/// (BUG-447; AppleSignInButtonFactory).
+Future<bool> appleDrawsButton() async {
+  if (appleSheetHere() == null) return false;
+  try {
+    return await appleSheetChannel.invokeMethod<bool>('button') ?? false;
+  } on PlatformException catch (e) {
+    debugPrint('Sign in with Apple button: ${e.code}');
+  } on MissingPluginException {
+    // An older native part.
+  }
+  return false;
+}
+
+Future<AppleSheetAnswer> askAppleSheet(String nonce) async {
+  try {
+    return switch (await appleSheetChannel.invokeMapMethod<String, Object?>(
+      'ask',
+      nonce,
+    )) {
+      {'token': final String token} when token.isNotEmpty => AppleSheetToken(
+        token,
+      ),
+      {'cancelled': true} => const AppleSheetCancelled(),
+      _ => const AppleSheetUnavailable(),
+    };
+  } on PlatformException catch (e) {
+    debugPrint('Sign in with Apple window: ${e.code}');
+  } on MissingPluginException {
+    // An older native part.
+  }
+  return const AppleSheetUnavailable();
+}

@@ -143,9 +143,13 @@ class SubtitleChoice {
 /// [SubtitlePreferences.sdhFirst] says. Commentary tracks are never picked
 /// by themselves.
 ///
+/// Nothing in the user's languages: the one track the file marks as default
+/// stays when it is in English or in the audio language. Any other is of no
+/// use to the user, who understands neither (BUG-658): English ones for
+/// audio in another language, else off.
+///
 /// Returns [MediaTrack.off] to switch subtitles off, or null to leave the
-/// engine's own choice (nothing in the user's languages, audio of unknown
-/// language without forced subtitles).
+/// engine's own choice (audio or a track of unknown language).
 MediaTrack? pickSubtitle(
   List<MediaTrack> tracks, {
   required SubtitlePreferences preferences,
@@ -216,6 +220,26 @@ MediaTrack? pickSubtitle(
   MediaTrack? forcedPick() =>
       inLanguages(forced, [?audio, ...prefs], byDefault);
 
+  // Nothing in the user's languages.
+  MediaTrack? otherPick() {
+    if (audio == null ||
+        candidates.isEmpty ||
+        candidates.any((t) => lang(t) == null)) {
+      return null;
+    }
+    // Files without the flags have every track marked: that says nothing.
+    final marked = candidates.where((t) => t.isDefault).toList();
+    if (marked.length == 1) {
+      final language = lang(marked.single);
+      if (language == 'eng' || language == audio) return marked.single;
+    }
+    return inLanguages(full, [
+          if (preferences.captionsOn || mode == SubtitleMode.always) audio,
+          if (audio != 'eng') 'eng',
+        ], fullScore) ??
+        MediaTrack.off;
+  }
+
   switch (mode) {
     case SubtitleMode.off:
       return MediaTrack.off;
@@ -223,7 +247,7 @@ MediaTrack? pickSubtitle(
       return forcedPick() ?? MediaTrack.off;
     case SubtitleMode.always:
       if (prefs.isEmpty || candidates.isEmpty) return null;
-      return fullPick() ?? inLanguages(forced, prefs, byDefault);
+      return fullPick() ?? inLanguages(forced, prefs, byDefault) ?? otherPick();
     case SubtitleMode.auto:
       break;
   }
@@ -236,7 +260,7 @@ MediaTrack? pickSubtitle(
 
   final foreignAudio = audio != null && !preferences.understood.contains(audio);
   if (foreignAudio) {
-    return fullPick() ?? inLanguages(forced, prefs, byDefault);
+    return fullPick() ?? inLanguages(forced, prefs, byDefault) ?? otherPick();
   }
   // Audio in the user's language: only the foreign lines.
   final pick = forcedPick();

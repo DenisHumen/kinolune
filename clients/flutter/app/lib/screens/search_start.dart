@@ -6,6 +6,7 @@
 // as the banner of the page, whose picture lights it, as in the lists of
 // titles. When nothing is found: the titles that are spelled nearly so.
 
+import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
 import 'dart:async';
@@ -552,7 +553,7 @@ class _FromLibraryState<T> extends State<_FromLibrary<T>> {
               action: d.isTv
                   ? KButton(
                       autofocus: true,
-                      icon: Icons.arrow_back_rounded,
+                      icon: paBackIcon,
                       label: l.commonBack,
                       onPressed: () => Navigator.of(context).maybePop(),
                     )

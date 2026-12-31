@@ -30,6 +30,7 @@ import 'package:pa_player/pa_player.dart'
 
 import '../achievements/achievements_controller.dart';
 import '../achievements/achievements_ui.dart';
+import '../platform/picked_playlist.dart';
 import '../review/review_inbox_screen.dart';
 import '../branding.dart';
 import '../build_info.dart';
@@ -55,6 +56,8 @@ import '../services/app_services.dart';
 import '../services/image_cache_control.dart';
 import '../services/own_music_engine.dart';
 import '../sources/source_address.dart' show playlistDisplay;
+import '../sources/source_manager.dart' show SourceType;
+import '../sources/source_text.dart' show sourcePlaceIcon;
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_settings_section.dart';
 import '../subtitles/opensubtitles_section.dart'
@@ -66,7 +69,6 @@ import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
-import '../widgets/k_window.dart';
 import '../widgets/kinolune_plus.dart';
 import '../widgets/secret_storage_text.dart';
 import '../widgets/settings_page.dart';
@@ -104,7 +106,8 @@ import 'tv_mode_settings.dart';
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
 import '../services/settings_group.dart';
-import '../widgets/k_overlays.dart';
+import '../sources/source_manager.dart' show classifySourceMessage;
+import '../sources/source_text.dart' show sourceErrorText;
 import '../widgets/named_field.dart';
 import '../widgets/whole_words.dart';
 
@@ -218,6 +221,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// what is inside.
   final _aimed = ValueNotifier<SettingsGroup?>(null);
 
+  bool _searching = false;
+
+  /// On a TV the field goes from the end of the list to its top with the
+  /// first letter, and the page goes with it.
+  void _follow() {
+    final searching = _query.text.trim().isNotEmpty;
+    if (searching == _searching) return;
+    _searching = searching;
+    if (!KDensity.of(context).isTv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final field = _field.context;
+      if (mounted && field != null && field.mounted) {
+        unawaited(Scrollable.ensureVisible(field, alignment: .5));
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _query.addListener(_follow);
+  }
+
   @override
   void dispose() {
     _aimed.dispose();
@@ -252,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final d = KDensity.of(context);
     final l = context.l10n;
     final search = Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(top: d.isTv ? 2 : 0, bottom: 16),
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
@@ -263,6 +289,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             name: l.settingsSearchHint,
             controller: _query,
             child: TextField(
+              autocorrect: false,
               key: const ValueKey('settings-search'),
               controller: _query,
               focusNode: _field,
@@ -418,10 +445,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
       children: [
+        // Looking for something is the last row, and the first one once
+        // there is what was found. The key keeps the field and its focus.
+        if (found != null)
+          KeyedSubtree(
+            key: const ValueKey('settings-tv-search'),
+            child: search,
+          ),
         // SUB-002: the account place, hidden until M13.
-        const KinolunePlusAccountSlot(),
-        search,
-        if (_query.text.trim().isEmpty && Services.of(context).sources.isEmpty)
+        if (found == null) const KinolunePlusAccountSlot(),
+        if (found == null && Services.of(context).sources.isEmpty)
           const _FirstSourceButton(),
         found ??
             _GroupList(
@@ -429,6 +462,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onAim: (g) => _aimed.value = g,
               onOpen: (g) => _openGroup(context, g, entries),
             ),
+        if (found == null)
+          KeyedSubtree(
+            key: const ValueKey('settings-tv-search'),
+            child: search,
+          ),
       ],
     );
   }
@@ -903,18 +941,21 @@ class _GroupTile extends StatelessWidget {
           final ink = plaque ? KColors.focusLabel : null;
           return AnimatedContainer(
             duration: PaMotion.of(context).duration(KMotion.focus),
-            margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
+            margin: d.isTv ? tvRowMargin : EdgeInsets.zero,
+            constraints: BoxConstraints(minHeight: d.isTv ? 52 : 0),
             padding: EdgeInsets.symmetric(
-              horizontal: d.isTv ? 14 - tvPlaqueGap : 12,
-              vertical: d.isTv ? 9 - tvPlaqueGap : 10,
+              horizontal: d.isTv ? 16 : 12,
+              vertical: d.isTv ? 8 : 10,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(d.controlRadius),
+              borderRadius: BorderRadius.circular(
+                d.isTv ? tvRowRadius : d.controlRadius,
+              ),
               color: plaque
                   ? KColors.focusFill
                   : focused
                   ? KColors.overlay(.09)
-                  : KColors.overlay(0),
+                  : settingsRowColour(context),
             ),
             child: Row(
               children: [
@@ -1226,6 +1267,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.profilesSwitch,
           l.profilesManage,
           l.profilesPickerOnStart,
+          if (KDensity.of(context).isTv) l.tvAskOnWake,
           l.profilesAppLock,
           l.profilesSearchLock,
         ],
@@ -1239,7 +1281,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.sourcesManage,
         l.addSourceTitle,
         l.settingsScanNow,
-        for (final s in services.sources) s.name,
+        for (final s in services.sources) l.placeName(s.name),
         if (services.reviewInbox != null) l.reviewInboxTitle,
       ],
     ),
@@ -1377,13 +1419,16 @@ List<_Entry> _settingsEntries(BuildContext context) {
       SettingsGroup.about,
       const _AboutSection(),
       terms: [
-        l.settingsUpdatesAboutTitle,
+        _aboutTitle(l),
         l.settingsAboutApp(kAppName),
         l.settingsOnboarding,
         l.healthSettingsTile,
       ],
       hints: [l.healthSettingsTileSubtitle],
-      words: [l.settingsAboutTitle, l.settingsAboutSubtitle(kBuildVersion)],
+      words: [
+        l.settingsAboutTitle,
+        l.settingsAboutSubtitle(const BuildInfo().shownVersion),
+      ],
     ),
     // ------------------------------------------------------- advanced
     _Entry(
@@ -1411,6 +1456,9 @@ List<_Entry> _settingsEntries(BuildContext context) {
         if (androidPlayerChoiceAvailable) l.settingsAndroidPlayer,
         if (_remoteAllowed(context)) l.settingsRemoteAllowed,
         if (_remotePanel(context)) l.settingsRemotePanel,
+      ],
+      advancedParts: [
+        if (androidPlayerChoiceAvailable) l.settingsAndroidPlayer,
       ],
       hints: [
         ...kOnlineSubtitlesWords,
@@ -1468,10 +1516,12 @@ List<_Entry> _settingsEntries(BuildContext context) {
       terms: [
         l.scrobbleTitle,
         if (services.scrobbling.available) ...[
-          'Last.fm',
-          services.scrobbling.needsOwnLastfmKey
-              ? l.scrobbleLastfmKey
-              : l.scrobbleLastfmKeyOptional,
+          if (services.scrobbling.offersLastfm) ...[
+            'Last.fm',
+            services.scrobbling.needsOwnLastfmKey
+                ? l.scrobbleLastfmKey
+                : l.scrobbleLastfmKeyOptional,
+          ],
           'ListenBrainz',
         ],
       ],
@@ -1523,7 +1573,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
       hints: [l.availabilitySettingsTileSubtitle],
     ),
     // SYNC-011: Trakt sign-in, sync, the user's own Trakt app.
-    if (services.trakt != null)
+    if (services.trakt case final trakt?
+        when AppFlavor.keylessServices || trakt.configured)
       _Entry(
         SettingsGroup.devices,
         const TraktSettingsSection(),
@@ -1576,7 +1627,9 @@ List<_Entry> _settingsEntries(BuildContext context) {
         terms: [l.filesStorageTitle],
         words: [l.filesStorageHint, l.filesStorageAuto, l.filesStorageDevice],
       ),
-    if (ExperimentalSettingsSection.offered(services))
+    // Not in store builds: the App Store takes only what is finished
+    // (guideline 2.2).
+    if (AppFlavor.isFull && ExperimentalSettingsSection.offered(services))
       _Entry(
         SettingsGroup.about,
         const ExperimentalSettingsSection(),
@@ -1772,6 +1825,15 @@ class _ProfilesSection extends StatelessWidget {
               value: ctl.pickerOnStart,
               onChanged: (v) => _toggle(context, () => ctl.setPickerOnStart(v)),
             ),
+            if (KDensity.of(context).isTv)
+              SettingsSwitchTile(
+                key: const ValueKey('settings-profiles-ask-on-wake'),
+                icon: Icons.bedtime_off_outlined,
+                title: l.tvAskOnWake,
+                subtitle: l.profilesPickerOnStartSubtitle,
+                value: ctl.asksOnWake,
+                onChanged: (v) => _toggle(context, () => ctl.setAsksOnWake(v)),
+              ),
             SettingsSwitchTile(
               key: const ValueKey('settings-profiles-app-lock'),
               icon: Icons.lock_outline,
@@ -1846,58 +1908,67 @@ class _SourceTile extends StatelessWidget {
   final MediaSource source;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Services.of(context).availability,
+    builder: (context, _) => _tile(context),
+  );
+
+  Widget _tile(BuildContext context) {
     final services = Services.of(context);
-    final smb = source.kind == SourceKind.smb;
+    final managed = services.managedSource(source.id);
+    final type = managed?.type;
     final l = context.l10n;
+    final where = displayFilePath(
+      l,
+      PickedPlaylists.instance.shown(playlistDisplay(source.path)),
+    );
+    final about = [
+      // The app's own folder, or one named by its place, says it already.
+      if (where != l.devicesThisDeviceTag && where != l.placeName(source.name))
+        where,
+      if (source.username != null) l.settingsSourceUser(source.username!),
+    ].join('  ·  ');
+    final scanning =
+        services.scanning && services.scanningSources.contains(source.id);
+    // The scan's own row may be far below: what went wrong is said here, as
+    // long as it is so (BUG-454).
+    final error = switch (services.scanErrorOf(source.id)) {
+      final e? when !scanning => classifySourceMessage(e),
+      _ => null,
+    };
     return SettingsTile(
-      icon: smb ? Icons.lan_outlined : Icons.folder_outlined,
-      title: smb ? '${source.name}  ${l.settingsSourceSmbSuffix}' : source.name,
-      subtitle: [
-        displayFilePath(l, playlistDisplay(source.path)),
-        if (source.username != null) l.settingsSourceUser(source.username!),
-      ].join('  ·  '),
+      icon: sourcePlaceIcon(type ?? SourceType.local),
+      title: l.placeName(source.name),
+      subtitle: error != null
+          ? sourceErrorText(l, error)
+          : about.isEmpty
+          ? null
+          : about,
+      subtitleLines: error != null ? 3 : 1,
+      // What is wrong with it and what to do is said there.
+      onTap: () => _push(context, const SourcesScreen()),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           // UI-053: the monitor's status of the source.
-          SourceAvailabilityDot(sourceId: source.id),
+          SourceAvailabilityDot(
+            sourceId: source.id,
+            local: type == SourceType.local,
+          ),
           IconButton(
             tooltip: l.settingsScanSource,
             onPressed: services.scanning
                 ? null
                 : () => services.scan(sourceId: source.id),
-            icon: const Icon(Icons.refresh),
+            icon: scanning
+                ? const KWaiting(size: 24)
+                : const Icon(Icons.refresh),
           ),
           IconButton(
             tooltip: l.settingsRemoveSource,
-            onPressed: () async {
-              final ok = await showKDialog<bool>(
-                context: context,
-                builder: (c) => KWindow(
-                  title: l.settingsRemoveSourceTitle,
-                  message: [
-                    l.settingsRemoveSourceBody(source.name),
-                    // BUG-234: only network sources have downloads.
-                    if (source.kind != SourceKind.localFolder)
-                      l.sourcesRemoveDownloads,
-                  ].join('\n\n'),
-                  actions: [
-                    KButton(
-                      label: l.commonCancel,
-                      autofocus: true,
-                      onPressed: () => Navigator.pop(c, false),
-                    ),
-                    KButton(
-                      label: l.settingsRemove,
-                      primary: true,
-                      onPressed: () => Navigator.pop(c, true),
-                    ),
-                  ],
-                ),
-              );
-              if (ok == true) await services.deleteSource(source.id);
-            },
+            onPressed: managed == null
+                ? null
+                : () => askRemoveSource(context, managed),
             icon: const Icon(Icons.delete_outline),
           ),
         ],
@@ -1959,7 +2030,9 @@ class _ScanTile extends StatelessWidget {
         : scanning
         ? scanStatusText(l, p)
         : p.error != null
-        ? l.settingsScanFailed(p.error!)
+        ? l.settingsScanFailed(
+            sourceErrorText(l, classifySourceMessage(p.error!)),
+          )
         : l.settingsScanUpToDate(p.filesFound);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2505,6 +2578,26 @@ class _TwitchSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([services.showTwitch, services.twitch]),
+      builder: (context, _) => _section(
+        context,
+        services,
+        // Switched off and signed out, the rest changes nothing; the search
+        // finds it all the same.
+        used:
+            services.showTwitch.value ||
+            services.twitch.account != null ||
+            SettingsFound.of(context) != null,
+      ),
+    );
+  }
+
+  Widget _section(
+    BuildContext context,
+    AppServices services, {
+    required bool used,
+  }) {
     final l = context.l10n;
     return SettingsSection(
       key: const ValueKey('settings-section-twitch'),
@@ -2524,50 +2617,52 @@ class _TwitchSection extends StatelessWidget {
             onChanged: services.setShowTwitch,
           ),
         ),
-        // TWI-046: how often «Сейчас в эфире» on Home asks Twitch.
-        ValueListenableBuilder<Duration>(
-          valueListenable: HomeLiveRefresh.of(services.preferences),
-          builder: (context, period, _) => SettingsChoiceTile<Duration>(
-            key: const ValueKey('settings-home-live-refresh'),
-            icon: Icons.update_rounded,
-            title: l.settingsHomeLiveRefresh,
-            hint: l.settingsHomeLiveRefreshHint,
-            value: period,
-            options: homeLiveRefreshOptions,
-            label: (d) => switch (d.inSeconds) {
-              < 60 => l.settingsHomeLiveEverySeconds(d.inSeconds),
-              60 => l.settingsHomeLiveEveryMinute,
-              _ => l.settingsHomeLiveEveryMinutes(d.inMinutes),
-            },
-            onChanged: HomeLiveRefresh.of(services.preferences).set,
+        if (used) ...[
+          // TWI-046: how often «Сейчас в эфире» on Home asks Twitch.
+          ValueListenableBuilder<Duration>(
+            valueListenable: HomeLiveRefresh.of(services.preferences),
+            builder: (context, period, _) => SettingsChoiceTile<Duration>(
+              key: const ValueKey('settings-home-live-refresh'),
+              icon: Icons.update_rounded,
+              title: l.settingsHomeLiveRefresh,
+              hint: l.settingsHomeLiveRefreshHint,
+              value: period,
+              options: homeLiveRefreshOptions,
+              label: (d) => switch (d.inSeconds) {
+                < 60 => l.settingsHomeLiveEverySeconds(d.inSeconds),
+                60 => l.settingsHomeLiveEveryMinute,
+                _ => l.settingsHomeLiveEveryMinutes(d.inMinutes),
+              },
+              onChanged: HomeLiveRefresh.of(services.preferences).set,
+            ),
           ),
-        ),
-        // TWI-009: "X is live" for favourites, with what the platform can
-        // honestly promise.
-        ListenableBuilder(
-          listenable: services.liveNotifications,
-          builder: (context, _) {
-            final live = services.liveNotifications;
-            final signedIn = services.twitch.account != null || live.running;
-            return SettingsSwitchTile(
-              key: const ValueKey('settings-twitch-live-notifications'),
-              icon: Icons.notifications_active_outlined,
-              title: l.settingsTwitchLiveNotifications,
-              subtitle: !signedIn
-                  ? l.settingsTwitchLiveSignIn
-                  : switch (defaultTargetPlatform) {
-                      TargetPlatform.android => l.settingsTwitchLiveAndroid,
-                      TargetPlatform.iOS => l.settingsTwitchLiveIos,
-                      _ => l.settingsTwitchLiveDesktop,
-                    },
-              subtitleLines: wholeSubtitle,
-              value: live.enabled,
-              onChanged: live.setEnabled,
-            );
-          },
-        ),
-        // TWI-050: quiet hours, while live notifications are on.
-        LiveQuietHoursTiles(live: services.liveNotifications),
+          // TWI-009: "X is live" for favourites, with what the platform can
+          // honestly promise.
+          ListenableBuilder(
+            listenable: services.liveNotifications,
+            builder: (context, _) {
+              final live = services.liveNotifications;
+              final signedIn = services.twitch.account != null || live.running;
+              return SettingsSwitchTile(
+                key: const ValueKey('settings-twitch-live-notifications'),
+                icon: Icons.notifications_active_outlined,
+                title: l.settingsTwitchLiveNotifications,
+                subtitle: !signedIn
+                    ? l.settingsTwitchLiveSignIn
+                    : switch (defaultTargetPlatform) {
+                        TargetPlatform.android => l.settingsTwitchLiveAndroid,
+                        TargetPlatform.iOS => l.settingsTwitchLiveIos,
+                        _ => l.settingsTwitchLiveDesktop,
+                      },
+                subtitleLines: wholeSubtitle,
+                value: live.enabled,
+                onChanged: live.setEnabled,
+              );
+            },
+          ),
+          // TWI-050: quiet hours, while live notifications are on.
+          LiveQuietHoursTiles(live: services.liveNotifications),
+        ],
         // TWI-019: folders, quotas, file names and import of downloads and
         // recordings (full builds; never for a profile without Streams).
         if (_twitchArchive(services))
@@ -2582,17 +2677,18 @@ class _TwitchSection extends StatelessWidget {
               ),
             ),
           ),
-        ValueListenableBuilder<bool>(
-          valueListenable: services.twitchChatPauseAnimations,
-          builder: (context, pause, _) => SettingsSwitchTile(
-            key: const ValueKey('settings-twitch-chat-pause-animations'),
-            icon: Icons.motion_photos_paused_outlined,
-            title: l.twitchChatPauseAnimations,
-            subtitle: l.settingsTwitchChatPauseAnimationsSubtitle,
-            value: pause,
-            onChanged: services.setTwitchChatPauseAnimations,
+        if (used)
+          ValueListenableBuilder<bool>(
+            valueListenable: services.twitchChatPauseAnimations,
+            builder: (context, pause, _) => SettingsSwitchTile(
+              key: const ValueKey('settings-twitch-chat-pause-animations'),
+              icon: Icons.motion_photos_paused_outlined,
+              title: l.twitchChatPauseAnimations,
+              subtitle: l.settingsTwitchChatPauseAnimationsSubtitle,
+              value: pause,
+              onChanged: services.setTwitchChatPauseAnimations,
+            ),
           ),
-        ),
         // TWI-053: what is kept of the chats, its size, deleting it.
         if (services.visibleHistory != null)
           SettingsTile(
@@ -2863,7 +2959,7 @@ class _PrivacySection extends StatelessWidget {
         SettingsLinkTile(
           icon: Icons.policy_outlined,
           title: l.settingsPrivacyPolicy,
-          url: kPrivacyPolicyUrl,
+          url: privacyPolicyUrl(context.l10n.localeName).toString(),
         ),
       ],
     );
@@ -2871,6 +2967,10 @@ class _PrivacySection extends StatelessWidget {
 }
 
 // ------------------------------------------------------------------- about
+
+/// A store updates its builds by itself: no word of updates there.
+String _aboutTitle(AppLocalizations l) =>
+    AppFlavor.isFull ? l.settingsUpdatesAboutTitle : l.settingsAboutTitle;
 
 class _AboutSection extends StatelessWidget {
   const _AboutSection();
@@ -2881,7 +2981,7 @@ class _AboutSection extends StatelessWidget {
     return SettingsSection(
       key: const ValueKey('settings-section-about'),
       icon: Icons.info_outline,
-      title: l.settingsUpdatesAboutTitle,
+      title: _aboutTitle(l),
       children: [
         // UI-044: «Всё ли в порядке» — basic, so everybody finds it.
         SettingsTile(
@@ -2894,7 +2994,7 @@ class _AboutSection extends StatelessWidget {
         SettingsTile(
           icon: Icons.info_outline,
           title: l.settingsAboutApp(kAppName),
-          value: kBuildVersion,
+          value: Services.of(context).buildInfo.shownVersion,
           onTap: () => _push(context, const AboutScreen()),
         ),
         // UI-004: the first-run setup, again.

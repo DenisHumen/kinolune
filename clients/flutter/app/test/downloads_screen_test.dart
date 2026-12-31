@@ -284,7 +284,7 @@ void main() {
     // Before the reload (150 ms later), which brings the fake's own state.
     await t.pump(const Duration(milliseconds: 20));
     await t.pump(const Duration(milliseconds: 20));
-    expect(find.textContaining('Downloading'), findsWidgets);
+    expect(find.textContaining('256 MB of 1 GB · 26%'), findsOneWidget);
     await settle(t, 4);
     expect(backend.reads, greaterThan(reads));
     backend.job(
@@ -547,6 +547,10 @@ void main() {
     await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
     await settle(t, 6);
     expect(_key('nav-downloads'), findsOneWidget);
+    // BUG-628: a screen reader hears how far it is, not a bare «1».
+    final said = t.getSemantics(_key('nav-downloads')).getSemanticsData();
+    expect(said.tooltip, contains('50'));
+    expect(said.label, isEmpty);
     await t.tap(_key('nav-downloads'));
     await settle(t, 6);
     expect(_key('downloads-page'), findsOneWidget);

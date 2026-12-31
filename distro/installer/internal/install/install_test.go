@@ -82,6 +82,10 @@ func (f *fakeRunner) Run(_ context.Context, c Cmd) ([]byte, error) {
 			}
 			return nil, os.Mkdir(c.Args[0], 0o755)
 		}
+	case "systemd-cryptenroll":
+		if strings.Contains(strings.Join(c.Args, " "), "--recovery-key") {
+			return []byte(testRecoveryKey + "\n"), nil
+		}
 	case "chpasswd":
 		if !strings.HasSuffix(c.Stdin, "\n") || !c.SecretStdin {
 			f.t.Errorf("chpasswd stdin not a secret line: %+v", c)

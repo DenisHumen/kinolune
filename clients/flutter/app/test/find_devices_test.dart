@@ -578,7 +578,9 @@ void main() {
     final pc = FakeDeviceSync.demo();
     final services = await _services(pc);
     final ids = <String>[];
-    for (final name in ['NAS', 'Old disk']) {
+    // The second name is the app's own, kept in Ukrainian (BUG-484).
+    final uk = lookupAppLocalizations(const Locale('uk'));
+    for (final name in ['NAS', uk.filesStorageDevice]) {
       final s = await services.sourceManager.create(
         SourceDraft(type: SourceType.smb, name: name, address: 'smb://x/$name'),
       );
@@ -595,7 +597,10 @@ void main() {
     await t.tap(_key('home-left-keep'));
     await settle(t);
     expect(pc.kept, [ids.first]);
-    expect(find.text(en.familyLeftSource('Old disk')), findsOneWidget);
+    expect(
+      find.text(en.familyLeftSource(en.filesStorageDevice)),
+      findsOneWidget,
+    );
     await showClearOfBar(t, _key('home-left-remove'));
     await t.tap(_key('home-left-remove'));
     pc.left.clear();
@@ -761,8 +766,12 @@ void main() {
     expect(told, isEmpty);
     adult = true;
     await ask();
-    await ask();
+    pc.emitJoinRequests();
+    await pumpEventQueue();
     expect(told, ['ask MacBook Air']);
+    // It ran out, the device asks anew (BUG-652).
+    await ask();
+    expect(told, ['ask MacBook Air', 'ask MacBook Air']);
   });
 
   // ------------------------------------------- languages, large text

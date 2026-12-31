@@ -85,6 +85,10 @@ class UpNextController extends ChangeNotifier {
   /// Time left in [UpNextPhase.countdown].
   Duration get remaining => _remaining;
 
+  /// Whether the countdown to [item] is on, or waits for [resumeCountdown].
+  bool counts(UpNextItem item) =>
+      _item == item && (_phase == UpNextPhase.countdown || _paused);
+
   /// Shows the card for [item] (restarts the countdown).
   void show(UpNextItem item) {
     _timer?.cancel();

@@ -36,6 +36,7 @@ import 'achievements/foreign_player.dart';
 import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
+import 'platform/apple_language.dart';
 import 'platform/app_links.dart'
     show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
 import 'platform/app_menu.dart';
@@ -51,6 +52,7 @@ import 'platform/system_index.dart';
 import 'platform/system_shortcuts.dart';
 import 'platform/title_handoff.dart';
 import 'platform/window_controls.dart';
+import 'profiles/ask_on_wake.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
@@ -167,6 +169,11 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   /// UI-077: the library for Siri, Shortcuts and Spotlight; never the demo.
   late final SystemIndex _systemIndex = SystemIndex(widget.services);
 
+  /// BUG-447: the language of the app for what the system writes in it.
+  late final AppleLanguage _appleLanguage = AppleLanguage(
+    widget.services.locale,
+  );
+
   /// UI-082: the title on screen for the user's other Apple devices; never
   /// the demo.
   late final TitleHandoff _titleHandoff = TitleHandoff(widget.services);
@@ -217,6 +224,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     // Before the one of the navigator: what lies over the pages goes first.
     WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
+    if (!AppConfig.demo) widget.services.openDemo = _useDemo;
     registerAppLicenses();
     usePlayerCovers();
     _lifecycle;
@@ -225,6 +233,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _continueWidget.start().ignore();
     if (!AppConfig.demo) {
       _systemIndex.start().ignore();
+      _appleLanguage.start();
       _titleHandoff.start();
     }
     // PKG-021: release smoke test, only with KINOLUNE_SMOKE_PLAY set.
@@ -381,6 +390,14 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     shell?.navigatorOf(Section.home)?.popUntil((r) => r.isFirst);
   }
 
+  /// The section on the screen; null while something covers the shell.
+  BuildContext? _sectionPage() {
+    final nav = _navigatorKey.currentState;
+    if (nav == null || nav.canPop()) return null;
+    final shell = _shellBelow(nav.context);
+    return shell?.navigatorOf(shell.section)?.context;
+  }
+
   /// The shell under [context] (the root navigator's), if any.
   static AppShellState? _shellBelow(BuildContext context) {
     AppShellState? found;
@@ -405,6 +422,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _sessionCover.dispose();
     _continueWidget.dispose();
     _systemIndex.dispose();
+    _appleLanguage.dispose();
     _titleHandoff.dispose();
     _gamepad?.stop();
     _lifecycle.dispose();
@@ -448,6 +466,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
       personal: clips == null ? FakePersonalMedia.demo() : null,
       reviewInbox: clips == null ? FakeReviewInbox.demo() : null,
     );
+    demo.leaveDemo = _leaveDemo;
     await demo.init();
     return demo;
   }
@@ -572,51 +591,58 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   }
 
   Widget _noticesInner(Widget child, Widget? standing) => PersonalPrivacy(
-    child: RemoteInputHost(
-      sync: _services.sync,
-      notices: _services.notices,
-      navigatorKey: _navigatorKey,
-      tv: _formFactor == FormFactor.tv,
-      phone: _formFactor == FormFactor.phone,
-      // SUB-005: the TV's card and the phone's notice (UI-027).
-      appNotifier: _services.notifier,
-      // UI-050: a phone controls the player here.
-      child: RemoteTargetHost(
-        services: _services,
+    // DSN-073: a TV that wakes up asks who is watching.
+    child: AskOnWake(
+      enabled: _formFactor == FormFactor.tv,
+      child: RemoteInputHost(
+        sync: _services.sync,
+        notices: _services.notices,
         navigatorKey: _navigatorKey,
-        enabled: _formFactor != FormFactor.phone,
-        goHome: _goHome,
-        // SYNC-015: «“TV” wants to join» on every trusted device.
-        child: TwitchWatchHost(
-          controller: _services.twitchWatch,
-          notifier: _services.notifier,
+        tv: _formFactor == FormFactor.tv,
+        phone: _formFactor == FormFactor.phone,
+        // SUB-005: the TV's card and the phone's notice (UI-027).
+        appNotifier: _services.notifier,
+        // UI-050: a phone controls the player here.
+        child: RemoteTargetHost(
+          services: _services,
           navigatorKey: _navigatorKey,
-          phone: _formFactor == FormFactor.phone,
-          tv: _formFactor == FormFactor.tv,
-          child: FamilyJoinHost(
-            sync: _services.sync,
-            canShareSources: () => hasShareableSources(_services.sourceManager),
-            profiles: _services.profileControl,
-            account: accountOffered
-                ? () => sharedAccountController(_services.secureStore)
-                : null,
-            held: PlayerScreen.anyOpen,
+          enabled: _formFactor != FormFactor.phone,
+          goHome: _goHome,
+          // SYNC-015: «“TV” wants to join» on every trusted device.
+          child: TwitchWatchHost(
+            controller: _services.twitchWatch,
+            notifier: _services.notifier,
             navigatorKey: _navigatorKey,
-            child: InAppNoticeHost(
-              notices: _services.notices,
-              navigatorKey: _navigatorKey,
-              // BUG-016: cards wait while a video plays.
+            phone: _formFactor == FormFactor.phone,
+            tv: _formFactor == FormFactor.tv,
+            child: FamilyJoinHost(
+              sync: _services.sync,
+              canShareSources: () =>
+                  hasShareableSources(_services.sourceManager),
+              profiles: _services.profileControl,
+              account: accountOffered
+                  ? () => sharedAccountController(_services.secureStore)
+                  : null,
               held: PlayerScreen.anyOpen,
-              // BUG-177: and while a dialog or a menu is open.
-              popups: PopupRouteWatch.open,
-              // DSN-053: under the floating bar of the sections.
-              top: AppShell.chromeTop,
-              standing: standing,
-              // SUB-023: unlocked achievements, over a playing video too.
-              child: AchievementWindowHost(
-                controller: _services.achievements,
-                held: ForeignPlayer.open,
-                child: child,
+              navigatorKey: _navigatorKey,
+              child: InAppNoticeHost(
+                notices: _services.notices,
+                navigatorKey: _navigatorKey,
+                page: _sectionPage,
+                // BUG-016: cards wait while a video plays.
+                held: PlayerScreen.anyOpen,
+                // BUG-177: and while a dialog or a menu is open.
+                popups: PopupRouteWatch.open,
+                profiles: _services.profileControl,
+                // DSN-053: under the floating bar of the sections.
+                top: AppShell.chromeTop,
+                standing: standing,
+                // SUB-023: unlocked achievements, over a playing video too.
+                child: AchievementWindowHost(
+                  controller: _services.achievements,
+                  held: ForeignPlayer.open,
+                  child: child,
+                ),
               ),
             ),
           ),
@@ -835,29 +861,36 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                               ),
                             Expanded(
                               key: const ValueKey('app-pages'),
-                              child: Column(
-                                children: [
-                                  Expanded(
-                                    child: MediaQuery.removePadding(
-                                      context: context,
-                                      // The banner above has taken the status
-                                      // bar's space.
-                                      removeTop: libmpvWarning || demoBanner,
-                                      // The strip below pads for the edge of
-                                      // the screen.
-                                      removeBottom: !tv && secrets != null,
-                                      child: child!,
+                              // BUG-604: a route hides from a screen reader
+                              // all that is drawn before it. In a container
+                              // of its own it does not reach the banners.
+                              child: Semantics(
+                                container: true,
+                                explicitChildNodes: true,
+                                child: Column(
+                                  children: [
+                                    Expanded(
+                                      child: MediaQuery.removePadding(
+                                        context: context,
+                                        // The banner above has taken the status
+                                        // bar's space.
+                                        removeTop: libmpvWarning || demoBanner,
+                                        // The strip below pads for the edge of
+                                        // the screen.
+                                        removeBottom: !tv && secrets != null,
+                                        child: child!,
+                                      ),
                                     ),
-                                  ),
-                                  // On a TV the slot is page, not a strip.
-                                  if (secrets != null)
-                                    tv
-                                        ? ColoredBox(
-                                            color: KColors.bgBase,
-                                            child: secrets,
-                                          )
-                                        : secrets,
-                                ],
+                                    // On a TV the slot is page, not a strip.
+                                    if (secrets != null)
+                                      tv
+                                          ? ColoredBox(
+                                              color: KColors.bgBase,
+                                              child: secrets,
+                                            )
+                                          : secrets,
+                                  ],
+                                ),
                               ),
                             ),
                           ],

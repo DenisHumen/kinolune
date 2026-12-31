@@ -114,7 +114,7 @@
 
 ### 5.2. Аккаунт Kinolune
 
-Аккаунт бесплатный и нужен только тем, кому он полезен: на него активируют подарочные коды Kinolune+, и он один на все ваши устройства. Пароля у нас нет: вы входите через Google (позже — и через Apple) в своём браузере, приложение ваш пароль не видит.
+Аккаунт бесплатный и нужен только тем, кому он полезен: на него активируют подарочные коды Kinolune+, и он один на все ваши устройства. Пароля у нас нет: вы входите через Google или Apple в своём браузере, приложение ваш пароль не видит.
 
 Когда вы открываете экран входа, приложение спрашивает сервер, какие способы входа есть. В этом запросе о вас ничего нет.
 
@@ -171,7 +171,8 @@
 
 - Вопросы: [GitHub Issues](https://github.com/DenisHumen/kinolune/issues).
 - Уязвимости и приватные обращения: [Private Vulnerability Reporting](https://github.com/DenisHumen/kinolune/security/advisories/new).
-- Email для обращений по приватности: *будет добавлен владельцем перед публикацией в сторах (Google Play требует контакт).*
+- Помощь и все способы связи: <https://kinolune.com/ru/support/>.
+- Email для обращений по приватности: *будет добавлен владельцем перед публикацией в Google Play (он требует адрес).*
 
 ---
 
@@ -283,7 +284,7 @@ There is nothing else in it: no device name, no account, nothing about your libr
 
 ### 5.2. The Kinolune account
 
-The account is free and only for those who have a use for it: Kinolune+ gift codes are added to it, and it is one for all your devices. We have no password of yours: you sign in with Google (later with Apple too) in your own browser, and the app never sees your password.
+The account is free and only for those who have a use for it: Kinolune+ gift codes are added to it, and it is one for all your devices. We have no password of yours: you sign in with Google or Apple in your own browser, and the app never sees your password.
 
 When you open the sign-in screen, the app asks the server which ways to sign in it offers. That request says nothing about you.
 
@@ -340,7 +341,8 @@ This policy changes only through a public pull request in the repository, and it
 
 - Questions: [GitHub Issues](https://github.com/DenisHumen/kinolune/issues).
 - Vulnerabilities and private reports: [Private Vulnerability Reporting](https://github.com/DenisHumen/kinolune/security/advisories/new).
-- Privacy contact email: *to be added by the owner before store submission (Google Play requires a contact).*
+- Help and every way to reach us: <https://kinolune.com/en/support/>.
+- Privacy contact email: *to be added by the owner before publishing on Google Play, which requires an address.*
 
 ---
 
@@ -351,7 +353,7 @@ This policy changes only through a public pull request in the repository, and it
 Повний текст політики — російською та англійською вище. Тут — усе, що стосується нашого сервера.
 
 - **Ми не знаємо, що ви дивитеся.** Медіатека, історія переглядів, пошук і паролі до нас не потрапляють. Реклами й трекінгу немає.
-- **Обліковий запис необов'язковий і безкоштовний.** Усе на ваших пристроях і вашому сервері працює без нього. Вхід — через Google (згодом і через Apple) у вашому браузері; пароля ми не бачимо.
+- **Обліковий запис необов'язковий і безкоштовний.** Усе на ваших пристроях і вашому сервері працює без нього. Вхід — через Google або Apple у вашому браузері; пароля ми не бачимо.
 - **Що зберігає сервер, коли ви увійшли:** випадковий номер облікового запису, дату створення та другий випадковий номер — для магазинів; через кого ви увійшли, ваш номер там, **пошту**, дати першого й останнього входу; фото облікового запису, якщо воно є, — маленький квадрат, який сервер малює наново з фото Google або з вибраного вами файлу, звідки воно й коли поставлене (доки ви його не зміните, не приберете чи не видалите обліковий запис; у резервних копіях попереднє фото лишається ще до 31 дня; позначка «фото прибрано» зберігається, щоб фото Google не повернулося само); відбиток ключа сеансу, його початок і строк (до виходу або 30 днів без використання); пристрої — відкритий ключ, платформа, дати (поки існує обліковий запис: вихід цей запис не стирає); до якого числа діє Kinolune+ і звідки вона. Для входу в обліковий запис ми просимо в Google підтвердження входу, адресу пошти й основні дані профілю (`openid`, `email`, `profile`). З профілю беремо лише фото: під час входу сервер завантажує його й зберігає зменшену копію. Ім'я Google надсилає разом із ним, ми його не зберігаємо. Apple фото не передає. Змінити чи прибрати фото можна на сторінці облікового запису, і наступний вхід цього не змінить. Інші користувачі його не бачать, в адмінці Kinolune його немає. Місце зйомки та інші приховані дані файлу не зберігаються. Пошта й номер потрібні лише для входу й підтримки, фото — лише щоб показати його вам. Ці дані ми не продаємо, не передаємо, не використовуємо для реклами й не навчаємо на них ШІ.
 - **IP-адресу** сервер бачить, як за будь-якого запиту; для захисту від перебору до доби зберігає її відбиток, зроблений із секретним ключем. Ключа в базі немає, і за самою базою адресу не відновити; сама адреса не записується.
 - **Новий пристрій.** Удома ваші пристрої знаходять один одного самі, домашньою мережею: у ній видно лише мітку облікового запису, за якою не можна впізнати ні вас, ні ваш номер, а на наш сервер нічого не йде. Якщо новий пристрій не вдома, а в обліковому записі є Kinolune+, сервер передає його запит іншим вашим відкритим застосункам і одразу забуває. Запит зашифрований: ми бачимо, які пристрої облікового запису зв'язалися, коли й скільки даних пройшло, але не назви пристроїв, не малюнки для звіряння й не ключ. Впустити пристрій можете лише ви, на своєму пристрої.

@@ -83,6 +83,10 @@ pub struct Tokens {
     pub expires_in: u64,
     /// Single use: every exchange gives a new one.
     pub refresh_token: String,
+    /// The paired device the session ends with; `None` also from a server
+    /// before API 1.29.
+    #[serde(default)]
+    pub device_id: Option<String>,
 }
 
 impl std::fmt::Debug for Tokens {
@@ -693,6 +697,12 @@ pub struct Playback {
     /// The subtitle stream that is drawn into the video: it is pictures.
     #[serde(default)]
     pub drawn_subtitle_stream: Option<u32>,
+    /// Audio streams of the file (API 1.28).
+    #[serde(default)]
+    pub audio_streams: Option<u32>,
+    /// Subtitle streams of the file (API 1.28).
+    #[serde(default)]
+    pub subtitle_streams: Option<u32>,
 }
 
 /// What a metadata provider said, as the server keeps it (SRV-032).

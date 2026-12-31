@@ -37,7 +37,7 @@
 "Watched titles come after the rest in Movies and TV Shows." = "Переглянуте стоїть після решти у «Фільмах» і «Серіалах».";
 "Enter the password for «%@»" = "Введіть пароль для джерела «%@»";
 "The source did not accept this password. Try again." = "Джерело не прийняло цей пароль. Спробуйте ще раз.";
-"This library came from another device. Its passwords stay there, so Apple TV asks once and keeps the password in its Keychain." = "Медіатека прийшла з іншого пристрою, а паролі залишилися там. Apple TV запитає пароль один раз і збереже його у В'язці ключів.";
+"This library came from another device. Its passwords stay there, so Apple TV asks once and keeps the password in its Keychain." = "Медіатека прийшла з іншого пристрою, а паролі залишилися там. Apple TV запитає пароль один раз і збереже його у В’язці ключів.";
 "User: %@" = "Користувач: %@";
 "Password" = "Пароль";
 "Save" = "Зберегти";
@@ -55,8 +55,9 @@
 "Search" = "Пошук";
 "Settings" = "Налаштування";
 "The library could not be opened" = "Не вдалося відкрити медіатеку";
+"Close Kinolune and open it again. If that does not help, restart the Apple TV." = "Закрийте Kinolune і відкрийте знову. Якщо не допоможе, перезавантажте Apple TV.";
 "Your library is empty" = "Медіатека порожня";
-"Movies and shows appear here after a source is scanned." = "Фільми й серіали з'являться тут після перевірки джерела.";
+"Movies and shows appear here after a source is scanned." = "Фільми й серіали з’являться тут після перевірки джерела.";
 "Continue Watching" = "Продовжити перегляд";
 "Recently Added Movies" = "Нові фільми";
 "Recently Added Shows" = "Нові серіали";
@@ -67,7 +68,7 @@
 "Demo" = "Демо";
 "No movies yet" = "Фільмів поки немає";
 "No shows yet" = "Серіалів поки немає";
-"They appear here after a source is scanned." = "Вони з'являться тут після перевірки джерела.";
+"They appear here after a source is scanned." = "Вони з’являться тут після перевірки джерела.";
 "This item is no longer in the library" = "Цього більше немає в медіатеці";
 "Its file may have been removed or renamed." = "Можливо, файл видалили або перейменували.";
 "Movie" = "Фільм";
@@ -75,6 +76,7 @@
 "Go to Show" = "До серіалу";
 "%lld%% watched" = "Переглянуто %lld %%";
 "%lld min" = "%lld хв";
+"%lld min left" = "Залишилося %lld хв";
 "S%lld · E%lld" = "С%1$lld · Е%2$lld";
 "Season %lld" = "Сезон %lld";
 "Specials" = "Спецвипуски";
@@ -92,6 +94,11 @@
 "Cloud Sync" = "Хмарна синхронізація";
 "Included" = "Доступно";
 "Needs Kinolune+" = "Потрібна Kinolune+";
+"Free Kinolune+ until %@" = "Безкоштовний Kinolune+ — до %@";
+"Last day of free Kinolune+" = "Останній день безкоштовного Kinolune+";
+"Free Kinolune+ has ended" = "Безкоштовний Kinolune+ закінчився";
+"Nothing will be charged." = "Гроші не спишуться.";
+"Nothing was charged." = "Гроші не списано.";
 "Everything on this TV works without a subscription. These need Kinolune servers." = "На цьому телевізорі все працює без підписки. Цим функціям потрібні сервери Kinolune.";
 "Too many wrong PINs. Try again in %lld s." = "Забагато неправильних PIN. Спробуйте через %lld с.";
 "Delete" = "Видалити";
@@ -129,7 +136,7 @@
 "Not set" = "Не задано";
 "None" = "Немає";
 "Status" = "Стан";
-"Sources are added and scanned in Kinolune on a phone or a computer." = "Джерела додають і перевіряють у Kinolune на телефоні або комп'ютері.";
+"Sources are added and scanned in Kinolune on a phone or a computer." = "Джерела додають і перевіряють у Kinolune на телефоні або комп’ютері.";
 "Unreachable: %@" = "Недоступне: %@";
 "Scanned %@" = "Перевірено: %@";
 "Scanning…" = "Перевіряється…";
@@ -262,17 +269,17 @@
 
 /* Setting up this Apple TV (TV-008) */
 "Set up this Apple TV" = "Налаштування цього Apple TV";
-"No Kinolune on a phone or a computer yet?" = "Ще немає Kinolune на телефоні чи комп'ютері?";
+"No Kinolune on a phone or a computer yet?" = "Ще немає Kinolune на телефоні чи комп’ютері?";
 "Add manually" = "Додати вручну";
 "Add a source" = "Додати джерело";
 "Add source" = "Додати джерело";
-"This Apple TV is already set up with your devices." = "Цей Apple TV уже з'єднано з вашими пристроями.";
+"This Apple TV is already set up with your devices." = "Цей Apple TV уже з’єднано з вашими пристроями.";
 "Transfer settings from your phone" = "Перенести налаштування з телефона";
 "On your phone open Kinolune → Settings → Devices → «Set up a new device» and point the camera at this code. Sources with their passwords and profiles come over by themselves." = "На телефоні відкрийте Kinolune → Налаштування → Пристрої → «Налаштувати новий пристрій» і наведіть камеру на цей код. Джерела з паролями та профілі перенесуться самі.";
 "No camera? Type this code on the phone: %@" = "Немає камери? Введіть на телефоні код: %@";
 "Settings from «%@» are here" = "Налаштування з «%@» перенесено";
-"Profiles and their PIN locks arrive in a moment." = "Профілі та їхні PIN-замки з'являться за кілька секунд.";
-"The devices are linked, but the settings did not arrive. Add sources here or try again from the phone." = "Пристрої з'єднано, але налаштування не надійшли. Додайте джерела тут або повторіть із телефона.";
+"Profiles and their PIN locks arrive in a moment." = "Профілі та їхні PIN-замки з’являться за кілька секунд.";
+"The devices are linked, but the settings did not arrive. Add sources here or try again from the phone." = "Пристрої з’єднано, але налаштування не надійшли. Додайте джерела тут або повторіть із телефона.";
 "Start watching" = "Дивитися";
 "Stop" = "Зупинити";
 "Stopped" = "Зупинено";
@@ -282,16 +289,16 @@
 "Reading files: %lld of %lld" = "Читаємо файли: %lld із %lld";
 "Posters and descriptions: %lld of %lld" = "Постери й описи: %lld із %lld";
 "Server address" = "Адреса сервера";
-"Username (optional)" = "Ім'я користувача (необов'язково)";
-"Password (optional)" = "Пароль (необов'язково)";
+"Username (optional)" = "Ім’я користувача (необов’язково)";
+"Password (optional)" = "Пароль (необов’язково)";
 "Choose a folder" = "Вибрати папку";
 "Add and scan" = "Додати й сканувати";
-"The password stays in this Apple TV's Keychain." = "Пароль залишається у в'язці ключів цього Apple TV.";
+"The password stays in this Apple TV's Keychain." = "Пароль залишається у в’язці ключів цього Apple TV.";
 "Shared folder" = "Спільна папка";
 "On this network" = "У цій мережі";
 "Looking for shares… nothing found yet." = "Шукаємо мережеві папки… поки нічого не знайдено.";
 "The server has no shared folders for this user." = "У цього користувача немає спільних папок на сервері.";
-"The server did not accept the username or the password." = "Сервер не прийняв ім'я користувача або пароль.";
+"The server did not accept the username or the password." = "Сервер не прийняв ім’я користувача або пароль.";
 "The server does not answer. Check the address and that it is on." = "Сервер не відповідає. Перевірте адресу й чи він увімкнений.";
 "There is no such folder on the server." = "Такої папки на сервері немає.";
 "Scan again" = "Сканувати знову";

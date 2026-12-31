@@ -263,7 +263,7 @@ impl ServerCertVerifier for PinnedVerifier {
 /// exchange); kept on purpose until aws-lc-rs builds on every platform
 /// (ADR «TLS: ring до перехода на aws-lc-rs»).
 #[allow(deprecated)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
+pub(crate) fn ring_provider() -> rustls::crypto::CryptoProvider {
     rustls::crypto::ring::default_provider()
 }
 

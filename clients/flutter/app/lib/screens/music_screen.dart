@@ -46,6 +46,7 @@ import 'music/music_pages.dart';
 import 'music/music_play.dart';
 import 'music/music_widgets.dart';
 import 'music/playlist_io.dart';
+import 'music/playlist_menu.dart';
 import 'music/smart_playlist_pages.dart';
 import 'sources_screen.dart';
 import '../widgets/k_panel.dart';
@@ -233,7 +234,7 @@ class _MusicScreenState extends State<MusicScreen> {
           lens: true,
           autofocus: KDensity.of(context).isTv,
           icon: Icons.create_new_folder_outlined,
-          label: l.homeAddSource,
+          label: l.musicAddSource,
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const SourcesScreen()),
           ),
@@ -685,6 +686,14 @@ class _MusicScreenState extends State<MusicScreen> {
                     SmartPlaylistScreen(index: index, playlistId: p.id),
                     p.name,
                   ),
+                  onMenu: (at, covers, subtitle) => showSmartPlaylistMenu(
+                    context,
+                    p,
+                    p.evaluate(index.tracks),
+                    covers: covers,
+                    subtitle: subtitle,
+                    position: at,
+                  ),
                 ),
               for (final p in lists)
                 (w) => PlaylistCovers(
@@ -710,6 +719,15 @@ class _MusicScreenState extends State<MusicScreen> {
                         covers: covers,
                       ),
                       p.name,
+                    ),
+                    onMenu: (at, covers, subtitle) => showPlaylistMenu(
+                      context,
+                      music,
+                      index,
+                      p,
+                      covers: covers,
+                      subtitle: subtitle,
+                      position: at,
                     ),
                   ),
                 ),
@@ -769,6 +787,8 @@ class _MusicScreenState extends State<MusicScreen> {
     required List<CoverArt>? covers,
     required String subtitle,
     required ValueChanged<List<CoverArt>?> onTap,
+    required void Function(Offset at, List<CoverArt>? covers, String subtitle)
+    onMenu,
     IconData? mark,
   }) => AlbumCard(
     key: key,
@@ -779,6 +799,7 @@ class _MusicScreenState extends State<MusicScreen> {
     title: name,
     subtitle: subtitle,
     onTap: () => onTap(covers),
+    onContextMenu: (at) => onMenu(at, covers, subtitle),
   );
 
   Future<void> _newPlaylist(BuildContext context, LibraryMusic music) async {

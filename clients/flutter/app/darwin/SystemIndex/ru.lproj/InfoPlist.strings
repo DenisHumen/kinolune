@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* BUG-448: what the system asks the user, English is in Info.plist */
+"NSLocalNetworkUsageDescription" = "Kinolune ищет в вашей сети медиасерверы, общие папки и другие ваши устройства, чтобы включать и синхронизировать медиатеку.";
+"NSCameraUsageDescription" = "Kinolune считывает QR-код, чтобы связать это устройство с вашим сервером или войти.";
+"NSPhotoLibraryUsageDescription" = "Kinolune берёт только те фото и видео, которые вы выберете: чтобы загрузить их в ваше хранилище или поставить фото аккаунта.";

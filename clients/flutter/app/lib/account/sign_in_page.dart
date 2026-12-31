@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../branding.dart';
 import '../integration/player.dart' show ScrollFade;
+import '../flavor.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../services/external_links.dart';
@@ -74,9 +75,11 @@ class _MoonAndWords extends StatelessWidget {
       builder: (context, box) {
         final beside = box.maxWidth >= 720 && box.maxWidth > box.maxHeight;
         final height = box.maxHeight;
+        // Above the tab bar and the mini player.
+        final room = height - insets.bottom;
         final Widget page;
         if (beside) {
-          final side = math.min(height * .8, box.maxWidth * .36);
+          final side = math.min(room * .8, box.maxWidth * .36);
           page = Row(
             children: [
               Expanded(
@@ -98,12 +101,12 @@ class _MoonAndWords extends StatelessWidget {
           final side = math
               .min(
                 math.min(
-                  height * (large ? .12 : (small ? .2 : .36)),
-                  height - needs,
+                  room * (large ? .12 : (small ? .2 : .36)),
+                  room - needs,
                 ),
                 box.maxWidth * .68,
               )
-              .clamp(large || height < 600 ? 64.0 : 84.0, 340.0);
+              .clamp(large || room < 600 ? 64.0 : 84.0, 340.0);
           // Very large text on a phone: the code itself comes first.
           final bare = large && small && box.maxWidth < 600;
           page = Column(
@@ -231,7 +234,10 @@ class SignInChoice extends StatelessWidget {
     // Nothing is promised that cannot be had yet.
     final about = kinolunePlusLaunched
         ? l.accountPageFor
-        : l.accountPageForSoon;
+        : AppFlavor.isFull
+        ? l.accountPageForSoon
+        // A store takes no promises (PKG-013).
+        : l.accountPageForNow;
     final last = _MoonAndWords.wordsLast(context);
     return _MoonAndWords(
       moon: moon,
@@ -306,7 +312,9 @@ class _Legal extends StatelessWidget {
         selected: false,
         label: l.accountPagePrivacy,
         semanticLabel: l.accountPrivacy,
-        onTap: () => unawaited(openExternalLink(Uri.parse(kPrivacyPolicyUrl))),
+        onTap: () => unawaited(
+          openExternalLink(privacyPolicyUrl(context.l10n.localeName)),
+        ),
       ),
     );
   }

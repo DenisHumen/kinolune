@@ -159,6 +159,7 @@ class UploadJob {
     this.size = 0,
     this.started = false,
     this.toLibrary = false,
+    this.target,
   });
 
   final String id;
@@ -169,6 +170,12 @@ class UploadJob {
   final String dir;
   final String name;
   final NameConflict conflict;
+
+  /// The name it gets in the source, chosen once before the first byte: a
+  /// broken upload of «Film (2).mkv» goes on as «Film (2).mkv» (BUG-645).
+  String? target;
+
+  String get remoteName => target ?? name;
 
   /// [localPath] is a copy the app made (a share, a picked file on
   /// Android): deleted after the upload.
@@ -206,6 +213,7 @@ class UploadJob {
     'size': size,
     'started': started,
     if (toLibrary) 'lib': true,
+    if (target != null) 'target': target,
   };
 
   static UploadJob? fromJson(Object? j) {
@@ -233,6 +241,7 @@ class UploadJob {
       size: j['size'] is int ? j['size'] as int : 0,
       started: j['started'] == true,
       toLibrary: j['lib'] == true,
+      target: j['target'] is String ? j['target'] as String : null,
     );
   }
 }
@@ -418,15 +427,29 @@ class FilesController extends ChangeNotifier {
     return added;
   }
 
+  /// Deletes the app's own copies of [picked] that no upload took: nowhere
+  /// to put them, «Пропустить», an error. Nobody would delete a film left in
+  /// the cache (BUG-465).
+  Future<void> dropUnused(List<UploadRequest> picked) async {
+    final used = {for (final j in _jobs) j.localPath};
+    for (final r in picked) {
+      if (r.ownedCopy && !used.contains(r.localPath)) {
+        await _deleteLocal(r.localPath);
+      }
+    }
+  }
+
   /// Stops [job] and forgets it (its partial file on the source goes too).
   Future<void> cancelUpload(UploadJob job) async {
     _retryTimers.remove(job.id)?.cancel();
     files.cancel(job.id);
     _jobs.remove(job);
+    // At once: a source that is away answers much later.
+    notifyListeners();
     if (job.started) {
-      final part = '${_join(job.dir, job.name)}.part';
       try {
-        await files.deletePermanently(job.sourceId, part);
+        final part = await _partOf(job.sourceId, job.dir, job.remoteName);
+        if (part != null) await files.deletePermanently(job.sourceId, part);
       } catch (_) {}
     }
     if (job.ownedCopy) await _deleteLocal(job.localPath);
@@ -448,10 +471,23 @@ class FilesController extends ChangeNotifier {
     _pump();
   }
 
-  /// Drops finished uploads from the list.
-  void clearFinished() {
-    _jobs.removeWhere((j) => j.state == UploadState.done);
-    notifyListeners();
+  /// Drops the finished ones of [shown] from the list. With none of them left
+  /// it drops those that failed, together with what they left behind
+  /// (BUG-454).
+  Future<void> clearFinished(List<UploadJob> shown) async {
+    final done = [
+      for (final j in shown)
+        if (j.state == UploadState.done) j,
+    ];
+    if (done.isNotEmpty) {
+      _jobs.removeWhere(done.contains);
+      notifyListeners();
+      return;
+    }
+    await Future.wait([
+      for (final j in shown)
+        if (j.state == UploadState.failed) cancelUpload(j),
+    ]);
   }
 
   void _pump() {
@@ -479,8 +515,15 @@ class FilesController extends ChangeNotifier {
         job
           ..state = UploadState.done
           ..done = job.size
-          ..resultPath = _join(job.dir, job.name);
+          ..resultPath = _join(job.dir, job.remoteName);
       } else {
+        // Somebody may have removed the folder on the NAS (BUG-646).
+        if (job.dir.isNotEmpty) {
+          await files.ensureFolder(job.sourceId, job.dir);
+        }
+        if (!job.started && job.conflict == NameConflict.keepBoth) {
+          job.target = await _freeName(job);
+        }
         job.started = true;
         await _save();
         var last = DateTime.fromMillisecondsSinceEpoch(0);
@@ -489,7 +532,7 @@ class FilesController extends ChangeNotifier {
           localPath: job.localPath,
           sourceId: job.sourceId,
           dir: job.dir,
-          name: job.name,
+          name: job.remoteName,
           conflict: job.conflict,
           onProgress: (done, total) {
             job
@@ -577,11 +620,45 @@ class FilesController extends ChangeNotifier {
       if (j.toLibrary) j,
   ];
 
+  /// The unfinished file of [name] in [dir], if there is one: `name.part`,
+  /// or `.name.part.ext` in a folder of an Android phone (BUG-643).
+  Future<String?> _partOf(int sourceId, String dir, String name) async {
+    final dot = name.lastIndexOf('.');
+    final typed = dot > 0
+        ? '.${name.substring(0, dot)}.part${name.substring(dot)}'
+        : '.$name.part';
+    for (final part in ['$name.part', typed]) {
+      final path = _join(dir, part);
+      if (await files.stat(sourceId, path) != null) return path;
+    }
+    return null;
+  }
+
+  /// The name of [job] in its folder: its own, or «name (2).ext», … when
+  /// that is taken by a file or by another unfinished upload.
+  Future<String> _freeName(UploadJob job) async {
+    final name = job.name;
+    if (await files.stat(job.sourceId, _join(job.dir, name)) == null) {
+      return name;
+    }
+    final dot = name.lastIndexOf('.');
+    final stem = dot > 0 ? name.substring(0, dot) : name;
+    final ext = dot > 0 ? name.substring(dot) : '';
+    for (var n = 2; ; n++) {
+      final next = '$stem ($n)$ext';
+      if (await files.stat(job.sourceId, _join(job.dir, next)) == null &&
+          await _partOf(job.sourceId, job.dir, next) == null) {
+        return next;
+      }
+    }
+  }
+
   Future<bool> _alreadyThere(UploadJob job) async {
     try {
-      final path = _join(job.dir, job.name);
-      final part = await files.stat(job.sourceId, '$path.part');
-      if (part != null) return false;
+      final path = _join(job.dir, job.remoteName);
+      if (await _partOf(job.sourceId, job.dir, job.remoteName) != null) {
+        return false;
+      }
       final f = await files.stat(job.sourceId, path);
       return f != null && !f.isFolder && f.sizeBytes == job.size;
     } catch (_) {
@@ -656,7 +733,9 @@ class FilesController extends ChangeNotifier {
       if (id == null || !writableTypes.contains(s.type) || !s.enabled) {
         continue;
       }
-      if (await writable(id)) out.add(s);
+      // A «no» is asked again: the folder may have been opened for writing
+      // since (BUG-465).
+      if (await writable(id, fresh: _writable[id] != true)) out.add(s);
     }
     return out;
   }

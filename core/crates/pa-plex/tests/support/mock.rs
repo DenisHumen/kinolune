@@ -118,6 +118,8 @@ pub struct Mock {
     pub seen: Mutex<Vec<String>>,
     /// The user's state per item, over the fixtures' (NET-013).
     pub state: Mutex<HashMap<String, UserState>>,
+    /// Movies the server does not have yet (BUG-451).
+    pub not_yet: Mutex<Vec<String>>,
 }
 
 impl Mock {
@@ -334,8 +336,10 @@ impl Mock {
             "/library/sections/1/all" if q("type") == Some("1") => {
                 assert_eq!(q("includeGuids"), Some("1"));
                 // One movie per page.
-                let all: Vec<serde_json::Value> =
+                let mut all: Vec<serde_json::Value> =
                     serde_json::from_str(&fixture("movies.json")).unwrap();
+                let not_yet = self.not_yet.lock().unwrap().clone();
+                all.retain(|m| !not_yet.iter().any(|k| m["ratingKey"] == k.as_str()));
                 let start: usize = q("X-Plex-Container-Start").unwrap().parse().unwrap();
                 let mut page =
                     serde_json::Value::Array(all.iter().skip(start).take(1).cloned().collect());
@@ -503,6 +507,7 @@ pub fn start() -> (Arc<Mock>, String) {
         clients: Mutex::new(Vec::new()),
         seen: Mutex::new(Vec::new()),
         state: Mutex::new(HashMap::new()),
+        not_yet: Mutex::new(Vec::new()),
     });
     let m = Arc::clone(&mock);
     std::thread::spawn(move || {

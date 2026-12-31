@@ -8,6 +8,14 @@
 | Kinolune для Mac: подпись Developer ID, нотаризация, DMG без предупреждений | `release-app.yml` | `release` | сам, на теге `app-v*` |
 | iPhone, iPad и Apple TV в TestFlight | `testflight.yml` | `store` | только вручную |
 
+**Быстрый путь.** Шаги 3, 4 и сертификат с ключом из шагов 7 и 8 делает одна команда, без «Связки ключей» и паролей:
+
+```bash
+bash tools/release/apple_owner_keys.sh
+```
+
+Она сама открывает страницы Apple и говорит, что нажать. Скачанный файл находит в «Загрузках», проверяет и кладёт в секреты GitHub. Прервать можно в любой момент: при новом запуске готовое пропускается. Останутся пять профилей (шаг 7, пункт 2).
+
 Части независимы: можно сначала сделать Mac (шаги 1–4), а TestFlight потом (шаги 5–8).
 
 Ключи и пароли не присылайте в чат и не кладите в репозиторий. Команды ниже выполняйте сами на своём Mac.
@@ -23,7 +31,7 @@
 GitHub → репозиторий → Settings → Environments → `release`:
 
 - **Required reviewers** — добавьте себя;
-- **Deployment branches and tags** → Selected → тег `app-v*`.
+- **Deployment branches and tags** → Selected → тег `app-v*` и ветка `main`: из `main` через это же окружение продвигаются версии Kinolune OS (`distro.yml`, задача `promote`).
 
 Без первого пункта релиз с ключами Apple остановится с понятной ошибкой: иначе ключи мог бы взять любой workflow в репозитории.
 
@@ -63,8 +71,9 @@ Settings → Environments → New environment → `store`. Те же **Required 
 |---|---|---|
 | `group.app.kinolune.tv` (App Group) | общая папка приложения и верхней полки Apple TV | — |
 | `group.app.kinolune` (App Group) | общая папка приложения и виджета iPhone | — |
-| `app.kinolune` | приложение для iPhone и iPad | App Groups → `group.app.kinolune` |
+| `app.kinolune` | приложение для iPhone и iPad | App Groups → `group.app.kinolune`; Sign in with Apple (как основной App ID); Push Notifications |
 | `app.kinolune.RemoteActivity` | пульт на экране блокировки и виджет «Продолжить просмотр» | App Groups → `group.app.kinolune` |
+| `app.kinolune.PushText` | настоящий текст уведомления, пока приложение закрыто | App Groups → `group.app.kinolune` |
 | `app.kinolune.tv` | приложение для Apple TV | App Groups → `group.app.kinolune.tv` |
 | `app.kinolune.tv.topshelf` | верхняя полка Apple TV | App Groups → `group.app.kinolune.tv` |
 
@@ -73,7 +82,7 @@ Settings → Environments → New environment → `store`. Те же **Required 
 ### 7. Сертификат, профили, ключ
 
 1. Сертификат **Apple Distribution** — как в шаге 3, экспорт в `.p12` с паролем.
-2. Profiles → «+» → Distribution → **App Store Connect** (для Apple TV — tvOS App Store Connect). Нужны четыре, по одному на каждый идентификатор `app.…` из таблицы, все с этим сертификатом. Создавайте после шага 6: профиль запоминает возможности на момент создания.
+2. Profiles → «+» → Distribution → **App Store Connect** (для Apple TV — tvOS App Store Connect). Нужны пять, по одному на каждый идентификатор `app.…` из таблицы, все с этим сертификатом. Создавайте после шага 6: профиль запоминает возможности на момент создания.
 3. Ещё один ключ API: имя `kinolune-testflight`, роль **Developer**. Если Apple откажет в загрузке, нужна роль App Manager.
 
 ### 8. Секреты и запуск
@@ -87,6 +96,7 @@ gh secret set APP_STORE_CONNECT_KEY_ID ${=R}
 gh secret set APP_STORE_CONNECT_ISSUER_ID ${=R}
 base64 -i ios-app.mobileprovision | gh secret set APPLE_PROFILE_IOS_APP ${=R}
 base64 -i ios-remote-activity.mobileprovision | gh secret set APPLE_PROFILE_IOS_REMOTE_ACTIVITY ${=R}
+base64 -i ios-push-text.mobileprovision | gh secret set APPLE_PROFILE_IOS_PUSH_TEXT ${=R}
 base64 -i tvos-app.mobileprovision | gh secret set APPLE_PROFILE_TVOS_APP ${=R}
 base64 -i tvos-topshelf.mobileprovision | gh secret set APPLE_PROFILE_TVOS_TOPSHELF ${=R}
 ```
@@ -104,6 +114,7 @@ base64 -i tvos-topshelf.mobileprovision | gh secret set APPLE_PROFILE_TVOS_TOPSH
 | `the .p12 does not open` | неверный пароль или в файле нет закрытого ключа |
 | `no valid '…' certificate` | не тот тип, истёк или нет промежуточного сертификата Apple. В последнем случае выделите в «Связке ключей» вместе свой сертификат и «Developer ID Certification Authority» (для TestFlight — «Apple Worldwide Developer Relations») и экспортируйте оба в один `.p12` |
 | `provisioning profile …: expired`, `another team`, `without the App Group` | создать профиль заново (шаг 7) |
+| `provisioning profile …: without Sign in with Apple` | включить эту возможность у `app.kinolune` (шаг 6), потом создать профиль заново (шаг 7) |
 | `Apple's notary service answered 'Invalid'` | ниже в журнале список файлов и причин от Apple; это к разработчику |
 | Служба Apple не ответила | Actions → Re-run failed jobs: сборка не повторяется |
 

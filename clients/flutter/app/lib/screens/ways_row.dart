@@ -111,7 +111,7 @@ class _WaysRowState extends State<WaysRow> {
                   KButton(
                     key: ValueKey('way-${w.id}'),
                     icon: Icons.play_arrow_rounded,
-                    label: w.sourceName,
+                    label: context.l10n.placeName(w.sourceName),
                     onPressed: () => _play(w),
                   ),
               ],

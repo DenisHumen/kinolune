@@ -229,7 +229,11 @@ class TvQuickMenuState extends State<TvQuickMenu> {
           key: const ValueKey('tv-quick-profile'),
           icon: Icons.account_circle_outlined,
           title: l.profilesWhoIsWatching,
-          value: profile == null ? null : profileName(l, profile),
+          value: services.profileControl.guest
+              ? l.profilesGuest
+              : profile == null
+              ? null
+              : profileName(l, profile),
           row: rows,
           autofocus: autofocus,
           onTap: () => _leave(() {

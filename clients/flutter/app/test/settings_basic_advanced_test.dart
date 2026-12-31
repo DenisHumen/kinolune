@@ -13,6 +13,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/settings_screen.dart';
@@ -426,11 +427,11 @@ void main() {
           .isNotEmpty;
     }
 
-    // From the search field (↓ leaves it) down to Playback.
+    // From the search field, the last row (↑ leaves it), up to Playback.
     await t.tap(find.byKey(const ValueKey('settings-search')));
     await settle(t, 3);
     for (var i = 0; i < 20 && !on(_group('playback')); i++) {
-      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
     }
     expect(on(_group('playback')), isTrue, reason: 'never reached Playback');
     await pressKey(t, LogicalKeyboardKey.select);
@@ -460,6 +461,32 @@ void main() {
     await settle(t, 10);
     expect(_section('library'), findsOneWidget);
     expect(_section('metadata'), findsNothing);
+    await _close(t);
+  });
+
+  testWidgets('devices: no Trakt in a build without its key (BUG-502)', (
+    t,
+  ) async {
+    final s = await demoServices(
+      preferences: MemoryPreferences(),
+      trakt: FakeTrakt(configured: false),
+    );
+    await _open(t, s);
+    await t.tap(_group('devices'));
+    await settle(t, 6);
+    expect(_section('trakt'), findsNothing);
+    if (!AppFlavor.keylessServices) {
+      // A store build does not name it at all (PKG-013).
+      s.traktSync?.dispose();
+      return _close(t);
+    }
+    // The own app is still there for whoever opens the rare rows.
+    await _tapSwitch(t, 'devices');
+    expect(_section('trakt'), findsOneWidget);
+    // BUG-626: only the user's own app, no word of what the build lacks.
+    expect(find.text(_en.traktOwnClientTitle), findsOneWidget);
+    expect(find.text(_en.traktNotConfigured), findsNothing);
+    s.traktSync?.dispose();
     await _close(t);
   });
 

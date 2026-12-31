@@ -19,6 +19,8 @@ import 'package:pa_library/pa_library.dart' show WatchMarkState, watchMarksOf;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../offline/offline_downloads.dart' show OfflineController, OfflineState;
+import '../offline/offline_ui.dart';
 import '../services/app_services.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/undo_snack.dart';
@@ -45,6 +47,10 @@ enum EpisodeMarkAction {
   /// The whole show watched / not watched.
   showWatched,
   showUnwatched,
+
+  /// The copy of this episode on the device (BUG-507): what the entry says
+  /// and does follows its state.
+  download,
 }
 
 /// The library can mark episodes here (not the v0 library).
@@ -143,12 +149,15 @@ Future<void> showEpisodeMarkMenu(
       if (!e.watched) e.item,
   ];
   final started = (episode.progress?.positionMs ?? 0) > 0;
+  final offline = Services.read(context).offline;
+  final loads = offline != null && offlineCapable(episode.item);
   final chosen = await _showMarkMenu(context, position, episode.item.title, [
     if (!episode.watched) EpisodeMarkAction.watched,
     // A started episode can be cleared too.
     if (episode.watched || started) EpisodeMarkAction.unwatched,
     if (previous.isNotEmpty) EpisodeMarkAction.previous,
-  ]);
+    if (loads) EpisodeMarkAction.download,
+  ], download: loads ? _downloadLook(context, offline, episode.item) : null);
   if (chosen == null || !context.mounted) return;
   switch (chosen) {
     case EpisodeMarkAction.watched || EpisodeMarkAction.unwatched:
@@ -160,10 +169,21 @@ Future<void> showEpisodeMarkMenu(
       );
     case EpisodeMarkAction.previous:
       await setEpisodesWatched(context, previous, watched: true);
+    case EpisodeMarkAction.download:
+      await offlineItemAction(context, offline!, episode.item);
     case _:
       break;
   }
 }
+
+/// «Скачать», how far it is, or «Удалить загрузку» once it is here.
+(IconData, String) _downloadLook(
+  BuildContext context,
+  OfflineController offline,
+  LibraryItem item,
+) => offline.stateOf(item.id)?.state == OfflineState.done
+    ? (Icons.delete_outline_rounded, context.l10n.offlineActionDelete)
+    : offlineItemLook(context, offline, item);
 
 /// The menu of a season tab: the [season] episodes watched or not.
 Future<void> showSeasonMarkMenu(
@@ -201,8 +221,9 @@ Future<EpisodeMarkAction?> _showMarkMenu(
   BuildContext context,
   Offset position,
   String title,
-  List<EpisodeMarkAction> actions,
-) {
+  List<EpisodeMarkAction> actions, {
+  (IconData, String)? download,
+}) {
   if (actions.isEmpty) return Future.value();
   final l = context.l10n;
   // DSN-054: the glass menu of the app, beside the place that was touched.
@@ -217,8 +238,12 @@ Future<EpisodeMarkAction?> _showMarkMenu(
           LongPressMenuAction(
             value: a,
             key: ValueKey('mark-menu-${a.name}'),
-            icon: markActionIcon(a),
-            label: markActionLabel(l, a),
+            icon: a == EpisodeMarkAction.download
+                ? download!.$1
+                : markActionIcon(a),
+            label: a == EpisodeMarkAction.download
+                ? download!.$2
+                : markActionLabel(l, a),
           ),
       ],
     ],
@@ -234,15 +259,17 @@ IconData markActionIcon(EpisodeMarkAction a) => switch (a) {
   EpisodeMarkAction.showWatched => Icons.done_all,
   EpisodeMarkAction.seasonUnwatched ||
   EpisodeMarkAction.showUnwatched => Icons.remove_done,
+  EpisodeMarkAction.download => Icons.download_outlined,
 };
 
 /// The label of a watched-mark entry.
 String markActionLabel(AppLocalizations l, EpisodeMarkAction a) => switch (a) {
-  EpisodeMarkAction.watched => l.showMarkWatched,
-  EpisodeMarkAction.unwatched => l.showMarkUnwatched,
+  EpisodeMarkAction.watched => l.libraryMenuMarkWatched,
+  EpisodeMarkAction.unwatched => l.libraryMenuMarkUnwatched,
   EpisodeMarkAction.previous => l.showMarkPreviousWatched,
   EpisodeMarkAction.seasonWatched => l.showMarkSeasonWatched,
   EpisodeMarkAction.seasonUnwatched => l.showMarkSeasonUnwatched,
   EpisodeMarkAction.showWatched => l.showMarkShowWatched,
   EpisodeMarkAction.showUnwatched => l.showMarkShowUnwatched,
+  EpisodeMarkAction.download => l.offlineDownload,
 };

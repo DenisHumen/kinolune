@@ -50,6 +50,10 @@ const kLongPressMenuDim = .30;
 /// so the menu still stands out.
 const kLongPressMenuDimOpaque = .62;
 
+/// On a TV the card itself stays lit and all the rest darkens, without a blur
+/// (docs/design/tv-mode.md 10.12).
+const kLongPressMenuDimTv = .60;
+
 /// A downward swipe longer than this closes the menu, logical px.
 const kLongPressMenuSwipeClose = 72.0;
 
@@ -132,6 +136,7 @@ Future<T?> showLongPressMenu<T>(
     for (final (i, s) in sections.indexed)
       if (s.isNotEmpty) (s, i < sectionTitles.length ? sectionTitles[i] : null),
   ];
+  final lit = preview == null ? null : _litCard(context, origin);
   final motion = PaMotion.of(context);
   // The answers of a row open with its tap and are felt when one is picked
   // (SettingsChoiceTile): no swell of a long press.
@@ -148,8 +153,12 @@ Future<T?> showLongPressMenu<T>(
       quick: quick,
       sections: [for (final (s, _) in kept) s],
       sectionTitles: [for (final (_, t) in kept) t],
-      origin: origin ?? anchor?.center,
+      origin: switch (origin ?? anchor?.center) {
+        final o? => onCanvas(context, o),
+        null => null,
+      },
       anchor: anchor,
+      lit: lit,
       onPreviewTap: onPreviewTap,
       footer: footer,
       inDuration: motion.previewIn.duration,
@@ -162,6 +171,21 @@ Future<T?> showLongPressMenu<T>(
       ),
     ),
   );
+}
+
+/// The card of a TV the remote holds, on the canvas: the menu grows out of its
+/// side and it stays lit. Null: no TV, or the menu was opened elsewhere (a
+/// mouse on another card).
+Rect? _litCard(BuildContext context, Offset? origin) {
+  if (origin == null || !KDensity.of(context).isTv) return null;
+  final box = FocusManager.instance.primaryFocus?.context?.findRenderObject();
+  if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+  // Also where the light of the focus drew it larger.
+  final card = Rect.fromPoints(
+    onCanvas(context, box.localToGlobal(Offset.zero)),
+    onCanvas(context, box.localToGlobal(box.size.bottomRight(Offset.zero))),
+  );
+  return (card.center - onCanvas(context, origin)).distance < 4 ? card : null;
 }
 
 /// Asks before a destructive entry: «Удалить …?» with [confirmLabel] in red
@@ -214,6 +238,7 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
     required this.sectionTitles,
     required this.origin,
     required this.anchor,
+    required this.lit,
     required this.onPreviewTap,
     required this.footer,
     required this.inDuration,
@@ -230,6 +255,9 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
   final List<String?> sectionTitles;
   final Offset? origin;
   final Rect? anchor;
+
+  /// [_litCard]: the menu stands beside it.
+  final Rect? lit;
   final VoidCallback? onPreviewTap;
   final String? footer;
   final Duration inDuration;
@@ -274,6 +302,7 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
         sectionTitles: sectionTitles,
         origin: origin,
         anchor: anchor,
+        lit: lit,
         onPreviewTap: onPreviewTap,
         footer: footer,
         dismissLabel: dismissLabel,
@@ -292,6 +321,7 @@ class _LongPressMenuView<T> extends StatefulWidget {
     required this.sectionTitles,
     required this.origin,
     required this.anchor,
+    required this.lit,
     required this.onPreviewTap,
     required this.footer,
     required this.dismissLabel,
@@ -305,6 +335,9 @@ class _LongPressMenuView<T> extends StatefulWidget {
   final List<String?> sectionTitles;
   final Offset? origin;
   final Rect? anchor;
+
+  /// [_litCard]: the menu stands beside it.
+  final Rect? lit;
   final VoidCallback? onPreviewTap;
   final String? footer;
   final String dismissLabel;
@@ -469,13 +502,22 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
     final previewWidth = wide
         ? (size.width * .42).clamp(260.0, d.isTv ? 640.0 : 480.0)
         : (size.width - 32).clamp(200.0, 440.0);
-    final panelWidth = menuOnly
+    final lit = widget.lit;
+    final panelWidth = lit != null
+        ? 240.0
+        : menuOnly
         ? (d.isTv ? 460.0 : (size.width - 32).clamp(200.0, 320.0))
         : wide
         ? (size.width * .3).clamp(280.0, d.isTv ? 460.0 : 360.0)
         : previewWidth;
 
     final previewChild = widget.preview;
+    // A square cover above the entries leaves them room (BUG-454).
+    final square =
+        previewChild is LongPressMenuPreview && previewChild.aspectRatio <= 1;
+    final cardWidth = !wide && square
+        ? math.min(previewWidth, math.max(160.0, size.height * .3))
+        : previewWidth;
     final preview = previewChild == null
         ? null
         : ScaleTransition(
@@ -484,7 +526,7 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
             child: FadeTransition(
               opacity: a,
               child: SizedBox(
-                width: previewWidth,
+                width: cardWidth,
                 child: GestureDetector(
                   key: const ValueKey('long-press-menu-preview'),
                   behavior: HitTestBehavior.opaque,
@@ -512,6 +554,7 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
           sections: _open == null ? widget.sections : [_open!.more],
           sectionTitles: _open == null ? widget.sectionTitles : const [],
           footer: _open == null ? widget.footer : null,
+          rows: lit != null,
           slide: _slide,
           first: _open == null ? _left : null,
           backLabel: _open?.label,
@@ -527,8 +570,10 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
       16 + math.max(mq.padding.right, mq.size.width - side.right),
       16 + math.max(mq.padding.bottom, mq.size.height - side.bottom),
     );
-    if (anchor != null) {
-      final layout = _AnchorLayout(anchor: anchor, insets: insets);
+    if (anchor != null || lit != null) {
+      final _MenuPlace layout = lit != null
+          ? _BesideLayout(card: lit, insets: insets)
+          : _AnchorLayout(anchor: anchor!, insets: insets);
       final popover = FadeTransition(
         opacity: a,
         child: ScaleTransition(
@@ -680,6 +725,17 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
                   animation: a,
                   builder: (context, child) {
                     final t = a.value.clamp(0.0, 1.0);
+                    if (widget.lit case final card?) {
+                      return CustomPaint(
+                        key: const ValueKey('long-press-menu-lit'),
+                        painter: _LitCardPainter(
+                          card: card,
+                          colour: KColors.sunken.withValues(
+                            alpha: kLongPressMenuDimTv * t,
+                          ),
+                        ),
+                      );
+                    }
                     final dim = ColoredBox(
                       color: KColors.sunken.withValues(
                         alpha:
@@ -713,30 +769,14 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
   }
 }
 
-/// Places the menu of a button (DSN-038) under [anchor], or above it when
-/// there is no room below; its right edge under the button's right edge
-/// when the button is in the right half of the screen, else its left edge
-/// under the button's left edge; always inside [insets].
-class _AnchorLayout extends SingleChildLayoutDelegate {
-  const _AnchorLayout({required this.anchor, required this.insets});
+/// Where a menu without a preview of its own stands, always inside [insets].
+abstract class _MenuPlace extends SingleChildLayoutDelegate {
+  const _MenuPlace({required this.insets});
 
-  final Rect anchor;
   final EdgeInsets insets;
 
-  static const _gap = 8.0;
-
-  bool _right(Size size) => anchor.center.dx > size.width / 2;
-
-  /// The corner the menu grows out of, for its scale transition.
-  Alignment growFrom(Size size) {
-    final below = anchor.center.dy < size.height * .6;
-    return switch ((below, _right(size))) {
-      (true, true) => Alignment.topRight,
-      (true, false) => Alignment.topLeft,
-      (false, true) => Alignment.bottomRight,
-      (false, false) => Alignment.bottomLeft,
-    };
-  }
+  /// The corner or the side it grows out of, for its scale transition.
+  Alignment growFrom(Size size);
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -746,6 +786,89 @@ class _AnchorLayout extends SingleChildLayoutDelegate {
           (constraints.maxHeight - insets.vertical).clamp(0, double.infinity),
         ),
       );
+}
+
+/// The menu of a card on a TV: beside [card], on the side with more room, its
+/// middle at the middle of the card.
+class _BesideLayout extends _MenuPlace {
+  const _BesideLayout({required this.card, required super.insets});
+
+  final Rect card;
+
+  static const _gap = 16.0;
+
+  bool _right(Size size) => size.width - card.right >= card.left;
+
+  @override
+  Alignment growFrom(Size size) =>
+      _right(size) ? Alignment.centerLeft : Alignment.centerRight;
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final x = _right(size) ? card.right + _gap : card.left - _gap - child.width;
+    final maxX = size.width - insets.right - child.width;
+    final maxY = size.height - insets.bottom - child.height;
+    return Offset(
+      x.clamp(insets.left, math.max(insets.left, maxX)),
+      (card.center.dy - child.height / 2).clamp(
+        insets.top,
+        math.max(insets.top, maxY),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_BesideLayout old) =>
+      old.card != card || old.insets != insets;
+}
+
+/// Darkens everything but [card].
+class _LitCardPainter extends CustomPainter {
+  const _LitCardPainter({required this.card, required this.colour});
+
+  final Rect card;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawPath(
+    Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      // With the line of the focus round it.
+      ..addRRect(
+        RRect.fromRectAndRadius(card.inflate(4), const Radius.circular(12)),
+      ),
+    Paint()..color = colour,
+  );
+
+  @override
+  bool shouldRepaint(_LitCardPainter old) =>
+      old.card != card || old.colour != colour;
+}
+
+/// Places the menu of a button (DSN-038) under [anchor], or above it when
+/// there is no room below; its right edge under the button's right edge
+/// when the button is in the right half of the screen, else its left edge
+/// under the button's left edge; always inside [insets].
+class _AnchorLayout extends _MenuPlace {
+  const _AnchorLayout({required this.anchor, required super.insets});
+
+  final Rect anchor;
+
+  static const _gap = 8.0;
+
+  bool _right(Size size) => anchor.center.dx > size.width / 2;
+
+  @override
+  Alignment growFrom(Size size) {
+    final below = anchor.center.dy < size.height * .6;
+    return switch ((below, _right(size))) {
+      (true, true) => Alignment.topRight,
+      (true, false) => Alignment.topLeft,
+      (false, true) => Alignment.bottomRight,
+      (false, false) => Alignment.bottomLeft,
+    };
+  }
 
   @override
   Offset getPositionForChild(Size size, Size child) {
@@ -774,6 +897,7 @@ class _Panel<T> extends StatelessWidget {
     required this.sections,
     required this.sectionTitles,
     required this.footer,
+    this.rows = false,
     required this.slide,
     required this.keyOf,
     required this.onPick,
@@ -794,6 +918,9 @@ class _Panel<T> extends StatelessWidget {
   final List<List<LongPressMenuAction<T>>> sections;
   final List<String?> sectionTitles;
   final String? footer;
+
+  /// The narrow panel beside a card of a TV: the four signs are rows, too.
+  final bool rows;
   final LongPressMenuAction<T>? slide;
   final GlobalKey Function(LongPressMenuAction<T>) keyOf;
   final ValueChanged<LongPressMenuAction<T>> onPick;
@@ -820,7 +947,7 @@ class _Panel<T> extends StatelessWidget {
     final back = backLabel;
     // Large text breaks the words under the four signs: then they are rows
     // like the others.
-    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final large = rows || MediaQuery.textScalerOf(context).scale(10) > 14;
     final children = <Widget>[
       if (back != null) ...[
         LongPressMenuEntry(
@@ -1046,7 +1173,7 @@ class LongPressMenuEntry extends StatelessWidget {
                   : Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: 12,
-                        vertical: d.isTv ? 12 : 10,
+                        vertical: d.isTv ? 7 : 10,
                       ),
                       child: Row(
                         children: [

@@ -7,7 +7,8 @@
 //! checks one cheaply:
 //!
 //! 1. a TCP connect to the server's port (5 s timeout) — the round trip
-//!    is the "slow" measure;
+//!    is the "slow" measure. A media server with other addresses is asked
+//!    at those too when the main one keeps silent (BUG-515);
 //! 2. on the first probe, after any failure and then every
 //!    [`FULL_CHECK_EVERY`], the protocol hello with the stored login,
 //!    through the source's own backend ([`SourceManager::connect`] and a
@@ -25,7 +26,7 @@
 
 use std::collections::HashMap;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use pa_runtime::availability::{Origin, ProbeOutcome, Prober, Target, TargetKind};
@@ -37,6 +38,8 @@ use crate::{
 
 /// Timeout of the TCP connect of a probe.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long the main address of a server is asked alone ([`probe_any`]).
+pub const HEAD_START: Duration = Duration::from_millis(300);
 /// How often a source that answers gets the full, logged-in check.
 pub const FULL_CHECK_EVERY: Duration = Duration::from_secs(300);
 /// Shortest interval between probes of a cloud storage.
@@ -117,7 +120,30 @@ pub fn endpoint(source: &Source) -> Option<(String, u16)> {
     if source.kind == SourceKind::Playlist && playlist_file(&source.uri).is_some() {
         return None;
     }
-    let url = url::Url::parse(&source.uri).ok()?;
+    endpoint_of(&source.uri)
+}
+
+/// Every `host:port` the server of `source` may answer at, the main one
+/// first: a media server may have another address for away from home.
+#[must_use]
+pub fn endpoints(source: &Source) -> Vec<(String, u16)> {
+    let Some(main) = endpoint(source) else {
+        return Vec::new();
+    };
+    let mut out = vec![main];
+    let o = &source.options;
+    let jellyfin = o.jellyfin.iter().flat_map(|j| &j.alt_addresses);
+    let plex = o.plex.iter().flat_map(|p| &p.alt_addresses);
+    for e in jellyfin.chain(plex).filter_map(|a| endpoint_of(a)) {
+        if !out.contains(&e) {
+            out.push(e);
+        }
+    }
+    out
+}
+
+fn endpoint_of(uri: &str) -> Option<(String, u16)> {
+    let url = url::Url::parse(uri).ok()?;
     let host = url.host_str()?.trim_matches(['[', ']']).to_owned();
     let port = url.port().or_else(|| match url.scheme() {
         "smb" => Some(445),
@@ -153,6 +179,54 @@ pub fn tcp_probe(host: &str, port: u16, timeout: Duration) -> Result<u32, String
         }
     }
     Err(last)
+}
+
+/// [`tcp_probe`] of the first of `endpoints` that answers. The others are
+/// asked only when the first one is not there within [`HEAD_START`], and then
+/// all at once: away from home the address of the house just keeps silent.
+///
+/// # Errors
+///
+/// Why the first one did not answer, when none did.
+pub fn probe_any(endpoints: &[(String, u16)], timeout: Duration) -> Result<u32, String> {
+    let (host, port) = match endpoints {
+        [] => return Err("no address".into()),
+        [(host, port)] => return tcp_probe(host, *port, timeout),
+        [first, ..] => first,
+    };
+    let (tx, rx) = mpsc::channel();
+    let ask = |first: bool, host: &str, port: u16| {
+        let (tx, host) = (tx.clone(), host.to_owned());
+        // Nobody may listen any more: another address was faster.
+        std::thread::spawn(move || drop(tx.send((first, tcp_probe(&host, port, timeout)))));
+    };
+    ask(true, host, *port);
+    let mut left = endpoints.len();
+    let mut why = None;
+    match rx.recv_timeout(HEAD_START.min(timeout)) {
+        Ok((_, Ok(rtt))) => return Ok(rtt),
+        Ok((_, Err(e))) => {
+            why = Some(e);
+            left -= 1;
+        }
+        Err(_) => {}
+    }
+    for (host, port) in &endpoints[1..] {
+        ask(false, host, *port);
+    }
+    while left > 0 {
+        match rx.recv() {
+            Ok((_, Ok(rtt))) => return Ok(rtt),
+            Ok((first, Err(e))) => {
+                left -= 1;
+                if first {
+                    why = Some(e);
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    Err(why.unwrap_or_else(|| "no answer".into()))
 }
 
 /// Whether a backend error means "it answered but refused us".
@@ -293,11 +367,12 @@ impl SourceProber {
                 None => ProbeOutcome::Unreachable("not a local path".into()),
             };
         }
-        let Some((host, port)) = endpoint(&source) else {
+        let endpoints = endpoints(&source);
+        if endpoints.is_empty() {
             // A cloud: the API call is the probe.
             return self.full_check(id, 0);
-        };
-        match tcp_probe(&host, port, self.timeout) {
+        }
+        match probe_any(&endpoints, self.timeout) {
             Err(why) => {
                 // Down: the next answer gets the full check again.
                 self.full
@@ -487,6 +562,33 @@ mod tests {
         assert!(tcp_probe("127.0.0.1", port, Duration::from_secs(1)).is_ok());
         drop(listener);
         assert!(tcp_probe("127.0.0.1", port, Duration::from_secs(1)).is_err());
+    }
+
+    #[test]
+    fn another_address_of_the_server_answers_for_it() {
+        let away = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = away.local_addr().unwrap().port();
+        // Nobody answers there and nobody refuses (TEST-NET-1).
+        let mut s = source(1, SourceKind::Jellyfin, "http://192.0.2.1:8096");
+        s.options.jellyfin = Some(crate::JellyfinOptions {
+            alt_addresses: vec![
+                "http://192.0.2.1:8096/".into(),
+                format!("http://127.0.0.1:{port}"),
+            ],
+            ..Default::default()
+        });
+        let all = endpoints(&s);
+        assert_eq!(all.len(), 2, "each address once: {all:?}");
+        let start = Instant::now();
+        assert!(probe_any(&all, Duration::from_secs(5)).is_ok());
+        assert!(start.elapsed() < Duration::from_secs(3), "not one by one");
+        drop(away);
+        let why = probe_any(&all, Duration::from_millis(400)).unwrap_err();
+        assert!(
+            why.contains("192.0.2.1"),
+            "the main address is named: {why}"
+        );
+        assert!(probe_any(&[], Duration::from_secs(1)).is_err());
     }
 
     #[test]

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/local_path.dart';
 import 'relay_refusal.dart';
 import 'source_address.dart';
 import 'source_manager.dart';
@@ -34,6 +35,47 @@ String sourceTypeLabel(AppLocalizations l, SourceType t) => switch (t) {
   SourceType.gdrive => 'Google Drive', // l10n-ignore
   SourceType.onedrive => 'OneDrive', // l10n-ignore
   SourceType.dropbox => 'Dropbox', // l10n-ignore
+};
+
+/// The server of a source in a few letters (`sftp://nas:2222`), to tell two
+/// of one name apart (BUG-616). Null: it has none, as a folder here.
+String? sourcePlace(ManagedSource s) {
+  final uri = Uri.tryParse(s.address.trim());
+  if (uri == null || uri.host.isEmpty) return null;
+  return '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
+}
+
+/// What tells [s] apart from another of [all] with its name (BUG-623): the
+/// server, else the kind. Null: no other has the name.
+String? sourceTwinPlace(
+  AppLocalizations l,
+  ManagedSource s,
+  Iterable<ManagedSource> all,
+) => all.any((o) => o.id != s.id && l.placeName(o.name) == l.placeName(s.name))
+    ? sourcePlace(s) ?? sourceTypeLabel(l, s.type)
+    : null;
+
+/// Where a source is, for a row of the lists that show all of them: a folder
+/// here, a computer or a server of the home network, a cloud (BUG-452).
+IconData sourcePlaceIcon(SourceType t) => switch (t) {
+  SourceType.local => Icons.folder_outlined,
+  SourceType.smb ||
+  SourceType.nfs ||
+  SourceType.webdav ||
+  SourceType.sftp ||
+  SourceType.ftp => Icons.lan_outlined,
+  SourceType.plex ||
+  SourceType.jellyfin ||
+  SourceType.emby ||
+  SourceType.subsonic ||
+  SourceType.dlna ||
+  SourceType.kinolune => Icons.dns_outlined,
+  SourceType.playlist => Icons.playlist_play_rounded,
+  SourceType.nextcloud ||
+  SourceType.mega ||
+  SourceType.gdrive ||
+  SourceType.onedrive ||
+  SourceType.dropbox => Icons.cloud_outlined,
 };
 
 /// The source and service icon of a kind (DSN-007, design/icons/sources.json):
@@ -74,6 +116,27 @@ class SourceTypeIcon extends StatelessWidget {
       PaIconView(sourceTypeGlyph(type).icon, size: size, color: color);
 }
 
+/// The source the file at [path] belongs to; null when none holds it.
+ManagedSource? sourceOfFile(Iterable<ManagedSource> sources, String path) {
+  String plain(String s) {
+    final t = displayLocalPath(s).replaceAll(r'\', '/');
+    return t.endsWith('/') ? t.substring(0, t.length - 1) : t;
+  }
+
+  final file = plain(path);
+  ManagedSource? found;
+  for (final s in sources) {
+    final root = plain(s.address);
+    // A folder inside another source is the closer one.
+    if (root.isNotEmpty &&
+        file.startsWith('$root/') &&
+        root.length > (found == null ? 0 : plain(found.address).length)) {
+      found = s;
+    }
+  }
+  return found;
+}
+
 /// A sentence that says what happened and what to try.
 String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
     switch (code) {
@@ -85,6 +148,8 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.authFailed => l.sourcesErrorAuth,
       SourceErrorCode.hostKeyChanged => l.sourcesErrorHostKeyChanged,
       SourceErrorCode.certificateChanged => l.sourcesErrorCertificateChanged,
+      SourceErrorCode.certificateUnknown => l.sourcesErrorCertificateUnknown,
+      SourceErrorCode.notEncrypted => l.sourcesErrorNotEncrypted,
       SourceErrorCode.signedOut => l.sourcesErrorSignedOut,
       SourceErrorCode.rsaDisabled => l.sourcesErrorRsaDisabled,
       SourceErrorCode.permissionDenied => l.sourcesErrorPermission,
@@ -136,7 +201,8 @@ String sourceFormErrorText(AppLocalizations l, SourceFormError e) =>
 String formatSpeed(AppLocalizations l, int bytesPerSec) {
   final f = NumberFormat.decimalPatternDigits(
     locale: l.localeName,
-    decimalDigits: 1,
+    // Tenths of hundreds tell nothing.
+    decimalDigits: bytesPerSec >= 100 * 1000 * 1000 ? 0 : 1,
   );
   if (bytesPerSec >= 1000 * 1000) {
     return l.sourcesSpeedMBps(f.format(bytesPerSec / 1e6));

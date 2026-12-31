@@ -174,6 +174,9 @@ pub struct Tokens {
     pub refresh_expires_in: u64,
     /// What the session may do.
     pub scope: Scope,
+    /// The paired device the session ends with (API 1.29).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
 }
 
 /// A user, without secrets.
@@ -646,6 +649,7 @@ impl Auth {
             refresh_token: refresh,
             refresh_expires_in: REFRESH_TTL.as_secs(),
             scope: session.scope,
+            device_id: session.device_id.clone(),
         })
     }
 
@@ -925,6 +929,53 @@ impl Auth {
                 "auth: device signed in"
             );
             this.open_session(user.as_ref(), Some(device_id), Method::Device)
+        })
+        .await
+    }
+
+    /// Binds the session of `who` to the device that signed `challenge` for
+    /// that very account (as in [`Self::login_device`] with `user`): it then
+    /// ends with the device (BUG-638). An app signs in with the password
+    /// before its device is in the family, so it asks for this later. The
+    /// caller is signed in: a refusal does not count as a failed sign-in.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn bind_device(
+        &self,
+        who: Principal,
+        device_id: String,
+        nonce: String,
+        challenge: String,
+        sig: String,
+        family: Option<String>,
+        user: String,
+    ) -> Result<(), AuthError> {
+        let this = self.clone();
+        blocking(move || {
+            let issued = lock(&this.inner.challenges).remove(&challenge);
+            if !issued.is_some_and(|expires| expires > Instant::now()) {
+                return Err(AuthError::Invalid("unknown or expired challenge".into()));
+            }
+            let named = this.store().user_by_name(user.trim())?.map(|u| u.id);
+            if named.is_none() || named != who.user_id {
+                return Err(AuthError::Forbidden("signed for another account"));
+            }
+            let proved = this.inner.pairing.verify_account(
+                &device_id,
+                &nonce,
+                &challenge,
+                &sig,
+                &user,
+                family.as_deref(),
+            );
+            if let Err(e) = proved {
+                tracing::info!(device = %device_id, reason = %e, "auth: device not admitted");
+                return Err(AuthError::Forbidden("device is not paired"));
+            }
+            if !this.store().bind_session(&who.session_id, &device_id)? {
+                return Err(AuthError::Forbidden("the session is of another device"));
+            }
+            tracing::info!(device = %device_id, "auth: session bound to its device");
+            Ok(())
         })
         .await
     }

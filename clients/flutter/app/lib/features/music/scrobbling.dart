@@ -16,6 +16,7 @@ import 'package:pa_core/pa_core.dart'
 import 'package:pa_player/pa_player.dart'
     show MusicPlayerController, PlayRequest;
 
+import '../../flavor.dart';
 import '../../services/secure_store.dart';
 
 /// Pending scrobbles and whether an account must sign in again.
@@ -274,6 +275,7 @@ class MusicScrobbleController extends ChangeNotifier {
     required this.profileId,
     this.progressEvery = const Duration(seconds: 5),
     this.flushEvery = const Duration(minutes: 1),
+    this.quiet,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -287,6 +289,9 @@ class MusicScrobbleController extends ChangeNotifier {
 
   /// The playhead goes to the core at most this often while playing.
   final Duration progressEvery;
+
+  /// What plays now is nobody's (DSN-073): it is not told.
+  final bool Function()? quiet;
 
   /// The offline queues are retried this often.
   final Duration flushEvery;
@@ -322,6 +327,12 @@ class MusicScrobbleController extends ChangeNotifier {
 
   /// Whether the user must enter their own Last.fm key.
   bool get needsOwnLastfmKey => !(backend?.hasProjectLastfmKey ?? false);
+
+  /// Last.fm without a key of the project asks the user for one.
+  bool get offersLastfm =>
+      AppFlavor.keylessServices ||
+      !needsOwnLastfmKey ||
+      _accounts.lastfmApiKey != null;
 
   bool get enabled =>
       _accounts.lastfmConnected || _accounts.listenbrainzConnected;
@@ -478,7 +489,7 @@ class MusicScrobbleController extends ChangeNotifier {
   void _onPlayer() {
     final b = backend;
     if (b == null || !enabled) return;
-    final t = player.current;
+    final t = (quiet?.call() ?? false) ? null : player.current;
     final now = _clock();
     final pos = player.position.inMilliseconds;
     final playing = player.playing;

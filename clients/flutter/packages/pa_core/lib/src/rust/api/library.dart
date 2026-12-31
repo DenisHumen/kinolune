@@ -606,6 +606,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// them (LIB-034). Asks no source.
   Future<Int64List> libraryDeleteSources({required String itemId});
 
+  /// What each source holds (BUG-476), copies of what another one has
+  /// included.
+  Future<List<CoreSourceHoldings>> librarySourceHoldings();
+
   /// The films, shows and episodes that only the sources `down` have
   /// (UI-085): they cannot be played while those do not answer.
   Future<List<String>> libraryUnreachable({required Int64List down});

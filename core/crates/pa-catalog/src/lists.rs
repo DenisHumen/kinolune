@@ -509,8 +509,19 @@ impl Catalog {
     }
 
     /// Adds `item` to the favorites (`on`) or removes it. Returns whether
-    /// anything changed.
+    /// anything changed. The change goes to the sync outbox (BUG-656); if
+    /// that fails, it goes out with the next one or at sync start.
     pub fn set_favorite(&self, item: ItemRef, on: bool) -> Result<bool, Error> {
+        let changed = self.write_favorite(item, on)?;
+        if changed && let Err(e) = self.sync_labels() {
+            tracing::warn!("favorite sync: {e}");
+        }
+        Ok(changed)
+    }
+
+    /// [`Catalog::set_favorite`] without the sync: for many items at once,
+    /// with one [`Catalog::sync_labels`] after them.
+    pub(crate) fn write_favorite(&self, item: ItemRef, on: bool) -> Result<bool, Error> {
         let conn = self.lock();
         if on {
             crate::profiles::require_visible(&conn, item)?;

@@ -10,6 +10,7 @@
 
 import 'dart:async';
 
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
     show PlayingLine, PlayingStage, StageWord;
@@ -94,6 +95,10 @@ String speedLabel(double s) {
   final t = s.toStringAsFixed(2);
   return t.replaceFirst(RegExp(r'\.?0+$'), '');
 }
+
+/// «1.25×», with the comma of the languages that write «1,25×» (BUG-442).
+String speedText(AppLocalizations l, double s) =>
+    l.audiobookSpeedValue(NumberFormat('0.##', l.localeName).format(s));
 
 /// The minutes the sleep timer offers.
 const sleepMinutes = [5, 10, 15, 30, 45, 60];
@@ -306,7 +311,7 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
   ) => StageWord(
     key: const ValueKey('book-speed'),
     icon: Icons.speed_rounded,
-    label: l.audiobookSpeedValue(speedLabel(player.speed)),
+    label: speedText(l, player.speed),
     active: player.speed != 1,
     scale: layout.scale,
     onPressed: () => _speed(context),
@@ -441,7 +446,7 @@ class _SpeedSheetState extends State<_SpeedSheet> {
           children: [
             _SheetTitle(l.audiobookSpeed),
             Text(
-              l.audiobookSpeedValue(speedLabel(_value)),
+              speedText(l, _value),
               key: const ValueKey('book-speed-value'),
               style: theme.textTheme.displayLarge?.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -456,8 +461,7 @@ class _SpeedSheetState extends State<_SpeedSheet> {
               max: _most,
               divisions: ((_most - _least) * 20).round(),
               semanticLabel: l.audiobookSpeed,
-              semanticFormatterCallback: (v) =>
-                  l.audiobookSpeedValue(speedLabel(v)),
+              semanticFormatterCallback: (v) => speedText(l, v),
               onChanged: _set,
             ),
             const SizedBox(height: 10),
@@ -469,7 +473,7 @@ class _SpeedSheetState extends State<_SpeedSheet> {
                 for (final s in BookPlayerController.speeds)
                   FilterPill(
                     key: ValueKey('book-speed-${speedLabel(s)}'),
-                    label: l.audiobookSpeedValue(speedLabel(s)),
+                    label: speedText(l, s),
                     selected: s == _value,
                     autofocus: d.isTv && s == _start,
                     onTap: () {

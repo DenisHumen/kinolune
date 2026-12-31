@@ -261,6 +261,10 @@ class MediaKitEngine
   /// The entry [open] starts with: it is not a move in the playlist.
   int? _openIndex;
 
+  /// [open] was asked to start a file in the middle and it has not played
+  /// yet ([_startOnce]).
+  bool _startsInside = false;
+
   /// False until the first buffer sample after open or a seek (QA-007).
   bool _speedWarm = false;
 
@@ -653,6 +657,7 @@ class MediaKitEngine
 
   void _onPosition(Duration reported) {
     final s = _state.value;
+    if (_startsInside && reported > Duration.zero) unawaited(_startOnce());
     final v = _guard.reported(reported, s);
     // Playback moves on after an error: it is over (BUG-003). Only
     // forward: a stopped player may report the position back at zero.
@@ -661,6 +666,27 @@ class MediaKitEngine
         s.playing &&
         v - _errorAt >= const Duration(seconds: 1);
     _set(s.copyWith(position: v, clearError: recovered));
+  }
+
+  /// media_kit starts a file at the place given to [open] each time the file
+  /// loads: a queue that repeats would play that track from the middle every
+  /// time (BUG-444). The place counts once.
+  Future<void> _startOnce() async {
+    _startsInside = false;
+    final p = _player.platform;
+    if (p is! mk.NativePlayer) return;
+    p.current = [
+      for (final m in p.current)
+        m.start == null
+            ? m
+            : mk.Media(m.uri, extras: m.extras, httpHeaders: m.httpHeaders),
+    ];
+    try {
+      // Repeating one track does not load it again.
+      await p.setProperty('start', 'none');
+    } catch (e) {
+      debugPrint('pa_player: mpv start failed: $e');
+    }
   }
 
   MediaTrack _audio(mk.AudioTrack t) {
@@ -731,6 +757,8 @@ class MediaKitEngine
     _publishTracks(t);
     _refreshInfo();
     _readTrackFlags();
+    // mpv may have chosen a track before it was listed here (BUG-633).
+    unawaited(_applySubtitleRendering());
     _recode = _recode.then((_) => _recodeFound());
   }
 
@@ -788,6 +816,9 @@ class MediaKitEngine
             : null,
       ),
     );
+    // BUG-633: «auto» says nothing about what mpv shows, and it comes again
+    // with every other track media_kit is told to take: ask mpv.
+    if (t.subtitle.id == 'auto') unawaited(_applySubtitleRendering());
     _refreshInfo();
   }
 
@@ -1080,9 +1111,11 @@ class MediaKitEngine
     ];
     _levels?.jumped();
     _openIndex = index;
+    _startsInside = false;
     _guard.opening(start);
     try {
       await _player.open(mk.Playlist(medias, index: index), play: play);
+      _startsInside = start > Duration.zero;
     } finally {
       _guard.opened();
     }

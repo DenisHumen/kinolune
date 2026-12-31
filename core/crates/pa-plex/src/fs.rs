@@ -653,6 +653,10 @@ impl PlexFs {
 }
 
 impl Vfs for PlexFs {
+    fn look_again(&self) {
+        self.refresh();
+    }
+
     fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
         let Some((tree, node)) = self.node(dir)? else {
             return self

@@ -19,10 +19,7 @@ import 'cloud_sync_controller.dart';
 import 'device_sync.dart';
 
 class HomeOwnDevices extends StatefulWidget {
-  const HomeOwnDevices({super.key, this.padTop = false});
-
-  /// The card is the top of the page (an empty library).
-  final bool padTop;
+  const HomeOwnDevices({super.key});
 
   @override
   State<HomeOwnDevices> createState() => _HomeOwnDevicesState();
@@ -109,7 +106,7 @@ class _HomeOwnDevicesState extends State<HomeOwnDevices> {
         return Padding(
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,
-            widget.padTop ? d.safeTop(context) + (d.isPhone ? 48 : 0) : 8,
+            8,
             d.pageInsets.right,
             8,
           ),
@@ -130,7 +127,7 @@ class _HomeOwnDevicesState extends State<HomeOwnDevices> {
     return _Card(
       key: const ValueKey('home-left-source'),
       icon: Icons.folder_off_outlined,
-      title: l.familyLeftSource(source.name),
+      title: l.familyLeftSource(l.placeName(source.name)),
       body: l.familyLeftSourceBody,
       actions: [
         KButton(

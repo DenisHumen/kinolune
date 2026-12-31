@@ -60,6 +60,13 @@ pub trait VfsWrite: Vfs {
         ))
     }
 
+    /// Name of the unfinished file that becomes `name`. Default:
+    /// `name.part`; a place that takes files by their type keeps the
+    /// extension ([`typed_part_name`](crate::files::typed_part_name)).
+    fn part_name(&self, name: &str) -> String {
+        format!("{name}{}", crate::files::PART_SUFFIX)
+    }
+
     /// Deletes one file (or one symbolic link, not its target).
     fn remove_file(&self, path: &VfsPath) -> Result<()>;
 

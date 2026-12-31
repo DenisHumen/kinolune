@@ -5,6 +5,7 @@
 // of what lies in it, the ring while it is looked through. A press opens its
 // files; rescan, check, speed test, details, edit and remove are in its menu.
 
+import '../platform/picked_playlist.dart';
 import '../widgets/local_pictures.dart';
 
 import 'dart:async';
@@ -21,6 +22,8 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../personal/source_content.dart' show SourceContentMark;
 import '../platform/local_path.dart';
+import '../platform/storage_access.dart';
+import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
 import '../services/app_services.dart';
 import '../sources/availability.dart';
 import '../sources/source_address.dart';
@@ -31,6 +34,7 @@ import '../widgets/availability_status.dart';
 import '../widgets/secret_storage_text.dart' show secretFallbackWhy;
 import '../widgets/format.dart';
 import '../widgets/focusable.dart';
+import '../widgets/form_window.dart' show Fingerprint;
 import '../widgets/long_press_menu.dart';
 import '../widgets/scan_status.dart';
 import 'add_source_dialog.dart';
@@ -42,6 +46,18 @@ import '../widgets/thing_row.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/k_window.dart';
 import '../widgets/work_page.dart';
+
+/// Whether [error] of a scan came before the server was asked anything: an
+/// answer to a later check settles it (BUG-514, BUG-617).
+bool _onTheWay(String error) => const {
+  SourceErrorCode.unreachable,
+  SourceErrorCode.timedOut,
+  SourceErrorCode.hostKeyChanged,
+  SourceErrorCode.certificateChanged,
+  SourceErrorCode.certificateUnknown,
+  SourceErrorCode.notEncrypted,
+  SourceErrorCode.rsaDisabled,
+}.contains(classifySourceMessage(error));
 
 class SourcesScreen extends StatefulWidget {
   const SourcesScreen({super.key, this.checkOnOpen = true});
@@ -58,6 +74,44 @@ class _SourcesScreenState extends State<SourcesScreen> {
 
   late bool _toCheck = widget.checkOnOpen;
 
+  /// What Android lets the app read; it changes in the system settings
+  /// (BUG-471).
+  StorageAnswer _storage = StorageAnswer.allowed;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_checkStorage()),
+    );
+    unawaited(_checkStorage());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  static bool _needsStorage(ManagedSource s) =>
+      s.type == SourceType.local &&
+      StorageAccess.instance.needs(displayLocalPath(s.address));
+
+  Future<void> _checkStorage() async {
+    final now = await StorageAccess.instance.check();
+    if (!mounted || now == _storage) return;
+    setState(() => _storage = now);
+    if (now != StorageAnswer.allowed) return;
+    // The right is back: what was hidden returns to the library.
+    final services = Services.read(context);
+    for (final s in services.managedSources) {
+      if (s.enabled && s.scanIntoLibrary && _needsStorage(s)) {
+        unawaited(services.scan(sourceId: s.id));
+      }
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -67,6 +121,35 @@ class _SourcesScreenState extends State<SourcesScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkAll());
     }
   }
+
+  /// The new source comes into view: it stands last, below the screen when
+  /// there are many, and may need an answer (BUG-508).
+  Future<void> _add() async {
+    final services = Services.read(context);
+    final before = {for (final s in services.managedSources) s.id};
+    await showAddSourceDialog(context);
+    if (!mounted) return;
+    final added = services.managedSources
+        .where((s) => !before.contains(s.id))
+        .firstOrNull;
+    if (added == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _spots[added.id]?.currentContext;
+      if (row == null || !row.mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          row,
+          alignment: .4,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : KMotion.page,
+        ),
+      );
+    });
+  }
+
+  /// Where the row of a source stands.
+  final _spots = <String, GlobalKey>{};
 
   Future<void> _checkAll() async {
     if (!mounted) return;
@@ -81,9 +164,22 @@ class _SourcesScreenState extends State<SourcesScreen> {
   /// Checks a source; the result shows in its status.
   Future<void> _check(String id, {bool quiet = false}) async {
     final services = Services.read(context);
+    final failed = services.sessionScans[id]?.error;
     setState(() => _checking.add(id));
     try {
-      await services.checkSource(id);
+      final now = await services.checkSource(id);
+      // BUG-617: the way is free again, and the scan never got through it.
+      if (failed != null && _onTheWay(failed) && now.online == true) {
+        unawaited(services.scan(sourceId: id));
+      }
+      if (quiet || !mounted) return;
+      final s = services.managedSource(id);
+      if (s != null && s.status.online == true) {
+        final l = context.l10n;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(l.sourcesCheckOk(l.placeName(s.name)))),
+        );
+      }
     } on SourceException catch (e) {
       if (!quiet && mounted) _showError(e);
     } finally {
@@ -91,20 +187,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
-  void _showError(SourceException e) => showKDialog<void>(
-    context: context,
-    builder: (c) => KWindow(
-      title: c.l10n.sourcesCheckFailed,
-      actions: [
-        KButton(
-          autofocus: KDensity.of(c).isTv,
-          label: c.l10n.sourcesClose,
-          onPressed: () => Navigator.pop(c),
-        ),
-      ],
-      child: SourceErrorView(code: e.code, detail: e.detail),
-    ),
-  );
+  void _showError(SourceException e) => _showSourceError(context, e);
 
   @override
   Widget build(BuildContext context) {
@@ -124,8 +207,32 @@ class _SourcesScreenState extends State<SourcesScreen> {
       primary: !d.isTv,
       lens: lens,
       autofocus: d.isTv && sources.isEmpty,
-      onPressed: () => showAddSourceDialog(context),
+      onPressed: () => unawaited(_add()),
     );
+    if (services.leaveDemo != null) {
+      return WorkPage(
+        title: l.sourcesTitle,
+        measure: 860,
+        slivers: [
+          SliverToBoxAdapter(
+            child: WorkEmpty(
+              picture: const PaCrescent(size: 132),
+              title: l.demoOwnTitle,
+              message: l.demoOwnText,
+              action: KButton(
+                key: const ValueKey('sources-leave-demo'),
+                label: l.demoLeave,
+                icon: Icons.logout_rounded,
+                primary: !d.isTv,
+                lens: true,
+                autofocus: d.isTv,
+                onPressed: services.leaveDemo,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     // UI-042: what was found on the network, with a one-tap «Добавить».
     const find = FindSourcesButton(
       key: ValueKey('sources-find'),
@@ -200,14 +307,20 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (final (i, s) in sources.indexed)
-                        _SourceCard(
-                          key: ValueKey('source-card-${s.id}'),
-                          source: s,
-                          holds: holds(s),
-                          first: i == 0,
-                          checking: _checking.contains(s.id),
-                          onCheck: () => _check(s.id),
-                          onError: _showError,
+                        KeyedSubtree(
+                          key: _spots[s.id] ??= GlobalKey(),
+                          child: _SourceCard(
+                            key: ValueKey('source-card-${s.id}'),
+                            source: s,
+                            holds: holds(s),
+                            first: i == 0,
+                            checking: _checking.contains(s.id),
+                            storage: _needsStorage(s)
+                                ? _storage
+                                : StorageAnswer.allowed,
+                            onCheck: () => _check(s.id),
+                            onError: _showError,
+                          ),
                         ),
                     ],
                   ),
@@ -230,7 +343,13 @@ class _SourcesScreenState extends State<SourcesScreen> {
 
 /// What of the library lies in a source: how many films and shows, and the
 /// posters of the newest of them, films first.
-typedef SourceHolds = ({int films, int shows, List<LibraryItem> posters});
+/// [nothing]: the scan saw no file to play there at all.
+typedef SourceHolds = ({
+  int films,
+  int shows,
+  List<LibraryItem> posters,
+  bool nothing,
+});
 
 /// How many posters a row shows at most.
 const kSourcePosters = 6;
@@ -239,7 +358,20 @@ const kSourcePosters = 6;
 /// page is built anew with every step of a scan, the library is not.
 @visibleForTesting
 class SourceShare {
-  SourceShare(List<LibraryItem> all, Map<String, String> roots) {
+  SourceShare(
+    List<LibraryItem> all,
+    Map<String, String> roots, {
+    Map<String, SourceContents>? held,
+  }) {
+    if (held != null) {
+      final items = {for (final i in all) i.id: i};
+      for (final id in roots.keys) {
+        for (final title in held[id]?.titles ?? const <String>{}) {
+          if (items[title] case final i?) _take(id, i);
+        }
+      }
+      return;
+    }
     final under = {
       for (final MapEntry(key: id, value: root) in roots.entries)
         if (root.isNotEmpty) id: _plain(root),
@@ -251,13 +383,17 @@ class SourceShare {
             path.length > root.length && path[root.length] != '/') {
           continue;
         }
-        _count[id] = (_count[id] ?? 0) + 1;
-        // A picture next to the file is looked for when the row is drawn, not
-        // for the whole library (UI-076).
-        if (i.posterFolder != null || (i.storedPosterUrl ?? '').isNotEmpty) {
-          _keep(_newest[id] ??= [], i);
-        }
+        _take(id, i);
       }
+    }
+  }
+
+  void _take(String id, LibraryItem i) {
+    _count[id] = (_count[id] ?? 0) + 1;
+    // A picture next to the file is looked for when the row is drawn, not
+    // for the whole library (UI-076).
+    if (i.posterFolder != null || (i.storedPosterUrl ?? '').isNotEmpty) {
+      _keep(_newest[id] ??= [], i);
     }
   }
 
@@ -315,10 +451,49 @@ class _SourceHoldingsState extends State<SourceHoldings> {
   SourceShare? _ofFilms, _ofShows;
   Map<String, String> _roots = const {};
 
+  /// What the library says each source holds; null: it does not say, and an
+  /// item belongs to the source its file is in.
+  Map<String, SourceContents>? _held;
+  LibraryHoldings? _holdings;
+  bool _asking = false, _askAgain = false;
+
+  /// Asks again; while an answer is on its way, once after it.
+  Future<void> _ask() async {
+    final holdings = _holdings;
+    if (holdings == null) return;
+    if (_asking) {
+      _askAgain = true;
+      return;
+    }
+    _asking = true;
+    try {
+      do {
+        _askAgain = false;
+        final held = await holdings.sourceHoldings();
+        if (!mounted) return;
+        _asking = _askAgain;
+        setState(() {
+          _held = held;
+          _ofFilms = _ofShows = null;
+        });
+      } while (_askAgain);
+    } on Object {
+      // The rows keep what they show.
+    } finally {
+      _asking = false;
+    }
+  }
+
+  static List<Object?> _scansOf(List<ManagedSource> sources) => [
+    for (final s in sources) ...[s.id, s.status.lastScanFinishedAt],
+  ];
+
   @override
   void initState() {
     super.initState();
     _roots = _rootsOf(widget.sources);
+    _holdings = libraryHoldingsOf(Services.read(context).library);
+    unawaited(_ask());
     final library = Services.read(context).library;
     _filmsSub = library.movies().listen((l) {
       if (!mounted) return;
@@ -326,6 +501,7 @@ class _SourceHoldingsState extends State<SourceHoldings> {
         _films = l;
         _ofFilms = null;
       });
+      unawaited(_ask());
     });
     _showsSub = library.shows().listen((l) {
       if (!mounted) return;
@@ -333,12 +509,16 @@ class _SourceHoldingsState extends State<SourceHoldings> {
         _shows = l;
         _ofShows = null;
       });
+      unawaited(_ask());
     });
   }
 
   @override
   void didUpdateWidget(SourceHoldings old) {
     super.didUpdateWidget(old);
+    if (!listEquals(_scansOf(widget.sources), _scansOf(old.sources))) {
+      unawaited(_ask());
+    }
     final roots = _rootsOf(widget.sources);
     if (mapEquals(roots, _roots)) return;
     _roots = roots;
@@ -361,8 +541,8 @@ class _SourceHoldingsState extends State<SourceHoldings> {
 
   @override
   Widget build(BuildContext context) {
-    final films = _ofFilms ??= SourceShare(_films, _roots);
-    final shows = _ofShows ??= SourceShare(_shows, _roots);
+    final films = _ofFilms ??= SourceShare(_films, _roots, held: _held);
+    final shows = _ofShows ??= SourceShare(_shows, _roots, held: _held);
     return widget.builder(
       context,
       (s) => (
@@ -372,6 +552,7 @@ class _SourceHoldingsState extends State<SourceHoldings> {
           ...films.newest(s.id),
           ...shows.newest(s.id),
         ].take(kSourcePosters).toList(),
+        nothing: !_asking && _held?[s.id]?.files == 0,
       ),
     );
   }
@@ -390,6 +571,7 @@ class _SourceCard extends StatelessWidget {
     required this.holds,
     required this.first,
     required this.checking,
+    required this.storage,
     required this.onCheck,
     required this.onError,
   });
@@ -400,6 +582,9 @@ class _SourceCard extends StatelessWidget {
   /// Where the remote starts.
   final bool first;
   final bool checking;
+
+  /// What the system lets the app read of this folder.
+  final StorageAnswer storage;
   final VoidCallback onCheck;
   final void Function(SourceException e) onError;
 
@@ -413,6 +598,18 @@ class _SourceCard extends StatelessWidget {
       false => _Online.offline,
       null => _Online.unknown,
     };
+  }
+
+  /// BUG-514: the scan could not reach the source, and it has answered since:
+  /// «Online» with «did not answer in time» under it says two things.
+  bool _answeredSince(({DateTime at, String? error}) scan) {
+    final checked = source.status.checkedAt;
+    final error = scan.error;
+    return error != null &&
+        source.status.online == true &&
+        checked != null &&
+        checked.isAfter(scan.at) &&
+        _onTheWay(error);
   }
 
   static DateTime? _lastScan(AppServices services, ManagedSource s) =>
@@ -430,10 +627,17 @@ class _SourceCard extends StatelessWidget {
     final scanning = online == _Online.scanning;
     final session = services.sessionScans[source.id];
     final lastScan = _lastScan(services, source);
-    final rawError =
-        source.status.currentError ??
-        (session != null && session.at == lastScan ? session.error : null);
     final p = scanning ? services.scanProgress : null;
+    // Files come in: the trouble of the time before is over (BUG-508).
+    final reading = p != null && p.filesFound > 0 && p.error == null;
+    final rawError = reading
+        ? null
+        : source.status.currentError ??
+              (session != null &&
+                      session.at == lastScan &&
+                      !_answeredSince(session)
+                  ? services.scanErrorOf(source.id)
+                  : null);
     bool pickFolder(String error) =>
         source.type == SourceType.smb &&
         manager.canBrowseSmb &&
@@ -447,6 +651,16 @@ class _SourceCard extends StatelessWidget {
       if (holds.films > 0) l.sourcesHoldsFilms(holds.films),
       if (holds.shows > 0) l.sourcesHoldsShows(holds.shows),
     ].join(', ');
+    final nothing =
+        holds.nothing &&
+        // Nobody could look (BUG-508).
+        rawError == null &&
+        !scanning &&
+        lastScan != null &&
+        source.scanIntoLibrary &&
+        source.type.indexable;
+    // BUG-616: three folders called «media» looked like one and the same.
+    final twin = sourceTwinPlace(l, source, services.managedSources);
     final about = p != null
         ? scanStatusText(l, p)
         : [
@@ -456,10 +670,15 @@ class _SourceCard extends StatelessWidget {
               l.sourcesBrowseOnly
             else if (lastScan == null)
               l.sourcesNeverScanned
+            else if (nothing)
+              l.sourcesHoldsNothing
             else
               sourceTypeLabel(l, source.type),
+            ?twin,
           ].join(' · ');
     final posters = holds.posters
+        // One looked for next to the file and not there leaves no hole.
+        .where((i) => (posterOf(context, i) ?? '').isNotEmpty)
         .take(d.isCompact(context) ? kSourcePosters : 5)
         .toList();
     final compact = d.isCompact(context);
@@ -470,17 +689,20 @@ class _SourceCard extends StatelessWidget {
       listenable: services.availability,
       builder: (context, _) {
         final monitor = services.availability.ofSource(source.id);
-        final state = _withMonitor(online, monitor);
+        // The folder itself is there, so the monitor sees nothing wrong.
+        final state = storage == StorageAnswer.allowed
+            ? _withMonitor(online, monitor, rawError)
+            : _Online.noAccess;
         return ThingRow(
           key: ValueKey('source-browse-${source.id}'),
           autofocus: d.isTv && first,
-          semanticLabel: '${source.name}, ${l.browserBrowse}',
+          semanticLabel: '${l.placeName(source.name)}, ${l.browserBrowse}',
           picture: ThingPicture(
             sign: SourceTypeIcon(source.type),
             busy: scanning || checking,
             progress: p == null ? null : scanFraction(p),
           ),
-          title: source.name,
+          title: l.placeName(source.name),
           below: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -489,6 +711,7 @@ class _SourceCard extends StatelessWidget {
                 state: state,
                 about: about,
                 scanning: scanning,
+                local: source.type == SourceType.local,
                 since: switch (monitor?.since) {
                   final t?
                       when monitor!.status == Availability.noAccess ||
@@ -528,7 +751,66 @@ class _SourceCard extends StatelessWidget {
       // UI-053: the row says «Недоступен с 14:05», here is why, and one
       // action while the monitor sees it down (a scan error has its own
       // block below).
-      if (rawError == null)
+      if (storage != StorageAnswer.allowed) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 3, bottom: 10),
+          child: Text(
+            storage == StorageAnswer.someFiles
+                ? l.addSourceErrorSomeFiles
+                : l.addSourceErrorPermission,
+            style: rowDetailStyle(context)
+                ?.copyWith(color: KColors.textPrimary),
+          ),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: KButton(
+              key: ValueKey('source-open-settings-${source.id}'),
+              icon: Icons.settings_rounded,
+              label: l.addSourceOpenSettings,
+              onPressed: () => unawaited(StorageAccess.instance.openSettings()),
+            ),
+          ),
+        ),
+      ] else if (nothing && online == _Online.online) ...[
+        // BUG-476: connected, and no film in sight: most often the address
+        // names another folder.
+        Padding(
+          padding: const EdgeInsets.only(top: 3, bottom: 10),
+          child: Text(
+            // BUG-512: neither a list nor a server is a folder.
+            source.type == SourceType.playlist
+                ? l.sourcesHoldsNothingPlaylistHint
+                : _serverOfItsOwn
+                ? l.sourcesHoldsNothingServerHint
+                : l.sourcesHoldsNothingHint,
+            style: rowDetailStyle(context),
+          ),
+        ),
+        if (source.type != SourceType.playlist && !_serverOfItsOwn)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: KButton(
+                key: ValueKey('source-other-folder-${source.id}'),
+                icon: Icons.folder_open_rounded,
+                label: l.sourcesSmbSetupChooseFolder,
+                onPressed: () => unawaited(
+                  source.type == SourceType.smb && manager.canBrowseSmb
+                      ? _fixFolder(context)
+                      : runErrorFix(
+                          context,
+                          ErrorFix.editSource,
+                          source: source,
+                        ),
+                ),
+              ),
+            ),
+          ),
+      ] else if (rawError == null)
         ListenableBuilder(
           listenable: services.availability,
           builder: (context, _) {
@@ -548,6 +830,19 @@ class _SourceCard extends StatelessWidget {
       else ...[
         SourceErrorView(
           code: classifySourceMessage(rawError),
+          // BUG-508: a wrong address is no moved folder and no lost drive.
+          text:
+              classifySourceMessage(rawError) == SourceErrorCode.pathNotFound &&
+                  const {
+                    SourceType.webdav,
+                    SourceType.sftp,
+                    SourceType.ftp,
+                    SourceType.nfs,
+                    SourceType.dlna,
+                    SourceType.playlist,
+                  }.contains(source.type)
+              ? l.sourcesErrorNoSuchAddress
+              : null,
           detail: rawError,
           fixKey: ValueKey(
             pickFolder(rawError)
@@ -559,18 +854,44 @@ class _SourceCard extends StatelessWidget {
           fixLabel: pickFolder(rawError)
               ? l.sourcesSmbSetupChooseFolder
               : switch (classifySourceMessage(rawError)) {
-                  SourceErrorCode.certificateChanged => l.sourcesConnectAgain,
+                  SourceErrorCode.certificateChanged ||
+                  SourceErrorCode.hostKeyChanged => l.sourcesConnectAgain,
                   SourceErrorCode.signedOut => l.sourcesJellyfinSignIn,
+                  SourceErrorCode.certificateUnknown when _canPin(services) =>
+                    l.sourcesCheckCertificate,
+                  SourceErrorCode.notEncrypted when _https =>
+                    l.sourcesConnectPlain,
                   _ => null,
+                },
+          fixIcon: pickFolder(rawError)
+              ? null
+              : switch (classifySourceMessage(rawError)) {
+                  SourceErrorCode.certificateUnknown =>
+                    Icons.verified_user_outlined,
+                  SourceErrorCode.notEncrypted => Icons.no_encryption_outlined,
+                  SourceErrorCode.signedOut => Icons.login_rounded,
+                  _ => Icons.link_rounded,
                 },
           onFix: pickFolder(rawError)
               ? () => _fixFolder(context)
-              : () => runErrorFix(
-                  context,
-                  sourceErrorFix(classifySourceMessage(rawError)),
-                  source: source,
-                  retry: () async => onCheck(),
-                ),
+              : switch (classifySourceMessage(rawError)) {
+                  SourceErrorCode.certificateUnknown when _canPin(services) =>
+                    () => _trust(context),
+                  SourceErrorCode.hostKeyChanged => () => _newHostKey(context),
+                  SourceErrorCode.notEncrypted when _https => () => _change(
+                    context,
+                    draftOf(
+                      source,
+                      address: source.address.replaceFirst('https:', 'http:'),
+                    ),
+                  ),
+                  final code => () => runErrorFix(
+                    context,
+                    sourceErrorFix(code),
+                    source: source,
+                    retry: () async => onCheck(),
+                  ),
+                },
         ),
       ],
     ];
@@ -616,13 +937,13 @@ class _SourceCard extends StatelessWidget {
     final l = context.l10n;
     final chosen = await showLongPressMenu<_SourceAction>(
       context,
-      label: source.name,
+      label: l.placeName(source.name),
       origin: origin,
       anchor: anchor ?? (origin == null ? null : origin & Size.zero),
-      sectionTitles: [source.name],
+      sectionTitles: [l.placeName(source.name)],
       sections: [
         [
-          if (source.type.indexable)
+          if (source.type.indexable && source.scanIntoLibrary)
             LongPressMenuAction(
               value: _SourceAction.rescan,
               key: const ValueKey('source-menu-rescan'),
@@ -686,12 +1007,95 @@ class _SourceCard extends StatelessWidget {
       case _SourceAction.edit:
         await showEditSourceDialog(context, source);
       case _SourceAction.remove:
-        await _remove(context);
+        await askRemoveSource(context, source);
     }
   }
 
   /// Opens the server's folders (with the stored password), starting where
   /// the core finds the source's current address, and saves the pick.
+  bool get _https => source.address.startsWith('https:');
+
+  /// Whether the certificate of the server can be read and shown.
+  bool _canPin(AppServices services) =>
+      services.nextcloud != null && source.type == SourceType.webdav && _https;
+
+  /// Shows the certificate a server made itself and keeps it as the right
+  /// one on a yes (BUG-475).
+  Future<void> _trust(BuildContext context) async {
+    final link = Services.read(context).nextcloud;
+    if (link == null) return;
+    final String fingerprint;
+    try {
+      fingerprint = await link.fingerprint(source.address);
+    } on SourceException catch (e) {
+      onError(e);
+      return;
+    }
+    if (!context.mounted) return;
+    final l = context.l10n;
+    final yes = await showKDialog<bool>(
+      context: context,
+      builder: (context) => KWindow(
+        title: source.name,
+        message: l.nextcloudUntrusted,
+        actions: [
+          KButton(
+            key: const ValueKey('source-trust-cancel'),
+            autofocus: KDensity.of(context).isTv,
+            label: l.commonCancel,
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
+          KButton(
+            key: const ValueKey('source-trust'),
+            label: l.nextcloudTrust,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+        child: Fingerprint(
+          fingerprint,
+          textKey: const ValueKey('source-trust-fingerprint'),
+        ),
+      ),
+    );
+    if (yes != true || !context.mounted) return;
+    await _change(context, draftOf(source, tlsPin: fingerprint));
+  }
+
+  /// Forgets the key of a server that was set up anew, on a yes; the next
+  /// connection remembers the new one (BUG-477).
+  Future<void> _newHostKey(BuildContext context) async {
+    final l = context.l10n;
+    final yes = await confirmDestructive(
+      context,
+      title: l.sourcesHostKeyAgainTitle,
+      message: l.sourcesHostKeyAgainText,
+      confirmLabel: l.sourcesConnectAgain,
+      confirmKey: const ValueKey('source-host-key-again'),
+      cancelKey: const ValueKey('source-host-key-cancel'),
+    );
+    if (!yes || !context.mounted) return;
+    await _change(context, draftOf(source, sshHostKey: ''));
+  }
+
+  Future<void> _change(BuildContext context, SourceDraft draft) async {
+    final services = Services.read(context);
+    if (!await ensureSourcesAllowed(context)) return;
+    try {
+      await services.updateSource(source.id, draft);
+      await services.checkSource(source.id);
+    } on SourceException catch (e) {
+      onError(e);
+    }
+  }
+
+  /// A server with a library of its own: there is no folder to pick on it.
+  bool get _serverOfItsOwn =>
+      source.type.mediaServer ||
+      source.type.plexServer ||
+      source.type.ownServer ||
+      source.type.musicServer ||
+      source.type == SourceType.dlna;
+
   Future<void> _fixFolder(BuildContext context) async {
     final services = Services.read(context);
     final parts = splitSmb(source.address);
@@ -727,30 +1131,6 @@ class _SourceCard extends StatelessWidget {
     }
   }
 
-  Future<void> _remove(BuildContext context) async {
-    final l = context.l10n;
-    final services = Services.read(context);
-    final ok = await confirmDestructive(
-      context,
-      title: l.settingsRemoveSourceTitle,
-      message: [
-        l.settingsRemoveSourceBody(source.name),
-        // BUG-234: only network sources have downloads.
-        if (source.type != SourceType.local) l.sourcesRemoveDownloads,
-        // A synced source goes from every device of the family.
-        if (source.sync != SourceSyncMode.off && services.sync.paired)
-          l.sourcesRemoveEverywhere,
-      ].join('\n\n'),
-      confirmLabel: l.settingsRemove,
-    );
-    if (!ok) return;
-    try {
-      await services.deleteSource(source.id);
-    } on SourceException catch (e) {
-      onError(e);
-    }
-  }
-
   Future<void> _speedTest(BuildContext context) => showKDialog<void>(
     context: context,
     builder: (_) => SpeedTestDialog(source: source),
@@ -759,8 +1139,26 @@ class _SourceCard extends StatelessWidget {
 
 /// The chip state with the availability monitor's status (NET-024): a
 /// running check or scan wins; "no access" has its own words (UI-053).
-_Online _withMonitor(_Online state, TargetAvailability? monitor) {
+_Online _withMonitor(
+  _Online state,
+  TargetAvailability? monitor,
+  String? error,
+) {
   if (state == _Online.checking || state == _Online.scanning) return state;
+  // BUG-477: the server answers, but does not let Kinolune in. The monitor
+  // finds that out only at its next look.
+  if (error != null &&
+      const {
+        SourceErrorCode.authFailed,
+        SourceErrorCode.permissionDenied,
+        SourceErrorCode.hostKeyChanged,
+        SourceErrorCode.certificateChanged,
+        SourceErrorCode.certificateUnknown,
+        SourceErrorCode.notEncrypted,
+        SourceErrorCode.signedOut,
+      }.contains(classifySourceMessage(error))) {
+    return _Online.noAccess;
+  }
   return switch (monitor?.status) {
     Availability.available || Availability.slow => _Online.online,
     Availability.unavailable => _Online.offline,
@@ -776,9 +1174,12 @@ class _StateLine extends StatelessWidget {
     required this.state,
     required this.about,
     required this.scanning,
+    required this.local,
     this.since,
   });
 
+  /// A folder of this device: it is there, not «online».
+  final bool local;
   final _Online state;
   final String about;
   final bool scanning;
@@ -790,7 +1191,10 @@ class _StateLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final (word, color) = switch (state) {
-      _Online.online => (l.sourcesStatusOnline, KColors.statusOk),
+      _Online.online => (
+        local ? l.sourcesStatusHere : l.sourcesStatusOnline,
+        KColors.statusOk,
+      ),
       _Online.offline => (l.sourcesStatusOffline, KColors.statusProblem),
       _Online.noAccess => (l.sourcesStatusNoAccess, KColors.statusProblem),
       _Online.unknown => (l.sourcesStatusUnknown, KColors.textTertiary),
@@ -883,7 +1287,9 @@ class _SourceFacts extends StatelessWidget {
         l.sourcesFactWhere,
         source.type == SourceType.local
             ? displayFilePath(l, displayLocalPath(source.address))
-            : playlistDisplay(sourceDisplayAddress(source)),
+            : PickedPlaylists.instance.shown(
+                playlistDisplay(sourceDisplayAddress(source)),
+              ),
       ),
       if (source.username case final u?) (l.sourcesFactUser, u),
       (
@@ -922,7 +1328,7 @@ class _SourceFacts extends StatelessWidget {
     ];
     return KWindow(
       key: const ValueKey('source-details'),
-      title: source.name,
+      title: l.placeName(source.name),
       maxWidth: 520,
       actions: [
         KButton(
@@ -1038,7 +1444,7 @@ class _SpeedTestDialogState extends State<SpeedTestDialog> {
       );
     }
     return KWindow(
-      title: l.sourcesSpeedResultTitle(widget.source.name),
+      title: l.sourcesSpeedResultTitle(l.placeName(widget.source.name)),
       actions: [
         KButton(
           autofocus: KDensity.of(context).isTv,
@@ -1052,5 +1458,46 @@ class _SpeedTestDialogState extends State<SpeedTestDialog> {
         child: body,
       ),
     );
+  }
+}
+
+void _showSourceError(BuildContext context, SourceException e) =>
+    showKDialog<void>(
+      context: context,
+      builder: (c) => KWindow(
+        title: c.l10n.sourcesCheckFailed,
+        actions: [
+          KButton(
+            autofocus: KDensity.of(c).isTv,
+            label: c.l10n.sourcesClose,
+            onPressed: () => Navigator.pop(c),
+          ),
+        ],
+        child: SourceErrorView(code: e.code, detail: e.detail),
+      ),
+    );
+
+/// Asks whether to remove [source] and removes it.
+Future<void> askRemoveSource(BuildContext context, ManagedSource source) async {
+  final l = context.l10n;
+  final services = Services.read(context);
+  final ok = await confirmDestructive(
+    context,
+    title: l.settingsRemoveSourceTitle,
+    message: [
+      l.settingsRemoveSourceBody(l.placeName(source.name)),
+      // BUG-234: only network sources have downloads.
+      if (source.type != SourceType.local) l.sourcesRemoveDownloads,
+      // A synced source goes from every device of the family.
+      if (source.sync != SourceSyncMode.off && services.sync.paired)
+        l.sourcesRemoveEverywhere,
+    ].join('\n\n'),
+    confirmLabel: l.settingsRemove,
+  );
+  if (!ok) return;
+  try {
+    await services.deleteSource(source.id);
+  } on SourceException catch (e) {
+    if (context.mounted) _showSourceError(context, e);
   }
 }

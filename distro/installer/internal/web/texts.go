@@ -74,6 +74,13 @@ var pageTexts = map[string][3]string{
 		"It repeats the same installation. The password is in it only as a hash.",
 		"С ним можно повторить такую же установку. Пароль в файле только в виде хеша.",
 	},
+	"web.key_why": {
+		"Збережіть цей ключ не на комп'ютері, який встановлюєте. Він відкриє диск, якщо зламається чип TPM або диск переставлять в інший комп'ютер. Більше ключ не покажемо.",
+		"Keep this key somewhere other than the computer you are installing. It opens the disk when the TPM chip fails or the disk goes into another computer. The key is not shown again.",
+		"Сохраните этот ключ не на компьютере, который устанавливаете. Он откроет диск, если сломается чип TPM или диск переставят в другой компьютер. Больше ключ не покажем.",
+	},
+	"web.key_file": {"Зберегти у файл", "Save as a file", "Сохранить в файл"},
+	"web.key_qr":   {"QR-код запасного ключа", "QR code of the recovery key", "QR-код запасного ключа"},
 	"web.rebooting": {
 		"Комп'ютер перезавантажується.",
 		"The computer is rebooting.",

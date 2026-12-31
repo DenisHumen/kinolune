@@ -10,6 +10,7 @@ import 'package:pa_library/pa_library.dart'
         OpenSubtitlesAccount,
         OpenSubtitlesStatus;
 
+import '../flavor.dart';
 import '../l10n/l10n.dart';
 import '../plus/provider_proxy.dart';
 import '../services/app_services.dart';
@@ -146,7 +147,23 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
         (status, bad) = (l.subtitlesOnlineErrorOther, true);
       }
     } else if (!account.hasLogin) {
-      status = l.subtitlesOnlineNoAccount;
+      final proxy = providerProxy;
+      final canSearch =
+          (account.apiKey ?? '').trim().isNotEmpty ||
+          library is LibraryOnlineSubtitles &&
+              (library as LibraryOnlineSubtitles).openSubtitlesHasProjectKey ||
+          proxy != null && proxy.enabled && proxy.offered;
+      // BUG-612: a key of SubDL alone, one's own or of the build, is enough
+      // for the search.
+      final subdl =
+          (account.subdlApiKey ?? '').trim().isNotEmpty ||
+          library is LibraryOnlineSubtitles &&
+              (library as LibraryOnlineSubtitles).subdlHasProjectKey;
+      (status, bad) = canSearch
+          ? (l.subtitlesOnlineNoAccount, false)
+          : subdl
+          ? (l.subtitlesOnlineSubdlOnly, false)
+          : (l.subtitlesOnlineErrorNoKey, true);
     }
     if (!mounted) return;
     setState(() {
@@ -199,6 +216,30 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
     final subdlHasKey =
         library is LibraryOnlineSubtitles &&
         (library as LibraryOnlineSubtitles).subdlHasProjectKey;
+    // PKG-013: the search works through SubDL alone; a store build does not
+    // ask for a key of OpenSubtitles.
+    if (!AppFlavor.keylessServices &&
+        subdlHasKey &&
+        !hasProjectKey &&
+        !throughPlus) {
+      return SettingsSection(
+        key: const ValueKey('settings-section-opensubtitles'),
+        icon: Icons.travel_explore_outlined,
+        title: l.subtitlesOnlineTitle,
+        children: [
+          SettingsExtra(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                l.subtitlesOnlineSubdlOnly,
+                key: const ValueKey('subtitles-online-subdl-only'),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return SettingsSection(
       key: const ValueKey('settings-section-opensubtitles'),
       icon: Icons.travel_explore_outlined,

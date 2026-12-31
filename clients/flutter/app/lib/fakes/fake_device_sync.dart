@@ -178,6 +178,9 @@ class FakeDeviceSync implements DeviceSync {
       paired ? 'sb1.fake.${base64Url.encode(utf8.encode(content))}' : null;
 
   @override
+  String? pushKey() => paired ? '1.${'07' * 32}' : null;
+
+  @override
   String? openPush(String sealed) {
     if (!paired || !sealed.startsWith('sb1.fake.')) return null;
     try {
@@ -480,6 +483,14 @@ class FakeDeviceSync implements DeviceSync {
   /// This new device's open request.
   FamilyJoinAsk? asking;
 
+  /// The core says again that the requests changed.
+  void emitJoinRequests() =>
+      _events.add(const SyncEvent(SyncEventKind.joinRequests));
+
+  /// Every request has its own code and pictures, as in the core.
+  int _asks = 0;
+  String get _askSeed => _asks > 1 ? '$id#$_asks' : id;
+
   /// BUG-043: the short code comes only once a trusted device answered
   /// ([answered]), as with the core; off by default.
   bool answerLater = false;
@@ -566,7 +577,8 @@ class FakeDeviceSync implements DeviceSync {
   Future<FamilyJoinAsk> joinAsk(String familyId) async {
     if (!available) throw const SyncException(SyncErrorCode.unavailable);
     if (paired) throw const SyncException(SyncErrorCode.alreadyPaired);
-    final code = _askCode = _shortCode(id, familyId);
+    _asks++;
+    final code = _askCode = _shortCode(_askSeed, familyId);
     final ask = FamilyJoinAsk(
       familyId: familyId,
       shortCode: answerLater ? null : code,
@@ -585,7 +597,7 @@ class FakeDeviceSync implements DeviceSync {
             kind: kind,
             shortCode: code,
             expiresAt: ask.expiresAt,
-            pictures: pictured ? _pictures(id, familyId) : null,
+            pictures: pictured ? _pictures(_askSeed, familyId) : null,
             accountDevice: _ownFamily?.away ?? false ? 'backend-$id' : null,
           ),
         );
@@ -612,7 +624,7 @@ class FakeDeviceSync implements DeviceSync {
   @override
   List<int>? joinAskPictures() => joinAskCode() == null || !pictured
       ? null
-      : _pictures(id, asking!.familyId);
+      : _pictures(_askSeed, asking!.familyId);
 
   @override
   Future<void> joinAskCancel() async {
@@ -816,7 +828,7 @@ class FakeDeviceSync implements DeviceSync {
       _ => OwnSearch(
         now.$1,
         families: [f!],
-        pictures: pictured ? _pictures(id, f.familyId) : null,
+        pictures: pictured ? _pictures(_askSeed, f.familyId) : null,
         shortCode: pictured ? null : _askCode,
         confirm: (f.away || ownSources) && !_ownSaid,
       ),

@@ -610,7 +610,7 @@ class _SourceDialog extends StatelessWidget {
             key: ValueKey('library-upload-source-${s.id}'),
             autofocus: i == 0,
             picture: ThingPicture(sign: SourceTypeIcon(s.type)),
-            title: s.name,
+            title: l.placeName(s.name),
             detail: s.address,
             detailLines: 1,
             trailing: const RowChevron(),
@@ -648,6 +648,23 @@ void openDownloadsScreen(BuildContext context) =>
 /// «Личное». Returns the library jobs. The snack bar's «Загрузки» runs
 /// [onOpenDownloads] (else pushes the screen over the current page).
 Future<List<UploadJob>> addToLibrary(
+  BuildContext context,
+  List<UploadRequest> picked, {
+  VoidCallback? onOpenDownloads,
+}) async {
+  final files = Services.read(context).filesControl;
+  try {
+    return await _addToLibrary(
+      context,
+      picked,
+      onOpenDownloads: onOpenDownloads,
+    );
+  } finally {
+    await files?.dropUnused(picked);
+  }
+}
+
+Future<List<UploadJob>> _addToLibrary(
   BuildContext context,
   List<UploadRequest> picked, {
   VoidCallback? onOpenDownloads,
@@ -1131,18 +1148,23 @@ class LibraryUploadsSection extends StatelessWidget {
                 j.state == UploadState.running,
           )
           .length;
+      final failed = jobs.where((j) => j.state == UploadState.failed).length;
       return Column(
         key: const ValueKey('library-uploads'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           RowsHeading(
             l.libUploadSectionTitle,
-            count: left > 0 ? l.filesUploadsLeft(left) : l.filesUploadsDone,
+            count: left > 0
+                ? l.filesUploadsLeft(left)
+                : failed > 0
+                ? l.filesUploadsFailed(failed)
+                : l.filesUploadsDone,
             trailing: left < jobs.length
                 ? KButton(
                     key: const ValueKey('library-uploads-clear'),
                     icon: Icons.done_all_rounded,
-                    onPressed: files.clearFinished,
+                    onPressed: () => unawaited(files.clearFinished(jobs)),
                     label: l.filesClearDone,
                   )
                 : null,

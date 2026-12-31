@@ -17,3 +17,15 @@ pub fn owe_outer_scans(conn: &Connection, uri: &str) -> rusqlite::Result<usize> 
         [uri],
     )
 }
+
+/// The files of source `source_id` leave the library with it: "Add files to
+/// the library" was turned off (BUG-474). They are only marked, the way a
+/// scan marks files it did not find: the next scan with the setting on
+/// brings them back with their matches and progress. Returns the count.
+pub fn leave_library(conn: &Connection, source_id: i64, now_ms: i64) -> rusqlite::Result<usize> {
+    conn.execute(
+        "UPDATE files SET missing_since_ms = ?2
+          WHERE source_id = ?1 AND missing_since_ms IS NULL",
+        [source_id, now_ms],
+    )
+}

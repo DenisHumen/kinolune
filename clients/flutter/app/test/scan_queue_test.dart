@@ -2,13 +2,20 @@
 //
 // BUG-228: a source added while another scan runs is scanned after it.
 // BUG-422: one corrected during its own scan is scanned again.
+// BUG-454: a scan that failed says so in the row of its source.
 
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/settings_screen.dart';
+import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/k_waiting.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
 
@@ -30,6 +37,19 @@ class _Library extends FakeLibrary {
     yield ScanProgress(phase: ScanPhase.scanning, sourceId: sourceId);
     await gate.future;
     yield ScanProgress(phase: ScanPhase.done, sourceId: sourceId, error: error);
+  }
+}
+
+/// One source of it cannot be opened at all.
+class _Broken extends FakeLibrary {
+  String? off;
+  final started = <String?>[];
+
+  @override
+  Stream<ScanProgress> scan({String? sourceId}) async* {
+    started.add(sourceId);
+    if (sourceId == off) throw StateError('connection refused');
+    yield ScanProgress(phase: ScanPhase.done, sourceId: sourceId);
   }
 }
 
@@ -122,5 +142,137 @@ void main() {
     expect(library.started, hasLength(3));
     library.finish();
     await pumpEventQueue();
+  });
+
+  test('a source out of the library is not read into it (BUG-474)', () async {
+    final library = _Library();
+    final services = await demoServices(empty: true, library: library);
+    final films = await services.createSource(
+      const SourceDraft(
+        type: SourceType.local,
+        name: 'Films',
+        address: 'file:///storage/films',
+      ),
+    );
+    SourceDraft draft({required bool inLibrary, String name = 'Films'}) =>
+        SourceDraft(
+          type: SourceType.local,
+          name: name,
+          address: '/storage/films',
+          scanIntoLibrary: inLibrary,
+        );
+
+    // The form writes the same folder without "file://".
+    await services.updateSource(films.id, draft(inLibrary: true, name: 'My'));
+    await services.updateSource(films.id, draft(inLibrary: false));
+    await pumpEventQueue();
+    expect(library.started, isEmpty);
+
+    await services.updateSource(films.id, draft(inLibrary: true));
+    await pumpEventQueue();
+    expect(library.started, [films.id]);
+    library.finish();
+    await pumpEventQueue();
+  });
+
+  test('a source that cannot be opened does not stop the others', () async {
+    final library = _Broken();
+    final services = await demoServices(empty: true, library: library);
+    for (final name in ['off', 'on']) {
+      await services.createSource(
+        SourceDraft(
+          type: SourceType.webdav,
+          name: name,
+          address: 'http://192.168.1.20:8080/$name/',
+        ),
+      );
+    }
+    final [off, on] = services.managedSources;
+    library.off = off.id;
+    await services.scan();
+    expect(library.started, [off.id, on.id]);
+    expect(services.sessionScans[off.id]!.error, contains('refused'));
+    expect(services.sessionScans[on.id]!.error, isNull);
+    expect(services.scanProgress?.error, contains('off: '));
+  });
+
+  testWidgets('a failed scan is told in the row of its source', (t) async {
+    setSurface(t, const Size(390, 844));
+    final en = lookupAppLocalizations(const Locale('en'));
+    final library = _Library();
+    final monitor = FakeAvailability();
+    final services = await demoServices(
+      empty: true,
+      library: library,
+      availability: monitor,
+    );
+    final nas = await services.createSource(
+      const SourceDraft(
+        type: SourceType.webdav,
+        name: 'NAS',
+        address: 'http://192.168.1.20:8080/dav/',
+      ),
+    );
+    void seen(Availability status, {DateTime? since}) => monitor.targets = [
+      TargetAvailability(
+        id: 'source:${nas.id}',
+        kind: 'webdav',
+        name: 'NAS',
+        status: status,
+        since: since,
+      ),
+    ];
+    seen(Availability.available);
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t, 4);
+    unawaited(
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: SettingsScreen()),
+            ),
+          ),
+    );
+    await settle(t, 6);
+    await openSettingsGroup(t, 'library');
+    await settle(t, 6);
+    final scan = find.byTooltip(en.settingsScanSource);
+    await t.tap(scan);
+    await settle(t, 2);
+    expect(
+      find.descendant(of: scan, matching: find.byType(KWaiting)),
+      findsOneWidget,
+    );
+    library
+      ..error = 'connection refused'
+      ..finish();
+    await settle(t, 4);
+    // Its port answers all the same: the reason is told.
+    expect(find.text(en.sourcesErrorUnreachable), findsOneWidget);
+    // The monitor's old word is asked again.
+    expect(monitor.retried, ['source:${nas.id}']);
+    seen(Availability.unavailable);
+    await settle(t, 2);
+    expect(find.text(en.sourcesErrorUnreachable), findsOneWidget);
+    // It is back: the reason goes by itself.
+    seen(
+      Availability.available,
+      since: DateTime.now().add(const Duration(seconds: 1)),
+    );
+    await settle(t, 2);
+    expect(find.text(en.sourcesErrorUnreachable), findsNothing);
+    // Its status is seen, whatever kind of server it is.
+    expect(
+      find.byKey(ValueKey('availability-dot-source:${nas.id}')),
+      findsOneWidget,
+    );
+    // Removing it says what else goes, as on the page of the sources.
+    await t.tap(find.byTooltip(en.settingsRemoveSource));
+    await settle(t, 4);
+    expect(find.textContaining(en.sourcesRemoveDownloads), findsOneWidget);
+    await t.tap(find.text(en.settingsRemove));
+    await settle(t, 4);
+    expect(services.managedSources, isEmpty);
   });
 }

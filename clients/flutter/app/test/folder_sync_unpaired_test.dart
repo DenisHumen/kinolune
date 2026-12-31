@@ -103,7 +103,7 @@ void main() {
         available: true,
         paired: false,
         folder: const FolderSyncState(
-          mode: FolderSyncMode.auto,
+          mode: FolderSyncMode.manual,
           sourceId: '1',
           error: FolderSyncError.unpaired,
         ),

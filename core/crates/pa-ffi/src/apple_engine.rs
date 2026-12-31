@@ -30,6 +30,8 @@ pub struct AppleMediaFacts {
     pub source: Option<SourceKind>,
     #[uniffi(default = false)]
     pub split: bool,
+    #[uniffi(default = false)]
+    pub server_hls: bool,
 }
 
 #[uniffi::remote(Record)]
