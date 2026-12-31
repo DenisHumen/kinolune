@@ -15,6 +15,8 @@
 // - [FormSwitch], [FormChoices], [FormMore], [FormNote]: the other answers.
 // - [WaitingCode], [WaitingLine]: something is awaited from elsewhere.
 
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,7 +53,9 @@ Future<T?> showKForm<T>({
       builder: (context) => Padding(
         // Over the keyboard, and clear of the home indicator without it.
         padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
+          // The spring that puts the iPhone keyboard away swings past zero,
+          // and a padding below zero breaks the whole sheet (BUG-450).
+          bottom: math.max(0, MediaQuery.viewInsetsOf(context).bottom),
         ),
         child: SafeArea(
           top: false,
@@ -518,6 +522,23 @@ class KField extends StatefulWidget {
 class _KFieldState extends State<KField> {
   bool _shown = false;
 
+  /// The key of the keyboard goes to the next field of the form, over the
+  /// buttons and switches between them; from the last one it closes.
+  void _nextField() {
+    widget.controller.clearComposing();
+    final here = FocusManager.instance.primaryFocus;
+    final fields = [
+      for (final n in FocusScope.of(context).traversalDescendants)
+        if (n.context?.findAncestorWidgetOfExactType<EditableText>() != null) n,
+    ]..sort((a, b) => a.rect.top.compareTo(b.rect.top));
+    final i = here == null ? -1 : fields.indexOf(here);
+    if (i < 0 || i + 1 == fields.length) {
+      here?.unfocus();
+    } else {
+      fields[i + 1].requestFocus();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -525,6 +546,12 @@ class _KFieldState extends State<KField> {
     final theme = Theme.of(context).textTheme;
     final wrong = widget.error;
     final radius = BorderRadius.circular(d.controlRadius);
+    // On a TV the remote goes field by field.
+    final goesOn =
+        !d.isTv &&
+        widget.maxLines == 1 &&
+        (widget.textInputAction == TextInputAction.next ||
+            widget.textInputAction == null && widget.onSubmitted == null);
     final field = NamedField(
       name: widget.label,
       controller: widget.controller,
@@ -540,7 +567,8 @@ class _KFieldState extends State<KField> {
         scrollPadding: const EdgeInsets.fromLTRB(20, 48, 20, 56),
         enableSuggestions: !widget.secret,
         keyboardType: widget.keyboardType,
-        textInputAction: widget.textInputAction,
+        textInputAction: goesOn ? TextInputAction.next : widget.textInputAction,
+        onEditingComplete: goesOn ? _nextField : null,
         inputFormatters: widget.inputFormatters,
         onChanged: widget.onChanged,
         onSubmitted: widget.onSubmitted,

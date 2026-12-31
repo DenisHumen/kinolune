@@ -10836,10 +10836,6 @@
   "@sourcesAddDiscovered": {
     "description": "Add flow: shares found on the LAN."
   },
-  "sourcesAddDiscoveredEmpty": "Nothing on your network answered. Choose where your files are.",
-  "@sourcesAddDiscoveredEmpty": {
-    "description": "Adding a source: nobody on the network answered the search within a few seconds; the places are listed below."
-  },
   "sourcesAddManual": "Add manually",
   "sourcesAgoDays": "{count, plural, one{{count} day ago} other{{count} days ago}}",
   "@sourcesAgoDays": {
@@ -11027,7 +11023,7 @@
   },
   "sourcesEmpty": "No sources yet. Add a folder on this device or a network share.",
   "sourcesErrorAlreadyAdded": "This folder is already in the library.",
-  "sourcesErrorAuth": "Wrong user name or password, or this user has no access to the share.",
+  "sourcesErrorAuth": "Wrong user name or password, or this user has no access.",
   "sourcesErrorCertificateChanged": "The server has a new certificate: it looks like it was set up again. If this is your server, connect to it once more. Nothing was sent to it.",
   "sourcesErrorDetails": "Details",
   "@sourcesErrorDetails": {
@@ -11134,7 +11130,7 @@
   "sourcesFormErrorShareEmpty": "Enter the name of the shared folder.",
   "sourcesFormErrorTlsPin": "The fingerprint must be 64 hexadecimal characters (SHA-256).",
   "sourcesFormErrorUrlEmpty": "Enter the server address.",
-  "sourcesFormErrorUrlScheme": "Use an address like https://server/folder.",
+  "sourcesFormErrorUrlScheme": "Use an address like https://server.",
   "sourcesFormForgetPassword": "Forget the saved password",
   "sourcesFormFtpUrlHelper": "The folder is relative to your login folder (empty: the login folder; /%2F… for an absolute path). ftpes:// — encrypted (AUTH TLS), ftps:// — encrypted from the start (port 990), ftp:// — not encrypted.",
   "@sourcesFormFtpUrlHelper": {
@@ -11276,7 +11272,7 @@
   "@sourcesKindNfsHint": {
     "description": "Under the NFS kind."
   },
-  "sourcesKindPlaylistHint": "A link or a file, TV channels too",
+  "sourcesKindPlaylistHint": "A link or an .m3u file",
   "@sourcesKindPlaylistHint": {
     "description": "Under the M3U playlist kind."
   },
@@ -11438,7 +11434,7 @@
   "@sourcesPlaylistHint": {
     "description": "Example playlist link in the empty field."
   },
-  "sourcesPlaylistNote": "Files from the playlist's links go to the library and play over the network. Live channels (IPTV) are not shown yet. Links of a playlist from the Internet are not opened when they lead into the home network or to this device.",
+  "sourcesPlaylistNote": "Films and music from the playlist go to the library. TV channels are not shown.",
   "sourcesPlaylistPick": "Choose an .m3u file",
   "@sourcesPlaylistPick": {
     "description": "Button: pick a playlist file on this device."
@@ -11464,9 +11460,18 @@
   },
   "sourcesPlexNewCode": "New code",
   "sourcesPlexNoServers": "This Plex account has no servers it can reach. Make sure the server is signed in to the same account or shared with you.",
-  "sourcesPlexNote": "Kinolune keeps only the server's access key. The connection is picked automatically: on your network first, then over the internet, then through Plex Relay.",
+  "sourcesPlexNote": "Kinolune keeps only the server's access key.",
   "@sourcesPlexNote": {
-    "description": "Plex Relay is Plex's own relay service; keep the name."
+    "description": "Under the Plex code: what is kept of the sign-in."
+  },
+  "sourcesPlexOpen": "Open {url}",
+  "@sourcesPlexOpen": {
+    "description": "Button under the Plex code: opens the page that asks for it.",
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
   },
   "sourcesPlexOwner": "Owner",
   "@sourcesPlexOwner": {

@@ -562,27 +562,22 @@ class _PlaceChooserState extends State<_PlaceChooser> {
                       ? _AddMark(l.sourcesFoundAdd)
                       : const RowChevron(),
                 ),
-            ] else
+            ] else if (searching)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                child: searching
-                    ? Row(
-                        key: const ValueKey('sources-searching'),
-                        children: [
-                          const KWaiting(size: 20),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              l.sourcesFoundSearching,
-                              style: rowDetailStyle(context),
-                            ),
-                          ),
-                        ],
-                      )
-                    : Text(
-                        l.sourcesAddDiscoveredEmpty,
+                child: Row(
+                  key: const ValueKey('sources-searching'),
+                  children: [
+                    const KWaiting(size: 20),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        l.sourcesFoundSearching,
                         style: rowDetailStyle(context),
                       ),
+                    ),
+                  ],
+                ),
               ),
             FormHeading(l.sourcesPlaceWhere),
           ],
@@ -1100,6 +1095,9 @@ class _SourceFormState extends State<SourceForm> {
           ? _name.text.trim()
           : widget.type == SourceType.dlna
           ? (Uri.tryParse(address.address!)?.host ?? address.address!)
+          : widget.type == SourceType.playlist
+          ? suggestSourceName(playlistDisplay(address.address!))
+                .replaceFirst(RegExp(r'\.m3u8?$', caseSensitive: false), '')
           : suggestSourceName(playlistDisplay(address.address!)),
       address: address.address!,
       username:

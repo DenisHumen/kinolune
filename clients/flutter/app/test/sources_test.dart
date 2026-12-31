@@ -152,7 +152,7 @@ void main() {
       expect(
         sourceErrorText(ru, SourceErrorCode.authFailed),
         'Неверное имя пользователя или пароль, либо у пользователя нет '
-        'доступа к папке.',
+        'доступа.',
       );
       for (final e in SourceFormError.values) {
         expect(sourceFormErrorText(ru, e), isNotEmpty);
