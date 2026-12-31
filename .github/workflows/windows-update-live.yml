@@ -13,8 +13,6 @@ on:
       new:
         description: The last release
         default: 0.1.0-alpha.31
-  push:
-    branches: [test/windows-update-live]
 
 permissions:
   contents: read
