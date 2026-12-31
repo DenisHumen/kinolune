@@ -89,11 +89,44 @@ components:
               expires_in: {type: integer}
               inhibitors: {type: array, items: {$ref: "#/components/schemas/Inhibitor"}}
   schemas:
+    MediaArchive:
+      type: object
+      description: Disks with files and the disk "parity" that protects them (DIST-023)
+      properties:
+        name: {type: string}
+        title: {type: string}
+        state: {type: string, enum: [ok, protecting, checking, held, failed, degraded, rebuilding, down, unknown], description: "held: many files are gone, the protection waits for a decision; failed: new files are not protected"}
+        size: {type: integer}
+        free: {type: integer}
+        job: {type: string, description: What runs now}
+        progress: {type: number, description: "0–1, -1: not known"}
+        disks:
+          type: array
+          items:
+            type: object
+            properties:
+              slot: {type: string, description: "parity, d1, d2, …"}
+              uuid: {type: string}
+              size: {type: integer}
+              free: {type: integer}
+              device: {type: string}
+              state: {type: string, enum: [ok, missing, rebuilding]}
+        last:
+          type: object
+          properties:
+            last_sync: {type: string, format: date-time}
+            last_check: {type: string, format: date-time}
+            held: {type: integer, description: files that are gone}
+            errors: {type: integer, description: errors that the last check found}
+            broken: {type: integer, description: those of them that could not be put right}
+            error: {type: string}
+            restore: {type: string, description: the slot whose files are being brought back}
+            lost: {type: integer, description: parts of files that did not come back}
     PoolRequest:
       type: object
       required: [goal, disks]
       properties:
-        goal: {type: string, enum: [max_space, mirror, balanced, safe]}
+        goal: {type: string, enum: [max_space, mirror, balanced, safe, archive]}
         disks: {type: array, items: {type: string}, description: ids from GET /api/v1/storage}
     PoolChanging:
       type: object
@@ -1251,7 +1284,8 @@ paths:
               schema:
                 type: object
                 properties:
-                  goals: {type: array, items: {type: string, enum: [max_space, mirror, balanced, safe]}}
+                  goals: {type: array, items: {type: string, enum: [max_space, mirror, balanced, safe, archive]}, description: "archive: a media archive of disks of different sizes (DIST-023)"}
+                  archives: {type: array, items: {$ref: "#/components/schemas/MediaArchive"}}
                   pools:
                     type: array
                     items:
@@ -1398,6 +1432,95 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}}}}
       responses:
         "200": {description: OK}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/archives/found:
+    get:
+      summary: "Media archives on the disks that are not connected (DIST-023)"
+      responses:
+        "200": {description: OK}
+        "503": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/archives/attach:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Connect a media archive that was found (DIST-023)"
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [uuid, name, admin_password], properties: {uuid: {type: string}, name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}, admin_password: {type: string, format: password}}}}}}
+      responses:
+        "201": {description: Connected}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/archives/{name}:
+    put:
+      security: [{session: [], csrf: []}]
+      summary: "What people call the archive (DIST-023)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [title], properties: {title: {type: string}}}}}}
+      responses:
+        "200": {description: Renamed}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: "Erase the disks of the archive (DIST-023)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [confirm, admin_password], properties: {confirm: {type: string, description: the title of the archive}, admin_password: {type: string, format: password}}}}}}
+      responses:
+        "200": {description: Erased}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/archives/{name}/add:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "One more disk for files (DIST-023)"
+      description: "The disk is erased and may not be larger than the one that protects. 409 carries the reason as the message."
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [disk, admin_password], properties: {disk: {type: string, description: a candidate id from GET /api/v1/storage}, erase_copies: {type: boolean}, admin_password: {type: string, format: password}}}}}}
+      responses:
+        "202": {description: Added}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/archives/{name}/replace:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "A new disk takes the place of a lost one (DIST-023)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [disk, slot, admin_password], properties: {disk: {type: string, description: a candidate id from GET /api/v1/storage}, erase_copies: {type: boolean}, slot: {type: string, description: "disks[].slot of the archive"}, admin_password: {type: string, format: password}}}}}}
+      responses:
+        "202": {description: Its files are being brought back}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/archives/{name}/sync:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Protect new files now (DIST-023)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [], properties: {forget: {type: boolean, description: "also when many files are gone: they cannot be brought back after that; needs the password"}, admin_password: {type: string, format: password}}}}}}
+      responses:
+        "202": {description: Started}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/archives/{name}/detach:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Disconnect the archive, its files stay on the disks (DIST-023)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}}}}
+      responses:
+        "200": {description: Disconnected}
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}

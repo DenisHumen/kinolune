@@ -13,6 +13,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system/fakebus"
 )
 
@@ -117,6 +118,11 @@ func TestConsoleFixtures(t *testing.T) {
 		s["connection"]["controller"] = dbus.MakeVariant("br0")
 	})
 	record("connections-fixed", c.do("GET", "/api/v1/network/connections", nil))
+	// Media archives (DIST-023): one is whole, one waits, one brings files back.
+	if _, err := demoArchives(e).Do(privhelper.Request{Op: privhelper.OpArchiveReplace, Pool: "music", Slot: "d1", Disks: []string{"/dev/sdt"}}); err != nil {
+		t.Fatal(err)
+	}
+	record("storage-archives", c.do("GET", "/api/v1/storage", nil))
 }
 
 // steady replaces what differs from run to run: times near now become times

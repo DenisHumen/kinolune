@@ -89,7 +89,7 @@ func (h *Helper) poolOp(ctx context.Context, req Request) (resp Response, err er
 	}
 	i := slices.IndexFunc(storage.List(h.Storage), func(p storage.Pool) bool { return p.Name == req.Pool })
 	switch {
-	case req.Op == OpPoolAttach && i >= 0:
+	case req.Op == OpPoolAttach && (i >= 0 || h.isArchive(req.Pool)):
 		return resp, fail(CodeConflict, "name_taken")
 	case req.Op != OpPoolAttach && i < 0:
 		return resp, fail(CodeNotFound, "no pool %q", req.Pool)

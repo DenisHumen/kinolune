@@ -67,7 +67,7 @@ func TestCreatePool(t *testing.T) {
 	out := talk(t, api, "ru", fake.User, fake.Password, "2",
 		"8",           // create
 		"1", "2", "4", // disks, next
-		"2", "5", // mirror, next
+		"2", "6", // mirror, next
 		"1", "archive", // name
 		"2", "sdd sdc", // disks
 		"3", fake.Password, // password

@@ -4,10 +4,12 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
@@ -36,6 +38,11 @@ type StorageCandidate struct {
 // only less exact.
 func (s *Server) takenDisks(r *http.Request) map[string]bool {
 	out := storage.PoolUUIDs(storage.DefaultPaths)
+	for _, a := range s.knownArchives() {
+		for _, d := range a.Disks {
+			out[d.UUID] = true
+		}
+	}
 	if s.Backups == nil {
 		return out
 	}
@@ -98,9 +105,10 @@ func (s *Server) storageInfo(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"goals": storage.Goals,
-		"pools": s.poolsWithHealth(r.Context(), 20*time.Second),
-		"disks": candidates(rep, s.takenDisks(r)),
+		"goals":    append(slices.Clone(storage.Goals), GoalArchive),
+		"pools":    s.poolsWithHealth(r.Context(), 20*time.Second),
+		"archives": s.archiveStates(r.Context(), 20*time.Second),
+		"disks":    candidates(rep, s.takenDisks(r)),
 	})
 }
 
@@ -152,6 +160,13 @@ func (s *Server) poolWork(ctx context.Context) []system.Inhibitor {
 			p.Health.State == storage.HealthChanging && p.Health.Change.Error == ""
 		if working {
 			out = append(out, system.Inhibitor{What: "shutdown", Who: PoolWork, Why: p.Label() + ": " + p.Health.State, Mode: "delay"})
+		}
+	}
+	// Bringing files back goes on after a restart, but there is no protection
+	// until it is over (DIST-023).
+	for _, a := range s.archiveStates(ctx, 5*time.Second) {
+		if a.State == archive.StateRestoring {
+			out = append(out, system.Inhibitor{What: "shutdown", Who: PoolWork, Why: a.Label() + ": " + a.State, Mode: "delay"})
 		}
 	}
 	return out
@@ -231,6 +246,19 @@ func (s *Server) storagePlan(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 	if !ok {
 		return
 	}
+	if req.Goal == GoalArchive {
+		out, err := archivePlan(disks)
+		if err != nil {
+			why := err.Error()
+			if x := (*storage.RefusedError)(nil); errors.As(err, &x) {
+				why = x.Code // the pages have words for it
+			}
+			writeError(w, http.StatusBadRequest, "bad_request", why)
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
 	sizes := make([]uint64, len(disks))
 	for i, d := range disks {
 		sizes[i] = d.Size
@@ -264,6 +292,11 @@ func (s *Server) createPool(w http.ResponseWriter, r *http.Request, sess *auth.S
 	}
 	if s.Storage == nil {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "storage is not available")
+		return
+	}
+	if req.Goal == GoalArchive {
+		s.archiveDo(w, r, sess, privhelper.Request{Op: privhelper.OpArchiveCreate, ActorPassword: req.AdminPassword,
+			Pool: req.Name, Disks: devices, EraseCopies: req.EraseCopies}, true, http.StatusCreated)
 		return
 	}
 	// Building takes longer than the server's write timeout allows others.

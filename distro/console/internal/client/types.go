@@ -62,6 +62,43 @@ type Storage struct {
 	Goals []string    `json:"goals"`
 	Pools []Pool      `json:"pools"`
 	Disks []Candidate `json:"disks"`
+	// Archives are the media archives (DIST-023).
+	Archives []Archive `json:"archives"`
+}
+
+// Archive is a media archive: disks with files and one that protects them.
+type Archive struct {
+	Name     string        `json:"name"`
+	Title    string        `json:"title"`
+	State    string        `json:"state"`
+	Size     uint64        `json:"size"`
+	Free     uint64        `json:"free"`
+	Job      string        `json:"job"`
+	Progress float64       `json:"progress"`
+	Disks    []ArchiveDisk `json:"disks"`
+	Last     struct {
+		LastSync  time.Time `json:"last_sync"`
+		LastCheck time.Time `json:"last_check"`
+		Held      int       `json:"held"`
+		Errors    int       `json:"errors"`
+		Broken    int       `json:"broken"`
+		Error     string    `json:"error"`
+		Restore   string    `json:"restore"`
+		Lost      int       `json:"lost"`
+	} `json:"last"`
+}
+
+// Label is what people call the archive.
+func (a Archive) Label() string { return cmp.Or(a.Title, a.Name) }
+
+// ArchiveDisk is a disk of an archive; the slot "parity" protects the others.
+type ArchiveDisk struct {
+	Slot   string `json:"slot"`
+	UUID   string `json:"uuid"`
+	Device string `json:"device"`
+	Size   uint64 `json:"size"`
+	Free   uint64 `json:"free"`
+	State  string `json:"state"`
 }
 
 // Pool is a storage pool.

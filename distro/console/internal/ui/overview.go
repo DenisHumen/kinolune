@@ -105,6 +105,15 @@ func (m *Model) problems() []problem {
 			out = append(out, problem{lv, m.t("tui.pool_problem", "name", p.Label(), "what", m.poolTrouble(p)),
 				func() tea.Cmd { return m.goTo(secStorage, m.poolPage(p.Name)) }, secStorage})
 		}
+		for _, a := range st.Archives {
+			lv := archiveLevel(a)
+			if lv != warn && lv != bad {
+				continue
+			}
+			pools[a.Name] = true
+			out = append(out, problem{lv, m.t("tui.archive_problem", "name", a.Label(), "what", m.archiveWord(a)),
+				func() tea.Cmd { return m.goTo(secStorage, m.archivePage(a.Name)) }, secStorage})
+		}
 	}
 	if ds := data[client.Disks](m, "disks"); ds != nil {
 		for _, d := range ds.Drives {
@@ -218,6 +227,7 @@ func (m *Model) noticeWords(n client.Notice) (string, string) {
 	case "raid_disk_failed", "raid_degraded", "raid_rebuilt":
 		return m.t("notice."+n.Code+".title", "array", p("array")), m.t("notice."+n.Code+".text", "disk", shortDev(p("disk")))
 	case "snapshot_failed", "snapshots_pruned", "snapshots_floor", "mass_change", "pool_full_of_files", "clock_wrong", "backup_key_waits", "no_reserve", "pool_change",
+		"archive_degraded", "archive_held", "archive_failed", "archive_lost",
 		"backup_failed", "backup_stale", "backup_check_failed", "backup_disk_done", "restore_done", "restore_failed":
 		// Versions of files and backups (DIST-027).
 		var vals []any
@@ -260,6 +270,11 @@ func (m *Model) overviewPage() *page {
 		}
 		if st := data[client.Storage](m, "storage"); st != nil {
 			for _, x := range st.Pools {
+				if x.Size > 0 {
+					gauge(x.Label(), float64(x.Size-min(x.Free, x.Size)), float64(x.Size), m.t("tui.free", "v", m.bytes(x.Free)))
+				}
+			}
+			for _, x := range st.Archives {
 				if x.Size > 0 {
 					gauge(x.Label(), float64(x.Size-min(x.Free, x.Size)), float64(x.Size), m.t("tui.free", "v", m.bytes(x.Free)))
 				}

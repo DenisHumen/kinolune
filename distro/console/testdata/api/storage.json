@@ -1,4 +1,5 @@
 {
+  "archives": [],
   "disks": [
     {
       "copies": false,
@@ -27,7 +28,8 @@
     "max_space",
     "mirror",
     "balanced",
-    "safe"
+    "safe",
+    "archive"
   ],
   "pools": [
     {

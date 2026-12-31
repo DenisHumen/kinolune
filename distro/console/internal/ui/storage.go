@@ -79,6 +79,13 @@ func (m *Model) inPool(d client.Drive) string {
 			return p.Label()
 		}
 	}
+	for _, a := range st.Archives {
+		if slices.ContainsFunc(a.Disks, func(x client.ArchiveDisk) bool {
+			return x.UUID != "" && slices.ContainsFunc(d.Blocks, func(b client.Block) bool { return b.UUID == x.UUID })
+		}) {
+			return a.Label()
+		}
+	}
 	return ""
 }
 
@@ -150,7 +157,8 @@ func (m *Model) storagePage() *page {
 				rows = append(rows, row{text: "    " + m.poolTrouble(x), dim: true})
 			}
 		}
-		if len(st.Pools) == 0 {
+		rows = append(rows, m.archiveRows(st)...)
+		if len(st.Pools)+len(st.Archives) == 0 {
 			rows = append(rows, row{text: m.t("pool.none_short")})
 		}
 		rows = append(rows, row{}, row{text: m.t("tree.drives"), bold: true})
@@ -197,6 +205,9 @@ func (m *Model) driveRow(st *client.Storage, d client.Drive) []row {
 // layoutName is the scheme in the words of the wizard, with its notation; one
 // this program does not know stays as it is.
 func (m *Model) layoutName(s string) string {
+	if s == "archive" {
+		return m.t("pool.goal_archive")
+	}
 	for _, x := range [][2]string{
 		{"btrfs raid1", "pool.goal_mirror"}, {"btrfs raid1c3", "pool.goal_safe"}, {"btrfs single", "pool.layout_single"},
 		{"mdadm raid5", "pool.goal_balanced"}, {"mdadm raid6", "pool.goal_safe"},
