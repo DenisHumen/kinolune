@@ -48,6 +48,7 @@ import '../profiles/pin_pad.dart';
 import '../profiles/profile_flows.dart';
 import '../shell/above_tab_bar.dart';
 import '../shell/section_active.dart';
+import '../screens/add_source_dialog.dart' show showAddSourceDialog;
 import '../screens/outside_library.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
@@ -2069,8 +2070,19 @@ Future<void> showAddPersonalFolderDialog(
       if (int.tryParse(s.id) != null) s,
   ];
   if (sources.isEmpty) {
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(l.personalNoSources)));
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(l.personalNoSources),
+        // The way there, and not only its name.
+        persist: false,
+        action: SnackBarAction(
+          label: l.addSourceTitle,
+          onPressed: () {
+            if (context.mounted) unawaited(showAddSourceDialog(context));
+          },
+        ),
+      ),
+    );
     return;
   }
   final result = await showKForm<(int, String)>(

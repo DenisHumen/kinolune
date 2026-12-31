@@ -2126,10 +2126,33 @@ class AppServices extends ChangeNotifier {
     _arrived[next.id] = next.hasPassword;
     if (next.type == SourceType.kinolune) _strangers.add(next.id);
     unawaited(
-      scan(sourceId: next.id).then((_) {
+      _scanAsArrived(next.id).then((_) {
         if (next.type == SourceType.kinolune) _lookAgain(next.id);
       }),
     );
+  }
+
+  /// First scans of sources of the other devices that run now, and when the
+  /// last one ended.
+  int _arriving = 0;
+  DateTime? _arrivedUntil;
+
+  Future<void> _scanAsArrived(String id) async {
+    _arriving++;
+    try {
+      await scan(sourceId: id);
+    } finally {
+      _arriving--;
+      _arrivedUntil = DateTime.now();
+    }
+  }
+
+  /// BUG-654: a title [addedAt] then came with a source the person has had
+  /// on another device: it is not new to them.
+  bool cameWithSource(DateTime? addedAt) {
+    final until = _arrivedUntil;
+    return _arriving > 0 ||
+        addedAt != null && until != null && !addedAt.isAfter(until);
   }
 
   /// Waits before the next look at an own server that came with sync.
@@ -2146,7 +2169,7 @@ class AppServices extends ChangeNotifier {
     final before = _filesOf(id);
     _looks[id] = Timer(arrivedLooks[round], () async {
       final m = managedSource(id);
-      if (m != null && m.enabled) await scan(sourceId: id);
+      if (m != null && m.enabled) await _scanAsArrived(id);
       _looks.remove(id);
       final now = _filesOf(id);
       if (m != null && (now == 0 || now != before)) _lookAgain(id, round + 1);

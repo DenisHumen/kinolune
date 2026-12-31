@@ -17,6 +17,7 @@ import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/search_sources.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/cards.dart' show PosterCard;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -231,6 +232,44 @@ void main() {
   group('screen', () {
     setUpAll(loadAppFonts);
     tearDown(() => VoiceInput.instance = const ChannelVoiceInput());
+
+    testWidgets('BUG-649: a long press opens the menu of the library; the '
+        'results follow what was done there', (t) async {
+      setSurface(t, const Size(402, 900));
+      final personal = FakePersonalMedia.demo();
+      final services = await demoServices(personal: personal);
+      await t.pumpWidget(
+        testApp(
+          services,
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(t);
+      // One film alone would be the large one on top, without a card.
+      await t.enterText(find.byType(TextField), 'the');
+      await settle(t, 6);
+      final card = find.byType(PosterCard).first;
+      final movie = t.widget<PosterCard>(card).item;
+      personal.titleOf = (_) => movie.title;
+      await t.ensureVisible(card);
+      await settle(t, 2);
+      await t.longPress(card);
+      await settle(t, 6);
+      expect(
+        find.byKey(const ValueKey('item-menu-markWatched')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('search-personal')), findsNothing);
+      await openMenuMore(t);
+      await t.tap(find.byKey(const ValueKey('item-menu-personal')));
+      await settle(t, 4);
+      await t.tap(find.byKey(const ValueKey('personal-target-2')));
+      await settle(t, 6);
+      // The results are read again without a new query.
+      expect(find.byKey(const ValueKey('search-personal')), findsOneWidget);
+      await settle(t, 60);
+    });
 
     testWidgets('music artists and albums are groups of their own', (t) async {
       setSurface(t, const Size(1280, 800));

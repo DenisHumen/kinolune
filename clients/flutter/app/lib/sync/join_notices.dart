@@ -58,7 +58,7 @@ class JoinNotices {
     if (_quiet) return;
     try {
       for (final r in await sync.joinRequests()) {
-        if (_told.add('ask/${r.id}')) await showRequest(r);
+        if (_told.add('ask/${r.ask}')) await showRequest(r);
       }
     } catch (e) {
       debugPrint('Join request not told: $e');

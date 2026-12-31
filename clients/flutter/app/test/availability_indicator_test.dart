@@ -446,6 +446,33 @@ void main() {
     },
   );
 
+  testWidgets('a device that is switched off is a trouble only once something '
+      'waits for it (BUG-655)', (t) async {
+    setSurface(t, const Size(390, 844));
+    final monitor = FakeAvailability();
+    final sync = FakeDeviceSync.demo();
+    final s = await demoServices(availability: monitor, sync: sync);
+    monitor.targets = [
+      _t(
+        'device:tv',
+        Availability.unavailable,
+        name: 'TV',
+        kind: 'device',
+        since: demoNow,
+        syncChannel: true,
+      ),
+    ];
+    const plate = ValueKey('availability-sync-plate');
+    for (final waiting in [0, 2]) {
+      sync.outbox = waiting;
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+      await settle(t, 4);
+      await _push(t, const DevicesScreen());
+      expect(find.byKey(plate), waiting == 0 ? findsNothing : findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('the plate takes the remote focus on a TV', (t) async {
     setSurface(t, const Size(1920, 1080));
     final monitor = FakeAvailability();

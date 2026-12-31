@@ -172,10 +172,14 @@ class FamilyJoinRequest {
   /// backend, to sign it out after «Нет, не я».
   final String? accountDevice;
 
+  /// The same for every request of one device; [ask] tells them apart.
   final String id;
   final String deviceId;
   final String name;
   final SyncDeviceKind kind;
+
+  /// This very request: the code is new each time the device asks (BUG-652).
+  String get ask => '$id/$shortCode';
 
   /// `XXXX-XXXX`: the new device shows the same.
   final String shortCode;
