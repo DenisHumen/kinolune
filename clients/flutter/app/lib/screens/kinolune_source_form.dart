@@ -21,9 +21,10 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
-import 'server_owner_session.dart' show ownerWithoutFolders;
+import 'server_owner_session.dart' show ownerAfterSignIn;
 import 'server_remote_section.dart' show askFamilyIn;
 import 'server_setup_screen.dart' show openServerFolders, openServerSetup;
+import 'server_sync_section.dart' show connectServerSync;
 import '../widgets/form_window.dart';
 
 /// The add or edit form of the own Kinolune server; pops the saved source.
@@ -172,7 +173,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
             );
       final shown = await services.addedMediaServer(saved);
       if (mounted) await askFamilyIn(context, saved.id);
-      if (mounted && initial == null) await _folders(server, saved);
+      if (mounted && initial == null) await _asOwner(server, saved);
       if (mounted) Navigator.of(context).pop(shown);
     } catch (e) {
       _fail(e);
@@ -205,21 +206,38 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     );
   }
 
-  /// SRV-029: a server without folders asks its owner for them right away.
-  Future<void> _folders(KinoluneServerInfo server, ManagedSource saved) async {
+  /// What only the owner gets. BUG-488: this device goes into the family of
+  /// the server, so the history, the profiles and the other sources come with
+  /// it; without that only the films would. SRV-029: a server without folders
+  /// asks for them right away.
+  Future<void> _asOwner(KinoluneServerInfo server, ManagedSource saved) async {
     final user = _user.text.trim();
-    final session = await ownerWithoutFolders(
-      Services.read(context),
+    final services = Services.read(context);
+    final owner = await ownerAfterSignIn(
+      services,
       address: server.address,
       fingerprint: server.fingerprint,
       name: user,
       password: _password.text,
     );
-    if (session == null || !mounted) return;
+    if (owner == null) return;
+    if (services.sync.available) {
+      try {
+        await connectServerSync(
+          services.sync,
+          owner.session,
+          fingerprint: server.fingerprint,
+        );
+      } catch (e) {
+        // The page of the server offers it again and says why not.
+        debugPrint('Sync through the server not connected: $e');
+      }
+    }
+    if (!owner.empty || !mounted) return;
     await openServerFolders(
       context,
       _asFound(server, saved.name),
-      session: session,
+      session: owner.session,
       owner: user,
       sourceId: saved.id,
       version: server.version,

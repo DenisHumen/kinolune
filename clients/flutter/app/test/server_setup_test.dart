@@ -736,7 +736,9 @@ void main() {
     testWidgets('a person $what is not asked for folders after the sign-in', (
       tester,
     ) async {
+      final phone = FakeDeviceSync(id: 'phone', name: 'Phone');
       final env = await _services(
+        sync: phone,
         servers: const [
           DiscoveredServer(
             name: 'NAS',
@@ -765,6 +767,9 @@ void main() {
       );
       // A session that may not manage the server is not kept.
       expect(env.setup.session!.calls, owner ? isEmpty : ['signOut']);
+      // BUG-488: the history and the profiles come with the films.
+      expect(phone.servers.map((s) => s.id), owner ? ['srv-1'] : isEmpty);
+      expect(phone.paired, owner);
     });
   }
 
