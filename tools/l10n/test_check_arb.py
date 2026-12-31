@@ -139,6 +139,11 @@ class CheckFiles(unittest.TestCase):
     def test_empty_translation(self) -> None:
         self.assert_error({**RU, "plain": "  "}, "empty translation")
 
+    def test_straight_apostrophe_in_ukrainian(self) -> None:
+        uk = {**RU, "@@locale": "uk"}
+        self.assertEqual(self.errors_for("uk", {**uk, "plain": "Під’єднати"}), [])
+        self.assertTrue(any("write ’" in e for e in self.errors_for("uk", {**uk, "plain": "Під'єднати"})))
+
     def test_not_a_string(self) -> None:
         self.assert_error({**RU, "plain": 3}, "not a string")
 
