@@ -622,6 +622,34 @@ void main() {
     family.dispose();
   });
 
+  test(
+    'BUG-480: with a server joined «See all» stays when more was found',
+    () async {
+      final family = ServerFamily(FakeServerFamilyLink(const []));
+      await family.refreshAll();
+      Future<SearchHits> movies(int limit) async =>
+          (await familyLibrarySearchSource(
+            FakeLibrary.items([
+              for (var i = 0; i < 3; i++)
+                LibraryItem(
+                  id: 'm$i',
+                  kind: ItemKind.movie,
+                  title: 'Comet $i',
+                  filePath: '/v/Comet $i.mkv',
+                ),
+            ]),
+            family,
+          ).search('comet', limit)).singleWhere(
+            (h) => h.section == SearchSection.movies,
+          );
+      final cut = await movies(2);
+      expect(cut.items, hasLength(2));
+      expect(cut.more, isTrue);
+      expect((await movies(3)).more, isFalse);
+      family.dispose();
+    },
+  );
+
   // The card plays a copy from this device, and nobody has a TMDB id.
   test('a film that is here and on the server is one card', () async {
     const here = LibraryItem(

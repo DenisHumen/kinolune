@@ -287,7 +287,11 @@ class _VersionDialogState extends State<_VersionDialog> {
                     ? Icons.play_circle_fill_rounded
                     : Icons.play_circle_outline_rounded,
               ),
-              title: Text(v.label, overflow: TextOverflow.ellipsis),
+              title: Text(
+                v.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
               subtitle: v.isDefault || file(v) != null
                   ? Text(
                       [
