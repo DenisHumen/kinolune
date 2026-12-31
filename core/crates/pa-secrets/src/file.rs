@@ -4,17 +4,23 @@
 //! Used only when the OS has no keychain. Layout of [`SECRETS_FILE`]:
 //!
 //! ```text
-//! magic (8) | salt (16) | nonce (24) | XChaCha20-Poly1305(JSON map)
+//! magic (8) | salt (16) | nonce (12) | ChaCha20-Poly1305(JSON map)
 //! ```
+//!
+//! The cipher is the one of RFC 8439 (BUG-482). Files of older versions
+//! (`PASECv1\n`, `PASECk1\n`: a 24-byte nonce and XChaCha20-Poly1305, which no
+//! standards body has adopted) are read and written again in the new form on
+//! the first open. Builds for iOS and tvOS never wrote one and cannot read it:
+//! what Apple asks about encryption is answered by what is in the binary.
 //!
 //! The magic says where the key comes from:
 //!
-//! - `PASECv1\n`, [`open`](EncryptedFileStore::open): the encryption key is
+//! - `PASECv2\n`, [`open`](EncryptedFileStore::open): the encryption key is
 //!   `HKDF-SHA256(salt, KEY_FILE bytes ‖ machine id)`. [`KEY_FILE`] holds 32
 //!   random bytes made on first use, next to the secrets; the machine id is
 //!   `/etc/machine-id` on Linux and BSD (empty elsewhere and in most
 //!   containers).
-//! - `PASECk1\n`, [`open_with_key_file`](EncryptedFileStore::open_with_key_file):
+//! - `PASECk2\n`, [`open_with_key_file`](EncryptedFileStore::open_with_key_file):
 //!   the key is `HKDF-SHA256(salt, content of a separate key file)`. The
 //!   file lives outside the store directory (a Docker secret, a systemd
 //!   credential, `/etc/...`), so a copy of the directory alone opens nothing
@@ -36,7 +42,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use chacha20poly1305::{ChaCha20Poly1305, Nonce};
 use hkdf::Hkdf;
 use sha2::Sha256;
 use zeroize::Zeroizing;
@@ -49,14 +55,15 @@ pub const SECRETS_FILE: &str = "secrets.enc";
 pub const KEY_FILE: &str = "secrets.key";
 
 /// Key file next to the secrets, mixed with the machine id.
-const MAGIC: &[u8; 8] = b"PASECv1\n";
+const MAGIC: &[u8; 8] = b"PASECv2\n";
 /// Separate key file (BUG-044).
-const MAGIC_EXTERNAL: &[u8; 8] = b"PASECk1\n";
+const MAGIC_EXTERNAL: &[u8; 8] = b"PASECk2\n";
 const SALT_LEN: usize = 16;
-const NONCE_LEN: usize = 24;
+const NONCE_LEN: usize = 12;
+const TAG_LEN: usize = 16;
 const KEY_LEN: usize = 32;
-const HKDF_INFO: &[u8] = b"project_alpha pa-secrets file v1";
-const HKDF_INFO_EXTERNAL: &[u8] = b"kinolune pa-secrets file v1 external key";
+const HKDF_INFO: &[u8] = b"kinolune pa-secrets file v2";
+const HKDF_INFO_EXTERNAL: &[u8] = b"kinolune pa-secrets file v2 external key";
 /// A separate key file shorter than this (after trimming text) is refused.
 pub const MIN_KEY_FILE_LEN: usize = 32;
 
@@ -91,7 +98,7 @@ impl EncryptedFileStore {
         let existing = read_existing(&dir)?;
         if existing
             .as_ref()
-            .is_some_and(|bytes| bytes.starts_with(MAGIC_EXTERNAL))
+            .is_some_and(|bytes| bytes.starts_with(MAGIC_EXTERNAL) || old::is_external(bytes))
         {
             // Never make a new key file next to a store that has a separate
             // one: the server would fail later anyway, and the stray file
@@ -99,7 +106,15 @@ impl EncryptedFileStore {
             return Err(SecretError::KeyNeeded);
         }
         let key_file = load_or_create_key_file(&dir.join(KEY_FILE))?;
+        let mut renew = false;
         let (salt, map) = match existing {
+            Some(bytes) if old::is_beside(&bytes) => {
+                renew = true;
+                (
+                    random_array()?,
+                    old::read_beside(&bytes, &key_file, machine_id)?,
+                )
+            }
             Some(bytes) => {
                 let salt = parse_salt(&bytes, MAGIC)?;
                 let key = derive_key(&salt, &key_file, machine_id);
@@ -108,7 +123,7 @@ impl EncryptedFileStore {
             None => (random_array()?, SecretMap::new()),
         };
         let key = derive_key(&salt, &key_file, machine_id);
-        Ok(Self {
+        let store = Self {
             dir,
             magic: MAGIC,
             salt,
@@ -116,7 +131,11 @@ impl EncryptedFileStore {
             map: Mutex::new(map),
             machine_bound: !machine_id.is_empty(),
             migrated: false,
-        })
+        };
+        if renew {
+            store.renew();
+        }
+        Ok(store)
     }
 
     /// Opens the store in `dir` with the key in `key_file`, a file outside
@@ -150,7 +169,12 @@ impl EncryptedFileStore {
         let old_key_path = dir.join(KEY_FILE);
         let existing = read_existing(&dir)?;
         let mut migrated = false;
+        let mut renew = false;
         let (salt, map) = match existing {
+            Some(bytes) if old::is_external(&bytes) => {
+                renew = true;
+                (random_array()?, old::read_external(&bytes, &ikm)?)
+            }
             Some(bytes) if bytes.starts_with(MAGIC_EXTERNAL) => {
                 let salt = parse_salt(&bytes, MAGIC_EXTERNAL)?;
                 let key = derive_external_key(&salt, &ikm);
@@ -159,12 +183,15 @@ impl EncryptedFileStore {
             Some(bytes) => {
                 // A store with the key next to it: open it the old way, then
                 // write it again under the separate key.
-                let salt = parse_salt(&bytes, MAGIC)?;
-                let old_key = match read_key_file(&old_key_path)? {
-                    Some(key) => key,
-                    None => return Err(SecretError::Corrupted),
+                let Some(old_key) = read_key_file(&old_key_path)? else {
+                    return Err(SecretError::Corrupted);
                 };
-                let map = decrypt(&bytes, &derive_key(&salt, &old_key, machine_id), MAGIC)?;
+                let map = if old::is_beside(&bytes) {
+                    old::read_beside(&bytes, &old_key, machine_id)?
+                } else {
+                    let salt = parse_salt(&bytes, MAGIC)?;
+                    decrypt(&bytes, &derive_key(&salt, &old_key, machine_id), MAGIC)?
+                };
                 migrated = true;
                 (random_array()?, map)
             }
@@ -181,6 +208,9 @@ impl EncryptedFileStore {
         };
         if migrated {
             store.persist(&store.lock())?;
+        }
+        if renew {
+            store.renew();
         }
         // The old key opens nothing any more (or never did): drop it, so a
         // copy of the directory does not look like it carries a key.
@@ -246,6 +276,13 @@ impl EncryptedFileStore {
         self.map.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Writes a file of an older version again in the form of today. On a
+    /// disk that cannot be written now the secrets are read all the same, and
+    /// the next change writes them.
+    fn renew(&self) {
+        let _ = self.persist(&self.lock());
+    }
+
     fn persist(&self, map: &SecretMap) -> Result<()> {
         let plain: BTreeMap<&str, &str> =
             map.iter().map(|(k, v)| (k.as_str(), v.expose())).collect();
@@ -253,11 +290,11 @@ impl EncryptedFileStore {
             serde_json::to_vec(&plain).map_err(|e| SecretError::Backend(e.to_string()))?,
         );
         let nonce: [u8; NONCE_LEN] = random_array()?;
-        let cipher = XChaCha20Poly1305::new_from_slice(self.key.as_ref())
+        let cipher = ChaCha20Poly1305::new_from_slice(self.key.as_ref())
             .map_err(|_| SecretError::Backend("bad key length".into()))?;
         let ciphertext = cipher
             .encrypt(
-                &XNonce::from(nonce),
+                &Nonce::from(nonce),
                 Payload {
                     msg: &plain,
                     aad: self.magic,
@@ -327,7 +364,8 @@ fn read_existing(dir: &Path) -> Result<Option<Zeroizing<Vec<u8>>>> {
 }
 
 fn parse_salt(bytes: &[u8], magic: &[u8; 8]) -> Result<[u8; SALT_LEN]> {
-    if bytes.len() < magic.len() + SALT_LEN + NONCE_LEN || &bytes[..magic.len()] != magic {
+    if bytes.len() < magic.len() + SALT_LEN + NONCE_LEN + TAG_LEN || &bytes[..magic.len()] != magic
+    {
         return Err(SecretError::Corrupted);
     }
     let mut salt = [0; SALT_LEN];
@@ -339,41 +377,124 @@ fn decrypt(bytes: &[u8], key: &[u8; KEY_LEN], magic: &[u8; 8]) -> Result<SecretM
     let body = &bytes[magic.len() + SALT_LEN..];
     let (nonce, ciphertext) = body.split_at(NONCE_LEN);
     let nonce: [u8; NONCE_LEN] = nonce.try_into().map_err(|_| SecretError::Corrupted)?;
-    let cipher = XChaCha20Poly1305::new_from_slice(key).map_err(|_| SecretError::Corrupted)?;
-    let plain = Zeroizing::new(
-        cipher
-            .decrypt(
-                &XNonce::from(nonce),
-                Payload {
-                    msg: ciphertext,
-                    aad: magic,
-                },
-            )
-            .map_err(|_| SecretError::Corrupted)?,
-    );
+    let cipher = ChaCha20Poly1305::new_from_slice(key).map_err(|_| SecretError::Corrupted)?;
+    let plain = cipher
+        .decrypt(
+            &Nonce::from(nonce),
+            Payload {
+                msg: ciphertext,
+                aad: magic,
+            },
+        )
+        .map_err(|_| SecretError::Corrupted)?;
+    secrets_of(&Zeroizing::new(plain))
+}
+
+fn secrets_of(plain: &[u8]) -> Result<SecretMap> {
     let map: BTreeMap<String, String> =
-        serde_json::from_slice(&plain).map_err(|_| SecretError::Corrupted)?;
+        serde_json::from_slice(plain).map_err(|_| SecretError::Corrupted)?;
     Ok(map
         .into_iter()
         .map(|(k, v)| (k, SecretString::new(v)))
         .collect())
 }
 
+/// Files of the versions before BUG-482, read only.
+#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+mod old {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+    use zeroize::Zeroizing;
+
+    use super::{KEY_LEN, SALT_LEN, SecretMap, expand, secrets_of};
+    use crate::{Result, SecretError};
+
+    pub const MAGIC: &[u8; 8] = b"PASECv1\n";
+    pub const MAGIC_EXTERNAL: &[u8; 8] = b"PASECk1\n";
+    pub const NONCE_LEN: usize = 24;
+    pub const HKDF_INFO: &[u8] = b"project_alpha pa-secrets file v1";
+    pub const HKDF_INFO_EXTERNAL: &[u8] = b"kinolune pa-secrets file v1 external key";
+
+    pub fn is_beside(bytes: &[u8]) -> bool {
+        bytes.starts_with(MAGIC)
+    }
+
+    pub fn is_external(bytes: &[u8]) -> bool {
+        bytes.starts_with(MAGIC_EXTERNAL)
+    }
+
+    pub fn read_beside(bytes: &[u8], key_file: &[u8], machine_id: &[u8]) -> Result<SecretMap> {
+        read(bytes, MAGIC, |salt| {
+            expand(salt, &[key_file, machine_id], HKDF_INFO)
+        })
+    }
+
+    pub fn read_external(bytes: &[u8], ikm: &[u8]) -> Result<SecretMap> {
+        read(bytes, MAGIC_EXTERNAL, |salt| {
+            expand(salt, &[ikm], HKDF_INFO_EXTERNAL)
+        })
+    }
+
+    fn read(
+        bytes: &[u8],
+        magic: &[u8; 8],
+        key: impl Fn(&[u8]) -> Zeroizing<[u8; KEY_LEN]>,
+    ) -> Result<SecretMap> {
+        let body = &bytes[magic.len()..];
+        if body.len() < SALT_LEN + NONCE_LEN {
+            return Err(SecretError::Corrupted);
+        }
+        let (salt, body) = body.split_at(SALT_LEN);
+        let (nonce, msg) = body.split_at(NONCE_LEN);
+        let nonce: [u8; NONCE_LEN] = nonce.try_into().map_err(|_| SecretError::Corrupted)?;
+        let plain = XChaCha20Poly1305::new_from_slice(key(salt).as_ref())
+            .map_err(|_| SecretError::Corrupted)?
+            .decrypt(&XNonce::from(nonce), Payload { msg, aad: magic })
+            .map_err(|_| SecretError::Corrupted)?;
+        secrets_of(&Zeroizing::new(plain))
+    }
+}
+
+/// iOS and tvOS never had such files.
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+mod old {
+    use super::SecretMap;
+    use crate::{Result, SecretError};
+
+    pub fn is_beside(_: &[u8]) -> bool {
+        false
+    }
+
+    pub fn is_external(_: &[u8]) -> bool {
+        false
+    }
+
+    pub fn read_beside(_: &[u8], _: &[u8], _: &[u8]) -> Result<SecretMap> {
+        Err(SecretError::Corrupted)
+    }
+
+    pub fn read_external(_: &[u8], _: &[u8]) -> Result<SecretMap> {
+        Err(SecretError::Corrupted)
+    }
+}
+
 fn derive_key(salt: &[u8], key_file: &[u8], machine_id: &[u8]) -> Zeroizing<[u8; KEY_LEN]> {
-    let mut ikm = Zeroizing::new(Vec::with_capacity(key_file.len() + machine_id.len()));
-    ikm.extend_from_slice(key_file);
-    ikm.extend_from_slice(machine_id);
-    let mut okm = Zeroizing::new([0u8; KEY_LEN]);
-    Hkdf::<Sha256>::new(Some(salt), &ikm)
-        .expand(HKDF_INFO, okm.as_mut())
-        .expect("32 bytes is a valid HKDF-SHA256 output length");
-    okm
+    expand(salt, &[key_file, machine_id], HKDF_INFO)
 }
 
 fn derive_external_key(salt: &[u8], ikm: &[u8]) -> Zeroizing<[u8; KEY_LEN]> {
+    expand(salt, &[ikm], HKDF_INFO_EXTERNAL)
+}
+
+/// HKDF-SHA256 over the key material `parts`, one after another.
+fn expand(salt: &[u8], parts: &[&[u8]], info: &[u8]) -> Zeroizing<[u8; KEY_LEN]> {
+    let mut ikm = Zeroizing::new(Vec::with_capacity(parts.iter().map(|p| p.len()).sum()));
+    for part in parts {
+        ikm.extend_from_slice(part);
+    }
     let mut okm = Zeroizing::new([0u8; KEY_LEN]);
-    Hkdf::<Sha256>::new(Some(salt), ikm)
-        .expand(HKDF_INFO_EXTERNAL, okm.as_mut())
+    Hkdf::<Sha256>::new(Some(salt), &ikm)
+        .expand(info, okm.as_mut())
         .expect("32 bytes is a valid HKDF-SHA256 output length");
     okm
 }
@@ -744,6 +865,86 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert!(!EncryptedFileStore::exists(short.path()));
+    }
+
+    /// A file as the versions before BUG-482 wrote it.
+    fn old_file(magic: &[u8; 8], ikm: &[&[u8]], info: &[u8], json: &str) -> Vec<u8> {
+        use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+        let (salt, nonce) = ([5u8; SALT_LEN], [6u8; old::NONCE_LEN]);
+        let boxed = XChaCha20Poly1305::new_from_slice(expand(&salt, ikm, info).as_ref())
+            .unwrap()
+            .encrypt(
+                &XNonce::from(nonce),
+                Payload {
+                    msg: json.as_bytes(),
+                    aad: magic,
+                },
+            )
+            .unwrap();
+        [&magic[..], &salt, &nonce, &boxed].concat()
+    }
+
+    #[test]
+    fn a_file_of_an_older_version_is_read_and_written_anew() {
+        let json = r#"{"a":"пароль"}"#;
+        let beside = tempfile::tempdir().unwrap();
+        let path = beside.path().join(SECRETS_FILE);
+        fs::write(beside.path().join(KEY_FILE), [9u8; KEY_LEN]).unwrap();
+        let bytes = old_file(old::MAGIC, &[&[9; KEY_LEN], b"m1"], old::HKDF_INFO, json);
+        fs::write(&path, &bytes).unwrap();
+        // The wrong machine changes nothing.
+        assert!(matches!(
+            EncryptedFileStore::open_with_machine_id(beside.path(), b"m2"),
+            Err(SecretError::Corrupted)
+        ));
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        for _ in 0..2 {
+            let store = EncryptedFileStore::open_with_machine_id(beside.path(), b"m1").unwrap();
+            assert_eq!(store.get(&key("a")).unwrap().unwrap().expose(), "пароль");
+            assert!(!store.migrated());
+            assert!(fs::read(&path).unwrap().starts_with(MAGIC));
+        }
+
+        let (_keys, key_path) = separate_key(&[7u8; KEY_LEN]);
+        let external = tempfile::tempdir().unwrap();
+        let path = external.path().join(SECRETS_FILE);
+        fs::write(
+            &path,
+            old_file(
+                old::MAGIC_EXTERNAL,
+                &[&[7; KEY_LEN]],
+                old::HKDF_INFO_EXTERNAL,
+                json,
+            ),
+        )
+        .unwrap();
+        // Without the key file it is still refused, not started empty.
+        assert!(matches!(
+            EncryptedFileStore::open_with_machine_id(external.path(), b""),
+            Err(SecretError::KeyNeeded)
+        ));
+        for _ in 0..2 {
+            let store = EncryptedFileStore::open_with_key_file(external.path(), &key_path).unwrap();
+            assert_eq!(store.get(&key("a")).unwrap().unwrap().expose(), "пароль");
+            assert!(fs::read(&path).unwrap().starts_with(MAGIC_EXTERNAL));
+        }
+
+        // An old file with the key beside it goes to the separate key at once.
+        fs::write(beside.path().join(KEY_FILE), [9u8; KEY_LEN]).unwrap();
+        fs::write(beside.path().join(SECRETS_FILE), &bytes).unwrap();
+        let store =
+            EncryptedFileStore::open_with_key_file_and_machine_id(beside.path(), &key_path, b"m1")
+                .unwrap();
+        assert!(store.migrated());
+        assert_eq!(store.get(&key("a")).unwrap().unwrap().expose(), "пароль");
+
+        // Cut short: an error, not a panic.
+        for magic in [old::MAGIC, old::MAGIC_EXTERNAL, MAGIC, MAGIC_EXTERNAL] {
+            let cut = tempfile::tempdir().unwrap();
+            fs::write(cut.path().join(SECRETS_FILE), &magic[..]).unwrap();
+            assert!(EncryptedFileStore::open_with_machine_id(cut.path(), b"").is_err());
+            assert!(EncryptedFileStore::open_with_key_file(cut.path(), &key_path).is_err());
+        }
     }
 
     #[cfg(unix)]
