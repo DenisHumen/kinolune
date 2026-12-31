@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # macos
 
-Пульс: 2026-12-31 04:47 UTC
+Пульс: 2026-12-31 04:55 UTC
 
 **Делаю:** iPhone со своими серверами: Jellyfin, Navidrome, SMB, SFTP, FTP; затем iPad.
 
