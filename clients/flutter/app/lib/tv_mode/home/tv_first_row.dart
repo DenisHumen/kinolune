@@ -9,6 +9,7 @@
 // «OK» on a card with the ring plays at once. «Up» from it is the capsule
 // «Details» over the card; it is there only while the focus is on it.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart'
@@ -293,6 +294,23 @@ class _TvFirstRowState extends State<TvFirstRow>
     });
     _toTop();
     _reveal(_index(card.id));
+    _lightNeighbours();
+  }
+
+  /// The light of where one press leads is known before it is pressed.
+  void _lightNeighbours() {
+    final at = _index(_at);
+    for (final i in [at + 1, at - 1, at + 2]) {
+      if (i < 0 || i >= widget.cards.length || widget.dense) continue;
+      final c = widget.cards[i];
+      if (c.words != null) continue;
+      unawaited(
+        TvSoftMap.of(
+          (c.wideUrl ?? '').isEmpty ? c.posterUrl : c.wideUrl,
+          c.seed,
+        ),
+      );
+    }
   }
 
   /// «Details» in the line of facts, where there is no room for the capsule
@@ -584,12 +602,18 @@ class _Picture extends StatelessWidget {
               id: '${card.wideUrl}|${card.posterUrl}|${card.seed}',
               url: (card.wideUrl ?? '').isEmpty ? card.posterUrl : card.wideUrl,
               seed: card.seed,
-              child: TvRaised(
-                id: card.seed,
-                child: HeroArt(
-                  backdropUrl: card.wideUrl,
-                  posterUrl: card.posterUrl,
-                  seed: card.seed,
+              child: TvTamed(
+                url: (card.wideUrl ?? '').isEmpty
+                    ? card.posterUrl
+                    : card.wideUrl,
+                seed: card.seed,
+                child: TvRaised(
+                  id: card.seed,
+                  child: HeroArt(
+                    backdropUrl: card.wideUrl,
+                    posterUrl: card.posterUrl,
+                    seed: card.seed,
+                  ),
                 ),
               ),
             ),

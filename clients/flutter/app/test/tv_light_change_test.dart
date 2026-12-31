@@ -4,9 +4,11 @@
 // each other; a walk along a row is one going out and one coming up, however
 // fast it is, and its light never flashes.
 
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/tv_mode/parts/tv_light.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -69,7 +71,7 @@ void main() {
     }
     expect(state(t).sharpOf, '1');
     expect(state(t).sharp, 1);
-    expect(state(t).light, closeTo(.9, .01));
+    expect(state(t).light, closeTo(.54, .01));
     await t.pumpWidget(const SizedBox());
   });
 
@@ -85,7 +87,7 @@ void main() {
     for (var i = 0; i < 30; i++) {
       await t.pump(_ms * 16);
     }
-    expect(state(t).light, closeTo(.9, .01));
+    expect(state(t).light, closeTo(.54, .01));
     await t.pumpWidget(const SizedBox());
   });
 
@@ -134,7 +136,7 @@ void main() {
       expect(state(t).sharpOf, '9');
       expect(state(t).sharp, 1);
       expect(find.text('picture 9'), findsOneWidget);
-      expect(state(t).light, closeTo(.9, .02));
+      expect(state(t).light, closeTo(.54, .02));
       await t.pumpWidget(const SizedBox());
     });
   }
@@ -160,7 +162,7 @@ void main() {
     await t.pump();
     expect(find.text('picture 1'), findsOneWidget);
     expect(state(t).sharp, 1);
-    expect(state(t).light, .9);
+    expect(state(t).light, closeTo(.54, 1e-9));
     expect(t.binding.hasScheduledFrame, isFalse);
     await t.pumpWidget(const SizedBox());
   });
@@ -173,6 +175,48 @@ void main() {
     expect(state(t).sharp, 1);
     await t.pumpWidget(const SizedBox());
   });
+
+  test(
+    'a bright picture keeps 35 % of white, never less than 60 % of itself',
+    () {
+      final image = maps['0']!.image;
+      double kept(double light) => TvSoftMap(image, light).kept;
+      expect(kept(.1), 1);
+      expect(kept(.35), 1);
+      expect(kept(.5), closeTo(.7, 1e-9));
+      expect(kept(.95), .6);
+    },
+  );
+
+  for (final (name, ff, seed, veiled) in [
+    ('a bright one on a TV', FormFactor.tv, '1', true),
+    ('a dark one on a TV', FormFactor.tv, '0', false),
+    ('a bright one on a computer', FormFactor.desktop, '1', false),
+  ]) {
+    testWidgets('$name: ${veiled ? 'dimmed' : 'as it is'}', (t) async {
+      await t.pumpWidget(
+        FormFactorScope(
+          formFactor: ff,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: TvTamed(
+              url: null,
+              seed: seed,
+              softOf: (id) => Future.value(maps[id]),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      final box = t.widget<DecoratedBox>(find.byType(DecoratedBox));
+      final veil = (box.decoration as BoxDecoration).color;
+      // Black over it leaves 60 % of its light.
+      veiled
+          ? expect(math.pow(1 - veil!.a, 2.2), closeTo(.6, .01))
+          : expect(veil, isNull);
+    });
+  }
 
   testWidgets('the soft light of drawn art: its colour, no black, kept', (
     t,

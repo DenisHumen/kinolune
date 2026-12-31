@@ -19,7 +19,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/kinolune_theme.dart' show KColors;
+import '../../theme/kinolune_theme.dart' show KColors, KDensity;
 import '../../widgets/artwork.dart';
 import '../../widgets/artwork_image.dart';
 
@@ -150,6 +150,12 @@ class TvSoftMap {
     }
   }
 
+  /// How much of its brightness a picture keeps so as not to dazzle a dark
+  /// room (tv-mode.md 3.1): one brighter than 35 % of white comes down to
+  /// that, but never by more than 40 %.
+  double get kept => light <= brightest ? 1 : math.max(.6, brightest / light);
+  static const brightest = .35;
+
   /// The mean relative luminance of RGBA pixels.
   static double lightOf(ByteData rgba) {
     var sum = 0.0;
@@ -169,6 +175,72 @@ class TvSoftMap {
           ? i / 255 / 12.92
           : math.pow((i / 255 + .055) / 1.055, 2.4).toDouble(),
   ];
+}
+
+/// [child], a large picture of a TV, no brighter than [TvSoftMap.kept] lets it
+/// be. The same on Home and on the page of the title, or it would change on
+/// the way between them. Elsewhere it is only [child].
+class TvTamed extends StatefulWidget {
+  const TvTamed({
+    super.key,
+    required this.url,
+    required this.seed,
+    required this.child,
+    this.softOf,
+  });
+
+  final String? url;
+  final String seed;
+  final Widget child;
+
+  /// The soft light of a seed, for tests.
+  final Future<TvSoftMap?> Function(String seed)? softOf;
+
+  @override
+  State<TvTamed> createState() => _TvTamedState();
+}
+
+class _TvTamedState extends State<TvTamed> {
+  double _kept = 1;
+  bool? _tv;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tv = KDensity.of(context).isTv;
+    if (tv == _tv) return;
+    _tv = tv;
+    tv ? unawaited(_measure()) : _kept = 1;
+  }
+
+  @override
+  void didUpdateWidget(TvTamed oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url == widget.url && oldWidget.seed == widget.seed) return;
+    if (_tv ?? false) unawaited(_measure());
+  }
+
+  Future<void> _measure() async {
+    final url = widget.url, seed = widget.seed;
+    final map = await (widget.softOf?.call(seed) ?? TvSoftMap.of(url, seed));
+    if (!mounted || widget.url != url || widget.seed != seed) return;
+    final kept = map?.kept ?? 1;
+    if (kept != _kept && (_tv ?? false)) setState(() => _kept = kept);
+  }
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      // A veil takes light away evenly, and costs nothing when there is none.
+      color: _kept >= 1
+          ? null
+          : KColors.sunken.withValues(
+              alpha: 1 - math.pow(_kept, 1 / 2.2).toDouble(),
+            ),
+    ),
+    child: widget.child,
+  );
 }
 
 /// The large picture [child] of [id]. Another [id] is another picture, changed
@@ -352,7 +424,7 @@ class TvLargePictureState extends State<TvLargePicture>
 /// goes on from the blend there is, baked into a map of its own.
 class _SoftLight extends ChangeNotifier {
   ui.Image? _from, _baked;
-  double _fromLight = 0;
+  double _fromLight = 0, _fromKept = 1;
   TvSoftMap? _to;
 
   /// From [_from] to [_to], 0…1.
@@ -362,13 +434,23 @@ class _SoftLight extends ChangeNotifier {
   double light = 0;
 
   double get _eased => Curves.easeInOut.transform(_t);
-  double get _blend {
+
+  /// The brightness of the maps as they are, and as much of it as is kept.
+  double get _raw {
     final to = _to?.light ?? 0;
     return _from == null ? to : _fromLight + (to - _fromLight) * _eased;
   }
 
+  double get _blend {
+    final to = _to;
+    final next = to == null ? 0.0 : to.light * to.kept;
+    if (_from == null) return next;
+    final last = _fromLight * _fromKept;
+    return last + (next - last) * _eased;
+  }
+
   /// What the colours are multiplied with to be as bright as [light].
-  double get gain => _blend < .0005 ? 1 : (light / _blend).clamp(0.0, 4.0);
+  double get gain => _raw < .0005 ? 1 : (light / _raw).clamp(0.0, 4.0);
 
   void pass(TvSoftMap next) {
     if (identical(next, _to)) return;
@@ -378,17 +460,20 @@ class _SoftLight extends ChangeNotifier {
         _drop();
         _from = before.image;
         _fromLight = before.light;
+        _fromKept = before.kept;
       } else {
-        final light = _blend;
+        final raw = _raw;
+        final blend = _blend;
         final baked = _bake();
         _drop();
         _from = _baked = baked;
-        _fromLight = light;
+        _fromLight = raw;
+        _fromKept = raw <= 0 ? 1 : blend / raw;
       }
       _t = 0;
     }
     _to = next;
-    if (before == null) light = next.light;
+    if (before == null) light = next.light * next.kept;
     notifyListeners();
   }
 
