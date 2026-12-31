@@ -79,8 +79,7 @@ void main() {
       }
       expect(
         find.byKey(const ValueKey('settings-section-trakt')),
-        // The full build keeps the own app among the rare rows (BUG-502).
-        configured ? findsOneWidget : findsNothing,
+        AppFlavor.isFull || configured ? findsOneWidget : findsNothing,
       );
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);

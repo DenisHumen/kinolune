@@ -52,6 +52,7 @@ import '../screens/outside_library.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart' show ManagedSource;
+import '../sources/source_text.dart' show sourceTwinPlace;
 import '../theme/kinolune_theme.dart';
 import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart';
@@ -2160,14 +2161,20 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
     final l = context.l10n;
     final source = _source;
     final entries = _entries;
-    Widget row(Key key, IconData icon, String title, VoidCallback onTap) =>
-        ThingRow(
-          key: key,
-          picture: ThingPicture(icon: icon, size: 40),
-          title: title,
-          trailing: const RowChevron(),
-          onTap: onTap,
-        );
+    Widget row(
+      Key key,
+      IconData icon,
+      String title,
+      VoidCallback onTap, {
+      String? detail,
+    }) => ThingRow(
+      key: key,
+      picture: ThingPicture(icon: icon, size: 40),
+      title: title,
+      detail: detail,
+      trailing: const RowChevron(),
+      onTap: onTap,
+    );
     final List<Widget> rows;
     if (source == null) {
       rows = [
@@ -2175,8 +2182,9 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
           row(
             ValueKey('personal-folder-source-${s.id}'),
             Icons.storage_rounded,
-            s.name,
+            l.placeName(s.name),
             () => _open(s, ''),
+            detail: sourceTwinPlace(l, s, widget.sources),
           ),
       ];
     } else if (_error != null) {

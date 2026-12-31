@@ -47,7 +47,8 @@ class SubtitleOverlay extends StatelessWidget {
   /// iPhone, iPad and Mac (the ones of `SubtitleStyle` in AlphaPlayerKit where
   /// they have Cyrillic letters), then Windows.
   static List<String> fallback(SubtitleFont font) => switch (font) {
-    SubtitleFont.sansSerif || SubtitleFont.smallCaps => const [],
+    SubtitleFont.sansSerif => const [],
+    SubtitleFont.smallCaps => const ['sans-serif'],
     SubtitleFont.serif => const ['Georgia', 'sans-serif'],
     SubtitleFont.monospace => const ['Menlo', 'Consolas', 'sans-serif'],
     SubtitleFont.casual => const [
