@@ -32,6 +32,7 @@ import '../theme/kinolune_theme.dart';
 import '../tv_mode/library/tv_library.dart';
 import '../tv_mode/library/tv_marks.dart';
 import '../tv_mode/parts/tv_parts.dart' show tvPx;
+import '../tv_mode/parts/tv_shade.dart';
 import '../tv_mode/tv_root.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/anchored_grid.dart';
@@ -2147,12 +2148,15 @@ class _ListRow extends StatelessWidget {
                   // UI-085: and has no colour while its server is off.
                   child: ReachBuilder(
                     id: item.id,
-                    builder: (context, away) => ReachArt(
-                      away: away,
-                      child: WatchedDim(
-                        watched: b?.state == WatchState.watched,
-                        highlighted: focused,
-                        child: PosterArt(item: item),
+                    builder: (context, away) => TvShade(
+                      focused: focused,
+                      child: ReachArt(
+                        away: away,
+                        child: WatchedDim(
+                          watched: b?.state == WatchState.watched,
+                          highlighted: focused,
+                          child: PosterArt(item: item),
+                        ),
                       ),
                     ),
                   ),

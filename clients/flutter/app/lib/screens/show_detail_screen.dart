@@ -1827,7 +1827,7 @@ class _EpisodeCard extends StatelessWidget {
       return TvEpisodeCard(
         focusNode: focusNode,
         episode: episode,
-        still: (told) => still(false, told: told),
+        still: (told, focused) => still(focused, told: told),
         hidden: hidden,
         semanticLabel: '$code ${e.title}',
         onFocus: (f) {

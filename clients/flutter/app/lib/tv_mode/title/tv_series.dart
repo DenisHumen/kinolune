@@ -24,6 +24,7 @@ import '../../widgets/hero_art.dart';
 import '../parts/tv_about.dart';
 import '../parts/tv_light.dart';
 import '../parts/tv_parts.dart';
+import '../parts/tv_shade.dart';
 
 /// Room under the captions of the episodes when they stand in their place.
 final tvEpisodesFoot = tvPx(57);
@@ -301,7 +302,7 @@ class TvEpisodeCard extends StatelessWidget {
   final ShowEpisode episode;
 
   /// The picture with its marks; [told]: the story stands where they are.
-  final Widget Function(bool told) still;
+  final Widget Function(bool told, bool focused) still;
   final bool hidden;
   final String semanticLabel;
   final ValueChanged<bool> onFocus;
@@ -342,7 +343,7 @@ class TvEpisodeCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  still(told),
+                  TvShade(focused: focused, child: still(told, focused)),
                   if (about != null && about.isNotEmpty)
                     TvAbout(
                       words: about,

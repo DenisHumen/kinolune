@@ -20,6 +20,7 @@ import '../../shell/glass_nav_bar.dart' show BarBack;
 import '../../shell/film_route.dart' show FilmLanding, FilmWords;
 import '../../shell/section_active.dart';
 import '../../theme/kinolune_theme.dart';
+import '../../tv_mode/parts/tv_shade.dart';
 import '../../twitch/live_stats.dart';
 import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_service.dart';
@@ -316,7 +317,14 @@ class _MediaCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Artwork(url: imageUrl, seed: seed, style: ArtStyle.backdrop),
+                  TvShade(
+                    focused: focused,
+                    child: Artwork(
+                      url: imageUrl,
+                      seed: seed,
+                      style: ArtStyle.backdrop,
+                    ),
+                  ),
                   if (live case final login?)
                     TwitchLivePreview(login: login, focused: focused),
                   ...overlays,

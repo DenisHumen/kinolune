@@ -30,6 +30,7 @@ import '../parts/tv_about.dart';
 import '../parts/tv_aside.dart';
 import '../parts/tv_light.dart';
 import '../parts/tv_parts.dart';
+import '../parts/tv_shade.dart';
 import '../title/tv_raise.dart';
 import 'tv_alive.dart';
 import 'tv_dense.dart';
@@ -723,19 +724,23 @@ class TvFilmCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  card.art ??
-                      Artwork(
-                        url: wide
-                            ? card.wideUrl ?? card.posterUrl
-                            : card.posterUrl,
-                        seed: card.seed,
-                        style: wide ? ArtStyle.backdrop : ArtStyle.poster,
-                        // The name stands under the wide one, and the ring on it.
-                        // In the focus it is under the poster too.
-                        title: wide || (card.ring && focused)
-                            ? null
-                            : card.title,
-                      ),
+                  TvShade(
+                    focused: focused,
+                    child:
+                        card.art ??
+                        Artwork(
+                          url: wide
+                              ? card.wideUrl ?? card.posterUrl
+                              : card.posterUrl,
+                          seed: card.seed,
+                          style: wide ? ArtStyle.backdrop : ArtStyle.poster,
+                          // The name stands under the wide one, and the ring on it.
+                          // In the focus it is under the poster too.
+                          title: wide || (card.ring && focused)
+                              ? null
+                              : card.title,
+                        ),
+                  ),
                   if (wide)
                     if (card.about case final words? when words.isNotEmpty)
                       TvAbout(words: words, shown: focused, ring: card.ring),

@@ -22,6 +22,7 @@ import '../theme/kinolune_theme.dart';
 import '../tv_mode/home/tv_dense.dart';
 import '../tv_mode/home/tv_turn.dart';
 import '../tv_mode/parts/tv_parts.dart' show TvMatte;
+import '../tv_mode/parts/tv_shade.dart';
 import 'artwork.dart';
 import 'poster_art.dart';
 import 'card_preview.dart';
@@ -191,16 +192,19 @@ class PosterCard extends StatelessWidget {
                   ?spokenNote,
                 ].join(', '),
                 builder: (context, active) {
-                  final art = ReachArt(
-                    away: away,
-                    child: WatchedDim(
-                      watched: watched,
-                      highlighted: active,
-                      child: Builder(
-                        builder: (context) {
-                          picture = context;
-                          return poster();
-                        },
+                  final art = TvShade(
+                    focused: active,
+                    child: ReachArt(
+                      away: away,
+                      child: WatchedDim(
+                        watched: watched,
+                        highlighted: active,
+                        child: Builder(
+                          builder: (context) {
+                            picture = context;
+                            return poster();
+                          },
+                        ),
                       ),
                     ),
                   );
@@ -365,32 +369,35 @@ class LandscapeCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    ReachArt(
-                      away: away,
-                      child: switch (progress) {
-                        final p? => ProgressStill(
-                          fraction: p,
-                          remaining: remaining,
-                          child:
-                              art ??
-                              Artwork(
-                                url: imageUrl,
-                                seed: seed,
-                                style: ArtStyle.backdrop,
-                              ),
-                        ),
-                        null => WatchedDim(
-                          watched: watched,
-                          highlighted: focused,
-                          child:
-                              art ??
-                              Artwork(
-                                url: imageUrl,
-                                seed: seed,
-                                style: ArtStyle.backdrop,
-                              ),
-                        ),
-                      },
+                    TvShade(
+                      focused: focused,
+                      child: ReachArt(
+                        away: away,
+                        child: switch (progress) {
+                          final p? => ProgressStill(
+                            fraction: p,
+                            remaining: remaining,
+                            child:
+                                art ??
+                                Artwork(
+                                  url: imageUrl,
+                                  seed: seed,
+                                  style: ArtStyle.backdrop,
+                                ),
+                          ),
+                          null => WatchedDim(
+                            watched: watched,
+                            highlighted: focused,
+                            child:
+                                art ??
+                                Artwork(
+                                  url: imageUrl,
+                                  seed: seed,
+                                  style: ArtStyle.backdrop,
+                                ),
+                          ),
+                        },
+                      ),
                     ),
                     if (badge != null)
                       Positioned(
@@ -657,16 +664,16 @@ class AlbumCard extends StatelessWidget {
               focusScale: d.focusScalePoster,
               lift: true,
               semanticLabel: title,
-              builder: (context, _) {
+              builder: (context, focused) {
                 picture = context;
                 return AspectRatio(
                   aspectRatio: 1,
                   child: mark == null
-                      ? art()
+                      ? TvShade(focused: focused, child: art())
                       : Stack(
                           fit: StackFit.expand,
                           children: [
-                            art(),
+                            TvShade(focused: focused, child: art()),
                             Positioned(
                               left: 10,
                               top: 10,
