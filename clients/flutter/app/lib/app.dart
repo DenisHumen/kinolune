@@ -390,6 +390,14 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     shell?.navigatorOf(Section.home)?.popUntil((r) => r.isFirst);
   }
 
+  /// The section on the screen; null while something covers the shell.
+  BuildContext? _sectionPage() {
+    final nav = _navigatorKey.currentState;
+    if (nav == null || nav.canPop()) return null;
+    final shell = _shellBelow(nav.context);
+    return shell?.navigatorOf(shell.section)?.context;
+  }
+
   /// The shell under [context] (the root navigator's), if any.
   static AppShellState? _shellBelow(BuildContext context) {
     AppShellState? found;
@@ -619,6 +627,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
               child: InAppNoticeHost(
                 notices: _services.notices,
                 navigatorKey: _navigatorKey,
+                page: _sectionPage,
                 // BUG-016: cards wait while a video plays.
                 held: PlayerScreen.anyOpen,
                 // BUG-177: and while a dialog or a menu is open.

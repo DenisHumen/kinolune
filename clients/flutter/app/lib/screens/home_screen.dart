@@ -28,6 +28,8 @@ import '../services/app_services.dart';
 import '../shell/breakpoints.dart';
 import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
+import '../sources/source_manager.dart' show SourceType;
+import '../sources/source_text.dart' show sourcePlaceIcon;
 import '../start/first_frame.dart';
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
@@ -1174,7 +1176,7 @@ class _SourceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
-    final smb = source.kind == SourceKind.smb;
+    final type = Services.of(context).managedSource(source.id)?.type;
     return SizedBox(
       width: width,
       height: height(d),
@@ -1193,7 +1195,7 @@ class _SourceCard extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  smb ? Icons.lan_outlined : Icons.folder_outlined,
+                  sourcePlaceIcon(type ?? SourceType.local),
                   color: KColors.textSecondary,
                 ),
                 const SizedBox(width: 12),

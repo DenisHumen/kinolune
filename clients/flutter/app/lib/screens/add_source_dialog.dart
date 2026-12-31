@@ -1409,6 +1409,8 @@ class _SourceFormState extends State<SourceForm> {
             fieldKey: const ValueKey('source-user'),
             label: type == SourceType.nfs
                 ? l.sourcesFormNfsUser
+                : type == SourceType.subsonic
+                ? l.sourcesSmbSetupUser
                 : l.addSourceUsername,
             controller: _user,
             enabled: !_busy,
@@ -1425,6 +1427,8 @@ class _SourceFormState extends State<SourceForm> {
             fieldKey: const ValueKey('source-password'),
             label: type == SourceType.subsonic && _apiKey
                 ? l.sourcesSubsonicKeyField
+                : type == SourceType.subsonic
+                ? l.sourcesSmbSetupPassword
                 : l.addSourcePassword,
             controller: _password,
             secret: true,

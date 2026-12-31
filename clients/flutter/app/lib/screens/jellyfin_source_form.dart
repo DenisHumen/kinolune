@@ -399,7 +399,7 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
               ),
               KField(
                 fieldKey: const ValueKey('jellyfin-password'),
-                label: l.addSourcePassword,
+                label: l.sourcesSmbSetupPassword,
                 controller: _password,
                 secret: true,
                 enabled: !_busy,
