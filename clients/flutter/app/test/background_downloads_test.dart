@@ -33,6 +33,40 @@ OfflineDownload _d(
   bytesTotal: 1000,
 );
 
+/// As the queue of the core with a slow source: every download runs, and one
+/// told to pause runs on until [stopRunners].
+class _SlowBackend extends FakeOfflineBackend {
+  _SlowBackend() : super(titles: {'a': 'Arrival', 'b': 'Dune'});
+
+  final Set<int> _told = {};
+
+  @override
+  Future<List<OfflineDownload>> downloads() async => [
+    for (final d in await super.downloads())
+      d.state == OfflineState.queued
+          ? _d(d.jobId!, OfflineState.running, done: 100)
+          : d,
+  ];
+
+  @override
+  Future<void> control(OfflineDownload d, OfflineAction action) async {
+    switch (action) {
+      case OfflineAction.pause:
+        _told.add(d.jobId!);
+      case OfflineAction.resume when _told.remove(d.jobId):
+        break;
+      default:
+        await super.control(d, action);
+    }
+  }
+
+  Future<void> stopRunners() async {
+    for (final d in await super.downloads()) {
+      if (_told.remove(d.jobId)) await super.control(d, OfflineAction.pause);
+    }
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -292,6 +326,43 @@ void main() {
         isTrue,
       );
       again.dispose();
+    });
+
+    test('BUG-664: the hold ends while the downloads still stop', () async {
+      final slow = _SlowBackend();
+      final downloads = OfflineController(slow);
+      await downloads.start();
+      await downloads.download(const OfflineTarget.item('a'));
+      await downloads.download(const OfflineTarget.item('b'));
+      final slowly = BackgroundDownloads(
+        downloads,
+        preferences: prefs,
+        progressInterval: Duration.zero,
+      );
+      addTearDown(() {
+        slowly.dispose();
+        downloads.dispose();
+      });
+      Future<Iterable<OfflineState>> stopped() async {
+        await slow.stopRunners();
+        await downloads.refresh();
+        return downloads.downloads.map((d) => d.state);
+      }
+
+      powerSave = true;
+      await slowly.start();
+      await pumpEventQueue();
+      expect(slowly.held, hasLength(2));
+      await platformCall('powerSave', false);
+      await pumpEventQueue();
+      expect(await stopped(), everyElement(OfflineState.running));
+
+      // The same with the buttons of the notification.
+      await slowly.command('pause', null);
+      await slowly.command('resume', null);
+      expect(await stopped(), everyElement(OfflineState.running));
+      await slowly.command('pause', null);
+      expect(await stopped(), everyElement(OfflineState.paused));
     });
 
     test('Resume from the notification overrides the hold', () async {
