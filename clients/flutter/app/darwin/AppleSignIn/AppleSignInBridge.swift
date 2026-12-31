@@ -9,6 +9,10 @@
 // BUG-447: `button` says that Apple's own button can stand on the page
 // (AppleSignInButtonFactory): the system draws the logo and the words;
 // `language` is the one chosen in the app.
+//
+// SUB-050: `web` opens the page `url` in the sign-in window of the system
+// and answers with `{link: …}`, the address of `scheme` it went to at the
+// end, `{cancelled: true}` or `{}`: the window did not open.
 import AuthenticationServices
 import CryptoKit
 import Foundation
@@ -31,6 +35,10 @@ final class AppleSignInBridge: NSObject {
   private var asked: FlutterResult?
   /// Kept while its window is open: nobody else holds it.
   private var controller: ASAuthorizationController?
+  private var web: ASWebAuthenticationSession?
+  private var webAsked: FlutterResult?
+  /// Counts the windows: a late answer of an old one is not taken.
+  private var webs = 0
 
   func attach(_ registrar: FlutterPluginRegistrar) {
     #if os(macOS)
@@ -52,6 +60,12 @@ final class AppleSignInBridge: NSObject {
         }
         return result(nil)
       }
+      if call.method == "web" {
+        guard let self, let asked = call.arguments as? [String: String],
+          let url = asked["url"].flatMap(URL.init(string:)), let scheme = asked["scheme"]
+        else { return result(Self.unavailable) }
+        return self.open(url, scheme, result)
+      }
       guard call.method == "ask" else { return result(FlutterMethodNotImplemented) }
       guard let self, let nonce = call.arguments as? String, !nonce.isEmpty else {
         return result(Self.unavailable)
@@ -70,8 +84,9 @@ final class AppleSignInBridge: NSObject {
     let system = "AppleLanguages"
     let ours = "KinoluneLanguage"
     if let language {
-      guard defaults.string(forKey: ours) != language
-        || defaults.stringArray(forKey: system)?.first != language
+      guard
+        defaults.string(forKey: ours) != language
+          || defaults.stringArray(forKey: system)?.first != language
       else { return false }
       defaults.set([language], forKey: system)
       defaults.set(language, forKey: ours)
@@ -110,6 +125,42 @@ final class AppleSignInBridge: NSObject {
     controller.presentationContextProvider = self
     self.controller = controller
     controller.performRequests()
+  }
+
+  /// What the window of the system said at its end.
+  static func answer(link: URL?, error: Error?) -> [String: Any] {
+    if let link { return ["link": link.absoluteString] }
+    let closed = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+    return closed ? cancelled : unavailable
+  }
+
+  /// With the cookies of the browser: who is signed in to Google there only
+  /// picks the account.
+  private func open(_ url: URL, _ scheme: String, _ result: @escaping FlutterResult) {
+    // Asked again while a window was open: the first one is over.
+    web?.cancel()
+    finishWeb(Self.cancelled)
+    webAsked = result
+    let number = webs + 1
+    webs = number
+    let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) {
+      [weak self] link, error in
+      let answer = Self.answer(link: link, error: error)
+      DispatchQueue.main.async {
+        guard let self, self.webs == number else { return }
+        self.finishWeb(answer)
+      }
+    }
+    session.presentationContextProvider = self
+    web = session
+    if !session.start() { finishWeb(Self.unavailable) }
+  }
+
+  private func finishWeb(_ answer: [String: Any]) {
+    let result = webAsked
+    webAsked = nil
+    web = nil
+    result?(answer)
   }
 
   private func finish(_ answer: [String: Any]) {
@@ -154,8 +205,18 @@ extension AppleSignInBridge: ASAuthorizationControllerDelegate {
   }
 }
 
-extension AppleSignInBridge: ASAuthorizationControllerPresentationContextProviding {
+extension AppleSignInBridge: ASAuthorizationControllerPresentationContextProviding,
+  ASWebAuthenticationPresentationContextProviding
+{
   func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+    Self.front
+  }
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    Self.front
+  }
+
+  private static var front: ASPresentationAnchor {
     #if os(macOS)
       return NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first ?? ASPresentationAnchor()
     #else

@@ -40,10 +40,10 @@ class BuildInfo {
     this.coreCapabilities,
   });
 
-  /// [kBuildVersion]: what «Состояние» and the diagnostic report show.
+  /// [kBuildVersion]: what the diagnostic report says.
   final String appVersion;
 
-  /// [appVersion] for a person: About and Settings.
+  /// [appVersion] for a person: About, Settings and «Состояние».
   String get shownVersion =>
       flavor == 'store' ? storeVersionText(appVersion) : appVersion;
 

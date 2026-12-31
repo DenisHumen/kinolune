@@ -6,6 +6,7 @@
 
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,21 +15,35 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../services/external_links.dart';
 import '../widgets/focusable.dart';
+import '../widgets/format.dart';
 import '../widgets/k_window.dart';
 import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'status_screen.dart';
 import '../widgets/k_overlays.dart';
 
-class DiagnosticsSettingsSection extends StatelessWidget {
+class DiagnosticsSettingsSection extends StatefulWidget {
   const DiagnosticsSettingsSection({super.key, this.diagnostics});
 
   /// Default: [Diagnostics.instance].
   final Diagnostics? diagnostics;
 
   @override
+  State<DiagnosticsSettingsSection> createState() =>
+      _DiagnosticsSettingsSectionState();
+}
+
+class _DiagnosticsSettingsSectionState
+    extends State<DiagnosticsSettingsSection> {
+  @override
+  void initState() {
+    super.initState();
+    (widget.diagnostics ?? Diagnostics.instance).refresh();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final d = diagnostics ?? Diagnostics.instance;
+    final d = widget.diagnostics ?? Diagnostics.instance;
     if (!d.available) return const SizedBox.shrink();
     return ListenableBuilder(
       listenable: d,
@@ -164,7 +179,7 @@ enum DiagnosticsReveal {
   /// Desktops: the folder in the file manager.
   openFolder,
 
-  /// Android: the share sheet.
+  /// Android, an iPhone and an iPad: the share sheet.
   share,
 
   /// Nothing to open it with (older Android: the file stays in the app's
@@ -172,9 +187,12 @@ enum DiagnosticsReveal {
   none,
 }
 
-/// Desktops open the folder; Android shares the copy in Downloads.
+/// Desktops open the folder; Android shares the copy in Downloads, an iPhone
+/// and an iPad the file itself.
 DiagnosticsReveal diagnosticsRevealFor(DiagnosticsExport report) {
-  if (report.shareUri != null) return DiagnosticsReveal.share;
+  if (report.shareUri != null || defaultTargetPlatform == TargetPlatform.iOS) {
+    return DiagnosticsReveal.share;
+  }
   if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
     return DiagnosticsReveal.openFolder;
   }
@@ -182,7 +200,7 @@ DiagnosticsReveal diagnosticsRevealFor(DiagnosticsExport report) {
 }
 
 /// "Report saved": the folder and the file name, a button that opens the
-/// folder (desktops) or the share sheet (Android), and the prefilled
+/// folder (desktops) or the share sheet (phones), and the prefilled
 /// GitHub issue.
 Future<void> showDiagnosticsSaved(
   BuildContext context,
@@ -250,7 +268,7 @@ Future<void> showDiagnosticsSaved(
         children: [
           row(
             l.settingsDiagnosticsSavedFolder,
-            report.folder,
+            displayFilePath(l, report.folder),
             const ValueKey('diagnostics-saved-folder'),
           ),
           row(

@@ -12,6 +12,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
+
 class FakeAccountServer {
   FakeAccountServer._(this._server) {
     _server.listen(_handle);
@@ -76,6 +78,12 @@ class FakeAccountServer {
   /// The confirmation code a browser sign-in start answers with (`user_code`,
   /// any JSON value; null: the backend sends none).
   Object? userCode = 'BCDF-GHJK';
+
+  /// SUB-050: the page can end in the window of the app.
+  bool appReturn = false;
+
+  /// The challenge of the last window; its ticket is `ticket-1`.
+  String? challenge;
 
   /// SUB-040: `GET v1/auth/providers`; null: a backend that does not know
   /// the question.
@@ -357,17 +365,31 @@ class FakeAccountServer {
         }
       case ('POST', 'v1/auth/apple/browser' || 'v1/auth/google/browser'):
         _picked = null;
+        final asked = (jsonDecode(body) as Map).cast<String, Object?>();
+        final window = appReturn && asked['return'] == 'app';
+        challenge = window ? asked['challenge'] as String? : null;
         json(200, {
           'request_id': 'req-1',
           'url': 'https://accounts.example.org/sign-in/req-1',
-          'user_code': ?userCode,
+          if (window) 'app_return': true else 'user_code': ?userCode,
           'interval_s': 0,
           'expires_in_s': expiresInS,
         });
       case ('POST', 'v1/auth/browser/poll'):
-        final id = (jsonDecode(body) as Map)['request_id'];
-        if (id != 'req-1') {
+        final asked = (jsonDecode(body) as Map).cast<String, Object?>();
+        if (asked['request_id'] != 'req-1') {
           json(410, {});
+        } else if (challenge case final c?
+            when asked['ticket'] != 'ticket-1' ||
+                base64Url
+                        .encode(
+                          sha256
+                              .convert(ascii.encode('${asked['verifier']}'))
+                              .bytes,
+                        )
+                        .replaceAll('=', '') !=
+                    c) {
+          json(202, {'status': 'pending'});
         } else if (deny) {
           json(403, {});
         } else if (pendingPolls > 0) {

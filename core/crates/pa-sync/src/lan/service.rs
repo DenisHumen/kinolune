@@ -2843,6 +2843,10 @@ impl Inner {
         self.load_refused();
         self.answer_lone();
         self.flush.notify_one();
+        // One this device was asked about may be of the family now, too.
+        if !lock(&self.state).asks.is_empty() {
+            self.emit(&ServiceEvent::JoinRequestsChanged);
+        }
         self.emit(&ServiceEvent::DevicesChanged);
         Ok(true)
     }

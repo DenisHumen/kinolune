@@ -3,8 +3,8 @@
 // Adding the user's own Kinolune server (SRV-006): the address, then the
 // server answers with its version and the fingerprint of its certificate
 // (the user trusts it once), then sign-in with a name and password. The
-// core keeps only a refresh token. Editing signs in again (a new password,
-// address or certificate). The server's libraries are then scanned into
+// core keeps only a refresh token. Editing saves the name as it is and signs
+// in again for a new password, address or certificate. The server's libraries are then scanned into
 // the library and shown like every other source. Over plain `http://` the
 // password would cross the network readable: the form says so and signs in
 // only after the user ticks that they understand (BUG-046).
@@ -19,12 +19,15 @@ import '../sources/discovery.dart';
 import '../sources/kinolune_link.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
+import '../widgets/focusable.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
-import 'server_owner_session.dart' show ownerWithoutFolders;
+import 'server_owner_session.dart' show ownerAfterSignIn;
 import 'server_remote_section.dart' show askFamilyIn;
 import 'server_setup_screen.dart' show openServerFolders, openServerSetup;
+import 'server_sync_section.dart' show connectServerSync;
 import '../widgets/form_window.dart';
+import '../sources/server_admin.dart';
 
 /// The add or edit form of the own Kinolune server; pops the saved source.
 class KinoluneSourceForm extends StatefulWidget {
@@ -107,6 +110,29 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     });
   }
 
+  /// Editing begins with the name and the address. As long as the address is
+  /// the old one there is nothing to sign in for: only the name is saved.
+  bool get _nameOnly =>
+      _editing &&
+      _server == null &&
+      _address.text.trim() == widget.initial!.address;
+
+  Future<void> _rename() async {
+    final s = widget.initial!;
+    final name = _name.text.trim();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final saved = await Services.read(context)
+          .updateSource(s.id, draftOf(s, name: name.isEmpty ? null : name));
+      if (mounted) Navigator.of(context).pop(saved);
+    } catch (e) {
+      _fail(e);
+    }
+  }
+
   Future<void> _connect() async {
     final link = _link;
     if (link == null) {
@@ -132,6 +158,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
         );
       }
       if (!mounted) return;
+      if (await _setsUp(server) || !mounted) return;
       setState(() {
         _busy = false;
         _server = server;
@@ -139,6 +166,49 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     } catch (e) {
       _fail(e);
     }
+  }
+
+  /// A server without an owner has nobody to sign in as: its setup opens
+  /// instead (BUG-480; mDNS says it for a server found on the network, a
+  /// typed address or a QR code does not). False: it has an owner, or does
+  /// not say.
+  Future<bool> _setsUp(KinoluneServerInfo server) async {
+    final services = Services.read(context);
+    final setup = services.serverSetup;
+    if (setup == null || _editing || widget.username != null) return false;
+    // The announcement has said already that it has an owner.
+    if (widget.found?.fingerprint != null) return false;
+    try {
+      final probe = await setup.probe(
+        server.address,
+        fingerprint: server.fingerprint,
+      );
+      if (!probe.setupRequired) return false;
+    } on ServerAdminException {
+      return false;
+    }
+    if (!mounted) return true;
+    final at = Uri.parse(server.address);
+    await openServerSetup(
+      context,
+      widget.found ??
+          DiscoveredServer(
+            name: 'Kinolune', // l10n-ignore
+            host: at.host,
+            port: at.port,
+            fingerprint: server.fingerprint,
+          ),
+    );
+    if (!mounted) return true;
+    final added = services.managedSources
+        .where((m) => m.type.ownServer && m.address == server.address)
+        .firstOrNull;
+    if (added != null) {
+      Navigator.of(context).pop(added);
+    } else {
+      setState(() => _busy = false);
+    }
+    return true;
   }
 
   Future<void> _signIn() async {
@@ -172,7 +242,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
             );
       final shown = await services.addedMediaServer(saved);
       if (mounted) await askFamilyIn(context, saved.id);
-      if (mounted && initial == null) await _folders(server, saved);
+      if (mounted && initial == null) await _asOwner(server, saved);
       if (mounted) Navigator.of(context).pop(shown);
     } catch (e) {
       _fail(e);
@@ -205,21 +275,38 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     );
   }
 
-  /// SRV-029: a server without folders asks its owner for them right away.
-  Future<void> _folders(KinoluneServerInfo server, ManagedSource saved) async {
+  /// What only the owner gets. BUG-488: this device goes into the family of
+  /// the server, so the history, the profiles and the other sources come with
+  /// it; without that only the films would. SRV-029: a server without folders
+  /// asks for them right away.
+  Future<void> _asOwner(KinoluneServerInfo server, ManagedSource saved) async {
     final user = _user.text.trim();
-    final session = await ownerWithoutFolders(
-      Services.read(context),
+    final services = Services.read(context);
+    final owner = await ownerAfterSignIn(
+      services,
       address: server.address,
       fingerprint: server.fingerprint,
       name: user,
       password: _password.text,
     );
-    if (session == null || !mounted) return;
+    if (owner == null) return;
+    if (services.sync.available) {
+      try {
+        await connectServerSync(
+          services.sync,
+          owner.session,
+          fingerprint: server.fingerprint,
+        );
+      } catch (e) {
+        // The page of the server offers it again and says why not.
+        debugPrint('Sync through the server not connected: $e');
+      }
+    }
+    if (!owner.empty || !mounted) return;
     await openServerFolders(
       context,
       _asFound(server, saved.name),
-      session: session,
+      session: owner.session,
       owner: user,
       sourceId: saved.id,
       version: server.version,
@@ -237,6 +324,14 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     final setup = server != null && server.setupRequired;
     final blocked =
         server != null && !setup && _plainHttp(server) && !_plainHttpOk;
+    final nameOnly = _nameOnly;
+    final name = KField(
+      fieldKey: const ValueKey('kinolune-name'),
+      label: l.addSourceDisplayName,
+      controller: _name,
+      enabled: !_busy,
+      onSubmitted: nameOnly ? (_) => _busy ? null : _rename() : null,
+    );
     return FormWindow(
       title: _editing
           ? l.sourcesEditTitle
@@ -252,23 +347,28 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
       locked: _busy,
       main: FormAction(
         key: const ValueKey('kinolune-submit'),
-        icon: server == null || setup
+        icon: nameOnly
+            ? Icons.check_rounded
+            : server == null || setup
             ? Icons.arrow_forward_rounded
             : Icons.login_rounded,
         busy: _busy,
         onPressed: switch (server) {
           _ when blocked => null,
+          _ when nameOnly => _rename,
           null => _connect,
           final s when setup => () => _setUp(s),
           _ => _signIn,
         },
         label: switch (server) {
+          _ when nameOnly => l.commonSave,
           null => l.sourcesKinoluneConnect,
           _ when setup => l.serverSetupFoundAction,
           _ => l.sourcesJellyfinSignIn,
         },
       ),
       children: [
+        if (_editing && server == null) name,
         KField(
           fieldKey: const ValueKey('kinolune-address'),
           label: l.sourcesFormUrl,
@@ -277,10 +377,20 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
           keyboardType: TextInputType.url,
           hint: l.sourcesKinoluneAddressHint,
           onChanged: (_) {
-            if (_server != null) setState(() => _server = null);
+            if (_server != null || _editing) setState(() => _server = null);
           },
           onSubmitted: (_) => _busy ? null : _connect(),
         ),
+        if (nameOnly)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KButton(
+              key: const ValueKey('kinolune-relink'),
+              onPressed: _busy ? null : _connect,
+              icon: Icons.login_rounded,
+              label: l.nextcloudRelink,
+            ),
+          ),
         if (server != null) ...[
           if (setup)
             FormNote(
@@ -295,14 +405,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
             icon: Icons.check_circle_outline_rounded,
             gap: 10,
           ),
-          if (server.fingerprint case final fp?)
-            Fingerprint(
-              fp,
-              textKey: const ValueKey('kinolune-fingerprint'),
-              title: l.sourcesKinoluneFingerprint,
-              how: l.sourcesKinoluneFingerprintHow,
-            )
-          else if (!setup)
+          if (server.fingerprint == null && !setup)
             Padding(
               padding: const EdgeInsets.only(bottom: 18),
               child: PlainHttpWarning(
@@ -334,12 +437,26 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
           FormTrouble(
             child: SourceErrorView(code: e.code, detail: e.detail),
           ),
-        if (server != null && !setup)
-          KField(
-            fieldKey: const ValueKey('kinolune-name'),
-            label: l.addSourceDisplayName,
-            controller: _name,
-            enabled: !_busy,
+        // BUG-488: a person signs in with a name and a password. Whoever wants
+        // to compare the certificate finds it here.
+        if (server != null && (!setup || server.fingerprint != null))
+          FormMore(
+            rowKey: const ValueKey('kinolune-more'),
+            title: l.sourcesMoreOptions,
+            detail: server.fingerprint == null
+                ? null
+                : l.sourcesKinoluneFingerprint,
+            open: _editing,
+            children: [
+              if (!setup) name,
+              if (server.fingerprint case final fp?)
+                Fingerprint(
+                  fp,
+                  textKey: const ValueKey('kinolune-fingerprint'),
+                  title: l.sourcesKinoluneFingerprint,
+                  how: l.sourcesKinoluneFingerprintHow,
+                ),
+            ],
           ),
       ],
     );

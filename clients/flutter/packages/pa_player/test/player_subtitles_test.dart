@@ -206,7 +206,8 @@ void main() {
     final h = await _open(t, _Harness());
     h.state(t).osd.openPanel(OsdPanel.subtitles);
     await t.pumpAndSettle();
-    expect(find.text('Forced · External file'), findsOneWidget);
+    // The name of the forced one says it itself.
+    expect(find.text('External file'), findsNWidgets(2));
     await t.tap(find.byKey(const ValueKey('sub-ext-E1.ru.srt')));
     await t.pumpAndSettle();
     expect(h.engine.state.value.subtitleTrack!.title, 'E1.ru.srt');

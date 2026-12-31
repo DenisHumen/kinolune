@@ -1796,6 +1796,13 @@ class AppServices extends ChangeNotifier {
       ..onSwitched = _onProfileSwitched
       ..addListener(notifyListeners)
       ..addListener(_updateTwitchShown);
+    // BUG-487: titles only a server names are not for a limited profile.
+    if (serverFamily case final family?) {
+      family
+        ..limited = (() => profileControl.restricted)
+        ..profileChanged();
+      profileControl.addListener(family.profileChanged);
+    }
     showTwitch.addListener(_updateTwitchShown);
     _updateTwitchShown();
     // BUG-260: the full size of a backdrop is megabytes: not over mobile data,
@@ -2541,7 +2548,15 @@ class AppServices extends ChangeNotifier {
   /// A new folder, or one that goes into the library now, must not overlap
   /// another source (BUG-234); sources that overlap since before can still
   /// be edited.
-  Future<ManagedSource> updateSource(String id, SourceDraft draft) async {
+  ///
+  /// [check]: another password or address is tried first. One that does not
+  /// open is thrown and what was there stays: a mistyped password used to
+  /// replace the good one, here and on the other devices (BUG-480).
+  Future<ManagedSource> updateSource(
+    String id,
+    SourceDraft draft, {
+    bool check = false,
+  }) async {
     final before = managedSource(id);
     if (draft.scanIntoLibrary &&
         (before == null ||
@@ -2552,9 +2567,18 @@ class AppServices extends ChangeNotifier {
             ))) {
       _refuseOverlap(draft, except: id);
     }
+    final otherWayIn = before != null && _otherWayIn(before, draft);
+    if (check && otherWayIn) {
+      try {
+        await sourceManager
+            .tryUpdate(id, draft)
+            .timeout(const Duration(seconds: 12));
+      } on TimeoutException {
+        throw const SourceException(SourceErrorCode.timedOut);
+      }
+    }
     final saved = await sourceManager.update(id, draft);
-    final corrected =
-        before != null && saved.scanIntoLibrary && _otherWayIn(before, draft);
+    final corrected = otherWayIn && saved.scanIntoLibrary;
     // Before anything is awaited: a scan of it may end meanwhile.
     if (corrected) _forgetOldWayIn(id);
     await refreshSources();
@@ -3638,6 +3662,7 @@ class AppServices extends ChangeNotifier {
   /// avatar, and the sources it sees (a folder white list hides others).
   Future<void> _onProfileSwitched(LibraryProfile active) async {
     profile.value = LocalProfile.fromCore(active);
+    serverFamily?.profileChanged();
     // UI-076: first what is going on for the old profile ends, then the new
     // one's things are read, which may take long: nothing the new person
     // plays goes to the old one's accounts or queue.

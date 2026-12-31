@@ -58,7 +58,7 @@ class ServerSettingsSection extends StatelessWidget {
       key: const ValueKey('settings-section-server'),
       icon: Icons.dns_outlined,
       title: l.settingsServerTitle,
-      subtitle: l.settingsServerSubtitle,
+      subtitle: servers.isEmpty ? null : l.settingsServerSubtitle,
       children: [
         for (final s in servers)
           SettingsTile(
@@ -90,8 +90,8 @@ class ServerSettingsSection extends StatelessWidget {
           none: servers.isNotEmpty
               ? null
               : Padding(
-                  // In the title column of the header and of the rows below.
-                  padding: const EdgeInsets.fromLTRB(50, 8, 0, 8),
+                  // In the column of the rows' titles.
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   child: Text(
                     l.settingsServerNone,
                     key: const ValueKey('settings-server-none'),
@@ -187,6 +187,13 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
   String? _error;
   bool _busy = false;
 
+  /// A rescan was asked for just now. A small library is read in a tenth of a
+  /// second: without this the button would look dead.
+  Timer? _asked;
+
+  bool get _scanning =>
+      (_status?.scanRunning ?? false) || (_asked?.isActive ?? false);
+
   /// The last question about its state got no answer.
   bool _away = false;
 
@@ -216,6 +223,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
   @override
   void dispose() {
     _events?.cancel();
+    _asked?.cancel();
     _user.dispose();
     _password.dispose();
     super.dispose();
@@ -295,10 +303,16 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
         failed: _error != null,
       );
     }
-    if (status.scanRunning) {
+    if (_scanning) {
+      // A rescan counts from zero: until it has found something, what the
+      // server already has.
+      final found = _scan?.filesFound ?? status.filesFound;
+      final files = found > 0
+          ? found
+          : status.libraries.fold(0, (sum, lib) => sum + lib.files);
       return (
         phrase: l.serverManageStatusScanning,
-        detail: l.serverSetupScanFiles(_scan?.filesFound ?? status.filesFound),
+        detail: l.serverSetupScanFiles(files),
         failed: false,
       );
     }
@@ -355,6 +369,14 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
         );
       }
     }
+  }
+
+  Future<void> _rescan([int? library]) {
+    _asked?.cancel();
+    _asked = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() {});
+    });
+    return _act((s) => s.rescan(library));
   }
 
   Future<void> _addFolder() async {
@@ -519,7 +541,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     final session = _session!;
     final status = _status;
     final how = _state(context);
-    final running = status?.scanRunning ?? false;
+    final running = _scanning;
     final services = Services.of(context);
     final sections = <Widget>[
       _compat(),
@@ -567,7 +589,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
           _LibraryRow(
             key: ValueKey('server-library-${lib.id}'),
             library: lib,
-            onRescan: () => _act((s) => s.rescan(lib.id)),
+            onRescan: () => _rescan(lib.id),
             onRemove: lib.editable ? () => _remove(lib) : null,
           ),
       // SRV-030: what was deleted and can still come back.
@@ -677,7 +699,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
                         tall: true,
                         icon: Icons.refresh_rounded,
                         label: l.serverManageRescanAll,
-                        onPressed: () => _act((s) => s.rescan()),
+                        onPressed: _rescan,
                       ),
                     ],
                   ],

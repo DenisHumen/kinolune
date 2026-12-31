@@ -781,6 +781,8 @@ fn facets_list_present_values() {
         [("Action", 2), ("Comedy", 3), ("Sci-Fi", 2), ("Thriller", 1)]
     );
     assert_eq!((f.year_min, f.year_max), (Some(1971), Some(2021)));
+    // Only decades with a film in them.
+    assert_eq!(f.decades, [2020, 2010, 2000, 1990, 1970]);
     let res: Vec<(Resolution, usize)> = f.resolutions.iter().map(|r| (r.value, r.count)).collect();
     assert_eq!(
         res,
