@@ -275,14 +275,16 @@ impl Catalog {
             });
         };
         self.enable_sync(device_id)?;
-        // Journals begun before the PINs went there have the name without
-        // the mark (SUB-032).
-        let no_pins = format!("{}:{}", seal.family(), seal.epoch());
-        let ours = format!("{no_pins}:pins");
-        if family.as_deref() == Some(no_pins.as_str()) {
-            self.queue_pins(device_id, seal, &ours)?;
-        }
-        let family = family.map(|f| if f == no_pins { ours.clone() } else { f });
+        // The name says what the journal holds, too. One of an older version
+        // is written anew: without the PINs (SUB-032), or with lines sealed
+        // by the cipher before BUG-482, which iOS and tvOS do not have
+        // (BUG-710).
+        let ours = format!(
+            "{}:{}:pins:{}",
+            seal.family(),
+            seal.epoch(),
+            pa_sync::seal::FORM
+        );
         // Also when the journal is gone: another account, or a server that
         // lost it. The whole state goes there again.
         let gone = || {
@@ -408,26 +410,6 @@ impl Catalog {
             written,
             changed,
         })
-    }
-
-    /// SUB-032: the own journal has the profiles without the hashes of
-    /// their PINs. Queues those with a PIN once more, with the time of the
-    /// change they repeat, and gives the journal the name `ours`.
-    fn queue_pins(&self, me: &str, seal: &SealKey, ours: &str) -> Result<(), Error> {
-        let ops = self.synced_state(me, seal)?;
-        let mut conn = self.lock();
-        let tx = conn.transaction()?;
-        for op in &ops {
-            if matches!(op.body, OpBody::ProfileUpsert { pin: Some(_), .. }) {
-                tx.execute(
-                    "INSERT INTO sync_cloud_outbox (op_id, payload) VALUES (?1, ?2)",
-                    params![op.op_id.to_string(), outbox::encode(op)?],
-                )?;
-            }
-        }
-        tx.execute("UPDATE sync_cloud SET family = ?1 WHERE id = 1", [ours])?;
-        tx.commit()?;
-        Ok(())
     }
 
     /// LIB-030 (5): the library lost user data in a repair after the last
