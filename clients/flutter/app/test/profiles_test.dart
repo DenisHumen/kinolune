@@ -18,6 +18,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart' show SystemPip;
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/notices/in_app_notices.dart';
 import 'package:kinolune/profiles/ask_on_wake.dart';
 import 'package:kinolune/profiles/pin_limiter.dart';
 import 'package:kinolune/profiles/pin_pad.dart' show showPinDialog;
@@ -125,6 +126,45 @@ void main() {
       await l.load();
       expect(l.remaining, const Duration(hours: 1));
     });
+  });
+
+  testWidgets('BUG-443: a notice waits for the lock and for who watches', (
+    t,
+  ) async {
+    final s = await demoServices(profiles: FakeProfiles.demo());
+    await _open(t, s);
+    final c = s.profileControl;
+    final card = find.byKey(const ValueKey('in-app-notice'));
+    void post(String id) => s.notices.post(
+      InAppNotice(id: id, kind: InAppNoticeKind.library, title: (_) => id),
+    );
+
+    c.askOnWake();
+    await settle(t, 6);
+    expect(c.pickerPending, isTrue);
+    post('a film');
+    await settle(t, 6);
+    expect(card, findsNothing);
+    // Its time does not run while nobody sees it.
+    await t.pump(InAppNotice.defaultDuration * 2);
+    c.dismissPicker();
+    await settle(t, 6);
+    expect(card, findsOneWidget);
+    s.notices.clear();
+
+    await c.setAppLock(true);
+    c.onBackground();
+    await settle(t, 6);
+    expect(c.locked, isTrue);
+    post('another film');
+    await settle(t, 6);
+    expect(card, findsNothing);
+    await _tapPin(t, '1234');
+    await settle(t, 6);
+    expect(c.locked, isFalse);
+    expect(card, findsOneWidget);
+    s.notices.clear();
+    await settle(t);
   });
 
   testWidgets('a profile made on another device shows without a restart', (
