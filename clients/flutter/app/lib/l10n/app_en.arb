@@ -9378,7 +9378,7 @@
   "settingsAiEndpointKeyHint": "https only, for example https://api.example.com/v1",
   "settingsAiEndpointLabel": "OpenAI-compatible address",
   "settingsAiEndpointLocalHint": "For example http://localhost:11434/v1 (Ollama) or http://localhost:8080/v1 (llama.cpp)",
-  "settingsAiHint": "When no database recognises a title, your own model picks one of the works the search found. Its answer is only a hint: such matches are always marked «Check». Off by default.",
+  "settingsAiHint": "Suggests a title when no database knows it. Its matches are marked «Check».",
   "settingsAiIncomplete": "Enter the address and the model name",
   "settingsAiKeyHint": "Kept in the secure storage; sent only over https or to this computer. A local model usually needs none.",
   "settingsAiKeyLabel": "API key",
@@ -9673,7 +9673,7 @@
   "@settingsExtraProvidersTitle": {
     "description": "Settings, metadata: heading of the optional TheTVDB and Fanart.tv keys (META-012)."
   },
-  "settingsFanartHint": "A personal key from your fanart.tv profile brings new logos and clear art sooner, and turns them on in builds without the project key.",
+  "settingsFanartHint": "The personal key from your fanart.tv profile: new logos appear sooner.",
   "@settingsFanartHint": {
     "description": "Settings: hint under the Fanart.tv personal key field."
   },
@@ -10463,14 +10463,11 @@
   },
   "settingsTmdbHint": "Get a free key at themoviedb.org: Settings > API.",
   "settingsTmdbKeyLabel": "TMDB API key (v3) or read access token",
-  "settingsTmdbSubtitle": "Posters, backdrops and descriptions come from The Movie Database. Without a key {appName} still works with titles recognised from file names.",
-  "@settingsTmdbSubtitle": {
-    "placeholders": {
-      "appName": {
-        "type": "String"
-      }
-    }
+  "settingsTmdbKeyOdd": "This does not look like a TMDB key: it has 32 characters.",
+  "@settingsTmdbKeyOdd": {
+    "description": "Under the TMDB key field when what was typed cannot be a key"
   },
+  "settingsTmdbSubtitle": "Posters, backdrops and descriptions come from The Movie Database.",
   "settingsTmdbTitle": "Metadata (TMDB)",
   "settingsTrailersAlways": "Always",
   "@settingsTrailersAlways": {
@@ -10506,7 +10503,7 @@
   },
   "settingsTrickplay": "Make seek previews",
   "settingsTrickplaySubtitle": "Frames while seeking. If a video has none, they are made as you watch.",
-  "settingsTvdbHint": "TheTVDB is used only with your own key from your thetvdb.com account. Without it episodes are looked up in TMDB and TVmaze.",
+  "settingsTvdbHint": "The key of your thetvdb.com account.",
   "@settingsTvdbHint": {
     "description": "Settings: hint under the TheTVDB key field."
   },
@@ -12036,7 +12033,7 @@
   "subtitlesLookLarge": "Large",
   "subtitlesLookPlate": "On a plate",
   "subtitlesLookSystem": "System",
-  "subtitlesOnlineAccountHint": "Without signing in, OpenSubtitles allows a few downloads a day per network address; a free account gets more. The password stays in the device's secure storage and is sent only to OpenSubtitles.",
+  "subtitlesOnlineAccountHint": "With a free account there are more downloads a day.",
   "subtitlesOnlineApiKey": "Your own API key (optional)",
   "subtitlesOnlineApiKeyRequired": "OpenSubtitles API key",
   "subtitlesOnlineCheck": "Check",
@@ -12048,7 +12045,7 @@
   "subtitlesOnlineKeyHint": "The app's key is built in: your own key is only needed if you want to use it instead.",
   "subtitlesOnlineLogin": "OpenSubtitles login",
   "subtitlesOnlineNoAccount": "Not signed in: the download limit is per network address",
-  "subtitlesOnlineNoKeyHint": "This build has no OpenSubtitles key. Get a free key at opensubtitles.com (Profile → API consumers) and paste it here.",
+  "subtitlesOnlineNoKeyHint": "A free key: opensubtitles.com, Profile → API consumers.",
   "subtitlesOnlinePassword": "Password",
   "subtitlesOnlinePlusKeyHint": "Subtitles come through Kinolune+: your own key is only needed if you want to use it instead.",
   "subtitlesOnlineQuota": "Signed in. Downloads left today: {left} of {allowed}",
@@ -12069,7 +12066,7 @@
   "@subtitlesOnlineSubdlKey": {
     "description": "Settings, subtitles from the internet: the user's own key for SubDL, the second subtitle source (PLAY-016); shown only when the build has no SubDL key."
   },
-  "subtitlesOnlineSubdlKeyHint": "SubDL is a second source of subtitles. Get a free key at subdl.com (sign in → API) and paste it here; without it only OpenSubtitles is searched.",
+  "subtitlesOnlineSubdlKeyHint": "A second source of subtitles. A free key: subdl.com, sign in → API.",
   "@subtitlesOnlineSubdlKeyHint": {
     "description": "Settings, subtitles from the internet: hint under the SubDL key field (PLAY-016)."
   },
