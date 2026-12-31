@@ -24,6 +24,12 @@
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+    <!-- BUG-662: Google Play hides the app from a device without what is required here. The camera plugin
+         requires any camera, ACCESS_WIFI_STATE implies Wi-Fi: a TV box on a cable has neither. -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" tools:replace="android:required"/>
+    <uses-feature android:name="android.hardware.wifi" android:required="false"/>
+    <!-- The camera plugin asks for these to record video; Kinolune only reads QR codes. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
 
     <application
         android:fullBackupContent="@xml/backup_rules"
