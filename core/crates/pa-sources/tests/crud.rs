@@ -368,3 +368,48 @@ fn a_change_of_a_nested_source_owes_the_outer_one_a_scan() {
     m.delete(inner).unwrap();
     assert!(owed(outer) && !owed(other));
 }
+
+/// BUG-474: "Add files to the library" turned off takes the files of the
+/// source out of the library at once, and nobody else's.
+#[test]
+fn files_leave_the_library_with_the_setting() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = pa_library::open(&db).unwrap();
+    let m = SourceManager::new(pa_library::open(&db).unwrap(), Arc::new(MemoryStore::new()));
+    let add = |uri: &str| {
+        let s = m
+            .create(NewSource::new(SourceKind::Local, "Films", uri))
+            .unwrap();
+        conn.execute(
+            "INSERT INTO files (source_id, path, size_bytes, added_at_ms)
+             VALUES (?1, 'a.mkv', 1, 0)",
+            [s.id],
+        )
+        .unwrap();
+        s.id
+    };
+    let (films, other) = (add("/mnt/films"), add("/mnt/other"));
+    let shown = |id: i64| -> bool {
+        conn.query_row(
+            "SELECT missing_since_ms IS NULL FROM files WHERE source_id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+
+    let rename = SourceUpdate {
+        name: Some("Cinema".into()),
+        ..Default::default()
+    };
+    m.update(films, rename).unwrap();
+    assert!(shown(films));
+
+    let browse = SourceUpdate {
+        scan_into_library: Some(false),
+        ..Default::default()
+    };
+    m.update(films, browse).unwrap();
+    assert!(!shown(films) && shown(other));
+}

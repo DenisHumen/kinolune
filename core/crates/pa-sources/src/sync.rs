@@ -735,6 +735,9 @@ fn upsert(
                     now,
                 ],
             )?;
+            if r.config.scan_into_library && !c.scan_into_library {
+                pa_library::nested_sources::leave_library(conn, r.id, now)?;
+            }
             r.id
         }
         None => {

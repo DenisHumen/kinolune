@@ -144,7 +144,7 @@ class BackgroundDownloads with WidgetsBindingObserver {
   /// the title it had when none comes.
   final ProfileController? profiles;
 
-  /// BUG-443: asks the system for notifications with the first download, once
+  /// BUG-500: asks the system for notifications with the first download, once
   /// (Android 13+ phones): its progress and "Pause" are there.
   final Future<void> Function()? askPermission;
   final Duration progressInterval;

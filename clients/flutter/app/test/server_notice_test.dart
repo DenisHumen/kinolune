@@ -252,7 +252,7 @@ void main() {
   });
 
   test(
-    'BUG-443: notifications are asked for once, not during the setup',
+    'BUG-500: notifications are asked for once, not during the setup',
     () async {
       final prefs = MemoryPreferences();
       var asked = 0;

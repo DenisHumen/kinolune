@@ -21,7 +21,7 @@ import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('a row alone on a page is no larger than itself (BUG-447)', (
+  testWidgets('a row alone on a page is no larger than itself (BUG-504)', (
     t,
   ) async {
     final handle = t.ensureSemantics();

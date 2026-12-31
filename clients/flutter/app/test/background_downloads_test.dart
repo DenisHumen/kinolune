@@ -152,7 +152,7 @@ void main() {
       expect(updates.last['active'], 0);
     });
 
-    test('BUG-443: the first download asks for notifications, once, and only '
+    test('BUG-500: the first download asks for notifications, once, and only '
         'while the app is on the screen', () async {
       var asked = 0;
       binding = BackgroundDownloads(

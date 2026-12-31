@@ -423,7 +423,7 @@ class ProfileController extends ChangeNotifier {
 
   /// Leaving Settings locks them again for a restricted profile, and Search
   /// with them: a parent who has just turned Search Lock on and gives the
-  /// phone back must not leave it open (BUG-449).
+  /// phone back must not leave it open (BUG-506).
   void relockSettings() {
     if (!_settingsUnlocked && !_searchUnlocked) return;
     if (_settingsUnlocked) _endElevation();

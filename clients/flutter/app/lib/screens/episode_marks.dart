@@ -48,7 +48,7 @@ enum EpisodeMarkAction {
   showWatched,
   showUnwatched,
 
-  /// The copy of this episode on the device (BUG-450): what the entry says
+  /// The copy of this episode on the device (BUG-507): what the entry says
   /// and does follows its state.
   download,
 }

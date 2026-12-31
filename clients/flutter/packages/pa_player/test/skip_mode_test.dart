@@ -181,7 +181,7 @@ void main() {
     });
   }
 
-  testWidgets('the countdown of the credits goes on past the end (BUG-446)', (
+  testWidgets('the countdown of the credits goes on past the end (BUG-503)', (
     t,
   ) async {
     final h = _Harness(SkipMode.button)..loadNext = _episode2;

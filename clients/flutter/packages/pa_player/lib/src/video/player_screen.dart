@@ -1629,7 +1629,7 @@ class PlayerScreenState extends State<PlayerScreen>
       _sleepHeldEnd = !_closing && sleepTimer.itemEnded();
       final next = _next;
       if (next != null && !_closing && !_sleepHeldEnd) {
-        // BUG-446: a countdown the credits started goes on (some engines
+        // BUG-503: a countdown the credits started goes on (some engines
         // report a pause just before the end).
         upNext.counts(next) ? upNext.resumeCountdown() : upNext.show(next);
       }
@@ -1706,7 +1706,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (credits == null) {
       if (_creditsOffered != null) {
         _creditsOffered = null;
-        // Its last moment may come before «completed» (BUG-446).
+        // Its last moment may come before «completed» (BUG-503).
         if (upNext.visible && !_endHandled && !s.nearEnd) upNext.hide();
       }
       return;

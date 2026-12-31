@@ -697,7 +697,7 @@ void main() {
     expect(find.byType(SearchScreen), findsOneWidget);
   });
 
-  testWidgets('Search Lock holds once Settings are left (BUG-449)', (t) async {
+  testWidgets('Search Lock holds once Settings are left (BUG-506)', (t) async {
     final s = await _services();
     await _open(t, s);
     await _select(t, Section.settings);

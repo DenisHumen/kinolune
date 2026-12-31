@@ -348,7 +348,7 @@ class AvatarPicker extends StatelessWidget {
   Widget _row(BuildContext context, String title, List<Widget> children) =>
       Column(
         children: [
-          // Read on its own, not glued to the next title (BUG-447).
+          // Read on its own, not glued to the next title (BUG-504).
           Semantics(
             container: true,
             header: true,

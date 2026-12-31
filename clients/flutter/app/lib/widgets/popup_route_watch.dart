@@ -58,7 +58,7 @@ class PopupRouteWatch extends NavigatorObserver {
 
   /// On a phone or a tablet the field that was being typed in is let go when
   /// something opens over it: closed, it would call the keyboard up again and
-  /// the page would jump to the field (BUG-448). The remote and a keyboard on
+  /// the page would jump to the field (BUG-505). The remote and a keyboard on
   /// a desk need their place back.
   static void _letGoOfField() {
     if (defaultTargetPlatform != TargetPlatform.android &&

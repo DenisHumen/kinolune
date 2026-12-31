@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// BUG-448: a dialog closed over a page with a text field does not call the
+// BUG-505: a dialog closed over a page with a text field does not call the
 // keyboard up again on a phone; the remote gets its place back.
 
 import 'package:flutter_test/flutter_test.dart';

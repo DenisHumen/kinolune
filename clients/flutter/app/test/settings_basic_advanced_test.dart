@@ -463,7 +463,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('devices: no Trakt in a build without its key (BUG-445)', (
+  testWidgets('devices: no Trakt in a build without its key (BUG-502)', (
     t,
   ) async {
     final s = await demoServices(

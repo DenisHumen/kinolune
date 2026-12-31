@@ -437,7 +437,7 @@ class SettingsTile extends StatelessWidget {
     final section = _SectionRows.of(context);
     final mark = leading != null || section == null || section.icons;
     final row = Semantics(
-      // BUG-447: a row alone on a page is no larger than itself.
+      // BUG-504: a row alone on a page is no larger than itself.
       container: true,
       selected: selected,
       inMutuallyExclusiveGroup: selected != null,

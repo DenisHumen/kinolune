@@ -150,7 +150,7 @@ Future<void> _choose(WidgetTester t, EpisodeMarkAction a) async {
 }
 
 void main() {
-  testWidgets('one episode is downloaded from its menu (BUG-450)', (t) async {
+  testWidgets('one episode is downloaded from its menu (BUG-507)', (t) async {
     final backend = FakeOfflineBackend(titles: {'e-1-1': 'Episode 1.1'});
     final s = AppServices(
       library: FakeLibrary.items([
