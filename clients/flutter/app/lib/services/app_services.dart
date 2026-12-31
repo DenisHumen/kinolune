@@ -1984,7 +1984,21 @@ class AppServices extends ChangeNotifier {
         if (any) notifyListeners();
       }),
       currentAccountController?.cameToFront() ?? Future.value(),
+      _readTraktAgain(),
     ]);
+  }
+
+  /// The same for Trakt, whose sign-in the core keeps: what was watched
+  /// since goes there at once, not with the sync hours later.
+  Future<void> _readTraktAgain() async {
+    try {
+      if (!(await trakt?.readAgain() ?? false)) return;
+    } catch (e) {
+      debugPrint('Trakt sign-in not read again: $e');
+      return;
+    }
+    notifyListeners();
+    unawaited(traktSync?.run() ?? Future.value());
   }
 
   /// Starts the sync service if devices are paired; [initFirst] listens to

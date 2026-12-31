@@ -70,6 +70,10 @@ abstract class TraktLink {
 
   Future<void> setOwnClient(String? clientId, String? clientSecret);
 
+  /// Reads the kept sign-in again if the device refused it at the start (a
+  /// locked iPhone, a locked keyring). True once it is read.
+  Future<bool> readAgain();
+
   Future<TraktDeviceLogin> startLogin();
 
   /// The user name once confirmed, null while waiting.
@@ -139,6 +143,13 @@ class CoreTraktLink implements TraktLink {
       _refreshAccount();
     },
   );
+
+  @override
+  Future<bool> readAgain() => _guard(() async {
+    final read = await _core.readAgain();
+    if (read) _refreshAccount();
+    return read;
+  });
 
   @override
   Future<TraktDeviceLogin> startLogin() => _guard(() async {
