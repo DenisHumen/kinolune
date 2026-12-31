@@ -9,7 +9,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../branding.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../services/secure_store.dart';
@@ -54,6 +53,15 @@ void _fill(TextEditingController field, String? kept) {
 String _typedOr(String typed, String? kept) =>
     typed.isEmpty ? kept ?? '' : typed;
 
+/// A key of TMDB is 32 hexadecimal digits, a read access token a long JWT.
+/// An empty field is right too: no key of one's own.
+bool tmdbKeyLooksRight(String typed) {
+  final key = typed.trim();
+  return key.isEmpty ||
+      RegExp(r'^[0-9a-fA-F]{32}$').hasMatch(key) ||
+      (key.startsWith('eyJ') && key.split('.').length == 3); // l10n-ignore
+}
+
 /// TMDB, and the user's own TheTVDB key and personal Fanart.tv key
 /// (META-012). All optional: TVmaze, Fanart.tv (with the app's project key)
 /// and the OpenSubtitles fingerprint lookup work without them.
@@ -75,6 +83,10 @@ class _ProviderKeysState extends State<_ProviderKeys> {
   /// is none (BUG-259).
   bool _tmdbUnread = true, _extraUnread = true;
 
+  /// What is kept cannot be a key of TMDB: said under the field, or the
+  /// posters would be missing for no visible reason (BUG-480).
+  bool _tmdbOdd = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -87,7 +99,9 @@ class _ProviderKeysState extends State<_ProviderKeys> {
   Future<void> _readTmdb() async {
     final k = await _services!.tmdbKey();
     _tmdbUnread = false;
-    if (mounted) _fill(_tmdb, k);
+    if (!mounted) return;
+    _fill(_tmdb, k);
+    setState(() => _tmdbOdd = !tmdbKeyLooksRight(_tmdb.text));
   }
 
   Future<void> _readExtra() async {
@@ -116,6 +130,7 @@ class _ProviderKeysState extends State<_ProviderKeys> {
       _tmdbUnread = false;
       if (mounted) _fill(_tmdb, tmdb);
     }
+    if (mounted) setState(() => _tmdbOdd = !tmdbKeyLooksRight(tmdb));
     await _services!.setTmdbKey(tmdb);
     return true;
   }
@@ -151,12 +166,12 @@ class _ProviderKeysState extends State<_ProviderKeys> {
         SettingsSection(
           key: const ValueKey('settings-tmdb'),
           title: 'The Movie Database', // l10n-ignore: brand name
-          subtitle: '${l.settingsTmdbSubtitle(kAppName)} ${l.commonTmdbNotice}',
+          subtitle: '${l.settingsTmdbSubtitle} ${l.commonTmdbNotice}',
           children: [
             SettingsField(
               fieldKey: const ValueKey('settings-tmdb-key'),
               label: l.settingsTmdbKeyLabel,
-              hint: l.settingsTmdbHint,
+              hint: _tmdbOdd ? l.settingsTmdbKeyOdd : l.settingsTmdbHint,
               controller: _tmdb,
               secret: true,
               onSave: _keepTmdb,

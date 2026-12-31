@@ -2,18 +2,19 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_smb_server.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
-import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
-import 'package:kinolune/tv_mode/shell/tv_top_bar.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/shell/phone_tab_bar.dart';
+import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/tv_mode/shell/tv_top_bar.dart';
 import 'package:kinolune/widgets/form_window.dart';
 import 'package:kinolune/widgets/logo.dart';
 import 'package:material_ui/material_ui.dart';
@@ -219,6 +220,14 @@ void main() {
       await leaveField(tester);
       expect(await services.tmdbKey(), 'abc123');
       expect(await services.library.tmdbApiKey(), 'abc123');
+      // BUG-480: it cannot be a key, and the field says so.
+      final l = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(l.settingsTmdbKeyOdd), findsOneWidget);
+      // A filled field says its name once.
+      expect(tester.getSemantics(field).label, l.settingsTmdbKeyLabel);
+      await tester.enterText(field, '0123456789abcdef' * 2);
+      await leaveField(tester);
+      expect(find.text(l.settingsTmdbKeyOdd), findsNothing);
     });
 
     testWidgets('BUG-613: a tap beside the field keeps the key', (

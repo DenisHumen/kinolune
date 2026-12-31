@@ -23,6 +23,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_purchases/pa_purchases.dart';
@@ -35,6 +36,7 @@ import 'account_backend.dart';
 import 'apple_sheet.dart';
 import 'device_keys.dart';
 import 'sign_in_ways.dart';
+import 'sign_in_window.dart';
 
 /// The core's `Entitlements` as the account controller sees it.
 abstract class EntitlementsPort {
@@ -146,6 +148,7 @@ class AccountController extends ChangeNotifier {
     this.claimFollowUp = const Duration(seconds: 20),
     this.avatarFollowUp = kAvatarFollowUp,
     this._askApple,
+    this._askWindow,
   }) : _backend = backend,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
@@ -167,6 +170,7 @@ class AccountController extends ChangeNotifier {
       deviceKeys: backend == null ? null : const CoreDeviceKeys(),
       platform: kIsWeb ? null : defaultTargetPlatform.name.toLowerCase(),
       askApple: appleSheetHere(),
+      askWindow: signInWindowHere(),
     );
   }
 
@@ -191,6 +195,9 @@ class AccountController extends ChangeNotifier {
 
   /// The system window of Sign in with Apple (null: the browser does it).
   final AskAppleSheet? _askApple;
+
+  /// The sign-in window of the system, where there is one (SUB-050).
+  final AskSignInWindow? _askWindow;
 
   /// After a claim that waits for the store's notification, the status is
   /// asked for again this much later (the webhook binds the purchase).
@@ -456,7 +463,14 @@ class AccountController extends ChangeNotifier {
         final done = await _signInWithSheet(backend, attempt);
         if (done != null) return done;
       }
-      final request = (await backend.startBrowserSignIn(provider))
+      final (page, done) = await _signInWithWindow(
+        backend,
+        provider,
+        language,
+        attempt,
+      );
+      if (done != null) return done;
+      final request = (page ?? await backend.startBrowserSignIn(provider))
           .speaking(language);
       if (attempt != _attempt) return false;
       _wait(request);
@@ -505,6 +519,61 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  /// The window of the system, which brings the answer back itself. Nothing
+  /// comes back when there is no window; a page when the backend has only the
+  /// one that asks for the code.
+  Future<(BrowserSignIn?, bool?)> _signInWithWindow(
+    AccountBackend backend,
+    AccountProvider provider,
+    String? language,
+    int attempt,
+  ) async {
+    final ask = _askWindow;
+    if (ask == null || backend is! SignInWindowSource) return (null, null);
+    final source = backend as SignInWindowSource;
+    final verifier = newSignInNonce();
+    final request = await source.startWindowSignIn(
+      provider,
+      base64Url
+          .encode(sha256.convert(ascii.encode(verifier)).bytes)
+          .replaceAll('=', ''),
+    );
+    if (attempt != _attempt) return (null, false);
+    if (!request.toApp) return (request, null);
+    final deadline = DateTime.now().add(request.expiresIn);
+    final answer = await ask(request.speaking(language).url);
+    if (attempt != _attempt) return (null, false);
+    switch (answer) {
+      case SignInWindowUnavailable():
+        return (null, null);
+      case SignInWindowClosed():
+        cancelSignIn();
+        return (null, false);
+      case SignInWindowDone(:final link):
+        final ticket = link.queryParameters['ticket'];
+        if (ticket == null || ticket.isEmpty) {
+          // Said no on the page is a closed window.
+          final error = link.queryParameters['error'];
+          if (error == 'denied') {
+            cancelSignIn();
+            return (null, false);
+          }
+          throw AccountException(error == 'expired' ? 'expired' : 'server');
+        }
+        final done = await _finish(
+          () => source.finishWindowSignIn(
+            request,
+            ticket: ticket,
+            verifier: verifier,
+          ),
+          request.interval,
+          attempt,
+          deadline,
+        );
+        return (null, done);
+    }
+  }
+
   void _wait(BrowserSignIn request) {
     _pending = request;
     _phase = AccountPhase.waitingForBrowser;
@@ -521,13 +590,25 @@ class AccountController extends ChangeNotifier {
     BrowserSignIn request,
     int attempt,
     DateTime deadline,
+  ) => _finish(
+    () => backend.pollBrowserSignIn(request),
+    request.interval,
+    attempt,
+    deadline,
+  );
+
+  Future<bool> _finish(
+    Future<AccountSession?> Function() poll,
+    Duration interval,
+    int attempt,
+    DateTime deadline,
   ) async {
     var failures = 0;
     var late = 0;
     while (attempt == _attempt) {
-      var pause = request.interval;
+      var pause = interval;
       try {
-        final session = await backend.pollBrowserSignIn(request);
+        final session = await poll();
         if (attempt != _attempt) return false;
         if (session != null) {
           await _signedIn(session);

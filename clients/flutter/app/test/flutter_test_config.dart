@@ -25,6 +25,12 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   setUp(() {
     // Tests without widgets have no binding, and need none.
     if (BindingBase.debugBindingType() == null) return;
+    // The clock of the device shows 24 hours; a test of the other sets it.
+    TestWidgetsFlutterBinding
+            .instance
+            .platformDispatcher
+            .alwaysUse24HourFormatTestValue =
+        true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel(AudioPassthrough.channelName),

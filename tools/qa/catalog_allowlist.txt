@@ -332,4 +332,6 @@ twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
 video-opening  # spinner after «Смотреть» until the services joined (UI-076), cited as ONB-40
 waiting  # DSN-054: ring of a health line that is being checked
+watched-blur  # DSN-045: blurred rest of a started still; only in tests now
+watched-left  # DSN-045: time left on a started still; only in tests now
 work-way-out  # DSN-054: «Back» of an empty page on a TV, the common way back

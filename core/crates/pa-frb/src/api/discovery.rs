@@ -13,8 +13,9 @@
 //! `true` before the first browse and `false` after the last one; on other
 //! platforms the callback does nothing.
 //!
-//! iOS and tvOS do not use this module: there `NWBrowser` reports into the
-//! core through `pa-ffi` (`PlatformBrowser`), see `tools/bindings/PACore`.
+//! iOS uses the system's Bonjour (`pa_discovery::SystemBonjour`, BUG-491).
+//! tvOS does not use this module: there `NWBrowser` reports into the core
+//! through `pa-ffi` (`PlatformBrowser`), see `tools/bindings/PACore`.
 
 use std::collections::BTreeMap;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -259,6 +260,22 @@ impl CoreDiscovery {
         config: CoreDiscoveryConfig,
         lock: Option<Arc<dyn MulticastLock>>,
     ) -> DiscoveryResult<CoreDiscovery> {
+        // BUG-491: an iPhone refuses our own multicast.
+        #[cfg(target_os = "ios")]
+        if config.loopback_port.is_none() {
+            let system =
+                Arc::new(pa_discovery::SystemBonjour::new().map_err(DiscoveryError::Platform)?);
+            let backend = pa_discovery::PlatformBackend::new(
+                Arc::clone(&system) as Arc<dyn pa_discovery::PlatformBrowser>
+            );
+            return Ok(Self {
+                inner: Mutex::new(Some(Inner {
+                    discovery: Discovery::new(backend, config.own_ids),
+                    advertiser: Advertiser::platform(system),
+                    announced: Vec::new(),
+                })),
+            });
+        }
         let mdns = MdnsConfig {
             port: config.loopback_port,
             interfaces: if config.loopback_port.is_some() {

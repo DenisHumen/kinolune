@@ -143,6 +143,19 @@ void main() {
       expect(c.justWatchActive, isFalse);
     });
 
+    test('the mode turned on in Settings does not stay open for the child '
+        '(BUG-480)', () async {
+      final c = await ctl(samMode: false);
+      final sam = _named(c, 'Sam');
+      final pin = sam.hasPin && !sam.isKid ? '1234' : null;
+      expect(await c.switchTo(sam, pin: pin), PinCheck.ok);
+      expect(await c.unlockSettings('1234'), PinCheck.ok);
+      await c.update(sam.id, sam.settings, justWatch: true);
+      expect(c.justWatchActive, isTrue);
+      expect(c.needsFor(_named(c, 'Mia')).parentPin, isTrue);
+      expect(c.manageLocked, isTrue);
+    });
+
     test('the mode needs a parent PIN on another profile and keeps none of '
         'its own', () async {
       final c = await ctl();

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'remote_access.dart';
 
-// These functions are ignored because they are not marked as `pub`: `invalid`, `key_of`, `logged`, `settle_kinolune`, `smb_login`
+// These functions are ignored because they are not marked as `pub`: `invalid`, `key_of`, `logged`, `settle_kinolune`, `smb_login`, `update_of`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `try_from`
 
 /// Whether SFTP sources accept RSA host and user keys (NET-006; the app's
@@ -201,6 +201,13 @@ abstract class CoreSources implements RustOpaqueInterface {
   Future<CoreSpeedReport> speedTest({
     required PlatformInt64 id,
     required int maxSeconds,
+  });
+
+  /// Fails as the source would after [`update`](Self::update) with the
+  /// same `input`; nothing is saved.
+  Future<void> tryUpdate({
+    required PlatformInt64 id,
+    required CoreSourceInput input,
   });
 
   /// Replaces the settings of source `id` (the kind cannot change).

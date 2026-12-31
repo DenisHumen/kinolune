@@ -19,9 +19,11 @@ import 'package:kinolune/integration/player.dart' show SystemPip;
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/profiles/ask_on_wake.dart';
 import 'package:kinolune/profiles/pin_limiter.dart';
 import 'package:kinolune/profiles/pin_pad.dart' show showPinDialog;
+import 'package:kinolune/profiles/profile_avatar.dart';
 import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
@@ -940,10 +942,42 @@ void main() {
     await settle(t, 2);
     await t.tap(save);
     await settle(t, 4);
-    final field = t.widget<TextField>(
-      find.byKey(const ValueKey('profile-name')),
+    final field = find.byKey(const ValueKey('profile-name'));
+    final error = find.text('Enter a name for the profile');
+    expect(error, findsOneWidget);
+    expect(
+      t.getCenter(error).dx,
+      moreOrLessEquals(t.getCenter(field).dx, epsilon: 1),
     );
-    expect(field.decoration!.errorText, isNotNull);
+  });
+
+  testWidgets('the chosen colour stays in the row and does not move the '
+      'others (BUG-480)', (t) async {
+    setSurface(t, const Size(375, 667));
+    var value = const AvatarRef(color: 0);
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => AvatarPicker(
+              value: value,
+              name: 'Mia',
+              onChanged: (v) => setState(() => value = v),
+            ),
+          ),
+        ),
+      ),
+    );
+    Offset at(int i) =>
+        t.getCenter(find.byKey(ValueKey('profile-avatar-color-$i')));
+    final before = [for (var i = 0; i < 8; i++) at(i)];
+    expect(before[0].dy, before[1].dy);
+    await t.tap(find.byKey(const ValueKey('profile-avatar-color-3')));
+    await settle(t, 4);
+    expect(value.color, 3);
+    expect([for (var i = 0; i < 8; i++) at(i)], before);
   });
 
   testWidgets('each profile has its own search history', (t) async {

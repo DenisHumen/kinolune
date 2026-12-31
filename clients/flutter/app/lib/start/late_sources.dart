@@ -63,6 +63,10 @@ class LateSourceManager extends SourceManager {
       (await _late.future).update(id, draft);
 
   @override
+  Future<void> tryUpdate(String id, SourceDraft draft) async =>
+      (await _late.future).tryUpdate(id, draft);
+
+  @override
   Future<void> delete(String id) async => (await _late.future).delete(id);
 
   @override

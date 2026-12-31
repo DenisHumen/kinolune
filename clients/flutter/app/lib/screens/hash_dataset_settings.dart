@@ -154,6 +154,11 @@ class _HashDatasetSettingsState extends State<HashDatasetSettings> {
     if (_library == null) return const SizedBox.shrink();
     final l = context.l10n;
     final pairs = _pairs;
+    final state = pairs == null || pairs == 0
+        ? l.settingsHashDatasetNone
+        : l.settingsHashDatasetPairs(pairs);
+    // The search finds the row and its buttons together or not at all.
+    final buttons = [l.settingsHashDatasetLoad, l.settingsHashVotesMake];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -161,14 +166,14 @@ class _HashDatasetSettingsState extends State<HashDatasetSettings> {
           key: const ValueKey('settings-hash-dataset'),
           icon: Icons.fingerprint,
           title: l.settingsHashDatasetTitle,
-          subtitle: pairs == null || pairs == 0
-              ? l.settingsHashDatasetNone
-              : l.settingsHashDatasetPairs(pairs),
+          subtitle: state,
+          also: buttons,
           subtitleLines: 4,
           trailing: const SizedBox.shrink(),
         ),
-        Padding(
-          padding: const EdgeInsetsDirectional.only(start: 50),
+        // The section shows no signs: the buttons start under the words.
+        SettingsExtra(
+          words: [l.settingsHashDatasetTitle, state, ...buttons],
           child: Wrap(
             spacing: 8,
             children: [

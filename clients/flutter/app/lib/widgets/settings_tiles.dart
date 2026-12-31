@@ -780,6 +780,13 @@ class SettingsChoiceTile<T> extends StatelessWidget {
     final k = key;
     final prefix = k is ValueKey<String> ? k.value : null;
     final box = context.findRenderObject();
+    // The closing menu gives the focus back: a field left in edit above
+    // would pull the page to itself, away from this row.
+    final focused = FocusManager.instance.primaryFocus;
+    if (focused?.context?.findAncestorWidgetOfExactType<EditableText>() !=
+        null) {
+      focused!.unfocus();
+    }
     final picked = await showLongPressMenu<(T,)>(
       context,
       label: title,

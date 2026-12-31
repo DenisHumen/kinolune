@@ -151,6 +151,49 @@ void main() {
     });
   }
 
+  for (final (name, size) in [
+    ('phone', const Size(390, 844)),
+    ('computer', const Size(1440, 900)),
+  ]) {
+    testWidgets('an open panel keeps the prompts waiting: $name', (t) async {
+      final (_, state) = await _open(t, size: size);
+      state.osd.openPanel(OsdPanel.audio);
+      await _wait(t);
+      expect(_key('osd-skip-segment'), findsNothing);
+      state.closePanel();
+      await _wait(t);
+      expect(_key('osd-skip-segment'), findsOneWidget);
+
+      state.upNext.show(_next());
+      state.osd.openPanel(OsdPanel.audio);
+      await _wait(t);
+      expect(_key('up-next'), findsNothing);
+      final left = state.upNext.remaining;
+      await _wait(t, 30);
+      expect(state.upNext.remaining, left);
+      state.closePanel();
+      await _wait(t, 15);
+      expect(_key('up-next'), findsOneWidget);
+      expect(state.upNext.remaining, lessThan(left));
+      await _close(t);
+    });
+  }
+
+  testWidgets('the end of an episode closes the panel', (t) async {
+    final (engine, state) = await _open(
+      t,
+      size: const Size(390, 844),
+      next: true,
+    );
+    state.osd.openPanel(OsdPanel.audio);
+    await _wait(t);
+    engine.finish();
+    await _wait(t);
+    expect(state.osd.panel, OsdPanel.none);
+    expect(_key('up-next'), findsOneWidget);
+    await _close(t);
+  });
+
   testWidgets('the ring counts the seconds of the next episode', (t) async {
     final (_, state) = await _open(t, size: const Size(1280, 800));
     state.upNext.show(_next());
@@ -385,4 +428,51 @@ void main() {
     expect(find.byType(PlayerScreen), findsOneWidget);
     await _close(t);
   });
+
+  for (final (name, size, tv) in [
+    ('phone', const Size(390, 844), false),
+    ('TV', const Size(960, 540), true),
+  ]) {
+    testWidgets('no next episode behind «Still watching?»: $name', (t) async {
+      final (engine, state) = await _open(
+        t,
+        size: size,
+        tv: tv,
+        text: _narrow,
+        next: true,
+        segments: const [
+          SkipSegment(
+            kind: SkipKind.credits,
+            start: Duration(seconds: 30),
+            end: Duration(minutes: 30),
+          ),
+        ],
+      );
+      engine.advance(const Duration(milliseconds: 100));
+      await _wait(t);
+      expect(_key('up-next'), findsOneWidget);
+
+      state.sleepTimer
+        ..stillWatchingAfter = 1
+        ..autoAdvanced();
+      await _wait(t);
+      expect(_key('still-watching'), findsOneWidget);
+      expect(_key('up-next'), findsNothing);
+      // Longer than the card counts, and past the end of the episode.
+      await _wait(t, 120);
+      engine.finish();
+      await _wait(t, 120);
+      expect(_opened(engine), 1);
+      expect(_key('up-next'), findsNothing);
+
+      state.sleepTimer.stillWatching();
+      await _wait(t);
+      expect(_key('still-watching'), findsNothing);
+      expect(_key('up-next'), findsOneWidget);
+      if (tv) expect(_lit(), 'up-next-play');
+      await _wait(t, 120);
+      expect(_opened(engine), 2);
+      await _close(t);
+    });
+  }
 }

@@ -205,6 +205,25 @@ pub(crate) fn progress_keys(
     Ok(Some((keys, aliases)))
 }
 
+/// Removes the progress of `item` with neither a position nor a "watched"
+/// mark (BUG-480): a mark taken back at once leaves no trace of itself. A
+/// fresh empty row would say that the show was opened there last, and
+/// «Продолжить» would go on from it.
+fn forget_blank(conn: &Connection, item: ItemRef) -> Result<(), Error> {
+    let Some((keys, _)) = progress_keys(conn, item)? else {
+        return Ok(());
+    };
+    let profile_id = profile(conn)?;
+    for key in keys {
+        conn.prepare_cached(
+            "DELETE FROM progress
+              WHERE profile_id = ?1 AND media_key = ?2 AND watched = 0 AND position_ms = 0",
+        )?
+        .execute(params![profile_id, key.to_string()])?;
+    }
+    Ok(())
+}
+
 /// True if a file with `fingerprint` belongs to an item other than `item`:
 /// two files with equal content. A file of several episodes is one file.
 fn names_another(conn: &Connection, fingerprint: &str, item: ItemRef) -> Result<bool, Error> {
@@ -639,6 +658,9 @@ impl Catalog {
                     if !m.watched && (watched || (position > 0 && position != m.position_ms)) {
                         self.unwatch_in(conn, m.item, updated_at_ms)?;
                         (watched, position) = (false, 0);
+                        if m.position_ms <= 0 {
+                            forget_blank(conn, m.item)?;
+                        }
                     }
                     if (m.watched && !watched) || (m.position_ms > 0 && position != m.position_ms) {
                         // The position, and "watched" again when it was.

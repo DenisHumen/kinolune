@@ -121,15 +121,16 @@ class ProgressReporter {
     }
   }
 
-  /// Final report on exit; stops the timers.
-  void close() {
+  /// Final report on exit; stops the timers. [atEnd]: the item counts as
+  /// watched to its end, wherever it is left (BUG-480).
+  void close({bool atEnd = false}) {
     _closed = true;
     _timer?.cancel();
     _timer = null;
     _gap?.cancel();
     _gap = null;
     engine.state.removeListener(_onState);
-    report();
+    report(position: atEnd ? engine.state.value.duration : null);
     _dropSeek();
   }
 }

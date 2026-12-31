@@ -23,6 +23,7 @@ import '../widgets/k_window.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/thing_row.dart';
 import 'server_setup_screen.dart';
+import '../widgets/format.dart';
 
 /// How often the section asks while something goes on.
 const kOsUpdatePoll = Duration(seconds: 3);
@@ -188,7 +189,7 @@ class _ServerOsSectionState extends State<ServerOsSection> {
   String _when(DateTime t) {
     final m = MaterialLocalizations.of(context);
     final local = t.toLocal();
-    final time = m.formatTimeOfDay(TimeOfDay.fromDateTime(local));
+    final time = clockTimeOf(context, local);
     final now = DateTime.now();
     if (local.year == now.year &&
         local.month == now.month &&

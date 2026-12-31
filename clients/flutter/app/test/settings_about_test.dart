@@ -446,6 +446,9 @@ void main() {
       await _openAbout(t);
       expect(find.text(_en.aboutSourceCode), findsOneWidget);
       expect(find.byKey(const ValueKey('about-repo')), findsOneWidget);
+      // App Store 5.1.1: the policy is where people look for it.
+      expect(find.byKey(const ValueKey('about-privacy')), findsOneWidget);
+      expect(find.byKey(const ValueKey('about-terms')), findsOneWidget);
       await _openRow(t, 'about-attribution');
       for (final heading in [
         _en.aboutTmdbHeading,

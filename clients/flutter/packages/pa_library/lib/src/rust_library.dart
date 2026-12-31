@@ -1463,6 +1463,7 @@ class RustLibrary
       genres: text(f.genres),
       yearMin: f.yearMin,
       yearMax: f.yearMax,
+      decades: f.decades,
       resolutions: [
         for (final r in f.resolutions)
           FacetCount(VideoResolution.values[r.value.index], r.count),

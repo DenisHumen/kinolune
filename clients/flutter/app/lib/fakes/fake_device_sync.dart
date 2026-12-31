@@ -62,7 +62,7 @@ class FakeDeviceSync implements DeviceSync {
   final FakeSyncLan lan;
 
   @override
-  final bool available;
+  bool available;
 
   /// Codes of invitations this fake answers, and the open one.
   SyncInvite? openInvite;

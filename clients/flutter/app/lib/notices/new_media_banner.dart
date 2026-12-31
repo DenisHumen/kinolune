@@ -251,7 +251,6 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
       },
       child: page,
     );
-    final l = context.l10n;
     final focusable = KFocusable(
       key: const ValueKey('notice-media-page'),
       focusNode: widget.pageFocus,
@@ -263,10 +262,6 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
       frame: false,
       haptic: null,
       radius: 0,
-      semanticLabel: [
-        m.item.title,
-        if (_count > 1) l.noticeMediaPosition(_index + 1, _count),
-      ].join(', '),
       builder: (context, _) => PaAnimatedSize(
         duration: motion.normal,
         curve: motion.standard,

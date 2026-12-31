@@ -214,6 +214,8 @@ void main() {
     await t.tap(_key('profile-save'));
     await settle(t, 4);
     expect(_key('profile-name').hitTestable(), findsOneWidget);
-    expect(find.text(en.profilesNameRequired).hitTestable(), findsOneWidget);
+    // Its middle is under the handle of the cursor of the empty name.
+    final error = find.text(en.profilesNameRequired);
+    expect(error.hitTestable(at: Alignment.centerLeft), findsOneWidget);
   });
 }

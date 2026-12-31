@@ -279,7 +279,9 @@ void main() {
     t,
   ) async {
     final (:pc, :laptop) = _home();
-    pc.accountId = null;
+    pc
+      ..accountId = null
+      ..available = false;
     final services = await _services(laptop);
     setSurface(t, const Size(1280, 800));
     await _open(t, services, await _signedIn(_Backend(plus: true)));
@@ -287,6 +289,7 @@ void main() {
     await settle(t);
     // With Kinolune+ it can be anywhere.
     expect(find.text(en.findDevicesNobodyPlus), findsOneWidget);
+    pc.available = true;
     await pc.setAccount('acc-1');
     await settle(t);
     expect(_key('find-devices-asking'), findsOneWidget);
@@ -294,6 +297,37 @@ void main() {
     await settle(t);
     expect(laptop.finding, isFalse);
     expect(pc.requests, isEmpty);
+  });
+
+  // BUG-488: the version of the computer knows no account yet, and nothing
+  // but «Open Kinolune on your other device» was said while it was open.
+  testWidgets('a device that does not say whose it is lets in by the code', (
+    t,
+  ) async {
+    final (:pc, :laptop) = _home(kind: SyncDeviceKind.phone);
+    pc
+      ..accountId = null
+      ..pictured = false;
+    laptop.pictured = false;
+    final services = await _services(laptop);
+    setSurface(t, const Size(390, 844));
+    await _open(t, services, await _signedIn(), form: FormFactor.phone);
+    await t.pump(const Duration(seconds: 5));
+    await settle(t);
+    expect(_key('find-devices-near'), findsOneWidget);
+    expect(find.textContaining('PC'), findsOneWidget);
+    await capture(t, 'bug-488-near-phone');
+    await t.tap(find.text(en.familyJoinOfferAction));
+    await settle(t);
+    // It stays there while the other one is being answered.
+    await t.pump(const Duration(seconds: 20));
+    await settle(t);
+    expect(_key('family-join-my-code'), findsOneWidget);
+    await pc.joinAllow(pc.requests.single.id);
+    await t.pump(const Duration(seconds: 5));
+    await settle(t);
+    expect(_key('find-devices-done'), findsOneWidget);
+    expect(laptop.paired && pc.paired, isTrue);
   });
 
   testWidgets('away from home the new device has to say yes, too', (t) async {

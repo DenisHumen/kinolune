@@ -31,6 +31,7 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/app_menu.dart' show AppMenuModel;
 import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
@@ -66,7 +67,15 @@ Future<bool> openServerSetup(
         builder: (_) => ServerSetupScreen(server: server, code: code),
       ),
     )
-    .then((v) => v ?? false);
+    .then(_openedLibrary);
+
+/// «Open the library» was pressed on the last page: the shell shows it,
+/// wherever the setup was opened from. The first run has no shell yet and
+/// goes on by itself.
+bool _openedLibrary(bool? pressed) {
+  if (pressed ?? false) AppMenuModel.instance.shell?.openLibrary();
+  return pressed ?? false;
+}
 
 /// SRV-029: the folders of a server this person owns and has just signed in
 /// to, when it has none yet: without them it would look broken. The same
@@ -78,19 +87,21 @@ Future<void> openServerFolders(
   required String owner,
   required String sourceId,
   required String version,
-}) => Navigator.of(context).push<bool>(
-  MaterialPageRoute(
-    builder: (_) => ServerSetupScreen(
-      server: server,
-      signedIn: (
-        session: session,
-        owner: owner,
-        sourceId: sourceId,
-        version: version,
+}) => Navigator.of(context)
+    .push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ServerSetupScreen(
+          server: server,
+          signedIn: (
+            session: session,
+            owner: owner,
+            sourceId: sourceId,
+            version: version,
+          ),
+        ),
       ),
-    ),
-  ),
-);
+    )
+    .then(_openedLibrary);
 
 /// SRV-023: the setup of new server [id] from a notification, a push or
 /// another server's event (`kinolune://setup?server=<id>`). Opens only
@@ -1860,7 +1871,13 @@ class _ServerScan extends ChangeNotifier {
 /// «Добавить этот сервер» for one that is set up and not added yet.
 /// Nothing when the build has no server client or nothing is found.
 class FoundKinoluneServers extends StatefulWidget {
-  const FoundKinoluneServers({super.key, this.onSetUp, this.none});
+  const FoundKinoluneServers({
+    super.key,
+    this.onSetUp,
+    this.none,
+    this.main = false,
+    this.onFound,
+  });
 
   /// Shown while there is none.
   final Widget? none;
@@ -1868,12 +1885,27 @@ class FoundKinoluneServers extends StatefulWidget {
   /// After a setup that ended in «Открыть медиатеку».
   final VoidCallback? onSetUp;
 
+  /// The first one has the main button of the page.
+  final bool main;
+
+  /// Whether there is one now; told after the frame that changed it.
+  final ValueChanged<bool>? onFound;
+
   @override
   State<FoundKinoluneServers> createState() => _FoundKinoluneServersState();
 }
 
 class _FoundKinoluneServersState extends State<FoundKinoluneServers> {
   Stream<List<DiscoveredServer>>? _servers;
+  bool _there = false;
+
+  void _tell(bool there) {
+    if (there == _there) return;
+    _there = there;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onFound?.call(there);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1889,6 +1921,7 @@ class _FoundKinoluneServersState extends State<FoundKinoluneServers> {
           for (final s in snap.data ?? const <DiscoveredServer>[])
             if (s.needsSetup || !_added(services, s)) s,
         ];
+        _tell(list.isNotEmpty);
         if (list.isEmpty) return widget.none ?? const SizedBox.shrink();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1897,6 +1930,7 @@ class _FoundKinoluneServersState extends State<FoundKinoluneServers> {
               _FoundServerRow(
                 key: ValueKey('found-server-${s.id ?? s.address}'),
                 server: s,
+                main: widget.main && identical(s, list.first),
                 onSetUp: widget.onSetUp,
               ),
           ],
@@ -1916,9 +1950,15 @@ bool _added(AppServices services, DiscoveredServer server) =>
     );
 
 class _FoundServerRow extends StatelessWidget {
-  const _FoundServerRow({super.key, required this.server, this.onSetUp});
+  const _FoundServerRow({
+    super.key,
+    required this.server,
+    required this.main,
+    this.onSetUp,
+  });
 
   final DiscoveredServer server;
+  final bool main;
   final VoidCallback? onSetUp;
 
   @override
@@ -1962,6 +2002,7 @@ class _FoundServerRow extends StatelessWidget {
               key: ValueKey(
                 setup ? 'found-server-setup-$id' : 'found-server-add-$id',
               ),
+              primary: main,
               icon: setup ? Icons.auto_awesome_rounded : Icons.add_rounded,
               label: setup ? l.serverSetupFoundAction : l.serverSetupAddServer,
               onPressed: () async {

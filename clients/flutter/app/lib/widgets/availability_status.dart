@@ -23,9 +23,11 @@ import '../sources/availability.dart';
 import '../sources/relay_refusal.dart';
 import '../sync/device_sync.dart';
 import '../theme/kinolune_theme.dart';
+import 'calm_error.dart';
 import 'focusable.dart';
 import 'thing_row.dart';
 import 'work_page.dart';
+import 'format.dart';
 
 /// The colour of [status]: green, yellow, red or grey.
 Color availabilityColor(Availability status) => switch (status) {
@@ -51,8 +53,7 @@ String availabilityTime(BuildContext context, DateTime t, DateTime now) {
   final sameDay =
       t.year == now.year && t.month == now.month && t.day == now.day;
   final locale = Localizations.localeOf(context).toLanguageTag();
-  final time = MaterialLocalizations.of(context)
-      .formatTimeOfDay(TimeOfDay.fromDateTime(t));
+  final time = clockTime(locale, t);
   if (sameDay) return time;
   return '${DateFormat.MMMd(locale).format(t)} $time';
 }
@@ -74,21 +75,22 @@ String availabilityLine(
   DateTime now,
 ) {
   final l = context.l10n;
+  final name = l.placeName(t.name);
   final since = t.since;
   final at = since == null ? null : availabilityTime(context, since, now);
   return switch (t.status) {
-    Availability.available => l.availabilityLineAvailable(t.name),
-    Availability.slow => l.availabilityLineSlow(t.name),
+    Availability.available => l.availabilityLineAvailable(name),
+    Availability.slow => l.availabilityLineSlow(name),
     Availability.noAccess =>
       at == null
-          ? l.availabilityLineNoAccess(t.name)
-          : l.availabilityLineNoAccessSince(t.name, at),
+          ? l.availabilityLineNoAccess(name)
+          : l.availabilityLineNoAccessSince(name, at),
     Availability.unavailable =>
       at == null
-          ? l.availabilityLineUnavailable(t.name)
-          : l.availabilityLineUnavailableSince(t.name, at),
+          ? l.availabilityLineUnavailable(name)
+          : l.availabilityLineUnavailableSince(name, at),
     Availability.noNetwork => l.availabilityLineNoNetwork,
-    Availability.unknown => l.availabilityLineUnknown(t.name),
+    Availability.unknown => l.availabilityLineUnknown(name),
   };
 }
 
@@ -369,11 +371,17 @@ class AvailabilityTrouble extends StatelessWidget {
         if (why != null)
           Padding(
             padding: const EdgeInsets.only(top: 3),
-            child: Text(
-              availabilityReasonText(l, why),
-              style: rowDetailStyle(context)
-                  ?.copyWith(color: KColors.textPrimary),
-            ),
+            // As a failed scan says it: one trouble has one look.
+            child: down
+                ? CalmErrorText(
+                    availabilityReasonText(l, why),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  )
+                : Text(
+                    availabilityReasonText(l, why),
+                    style: rowDetailStyle(context)
+                        ?.copyWith(color: KColors.textPrimary),
+                  ),
           ),
         if (down)
           Padding(
@@ -449,8 +457,11 @@ class SyncChannelsModel extends ChangeNotifier {
   bool _disposed = false;
   int _seq = 0;
 
-  List<SyncChannelState> get channels =>
-      syncChannels(availability.targets, folder: _folder, outbox: _outbox);
+  /// None while this device has no family: nothing goes through a channel
+  /// then, so nothing can stand still in it.
+  List<SyncChannelState> get channels => sync.paired
+      ? syncChannels(availability.targets, folder: _folder, outbox: _outbox)
+      : const [];
 
   /// The channels sync through which is paused. A folder the app found by
   /// itself and no other device uses yet has nobody to wait for (BUG-473).
@@ -566,20 +577,26 @@ class _SyncPausedPlateState extends State<SyncPausedPlate> {
               Padding(
                 padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
                 child: Text(
-                  l.availabilitySyncPaused(c.target.name, c.pending),
+                  l.availabilitySyncPaused(
+                    l.placeName(c.target.name),
+                    c.pending,
+                  ),
                   key: ValueKey('availability-sync-paused-${c.target.id}'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
-            const SizedBox(height: 4),
-            for (final c in model.channels)
-              Text(
-                l.availabilitySyncLast(
-                  c.target.name,
-                  availabilityWhen(context, c.lastSync, now),
+            // When, only on the page this opens: here it is one line.
+            if (!widget.openOnActivate) ...[
+              const SizedBox(height: 4),
+              for (final c in model.channels)
+                Text(
+                  l.availabilitySyncLast(
+                    l.placeName(c.target.name),
+                    availabilityWhen(context, c.lastSync, now),
+                  ),
+                  style: rowDetailStyle(context),
                 ),
-                style: rowDetailStyle(context),
-              ),
+            ],
           ],
         ),
       );
