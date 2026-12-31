@@ -177,10 +177,12 @@ class SubtitleFontDir {
 
   /// The family libass falls back to (`sub-font`) for a track in
   /// [language]: libass takes it for text in a font that is missing and for
-  /// every glyph the requested font lacks. Noto Sans CJK has Latin, Greek,
-  /// Cyrillic and CJK, so it is the default (in the variant of the
-  /// language); Arabic, Hebrew and Thai get their Noto font; Roboto where
-  /// the device has no Noto CJK.
+  /// every glyph the requested font lacks. Noto Sans CJK is the default (in
+  /// the variant of the language); Arabic, Hebrew and Thai get their Noto
+  /// font; Roboto where the device has no Noto CJK. None of them has every
+  /// letter (Noto Sans CJK: no Ukrainian «і»), so the plugin's Roboto
+  /// answers to all these names and fills the gaps (BUG-632): a family added
+  /// here goes into `SubtitleFonts.FALLBACK_FAMILIES` (Kotlin) too.
   String fallbackFamily(String? language) {
     final tag = language?.trim().toLowerCase() ?? '';
     final lang = normalizeLanguage(tag);

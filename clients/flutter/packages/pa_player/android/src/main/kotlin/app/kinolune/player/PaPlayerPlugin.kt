@@ -22,6 +22,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry
 import java.io.File
+import java.io.IOException
 
 /**
  * Android side of `pa_player` (PLAY-007): channel `app.kinolune/captioning`, method `captionStyle` — the
@@ -255,14 +256,28 @@ class PaPlayerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHan
         )
         private val FONT_DIRS = listOf("/system/fonts", "/product/fonts")
 
-        /** (Re)creates `<no-backup files>/subfonts` with links to the system fonts that exist on this device. */
+        /** Roboto under the names of the other fallback families too, see [SubtitleFonts]. */
+        private const val ROBOTO = "Roboto-Regular.ttf"
+
+        /**
+         * (Re)creates `<no-backup files>/subfonts` with links to the system fonts that exist on this device; Roboto is
+         * a copy with more family names (BUG-632).
+         */
         fun subtitleFonts(ctx: Context): Map<String, Any?> {
             val dir = File(ctx.noBackupFilesDir, "subfonts")
             dir.mkdirs()
+            // The copy is made again after a system or app update.
+            val roboto = FONT_DIRS.map { File(it, ROBOTO) }.firstOrNull { it.canRead() }
+            val app = ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime
+            val copy = File(dir, "roboto-$app-${roboto?.length()}-${roboto?.lastModified()}.ttf")
             // Links from an older system image may point to missing files.
-            dir.listFiles()?.forEach { it.delete() }
+            dir.listFiles()?.forEach { if (it != copy) it.delete() }
             val linked = ArrayList<String>()
             for (name in SUBTITLE_FONTS) {
+                if (name == ROBOTO && roboto != null && aliasedCopy(roboto, copy)) {
+                    linked.add(name)
+                    continue
+                }
                 val source = FONT_DIRS.map { File(it, name) }.firstOrNull { it.canRead() } ?: continue
                 try {
                     Os.symlink(source.path, File(dir, name).path)
@@ -272,6 +287,21 @@ class PaPlayerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHan
                 }
             }
             return mapOf("dir" to dir.path, "files" to linked)
+        }
+
+        private fun aliasedCopy(source: File, copy: File): Boolean {
+            if (copy.exists()) return true
+            val part = File(copy.path + ".part")
+            return try {
+                val font = SubtitleFonts.withFamilies(source.readBytes(), SubtitleFonts.FALLBACK_FAMILIES)
+                font != null && run {
+                    part.writeBytes(font)
+                    part.renameTo(copy)
+                }
+            } catch (e: IOException) {
+                part.delete()
+                false // No room: the plain link is better than nothing.
+            }
         }
 
         fun captionStyle(ctx: Context): Map<String, Any?> {
