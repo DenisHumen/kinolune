@@ -134,6 +134,7 @@ network-wired  # cable status text of the network panel
 notice-media-page-*  # DSN-032: switcher child of one page of the banner, the page is cited as NAV-33
 np-history  # history list view container
 np-queue  # queue list scroll view container
+onboarding-family  # keeps the state of the join card when the page changes (BUG-495)
 onboarding-film-*  # dynamic prefix; decorative poster round the moon (DSN-054), cited as ONB-49
 os-update-failure  # DIST-036: refusal text of the update menu (HOME-645)
 os-update-headline  # DIST-036: what goes on, in the update menu

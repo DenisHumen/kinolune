@@ -133,6 +133,17 @@ Future<bool> confirmDeleteMedia(
     for (final i in items ?? [item]) i.id,
   ];
   final server = _serverOf(Services.read(context), items ?? [item]);
+  // BUG-486: a scan took the title out of the library meanwhile. That is
+  // what was asked for, not a failure.
+  bool gone(Object e) =>
+      ids.length == 1 &&
+      e is MediaDeleteException &&
+      e.error == MediaDeleteError.gone;
+  bool forgotten() {
+    messenger?.showSnackBar(SnackBar(content: Text(l.libraryDeleteForgotten)));
+    return true;
+  }
+
   List<DeleteEntry> plan;
   try {
     final p = await _asOwner(context, server, () => delete.deletePlan(ids));
@@ -140,6 +151,7 @@ Future<bool> confirmDeleteMedia(
     plan = p;
   } catch (e) {
     debugPrint('Delete plan of $ids not read: $e');
+    if (gone(e)) return forgotten();
     messenger?.showSnackBar(SnackBar(content: Text(_errorText(l, e))));
     return false;
   }
@@ -178,6 +190,7 @@ Future<bool> confirmDeleteMedia(
       break;
     } catch (e) {
       debugPrint('Delete of $ids failed: $e');
+      if (gone(e)) return forgotten();
       // BUG-204: a file open on the server. The fix is there, not in the
       // app, so the explanation waits for the person and offers a retry.
       if (e is MediaDeleteException &&

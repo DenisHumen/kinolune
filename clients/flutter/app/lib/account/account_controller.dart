@@ -147,6 +147,7 @@ class AccountController extends ChangeNotifier {
     int Function()? nowMs,
     this.claimFollowUp = const Duration(seconds: 20),
     this.avatarFollowUp = kAvatarFollowUp,
+    this.readAgain = const Duration(seconds: 3),
     this._askApple,
     this._askWindow,
   }) : _backend = backend,
@@ -371,6 +372,14 @@ class AccountController extends ChangeNotifier {
   /// the front.
   bool _unread = false;
 
+  /// BUG-494: the pause before a keychain that did not answer in time is asked
+  /// again; each next one is twice as long. A slow start of the device is no
+  /// reason to look signed out until the app is opened anew.
+  final Duration readAgain;
+  static const _readTries = 5;
+  int _readTry = 0;
+  Timer? _readTimer;
+
   /// The session was read, asked for once more in front, or replaced by a
   /// new sign-in.
   final _known = Completer<void>();
@@ -417,7 +426,16 @@ class AccountController extends ChangeNotifier {
     } on SecureStoreException catch (e) {
       debugPrint('Account session not read: $e');
       _unread = true;
-      if (e.code != 'locked' && !_known.isCompleted) _known.complete();
+      if (e.code != 'locked') {
+        if (!_known.isCompleted) _known.complete();
+        if (_readTry < _readTries) {
+          _readTimer?.cancel();
+          _readTimer = Timer(
+            readAgain * (1 << _readTry++),
+            () => unawaited(cameToFront()),
+          );
+        }
+      }
       return;
     }
     if (raw == null) return _resumeSignIn();
@@ -1314,11 +1332,18 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  /// What the backend answered after the end interests nobody.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _attempt++;
     _claimFollowUpTimer?.cancel();
+    _readTimer?.cancel();
     avatar.dispose();
     super.dispose();
   }

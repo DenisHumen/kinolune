@@ -95,6 +95,10 @@ enum MediaDeleteError {
 
   /// The source is too old to delete: it has to be updated (SRV-030).
   outdated,
+
+  /// The library does not have it any more: a scan or another device was
+  /// first.
+  gone,
   other,
 }
 
@@ -111,6 +115,7 @@ class MediaDeleteException implements Exception {
         'denied' => MediaDeleteError.denied,
         'file_in_use' => MediaDeleteError.inUse,
         'outdated' => MediaDeleteError.outdated,
+        'not_found' => MediaDeleteError.gone,
         'unavailable' || 'unreachable' => MediaDeleteError.unavailable,
         _ => MediaDeleteError.other,
       }, message);

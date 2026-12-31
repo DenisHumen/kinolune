@@ -296,6 +296,30 @@ void main() {
       });
     }
 
+    testWidgets('a screen reader reads each heading alone (BUG-486)', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      setSurface(tester, const Size(390, 844));
+      final prefs = MemoryPreferences();
+      await prefs.write(Preferences.searchHistory, '["orbit"]');
+      await tester.pumpWidget(
+        testApp(
+          await _services(prefs),
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(tester, 6);
+      for (final name in ['Recent searches', 'Browse by genre']) {
+        expect(
+          tester.getSemantics(find.text(name)),
+          isSemantics(label: name, isHeader: true),
+        );
+      }
+      semantics.dispose();
+    });
+
     testWidgets('history: removing one keeps the focus off «Clear history» '
         '(BUG-343)', (tester) async {
       setSurface(tester, const Size(1280, 800));

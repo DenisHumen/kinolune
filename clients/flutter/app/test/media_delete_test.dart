@@ -245,6 +245,22 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('BUG-486: a scan took the entry first: it is gone, no error', (
+    t,
+  ) async {
+    final (s, lib) = await _services();
+    lib.goneItems.add('m-alpha');
+    await _pump(t, s, _Device.phone);
+    await _openMenu(t, _movie);
+    await _tapEntry(t);
+    lib.deleteRefusal = () => MediaDeleteException.fromCode('not_found').error;
+    await t.tap(find.byKey(mediaDeleteForgetKey));
+    await settle(t, 8);
+    expect(find.text(l.libraryDeleteForgotten), findsOneWidget);
+    expect(find.text(l.libraryDeleteFailed), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a long group is collapsed into «and N more»', (t) async {
     final (s, lib) = await _services();
     lib.deleteSatellites['m-alpha'] = [
