@@ -1256,23 +1256,39 @@ class RustLibrary
     if (pr.watched || pr.positionMs >= pr.durationMs * .9) {
       _achievementsDue.add(null);
     }
-    _notifyProgress();
+    // A mark set by hand is the whole length; a player stops short of it.
+    _notifyProgress(marked: pr.watched && pr.positionMs >= pr.durationMs);
   }
 
   /// SYNC-014: the player saves every second; the views read again at once
   /// for the first save and then at most every [progressNotifyGap].
   static const progressNotifyGap = Duration(seconds: 2);
+
+  /// BUG-459: a show is marked episode by episode, and the person waits for
+  /// the badge: marks within this time are shown together.
+  static const markNotifyGap = Duration(milliseconds: 100);
   Timer? _progressGap;
   bool _progressWaiting = false;
+  bool _markWaiting = false;
 
-  void _notifyProgress() {
+  void _notifyProgress({bool marked = false}) {
     if (_progressGap != null) {
       _progressWaiting = true;
+      if (marked && !_markWaiting) {
+        _markWaiting = true;
+        _progressGap!.cancel();
+        _waitProgress(markNotifyGap);
+      }
       return;
     }
     _notify();
-    _progressGap = Timer(progressNotifyGap, () {
+    _waitProgress(progressNotifyGap);
+  }
+
+  void _waitProgress(Duration gap) {
+    _progressGap = Timer(gap, () {
       _progressGap = null;
+      _markWaiting = false;
       if (_progressWaiting) {
         _progressWaiting = false;
         _notifyProgress();
