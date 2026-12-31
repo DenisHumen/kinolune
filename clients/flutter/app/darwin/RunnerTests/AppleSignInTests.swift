@@ -28,4 +28,24 @@ struct AppleSignInTests {
     }
     #expect(AppleSignInBridge.answer(to: NSError(domain: "x", code: 1001)).isEmpty)
   }
+
+  @Test("BUG-447: the button of the system is as round as the page asks")
+  @MainActor func button() {
+    #expect(AppleSignInButtonFactory.button(["radius": 26.0]).cornerRadius == 26)
+    #expect(AppleSignInButtonFactory.button(nil).cornerRadius == 0)
+  }
+
+  @Test("BUG-447: the language of the app is told to the system, and only ours is taken back")
+  func language() throws {
+    let name = "app.kinolune.tests.language"
+    let d = try #require(UserDefaults(suiteName: name))
+    defer { d.removePersistentDomain(forName: name) }
+    d.set(["ru"], forKey: "AppleLanguages")
+    AppleSignInBridge.speak(nil, d)
+    #expect(d.stringArray(forKey: "AppleLanguages") == ["ru"])
+    AppleSignInBridge.speak("uk", d)
+    #expect(d.stringArray(forKey: "AppleLanguages") == ["uk"])
+    AppleSignInBridge.speak(nil, d)
+    #expect(d.persistentDomain(forName: name)?["AppleLanguages"] == nil)
+  }
 }

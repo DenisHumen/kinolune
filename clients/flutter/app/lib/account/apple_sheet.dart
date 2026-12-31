@@ -45,6 +45,20 @@ AskAppleSheet? appleSheetHere() =>
 @visibleForTesting
 const appleSheetChannel = MethodChannel('app.kinolune/apple_sign_in');
 
+/// Whether the system draws the button «Sign in with Apple» itself
+/// (BUG-447; AppleSignInButtonFactory).
+Future<bool> appleDrawsButton() async {
+  if (appleSheetHere() == null) return false;
+  try {
+    return await appleSheetChannel.invokeMethod<bool>('button') ?? false;
+  } on PlatformException catch (e) {
+    debugPrint('Sign in with Apple button: ${e.code}');
+  } on MissingPluginException {
+    // An older native part.
+  }
+  return false;
+}
+
 Future<AppleSheetAnswer> askAppleSheet(String nonce) async {
   try {
     return switch (await appleSheetChannel.invokeMapMethod<String, Object?>(

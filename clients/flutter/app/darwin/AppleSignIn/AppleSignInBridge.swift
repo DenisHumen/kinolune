@@ -5,6 +5,10 @@
 // `{token: …}`, `{cancelled: true}` or `{}`: no window here, the browser
 // does it. That is so in a build without the right to it: one signed by
 // somebody else, and every Mac build outside the App Store.
+//
+// BUG-447: `button` says that Apple's own button can stand on the page
+// (AppleSignInButtonFactory): the system draws the logo and the words;
+// `language` is the one chosen in the app.
 import AuthenticationServices
 import CryptoKit
 import Foundation
@@ -28,10 +32,26 @@ final class AppleSignInBridge: NSObject {
   /// Kept while its window is open: nobody else holds it.
   private var controller: ASAuthorizationController?
 
-  func attach(_ messenger: FlutterBinaryMessenger) {
+  func attach(_ registrar: FlutterPluginRegistrar) {
+    #if os(macOS)
+      let messenger = registrar.messenger
+    #else
+      let messenger = registrar.messenger()
+    #endif
+    registrar.register(AppleSignInButtonFactory(), withId: AppleSignInButtonFactory.id)
     let channel = FlutterMethodChannel(
       name: "app.kinolune/apple_sign_in", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "button" { return result(true) }
+      if call.method == "language" {
+        if Self.speak(call.arguments as? String, .standard) {
+          // Flutter asks for the languages again: «that of the system» in the
+          // settings of the app is right at once.
+          NotificationCenter.default.post(
+            name: NSLocale.currentLocaleDidChangeNotification, object: nil)
+        }
+        return result(nil)
+      }
       guard call.method == "ask" else { return result(FlutterMethodNotImplemented) }
       guard let self, let nonce = call.arguments as? String, !nonce.isEmpty else {
         return result(Self.unavailable)
@@ -39,6 +59,29 @@ final class AppleSignInBridge: NSObject {
       self.ask(nonce, result)
     }
     self.channel = channel
+  }
+
+  /// The language chosen in the app, for what the system writes in it (the
+  /// button above all), from the next start on. Without one the choice made
+  /// in the Settings of the system stays: only our own is taken back. True:
+  /// something changed.
+  @discardableResult
+  static func speak(_ language: String?, _ defaults: UserDefaults) -> Bool {
+    let system = "AppleLanguages"
+    let ours = "KinoluneLanguage"
+    if let language {
+      guard defaults.string(forKey: ours) != language
+        || defaults.stringArray(forKey: system)?.first != language
+      else { return false }
+      defaults.set([language], forKey: system)
+      defaults.set(language, forKey: ours)
+    } else if defaults.string(forKey: ours) != nil {
+      defaults.removeObject(forKey: system)
+      defaults.removeObject(forKey: ours)
+    } else {
+      return false
+    }
+    return true
   }
 
   static let unavailable: [String: Any] = [:]
@@ -122,3 +165,56 @@ extension AppleSignInBridge: ASAuthorizationControllerPresentationContextProvidi
     #endif
   }
 }
+
+/// Apple's button, white, as round as the page asks. It only shows itself:
+/// the press, the focus and the words for VoiceOver are the page's.
+final class AppleSignInButtonFactory: NSObject, FlutterPlatformViewFactory {
+  static let id = "app.kinolune/apple_sign_in_button"
+
+  static func radius(_ arguments: Any?) -> CGFloat {
+    let asked = (arguments as? [String: Any])?["radius"] as? NSNumber
+    return CGFloat(asked?.doubleValue ?? 0)
+  }
+
+  static func button(_ arguments: Any?) -> ASAuthorizationAppleIDButton {
+    let button = ASAuthorizationAppleIDButton(
+      authorizationButtonType: .signIn, authorizationButtonStyle: .white)
+    button.cornerRadius = radius(arguments)
+    return button
+  }
+
+  #if os(macOS)
+    func create(withViewIdentifier viewId: Int64, arguments args: Any?) -> NSView {
+      Self.button(args)
+    }
+
+    func createArgsCodec() -> (FlutterMessageCodec & NSObjectProtocol)? {
+      FlutterStandardMessageCodec.sharedInstance()
+    }
+  #else
+    func create(
+      withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?
+    ) -> FlutterPlatformView {
+      AppleSignInButtonView(Self.button(args))
+    }
+
+    func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {
+      FlutterStandardMessageCodec.sharedInstance()
+    }
+  #endif
+}
+
+#if !os(macOS)
+  private final class AppleSignInButtonView: NSObject, FlutterPlatformView {
+    private let button: UIView
+
+    init(_ button: UIView) {
+      self.button = button
+      button.isUserInteractionEnabled = false
+      button.isAccessibilityElement = false
+      button.accessibilityElementsHidden = true
+    }
+
+    func view() -> UIView { button }
+  }
+#endif

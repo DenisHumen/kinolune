@@ -36,6 +36,7 @@ import 'achievements/foreign_player.dart';
 import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
+import 'platform/apple_language.dart';
 import 'platform/app_links.dart'
     show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
 import 'platform/app_menu.dart';
@@ -168,6 +169,11 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   /// UI-077: the library for Siri, Shortcuts and Spotlight; never the demo.
   late final SystemIndex _systemIndex = SystemIndex(widget.services);
 
+  /// BUG-447: the language of the app for what the system writes in it.
+  late final AppleLanguage _appleLanguage = AppleLanguage(
+    widget.services.locale,
+  );
+
   /// UI-082: the title on screen for the user's other Apple devices; never
   /// the demo.
   late final TitleHandoff _titleHandoff = TitleHandoff(widget.services);
@@ -218,7 +224,6 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     // Before the one of the navigator: what lies over the pages goes first.
     WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
-    if (!AppConfig.demo) widget.services.openDemo = _useDemo;
     registerAppLicenses();
     usePlayerCovers();
     _lifecycle;
@@ -227,6 +232,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _continueWidget.start().ignore();
     if (!AppConfig.demo) {
       _systemIndex.start().ignore();
+      _appleLanguage.start();
       _titleHandoff.start();
     }
     // PKG-021: release smoke test, only with KINOLUNE_SMOKE_PLAY set.
@@ -407,6 +413,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _sessionCover.dispose();
     _continueWidget.dispose();
     _systemIndex.dispose();
+    _appleLanguage.dispose();
     _titleHandoff.dispose();
     _gamepad?.stop();
     _lifecycle.dispose();
