@@ -691,9 +691,10 @@ struct Running {
 }
 
 struct HostState {
+    /// Tells this invitation from the ones opened after it (BUG-657).
+    serial: u64,
     host: PairHost,
     _announcement: Option<Registration>,
-    _task: AbortOnDrop,
 }
 
 /// A join request seen on mDNS (SYNC-015).
@@ -751,6 +752,8 @@ struct State {
     family: Option<Family>,
     running: Option<Running>,
     host: Option<HostState>,
+    /// Serial of the last invitation opened.
+    invites: u64,
     /// Port of the last node, reused on restart so peers keep the address.
     port: u16,
     /// Sync peers visible on mDNS.
@@ -2820,6 +2823,10 @@ impl Inner {
         }
         {
             let mut state = lock(&self.state);
+            if !Self::paired(&state) {
+                // Left the family while the node was starting.
+                return Ok(false);
+            }
             state.port = node.local_addr().port();
             state.published.clear();
             state.solo = None;
@@ -3013,18 +3020,41 @@ impl Inner {
                 .inspect_err(|e| tracing::warn!(error = %e, "pairing: not announced"))
                 .ok()
         });
-        let task = AbortOnDrop(tokio::spawn(host_loop(Arc::downgrade(self), events)));
-        lock(&self.state).host = Some(HostState {
-            host,
-            _announcement: announcement,
-            _task: task,
-        });
+        let serial = {
+            let mut state = lock(&self.state);
+            state.invites += 1;
+            let serial = state.invites;
+            state.host = Some(HostState {
+                serial,
+                host,
+                _announcement: announcement,
+            });
+            serial
+        };
+        // Not aborted with the invitation: a device that has just joined
+        // needs the node restarted even if the next code is shown at once
+        // (BUG-657). It ends when the host is dropped.
+        tokio::spawn(host_loop(Arc::downgrade(self), serial, events));
         Ok(Invite {
             code: code.expose().to_owned(),
             qr,
             expires_ms,
             addr,
         })
+    }
+
+    /// Whether the invitation `serial` is the open one.
+    fn invite_is(&self, serial: u64) -> bool {
+        lock(&self.state)
+            .host
+            .as_ref()
+            .is_some_and(|h| h.serial == serial)
+    }
+
+    /// Closes the invitation `serial`; `false` if it is not the open one.
+    fn close_invite(&self, serial: u64) -> bool {
+        let host = lock(&self.state).host.take_if(|h| h.serial == serial);
+        host.is_some()
     }
 
     async fn join(self: &Arc<Self>, input: &str) -> Result<DeviceStatus> {
@@ -4239,29 +4269,39 @@ async fn flush_loop(weak: Weak<Inner>, node: Weak<LanNode>) {
     }
 }
 
-async fn host_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedReceiver<HostEvent>) {
+/// Follows the invitation `serial` until it closes. A later invitation is
+/// never touched, and nothing is said about one that was replaced or
+/// cancelled, except that a device joined by it.
+async fn host_loop(
+    weak: Weak<Inner>,
+    serial: u64,
+    mut events: tokio::sync::mpsc::UnboundedReceiver<HostEvent>,
+) {
     while let Some(event) = events.recv().await {
         let Some(inner) = weak.upgrade() else { return };
         match event {
             HostEvent::Paired { device_id, name } => {
                 inner.note_members();
                 inner.emit(&ServiceEvent::Paired { device_id, name });
-                inner.emit(&ServiceEvent::InviteClosed);
+                if inner.invite_is(serial) {
+                    inner.emit(&ServiceEvent::InviteClosed);
+                }
                 if let Err(e) = inner.restart().await {
                     tracing::warn!(error = %e, "sync: node not started after pairing");
                 }
                 inner.emit(&ServiceEvent::DevicesChanged);
-                let host = lock(&inner.state).host.take();
-                drop(host);
+                inner.close_invite(serial);
                 return;
             }
             HostEvent::Failed { reason } => {
-                inner.emit(&ServiceEvent::PairingFailed { reason });
+                if inner.invite_is(serial) {
+                    inner.emit(&ServiceEvent::PairingFailed { reason });
+                }
             }
             HostEvent::Closed => {
-                inner.emit(&ServiceEvent::InviteClosed);
-                let host = lock(&inner.state).host.take();
-                drop(host);
+                if inner.close_invite(serial) {
+                    inner.emit(&ServiceEvent::InviteClosed);
+                }
                 return;
             }
         }
