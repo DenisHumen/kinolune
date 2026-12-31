@@ -105,12 +105,14 @@ minisign -Vm config/remote-config.json -p config/minisign.pub
 
 ## SUB-035: начать продажу Kinolune+ в App Store
 
-Следующая версия (`serial` 6) подготовлена неподписанной в `tools/remote-config/remote-config.next.json`: `plus.enabled` и `plus.relay` включены, а kill-switch оставляет продажу только на iPhone и iPad. Подписывать последним шагом, когда бэкенд принимает покупки App Store: без этого App Review не увидит подписку. Для других магазинов убрать их платформу из kill-switch.
+Следующая версия (`serial` 6) подготовлена неподписанной в `tools/remote-config/remote-config.next.json`: `plus.enabled` и `plus.relay` включены, а kill-switch оставляет продажу только на iPhone и iPad. Подписывать, когда бэкенд принимает покупки App Store. Для других магазинов убрать их платформу из kill-switch.
 
 ```bash
 cp tools/remote-config/remote-config.next.json config/remote-config.json
 KINOLUNE_CONFIG_KEY=/путь/к/kinolune-config.key just core sign-config
 ```
+
+**Подписать до сборки, которая уйдёт на проверку.** После подписи скопировать `config/remote-config.json` в `core/crates/pa-remote-config/builtin/remote-config.json` и только потом собирать. Иначе при первом запуске приложение живёт со старой вшитой копией, и до первого скачивания конфига Kinolune+ на экране нет: проверяющий может его не найти. Сборок для iPhone у людей ещё нет, поэтому ранняя подпись никому ничего не продаст.
 
 ## TWI-030: включить нативный плеер Twitch
 
