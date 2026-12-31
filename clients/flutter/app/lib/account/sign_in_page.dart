@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../branding.dart';
 import '../integration/player.dart' show ScrollFade;
+import '../flavor.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../services/external_links.dart';
@@ -233,7 +234,10 @@ class SignInChoice extends StatelessWidget {
     // Nothing is promised that cannot be had yet.
     final about = kinolunePlusLaunched
         ? l.accountPageFor
-        : l.accountPageForSoon;
+        : AppFlavor.isFull
+        ? l.accountPageForSoon
+        // A store takes no promises (PKG-013).
+        : l.accountPageForNow;
     final last = _MoonAndWords.wordsLast(context);
     return _MoonAndWords(
       moon: moon,

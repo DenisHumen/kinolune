@@ -419,6 +419,7 @@
   "accountPageCopy": "Copy the code",
   "accountPageCopyFirst": "We copy the code and open the page. Then paste it and sign in.",
   "accountPageFor": "The account is free: with it your devices find each other. Kinolune+ needs it, too; everything else works without it.",
+  "accountPageForNow": "The account is free: with it your devices find each other. Everything else works without it.",
   "accountPageForSoon": "The account is free: with it your devices find each other. Everything else works without it. The Kinolune+ subscription comes later.",
   "accountPageOffer": "Sign in to an account",
   "accountPageOpenHere": "Open the browser here",
@@ -6863,6 +6864,14 @@
     }
   },
   "plusPaywallAnnual": "Yearly",
+  "plusPaywallCancelled": "Won’t renew, active until {date}",
+  "@plusPaywallCancelled": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "plusPaywallElsewhere": "Your account already has Kinolune+: it was bought in another store or on the site. Everything works here too, there is nothing to buy.",
   "@plusPaywallElsewhere": {
     "description": "Page of the subscription, in place of the prices: the signed-in account has it from another store."
@@ -9698,7 +9707,7 @@
   "settingsGroupAbout": "About",
   "settingsGroupAboutSubtitle": "Version, health check, storage and diagnostics",
   "settingsGroupDevices": "Devices & sync",
-  "settingsGroupDevicesSubtitle": "Other screens, downloads, Trakt",
+  "settingsGroupDevicesSubtitle": "Other screens, downloads",
   "settingsGroupInterface": "Language & interface",
   "settingsGroupInterfaceSubtitle": "App language, audio and subtitle languages",
   "settingsGroupLibrary": "Library & sources",
