@@ -334,13 +334,15 @@ Future<void> _playVideo(
   if (!context.mounted || !opening.wanted) return;
   // UI-014: track panels across the top with tabs for the remote.
   final tv = FormFactorScope.of(context) == FormFactor.tv;
-  final reporter = JellyfinReporter(services.jellyfin);
+  // DSN-073: what a guest watches is told to nobody.
+  final guest = services.watchesAsGuest;
+  final reporter = JellyfinReporter(guest ? null : services.jellyfin);
   // SYNC-011: start/pause/stop of what plays reach Trakt.
-  final trakt = TraktScrobbler(services.trakt);
+  final trakt = TraktScrobbler(guest ? null : services.trakt);
   // PLAY-012: the OSD's cast button reads the engine's position.
   final engineRef = _EngineRef()
     ..item = item
-    ..journal = services.forYou.recorder();
+    ..journal = guest ? null : services.forYou.recorder();
   // PLAY-AND-003: Media3 (beta) plays the file natively; the standard
   // player opens when it cannot. PLAY-AND-007: what Auto gives the libmpv
   // fallback (AVI, WMV…) goes there without starting Media3.
@@ -351,18 +353,17 @@ Future<void> _playVideo(
       media3PlaysDisc(disc) &&
       await media3Chosen(services.library, item, request.uri) &&
       context.mounted) {
-    engineRef.player = handoff.begin(
-      item.id,
-      start,
-      durationMs: item.durationMs ?? 0,
-    );
+    engineRef.player = guest
+        ? Object()
+        : handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
     final saver = _saver(services, item, reporter, engineRef, trakt);
     opening.end();
     // It answers once, at its end.
     engineRef.journal?.begin(item.id, start);
     final last = await playInMedia3(
       request,
-      itemId: item.id,
+      // Not to be found again after a restart.
+      itemId: guest ? '' : item.id,
       display: services.displayMatch.value,
       audioOutput: services.audioOutputMode.value,
     );
@@ -406,11 +407,9 @@ Future<void> _playVideo(
           then: then,
         );
   if (!context.mounted || !opening.wanted) return;
-  engineRef.player = handoff.begin(
-    item.id,
-    start,
-    durationMs: item.durationMs ?? 0,
-  );
+  engineRef.player = guest
+      ? Object()
+      : handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
   opening.end();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
@@ -424,7 +423,9 @@ Future<void> _playVideo(
           engineFactory: engineRef.wrap(
             display.wrap(
               passthrough.wrap(
-                handoff.engineFactory(services.filmEngineFactory),
+                guest
+                    ? services.filmEngineFactory ?? MediaKitEngine.create
+                    : handoff.engineFactory(services.filmEngineFactory),
               ),
             ),
           ),
@@ -767,7 +768,9 @@ void Function(int, int) castProgressSaver(
 }) {
   final save = _saver(services, item, reporter);
   final handoff = services.handoff;
+  final guest = services.watchesAsGuest;
   return (pos, dur) {
+    if (guest) return;
     if (handoff.playingItemId != item.id) {
       handoff.begin(item.id, pos, durationMs: dur);
     }
@@ -961,7 +964,7 @@ void Function(int, int) _saver(
   _EngineRef? playing,
   TraktScrobbler? trakt,
 ]) {
-  final writer = ProgressWriter(services.library.saveProgress);
+  final writer = ProgressWriter(services.keepsPlace);
   return (pos, dur) {
     playing?.item = item;
     writer.add(
@@ -1215,8 +1218,10 @@ Future<void> playLooseFile(
     return;
   }
   // A title of the library may be among what plays next.
-  final known = after.any((f) => f.item != null);
-  final reporter = JellyfinReporter(services.jellyfin);
+  final known = after.any((f) => f.item != null) && !services.watchesAsGuest;
+  final reporter = JellyfinReporter(
+    services.watchesAsGuest ? null : services.jellyfin,
+  );
   final trakt = known ? TraktScrobbler(services.trakt) : null;
   final handoff = services.handoff;
   final player = Object();

@@ -14,8 +14,11 @@ import '../integration/library.dart' show LibraryProfile;
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../theme/tv_colours.dart';
 import '../screens/detail_sections.dart' show heroTitleStyle;
+import '../tv_mode/shell/tv_top_bar.dart' show TvTopBar;
 import '../widgets/focusable.dart';
+import '../widgets/k_overlays.dart' show onCanvas;
 import 'profile_avatar.dart';
 import 'profile_flows.dart';
 
@@ -117,8 +120,15 @@ class _ProfileGridState extends State<ProfileGrid> {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     final still = PaMotion.of(context).reduceMotion;
     final box = tile.findRenderObject();
+    // On the canvas: the TV mode of a computer draws it larger.
     final from = box is RenderBox && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
+        ? Rect.fromPoints(
+            onCanvas(context, box.localToGlobal(Offset.zero)),
+            onCanvas(
+              context,
+              box.localToGlobal(box.size.bottomRight(Offset.zero)),
+            ),
+          )
         : null;
     setState(() => _asked = p.id);
     final bool switched;
@@ -164,12 +174,88 @@ class _ProfileGridState extends State<ProfileGrid> {
                 },
                 onTap: (tile) => unawaited(_pick(tile, p)),
               ),
+            if (d.isTv && ctl.canBeGuest)
+              _GuestTile(
+                onTap: () {
+                  ctl.watchAsGuest();
+                  widget.onPicked?.call();
+                },
+              ),
           ],
         );
       },
     );
   }
 }
+
+/// «Просто посмотреть»: the last circle on a TV, nobody's
+/// ([ProfileController.guest]).
+class _GuestTile extends StatelessWidget {
+  const _GuestTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final text = Theme.of(context).textTheme;
+    const size = _tvDisc;
+    return SizedBox(
+      width: size + 32,
+      child: Column(
+        children: [
+          KFocusable(
+            key: const ValueKey('profile-guest'),
+            onActivate: onTap,
+            radius: size / 2,
+            light: false,
+            focusScale: 1.08,
+            semanticLabel: '${l.profilesGuest}, ${l.profilesGuestAbout}',
+            builder: (context, focused) => DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: focused ? TvColours.focus : TvColours.matte,
+              ),
+              child: SizedBox.square(
+                dimension: size,
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  size: size * .42,
+                  color: focused ? TvColours.onFocus : TvColours.text,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          ExcludeSemantics(
+            child: Column(
+              children: [
+                Text(
+                  l.profilesGuest,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: text.titleLarge?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l.profilesGuestAbout,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: text.bodySmall?.copyWith(color: KColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The disc of a person on a TV.
+const _tvDisc = 132.0;
 
 class _ProfileTile extends StatelessWidget {
   const _ProfileTile({
@@ -193,7 +279,7 @@ class _ProfileTile extends StatelessWidget {
     // DSN-030: large avatars on a computer and a TV; the focused or
     // pointed-at one lifts (×1.08), and its name under it brightens.
     final size = d.isTv
-        ? 132.0
+        ? _tvDisc
         : (d.isCompact(context)
               ? 118.0
               : (MediaQuery.sizeOf(context).width < 800 ? 140.0 : 168.0));
@@ -321,6 +407,27 @@ class _OpeningState extends State<_Opening>
         builder: (context, child) {
           final t = Curves.easeOutCubic.transform(_t.value);
           final from = widget.from;
+          // A TV has a place for the one who watches: the circle flies there
+          // (docs/design/tv-mode.md 10.9) and is it at the end.
+          if (KDensity.of(context).isTv) {
+            if (TvTopBar.who case final who?) {
+              final to = Rect.fromPoints(
+                onCanvas(context, who.topLeft),
+                onCanvas(context, who.bottomRight),
+              );
+              return Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: Rect.lerp(from, to, t)!,
+                    child: KeyedSubtree(
+                      key: const ValueKey('profile-flight'),
+                      child: child!,
+                    ),
+                  ),
+                ],
+              );
+            }
+          }
           return Stack(
             children: [
               Positioned.fromRect(

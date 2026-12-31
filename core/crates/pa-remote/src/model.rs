@@ -693,6 +693,12 @@ pub struct Playback {
     /// The subtitle stream that is drawn into the video: it is pictures.
     #[serde(default)]
     pub drawn_subtitle_stream: Option<u32>,
+    /// Audio streams of the file (API 1.28).
+    #[serde(default)]
+    pub audio_streams: Option<u32>,
+    /// Subtitle streams of the file (API 1.28).
+    #[serde(default)]
+    pub subtitle_streams: Option<u32>,
 }
 
 /// What a metadata provider said, as the server keeps it (SRV-032).

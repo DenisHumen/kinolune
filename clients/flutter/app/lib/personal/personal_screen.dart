@@ -842,6 +842,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final personal = _personal!;
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final guest = Services.read(context).watchesAsGuest;
     final playing = OutsideVideo(context);
     final uris = await personal.playUris(_library.id, v).onError((
       Object e,
@@ -869,15 +870,17 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       ),
       // UI-033: the position stays in this library — no shared
       // "Continue", no Watch Next, no sync.
-      onProgress: (pos, dur) => unawaited(
-        personal
-            .saveProgress(id, v, pos, dur)
-            .then<void>(
-              (_) {},
-              // Locked meanwhile (the app went to the background).
-              onError: (Object _) {},
+      onProgress: (pos, dur) => guest
+          ? null
+          : unawaited(
+              personal
+                  .saveProgress(id, v, pos, dur)
+                  .then<void>(
+                    (_) {},
+                    // Locked meanwhile (the app went to the background).
+                    onError: (Object _) {},
+                  ),
             ),
-      ),
       // PLAY-APL-014: the window of iOS would show the video over the home
       // screen after its library has locked.
       pip:

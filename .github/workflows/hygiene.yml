@@ -11,6 +11,7 @@
 #              translations match the English template (COMM-006)
 #   domain   — `kinolune.com` in client code only in the constants
 #              modules (ADR-0226, SUB-034; docs/dev/endpoints.md)
+#   audit map — a new directory has its row in docs/qa/final-audit/map.md (QA-021)
 #   large-pr — a PR over 300 files: every workflow whose paths it touches
 #              has a run (GitHub's paths filter sees 300 files only;
 #              docs/dev/ci-affected.md)
@@ -100,6 +101,11 @@ jobs:
         run: |
           python3 -I tools/ci/test_check_domain.py
           python3 -I tools/ci/check_domain.py
+      - name: Audit map covers every file (QA-021)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -B -m unittest discover -s tools/qa -p 'test_audit_map.py'
+          python3 -I tools/qa/audit_map.py check
       # Not on drafts (CI-015): it checks that the path-filtered (heavy)
       # workflows ran, and those run only on ready PRs.
       - name: Workflows the paths filter skipped
@@ -132,5 +138,5 @@ jobs:
             --exclude '^https://github\.com/DenisHumen/kinolune/(actions|security)'
             --exclude '^https://img\.shields\.io/'
             --exclude '^https://github\.com/DenisHumen/kinolune/blob/progress/'
-            README.md README.en.md .github/CONTRIBUTING.md .github/SECURITY.md .github/CODE_OF_CONDUCT.md AGENTS.md .claude/CLAUDE.md
+            README.md README.uk.md README.ru.md .github/CONTRIBUTING.md .github/SECURITY.md .github/CODE_OF_CONDUCT.md AGENTS.md .claude/CLAUDE.md
           fail: true

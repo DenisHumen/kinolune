@@ -11,9 +11,13 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/kinolune_theme.dart';
+import 'focusable.dart' show KButton;
 import 'settings_tiles.dart' show settingsLeadStyle;
 
-class KWindow extends StatelessWidget {
+///
+/// On a TV (docs/design/tv-mode.md 10.12) the remote starts at the way out,
+/// also when an action that cannot be undone asks for the focus.
+class KWindow extends StatefulWidget {
   const KWindow({
     super.key,
     required this.title,
@@ -37,15 +41,59 @@ class KWindow extends StatelessWidget {
   final double maxWidth;
 
   @override
+  State<KWindow> createState() => _KWindowState();
+}
+
+class _KWindowState extends State<KWindow> {
+  final _wayOut = FocusNode(
+    debugLabel: 'window-way-out',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startSafe());
+  }
+
+  void _startSafe() {
+    if (!mounted || !KDensity.of(context).isTv) return;
+    final buttons = widget.actions.whereType<KButton>();
+    // A field takes the focus itself, and so does the button that asks for
+    // it («Повторить»): its autofocus is not applied yet, so it is not in
+    // the scope to be seen.
+    if (!buttons.any((b) => b.destructive) &&
+        (widget.child != null || buttons.any((b) => b.autofocus))) {
+      return;
+    }
+    _wayOut.traversalDescendants.firstOrNull?.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _wayOut.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final KWindow(:title, :message, :child, :maxWidth) = widget;
     final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
-    final pad = d.isCompact(context) ? 22.0 : 28.0;
+    // The sizes of the specification are in pixels of 1920×1080, two a point.
+    final pad = d.isTv ? 24.0 : (d.isCompact(context) ? 22.0 : 28.0);
+    final actions = [
+      for (final (i, a) in widget.actions.indexed)
+        i == 0 ? Focus(focusNode: _wayOut, child: a) : a,
+    ];
     return Dialog(
       insetPadding: EdgeInsets.all(d.isTv ? 40 : 20),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: d.isTv ? math.max(maxWidth, 540) : maxWidth,
+          maxWidth: d.isTv && child != null
+              ? math.max(maxWidth, 540)
+              : maxWidth,
         ),
         child: SingleChildScrollView(
           padding: EdgeInsets.all(pad),
@@ -60,11 +108,30 @@ class KWindow extends StatelessWidget {
               children: [
                 Semantics(
                   header: true,
-                  child: Text(title, style: theme.headlineSmall),
+                  child: Text(
+                    title,
+                    style: d.isTv
+                        ? theme.headlineSmall?.copyWith(
+                            fontSize: 24,
+                            height: 56 / 48,
+                            fontWeight: FontWeight.w600,
+                          )
+                        : theme.headlineSmall,
+                  ),
                 ),
                 if (message case final m?) ...[
                   const SizedBox(height: 8),
-                  Text(m, style: settingsLeadStyle(context)),
+                  Text(
+                    m,
+                    style: d.isTv
+                        ? settingsLeadStyle(context)?.copyWith(
+                            fontSize: 14.5,
+                            height: 38 / 29,
+                            // Read from a sofa.
+                            color: KColors.textPrimary.withValues(alpha: .8),
+                          )
+                        : settingsLeadStyle(context),
+                  ),
                 ],
                 if (child case final c?) ...[const SizedBox(height: 18), c],
                 const SizedBox(height: 24),

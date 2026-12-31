@@ -33,7 +33,12 @@
 #      KEEP=1                leave the VM and the registry running;
 #      VM_SECURE_BOOT=1      OVMF with Secure Boot and Microsoft's keys enrolled (DIST-008),
 #                            OVMF_SB_CODE / OVMF_SB_VARS override the firmware paths;
+#      OVMF_VARS_OFF         the NVRAM of the same firmware with Secure Boot off (VM_ENCRYPT=1:
+#                            it is turned off then; found by itself on Debian and Ubuntu);
 #      VM_TPM=1              a TPM 2.0 from swtpm (run through QEMU_EXEC like QEMU);
+#      VM_ENCRYPT=1          the system disk is encrypted (DIST-022, needs VM_TPM=1): everything
+#                            runs on it, and the TPM is exchanged for an empty one;
+#      ONLY_ENCRYPT=1        after the installation only that, without steps 6-11;
 #      VM_HDDS=N             N empty SATA disks beside the NVMe (DIST-008: 3), which the
 #                            installer must leave alone;
 #      ONLY_MIRROR=1         after the installation only step 11, without 6-10 (to repeat it often);
@@ -56,6 +61,8 @@ KEY="${W}/vm_key"
 LOCAL_REPO="localhost:${REGISTRY_PORT}/alpha-os"
 VM_REPO="10.0.2.2:${REGISTRY_PORT}/alpha-os"
 NVME_SERIAL="alphatarget"
+VM_ENCRYPT="${VM_ENCRYPT:-0}"
+[[ "${VM_ENCRYPT}" == 0 || "${VM_TPM:-0}" == 1 ]] || die "VM_ENCRYPT=1 needs VM_TPM=1"
 TARGET_SIZE="${TARGET_SIZE:-40G}"
 read -r -a QEMU_EXEC_ARR <<< "${QEMU_EXEC:-}"
 
@@ -82,6 +89,12 @@ if [[ "${VM_SECURE_BOOT:-0}" == 1 ]]; then
     # The Secure Boot firmware needs SMM and a secure flash.
     # shellcheck disable=SC2054 # commas are QEMU's, inside single arguments
     SB_ARGS=(-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on)
+fi
+# NVRAM without the keys of Secure Boot for the same firmware (VM_ENCRYPT=1).
+OVMF_VARS_OFF="${OVMF_VARS_OFF:-}"
+if [[ -z "${OVMF_VARS_OFF}" && "${VM_SECURE_BOOT:-0}" == 1 ]] && "${QEMU_EXEC_ARR[@]}" test -f "${OVMF_VARS/.ms.fd/.fd}" \
+    && [[ "${OVMF_VARS}" == *.ms.fd ]]; then
+    OVMF_VARS_OFF="${OVMF_VARS/.ms.fd/.fd}"
 fi
 HDDS="${VM_HDDS:-0}"
 
@@ -164,7 +177,9 @@ vm_start() {
         "$@" "${extra[@]}" \
         -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:${VM_SSH_PORT}-:22${VM_SMB_PORT:+,hostfwd=tcp:127.0.0.1:${VM_SMB_PORT}-:445}" \
         -device virtio-net-pci,netdev=n0 \
-        -display none -serial "file:${W}/serial-${name}.log" \
+        -display none \
+        -chardev "socket,id=ser0,path=${W}/serial.sock,server=on,wait=off,logfile=${W}/serial-${name}.log" \
+        -serial chardev:ser0 \
         -daemonize -pidfile "${W}/qemu.pid"
 }
 
@@ -233,10 +248,10 @@ vm chmod 0755 /root/alpha-installer
 TARGET_BY_ID="/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_${NVME_SERIAL}"
 vm test -e "${TARGET_BY_ID}" || die "${TARGET_BY_ID} not found in the installer VM"
 PUB="$(cat "${KEY}.pub")"
-python3 - "${W}/answers.json" "${TARGET_BY_ID}" "${VM_REPO}:dev" "${PUB}" <<'EOF'
+python3 - "${W}/answers.json" "${TARGET_BY_ID}" "${VM_REPO}:dev" "${PUB}" "${VM_ENCRYPT}" <<'EOF'
 import json, sys
-path, disk, ref, pub = sys.argv[1:]
-json.dump({
+path, disk, ref, pub, encrypt = sys.argv[1:]
+a = {
     "version": 1,
     "disk": {"path": disk, "data_partition": True, "root_size_gib": 20, "data_pool": "media"},
     "hostname": "kinolune-test",
@@ -250,7 +265,10 @@ json.dump({
     "root_ssh_authorized_keys": [pub],
     "kernel_args": ["console=ttyS0,115200"],
     "language": "uk",
-}, open(path, "w"), indent=2)
+}
+if encrypt == "1":
+    a["disk"]["encrypt"] = True
+json.dump(a, open(path, "w"), indent=2)
 EOF
 vm_put "${W}/answers.json" /root/answers.json
 sed "s|${TARGET_BY_ID}|/dev/vda|" "${W}/answers.json" > "${W}/answers-boot-disk.json"
@@ -273,6 +291,11 @@ fi
 log "Installing onto ${TARGET_BY_ID}"
 vm /root/alpha-installer install --answers /root/answers.json --yes 2>&1 | tee "${W}/install.log"
 vm "lsblk -o NAME,SIZE,FSTYPE,LABEL,PARTLABEL /dev/nvme0n1 /dev/vda" | tee "${W}/lsblk-installer.txt"
+if [[ "${VM_ENCRYPT}" == 1 ]]; then
+    RECOVERY_KEY="$(grep -oE '([cbdefghijklnrtuv]{8}-){7}[cbdefghijklnrtuv]{8}' "${W}/install.log" || true)"
+    check "the installer shows the recovery key once" test "$(wc -l <<< "${RECOVERY_KEY}")$(wc -c <<< "${RECOVERY_KEY}")" = 172
+    check "the volumes are closed after the installation" vm "! ls /dev/mapper/kinolune-*"
+fi
 check "the installer's disk is untouched" grep -q "vda.*xfs\|vda[0-9].*xfs" "${W}/lsblk-installer.txt"
 vm systemctl poweroff || true
 vm_stop
@@ -343,6 +366,73 @@ if [[ -n "${VM_SMB_PORT:-}" ]]; then
         die "FAILED: anonymous access to Media"
     fi
     log "OK anonymous access to Media refused"
+fi
+
+# --- the encrypted disk (DIST-022) ------------------------------------------------------------
+if [[ "${VM_ENCRYPT}" == 1 ]]; then
+    # It came up over SSH without anybody at the console: the TPM opened the disk.
+    source_of() { vm "findmnt -no SOURCE $1" | sed 's/\[.*//'; }
+    check "the system is on the encrypted volume" test "$(source_of /sysroot) $(source_of /var)" = "/dev/mapper/kinolune-root /dev/mapper/kinolune-root"
+    check "the data partition is encrypted too" test "$(source_of /var/srv/data/media)" = /dev/mapper/kinolune-data
+    check "both partitions are LUKS" test "$(vm "blkid -s TYPE -o value /dev/nvme0n1p3 /dev/nvme0n1p4" | tr '\n' ' ')" = "crypto_LUKS crypto_LUKS "
+    check "TRIM goes through to the disk" vm "dmsetup table kinolune-root | grep -q allow_discards"
+    check "the key files are for root alone" test "$(vm "stat -c '%a %U' /etc/cryptsetup-keys.d /etc/cryptsetup-keys.d/*" | tr '\n' ' ')" = "700 root 600 root 600 root "
+    check "install.json says it" vm "grep -q '\"encrypted\": true' /var/lib/alpha/install.json"
+    check "kinolune-disk-key: the TPM opens the disk" grep -q "opens it at the start" <<< "$(vm /usr/libexec/alpha/kinolune-disk-key status)"
+    # Without the tokens: cryptsetup asks the TPM first, and it would open the disk with any key.
+    opens() { vm "printf %s '$1' | cryptsetup open --test-passphrase --disable-external-tokens --key-file - $2" 2>/dev/null; }
+    # The firmware must measure, or the TPM would open the disk whatever the state of Secure Boot
+    # (OVMF without the TPM drivers, as Fedora's 2 MB files, does not).
+    pcr7() { vm cat /sys/class/tpm/tpm0/pcr-sha256/7; }
+    pcr7_installed="$(pcr7)"
+    check "the firmware measures Secure Boot into PCR 7" grep -qv '^0*$' <<< "${pcr7_installed}"
+    # The machine is started again after a change; it asks for the recovery key once, and the
+    # start waits for it, however long that takes.
+    asks_once() { # NAME SECONDS CHANGE...
+        local name="$1" seconds="$2"; shift 2
+        vm systemctl poweroff || true
+        for _ in $(seq 1 60); do "${QEMU_EXEC_ARR[@]}" sh -c "kill -0 \$(cat '${W}/qemu.pid') 2>/dev/null" || break; sleep 2; done
+        vm_stop
+        "${QEMU_EXEC_ARR[@]}" "$@"
+        vm_start "${name}" \
+            -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
+            -device "nvme,serial=${NVME_SERIAL},drive=nvm"
+        python3 "${DISTRO_DIR}/tests/serial_answer.py" "${W}/serial.sock" 300 "${seconds}" \
+            '(?i)(passphrase|password|recovery key)[^\n]*(kinolune-root|root)[^\n]*:' "${RECOVERY_KEY}" || die "FAILED: ${name}: no question for the recovery key"
+        wait_ssh
+        vm systemctl is-system-running --wait >/dev/null || true
+    }
+    after_key() {
+        check "$1: started with the recovery key" test "$(source_of /sysroot)" = /dev/mapper/kinolune-root
+        check "$1: the data partition is there too" test "$(source_of /var/srv/data/media)" = /dev/mapper/kinolune-data
+        check "$1: the TPM has got its key again" grep -q "opens it at the start" <<< "$(vm /usr/libexec/alpha/kinolune-disk-key status)"
+        vm systemctl reboot || true
+        sleep 20
+        wait_ssh
+        check "$1: the next start asked nothing" test "$(source_of /sysroot)" = /dev/mapper/kinolune-root
+    }
+    log "The TPM is another one, as after a change of the board; two minutes at the question"
+    asks_once another-tpm 120 rm -rf "${W}/tpm"
+    after_key "another TPM"
+    if [[ -n "${OVMF_VARS_OFF}" ]]; then
+        log "Secure Boot is turned off in the firmware"
+        asks_once secure-boot-off 1 cp "${OVMF_VARS_OFF}" "${W}/OVMF_VARS.fd"
+        check "PCR 7 is another one" test "$(pcr7)" != "${pcr7_installed}"
+        after_key "Secure Boot off"
+    fi
+    NEW_KEY="$(vm /usr/libexec/alpha/kinolune-disk-key recovery | grep -oE '([a-z]{8}-){7}[a-z]{8}')"
+    for p in 3 4; do
+        check "partition ${p}: the new recovery key opens it" opens "${NEW_KEY}" "/dev/nvme0n1p${p}"
+        if opens "${RECOVERY_KEY}" "/dev/nvme0n1p${p}"; then die "FAILED: partition ${p}: the old recovery key still works"; fi
+    done
+    log "OK the old recovery key does not work any more"
+    check "the recovery key is nowhere on the disk" vm "! grep -rqsF '${NEW_KEY}' /etc /var/lib /var/log && ! journalctl --no-pager | grep -qF '${NEW_KEY}'"
+    check "SELinux denied nothing around the disk" test -z \
+        "$(vm "journalctl --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'crypt|tpm|disk-key'" || true)"
+    if [[ "${ONLY_ENCRYPT:-0}" == 1 ]]; then
+        log "ALL CHECKS OF THE ENCRYPTED DISK PASSED"
+        exit 0
+    fi
 fi
 
 # --- calls to the admin API -----------------------------------------------------------------

@@ -481,7 +481,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     if (id != null) {
       _progress = TwitchVodProgress(
         videoId: id,
-        saveProgress: _services.library.saveProgress,
+        saveProgress: _services.keepsPlace,
         handoff: _services.handoff,
         clock: _services.clock,
       );

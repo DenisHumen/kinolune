@@ -35,6 +35,7 @@ path = [
   "packaging/linux/kinolune-repo-public.asc",
   # DIST-042: the name of the machine, one word.
   "distro/desktop/rootfs/etc/hostname",
+  "distro/installer/live/etc/hostname",
   "**/*.arb",
   # SUB-016: StoreKit configuration for local Xcode testing (JSON).
   "**/*.storekit",
@@ -130,7 +131,7 @@ SPDX-License-Identifier = "BSD-3-Clause AND MPL-2.0"
 
 # Screenshots and generated images in docs and design (project-authored).
 [[annotations]]
-path = ["docs/screenshots/**", "docs/qa/live/**/*.png", "docs/qa/live/**/*.jpg", "docs/qa/live/**/*.txt", "docs/qa/redesign-*/**/*.png", "docs/qa/screens/**/*.png", "docs/qa/redesign-*/**/*.webp", "design/**/*.png", "design/**/*.webp", "**/assets/**/*.png", "**/test/goldens/**/*.png"]
+path = ["docs/screenshots/**", "docs/readme/**/*.webp", "docs/qa/live/**/*.png", "docs/qa/live/**/*.jpg", "docs/qa/live/**/*.txt", "docs/qa/redesign-*/**/*.png", "docs/qa/screens/**/*.png", "docs/qa/redesign-*/**/*.webp", "design/**/*.png", "design/**/*.webp", "**/assets/**/*.png", "**/test/goldens/**/*.png"]
 precedence = "closest"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"

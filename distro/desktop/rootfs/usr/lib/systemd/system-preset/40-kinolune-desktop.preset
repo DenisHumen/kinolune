@@ -10,6 +10,8 @@ enable firewalld.service
 enable chronyd.service
 enable kinolune-splash-end.service
 enable kinolune-boot-progress.service
+# DIST-022: the TPM opens the encrypted disk again after a firmware update.
+enable kinolune-disk-key.service
 enable kinolune-update-screen.service
 enable alpha-updated.service
 enable alpha-updated.socket

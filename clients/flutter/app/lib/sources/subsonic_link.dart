@@ -120,11 +120,15 @@ class MusicScrobbler {
   MusicScrobbler({
     required this.player,
     required this.link,
+    this.quiet,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   final MusicPlayerController player;
   final SubsonicLink link;
+
+  /// What plays now is nobody's (DSN-073): it is not told.
+  final bool Function()? quiet;
   final DateTime Function() _clock;
 
   static const minLength = Duration(seconds: 30);
@@ -167,7 +171,7 @@ class MusicScrobbler {
   }
 
   void _onChange() {
-    final id = player.current?.itemId;
+    final id = (quiet?.call() ?? false) ? null : player.current?.itemId;
     if (id != _id) _reset(id);
     if (id == null) return;
     final pos = player.position;

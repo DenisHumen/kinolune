@@ -25,6 +25,8 @@ type Env interface {
 	Disks() ([]disks.Disk, error)
 	// Interfaces lists wired network ports.
 	Interfaces() []Iface
+	// TPM: the computer has a TPM 2.0, so its disk can be encrypted (DIST-022).
+	TPM() bool
 	// Install validates a, resolves the disk and installs (or, in a dry run,
 	// writes the plan). Progress lines go to log. It returns the admin's
 	// yescrypt hash when the installation set one.

@@ -200,7 +200,10 @@ Future<void> _openFor(WidgetTester t, LibraryItem item) async {
   await settle(t, 8);
 }
 
-bool _menuOpen() => _key('long-press-menu-preview').evaluate().isNotEmpty;
+/// The lifted card; on a TV the card itself stays lit (DSN-073).
+bool _menuOpen() =>
+    _key('long-press-menu-preview').evaluate().isNotEmpty ||
+    _key('long-press-menu-lit').evaluate().isNotEmpty;
 
 void main() {
   setUpAll(loadAppFonts);
@@ -219,20 +222,22 @@ void main() {
 
         await _openBy(t, d, 'm-alpha');
         expect(_menuOpen(), isTrue);
-        // The lifted preview: title, year, the progress of the film.
+        // The lifted preview: title, year, the progress of the film. A TV
+        // lights the card itself.
+        final lifted = d == _Device.tv ? findsNothing : findsOneWidget;
         expect(
           find.descendant(
             of: _key('long-press-menu-preview'),
             matching: find.text('Alpha Station'),
           ),
-          findsOneWidget,
+          lifted,
         );
         expect(
           find.descendant(
             of: _key('long-press-menu-preview'),
             matching: find.byType(KProgressBar),
           ),
-          findsOneWidget,
+          lifted,
         );
         // The screen behind is blurred, the entries sit on glass.
         expect(find.byType(BackdropFilter), findsWidgets);
@@ -368,7 +373,10 @@ void main() {
         await t.sendKeyUpEvent(LogicalKeyboardKey.enter);
         await settle(t, 6);
         expect(_menuOpen(), isTrue, reason: '$d');
-        expect(find.byKey(const ValueKey('long-press-menu-preview')), findsOne);
+        expect(
+          _key('long-press-menu-lit'),
+          d == _Device.tv ? findsOne : findsNothing,
+        );
         await t.sendKeyEvent(LogicalKeyboardKey.escape);
         await settle(t, 6);
         await t.pumpWidget(const SizedBox());
