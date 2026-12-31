@@ -9,7 +9,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../platform/local_path.dart';
 import '../services/app_services.dart';
+import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
 import 'video_playlists.dart' show openVideoPlaylist;
@@ -260,11 +262,24 @@ class _VersionDialogState extends State<_VersionDialog> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
-    // BUG-217: two versions called the same are told apart by their files.
-    String? file(MediaVersion v) =>
-        _versions.where((o) => o.label == v.label).length < 2
-        ? null
-        : v.filePath.split(RegExp(r'[/\\]')).last;
+    final sources = Services.read(context).managedSources;
+    // BUG-217: two versions called the same are told apart by their files,
+    // files called the same by where they lie (BUG-472).
+    String? file(MediaVersion v) {
+      final same = _versions.where((o) => o.label == v.label).toList();
+      if (same.length < 2) return null;
+      String name(MediaVersion v) => v.filePath.split(RegExp(r'[/\\]')).last;
+      String place(MediaVersion v) =>
+          sourceOfFile(sources, v.filePath)?.name ?? '';
+      final twins = same.where((o) => name(o) == name(v)).toList();
+      if (twins.length < 2) return name(v);
+      final where = place(v);
+      return where.isNotEmpty &&
+              twins.where((o) => place(o) == where).length == 1
+          ? '$where · ${name(v)}'
+          : displayLocalPath(v.filePath);
+    }
+
     return SimpleDialog(
       title: Text(l.libraryVersionsTitle),
       children: [

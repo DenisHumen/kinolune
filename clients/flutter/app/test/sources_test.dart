@@ -92,6 +92,12 @@ class _Access extends StorageAccess {
   Future<StorageAnswer> ask() async => answer;
 
   @override
+  Future<StorageAnswer> check() async => answer;
+
+  @override
+  bool needs(String path) => path.startsWith('/srv/');
+
+  @override
   Future<void> openSettings() async => opened++;
 }
 
@@ -499,6 +505,23 @@ void main() {
       access.answer = StorageAnswer.allowed;
       await _submit(tester);
       expect(_fake(services).drafts.single.address, '/srv/films');
+
+      // The right is taken away later: the source says it itself (BUG-471).
+      access.answer = StorageAnswer.denied;
+      await _openSourcesScreen(tester);
+      expect(find.text(en.addSourceErrorPermission), findsOneWidget);
+      final open = find.text(en.addSourceOpenSettings);
+      await tester.ensureVisible(open);
+      await settle(tester, 2);
+      await tester.tap(open);
+      expect(access.opened, 2);
+
+      // Back from the settings with the right given.
+      access.answer = StorageAnswer.allowed;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester, 4);
+      expect(open, findsNothing);
     });
 
     testWidgets('SMB form: address, login, options, password in keystore', (

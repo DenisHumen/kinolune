@@ -21,6 +21,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../personal/source_content.dart' show SourceContentMark;
 import '../platform/local_path.dart';
+import '../platform/storage_access.dart';
 import '../services/app_services.dart';
 import '../sources/availability.dart';
 import '../sources/source_address.dart';
@@ -57,6 +58,44 @@ class _SourcesScreenState extends State<SourcesScreen> {
   final Set<String> _checking = {};
 
   late bool _toCheck = widget.checkOnOpen;
+
+  /// What Android lets the app read; it changes in the system settings
+  /// (BUG-471).
+  StorageAnswer _storage = StorageAnswer.allowed;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_checkStorage()),
+    );
+    unawaited(_checkStorage());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  static bool _needsStorage(ManagedSource s) =>
+      s.type == SourceType.local &&
+      StorageAccess.instance.needs(displayLocalPath(s.address));
+
+  Future<void> _checkStorage() async {
+    final now = await StorageAccess.instance.check();
+    if (!mounted || now == _storage) return;
+    setState(() => _storage = now);
+    if (now != StorageAnswer.allowed) return;
+    // The right is back: what was hidden returns to the library.
+    final services = Services.read(context);
+    for (final s in services.managedSources) {
+      if (s.enabled && s.scanIntoLibrary && _needsStorage(s)) {
+        unawaited(services.scan(sourceId: s.id));
+      }
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -206,6 +245,9 @@ class _SourcesScreenState extends State<SourcesScreen> {
                           holds: holds(s),
                           first: i == 0,
                           checking: _checking.contains(s.id),
+                          storage: _needsStorage(s)
+                              ? _storage
+                              : StorageAnswer.allowed,
                           onCheck: () => _check(s.id),
                           onError: _showError,
                         ),
@@ -390,6 +432,7 @@ class _SourceCard extends StatelessWidget {
     required this.holds,
     required this.first,
     required this.checking,
+    required this.storage,
     required this.onCheck,
     required this.onError,
   });
@@ -400,6 +443,9 @@ class _SourceCard extends StatelessWidget {
   /// Where the remote starts.
   final bool first;
   final bool checking;
+
+  /// What the system lets the app read of this folder.
+  final StorageAnswer storage;
   final VoidCallback onCheck;
   final void Function(SourceException e) onError;
 
@@ -470,7 +516,10 @@ class _SourceCard extends StatelessWidget {
       listenable: services.availability,
       builder: (context, _) {
         final monitor = services.availability.ofSource(source.id);
-        final state = _withMonitor(online, monitor);
+        // The folder itself is there, so the monitor sees nothing wrong.
+        final state = storage == StorageAnswer.allowed
+            ? _withMonitor(online, monitor)
+            : _Online.noAccess;
         return ThingRow(
           key: ValueKey('source-browse-${source.id}'),
           autofocus: d.isTv && first,
@@ -528,7 +577,30 @@ class _SourceCard extends StatelessWidget {
       // UI-053: the row says «Недоступен с 14:05», here is why, and one
       // action while the monitor sees it down (a scan error has its own
       // block below).
-      if (rawError == null)
+      if (storage != StorageAnswer.allowed) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 3, bottom: 10),
+          child: Text(
+            storage == StorageAnswer.someFiles
+                ? l.addSourceErrorSomeFiles
+                : l.addSourceErrorPermission,
+            style: rowDetailStyle(context)
+                ?.copyWith(color: KColors.textPrimary),
+          ),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: KButton(
+              key: ValueKey('source-open-settings-${source.id}'),
+              icon: Icons.settings_rounded,
+              label: l.addSourceOpenSettings,
+              onPressed: () => unawaited(StorageAccess.instance.openSettings()),
+            ),
+          ),
+        ),
+      ] else if (rawError == null)
         ListenableBuilder(
           listenable: services.availability,
           builder: (context, _) {

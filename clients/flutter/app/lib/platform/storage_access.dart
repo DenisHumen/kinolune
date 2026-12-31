@@ -46,6 +46,28 @@ class StorageAccess {
         : StorageAnswer.denied;
   }
 
+  /// What the app may read now, without asking.
+  Future<StorageAnswer> check() async {
+    if (kIsWeb || !Platform.isAndroid) return StorageAnswer.allowed;
+    if (await Permission.videos.isLimited) return StorageAnswer.someFiles;
+    for (final right in [
+      Permission.videos,
+      Permission.audio,
+      Permission.storage,
+    ]) {
+      if (await right.isGranted) return StorageAnswer.allowed;
+    }
+    return StorageAnswer.denied;
+  }
+
+  /// Whether the folder at [path] is read only with that right: the shared
+  /// storage and cards, but not the app's own folders.
+  bool needs(String path) =>
+      !kIsWeb &&
+      Platform.isAndroid &&
+      path.startsWith('/storage/') &&
+      !path.contains('/Android/');
+
   /// Opens the page of this app in the system settings.
   Future<void> openSettings() => openAppSettings();
 }

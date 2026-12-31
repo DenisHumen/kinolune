@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/local_path.dart';
 import 'relay_refusal.dart';
 import 'source_address.dart';
 import 'source_manager.dart';
@@ -75,6 +76,27 @@ class SourceTypeIcon extends StatelessWidget {
 }
 
 /// A sentence that says what happened and what to try.
+/// The source the file at [path] belongs to; null when none holds it.
+ManagedSource? sourceOfFile(Iterable<ManagedSource> sources, String path) {
+  String plain(String s) {
+    final t = displayLocalPath(s).replaceAll(r'\', '/');
+    return t.endsWith('/') ? t.substring(0, t.length - 1) : t;
+  }
+
+  final file = plain(path);
+  ManagedSource? found;
+  for (final s in sources) {
+    final root = plain(s.address);
+    // A folder inside another source is the closer one.
+    if (root.isNotEmpty &&
+        file.startsWith('$root/') &&
+        root.length > (found == null ? 0 : plain(found.address).length)) {
+      found = s;
+    }
+  }
+  return found;
+}
+
 String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
     switch (code) {
       SourceErrorCode.sourceMissing => l.sourcesErrorSourceMissing,
