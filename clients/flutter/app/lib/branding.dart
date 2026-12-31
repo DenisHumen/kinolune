@@ -32,12 +32,18 @@ const kTvdbUrl = 'https://thetvdb.com';
 const kFanartUrl = 'https://fanart.tv';
 const kOpenSubtitlesUrl = 'https://www.opensubtitles.com';
 
-/// Privacy policy and third-party notices in the repository (About, Privacy).
-const kPrivacyPolicyUrl = '$kRepoUrl/blob/main/docs/legal/privacy-policy.md';
+/// Pages of the site for people, in the language of the app (PKG-013): the
+/// privacy policy (About, Privacy, the sign-in) and the terms of the paid
+/// subscription (App Store Guideline 3.1.2). Their text is docs/legal/.
+Uri privacyPolicyUrl(String language) => _sitePage(language, 'privacy');
+Uri plusTermsUrl(String language) => _sitePage(language, 'terms');
 
-/// Terms of the paid subscription, linked from the paywall (SUB-016, App
-/// Store Guideline 3.1.2). A draft until SUB-017 publishes them on the site.
-const kPlusTermsUrl = '$kRepoUrl/blob/main/docs/legal/kinolune-plus-terms.md';
+Uri _sitePage(String language, String page) {
+  final lang = const {'en', 'uk', 'ru'}.contains(language) ? language : 'en';
+  return Uri.parse('${KinoluneEndpoints.plannedSite}/$lang/$page/');
+}
+
+/// Third-party notices in the repository.
 const kThirdPartyNoticesUrl =
     '$kRepoUrl/blob/main/packaging/app/THIRD-PARTY-NOTICES.md';
 

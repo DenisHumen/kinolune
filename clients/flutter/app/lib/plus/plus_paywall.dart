@@ -16,6 +16,7 @@ import 'package:pa_design/pa_design.dart'
     show PaMoonRing, PaMotion, PaSpectralEdge;
 import 'package:pa_purchases/pa_purchases.dart';
 
+import '../account/account_controller.dart';
 import '../branding.dart';
 import '../l10n/l10n.dart';
 import '../screens/detail_sections.dart' show heroTitleStyle;
@@ -30,10 +31,23 @@ import '../widgets/sliding_lens.dart' show KLens;
 import 'plus_purchase_controller.dart';
 
 class PlusPaywall extends StatefulWidget {
-  const PlusPaywall({super.key, required this.controller});
+  const PlusPaywall({
+    super.key,
+    required this.controller,
+    this.account,
+    this.onSignIn,
+  });
 
   /// Owned by the paywall: started on open, disposed on close.
   final PlusPurchaseController controller;
+
+  /// Everything the subscription gives lives on our servers, so it works for
+  /// an account. It can be bought without one (App Review 5.1.1); then the
+  /// page asks to sign in. Null: a build without accounts.
+  final AccountController? account;
+
+  /// Opens the sign-in.
+  final VoidCallback? onSignIn;
 
   @override
   State<PlusPaywall> createState() => _PlusPaywallState();
@@ -42,14 +56,52 @@ class PlusPaywall extends StatefulWidget {
 class _PlusPaywallState extends State<PlusPaywall> {
   PlusPurchaseController get c => widget.controller;
 
+  late final AppLifecycleListener _resumed;
+  Timer? _end;
+  DateTime? _until;
+
+  bool get _unsigned =>
+      widget.onSignIn != null &&
+      widget.account != null &&
+      widget.account!.phase != AccountPhase.signedIn;
+
   @override
   void initState() {
     super.initState();
+    _resumed = AppLifecycleListener(onResume: () => unawaited(c.refresh()));
+    c.addListener(_watchEnd);
     unawaited(c.start());
+  }
+
+  /// The page can stay open when the period ends.
+  void _watchEnd() {
+    final until = c.status.active ? c.status.expiresAt : null;
+    if (until == _until) return;
+    _until = until;
+    _end?.cancel();
+    if (until == null) return;
+    // A second later: the store's clock decides, not this one.
+    final left = until.difference(DateTime.now()) + const Duration(seconds: 1);
+    if (left.isNegative) return;
+    _end = Timer(left, () => unawaited(_askAtEnd(until)));
+  }
+
+  /// Seconds after the end the store may still call the subscription active:
+  /// asks again for a minute, unless it is over or renewed.
+  Future<void> _askAtEnd(DateTime until, [int asked = 1]) async {
+    await c.refresh();
+    if (!mounted || asked >= 6) return;
+    if (!c.status.active || c.status.expiresAt != until) return;
+    _end = Timer(
+      const Duration(seconds: 10),
+      () => unawaited(_askAtEnd(until, asked + 1)),
+    );
   }
 
   @override
   void dispose() {
+    _end?.cancel();
+    _resumed.dispose();
     c.dispose();
     super.dispose();
   }
@@ -67,7 +119,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
         child: Stack(
           children: [
             ListenableBuilder(
-              listenable: c,
+              listenable: Listenable.merge([c, widget.account]),
               builder: (context, _) => LayoutBuilder(
                 builder: (context, box) => SingleChildScrollView(
                   padding: d.pageInsets,
@@ -95,6 +147,11 @@ class _PlusPaywallState extends State<PlusPaywall> {
                   : 8 + MediaQuery.paddingOf(context).left,
               child: IconButton(
                 tooltip: l.commonBack,
+                // The page scrolls under it.
+                style: IconButton.styleFrom(
+                  backgroundColor: Theme.of(context).scaffoldBackgroundColor
+                      .withValues(alpha: .8),
+                ),
                 onPressed: () => Navigator.of(context).maybePop(),
                 icon: const BackButtonIcon(),
               ),
@@ -203,6 +260,24 @@ class _PlusPaywallState extends State<PlusPaywall> {
     final active = c.status.active;
     return [
       if (active) _status(context),
+      if (active && _unsigned) ...[
+        const SizedBox(height: 18),
+        Text(
+          l.plusPaywallSignInWhy,
+          key: const ValueKey('plus-paywall-sign-in-why'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 14),
+        KButton(
+          key: const ValueKey('plus-paywall-sign-in'),
+          lens: true,
+          expand: true,
+          autofocus: KDensity.of(context).isTv,
+          icon: Icons.login_rounded,
+          label: l.plusPaywallSignIn,
+          onPressed: widget.onSignIn,
+        ),
+      ],
       // The App Store gives an empty list for a region and for a fault alike.
       if (!active && c.plans.isEmpty) ...[
         Text(
@@ -320,14 +395,15 @@ class _PlusPaywallState extends State<PlusPaywall> {
           FilterPill(
             key: const ValueKey('plus-paywall-terms'),
             selected: false,
-            onTap: () => unawaited(openExternalLink(Uri.parse(kPlusTermsUrl))),
+            onTap: () =>
+                unawaited(openExternalLink(plusTermsUrl(l.localeName))),
             label: l.plusPaywallTerms,
           ),
           FilterPill(
             key: const ValueKey('plus-paywall-privacy'),
             selected: false,
             onTap: () =>
-                unawaited(openExternalLink(Uri.parse(kPrivacyPolicyUrl))),
+                unawaited(openExternalLink(privacyPolicyUrl(l.localeName))),
             label: l.plusPaywallPrivacy,
           ),
         ],

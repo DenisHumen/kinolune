@@ -6884,6 +6884,14 @@
   "plusPaywallRestore": "Restore purchases",
   "plusPaywallRestored": "Purchases restored",
   "plusPaywallRetry": "Try again",
+  "plusPaywallSignIn": "Sign in",
+  "@plusPaywallSignIn": {
+    "description": "Button of the subscription page after the purchase, when nobody is signed in."
+  },
+  "plusPaywallSignInWhy": "One step left: sign in, and the subscription works on all your devices",
+  "@plusPaywallSignInWhy": {
+    "description": "Under the subscription that was just bought without an account."
+  },
   "plusPaywallStartTrial": "Try free",
   "plusPaywallSubscribe": "Subscribe",
   "plusPaywallTerms": "Terms of use",

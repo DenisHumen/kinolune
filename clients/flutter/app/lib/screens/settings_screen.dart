@@ -2863,7 +2863,7 @@ class _PrivacySection extends StatelessWidget {
         SettingsLinkTile(
           icon: Icons.policy_outlined,
           title: l.settingsPrivacyPolicy,
-          url: kPrivacyPolicyUrl,
+          url: privacyPolicyUrl(context.l10n.localeName).toString(),
         ),
       ],
     );
