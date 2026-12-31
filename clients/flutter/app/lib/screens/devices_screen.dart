@@ -847,6 +847,10 @@ class _AddDeviceWindowState extends State<AddDeviceWindow> {
             textInputAction: TextInputAction.done,
             maxLength: 7,
             error: _error,
+            // What was wrong with the last code says nothing about this one.
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
             onSubmitted: (v) => unawaited(_join(v)),
           ),
         ),

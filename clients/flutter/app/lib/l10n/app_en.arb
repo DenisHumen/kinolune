@@ -2137,6 +2137,8 @@
   "devicesPairingFailed": "A wrong code was entered on another device.",
   "devicesScanHint": "Point the camera at the code on the other device.",
   "devicesScanQr": "Scan QR code",
+  "devicesScanRefused": "No access to the camera",
+  "devicesScanRefusedHint": "Allow it in the phone's settings, or type the 6 digits.",
   "devicesScanTitle": "Scan the QR code",
   "devicesShowCode": "Show code",
   "devicesSyncNote": "Paired devices share playback progress, Continue watching and watched marks over your home network. Nothing leaves it.",
