@@ -336,3 +336,6 @@ video-opening  # spinner after «Смотреть» until the services joined (U
 waiting  # DSN-054: ring of a health line that is being checked
 work-way-out  # DSN-054: «Back» of an empty page on a TV, the common way back
 tv-first-stills  # stills of the watched episodes over the large picture of Home on a TV
+film-window  # окно страницы, растущей из карточки (DSN-062)
+film-poster  # постер, тающий по дороге к странице
+film-light  # мягкий свет постера под страницей
