@@ -7,21 +7,21 @@ import Testing
 /// SUB-048: the text of a push while the app is closed.
 struct PushTextTests {
   /// The same key and container as in core/crates/pa-sync/src/seal.rs.
-  private let key = "3.7c30bb934fff89e2c097f3a7b3824ac7777ba4bd29bf98357c53382fc9a69f4d"
+  private let familyText = "3.7c30bb934fff89e2c097f3a7b3824ac7777ba4bd29bf98357c53382fc9a69f4d"
   private let sealed =
     "sb1.3._nd0Gmf8P1s4HBmptEfuNUyOeUDC1B_9HoaUZhjHHsTnnp1qom6UY3nDvDK7eWNidSZgR4AxHXCk52ZDQSbwookU309G8kJzVaOSpyMbwK8YDpdkrjt6-20_49Ql9Hf3gxZIp-ekK-gdNTZREQJNwaC_jurIcHMAZjxBmQbCIHTq7HMVhRK9R4WR4v0M1_pEtPqecmAQO1E8c6pLXFO7TBULdEf-ks5mDfDmfXoRI064i0azB2YgrVjlzRDC0gvCs13vTQ"
 
   @Test func aPushSealedByTheCoreOpens() throws {
-    let key = try #require(PushKey(key))
+    let key = try #require(PushKey(familyText))
     let text = try #require(PushText(sealed: sealed, key: key))
     #expect(text.title == "Завантаження готове")
     #expect(text.body == "Big Buck Bunny: a title long enough for more than one block of the cipher")
   }
 
   @Test func nothingElseOpens() throws {
-    let good = try #require(PushKey(key))
+    let good = try #require(PushKey(familyText))
     let other = try #require(PushKey("3." + String(repeating: "07", count: 32)))
-    let next = try #require(PushKey("4." + key.dropFirst(2)))
+    let next = try #require(PushKey("4." + familyText.dropFirst(2)))
     #expect(SealedPush.open(sealed, key: other) == nil)
     #expect(SealedPush.open(sealed, key: next) == nil)
     var chars = Array(sealed)
