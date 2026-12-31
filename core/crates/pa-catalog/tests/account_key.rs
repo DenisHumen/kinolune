@@ -26,6 +26,7 @@ const ACCOUNT: &str = "made-up-account";
 const SAID: AccountWish = AccountWish {
     agreed: true,
     alone: false,
+    moves: false,
 };
 
 struct Lib(Arc<Catalog>);
@@ -309,9 +310,8 @@ fn a_phone_with_a_small_family_of_its_own_moves_to_the_one_with_the_library() {
     let (phone, guest) = (Device::new("Phone"), Device::new("Guest"));
     pair(&phone, &guest);
     phone.cloud(&api);
+    // It left without a word: the phone still counts it.
     guest.service.unpair(guest.service.device_id()).unwrap();
-    phone.service.unpair(guest.service.device_id()).unwrap();
-    phone.service.start().unwrap();
     let (pc, mac) = (Device::new("PC"), Device::new("Mac"));
     pair(&pc, &mac);
     pc.scan();
@@ -395,6 +395,29 @@ fn switched_off_the_keys_are_gone_and_the_family_goes_on() {
         tv.account(&api, AccountWish::default()),
         AccountStep::Joined
     );
+}
+
+#[test]
+fn a_family_whose_devices_all_left_makes_room() {
+    let api = FakeApi::start();
+    api.knows_keys();
+    let pc = computer(&api);
+    let (old, _) = api.account_key().unwrap();
+    // Asked by a server at home it moves there, with everything it has.
+    let server = Device::new("Server");
+    pair(&server, &pc);
+    let step = pc.account(&api, SAID);
+    assert_eq!(step, AccountStep::Created);
+    assert_ne!(api.account_key().unwrap().0, old);
+    pc.round(&api);
+    let phone = Device::new("Phone");
+    assert_eq!(
+        phone.account(&api, AccountWish::default()),
+        AccountStep::Joined
+    );
+    phone.cloud(&api);
+    assert!(phone.has_profile("Kid"));
+    assert_eq!(phone.names(), ["PC", "Phone", "Server"]);
 }
 
 /// `b` joins `a` with a code.

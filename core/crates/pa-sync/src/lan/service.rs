@@ -1139,7 +1139,13 @@ impl SyncService {
         })
     }
 
-    /// Whether this device has other active devices in its family.
+    /// Whether this device has other devices; the account is none (SUB-051).
+    pub fn has_devices(&self) -> bool {
+        Inner::has_others(&lock(&self.inner.state))
+    }
+
+    /// Whether this device has other active members in its family, the
+    /// account among them.
     pub fn is_paired(&self) -> bool {
         lock(&self.inner.state)
             .family

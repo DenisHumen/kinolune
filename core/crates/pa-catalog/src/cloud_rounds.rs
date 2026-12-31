@@ -130,7 +130,8 @@ pub enum AccountStep {
     Ask,
     /// The user does not want the keys there.
     Off,
-    /// This device has others of its own, in another family.
+    /// This device has others of its own, in another family: whether it
+    /// moves is the user's to say ([`AccountWish::moves`]).
     Separate,
     /// This device was removed from the family.
     Removed,
@@ -145,6 +146,8 @@ pub struct AccountWish {
     pub agreed: bool,
     /// There are no other devices any more ([`AccountStep::Waiting`]).
     pub alone: bool,
+    /// Leaves its own family for the account's ([`AccountStep::Separate`]).
+    pub moves: bool,
 }
 
 /// Cloud sync of one library.
@@ -215,6 +218,10 @@ impl CloudRounds {
         if !allowed_backend(&access.base_url) {
             return Err(Error::Sync("the backend must be https".into()));
         }
+        // Whoever keeps this device out of the cloud asks it nothing.
+        if catalog.cloud_choice()? == "off" {
+            return Ok(AccountStep::Off);
+        }
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let cache = self.cache_of(&access);
         let fs = storage(access, cache);
@@ -240,10 +247,18 @@ impl CloudRounds {
                             // Its letter comes with a round.
                             return Ok(AccountStep::Ready);
                         }
-                        if state.others > 0 {
-                            return Ok(AccountStep::Separate);
+                        let letters = letters(&fs)?;
+                        // Everybody left the account's family for this one,
+                        // one by one: this one is it now.
+                        let deserted = state.others > 0
+                            && peer.account_empty(text, &letters).map_err(Error::Sync)?;
+                        if !deserted {
+                            let moves = state.others == 0 || state.fresh || wish.moves;
+                            if !moves {
+                                return Ok(AccountStep::Separate);
+                            }
+                            return self.join(catalog, peer, &fs, (id, text), &letters);
                         }
-                        return self.join(catalog, peer, &fs, (id, text));
                     }
                 }
                 AccountKey::None => {
@@ -263,6 +278,10 @@ impl CloudRounds {
             };
             if fs.set_account_key(&kept, &new).map_err(refused)? {
                 peer.account_done().map_err(Error::Sync)?;
+                if state.others == 0 {
+                    // Nobody else has a profile to give.
+                    catalog.send_first_profile()?;
+                }
                 catalog.share_sources()?;
                 return Ok(AccountStep::Created);
             }
@@ -276,9 +295,9 @@ impl CloudRounds {
         peer: &impl AccountPeer,
         fs: &KinoluneSyncFs,
         (id, text): (&str, &str),
+        letters: &[String],
     ) -> Result<AccountStep, Error> {
-        let letters = letters(fs)?;
-        let told = peer.account_join(text, &letters).map_err(Error::Sync)?;
+        let told = peer.account_join(text, letters).map_err(Error::Sync)?;
         // The others hear of this device first: what it writes afterwards
         // counts for them.
         let dir = VfsPath::parse(DIR).map_err(refused)?;
@@ -331,7 +350,7 @@ impl CloudRounds {
                     drop(turn);
                     let wish = AccountWish {
                         agreed: true,
-                        alone: false,
+                        ..AccountWish::default()
                     };
                     return self.account(catalog, peer, access, wish);
                 }

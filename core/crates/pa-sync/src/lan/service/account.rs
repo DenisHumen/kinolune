@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use pa_pairing::account::is_account;
-use pa_pairing::{Error, Family};
+use pa_pairing::{DeviceKind, Error, Family};
 
 use super::{Inner, Result, ServiceError, ServiceEvent, SyncService, kind_of, lock, now_ms};
 use crate::account::{AccountOffer, AccountPeer, AccountState};
@@ -13,6 +13,9 @@ use crate::account::{AccountOffer, AccountPeer, AccountState};
 /// Exists while this device stays out of the account's family
 /// ([`AccountState::removed`]).
 const REMOVED_FILE: &str = "account-removed";
+
+/// [`AccountState::fresh`].
+const FRESH_MS: u64 = 2 * 24 * 60 * 60 * 1000;
 
 /// A family made ready, and the one it was made from ([`Family::mark`]).
 pub(super) struct Next {
@@ -70,6 +73,14 @@ impl AccountPeer for SyncService {
                 all.map(|d| d.device_id).collect()
             }),
             others: family.map_or(0, Family::others),
+            fresh: family.is_some_and(|f| {
+                let me = self.device_id();
+                let since = now_ms().saturating_sub(FRESH_MS);
+                f.roster()
+                    .active()
+                    .filter(|m| m.device_id != me && !is_account(&m.device_id))
+                    .all(|m| m.added_ms >= since && m.kind != DeviceKind::Server)
+            }),
             removed,
         }
     }
@@ -92,6 +103,20 @@ impl AccountPeer for SyncService {
             Ok(AccountOffer { id, text })
         };
         offer().map_err(|e| e.to_string())
+    }
+
+    fn account_empty(&self, text: &str, letters: &[String]) -> std::result::Result<bool, String> {
+        let read = || -> Result<bool> {
+            let mut account = Family::of_account(text)?;
+            account.read_letters(letters)?;
+            let me = self.inner.identity.public().sign;
+            let empty = account
+                .roster()
+                .active()
+                .all(|m| m.keys.sign == me || is_account(&m.device_id));
+            Ok(empty)
+        };
+        read().map_err(|e| e.to_string())
     }
 
     fn account_join(&self, text: &str, letters: &[String]) -> std::result::Result<String, String> {
@@ -146,10 +171,10 @@ impl Inner {
                     now.apply_update(&next.family.update_for(self.identity.device_id())?)?;
                     now
                 }
-                Some(now) if !same || (next.joins && now.others() > 0) => {
+                Some(_) if !same => {
                     return Err(ServiceError::new(
                         "already_paired",
-                        "this device got other devices meanwhile",
+                        "the devices of this family changed meanwhile",
                     ));
                 }
                 None if next.from.is_some() => {
@@ -158,7 +183,7 @@ impl Inner {
                 Some(_) | None => next.family,
             };
             if next.joins {
-                // One of this device alone goes.
+                // The one it leaves.
                 Family::forget(self.store.as_ref(), &self.config.roster_path())?;
             }
             self.save_family(&family)?;

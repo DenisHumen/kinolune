@@ -23,6 +23,9 @@ pub struct AccountState {
     pub devices: Vec<String>,
     /// Other devices of the family, the account not counted.
     pub others: usize,
+    /// All the others came in the last two days and none is a server: a
+    /// family begun by the way, not the one with the library.
+    pub fresh: bool,
     /// This device was removed from a family the account was in: it goes back
     /// only when the user asks for it.
     pub removed: bool,
@@ -51,8 +54,11 @@ pub trait AccountPeer: CloudPeer {
     /// Makes ready: the account comes into the family (founded if there is
     /// none), in place of an earlier one.
     fn account_offer(&self) -> Result<AccountOffer, String>;
+    /// Whether the family of `text`, whose devices left `letters`, has no
+    /// device but this one any more.
+    fn account_empty(&self, text: &str, letters: &[String]) -> Result<bool, String>;
     /// Makes ready: this device joins the family of `text`, whose devices
-    /// left `letters`. Returns the letter that tells them.
+    /// left `letters`, and leaves its own. Returns the letter that tells them.
     fn account_join(&self, text: &str, letters: &[String]) -> Result<String, String>;
     /// Makes ready: the account leaves the family. `false`: it is not there.
     fn account_drop(&self) -> Result<bool, String>;
