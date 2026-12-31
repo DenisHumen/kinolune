@@ -220,6 +220,14 @@ void main() {
         await t.pump(const Duration(seconds: 11));
         await settle(t, 6);
         expect(mark, findsWidgets);
+        final fresh = find.byKey(const ValueKey('badge-new-m-alpha'));
+        if (fresh.evaluate().isNotEmpty) {
+          expect(
+            t.getRect(fresh).overlaps(t.getRect(mark.first)),
+            isFalse,
+            reason: '«New» stands aside for the sign',
+          );
+        }
         expect(
           find.bySemanticsLabel(RegExp('Alpha Station.*${l.outOfReachMark}')),
           findsWidgets,

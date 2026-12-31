@@ -59,6 +59,10 @@ class ReachBuilder extends StatelessWidget {
   }
 }
 
+/// How far labels in the same corner stand aside for the sign.
+double reachMarkRoom(BuildContext context) =>
+    KDensity.of(context).isTv ? 44 : 32;
+
 /// [child] without colour and with the sign while [away].
 class ReachArt extends StatelessWidget {
   const ReachArt({super.key, required this.away, required this.child});

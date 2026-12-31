@@ -277,6 +277,8 @@ Future<void> _playVideo(
         ?..removeCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
+            // With a button it would stay, right or not, until pressed.
+            persist: false,
             content: Text(
               outOfReachText(services, context.l10n, item.filePath),
             ),

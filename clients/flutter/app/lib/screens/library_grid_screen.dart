@@ -1975,6 +1975,12 @@ class _PosterBadges extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // The sign of a title out of reach is in this corner.
+                ReachBuilder(
+                  id: item.id,
+                  builder: (context, away) =>
+                      SizedBox(width: away ? reachMarkRoom(context) : 0),
+                ),
                 if (review != null)
                   ValueListenableBuilder<Set<String>>(
                     valueListenable: review,
