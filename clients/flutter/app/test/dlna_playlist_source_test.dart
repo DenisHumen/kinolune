@@ -289,7 +289,7 @@ void main() {
       await _submit(tester);
       final d = manager.drafts.single;
       expect(d.address, startsWith('${dir.path}/files/playlists/list-'));
-      expect(d.name, 'family.m3u');
+      expect(d.name, 'family');
     });
   });
 }
