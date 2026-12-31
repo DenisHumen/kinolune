@@ -29,7 +29,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="Kinolune"
-        android:name="${applicationName}"
+        android:name=".KinoluneApplication"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:banner="@drawable/tv_banner">
@@ -63,7 +63,6 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
-            <!-- PLAY-AND-009 (ADR-0078): Watch Next cards open kinolune://play/<id> (resume) and kinolune://item/<id>
                  (the title's page); TvBridge hands them to Dart, so Flutter's own deep linking is off (its router
                  would push them as named routes). -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
@@ -136,6 +135,18 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge"/>
         <!-- PLAY-AND-009 (ADR-0078): card art of the Watch Next row for the launcher; read-only, only cache/tv_art. -->
+        <!-- BUG-605: WorkManager starts on first use, with the settings of KinoluneApplication. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove"/>
+        </provider>
+            <!-- PLAY-AND-009 (ADR-0078): Watch Next cards open kinolune://play/<id> (resume) and kinolune://item/<id>
         <provider
             android:name=".tv.TvArtProvider"
             android:authorities="${applicationId}.tvart"
