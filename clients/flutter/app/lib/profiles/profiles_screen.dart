@@ -521,7 +521,10 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
 
   /// The limits that are on, in words, so that the closed row says enough.
   String _limitsSummary(AppLocalizations l) {
+    final country = _settings.ratingCountry;
     final on = [
+      if (country.isNotEmpty)
+        '${l.profilesRatingCountry}: ${_countryLabel(l, country)}',
       if (_settings.hideUnrated) l.profilesHideUnrated,
       if (_settings.hideArtwork) l.profilesHideArtwork,
       if (_effectiveHideTwitch) l.profilesHideTwitch,

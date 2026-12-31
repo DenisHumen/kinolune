@@ -608,6 +608,17 @@ void main() {
       ]) {
         expect(_key(k), findsOneWidget, reason: k);
       }
+      // A country of its own is named in the row too (BUG-480).
+      t
+          .widget<SettingsChoiceTile<String>>(_key('profile-country'))
+          .onChanged('DE');
+      await settle(t, 3);
+      expect(
+        find.textContaining(
+          '${_en.profilesRatingCountry}: ${_en.profilesRatingCountryDe}',
+        ),
+        findsOneWidget,
+      );
       await t.ensureVisible(_key('profile-max-age-2'));
       await settle(t, 3);
       await t.tap(_key('profile-max-age-2'));

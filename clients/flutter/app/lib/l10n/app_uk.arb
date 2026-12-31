@@ -1806,7 +1806,7 @@
   "profilesManage": "Керування профілями",
   "profilesManageSubtitle": "Профілі, дитячі профілі, PIN та обмеження",
   "profilesMoreLimits": "Ще обмеження",
-  "profilesMoreLimitsNone": "Відео без рейтингу, зображення, стріми, папки",
+  "profilesMoreLimitsNone": "Відео без рейтингу, зображення, стріми",
   "profilesName": "Ім'я",
   "profilesNameRequired": "Введіть ім'я профілю",
   "profilesNeedsParentPin": "Спершу встановіть PIN для профілю без обмежень: батьківському контролю потрібен PIN батьків.",

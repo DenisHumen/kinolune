@@ -7108,7 +7108,7 @@
   "profilesManage": "Manage profiles",
   "profilesManageSubtitle": "Add profiles, kid profiles, PINs and limits",
   "profilesMoreLimits": "More limits",
-  "profilesMoreLimitsNone": "Unrated videos, pictures, streams, folders",
+  "profilesMoreLimitsNone": "Unrated videos, pictures, streams",
   "profilesName": "Name",
   "profilesNameRequired": "Enter a name for the profile",
   "profilesNeedsParentPin": "Set a PIN on a profile without limits first: parental controls need a parent PIN.",
