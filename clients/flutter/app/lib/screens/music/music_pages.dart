@@ -160,7 +160,7 @@ Future<void> showTrackMenu(
       art: Builder(
         builder: (context) => Artwork(
           url: posterOf(context, track.item) ?? track.coverUrl,
-          seed: track.albumId ?? track.id,
+          seed: albumSeedFor(track.item),
           style: ArtStyle.album,
         ),
       ),
