@@ -10,6 +10,7 @@
 import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/build_info.dart';
 import 'package:kinolune/diagnostics/diagnostics.dart';
@@ -359,6 +360,10 @@ void main() {
       );
       expect(friendlyOsVersion('linux', '6.1.0 #1'), 'Linux (kernel 6.1.0)');
       expect(friendlyOsVersion('android', '5.15.0'), '5.15.0');
+      expect(
+        friendlyOsVersion('ios', 'Version 27.2 (Build 24B8117)'),
+        'iOS 27.2 (Build 24B8117)',
+      );
     });
 
     test('versions carry the friendly name, the raw one and the zone', () {
@@ -474,6 +479,36 @@ void main() {
     expect(shared, ['content://media/external/downloads/42']);
     // It did not open: the user is told so.
     expect(find.text(en.settingsDiagnosticsShareFailed), findsOneWidget);
+  });
+
+  testWidgets('iPhone: the report is shared, and its place is told as Files '
+      'shows it (BUG-480)', (t) async {
+    setSurface(t, const Size(390, 844), dpr: 2);
+    final services = await demoServices();
+    await t.pumpWidget(
+      testApp(services, formFactor: FormFactor.phone, section: Section.home),
+    );
+    await settle(t, 6);
+    const folder =
+        '/var/mobile/Containers/Data/Application/'
+        '01234567-89AB-CDEF-0123-456789ABCDEF/Documents';
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    unawaited(
+      showDiagnosticsSaved(
+        t.element(find.byType(Scaffold).first),
+        DiagnosticsExport(
+          path: '$folder/kinolune-diagnostics.zip',
+          shownPath: '$folder/kinolune-diagnostics.zip',
+          name: 'kinolune-diagnostics.zip',
+          savedFolder: folder,
+          issueUrl: Uri.parse('https://github.com/DenisHumen/kinolune'),
+        ),
+      ),
+    );
+    await settle(t, 6);
+    expect(find.text(en.settingsDiagnosticsShare), findsOneWidget);
+    expect(find.textContaining('Containers'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
   });
 
   for (final (name, ff, size) in <(String, FormFactor, Size)>[

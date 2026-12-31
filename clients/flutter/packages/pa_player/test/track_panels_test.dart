@@ -14,7 +14,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_design/pa_design.dart' show PaGlass;
 import 'package:pa_player/pa_player.dart';
-import 'package:pa_player/src/video/osd_panels.dart' show localFolderOf;
+import 'package:pa_player/src/video/osd_panels.dart'
+    show SubtitleFileBrowser, localFolderOf;
 import 'package:pa_player/testing.dart';
 
 const _en = MediaTrack(id: '1', language: 'eng', channels: 6, isDefault: true);
@@ -462,6 +463,42 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the file panel names the folder from its top (BUG-480)', (
+    t,
+  ) async {
+    _surface(t, const Size(390, 844));
+    final top = Directory.systemTemp.createTempSync('documents');
+    addTearDown(() => top.deleteSync(recursive: true));
+    final season = Directory('${top.path}/Show/Season 1')
+      ..createSync(recursive: true);
+    File('${season.path}/E1.fr.srt').writeAsStringSync('');
+    String? picked;
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SubtitleFileBrowser(
+            startDir: season.path,
+            top: top.path,
+            onPicked: (p) => picked = p,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Show / Season 1'), findsOneWidget);
+    await t.tap(find.text('E1.fr.srt'));
+    expect(picked, endsWith('/Show/Season 1/E1.fr.srt'));
+    final up = find.byKey(const ValueKey('sub-file-up'));
+    await t.tap(up);
+    await t.pump();
+    expect(find.text('Show'), findsOneWidget);
+    await t.tap(up);
+    await t.pump();
+    // The top itself: nothing above it and no path.
+    expect(up, findsNothing);
+    expect(find.text('Show'), findsOneWidget);
+    expect(find.textContaining(top.path), findsNothing);
+  });
+
   testWidgets('the main buttons have the accent of the palette (BUG-151)', (
     t,
   ) async {
@@ -588,8 +625,8 @@ void main() {
 
     // BUG-442: each row is an element of its own for a screen reader.
     expect(
-      t.getSemantics(find.text('Background: none')).label,
-      'Background: none',
+      t.getSemantics(find.text('Background: system')).label,
+      'Background: system',
     );
     expect(t.getSemantics(find.text('Text size')).label, 'Text size\nSystem');
     expect(find.text('System'), findsOneWidget);

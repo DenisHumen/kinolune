@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 
 import '../l10n/l10n.dart';
 import '../screens/detail_sections.dart' show formatSize;
+import '../widgets/format.dart';
 
 /// Why our relay serves nobody of this account for now.
 enum RelayRefusalReason {
@@ -67,7 +68,7 @@ String relayRefusalText(AppLocalizations l, RelayRefusal r) {
   final until = at == null
       ? null
       : '${DateFormat.MMMMd(locale).format(at)}, '
-            '${DateFormat.jm(locale).format(at)}';
+            '${clockTime(locale, at)}';
   final used = r.usedBytes;
   final limit = r.limitBytes;
   String size(int bytes) => formatSize(l, Locale(locale), bytes);

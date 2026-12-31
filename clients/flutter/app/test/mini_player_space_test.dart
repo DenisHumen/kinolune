@@ -165,7 +165,9 @@ void main() {
     }
   }
 
-  testWidgets('BUG-637: a field is typed in above the mini player', (t) async {
+  testWidgets('BUG-637: a field is typed in clear of the mini player', (
+    t,
+  ) async {
     setSurface(t, const Size(390, 844));
     final s = await demoServices();
     await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
@@ -202,10 +204,13 @@ void main() {
     addTearDown(t.view.resetViewInsets);
     await t.showKeyboard(find.byKey(const ValueKey('typed-field')));
     await settle(t);
-    final mini = t.getRect(find.byType(NowPlayingBar));
+    // BUG-480: it is away while the keyboard is out, back after it.
+    expect(find.byType(NowPlayingBar), findsNothing);
     final field = t.getRect(find.byKey(const ValueKey('typed-field')));
-    expect(mini.bottom, lessThanOrEqualTo(844 - 320));
-    expect(field.bottom, lessThanOrEqualTo(mini.top));
+    expect(field.bottom, lessThanOrEqualTo(844 - 320));
+    t.view.resetViewInsets();
+    await settle(t);
+    expect(find.byType(NowPlayingBar), findsOneWidget);
     await s.music.stop();
     await settle(t);
   });

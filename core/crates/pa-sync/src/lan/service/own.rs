@@ -401,6 +401,13 @@ impl Inner {
             }
             (finding.since_ms, finding.asked.clone(), no)
         };
+        let asked = match asked {
+            Some(family) if self.asks_us_now(&family.family_id) => {
+                self.take_back();
+                None
+            }
+            asked => asked,
+        };
         if let Some(family) = asked {
             if no {
                 let old = {
@@ -480,6 +487,28 @@ impl Inner {
             }
             _ => Ok(OwnSearch::Choose(found)),
         }
+    }
+
+    /// The device asked at home looks, too, by now, and is the one to ask:
+    /// two questions with different pictures would be open.
+    fn asks_us_now(&self, family_id: &str) -> bool {
+        self.nearby_own()
+            .iter()
+            .any(|n| n.asks_us && n.family.family_id == family_id)
+    }
+
+    /// Withdraws this device's request; it goes on looking.
+    fn take_back(self: &Arc<Self>) {
+        let old = {
+            let mut state = lock(&self.state);
+            if let Some(f) = state.finding.as_mut() {
+                f.asked = None;
+            }
+            state.asking.take()
+        };
+        // Unannounced outside the lock.
+        drop(old);
+        self.offer_anew();
     }
 
     /// The open request at home as the new device shows it.

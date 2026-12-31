@@ -5,8 +5,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pa_secrets::MemoryStore;
-use pa_sources::{Error, NewSource, SourceKind, SourceManager, SpeedTestOptions};
+use pa_secrets::{MemoryStore, SecretString};
+use pa_sources::{
+    Error, NewSource, PasswordChange, SourceKind, SourceManager, SourceUpdate, SpeedTestOptions,
+};
 use pa_vfs::{ErrorKind, VfsPath};
 
 fn manager() -> SourceManager {
@@ -236,4 +238,82 @@ fn network_kinds_build_their_backends() {
         Some(ErrorKind::AuthenticationFailed),
         "{e:?}"
     );
+}
+
+/// A WebDAV server with an empty root that lets in `anna` with `right`.
+fn dav_stand() -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let mut allowed = false;
+            while let Some(Ok(line)) = lines.next() {
+                let line = line.to_lowercase();
+                // base64 of "anna:right".
+                allowed |= line == "authorization: basic yw5uytpyawdoda==";
+                if line.is_empty() {
+                    break;
+                }
+            }
+            drop(lines);
+            let body = "<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\"><d:response>\
+                <d:href>/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/>\
+                </d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>\
+                </d:response></d:multistatus>";
+            let mut stream = stream;
+            let answer = if allowed {
+                format!(
+                    "HTTP/1.1 207 Multi-Status\r\nContent-Type: application/xml\r\n\
+                     Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+            } else {
+                "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"t\"\r\n\
+                 Content-Length: 0\r\nConnection: close\r\n\r\n"
+                    .to_owned()
+            };
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    address
+}
+
+#[test]
+fn a_wrong_password_is_tried_and_not_saved() {
+    let m = manager();
+    let s = m
+        .create(
+            NewSource::new(SourceKind::WebDav, "Films", dav_stand())
+                .with_login("anna", SecretString::new("right")),
+        )
+        .unwrap();
+    assert_eq!(m.check(s.id).unwrap().online, Some(true));
+    let with = |password: &str| SourceUpdate {
+        name: Some("Films at home".into()),
+        password: PasswordChange::Set(SecretString::new(password)),
+        ..Default::default()
+    };
+
+    let err = m.try_update(s.id, &with("mistyped")).unwrap_err();
+    assert_eq!(err.source_kind(), Some(ErrorKind::AuthenticationFailed));
+    assert!(!err.to_string().contains("mistyped"));
+    // The source works as it did and says so.
+    let now = m.get(s.id).unwrap();
+    assert_eq!(
+        (now.name.as_str(), now.status.online),
+        ("Films", Some(true))
+    );
+    assert!(now.status.last_error.is_none());
+    assert_eq!(m.check(s.id).unwrap().online, Some(true));
+
+    m.try_update(s.id, &with("right")).unwrap();
+    // The kept password is tried with a new name too.
+    let renamed = SourceUpdate {
+        name: Some("Films at home".into()),
+        ..Default::default()
+    };
+    m.try_update(s.id, &renamed).unwrap();
+    assert_eq!(m.get(s.id).unwrap().name, "Films");
 }

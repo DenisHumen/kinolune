@@ -164,6 +164,12 @@ void main() {
       expect(t.getRect(_key('own')), apple);
       expect(apple.width, google.width);
       expect(apple.height, moreOrLessEquals(google.height, epsilon: 1));
+      // Apple's words are as large as its button is tall allows (37 %): the
+      // words beside them are never larger (BUG-480).
+      expect(
+        t.getRect(find.text('Sign in with Google')).height,
+        lessThanOrEqualTo(apple.height * .37 * 1.2 + 1),
+      );
       // The words are Apple's; ours are only for a screen reader.
       expect(find.text('Sign in with Apple'), findsNothing);
       expect(

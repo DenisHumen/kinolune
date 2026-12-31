@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
+import '../account/start_sign_in.dart';
 import '../diagnostics/install_count_notice.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -309,12 +310,26 @@ class _HomeScreenState extends State<HomeScreen> {
       final restricted = Services.of(context).profileControl.restricted;
       // DSN-028 №4: one clear way to fix it — add a source; or what is
       // on the network already (UI-042). SRV-021: a Kinolune server
-      // without an owner, to set up.
-      final action = restricted
+      // without an owner, to set up. [signIn]: Apple and Google first, the
+      // ways without an account below (BUG-488).
+      Widget? action(bool signIn) => restricted
           ? null
           : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (signIn) ...[
+                  const StartSignIn(key: ValueKey('home-sign-in')),
+                  const SizedBox(height: 20),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l.accountWithout,
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(color: KColors.textSecondary),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 const ServerFoundBanner(),
                 Wrap(
                   alignment: WrapAlignment.center,
@@ -325,7 +340,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       key: const ValueKey('home-add-source'),
                       label: l.homeAddSource,
                       icon: Icons.add_rounded,
-                      lens: true,
+                      lens: !signIn,
+                      tall: signIn,
                       focusNode: _mainAction,
                       onPressed: () => showAddSourceDialog(context),
                     ),
@@ -344,18 +360,32 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             );
       // LIB-025: only the user's own clips — show them, not "empty".
-      final empty = HomeOwnVideosOrEmpty(
-        below: action,
-        // DSN-054: the glass moon is the lamp of a Home without films.
-        empty: MoonPage(
-          key: const ValueKey('home-empty'),
-          // Three buttons, one under the other on a phone (BUG-650).
-          wordsRoom: d.isPhone ? 370 : 290,
-          title: l.homeEmptyTitle,
-          // BUG-337: the sources are the parent's to choose.
-          message: restricted ? l.profilesKidEmptyHint : l.homeEmptyMessage,
-          action: action,
-        ),
+      final empty = SignInFirst(
+        builder: (context, offered) {
+          final signIn = offered && !restricted;
+          final actions = action(signIn);
+          return HomeOwnVideosOrEmpty(
+            below: actions,
+            // DSN-054: the glass moon is the lamp of a Home without films.
+            empty: MoonPage(
+              key: const ValueKey('home-empty'),
+              // Three buttons, one under the other on a phone (BUG-650).
+              wordsRoom: signIn
+                  ? (d.isPhone ? 500 : 420)
+                  : d.isPhone
+                  ? 370
+                  : 290,
+              title: l.homeEmptyTitle,
+              // BUG-337: the sources are the parent's to choose.
+              message: restricted
+                  ? l.profilesKidEmptyHint
+                  : signIn
+                  ? l.homeEmptySignIn
+                  : l.homeEmptyMessage,
+              action: actions,
+            ),
+          );
+        },
       );
       // TWI-046: live streams above an empty library too (a Streams-only
       // user); the row takes no room when there is nothing live.

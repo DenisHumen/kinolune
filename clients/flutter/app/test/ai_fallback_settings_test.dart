@@ -71,6 +71,9 @@ void main() {
     await settle(t, 2);
     await t.tap(find.byKey(const ValueKey('settings-ai-mode-1')));
     await settle(t, 2);
+    // A test runs as Android: «localhost» there would be the phone itself.
+    expect(find.text(ru.settingsAiEndpointPhoneHint), findsOneWidget);
+    expect(find.textContaining('localhost'), findsNothing);
     await t.enterText(
       find.byKey(const ValueKey('settings-ai-endpoint')),
       'http://localhost:11434/v1',
@@ -129,6 +132,46 @@ void main() {
     expect(await services.preferences.read(Preferences.aiMode), isNull);
     expect(await services.preferences.read(Preferences.aiEndpoint), isNull);
     expect(await services.preferences.read(Preferences.aiShareNames), isNull);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('phone: a choice does not pull the page to the field in edit', (
+    t,
+  ) async {
+    setSurface(t, const Size(390, 844));
+    final services = await demoServices(advancedSettings: true);
+    services.locale.value = const Locale('ru');
+    await t.pumpWidget(
+      testApp(
+        services,
+        formFactor: FormFactor.phone,
+        section: Section.settings,
+      ),
+    );
+    await settle(t);
+    await openSettingsKeys(t);
+    await t.tap(find.byKey(const ValueKey('settings-tmdb-key')));
+    await settle(t, 2);
+    final list = find.ancestor(
+      of: find.byKey(const ValueKey('settings-tmdb-key')),
+      matching: find.byType(Scrollable),
+    );
+    final position = t.state<ScrollableState>(list.last).position;
+    final mode = find.byKey(const ValueKey('settings-ai-mode'));
+    await t.scrollUntilVisible(
+      mode,
+      300,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    await settle(t, 2);
+    final there = position.pixels;
+    expect(there, greaterThan(200));
+    await t.tap(mode);
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('settings-ai-mode-1')));
+    await settle(t, 12);
+    expect(position.pixels, closeTo(there, 60));
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

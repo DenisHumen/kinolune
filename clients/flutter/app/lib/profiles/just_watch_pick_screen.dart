@@ -171,8 +171,7 @@ class _JustWatchPickScreenState extends State<JustWatchPickScreen> {
                 ),
               ),
             if (shown.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
+              EmptySliver(
                 child: loading
                     ? const SizedBox.shrink()
                     : EmptyState(

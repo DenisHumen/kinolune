@@ -407,8 +407,19 @@ void main() {
         find.text(
           _en.availabilitySyncLast('NAS', _en.devicesFolderMinutesAgo(30)),
         ),
+        findsNothing,
+      );
+      // When it was the last time stands on the page it opens.
+      await t.tap(find.byKey(const ValueKey('availability-sync-plate')));
+      await settle(t, 8);
+      expect(
+        find.text(
+          _en.availabilitySyncLast('NAS', _en.devicesFolderMinutesAgo(30)),
+        ),
         findsOneWidget,
       );
+      await t.binding.handlePopRoute();
+      await settle(t, 8);
 
       // The folder is back: the round empties the journal.
       sync.folder = FolderSyncState(
@@ -445,6 +456,46 @@ void main() {
       expect(answer('connection-status-outbox', '3'), findsOneWidget);
     },
   );
+
+  testWidgets('a device without a family is not told of a queue', (t) async {
+    setSurface(t, const Size(1280, 900));
+    final monitor = FakeAvailability();
+    final sync = FakeDeviceSync(id: 'phone', name: 'Phone');
+    final s = await demoServices(availability: monitor, sync: sync);
+    final id = s.managedSources.first.id;
+    sync
+      ..folder = FolderSyncState(
+        sourceId: id,
+        error: FolderSyncError.unpaired,
+        pending: 330,
+      )
+      ..outbox = 28;
+    monitor.targets = [
+      _t(
+        'source:$id',
+        Availability.unavailable,
+        // The name the app gave in another language follows this one.
+        name: lookupAppLocalizations(const Locale('ru')).filesStorageDevice,
+        syncChannel: true,
+      ),
+    ];
+    await t.pumpWidget(testApp(s));
+    await settle(t, 4);
+    await _push(t, const ConnectionStatusScreen());
+
+    expect(
+      find.byKey(const ValueKey('connection-status-targets')),
+      findsOneWidget,
+    );
+    expect(find.text(_en.filesStorageDevice), findsWidgets);
+    expect(find.text(_en.availabilitySyncAlone), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('connection-status-outbox')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('availability-sync-plate')), findsNothing);
+    expect(find.textContaining('330'), findsNothing);
+  });
 
   testWidgets('a device that is switched off is a trouble only once something '
       'waits for it (BUG-655)', (t) async {

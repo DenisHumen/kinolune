@@ -41,6 +41,7 @@ import '../widgets/thing_row.dart';
 import '../widgets/work_page.dart';
 import 'new_device_screen.dart';
 import 'qr_scan_screen.dart';
+import '../widgets/format.dart';
 
 class DevicesScreen extends StatefulWidget {
   const DevicesScreen({super.key, this.scanQr, this.twitchAuth});
@@ -847,6 +848,10 @@ class _AddDeviceWindowState extends State<AddDeviceWindow> {
             textInputAction: TextInputAction.done,
             maxLength: 7,
             error: _error,
+            // What was wrong with the last code says nothing about this one.
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
             onSubmitted: (v) => unawaited(_join(v)),
           ),
         ),
@@ -990,10 +995,7 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
     final minutes = now.difference(lastSync).inMinutes;
     if (minutes < 1) return l.devicesFolderJustNow;
     if (minutes < 60) return l.devicesFolderMinutesAgo(minutes);
-    return l.devicesFolderAt(
-      MaterialLocalizations.of(context)
-          .formatTimeOfDay(TimeOfDay.fromDateTime(lastSync)),
-    );
+    return l.devicesFolderAt(clockTimeOf(context, lastSync));
   }
 
   String _status(FolderSyncState state, DateTime now) {
@@ -1001,9 +1003,12 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
     if (state.mode == FolderSyncMode.off) return l.devicesFolderOffStatus;
     final id = state.sourceId;
     if (id == null) return l.devicesFolderSearching;
-    final name = _sources.where((s) => s.id == id).firstOrNull?.name;
+    final found = _sources.where((s) => s.id == id).firstOrNull?.name;
+    final name = found == null ? l.devicesFolderUnnamed : l.placeName(found);
+    // Nothing goes through it yet: no devices to count, no last time.
+    if (state.error == FolderSyncError.unpaired) return name;
     return l.devicesFolderVia(
-      name ?? l.devicesFolderUnnamed,
+      name,
       state.devices == 0
           ? l.devicesFolderOnlyThisDevice
           : l.devicesFolderDeviceCount(state.devices + 1),
@@ -1122,12 +1127,13 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
           ),
           // UI-053: the folder's source as the monitor sees it.
           trailing: switch (state.sourceId) {
-            final id? => SourceAvailabilityDot(sourceId: id),
-            null => null,
+            final id? when !unpaired => SourceAvailabilityDot(sourceId: id),
+            _ => null,
           },
           actions: [
             // Without a network source there is nothing to look in.
             if (!off &&
+                !unpaired &&
                 (state.sourceId != null ||
                     _sources.any((s) => s.type != SourceType.local)))
               RowButton(
@@ -1150,7 +1156,6 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
             icon: Icons.group_off_outlined,
             text: l.ui064FolderUnpaired,
             textKey: const ValueKey('devices-folder-unpaired'),
-            detail: l.ui064FolderUnpairedHint,
             margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
@@ -1299,8 +1304,7 @@ class _InviteView extends StatelessWidget {
     final l = context.l10n;
     final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
-    final until = MaterialLocalizations.of(context)
-        .formatTimeOfDay(TimeOfDay.fromDateTime(invite.expiresAt));
+    final until = clockTimeOf(context, invite.expiresAt);
     final words = Column(
       mainAxisSize: MainAxisSize.min,
       children: [

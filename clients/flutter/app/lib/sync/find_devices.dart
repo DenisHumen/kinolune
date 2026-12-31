@@ -20,6 +20,7 @@ import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
 import '../profiles/profile_picker.dart';
 import '../screens/add_source_dialog.dart' show showAddSourceDialog;
+import '../screens/server_setup_screen.dart' show FoundKinoluneServers;
 import '../services/app_services.dart';
 import '../sources/source_manager.dart' show SourceType;
 import '../theme/kinolune_theme.dart';
@@ -29,6 +30,7 @@ import '../widgets/long_press_menu.dart' show confirmDestructive;
 import '../widgets/page_bar.dart';
 import 'cloud_sync_controller.dart';
 import 'device_sync.dart';
+import 'family_join.dart' show FamilyJoinOffer;
 import 'join_pictures.dart';
 
 /// Whether there is anything to look for: sync runs here, no other device
@@ -94,6 +96,19 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
   /// the person's, so the page offers the way back.
   bool _home = true;
 
+  /// BUG-488: devices in this network that do not say whose they are: signed
+  /// out, or of a version that knows no account yet. They let this one in
+  /// after a tap and a look at the code.
+  bool _near = false;
+
+  /// The person's own servers when the search began.
+  late final Set<String> _servers = _ownServers();
+
+  Set<String> _ownServers() => {
+    for (final s in _services.managedSources)
+      if (s.type.ownServer) s.id,
+  };
+
   /// Another value: an older loop is over.
   int _turn = 0;
 
@@ -101,6 +116,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
   void initState() {
     super.initState();
     widget.cloudSync?.searching = true;
+    _servers;
     unawaited(_look());
   }
 
@@ -136,6 +152,16 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
         if (over()) return;
         if (now.state == OwnSearchState.joined) return _joined();
         _show(now);
+        if (now.state == OwnSearchState.looking && !_near) {
+          final near = await _sync.familiesNearby();
+          if (over()) return;
+          if (near.isNotEmpty) setState(() => _near = true);
+        }
+        // Signed in to the server found here, and its form is closed.
+        if (!mounted) return;
+        if (ModalRoute.of(context)?.isCurrent ?? true) {
+          if (_ownServers().difference(_servers).isNotEmpty) return _watch();
+        }
       }
     } on SyncException catch (e) {
       if (over()) return;
@@ -172,7 +198,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
     _patience?.cancel();
     _patience = null;
     setState(() {
-      _nobody = _said = false;
+      _nobody = _said = _near = false;
       _now = const OwnSearch(OwnSearchState.looking);
     });
     if (_view != _View.search) {
@@ -277,6 +303,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       OwnSearchState.choose => _choose(context),
       OwnSearchState.asking => _asking(context),
       OwnSearchState.refused => _refused(context),
+      _ when _near => _nearby(context),
       _ => _nobody ? _nobodyThere(context) : _looking(context),
     },
     _View.alone => _aloneHere(context),
@@ -307,6 +334,31 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       path: PathState.busy,
       title: l.findDevicesLooking,
       text: [l.findDevicesLookingHint],
+      below: const FoundKinoluneServers(main: true),
+      actions: [_skip(l)],
+    );
+  }
+
+  Widget _nearby(BuildContext context) {
+    final l = context.l10n;
+    return _State(
+      name: 'near',
+      path: PathState.busy,
+      title: l.findDevicesLooking,
+      below: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FamilyJoinOffer(
+            main: true,
+            art: false,
+            gapAfter: 16,
+            onOffer: (there) {
+              if (!there && mounted) setState(() => _near = false);
+            },
+          ),
+          const FoundKinoluneServers(),
+        ],
+      ),
       actions: [_skip(l)],
     );
   }
@@ -324,8 +376,10 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       title: l.findDevicesNobody,
       text: [
         plus ? l.findDevicesNobodyPlus : l.findDevicesNobodyHome,
-        if (apple && !plus) l.findDevicesNetworkApple,
+        // With Kinolune+, too: at home the others are found in the network.
+        if (apple) l.findDevicesNetworkApple,
       ],
+      below: const FoundKinoluneServers(main: true),
       actions: [
         _skip(l),
         KButton(
@@ -510,6 +564,7 @@ class _State extends StatelessWidget {
     required this.title,
     this.text = const [],
     this.sign,
+    this.below,
     required this.actions,
     this.to,
     this.column = false,
@@ -520,6 +575,9 @@ class _State extends StatelessWidget {
   final String title;
   final List<String> text;
   final Widget? sign;
+
+  /// What was found in this network; takes no room while there is nothing.
+  final Widget? below;
   final List<Widget> actions;
 
   /// The other device, a TV or a phone when it is not known.
@@ -576,6 +634,7 @@ class _State extends StatelessWidget {
         ],
         if (sign case final s?) ...[SizedBox(height: d.isTv ? 18 : 24), s],
         SizedBox(height: d.isTv ? 22 : 30),
+        ?below,
         FocusTraversalGroup(
           child: column
               ? Column(

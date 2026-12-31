@@ -449,6 +449,7 @@ class _SourceHoldingsState extends State<SourceHoldings> {
 
   /// Sorted for [_roots]; null: not yet.
   SourceShare? _ofFilms, _ofShows;
+
   Map<String, String> _roots = const {};
 
   /// What the library says each source holds; null: it does not say, and an
@@ -1303,7 +1304,7 @@ class _SourceFacts extends StatelessWidget {
           l.sourcesFactSpeed,
           l.sourcesSpeedLine(
             formatSpeed(l, st.speedBytesPerSec!),
-            l.sourcesLatencyMs(st.latencyMs!),
+            _latency(l, st.latencyMs!),
           ),
         ),
       (
@@ -1419,7 +1420,7 @@ class _SpeedTestDialogState extends State<SpeedTestDialog> {
             ),
           const SizedBox(height: 4),
           Text(
-            l.sourcesSpeedResponse(l.sourcesLatencyMs(r.latencyMs)),
+            l.sourcesSpeedResponse(_latency(l, r.latencyMs)),
             style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
           ),
           if (speed == null || speed < slowFor4kBytesPerSec)
@@ -1501,3 +1502,7 @@ Future<void> askRemoveSource(BuildContext context, ManagedSource source) async {
     if (context.mounted) _showSourceError(context, e);
   }
 }
+
+/// A server on this very device answers in less than one: not «0 мс».
+String _latency(AppLocalizations l, int ms) =>
+    ms < 1 ? '<${l.sourcesLatencyMs(1)}' : l.sourcesLatencyMs(ms);

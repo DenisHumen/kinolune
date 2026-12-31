@@ -232,6 +232,16 @@ void main() {
           find.bySemanticsLabel(RegExp('Alpha Station.*${l.outOfReachMark}')),
           findsWidgets,
         );
+        // «New» stands beside the sign, not over it.
+        final isNew = find.byKey(const ValueKey('badge-new-m-alpha'));
+        if (device == FormFactor.phone) expect(isNew, findsOneWidget);
+        for (final e in isNew.evaluate()) {
+          final badge = find.byElementPredicate((x) => x == e);
+          for (final m in mark.evaluate()) {
+            final sign = find.byElementPredicate((x) => x == m);
+            expect(t.getRect(badge).overlaps(t.getRect(sign)), isFalse);
+          }
+        }
         monitor.targets = [_target(nas, Availability.available)];
         await settle(t, 6);
         expect(mark, findsNothing);

@@ -535,6 +535,7 @@ impl Index {
         let mut categories: HashMap<i64, usize> = HashMap::new();
         let mut tags: HashMap<u32, usize> = HashMap::new();
         let mut ratings: HashMap<u8, usize> = HashMap::new();
+        let mut decades = std::collections::BTreeSet::new();
         for w in self.works.iter().filter(|w| w.kind == kind) {
             for c in &w.categories {
                 *categories.entry(*c).or_default() += 1;
@@ -548,6 +549,7 @@ impl Index {
             if let Some(y) = w.year {
                 out.year_min = Some(out.year_min.map_or(y, |m: i64| m.min(y)));
                 out.year_max = Some(out.year_max.map_or(y, |m: i64| m.max(y)));
+                decades.insert(y.div_euclid(10) * 10);
             }
             for g in &w.genres {
                 *genres.entry(*g).or_default() += 1;
@@ -604,6 +606,7 @@ impl Index {
                 }
             }
         }
+        out.decades = decades.into_iter().rev().collect();
         let name = |id: &u32| self.strings.names[*id as usize].clone();
         out.genres = genres
             .into_iter()

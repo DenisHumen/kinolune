@@ -152,3 +152,16 @@ fn bulk_mark_goes_to_sync_and_skips_items_without_progress() {
         assert!(!state(&cat, e).1, "{e} is not watched after undo");
     }
 }
+
+/// BUG-480: a season marked by mistake and taken back at once is as if it was
+/// never touched: «Продолжить» of the show does not go on from it.
+#[test]
+fn undo_leaves_no_trace_of_what_was_never_played() {
+    let (_dir, cat, eps) = setup();
+    cat.enable_sync("device-a").unwrap();
+    let before = cat.set_watched_many(&eps[1..3], true, 2_000).unwrap();
+    cat.restore_watch_marks(&before, 3_000).unwrap();
+    for &e in &eps {
+        assert!(cat.progress(e).unwrap().is_none(), "{e} has no progress");
+    }
+}

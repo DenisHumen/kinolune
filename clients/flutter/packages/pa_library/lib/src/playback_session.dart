@@ -11,14 +11,18 @@ import 'models.dart';
 /// Where "Resume" opens an item: the saved position while the item is in
 /// progress (2 %..95 % of a known duration), else the beginning. With an
 /// unknown duration a saved position is trusted. "Start over" always passes 0.
+///
+/// Something already watched and left near its end (90 %) was left in the
+/// credits: it starts again, and does not jump to the next episode (BUG-480).
 int resumePositionMs(Progress? p) {
   if (p == null || p.positionMs <= 0) return 0;
   if (p.durationMs <= 0) return p.positionMs;
   final f = p.positionMs / p.durationMs;
-  return f >= continueWatchingMin && f <= continueWatchingMax
-      ? p.positionMs
-      : 0;
+  final max = p.watched ? _rewatchMax : continueWatchingMax;
+  return f >= continueWatchingMin && f <= max ? p.positionMs : 0;
 }
+
+const double _rewatchMax = 0.9;
 
 const int _noNumber = 1 << 30;
 
@@ -62,10 +66,12 @@ LibraryItem? nextEpisodeIn(
 typedef ShowContinueTarget = ({ShowEpisode episode, bool resume});
 
 /// Of two episodes marked at the same moment, whether [a] says where the show
-/// goes on: a seen one before one marked unwatched, then the last of the seen
-/// and the first of the unwatched.
+/// goes on: a seen one before one marked unwatched, a regular one before a
+/// special (BUG-480), then the last of the seen and the first of the unwatched.
 bool _decides(ShowEpisode a, ShowEpisode b) {
   if (a.unseen != b.unseen) return b.unseen;
+  final regular = _isRegular(a.item);
+  if (regular != _isRegular(b.item)) return regular;
   final later = _compare(a.item, b.item) > 0;
   return a.unseen ? !later : later;
 }

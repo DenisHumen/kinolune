@@ -17,7 +17,7 @@ import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/folder_access.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/storage_access.dart';
-import 'package:kinolune/screens/add_source_dialog.dart' show foundAlready;
+import 'package:kinolune/screens/add_source_dialog.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -1097,6 +1097,65 @@ void main() {
       expect(services.managedSource(nas.id)!.hasPassword, isTrue);
       expect(await services.secureStore.read('smb_password_${nas.id}'), isNull);
       expect(find.text('Home NAS'), findsWidgets);
+    });
+
+    testWidgets('a mistyped password does not replace the good one', (
+      tester,
+    ) async {
+      setSurface(tester, const Size(1280, 900));
+      final services = await demoServices(empty: true);
+      final nas = await services.createSource(
+        const SourceDraft(
+          type: SourceType.webdav,
+          name: 'NAS',
+          address: 'https://nas/media',
+          username: 'anna',
+          password: 'old-pass',
+        ),
+      );
+      await services.completeOnboarding();
+      await tester.pumpWidget(testApp(services, section: Section.settings));
+      await settle(tester);
+      unawaited(
+        showEditSourceDialog(
+          tester.element(find.byType(AppShell)),
+          services.managedSource(nas.id)!,
+        ),
+      );
+      await settle(tester, 8);
+      final fake = _fake(services);
+      final saved = fake.drafts.length;
+      fake.checkError = const SourceException(
+        SourceErrorCode.authFailed,
+        'the server rejected the password',
+      );
+      await _enter(tester, 'source-password', 'mistyped');
+      await _submit(tester);
+      final wrong = sourceErrorText(en, SourceErrorCode.authFailed);
+      expect(find.text(wrong), findsOneWidget);
+      expect(fake.drafts, hasLength(saved));
+      // Another answer: what was wrong with the old one goes.
+      final forget = find.text(en.sourcesFormForgetPassword);
+      await tester.ensureVisible(forget);
+      await tester.tap(forget);
+      await settle(tester);
+      expect(find.text(wrong), findsNothing);
+      await tester.tap(forget);
+      await settle(tester);
+
+      fake.checkError = null;
+      await _submit(tester);
+      expect(fake.drafts, hasLength(saved + 1));
+      expect(fake.drafts.last.password, 'mistyped');
+
+      // A new name of a server that is off now is saved all the same.
+      fake.checkError = const SourceException(SourceErrorCode.unreachable);
+      await services.updateSource(
+        nas.id,
+        draftOf(services.managedSource(nas.id)!, name: 'Attic'),
+        check: true,
+      );
+      expect(services.managedSource(nas.id)!.name, 'Attic');
     });
 
     testWidgets('remove asks first and drops the source', (tester) async {

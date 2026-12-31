@@ -215,10 +215,40 @@ void main() {
     final link = _Link(plainHttp: false);
     await _openForm(tester, link);
     expect(find.byKey(const ValueKey('plain-http-warning')), findsNothing);
-    expect(find.text(_fp), findsOneWidget);
+    // The certificate is folded away (BUG-488).
+    expect(find.byKey(const ValueKey('kinolune-more')), findsOneWidget);
     expect(_enabled(tester, 'kinolune-submit'), isTrue);
     await _tap(tester, 'kinolune-submit');
     expect(link.calls.last, 'signIn https://nas.local:8487 $_fp kira');
+  });
+
+  testWidgets('a typed address of a server without an owner opens its setup, '
+      'not a sign-in nobody has (BUG-480)', (tester) async {
+    setSurface(tester, const Size(1280, 900));
+    final services = await demoServices(
+      kinolune: _Link(plainHttp: false),
+      serverSetup: _Setup(
+        plainHttp: false,
+        error: const ServerAdminException(ServerErrorCode.network),
+      ),
+    );
+    await tester.pumpWidget(testApp(services, section: Section.settings));
+    await settle(tester);
+    final l = lookupAppLocalizations(const Locale('en'));
+    await tester.tap(find.text(l.addSourceTitle).first);
+    await settle(tester, 4);
+    await pickSourceKind(tester, SourceType.kinolune);
+    await settle(tester, 4);
+    await _enter(tester, 'kinolune-address', 'nas.local');
+    await _tap(tester, 'kinolune-submit');
+    expect(find.byType(ServerSetupScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('server-owner-code')), findsOneWidget);
+    // Not done: back at the address.
+    Navigator.of(tester.element(find.byType(ServerSetupScreen))).pop(false);
+    await settle(tester, 6);
+    expect(find.byType(KinoluneSourceForm), findsOneWidget);
+    expect(find.byKey(const ValueKey('kinolune-password')), findsNothing);
+    expect(_enabled(tester, 'kinolune-submit'), isTrue);
   });
 
   testWidgets('the setup of a server over plain HTTP waits for the tick', (

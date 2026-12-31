@@ -20,6 +20,7 @@
 // About open it again.
 
 import '../account/account_entry.dart';
+import '../account/start_sign_in.dart';
 import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
@@ -228,6 +229,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       onSetupDone: widget.onFinish,
                                     ),
                                     OnboardingStep.sources => _SourcesStep(
+                                      only: _only,
                                       fit: fit,
                                       height: room.maxHeight - top - bottom,
                                       moon: _moon,
@@ -353,6 +355,21 @@ class _TopRow extends StatelessWidget {
                     label: l.onboardingSkip,
                     selected: false,
                     onTap: onSkip,
+                  )
+                else
+                  // Its height stays, so the step's number does not jump.
+                  Visibility(
+                    visible: false,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    maintainSize: true,
+                    child: ExcludeFocus(
+                      child: FilterPill(
+                        label: l.onboardingSkip,
+                        selected: false,
+                        onTap: () {},
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -410,7 +427,7 @@ class _LanguageChoice extends StatelessWidget {
                       icon: locale == current
                           ? Icons.check_rounded
                           : (locale == null
-                                ? Icons.settings_suggest_outlined
+                                ? Icons.settings_outlined
                                 : Icons.language),
                       label: name,
                     ),
@@ -661,7 +678,11 @@ class _WelcomeStep extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SignInFirst(builder: _page);
+
+  /// [signIn]: Apple and Google first, the way without an account below
+  /// (BUG-488).
+  Widget _page(BuildContext context, bool signIn) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final services = Services.of(context);
@@ -673,11 +694,12 @@ class _WelcomeStep extends StatelessWidget {
     final setUp = services.sync.available && !services.sync.paired;
     KButton start({required bool expand}) => KButton(
       key: const ValueKey('onboarding-next'),
-      autofocus: !d.isPhone,
-      lens: true,
+      autofocus: !d.isPhone && !signIn,
+      lens: !signIn,
+      tall: signIn && !d.isPhone,
       expand: expand,
-      icon: Icons.arrow_forward_rounded,
-      label: l.onboardingStart,
+      icon: signIn ? null : Icons.arrow_forward_rounded,
+      label: signIn ? l.accountPageSkip : l.onboardingStart,
       onPressed: onStart,
     );
     // SYNC-015: the user's devices in the LAN let this one in with one tap;
@@ -689,7 +711,7 @@ class _WelcomeStep extends StatelessWidget {
     );
     // SUB-043: whoever has Kinolune elsewhere signs in, and everything comes
     // from there: nothing is set up a second time.
-    final have = !setUp || !accountOffered
+    final have = !setUp || !accountOffered || signIn
         ? null
         : FilterPill(
             key: const ValueKey('onboarding-have-devices'),
@@ -700,7 +722,11 @@ class _WelcomeStep extends StatelessWidget {
           );
     if (!fit.wide) {
       final side = math
-          .min(height * (fit.large ? .22 : .41), fit.size.width * .74)
+          .min(
+            // The two ways to sign in take what the moon gives up.
+            height * (fit.large ? .22 : (signIn ? .3 : .41)),
+            fit.size.width * .74,
+          )
           .clamp(84.0, 440.0);
       return Center(
         child: ConstrainedBox(
@@ -729,7 +755,17 @@ class _WelcomeStep extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      family,
+                      // The sign-in stays in sight when a device shows up.
+                      if (!signIn) family,
+                      if (signIn) ...[
+                        StartSignIn(
+                          key: const ValueKey('onboarding-sign-in'),
+                          maxWidth: double.infinity,
+                          onWatch: onSetupDone,
+                        ),
+                        const SizedBox(height: 14),
+                        family,
+                      ],
                       start(expand: true),
                       const SizedBox(height: 14),
                       Wrap(
@@ -795,6 +831,13 @@ class _WelcomeStep extends StatelessWidget {
                         large: true,
                       ),
                       SizedBox(height: d.isTv ? 20 : 32),
+                      if (signIn) ...[
+                        StartSignIn(
+                          key: const ValueKey('onboarding-sign-in'),
+                          onWatch: onSetupDone,
+                        ),
+                        const SizedBox(height: 20),
+                      ],
                       Wrap(
                         // The line of the focus stands clear of its neighbour.
                         spacing: d.isTv ? 20 : 12,
@@ -874,8 +917,13 @@ class _SourcesStep extends StatefulWidget {
     required this.height,
     required this.moon,
     required this.onward,
+    this.only = false,
     this.onServerReady,
   });
+
+  /// Opened by «Найти в сети» and not as a step of the setup: the page
+  /// answers with the network first, what is there already comes last.
+  final bool only;
 
   final _Fit fit;
 
@@ -905,6 +953,10 @@ class _SourcesStepState extends State<_SourcesStep> {
   /// After a while without results "searching" becomes "nothing yet".
   Timer? _quiet;
   bool _searchedAWhile = false;
+
+  /// BUG-488: an own server is in this network. «Nothing found» over it was
+  /// a lie, and the white button offered a folder instead.
+  bool _server = false;
 
   /// The first «Добавить». It takes the focus once, when the first result
   /// shows up and the focus is still where the page put it ([_start]): one
@@ -1043,7 +1095,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     final supported = services.discovery.supported;
     final localBadge = sourceKindBadge(l, services, SourceType.local);
     // The one white action: the first that can be added while nothing is.
-    final main = services.sources.isNotEmpty
+    final main = services.sources.isNotEmpty || _server
         ? null
         : found
               .where((d) => _sourceOf(services.managedSources, d) == null)
@@ -1051,7 +1103,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     // Sources that are not among the found ones: a folder, an address.
     // With neither found nor added sources the page still has its one main
     // action: a folder here, or an address where folders cannot be read.
-    final alone = found.isEmpty && services.sources.isEmpty;
+    final alone = found.isEmpty && !_server && services.sources.isEmpty;
     final byAddress = localBadge != null;
     final start = !alone || d.isPhone ? null : (byAddress ? _address : _folder);
     if (start != null) _start = start;
@@ -1070,8 +1122,8 @@ class _SourcesStepState extends State<_SourcesStep> {
     final headline = <Widget>[
       _ComeIn(child: _StepTitle(l.onboardingFindTitle, centred: !wide)),
       // Not once a source is there: «nothing found» over it reads as a
-      // failure (PKG-013).
-      if (supported && alone) ...[
+      // failure (PKG-013), unless the search is what was asked for.
+      if (supported && (alone || widget.only && found.isEmpty)) ...[
         const SizedBox(height: 10),
         _ComeIn(
           order: 1,
@@ -1086,13 +1138,26 @@ class _SourcesStepState extends State<_SourcesStep> {
         ),
       ],
     ];
+    final added = [
+      if (others.isNotEmpty) ...[
+        _ListTitle(l.onboardingSourceAdded),
+        _Panel(
+          children: [for (final s in others) _AddedRow(id: s.id, onFix: _fix)],
+        ),
+        const SizedBox(height: 20),
+      ],
+    ];
     final lists = _ComeIn(
       order: 1,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // SRV-021: «Найден сервер Kinolune — настроить?» first.
-          FoundKinoluneServers(onSetUp: widget.onServerReady),
+          FoundKinoluneServers(
+            onSetUp: widget.onServerReady,
+            main: services.sources.isEmpty,
+            onFound: (there) => setState(() => _server = there),
+          ),
           if (found.isNotEmpty) ...[
             _ListTitle(l.onboardingFindFound),
             _Panel(
@@ -1117,22 +1182,14 @@ class _SourcesStepState extends State<_SourcesStep> {
             ),
             const SizedBox(height: 20),
           ],
-          if (others.isNotEmpty) ...[
-            _ListTitle(l.onboardingSourceAdded),
-            _Panel(
-              children: [
-                for (final s in others) _AddedRow(id: s.id, onFix: _fix),
-              ],
-            ),
-            const SizedBox(height: 20),
-          ],
+          if (!widget.only) ...added,
           // Beside what was added, so that a failure is in sight on a TV too.
           if (services.sources.isNotEmpty && services.scanProgress != null)
             const Padding(
               padding: EdgeInsets.only(bottom: 20),
               child: _ScanLine(inset: 4, gap: 0),
             ),
-          if (found.isNotEmpty) _ListTitle(l.onboardingFindOther),
+          if (found.isNotEmpty || _server) _ListTitle(l.onboardingFindOther),
           if (alone) ...[
             KButton(
               key: ValueKey(
@@ -1175,6 +1232,10 @@ class _SourcesStepState extends State<_SourcesStep> {
                 ),
             ],
           ),
+          if (widget.only && added.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            ...added,
+          ],
         ],
       ),
     );

@@ -1040,6 +1040,17 @@ Future<Future<UpNextItem?> Function()?> _nextLoader(
   final franchises = library is LibraryFranchises
       ? library as LibraryFranchises
       : null;
+  // Not known (a title that has just left the library) is not a reason not
+  // to play: the player says what is wrong with the file itself.
+  Future<FranchiseNext?> franchiseNext() async {
+    try {
+      return await franchises?.franchiseNext(item.id);
+    } catch (e) {
+      debugPrint('Next title after ${item.id} not read: $e');
+      return null;
+    }
+  }
+
   // A playlist goes on in its own order (UI-083), past what cannot play.
   final rest = then?.skipWhile((i) => i.unplayable != null).toList();
   final episode = item.kind == ItemKind.episode;
@@ -1048,14 +1059,13 @@ Future<Future<UpNextItem?> Function()?> _nextLoader(
   } else if (!episode &&
       // Only a movie something follows gets a loader: after any other one the
       // player plays it again.
-      (item.kind != ItemKind.movie ||
-          await franchises?.franchiseNext(item.id) == null)) {
+      (item.kind != ItemKind.movie || await franchiseNext() == null)) {
     return null;
   }
   return () async {
     final own =
         rest?.first ?? (episode ? await library.nextEpisode(item.id) : null);
-    final other = own == null ? await franchises?.franchiseNext(item.id) : null;
+    final other = own == null ? await franchiseNext() : null;
     final next = own ?? other?.play;
     if (next == null) return null;
     final start = resumePositionMs(await library.progress(next.id));
