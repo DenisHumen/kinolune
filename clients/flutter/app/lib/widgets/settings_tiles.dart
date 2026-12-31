@@ -437,6 +437,9 @@ class SettingsTile extends StatelessWidget {
     final section = _SectionRows.of(context);
     final mark = leading != null || section == null || section.icons;
     final row = Semantics(
+      // BUG-446: a row outside of a section (the switch «Дополнительно») took
+      // the whole page for its own place.
+      container: true,
       selected: selected,
       inMutuallyExclusiveGroup: selected != null,
       child: KFocusable(

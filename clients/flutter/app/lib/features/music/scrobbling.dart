@@ -16,6 +16,7 @@ import 'package:pa_core/pa_core.dart'
 import 'package:pa_player/pa_player.dart'
     show MusicPlayerController, PlayRequest;
 
+import '../../flavor.dart';
 import '../../services/secure_store.dart';
 
 /// Pending scrobbles and whether an account must sign in again.
@@ -326,6 +327,12 @@ class MusicScrobbleController extends ChangeNotifier {
 
   /// Whether the user must enter their own Last.fm key.
   bool get needsOwnLastfmKey => !(backend?.hasProjectLastfmKey ?? false);
+
+  /// Last.fm without a key of the project asks the user for one.
+  bool get offersLastfm =>
+      AppFlavor.keylessServices ||
+      !needsOwnLastfmKey ||
+      _accounts.lastfmApiKey != null;
 
   bool get enabled =>
       _accounts.lastfmConnected || _accounts.listenbrainzConnected;

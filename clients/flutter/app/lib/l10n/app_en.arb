@@ -2359,9 +2359,27 @@
       }
     }
   },
+  "eqBandKhz": "{band} kHz",
+  "@eqBandKhz": {
+    "description": "MUS-015: the name of an equalizer band.",
+    "placeholders": {
+      "band": {
+        "type": "String"
+      }
+    }
+  },
   "eqBitPerfectNote": "Changes the sound: with the equalizer on, playback is no longer bit-perfect.",
   "@eqBitPerfectNote": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
+  },
+  "eqDecibels": "{gain} dB",
+  "@eqDecibels": {
+    "description": "MUS-015: how much a band is raised or lowered.",
+    "placeholders": {
+      "gain": {
+        "type": "String"
+      }
+    }
   },
   "eqEnabled": "Equalizer",
   "@eqEnabled": {
@@ -3956,7 +3974,7 @@
   "@healthSettingsTile": {
     "description": "Settings → Diagnostics: row that opens the health screen (UI-044)."
   },
-  "healthSettingsTileSubtitle": "Sources, space, sync, updates",
+  "healthSettingsTileSubtitle": "Sources, space, sync",
   "@healthSettingsTileSubtitle": {
     "description": "Subtitle of the health row in Settings."
   },
@@ -8040,6 +8058,10 @@
   "@scrobbleSubtitle": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
   },
+  "scrobbleSubtitleListenbrainz": "ListenBrainz: what you listen to goes to your own account",
+  "@scrobbleSubtitleListenbrainz": {
+    "description": "The same as scrobbleSubtitle in a build that has no Last.fm key."
+  },
   "scrobbleTitle": "Scrobbling",
   "@scrobbleTitle": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
@@ -8553,6 +8575,10 @@
   "serverOsChecking": "Checking for updates…",
   "@serverOsChecking": {
     "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsDisksBusy": "Data is being copied between the server’s disks. After a restart this may begin again.",
+  "@serverOsDisksBusy": {
+    "description": "Before a restart of Kinolune OS: a disk of the server is being replaced or a second copy is made (BUG-397)."
   },
   "serverOsDownloading": "Downloading the update…",
   "@serverOsDownloading": {
@@ -10373,7 +10399,7 @@
   },
   "settingsSourcesTitle": "Sources",
   "settingsSshRsaKeys": "RSA keys for SFTP",
-  "settingsSshRsaKeysSubtitle": "Accept RSA server and login keys. The RSA library has a known unfixed weakness (RUSTSEC-2023-0071, Marvin attack): turn this off if you do not need RSA.",
+  "settingsSshRsaKeysSubtitle": "Older servers and keys need RSA. It has a known weakness (RUSTSEC-2023-0071): if everything works without it, leave it off.",
   "@settingsSshRsaKeysSubtitle": {
     "description": "Keep RUSTSEC-2023-0071 as is."
   },
@@ -11434,7 +11460,7 @@
   "@sourcesPlaylistHint": {
     "description": "Example playlist link in the empty field."
   },
-  "sourcesPlaylistNote": "Films and music from the playlist go to the library. TV channels are not shown.",
+  "sourcesPlaylistNote": "Films and music from the playlist go to the library. TV channels are not shown. A playlist from the Internet cannot open home network addresses.",
   "sourcesPlaylistPick": "Choose an .m3u file",
   "@sourcesPlaylistPick": {
     "description": "Button: pick a playlist file on this device."
@@ -12028,6 +12054,10 @@
   "subtitlesOnlineSubdlKeyHint": "SubDL is a second source of subtitles. Get a free key at subdl.com (sign in → API) and paste it here; without it only OpenSubtitles is searched.",
   "@subtitlesOnlineSubdlKeyHint": {
     "description": "Settings, subtitles from the internet: hint under the SubDL key field (PLAY-016)."
+  },
+  "subtitlesOnlineSubdlOnly": "Open the player, then Subtitles → Find subtitles. They come from SubDL.com; no account is needed.",
+  "@subtitlesOnlineSubdlOnly": {
+    "description": "Settings, in a build with no OpenSubtitles key: the whole page of internet subtitles."
   },
   "subtitlesOnlineSubtitle": "In the player: Subtitles → Find subtitles. The source is OpenSubtitles.com.",
   "subtitlesOnlineTitle": "Subtitles from the internet",

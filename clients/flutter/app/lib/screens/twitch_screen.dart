@@ -1617,6 +1617,7 @@ class _SearchTabState extends State<_SearchTab> {
                 name: l.twitchSearchHint,
                 controller: _controller,
                 child: TextField(
+                  autocorrect: false,
                   key: const ValueKey('twitch-search-field'),
                   controller: _controller,
                   autofocus: !d.isPhone,

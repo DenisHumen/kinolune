@@ -160,6 +160,14 @@ func (m *Manager) check(pool, sv string) error {
 	return nil
 }
 
+// writable: nothing is made or deleted in a pool that lacks a disk (BUG-421).
+func (m *Manager) writable(pool string) error {
+	if storage.ReadOnly(m.pool(pool)) {
+		return fmt.Errorf("%w: pool %q lacks a disk and is open for reading only", ErrBusy, pool)
+	}
+	return nil
+}
+
 func (m *Manager) checkID(pool, sv, id string) error {
 	if err := m.check(pool, sv); err != nil {
 		return err
@@ -274,8 +282,28 @@ func (m *Manager) Resume(pool string) error {
 	return nil
 }
 
+// ForgetPool drops the settings of a pool that was erased: a later one of the
+// same name begins with the defaults.
+func (m *Manager) ForgetPool(pool string) error {
+	s := m.Load()
+	delete(s.Paused, pool)
+	delete(s.Accepted, pool)
+	delete(s.Looked, pool)
+	for _, sv := range Subvolumes {
+		delete(s.Policies, pool+"/"+sv)
+		delete(s.Compared, pool+"/"+sv)
+		delete(s.Stuck, pool+"/"+sv)
+	}
+	return m.save(s)
+}
+
 func unitOf(path string) string {
 	return strings.ReplaceAll(strings.Trim(path, "/"), "/", "-") + ".mount"
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
 }
 
 func selinux() bool {
@@ -286,6 +314,17 @@ func selinux() bool {
 // Ensure makes the folders of snapshots in pool and mounts the media ones
 // into the share; on a pool made before DIST-027 too.
 func (m *Manager) Ensure(ctx context.Context, pool string) error {
+	// Pools made before DIST-047 have no subvolume for the shared folders.
+	if at := filepath.Join(m.pool(pool), samba.FoldersDir); !exists(at) {
+		if _, err := m.run(ctx, "btrfs", "subvolume", "create", at); err != nil {
+			return err
+		}
+		if selinux() {
+			if _, err := m.run(ctx, "chcon", "-h", "system_u:object_r:samba_share_t:s0", at); err != nil {
+				return err
+			}
+		}
+	}
 	base := filepath.Join(m.pool(pool), "snapshots")
 	for _, sv := range Subvolumes {
 		if err := os.MkdirAll(filepath.Join(base, sv), 0o755); err != nil {
@@ -294,7 +333,7 @@ func (m *Manager) Ensure(ctx context.Context, pool string) error {
 	}
 	if selinux() {
 		// Samba reads them; the snapshots carry the labels of their files.
-		if _, err := m.run(ctx, "chcon", "-h", "system_u:object_r:samba_share_t:s0", base, filepath.Join(base, "media")); err != nil {
+		if _, err := m.run(ctx, "chcon", "-h", "system_u:object_r:samba_share_t:s0", base, filepath.Join(base, "media"), filepath.Join(base, samba.FoldersDir)); err != nil {
 			return err
 		}
 	}
@@ -369,6 +408,9 @@ func (m *Manager) Create(ctx context.Context, pool, sv string, force bool) (stri
 	if err := m.check(pool, sv); err != nil {
 		return "", err
 	}
+	if err := m.writable(pool); err != nil {
+		return "", err
+	}
 	return m.create(ctx, pool, sv, filepath.Join(m.pool(pool), sv), force)
 }
 
@@ -430,6 +472,9 @@ func (m *Manager) Delete(ctx context.Context, pool, sv, id string) error {
 	if err := m.checkID(pool, sv, id); err != nil {
 		return err
 	}
+	if err := m.writable(pool); err != nil {
+		return err
+	}
 	if _, err := m.run(ctx, "btrfs", "subvolume", "delete", m.PathOf(pool, sv, id)); err != nil {
 		return err
 	}
@@ -455,7 +500,7 @@ func (m *Manager) Tick(ctx context.Context) error {
 	trusted := m.ClockOK(ctx)
 	errs := []error{Flock(ctx, m.lockFile(), Forever, func() error { return m.mend(ctx) })}
 	for _, p := range storage.List(m.Paths) {
-		if _, _, mounted := m.usage(m.pool(p.Name)); !mounted {
+		if _, _, mounted := m.usage(m.pool(p.Name)); !mounted || m.writable(p.Name) != nil {
 			continue
 		}
 		key := "snapshot:" + p.Name

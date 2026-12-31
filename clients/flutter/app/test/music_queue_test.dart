@@ -15,11 +15,13 @@ import 'package:kinolune/features/music/playlist_actions.dart';
 import 'package:kinolune/features/music/smart_playlists.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/screens/music/music_play.dart';
 import 'package:kinolune/screens/music/smart_playlist_pages.dart';
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/artwork.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/testing.dart';
@@ -109,9 +111,32 @@ void main() {
       expect(m.recent.first.itemId, tracks[1].id);
       expect(engine2.calls.where((c) => c.startsWith('open')), isEmpty);
 
+      // BUG-444: the song goes on; only the next one is a new play.
+      Future<int> plays(int i) async =>
+          (await _tracks(s2)).firstWhere((x) => x.id == tracks[i].id).playCount;
+      final before = (await plays(1), await plays(4));
+      MusicPlayRecorder.of(s2);
       m.resume();
       await t.pump();
       expect(engine2.calls, contains('open:5:1:37000:true'));
+      expect((await plays(1), await plays(4)), before);
+      m.next();
+      await t.pump();
+      expect((await plays(1), await plays(4)), (before.$1, before.$2 + 1));
+    });
+
+    test('a drawn cover survives an update of the app on an iPhone '
+        '(BUG-444)', () {
+      String album(String app) =>
+          '/var/mobile/Containers/Data/Application/$app/Documents/Music/One';
+      final colour = generatedArtColour(
+        album('0A1B2C3D-0000-4000-8000-0123456789AB'),
+      );
+      expect(
+        generatedArtColour(album('FFEEDDCC-1111-4111-9111-BA9876543210')),
+        colour,
+      );
+      expect(generatedArtColour('/m/Music/One'), isNot(colour));
     });
 
     testWidgets('each profile keeps its own queue', (t) async {

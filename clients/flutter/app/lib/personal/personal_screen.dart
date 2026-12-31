@@ -1406,6 +1406,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                           name: l.personalSearch,
                           controller: _search,
                           child: TextField(
+                            autocorrect: false,
                             key: const ValueKey('personal-search'),
                             controller: _search,
                             decoration: searchDecoration(

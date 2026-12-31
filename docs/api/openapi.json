@@ -10752,7 +10752,8 @@
           "channel",
           "auto",
           "window",
-          "watching"
+          "watching",
+          "disks_busy"
         ],
         "properties": {
           "auto": {
@@ -10769,6 +10770,10 @@
           "channel": {
             "type": "string",
             "description": "`stable` or `beta`."
+          },
+          "disks_busy": {
+            "type": "boolean",
+            "description": "Data is being copied between the disks: one is being replaced or a\nsecond copy is made. A restart may make it begin again."
           },
           "error": {
             "type": [

@@ -22,6 +22,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 )
 
 // Retention of copies: by age, and by the number of days, weeks and months
@@ -342,6 +343,14 @@ func (m *Manager) mountSources(ctx context.Context, t Target) (done func(), err 
 			return done, failed(FailOther, "pool %q is not there", pool)
 		}
 		top := filepath.Join(m.Snapshots.Paths.Pools, pool)
+		if storage.ReadOnly(top) {
+			// A disk is missing (BUG-421): the copy matters most now, and nothing
+			// can change the files under it.
+			if err := bind(filepath.Join(top, sv), s); err != nil {
+				return done, err
+			}
+			continue
+		}
 		tmp := filepath.Join(top, "snapshots", ".backup-"+t.ID+"-"+sv)
 		if err := os.MkdirAll(filepath.Dir(tmp), 0o755); err != nil {
 			return done, err
@@ -379,12 +388,26 @@ func (m *Manager) writeManifest(dir string) error {
 
 var leftRE = regexp.MustCompile(`^\.(backup|restore)-([a-z0-9]{10})(-[a-z]+)?$`)
 
+// readOnly: f lies on a pool that lacks a disk; it is deleted when the disk is
+// there again (BUG-421).
+func (m *Manager) readOnly(f string) bool {
+	rel, err := filepath.Rel(m.Snapshots.Paths.Pools, f)
+	if err != nil {
+		return false
+	}
+	pool, _, _ := strings.Cut(rel, "/")
+	return pool != ".." && storage.ReadOnly(filepath.Join(m.Snapshots.Paths.Pools, pool))
+}
+
 // sweepBackup deletes the snapshots a cut off job of target id left; its
 // place is locked.
 func (m *Manager) sweepBackup(ctx context.Context, id string) error {
 	fs, _ := filepath.Glob(filepath.Join(m.Snapshots.Paths.Pools, "*", "snapshots", ".backup-"+id+"-*"))
 	var errs []error
 	for _, f := range fs {
+		if m.readOnly(f) {
+			continue
+		}
 		m.log().Warn("left by a job that was cut off", "path", f)
 		_, err := m.run(ctx, "btrfs", "subvolume", "delete", f)
 		errs = append(errs, err)
@@ -411,7 +434,7 @@ func (m *Manager) sweep(ctx context.Context) error {
 		fs, _ := filepath.Glob(glob)
 		for _, f := range fs {
 			x := leftRE.FindStringSubmatch(filepath.Base(f))
-			if x == nil {
+			if x == nil || m.readOnly(f) {
 				continue
 			}
 			var err error

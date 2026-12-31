@@ -5,6 +5,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/screens/experimental_settings.dart';
 import 'package:kinolune/screens/settings_screen.dart';
@@ -105,7 +106,11 @@ void main() {
       await settle(t);
       await openSettingsGroup(t, 'about');
       await openAdvancedSettings(t);
-      expect(await revealInSettings(t, find.byKey(key)), there);
+      // Store builds have no unfinished features (PKG-013).
+      expect(
+        await revealInSettings(t, find.byKey(key)),
+        there && AppFlavor.isFull,
+      );
       expect(
         find.byKey(const ValueKey('settings-experimental-achievements')),
         findsNothing,
