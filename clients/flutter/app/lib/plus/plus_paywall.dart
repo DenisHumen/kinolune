@@ -79,7 +79,9 @@ class _PlusPaywallState extends State<PlusPaywall> {
                       ),
                     ),
                     child: Center(
-                      child: box.maxWidth >= 840 ? _wide() : _narrow(),
+                      child: box.maxWidth >= 840
+                          ? _wide()
+                          : _narrow(box.maxHeight),
                     ),
                   ),
                 ),
@@ -142,29 +144,30 @@ class _PlusPaywallState extends State<PlusPaywall> {
     },
   );
 
-  Widget _narrow() => Builder(
-    builder: (context) => ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: MoonLamp(
-              size: (MediaQuery.sizeOf(context).height * .22).clamp(
-                96.0,
-                240.0,
-              ),
-              rise: true,
-            ),
-          ),
-          const _PlusName(centred: true),
-          const SizedBox(height: 26),
-          const _Benefits(),
-          const SizedBox(height: 28),
-          ..._body(context),
-        ],
-      ),
-    ),
+  /// What the words, the prices and the button take of a phone's screen.
+  static const _narrowWords = 612.0;
+
+  Widget _narrow(double height) => Builder(
+    builder: (context) {
+      // The moon takes what they leave: the price and the button are in
+      // sight at once (PKG-013). On the smallest phone nothing is left.
+      final moon = math.min(240.0, height - _narrowWords);
+      final roomy = moon >= 72;
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (roomy) Center(child: MoonLamp(size: moon, rise: true)),
+            const _PlusName(centred: true),
+            SizedBox(height: roomy ? 26 : 18),
+            const _Benefits(),
+            SizedBox(height: roomy ? 28 : 18),
+            ..._body(context),
+          ],
+        ),
+      );
+    },
   );
 
   List<Widget> _body(BuildContext context) {
@@ -245,7 +248,9 @@ class _PlusPaywallState extends State<PlusPaywall> {
     final date = until == null
         ? ''
         : DateFormat.yMMMd(Localizations.localeOf(context).toString())
-              .format(until.toLocal());
+              .format(until.toLocal())
+              // «31 груд. 2026 р.» stays on one line.
+              .replaceAll(' ', '\u00a0');
     return KPanel(
       key: const ValueKey('plus-paywall-status'),
       borderRadius: BorderRadius.circular(24),
