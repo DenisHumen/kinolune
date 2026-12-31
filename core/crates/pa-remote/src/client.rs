@@ -391,7 +391,9 @@ pub struct Client {
     /// TLS of the event stream (`None` for `http://`).
     ws_tls: Option<Arc<rustls::ClientConfig>>,
     connect_timeout: Duration,
-    session: Mutex<Session>,
+    /// One per sign-in: clients of other routes to the same server share it
+    /// ([`with_session_of`](Self::with_session_of)).
+    session: Arc<Mutex<Session>>,
     sink: Option<TokenSink>,
     /// The pinned certificate over HTTPS: the setup code is sent only
     /// after the server proved it for this certificate (BUG-046).
@@ -455,7 +457,7 @@ impl Client {
             http,
             ws_tls,
             connect_timeout: config.connect_timeout,
-            session: Mutex::new(Session::default()),
+            session: Arc::default(),
             sink: None,
             pinned,
             route: None,
@@ -487,6 +489,19 @@ impl Client {
     pub fn with_refresh_token(self, refresh_token: &str, sink: Option<TokenSink>) -> Self {
         lock(&self.session).refresh = Some(refresh_token.to_owned());
         Self { sink, ..self }
+    }
+
+    /// Goes on with the session of `other`, and its sink. A refresh token
+    /// works once: a client made for another route takes the place of one
+    /// that may still have requests under way, and two sessions with one
+    /// token look like a stolen token to the server (BUG-642).
+    #[must_use]
+    pub fn with_session_of(self, other: &Self) -> Self {
+        Self {
+            session: Arc::clone(&other.session),
+            sink: other.sink.clone(),
+            ..self
+        }
     }
 
     /// A client without a session yet; `sink` gets every refresh token.
