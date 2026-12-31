@@ -194,10 +194,13 @@ class _PlayerBarRowState extends State<PlayerBarRow>
     if (!mounted) return;
     final box = _box.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
+    // Less than any button: only the margins of a side whose buttons are all
+    // away. No glass is drawn round nothing (BUG-435).
+    final least = 16 * widget.layout.scale;
     final rects = [
       for (final k in _groups)
         switch (k.currentContext?.findRenderObject()) {
-          final RenderBox b when b.hasSize && b.size.width > 1 =>
+          final RenderBox b when b.hasSize && b.size.width > least =>
             b.localToGlobal(Offset.zero, ancestor: box) & b.size,
           _ => null,
         },
