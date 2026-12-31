@@ -10,6 +10,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/shell/film_route.dart';
 import 'package:kinolune/theme/page_change.dart';
+import 'package:kinolune/tv_mode/parts/tv_floor.dart';
 import 'package:kinolune/widgets/hero_art.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -123,6 +124,61 @@ void main() {
     await t.pump();
     expect(await change(t, each: stands), isTrue);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('out of its card: never two sharp pictures, and the card is '
+      'covered on the way there and back', (t) async {
+    await open(t, Section.movies);
+    // The light of the card is worked out outside the time of the test.
+    for (var i = 0; i < 20 && TvFloor.instance.focused == null; i++) {
+      await t.runAsync(() => Future<void>.delayed(_frame));
+      await t.pump(_frame);
+    }
+    await settle(t, 20);
+    expect(TvFloor.instance.focused, isNotNull);
+
+    double shown(String key) {
+      final f = find.byKey(ValueKey(key));
+      if (f.evaluate().isEmpty) return 0;
+      return switch (t.widget(f)) {
+        final Opacity o => o.opacity,
+        final RawImage i => i.opacity!.value,
+        _ => 1,
+      };
+    }
+
+    Rect window() => t.getRect(find.byKey(const ValueKey('film-window')));
+    Future<int> way(Rect card) async {
+      var frames = 0;
+      while (t.hasRunningAnimations && frames < 60) {
+        await t.pump(_frame);
+        if (find.byKey(const ValueKey('film-window')).evaluate().isEmpty) break;
+        frames++;
+        final poster = shown('film-poster'), light = shown('film-light');
+        if (poster > 0) {
+          expect(light, 1, reason: 'the page shows through at frame $frames');
+          final w = window();
+          expect(w.top, lessThanOrEqualTo(card.top + 1));
+          expect(w.bottom, greaterThanOrEqualTo(card.bottom - 1));
+          expect(w.left, lessThanOrEqualTo(card.left + 1));
+          expect(w.right, greaterThanOrEqualTo(card.right - 1));
+        }
+      }
+      return frames;
+    }
+
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pump();
+    await t.pump();
+    final card = window();
+    expect(card.width, lessThan(200));
+    expect(await way(card), greaterThan(10));
+    await settle(t, 20);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(await way(card), greaterThan(10));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('a computer: the page rises as a whole, as before, and keeps '

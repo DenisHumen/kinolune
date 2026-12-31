@@ -40,6 +40,11 @@ class TvFloor extends ChangeNotifier {
 
   void _changed() => notifyListeners();
 
+  /// The soft light of the card in the focus: what its picture melts into on
+  /// the way to its page. Null without one, or while it is being made.
+  TvSoftMap? get focused =>
+      _lamps.where((l) => l.mounted && l._on).lastOrNull?._map;
+
   /// How strong the walls are: the same light over the whole window, under
   /// everything (3.1). A page with a large picture has none.
   static const walls = .14;
