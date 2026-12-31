@@ -3135,6 +3135,7 @@
   "subtitlesOnlineSignedIn": "Вхід виконано",
   "subtitlesOnlineSubdlKey": "Ключ API SubDL (необов'язково)",
   "subtitlesOnlineSubdlKeyHint": "SubDL — друге джерело субтитрів. Безкоштовний ключ — на subdl.com (вхід → API); вставте його сюди. Без ключа шукаємо лише в OpenSubtitles.",
+  "subtitlesOnlineSubdlOnly": "У плеєрі: «Субтитри» → «Знайти субтитри». Вони надходять із SubDL.com, обліковий запис не потрібен.",
   "subtitlesOnlineSubtitle": "У плеєрі: «Субтитри» → «Знайти субтитри». Джерело — OpenSubtitles.com.",
   "subtitlesOnlineTitle": "Субтитри з інтернету",
   "subtitlesOverrideAss": "Замінювати стилі ASS",

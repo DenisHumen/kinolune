@@ -4,14 +4,23 @@
 // not finished, and no word of updates, which the store does by itself.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/subtitles/opensubtitles_section.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_trakt.dart';
 import 'support/test_app.dart';
+
+class _NoKeys extends FakeLibrary {
+  _NoKeys() : super(scanStepDelay: Duration.zero);
+
+  @override
+  bool get openSubtitlesHasProjectKey => false;
+}
 
 void main() {
   testWidgets('the settings of a store build name only what is ready', (
@@ -70,6 +79,33 @@ void main() {
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     }
+  });
+
+  testWidgets('no OpenSubtitles key: a store build says where the subtitles '
+      'are and asks for nothing', (t) async {
+    setSurface(t, const Size(402, 900));
+    final services = await demoServices(library: _NoKeys());
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t, 10);
+    t
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => const OnlineSubtitlesScreen(),
+          ),
+        );
+    await settle(t, 10);
+    await capture(t, 'subtitles-online');
+    expect(
+      find.byKey(const ValueKey('subtitles-online-subdl-only')),
+      AppFlavor.isFull ? findsNothing : findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('opensubtitles-key')),
+      AppFlavor.isFull ? findsOneWidget : findsNothing,
+    );
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
   });
 
   test('a store build does not name Last.fm without a key', () async {

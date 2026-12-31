@@ -9,6 +9,7 @@ import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/device_keys.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/plus/provider_proxy.dart';
 import 'package:kinolune/plus/provider_proxy_tile.dart';
@@ -424,14 +425,16 @@ void main() {
     await t.pump();
     final wanted = find.textContaining('This build has no OpenSubtitles key');
     final optional = find.textContaining('Subtitles come through Kinolune+');
-    expect((wanted.evaluate().length, optional.evaluate().length), (1, 0));
+    // PKG-013: a store build does not ask even then, SubDL is enough.
+    final asks = AppFlavor.isFull ? 1 : 0;
+    expect((wanted.evaluate().length, optional.evaluate().length), (asks, 0));
     await c.setEnabled(true);
     await t.pump();
     expect((wanted.evaluate().length, optional.evaluate().length), (0, 1));
     given = false;
     account.changed();
     await t.pump();
-    expect((wanted.evaluate().length, optional.evaluate().length), (1, 0));
+    expect((wanted.evaluate().length, optional.evaluate().length), (asks, 0));
   });
 
   testWidgets('nothing is shown without Kinolune+', (t) async {

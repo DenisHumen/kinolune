@@ -12008,6 +12008,10 @@
   "@subtitlesOnlineSubdlKeyHint": {
     "description": "Settings, subtitles from the internet: hint under the SubDL key field (PLAY-016)."
   },
+  "subtitlesOnlineSubdlOnly": "Open the player, then Subtitles → Find subtitles. They come from SubDL.com; no account is needed.",
+  "@subtitlesOnlineSubdlOnly": {
+    "description": "Settings, in a build with no OpenSubtitles key: the whole page of internet subtitles."
+  },
   "subtitlesOnlineSubtitle": "In the player: Subtitles → Find subtitles. The source is OpenSubtitles.com.",
   "subtitlesOnlineTitle": "Subtitles from the internet",
   "subtitlesOverrideAss": "Override ASS styles",
