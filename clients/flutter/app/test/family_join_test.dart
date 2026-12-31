@@ -294,8 +294,8 @@ void main() {
     await phone.joinAllow(phone.requests.single.id);
     await settle(t, 20);
     expect(tv.paired, isTrue);
-    expect(find.byKey(const ValueKey('family-join-done')), findsOneWidget);
-    expect(find.text(en.familyJoinDoneTitle('Pixel')), findsOneWidget);
+    // BUG-495: the page with «Watch», not a card on the first step.
+    expect(find.byKey(const ValueKey('find-devices-watch')), findsOneWidget);
   });
 
   testWidgets('BUG-043: the code shows once a trusted device answered', (
@@ -320,7 +320,7 @@ void main() {
 
     await phone.joinAllow(phone.requests.single.id);
     await settle(t, 20);
-    expect(find.byKey(const ValueKey('family-join-done')), findsOneWidget);
+    expect(find.byKey(const ValueKey('find-devices-done')), findsOneWidget);
   });
 
   // BUG-072: merging is offered on Home, not only in the settings.
