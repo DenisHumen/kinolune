@@ -77,6 +77,8 @@ Step 'UPD-09' 'Restart: the new version runs, with the same profile' {
 Step 'UPD-38' 'the new version says so once' { Wait-Text "updated to $New" 15 }
 Step 'UPD-44' 'what is new is a list' { Click "What's new"; Start-Sleep 2 }
 Step 'UPD-04' 'the last version is told' {
+  # The list hangs over the page until it is closed.
+  Click 'Dismiss'; Start-Sleep 1
   Open-About; Click 'Check for updates'; Wait-Text 'latest version' 30
 }
 Kq stop | Out-Null
