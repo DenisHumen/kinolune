@@ -134,6 +134,11 @@ void main() {
         classifySourceMessage('no local path for this source'),
         SourceErrorCode.notIndexable,
       );
+      // BUG-453: the server went away in the middle of an answer.
+      expect(
+        classifySourceMessage('connection closed before the response'),
+        SourceErrorCode.unreachable,
+      );
       // The earliest kind wins over words in the path.
       expect(
         classifySourceMessage('timed out: /not found/x'),

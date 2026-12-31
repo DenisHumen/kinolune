@@ -11083,7 +11083,7 @@
   "sourcesErrorInvalidPath": "The path contains characters this source does not allow.",
   "sourcesErrorNotADirectory": "The address points to a file, not to a folder.",
   "sourcesErrorNotIndexable": "Files from this kind of source cannot be added to the library yet.",
-  "sourcesErrorOther": "Something went wrong. The details below may help.",
+  "sourcesErrorOther": "Something went wrong. Try again.",
   "sourcesErrorPathNotFound": "The folder was not found. It may have been moved or renamed, or the drive is disconnected.",
   "sourcesErrorPermission": "Access denied. Check the permissions of the folder or the share.",
   "sourcesErrorRsaDisabled": "The server or the key uses RSA, and RSA keys are turned off in Settings → Library & sources. Turn them on or use an ed25519 or ECDSA key.",
