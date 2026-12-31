@@ -1796,6 +1796,13 @@ class AppServices extends ChangeNotifier {
       ..onSwitched = _onProfileSwitched
       ..addListener(notifyListeners)
       ..addListener(_updateTwitchShown);
+    // BUG-487: titles only a server names are not for a limited profile.
+    if (serverFamily case final family?) {
+      family
+        ..limited = (() => profileControl.restricted)
+        ..profileChanged();
+      profileControl.addListener(family.profileChanged);
+    }
     showTwitch.addListener(_updateTwitchShown);
     _updateTwitchShown();
     // BUG-260: the full size of a backdrop is megabytes: not over mobile data,
@@ -3621,6 +3628,7 @@ class AppServices extends ChangeNotifier {
   /// avatar, and the sources it sees (a folder white list hides others).
   Future<void> _onProfileSwitched(LibraryProfile active) async {
     profile.value = LocalProfile.fromCore(active);
+    serverFamily?.profileChanged();
     // UI-076: first what is going on for the old profile ends, then the new
     // one's things are read, which may take long: nothing the new person
     // plays goes to the old one's accounts or queue.
