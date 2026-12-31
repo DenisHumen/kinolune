@@ -15,6 +15,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/hash_dataset_settings.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -66,6 +67,7 @@ void main() {
     WidgetTester t, {
     String? picked,
     List<String>? saved,
+    String? query,
   }) async {
     final library = _Library();
     final services = await demoServices(library: library);
@@ -76,12 +78,15 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: HashDatasetSettings(
-              pick: (_) async => picked == null ? null : utf8.encode(picked),
-              save: (bytes, _) async {
-                saved?.add(utf8.decode(bytes));
-                return true;
-              },
+            body: SettingsFound(
+              query: query,
+              child: HashDatasetSettings(
+                pick: (_) async => picked == null ? null : utf8.encode(picked),
+                save: (bytes, _) async {
+                  saved?.add(utf8.decode(bytes));
+                  return true;
+                },
+              ),
             ),
           ),
         ),
@@ -145,6 +150,22 @@ void main() {
     expect(find.text(en.settingsHashVotesNone), findsOneWidget);
     expect(find.byType(HashVotesDialog), findsNothing);
     expect(saved, isEmpty);
+  });
+
+  testWidgets('the search shows the row with its buttons or nothing', (
+    t,
+  ) async {
+    for (final (query, found) in [
+      ('anime database', false),
+      (en.settingsHashVotesMake.toLowerCase(), true),
+      (en.settingsHashDatasetTitle.toLowerCase(), true),
+    ]) {
+      await show(t, query: query);
+      final n = found ? findsOneWidget : findsNothing;
+      expect(find.text(en.settingsHashDatasetTitle), n, reason: query);
+      expect(find.byKey(_load), n, reason: query);
+      expect(find.byKey(_votes), n, reason: query);
+    }
   });
 
   testWidgets('it is in the metadata settings, on a phone too', (t) async {

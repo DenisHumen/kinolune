@@ -154,6 +154,11 @@ class _HashDatasetSettingsState extends State<HashDatasetSettings> {
     if (_library == null) return const SizedBox.shrink();
     final l = context.l10n;
     final pairs = _pairs;
+    final state = pairs == null || pairs == 0
+        ? l.settingsHashDatasetNone
+        : l.settingsHashDatasetPairs(pairs);
+    // The search finds the row and its buttons together or not at all.
+    final buttons = [l.settingsHashDatasetLoad, l.settingsHashVotesMake];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -161,36 +166,38 @@ class _HashDatasetSettingsState extends State<HashDatasetSettings> {
           key: const ValueKey('settings-hash-dataset'),
           icon: Icons.fingerprint,
           title: l.settingsHashDatasetTitle,
-          subtitle: pairs == null || pairs == 0
-              ? l.settingsHashDatasetNone
-              : l.settingsHashDatasetPairs(pairs),
+          subtitle: state,
+          also: buttons,
           subtitleLines: 4,
           trailing: const SizedBox.shrink(),
         ),
         // The section shows no signs: the buttons start under the words.
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton.icon(
-              key: const ValueKey('settings-hash-dataset-load'),
-              onPressed: _busy ? null : () => _run(_load),
-              icon: const Icon(Icons.file_open_outlined),
-              label: Text(l.settingsHashDatasetLoad),
-            ),
-            if (pairs != null && pairs > 0)
+        SettingsExtra(
+          words: [l.settingsHashDatasetTitle, state, ...buttons],
+          child: Wrap(
+            spacing: 8,
+            children: [
               TextButton.icon(
-                key: const ValueKey('settings-hash-dataset-forget'),
-                onPressed: _busy ? null : () => _run(_forget),
-                icon: const Icon(Icons.delete_outline),
-                label: Text(l.settingsHashDatasetForget),
+                key: const ValueKey('settings-hash-dataset-load'),
+                onPressed: _busy ? null : () => _run(_load),
+                icon: const Icon(Icons.file_open_outlined),
+                label: Text(l.settingsHashDatasetLoad),
               ),
-            TextButton.icon(
-              key: const ValueKey('settings-hash-votes'),
-              onPressed: _busy ? null : () => _run(_export),
-              icon: const Icon(Icons.how_to_vote_outlined),
-              label: Text(l.settingsHashVotesMake),
-            ),
-          ],
+              if (pairs != null && pairs > 0)
+                TextButton.icon(
+                  key: const ValueKey('settings-hash-dataset-forget'),
+                  onPressed: _busy ? null : () => _run(_forget),
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(l.settingsHashDatasetForget),
+                ),
+              TextButton.icon(
+                key: const ValueKey('settings-hash-votes'),
+                onPressed: _busy ? null : () => _run(_export),
+                icon: const Icon(Icons.how_to_vote_outlined),
+                label: Text(l.settingsHashVotesMake),
+              ),
+            ],
+          ),
         ),
       ],
     );

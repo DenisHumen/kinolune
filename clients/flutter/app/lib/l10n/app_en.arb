@@ -2527,7 +2527,7 @@
   "@errorProvider": {
     "description": "UI-044: error code provider (metadata)."
   },
-  "errorSecrets": "The system's password store is locked — unlock it and press «Try again».",
+  "errorSecrets": "The system's password store is locked — unlock it and press “Try again”.",
   "@errorSecrets": {
     "description": "UI-044: error code secrets (keychain)."
   },
@@ -2611,7 +2611,7 @@
   "@familyJoinDoneBody": {
     "description": "SYNC-015: success."
   },
-  "familyJoinDoneTitle": "Joined: «{device}» let this device in",
+  "familyJoinDoneTitle": "Joined: “{device}” let this device in",
   "@familyJoinDoneTitle": {
     "description": "SYNC-015: success.",
     "placeholders": {
@@ -3870,7 +3870,7 @@
   "@frameSearchNoticeTurnOff": {
     "description": "Home card button: turn frame recognition off (META-042)."
   },
-  "frameSearchNoticeWhere": "You can turn it off at any time: Settings → Library & sources → Metadata → «Recognise anime by its frames».",
+  "frameSearchNoticeWhere": "You can turn it off at any time: Settings → Library & sources → Metadata → “Recognise anime by its frames”.",
   "@frameSearchNoticeWhere": {
     "description": "Home card: where the switch is in Settings (META-042)."
   },
@@ -3979,7 +3979,7 @@
   "@healthSettingsTileSubtitle": {
     "description": "Subtitle of the health row in Settings."
   },
-  "healthSourceError": "«{name}»: {error}",
+  "healthSourceError": "“{name}”: {error}",
   "@healthSourceError": {
     "description": "Health screen: the first failing source and its error in words.",
     "placeholders": {
@@ -4269,7 +4269,7 @@
   "@installCountNoticeTitle": {
     "description": "SUB-030: title of the one-time home card"
   },
-  "installCountNoticeWhere": "You can turn it off at any time: Settings → Profile → Privacy → «Count this install».",
+  "installCountNoticeWhere": "You can turn it off at any time: Settings → Profile → Privacy → “Count this install”.",
   "@installCountNoticeWhere": {
     "description": "SUB-030: where the switch is"
   },
@@ -5922,7 +5922,7 @@
       }
     }
   },
-  "newDeviceDoneTitle": "Settings from «{device}» are here",
+  "newDeviceDoneTitle": "Settings from “{device}” are here",
   "@newDeviceDoneTitle": {
     "description": "New device (UI-046): the phone's data arrived.",
     "placeholders": {
@@ -5977,7 +5977,7 @@
   "@newDeviceSendCodeHint": {
     "description": "Transfer screen (UI-046): how to find the code."
   },
-  "newDeviceSendDone": "«{device}» is set up: sources, profiles and settings are there.",
+  "newDeviceSendDone": "“{device}” is set up: sources, profiles and settings are there.",
   "@newDeviceSendDone": {
     "description": "Transfer screen (UI-046): the new device joined.",
     "placeholders": {
@@ -5999,7 +5999,7 @@
       }
     }
   },
-  "newDeviceSendTarget": "Transfer to «{device}»?",
+  "newDeviceSendTarget": "Transfer to “{device}”?",
   "@newDeviceSendTarget": {
     "description": "Transfer screen (UI-046): the new device's name from its QR code.",
     "placeholders": {
@@ -6016,7 +6016,7 @@
   "@newDeviceSendTitle": {
     "description": "Transfer screen on the phone (UI-046): title."
   },
-  "newDeviceSendWaiting": "Waiting for «{device}»… Keep this screen open.",
+  "newDeviceSendWaiting": "Waiting for “{device}”… Keep this screen open.",
   "@newDeviceSendWaiting": {
     "description": "Transfer screen (UI-046): the invitation is open.",
     "placeholders": {
@@ -6039,7 +6039,7 @@
   "nextcloudAddressHint": "cloud.example.com",
   "nextcloudAppPassword": "App password",
   "nextcloudAppPasswordHow": "Create an app password in your Nextcloud (Settings → Security → Devices & sessions) or ownCloud (Settings → Security → App passwords) and enter it here.",
-  "nextcloudBrowserHow": "The login page has opened in the browser. Sign in there and press «Grant access». Then come back here.",
+  "nextcloudBrowserHow": "The login page has opened in the browser. Sign in there and press “Grant access”. Then come back here.",
   "nextcloudBrowserOff": "This server does not offer the sign-in in the browser.",
   "nextcloudContinue": "Sign in in the browser",
   "nextcloudFinding": "Looking for the server…",
@@ -6888,7 +6888,7 @@
   "@plusPaywallElsewhere": {
     "description": "Page of the subscription, in place of the prices: the signed-in account has it from another store."
   },
-  "plusPaywallErrorAlreadyOwned": "You already have Kinolune+. Tap «Restore purchases».",
+  "plusPaywallErrorAlreadyOwned": "You already have Kinolune+. Tap “Restore purchases”.",
   "plusPaywallErrorNetwork": "No connection to the store. Check the internet and try again.",
   "plusPaywallErrorNotAllowed": "Purchases are turned off on this device.",
   "plusPaywallErrorStore": "The store isn't available right now. Try again later.",
@@ -7406,7 +7406,7 @@
     }
   },
   "reviewConfirm": "Correct",
-  "reviewDoneChosen": "Saved: «{title}», details are loading",
+  "reviewDoneChosen": "Saved: “{title}”, details are loading",
   "@reviewDoneChosen": {
     "placeholders": {
       "title": {
@@ -7424,7 +7424,7 @@
     }
   },
   "reviewDoneNotMedia": "Saved: the files are in My videos now",
-  "reviewDoneRule": "New files in «{folder}» will be recognized the same way",
+  "reviewDoneRule": "New files in “{folder}” will be recognized the same way",
   "@reviewDoneRule": {
     "placeholders": {
       "folder": {
@@ -7464,7 +7464,7 @@
   "@reviewFolderSection": {
     "description": "META-035: heading of the type/numbering section of the fix recognition page."
   },
-  "reviewHashNoticeBody": "The name said «{oldTitle}», the hash says «{newTitle}»",
+  "reviewHashNoticeBody": "The name said “{oldTitle}”, the hash says “{newTitle}”",
   "@reviewHashNoticeBody": {
     "description": "One corrected file: the work from the name and the work from the hash.",
     "placeholders": {
@@ -7528,7 +7528,7 @@
   "@reviewIdRenameDone": {
     "description": "Fix recognition: snackbar after the rename."
   },
-  "reviewIdRenameHint": "The folder becomes «{name}»",
+  "reviewIdRenameHint": "The folder becomes “{name}”",
   "@reviewIdRenameHint": {
     "description": "Fix recognition: the new folder name before renaming.",
     "placeholders": {
@@ -7749,7 +7749,7 @@
     }
   },
   "reviewPasteTitle": "Paste an ID or link",
-  "reviewPasteUnknown": "We can't read this. Paste a page link (themoviedb.org, thetvdb.com, anidb.net, myanimelist.net, shikimori.one) or an ID like «tvdb 81189».",
+  "reviewPasteUnknown": "We can't read this. Paste a page link (themoviedb.org, thetvdb.com, anidb.net, myanimelist.net, shikimori.one) or an ID like “tvdb 81189”.",
   "reviewRunChosen": "Now it is “{title}”",
   "@reviewRunChosen": {
     "description": "Going through the list: what was answered, beside «Undo». Nothing is saved yet.",
@@ -7809,7 +7809,7 @@
   "reviewStateCheck": "Check",
   "reviewStateManual": "No match",
   "reviewStripCheck": "This may be the wrong title: pick the right one or confirm",
-  "reviewStripChoose": "Choose «{title}»",
+  "reviewStripChoose": "Choose “{title}”",
   "@reviewStripChoose": {
     "placeholders": {
       "title": {
@@ -9395,9 +9395,10 @@
   "settingsAiEndpointKeyHint": "https only, for example https://api.example.com/v1",
   "settingsAiEndpointLabel": "OpenAI-compatible address",
   "settingsAiEndpointLocalHint": "For example http://localhost:11434/v1 (Ollama) or http://localhost:8080/v1 (llama.cpp)",
-  "settingsAiHint": "Suggests a title when no database knows it. Its matches are marked «Check».",
+  "settingsAiEndpointPhoneHint": "For example http://192.168.1.10:11434/v1: your computer with Ollama",
+  "settingsAiHint": "Suggests a title when no database knows it. Its matches are marked “Check”.",
   "settingsAiIncomplete": "Enter the address and the model name",
-  "settingsAiKeyHint": "Kept in the secure storage; sent only over https or to this computer. A local model usually needs none.",
+  "settingsAiKeyHint": "Kept in the secure storage; sent only over https or within this device. A local model usually needs none.",
   "settingsAiKeyLabel": "API key",
   "settingsAiMode": "Model",
   "settingsAiModeLocal": "Local model (llama.cpp, Ollama, LM Studio)",
@@ -10361,7 +10362,7 @@
     }
   },
   "settingsScanning": "Scanning…",
-  "settingsSearchEmpty": "No setting matches «{query}»",
+  "settingsSearchEmpty": "No setting matches “{query}”",
   "@settingsSearchEmpty": {
     "placeholders": {
       "query": {
@@ -13725,7 +13726,7 @@
   },
   "twitchFilterOffline": "Offline",
   "twitchFollow": "Follow",
-  "twitchFollowOpened": "{name} is in your Kinolune favorites. Press «Follow» on Twitch and come back — the button will update.",
+  "twitchFollowOpened": "{name} is in your Kinolune favorites. Press “Follow” on Twitch and come back — the button will update.",
   "@twitchFollowOpened": {
     "placeholders": {
       "name": {
@@ -13733,7 +13734,7 @@
       }
     }
   },
-  "twitchFollowQrHint": "The channel is in your Kinolune favorites. To follow it on Twitch, scan the code with your phone and press «Follow».",
+  "twitchFollowQrHint": "The channel is in your Kinolune favorites. To follow it on Twitch, scan the code with your phone and press “Follow”.",
   "twitchFollowing": "Following",
   "twitchFollowingOnTwitch": "Following on Twitch ✓",
   "twitchFollowingSignIn": "Sign in with Twitch to see the channels you follow.",
@@ -15214,9 +15215,9 @@
     "description": "TV panel button: a card on the phone plays this stream there."
   },
   "twitchUnfollow": "Unfollow",
-  "twitchUnfollowMessage": "The channel leaves your Kinolune favorites. Twitch lets apps only read follows, so the channel page opens on Twitch: press «Unfollow» there.",
-  "twitchUnfollowOpened": "Press «Unfollow» on Twitch and come back — the button will update.",
-  "twitchUnfollowQrHint": "The channel left your Kinolune favorites. To unfollow it on Twitch, scan the code with your phone and press «Unfollow».",
+  "twitchUnfollowMessage": "The channel leaves your Kinolune favorites. Twitch lets apps only read follows, so the channel page opens on Twitch: press “Unfollow” there.",
+  "twitchUnfollowOpened": "Press “Unfollow” on Twitch and come back — the button will update.",
+  "twitchUnfollowQrHint": "The channel left your Kinolune favorites. To unfollow it on Twitch, scan the code with your phone and press “Unfollow”.",
   "twitchUnfollowTitle": "Unfollow {name}?",
   "@twitchUnfollowTitle": {
     "placeholders": {
