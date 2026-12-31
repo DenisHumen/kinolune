@@ -1025,7 +1025,9 @@ class _PersonalTile extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      context.l10n.searchPersonalIn(hit.library.name),
+                      context.l10n.searchPersonalIn(
+                        context.l10n.placeName(hit.library.name),
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall,
