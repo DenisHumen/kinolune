@@ -8,6 +8,8 @@
 - **Задача:** SUB-043
 - **Связано:** [ADR-0026](0026-device-family-pairing.md), [ADR-0030](0030-lan-sync-transport.md), [ADR-0040](0040-app-pairing-and-lan-sync.md), [ADR-0074](0074-source-list-sync.md), [ADR-0129](0129-folder-sync.md), [ADR-0136](0136-subscription-ready-architecture.md), [ADR-0159](0159-family-join-lan.md), [ADR-0193](0193-server-family.md), [ADR-0194](0194-server-family-in-app.md), [ADR-0222](0222-cloud-account-client.md), [ADR-0228](0228-accounts-achievements-backend-admin.md), ADR-0262 (SRV-029, ещё не в main)
 
+> **Изменено 2027-01-01 (SUB-051, [ADR](NNNN-account-key.md), предложен):** с Kinolune+ ключ семьи по умолчанию хранится и у нашего бэкенда, и вошедшее в аккаунт устройство попадает в семью без нажатия. §1, §10 («прочитать её мы не можем»), §11 и два первых отклонённых варианта верны, только пока ключ аккаунта выключен.
+
 ## Контекст
 
 Владелец: сервер настроен на ПК, вход через Google или Apple. На новом телефоне после входа всё появляется само: сервер, медиатека, история. Ничего настраивать не нужно.
