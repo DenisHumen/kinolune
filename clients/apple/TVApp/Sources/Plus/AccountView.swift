@@ -105,6 +105,25 @@ struct AccountView: View {
                     note("Cloud features are off: \(reason)")
                 }
             }
+            if !cloud.later, let ask = Self.question(cloud.step) {
+                VStack(alignment: .leading, spacing: 22) {
+                    Text(ask.title).font(.system(size: 34, weight: .semibold)).foregroundStyle(p.text)
+                    Text(ask.body).font(.system(size: 27)).foregroundStyle(p.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 28) {
+                        Button(ask.yes) { Task { await cloud.join(agreed: true, moves: cloud.step == .separate) } }
+                            .buttonStyle(PillButtonStyle(kind: .primary))
+                            .accessibilityIdentifier("account-step-yes")
+                        Button("Not now") { cloud.notNow() }
+                            .buttonStyle(PillButtonStyle(kind: .secondary))
+                            .accessibilityIdentifier("account-step-later")
+                    }
+                }
+                .frame(maxWidth: 1200, alignment: .leading)
+                .focusSection()
+            } else if cloud.step == .waiting {
+                note("Open Kinolune once on another device of yours, with the latest version. Then everything comes by itself.")
+            }
             VStack(alignment: .leading, spacing: 16) {
                 Toggle("Sync through the cloud", isOn: Binding(
                     get: { cloud.status.enabled },
@@ -132,6 +151,30 @@ struct AccountView: View {
             .focusSection()
             // Down from the switch lands on «Sign out», not on the nearer «Delete».
             .defaultFocus($exitFocus, .signOut, priority: .userInitiated)
+        }
+    }
+
+    private struct Question {
+        let title: LocalizedStringKey
+        let body: LocalizedStringKey
+        let yes: LocalizedStringKey
+    }
+
+    /// SUB-051: what only the person can say.
+    private static func question(_ step: FamilyAccount?) -> Question? {
+        switch step {
+        case .ask:
+            Question(
+                title: "Let new devices join by themselves?",
+                body: "Sign in on a new device and your library, history and folder passwords are there. We will keep a key to them, too.",
+                yes: "Turn on"
+            )
+        case .separate:
+            Question(
+                title: "Your other devices are apart from this one",
+                body: "Join them? The library and the history will come from there.", yes: "Join"
+            )
+        default: nil
         }
     }
 

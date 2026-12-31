@@ -371,3 +371,11 @@
 "The session has ended. Sign in again." = "Сеанс закончился. Войдите снова.";
 "This way to sign in is not available now." = "Этот способ входа сейчас недоступен.";
 "The account service answered with an error. Try later." = "Сервис аккаунтов ответил с ошибкой. Попробуйте позже.";
+"Let new devices join by themselves?" = "Подключать новые устройства сами?";
+"Sign in on a new device and your library, history and folder passwords are there. We will keep a key to them, too." = "Войдите в аккаунт на новом устройстве — медиатека, история и пароли папок уже там. Ключ от них будет храниться и у нас.";
+"Turn on" = "Включить";
+"Not now" = "Не сейчас";
+"Your other devices are apart from this one" = "Остальные ваши устройства — отдельно";
+"Join them? The library and the history will come from there." = "Объединить? Медиатека и история придут оттуда.";
+"Join" = "Объединить";
+"Open Kinolune once on another device of yours, with the latest version. Then everything comes by itself." = "Откройте Kinolune один раз на другом своём устройстве, с последней версией. Дальше всё придёт само.";

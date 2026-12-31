@@ -8,6 +8,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var browse: BrowseModel
+    @EnvironmentObject private var cloud: CloudSync
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var profiles: ProfileModel
     @StateObject private var dwell = FocusDwell()
@@ -85,7 +86,10 @@ struct HomeView: View {
         case .ready where browse.home.isEmpty:
             EmptyLibraryNote(
                 title: String(localized: "Your library is empty"),
-                detail: String(localized: "Movies and shows appear here after a source is scanned."),
+                // SUB-051: they come from the person's other devices.
+                detail: cloud.step == .waiting
+                    ? String(localized: "Open Kinolune once on another device of yours, with the latest version. Then everything comes by itself.")
+                    : String(localized: "Movies and shows appear here after a source is scanned."),
                 id: "home-empty",
                 openSources: openSources,
                 openDemo: browse.demoOffered ? startDemo : nil
