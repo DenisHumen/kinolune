@@ -66,6 +66,29 @@ void main() {
     expect(await c.signIn(_google, (_) async => true), isTrue);
   });
 
+  test('the page in the browser speaks the language of the app', () async {
+    final c = controller();
+    Uri? plain, asked;
+    await c.signIn(_google, (url) async {
+      plain = url;
+      return true;
+    });
+    final d = AccountController(
+      backend: HttpAccountBackend(server.baseUrl),
+      store: MemorySecureStore(),
+      entitlements: MemoryEntitlements(),
+    );
+    await d.signIn(_google, language: 'uk', (url) async {
+      asked = url;
+      // A TV draws it as a code for the phone: the same page.
+      expect(d.pendingUrl, url);
+      return true;
+    });
+    expect(plain!.queryParameters, isNot(contains('hl')));
+    expect(asked!.queryParameters['hl'], 'uk');
+    expect(d.phase, AccountPhase.signedIn);
+  });
+
   test('a way that is off says so', () async {
     server.offered = [];
     final c = controller();

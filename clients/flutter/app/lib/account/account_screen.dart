@@ -159,7 +159,7 @@ class _AccountScreenState extends State<AccountScreen> {
       if (byHand) return true;
       _opened = true;
       return _browse(url);
-    });
+    }, language: Localizations.localeOf(context).languageCode);
     if (!mounted) return;
     setState(() => _opening = null);
     // What went wrong stands on the page itself ([SignInChoice]).
