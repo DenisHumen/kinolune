@@ -40,6 +40,19 @@ class _Library extends FakeLibrary {
   }
 }
 
+/// One source of it cannot be opened at all.
+class _Broken extends FakeLibrary {
+  String? off;
+  final started = <String?>[];
+
+  @override
+  Stream<ScanProgress> scan({String? sourceId}) async* {
+    started.add(sourceId);
+    if (sourceId == off) throw StateError('connection refused');
+    yield ScanProgress(phase: ScanPhase.done, sourceId: sourceId);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -129,6 +142,27 @@ void main() {
     expect(library.started, hasLength(3));
     library.finish();
     await pumpEventQueue();
+  });
+
+  test('a source that cannot be opened does not stop the others', () async {
+    final library = _Broken();
+    final services = await demoServices(empty: true, library: library);
+    for (final name in ['off', 'on']) {
+      await services.createSource(
+        SourceDraft(
+          type: SourceType.webdav,
+          name: name,
+          address: 'http://192.168.1.20:8080/$name/',
+        ),
+      );
+    }
+    final [off, on] = services.managedSources;
+    library.off = off.id;
+    await services.scan();
+    expect(library.started, [off.id, on.id]);
+    expect(services.sessionScans[off.id]!.error, contains('refused'));
+    expect(services.sessionScans[on.id]!.error, isNull);
+    expect(services.scanProgress?.error, contains('off: '));
   });
 
   testWidgets('a failed scan is told in the row of its source', (t) async {

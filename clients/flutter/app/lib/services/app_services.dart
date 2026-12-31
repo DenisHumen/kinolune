@@ -2656,21 +2656,27 @@ class AppServices extends ChangeNotifier {
         // last update, which has no error of its own then.
         String? refused;
         String? failed;
-        await for (final p in library.scan(sourceId: s.id)) {
-          _scan = p;
-          sourceError ??= p.error;
-          if (p.phase == ScanPhase.connecting) refused ??= p.error;
-          if (p.isDone) {
-            found += p.filesFound;
-            _filesFound[s.id] = p.filesFound;
-            if (p.error != null) {
-              failed = '${s.name}: ${p.error}';
-            } else {
-              // The core has put the source's name in front.
-              failed = refused;
+        try {
+          await for (final p in library.scan(sourceId: s.id)) {
+            _scan = p;
+            sourceError ??= p.error;
+            if (p.phase == ScanPhase.connecting) refused ??= p.error;
+            if (p.isDone) {
+              found += p.filesFound;
+              _filesFound[s.id] = p.filesFound;
+              if (p.error != null) {
+                failed = '${s.name}: ${p.error}';
+              } else {
+                // The core has put the source's name in front.
+                failed = refused;
+              }
             }
+            notifyListeners();
           }
-          notifyListeners();
+        } catch (e) {
+          // One that cannot be opened does not stop the others (BUG-454).
+          sourceError ??= '$e';
+          failed = '${s.name}: $e';
         }
         scanningSources.remove(s.id);
         // Corrected meanwhile: its turn comes again, with the new way in.
