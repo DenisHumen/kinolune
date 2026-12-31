@@ -116,6 +116,48 @@ void _say(BuildContext context, String text) {
     ..showSnackBar(SnackBar(content: Text(text)));
 }
 
+/// The download of [itemIds] to wait for when every one of them is here or
+/// on its way (BUG-486): there is nothing left to queue.
+OfflineDownload? offlineUnderWay(
+  OfflineController offline,
+  Iterable<String> itemIds,
+) {
+  OfflineDownload? active;
+  for (final id in itemIds) {
+    final d = offline.stateOf(id);
+    if (d != null && d.state.isActive) {
+      // The one that runs says more than the ones behind it.
+      if (active == null || d.state == OfflineState.running) active = d;
+    } else if (d?.state != OfflineState.done) {
+      return null;
+    }
+  }
+  return active;
+}
+
+/// Queues [itemIds] and tells the result; what is on its way already is
+/// said, not queued again.
+Future<void> runOfflineDownloads(
+  BuildContext context,
+  List<String> itemIds,
+) async {
+  final offline = Services.read(context).offline;
+  if (offline == null) return;
+  if (offlineUnderWay(offline, itemIds) case final d?) {
+    _say(
+      context,
+      offlineStateText(
+        context.l10n,
+        Localizations.localeOf(context),
+        d,
+        offline.settings,
+      ),
+    );
+    return;
+  }
+  await runOfflineDownload(context, (o) => o.downloadItems(itemIds));
+}
+
 /// Runs a download action and tells the result in a snackbar.
 Future<void> runOfflineDownload(
   BuildContext context,
@@ -484,12 +526,7 @@ Widget? offlineListButton(
           label: done ? context.l10n.offlineDownloaded : label,
           selected: done,
           progress: busy && !done ? there / network.length : null,
-          onPressed: done
-              ? null
-              : () => runOfflineDownload(
-                  context,
-                  (o) => o.downloadItems(network),
-                ),
+          onPressed: done ? null : () => runOfflineDownloads(context, network),
         );
       }
       return KButton(
@@ -497,10 +534,7 @@ Widget? offlineListButton(
             ? Icons.download_done_rounded
             : (busy ? Icons.downloading_rounded : Icons.download_outlined),
         label: done ? context.l10n.offlineDownloaded : label,
-        onPressed: done
-            ? null
-            : () =>
-                  runOfflineDownload(context, (o) => o.downloadItems(network)),
+        onPressed: done ? null : () => runOfflineDownloads(context, network),
       );
     },
   );

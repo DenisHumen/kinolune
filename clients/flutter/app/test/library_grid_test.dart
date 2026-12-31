@@ -660,6 +660,23 @@ void main() {
       expect(find.text('on this device'), findsNothing);
       await _tapKey(t, 'item-menu-download');
       expect(backend.items.map((d) => d.itemId).toSet(), {'e-1', 'e-2'});
+
+      // BUG-486: on its way: the entry says so and does not queue it again.
+      await settle(t, 40);
+      await t.tap(_poster('s-harbor'), buttons: kSecondaryMouseButton);
+      await settle(t, 4);
+      final entry = t.widget<LongPressMenuEntry>(
+        find.byKey(const ValueKey('item-menu-download')),
+      );
+      expect(entry.enabled, isFalse);
+      expect(find.text('on this device'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('item-menu-download')),
+          matching: find.textContaining(RegExp('Queued|Downloading|Waiting')),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('long press on a phone, Play opens the player', (t) async {

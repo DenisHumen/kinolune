@@ -40,7 +40,6 @@ import '../widgets/glass_pill.dart';
 import '../widgets/named_field.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/waiting.dart';
-import 'library_item_menu.dart' show showLibraryItemMenu;
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
@@ -766,33 +765,11 @@ Future<void> _menu(
   Offset at, {
   ItemBadge? badge,
 }) async {
-  final services = Services.read(context);
-  final show = item.showId;
-  LibraryItem? of;
-  try {
-    if (item.kind != ItemKind.episode) {
-      badge = (await services.queries
-          .badges(item.kind)
-          .first
-          .timeout(const Duration(milliseconds: 300)))[item.id];
-    } else if (show != null) {
-      of = await services.library.item(show);
-    }
-  } catch (_) {
-    // The menu opens without it.
-  }
-  if (!context.mounted) return;
   // The menu may take the item away (deleted, moved to «Личное»), and its
   // card with [context].
   final screen = context.findAncestorStateOfType<_SearchScreenState>();
   final all = context.findAncestorStateOfType<_SearchAllScreenState>();
-  await showLibraryItemMenu(
-    context,
-    item,
-    position: at,
-    badge: badge,
-    show: of,
-  );
+  await searchCardMenu(context, item, at, badge: badge);
   screen?._again();
   all?._again();
 }
@@ -1253,11 +1230,15 @@ class _HistoryListState extends State<_HistoryList> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              l.searchHistoryTitle,
-              style: Theme.of(context).textTheme.titleLarge,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            Semantics(
+              container: true,
+              header: true,
+              child: Text(
+                l.searchHistoryTitle,
+                style: Theme.of(context).textTheme.titleLarge,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             SizedBox(height: d.isTv ? 10 : 12),
             Wrap(

@@ -11,6 +11,7 @@
 // With KINOLUNE_SCREENSHOTS_DIR set it writes docs/screenshots/progress/
 // ui-057 pictures.
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -256,6 +257,8 @@ void main() {
         // The card is the last one of the row: no frame, the date.
         await _showRowEnd(t);
         final card = find.byKey(showUpcomingKey);
+        // BUG-486: a screen reader says it once.
+        expect(t.getSemantics(card).label, isNot(contains(l.airingCardTitle)));
         expect(card, findsOneWidget);
         expect(
           find.descendant(of: card, matching: find.text(date)),
@@ -351,6 +354,13 @@ void main() {
         }
         // Saturday 28 November: within the week too.
         expect(_text(t, airingBadgeKey(_animeId)), l.airingBadgeNext('sat'));
+        // BUG-486: a narrow poster cuts nothing off.
+        for (final id in [_showId, _animeId]) {
+          final text = t.renderObject<RenderParagraph>(
+            find.byKey(airingBadgeKey(id)),
+          );
+          expect(text.size.width, text.getMaxIntrinsicWidth(double.infinity));
+        }
         if (locale == 'ru') await capture(t, 'ui-057-posters-$name');
         await _close(t);
       });
