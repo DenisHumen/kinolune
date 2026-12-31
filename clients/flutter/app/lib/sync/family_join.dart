@@ -645,6 +645,7 @@ class FamilyJoinOffer extends StatefulWidget {
     this.onJoined,
     this.onWatch,
     this.onLater,
+    this.onOffer,
     this.main = false,
     this.art = true,
     this.poll = const Duration(seconds: 3),
@@ -670,6 +671,9 @@ class FamilyJoinOffer extends StatefulWidget {
   /// «Не сейчас» next to «Присоединиться» (BUG-072, the Home banner); no
   /// button without it.
   final VoidCallback? onLater;
+
+  /// Told whether there is somebody to join, each time that changes.
+  final ValueChanged<bool>? onOffer;
 
   /// How often it looks for families.
   final Duration poll;
@@ -741,6 +745,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         .join(';');
     if (key(list) == key(_families)) return;
     setState(() => _families = list);
+    widget.onOffer?.call(list.isNotEmpty);
   }
 
   /// The same account on both sides: the page of the search does the rest.
@@ -1105,7 +1110,10 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
 /// is not something to look for in the settings. Shows while this device is
 /// not in a family and sees one on the LAN; «Не сейчас» hides it for a week.
 class HomeFamilyBanner extends StatefulWidget {
-  const HomeFamilyBanner({super.key});
+  const HomeFamilyBanner({super.key, this.onOffer});
+
+  /// Told when the card comes and goes ([FamilyJoinOffer.onOffer]).
+  final ValueChanged<bool>? onOffer;
 
   /// How long «Не сейчас» keeps it hidden.
   static const snooze = Duration(days: 7);
@@ -1147,6 +1155,7 @@ class _HomeFamilyBannerState extends State<HomeFamilyBanner> {
       ),
     );
     setState(() => _hidden = true);
+    widget.onOffer?.call(false);
   }
 
   @override
@@ -1156,7 +1165,7 @@ class _HomeFamilyBannerState extends State<HomeFamilyBanner> {
     return PadUnlessEmpty(
       key: const ValueKey('home-family-banner'),
       padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
-      child: FamilyJoinOffer(onLater: _later),
+      child: FamilyJoinOffer(onLater: _later, onOffer: widget.onOffer),
     );
   }
 }
