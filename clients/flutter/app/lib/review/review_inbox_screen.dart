@@ -1467,7 +1467,8 @@ class _ReviewQuestionState extends State<ReviewQuestion> {
             children: [
               year,
               const SizedBox(width: 12),
-              Padding(padding: const EdgeInsets.only(bottom: 14), child: go),
+              // Its middle on the middle of the field, which is higher.
+              Padding(padding: const EdgeInsets.only(bottom: 16), child: go),
             ],
           ),
         ] else

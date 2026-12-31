@@ -7724,7 +7724,7 @@
       }
     }
   },
-  "reviewPasteField": "Link or ID: TMDB, TheTVDB, AniDB, MyAnimeList, Shikimori",
+  "reviewPasteField": "TMDB, TheTVDB, AniDB, MyAnimeList, Shikimori",
   "reviewPasteFromClipboard": "Paste from clipboard",
   "reviewPasteNothing": "Nothing found for this {site} ID",
   "@reviewPasteNothing": {

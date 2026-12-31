@@ -114,7 +114,8 @@ final class ShareSheet {
       let data = LPLinkMetadata()
       data.title = title
       if let icon = UIImage(named: "AppIcon60x60") ?? UIImage(named: "AppIcon") {
-        data.iconProvider = NSItemProvider(object: icon)
+        // An icon would be a small square on a white plate; a picture fills it.
+        data.imageProvider = NSItemProvider(object: icon)
       }
       return data
     }

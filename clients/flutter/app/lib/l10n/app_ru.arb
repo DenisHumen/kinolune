@@ -1979,7 +1979,7 @@
   "reviewNumberingSeasonHint": "как в имени",
   "reviewPasteButton": "Найти",
   "reviewPasteFailed": "Не удалось найти: {error}",
-  "reviewPasteField": "Ссылка или ID: TMDB, TheTVDB, AniDB, MyAnimeList, Shikimori",
+  "reviewPasteField": "TMDB, TheTVDB, AniDB, MyAnimeList, Shikimori",
   "reviewPasteFromClipboard": "Вставить из буфера",
   "reviewPasteNothing": "По этому ID {site} ничего не нашли",
   "reviewPasteTitle": "Вставить ID или ссылку",
