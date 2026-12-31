@@ -564,6 +564,21 @@ class _SourceCard extends StatelessWidget {
     };
   }
 
+  /// BUG-514: the scan could not reach the source, and it has answered since:
+  /// «Online» with «did not answer in time» under it says two things.
+  bool _answeredSince(({DateTime at, String? error}) scan) {
+    final checked = source.status.checkedAt;
+    final error = scan.error;
+    return error != null &&
+        source.status.online == true &&
+        checked != null &&
+        checked.isAfter(scan.at) &&
+        const {
+          SourceErrorCode.unreachable,
+          SourceErrorCode.timedOut,
+        }.contains(classifySourceMessage(error));
+  }
+
   static DateTime? _lastScan(AppServices services, ManagedSource s) =>
       [s.status.lastScanFinishedAt, services.sessionScans[s.id]?.at]
           .whereType<DateTime>()
@@ -585,7 +600,9 @@ class _SourceCard extends StatelessWidget {
     final rawError = reading
         ? null
         : source.status.currentError ??
-              (session != null && session.at == lastScan
+              (session != null &&
+                      session.at == lastScan &&
+                      !_answeredSince(session)
                   ? session.error
                   : null);
     bool pickFolder(String error) =>

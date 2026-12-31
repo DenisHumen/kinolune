@@ -278,6 +278,39 @@ void main() {
       expect(fix, findsNothing);
     });
 
+    testWidgets('a source that answers again has no old error under it '
+        '(BUG-514)', (t) async {
+      setSurface(t, const Size(1280, 900));
+      final library = _HoldingLibrary()..scanError = 'request timed out';
+      final s = await demoServices(library: library);
+      final source = s.managedSources.firstWhere((m) => m.scanIntoLibrary);
+      unawaited(s.scan(sourceId: source.id));
+      await settle(t, 6);
+      await open(t, s);
+      final card = find.byKey(ValueKey('source-card-${source.id}'));
+      final trouble = find.descendant(
+        of: card,
+        matching: find.text(en.sourcesErrorTimedOut),
+      );
+      expect(trouble, findsOneWidget);
+      await s.checkSource(source.id);
+      await settle(t, 6);
+      expect(trouble, findsNothing);
+      // What an answer does not settle stays.
+      library.scanError = 'authentication failed';
+      unawaited(s.scan(sourceId: source.id));
+      await settle(t, 6);
+      await s.checkSource(source.id);
+      await settle(t, 6);
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text(en.sourcesErrorAuth),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a playlist with nothing to play is no folder (BUG-512)', (
       t,
     ) async {
@@ -411,6 +444,13 @@ class _HoldingLibrary extends FakeLibrary implements LibraryHoldings {
   _HoldingLibrary() : super.items(const []);
 
   String empty = '';
+  String? scanError;
+
+  @override
+  Stream<ScanProgress> scan({String? sourceId}) => switch (scanError) {
+    null => super.scan(sourceId: sourceId),
+    final e => Stream.value(ScanProgress(phase: ScanPhase.done, error: e)),
+  };
 
   @override
   Future<Map<String, SourceContents>> sourceHoldings() async => {

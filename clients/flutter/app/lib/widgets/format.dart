@@ -151,8 +151,15 @@ class Album {
 }
 
 /// A file's place for people (DSN-045): the folder of the app's container on
-/// an iPhone is «This device», the rest of the path stays as it is.
+/// an iPhone is «This device», the rest of the path stays as it is. On
+/// Android the memory of the phone is too, and the app's own folder there is
+/// one nobody can open (BUG-513).
 String displayFilePath(AppLocalizations l, String path) {
+  if (_androidPrivate.hasMatch(path)) return l.devicesThisDeviceTag;
+  if (_androidShared.firstMatch(path) case final m?) {
+    final rest = path.substring(m.end).split('/').where((s) => s.isNotEmpty);
+    return [l.devicesThisDeviceTag, ...rest].join(' / ');
+  }
   final m = _iosContainer.firstMatch(path);
   if (m == null) {
     // BUG-220: of a folder of another app, only what «Files» shows.
@@ -164,6 +171,14 @@ String displayFilePath(AppLocalizations l, String path) {
   final hidden = rest.isEmpty || rest.first == 'Library';
   return [l.devicesThisDeviceTag, if (!hidden) ...rest].join(' / ');
 }
+
+final _androidPrivate = RegExp(
+  r'^(?:file://)?/data/(?:data|user/\d+|user_de/\d+)/[^/]+(?:/|$)',
+);
+
+final _androidShared = RegExp(
+  r'^(?:file://)?(?:/storage/emulated/\d+|/sdcard)(?:/|$)',
+);
 
 final _iosOther = RegExp(
   r'^(?:file://)?/.*/(?:Containers/Shared/AppGroup/[0-9A-Fa-f-]{36}'

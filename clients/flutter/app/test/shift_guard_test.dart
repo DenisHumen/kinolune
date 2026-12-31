@@ -48,5 +48,20 @@ void main() {
     );
     expect(displayFilePath(l, '$box/Library/Application Support/x'), here);
     expect(displayFilePath(l, '/srv/media'), '/srv/media');
+    // BUG-513: the memory of an Android phone, and the app's own folder.
+    final phone = l.devicesThisDeviceTag;
+    expect(
+      displayFilePath(l, '/data/user/0/app.kinolune/app_flutter/Kinolune'),
+      phone,
+    );
+    expect(displayFilePath(l, '/storage/emulated/0'), phone);
+    expect(
+      displayFilePath(l, '/storage/emulated/0/Movies/Family'),
+      '$phone / Movies / Family',
+    );
+    expect(
+      displayFilePath(l, '/storage/1A2B-3C4D/Films'),
+      '/storage/1A2B-3C4D/Films',
+    );
   });
 }
