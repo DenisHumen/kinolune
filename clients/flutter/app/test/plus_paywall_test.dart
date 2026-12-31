@@ -321,6 +321,21 @@ void main() {
     expect(_key('plus-paywall-buy'), findsOneWidget);
   });
 
+  testWidgets('a store late with the end is asked again', (t) async {
+    final until = DateTime.now().add(const Duration(minutes: 5));
+    store.emit(PlusStatus(active: true, expiresAt: until, willRenew: false));
+    await open(t);
+    expect(_key('plus-paywall-status'), findsOneWidget);
+    // The end: the store still answers with what it knew.
+    await t.pump(const Duration(minutes: 5, seconds: 2));
+    expect(_key('plus-paywall-status'), findsOneWidget);
+    store.expire();
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpAndSettle();
+    expect(_key('plus-paywall-status'), findsNothing);
+    expect(_key('plus-paywall-buy'), findsOneWidget);
+  });
+
   testWidgets('store errors are explained', (t) async {
     await open(t);
     for (final (kind, text) in [

@@ -83,7 +83,19 @@ class _PlusPaywallState extends State<PlusPaywall> {
     // A second later: the store's clock decides, not this one.
     final left = until.difference(DateTime.now()) + const Duration(seconds: 1);
     if (left.isNegative) return;
-    _end = Timer(left, () => unawaited(c.refresh()));
+    _end = Timer(left, () => unawaited(_askAtEnd(until)));
+  }
+
+  /// Seconds after the end the store may still call the subscription active:
+  /// asks again for a minute, unless it is over or renewed.
+  Future<void> _askAtEnd(DateTime until, [int asked = 1]) async {
+    await c.refresh();
+    if (!mounted || asked >= 6) return;
+    if (!c.status.active || c.status.expiresAt != until) return;
+    _end = Timer(
+      const Duration(seconds: 10),
+      () => unawaited(_askAtEnd(until, asked + 1)),
+    );
   }
 
   @override
@@ -133,6 +145,11 @@ class _PlusPaywallState extends State<PlusPaywall> {
                   : 8 + MediaQuery.paddingOf(context).left,
               child: IconButton(
                 tooltip: l.commonBack,
+                // The page scrolls under it.
+                style: IconButton.styleFrom(
+                  backgroundColor: Theme.of(context).scaffoldBackgroundColor
+                      .withValues(alpha: .8),
+                ),
                 onPressed: () => Navigator.of(context).maybePop(),
                 icon: const BackButtonIcon(),
               ),
