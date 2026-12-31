@@ -10,6 +10,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -169,6 +170,14 @@ void main() {
     await t.tap(online);
     await settle(t);
     final save = find.byKey(const ValueKey('opensubtitles-save'));
+    if (!AppFlavor.keylessServices) {
+      // A store build does not ask for a key of one's own (PKG-013).
+      expect(save, findsNothing);
+      expect(find.textContaining('ключ'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+      return;
+    }
     await showClear(t, save);
     await t.tap(save);
     await settle(t);

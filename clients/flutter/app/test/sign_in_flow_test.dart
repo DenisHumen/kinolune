@@ -11,12 +11,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/sign_in_ways.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/services/secure_store.dart';
 
 import 'support/fake_account_backend.dart';
 
 const _apple = AccountProvider.apple;
 const _google = AccountProvider.google;
+
+/// While the backend takes Google only: a store build shows nothing that does
+/// not work yet (PKG-013).
+final onlyGoogle = [
+  const SignInWay(_google, SignInWayState.ready),
+  if (AppFlavor.isFull) const SignInWay(_apple, SignInWayState.soon),
+];
 
 void main() {
   late FakeAccountServer server;
@@ -39,7 +47,7 @@ void main() {
   test('Apple becomes a button without a new release', () async {
     final c = controller();
     await c.loadSignInWays();
-    expect(c.signInWays.last, const SignInWay(_apple, SignInWayState.soon));
+    expect(c.signInWays, onlyGoogle);
     server.offered = ['apple', 'google', 'carrier-pigeon'];
     await c.loadSignInWays();
     expect(c.signInWays.every((w) => w.ready), isTrue);
@@ -54,8 +62,7 @@ void main() {
     server.offered = null;
     final c = controller();
     await c.loadSignInWays();
-    expect(c.signInWays.first, const SignInWay(_google, SignInWayState.ready));
-    expect(c.signInWays.last, const SignInWay(_apple, SignInWayState.soon));
+    expect(c.signInWays, onlyGoogle);
     expect(await c.signIn(_google, (_) async => true), isTrue);
   });
 

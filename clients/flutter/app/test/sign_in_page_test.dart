@@ -18,6 +18,7 @@ import 'package:kinolune/account/account_entry.dart';
 import 'package:kinolune/account/account_screen.dart';
 import 'package:kinolune/account/sign_in_button.dart';
 import 'package:kinolune/account/sign_in_ways.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
@@ -117,7 +118,7 @@ void main() {
     expect(b.calls, isEmpty);
     expect(c.phase, AccountPhase.signedOut);
     await _end(t, c);
-  });
+  }, skip: !AppFlavor.isFull);
 
   testWidgets('Apple becomes a button by itself, equal to Google', (t) async {
     final b = SignInBackend(offered: AccountProvider.values.toSet());
@@ -132,6 +133,15 @@ void main() {
     expect(b.calls, ['start apple']);
     await _end(t, c);
   });
+
+  testWidgets('a store build shows no button without use', (t) async {
+    final c = signInController(SignInBackend());
+    await _open(t, c);
+    expect(_key('account-sign-in-google'), findsOne);
+    expect(_key('account-sign-in-apple'), findsNothing);
+    expect(find.text('Soon'), findsNothing);
+    await _end(t, c);
+  }, skip: AppFlavor.isFull);
 
   testWidgets('screen readers: two buttons, one of them dimmed', (t) async {
     final semantics = t.ensureSemantics();
@@ -154,7 +164,7 @@ void main() {
     );
     semantics.dispose();
     await _end(t, c);
-  });
+  }, skip: !AppFlavor.isFull);
 
   testWidgets('without a file of the brand there is no mark', (t) async {
     // Nothing that imitates one: the button has its words only.
@@ -216,11 +226,20 @@ void main() {
   ]) {
     testWidgets('the marks keep the rules of the brands: $name', (t) async {
       SignInMarks.debugDraw = box;
-      final c = signInController(SignInBackend());
+      final c = signInController(
+        // A store build has no button without use (PKG-013).
+        AppFlavor.isFull
+            ? SignInBackend()
+            : SignInBackend(offered: AccountProvider.values.toSet()),
+      );
       await _open(t, c, ff: ff, size: size);
       // The button under the remote stands forward: measured at rest.
       if (ff == FormFactor.tv) {
         await pressKey(t, LogicalKeyboardKey.arrowDown);
+        // Both buttons work there: one step more.
+        if (!AppFlavor.isFull) {
+          await pressKey(t, LogicalKeyboardKey.arrowDown);
+        }
         await settle(t, 20);
       }
       Rect at(String k) => t.getRect(_key(k));
@@ -255,7 +274,10 @@ void main() {
   testWidgets('nothing is promised that cannot be had yet', (t) async {
     final c = signInController(SignInBackend());
     await _open(t, c);
-    expect(find.textContaining('subscription comes later'), findsOne);
+    expect(
+      find.textContaining('subscription comes later'),
+      AppFlavor.isFull ? findsOne : findsNothing,
+    );
     expect(_key('account-privacy'), findsOne);
     expect(_key('account-terms'), findsNothing);
     debugKinolunePlusLaunched = true;
