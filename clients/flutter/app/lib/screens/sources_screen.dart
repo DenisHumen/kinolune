@@ -694,7 +694,7 @@ class _SourceCard extends StatelessWidget {
       sectionTitles: [source.name],
       sections: [
         [
-          if (source.type.indexable)
+          if (source.type.indexable && source.scanIntoLibrary)
             LongPressMenuAction(
               value: _SourceAction.rescan,
               key: const ValueKey('source-menu-rescan'),

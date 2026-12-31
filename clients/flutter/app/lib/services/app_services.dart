@@ -2416,12 +2416,18 @@ class AppServices extends ChangeNotifier {
       _refuseOverlap(draft, except: id);
     }
     final saved = await sourceManager.update(id, draft);
-    final corrected = before != null && _otherWayIn(before, draft);
+    final corrected =
+        before != null && saved.scanIntoLibrary && _otherWayIn(before, draft);
     // Before anything is awaited: a scan of it may end meanwhile.
     if (corrected) _forgetOldWayIn(id);
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
-    if (corrected) unawaited(scan(sourceId: id));
+    // BUG-474: a source that is not in the library is not read into it, and
+    // one that comes back brings its titles at once.
+    if (corrected ||
+        (saved.scanIntoLibrary && before?.scanIntoLibrary == false)) {
+      unawaited(scan(sourceId: id));
+    }
     return saved;
   }
 
@@ -2429,7 +2435,7 @@ class AppServices extends ChangeNotifier {
   static bool _otherWayIn(ManagedSource m, SourceDraft draft) =>
       draft.password != null ||
       draft.sshPrivateKey != null ||
-      draft.address != m.address ||
+      _plainFolder(draft.address) != _plainFolder(m.address) ||
       (draft.username ?? '') != (m.username ?? '') ||
       draft.tlsPin != m.tlsPin ||
       draft.sshHostKey != m.sshHostKey ||
