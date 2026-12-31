@@ -209,6 +209,10 @@ void main() {
     expect(_key('home-only-own-videos'), findsOneWidget);
     expect(find.textContaining('13 июня 2024'), findsOneWidget);
     expect(find.text(ru.homeEmptyTitle), findsNothing);
+    // BUG-661: films are added from here too.
+    await t.tap(_key('home-add-source'));
+    await settle(t, 6);
+    expect(_key('source-place-local'), findsOneWidget);
   });
 
   testWidgets('BUG-660: only a name the camera gave becomes a day', (t) async {

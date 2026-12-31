@@ -204,9 +204,12 @@ Future<void> _ownVideoMenu(BuildContext context, OwnVideo video) async {
 /// Home when the library has nothing but the user's own clips: the
 /// «Мои видео» row instead of the empty state.
 class HomeOwnVideosOrEmpty extends StatelessWidget {
-  const HomeOwnVideosOrEmpty({super.key, required this.empty});
+  const HomeOwnVideosOrEmpty({super.key, required this.empty, this.below});
 
   final Widget empty;
+
+  /// Under the row: the way to add films, as on an empty Home (BUG-661).
+  final Widget? below;
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +227,14 @@ class HomeOwnVideosOrEmpty extends StatelessWidget {
             bottom: d.bottomOf(context) + 24,
           ),
           clipBehavior: Clip.none,
-          children: const [OwnVideosRow()],
+          children: [
+            const OwnVideosRow(),
+            if (below case final below?)
+              Padding(
+                padding: d.pageInsets.copyWith(top: 24, bottom: 24),
+                child: Center(child: below),
+              ),
+          ],
         );
       },
     );
