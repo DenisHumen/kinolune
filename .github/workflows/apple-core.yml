@@ -448,6 +448,7 @@ jobs:
           name: TVApp-xcresult
           path: ${{ runner.temp }}/TVApp.xcresult.zip
           retention-days: 7
+          if-no-files-found: ignore
 
   # DSN-055: the code of the system glass (tvOS 26) is under
   # `#if compiler(>=6.2)`. The job above has Xcode 16.4 and never sees it,
@@ -500,7 +501,6 @@ jobs:
             -destination 'generic/platform=tvOS Simulator' ARCHS=arm64 \
             -derivedDataPath "$RUNNER_TEMP/dd" -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO
-          if-no-files-found: ignore
 
   # PLAY-APL-013: LGPL-2.1 libmpv + FFmpeg for macOS, iOS, tvOS and the
   # simulators (tools/mpv); prebuilt/cached by recipe hash (ADR-0119).

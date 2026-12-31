@@ -48,15 +48,12 @@ extension TVItem {
 /// engine asks for the place it scrolls to; a scroll of our own beside its
 /// own is lost while it still moves (BUG-298).
 struct TopOfPageBehavior: ScrollTargetBehavior {
-    /// To show a card of the first line the engine goes 72 points down in the
-    /// grids and up to 212 on Home; to anything below it, 385 and more.
+    /// Measured in the simulator (DSN-055): to show a card of the first line
+    /// the engine goes at most 84 points down; to the second line of Home 536
+    /// and more, to the second row of a grid 240.
     var reach: CGFloat = 300
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        // DSN-055, one run only: what the engine asks for, row by row.
-        if context.axes.contains(.vertical) {
-            NSLog("DSN055 scroll reach %.0f asks %.0f from %.0f", reach, target.rect.minY, context.originalTarget.rect.minY)
-        }
         if context.axes.contains(.vertical), target.rect.minY < reach { target.rect.origin.y = 0 }
     }
 }
