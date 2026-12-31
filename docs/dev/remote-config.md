@@ -107,12 +107,15 @@ minisign -Vm config/remote-config.json -p config/minisign.pub
 
 Следующая версия (`serial` 6) подготовлена неподписанной в `tools/remote-config/remote-config.next.json`: `plus.enabled` и `plus.relay` включены, а kill-switch оставляет продажу только на iPhone и iPad. Подписывать, когда бэкенд принимает покупки App Store. Для других магазинов убрать их платформу из kill-switch.
 
+Одна команда из корня репозитория (нужен `minisign`; пароль ключа спросит он сам):
+
 ```bash
-cp tools/remote-config/remote-config.next.json config/remote-config.json
-KINOLUNE_CONFIG_KEY=/путь/к/kinolune-config.key just core sign-config
+bash tools/remote-config/sign-next.sh /путь/к/kinolune-config.key
 ```
 
-**Подписать до сборки, которая уйдёт на проверку.** После подписи скопировать `config/remote-config.json` в `core/crates/pa-remote-config/builtin/remote-config.json` и только потом собирать. Иначе при первом запуске приложение живёт со старой вшитой копией, и до первого скачивания конфига Kinolune+ на экране нет: проверяющий может его не найти. Сборок для iPhone у людей ещё нет, поэтому ранняя подпись никому ничего не продаст.
+Она подписывает черновик, проверяет подпись открытым ключом приложения и кладёт файл в `config/`. Если ключ не тот, ничего не меняется. Коммит и отправка — отдельно.
+
+**Подписать до сборки, которая уйдёт на проверку.** Первые секунды после установки приложение живёт со вшитой копией (`core/crates/pa-remote-config/builtin/`), поэтому продажа для iPhone и iPad включена и в ней: иначе проверяющий может не найти Kinolune+. Копировать туда весь подписанный файл не нужно: функции Twitch во вшитой копии выключены намеренно ([ADR-0148](../adr/0148-twitch-native-config-rollout.md)). Пока опубликован `serial` 5, он через несколько секунд снова выключит продажу, поэтому вшитая копия и подпись вливаются вместе.
 
 ## TWI-030: включить нативный плеер Twitch
 
