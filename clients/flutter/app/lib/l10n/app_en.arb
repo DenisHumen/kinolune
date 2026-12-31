@@ -7004,6 +7004,14 @@
   "profilesFoldersFromKid": "In a restricted profile only its own folders are listed. Switch to a parent profile to choose others.",
   "profilesGateSearch": "Search is locked",
   "profilesGateSettings": "Settings are locked in this profile",
+  "profilesGuest": "Just watching",
+  "@profilesGuest": {
+    "description": "Last circle of the profile picker on a TV: watch without choosing a person; nothing watched is saved."
+  },
+  "profilesGuestAbout": "What you watch is not saved",
+  "@profilesGuestAbout": {
+    "description": "Under profilesGuest: progress and history are not kept."
+  },
   "profilesHasPin": "PIN",
   "@profilesHasPin": {
     "description": "Badge: the profile is protected by a PIN."

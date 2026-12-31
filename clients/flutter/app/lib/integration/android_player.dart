@@ -72,7 +72,8 @@ Future<void> restoreMedia3Progress(
     debugPrint('Media3 last playback not read: $e');
     return;
   }
-  if (last == null) return;
+  // Without a name: a guest watched it (DSN-073).
+  if (last == null || last.tag.isEmpty) return;
   final p = media3Position(last.state, startMs: 0);
   if (p.positionMs <= 0 || p.durationMs <= 0) return;
   try {

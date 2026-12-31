@@ -20,6 +20,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"math/big"
@@ -31,6 +32,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"rsc.io/qr"
 
 	"github.com/DenisHumen/kinolune/distro/console/kit"
 	"github.com/DenisHumen/kinolune/distro/installer/internal/answers"
@@ -104,6 +107,7 @@ type Server struct {
 	raw     *answers.Answers // as entered, for the answer file
 	final   *answers.Answers // with defaults: what is installed
 	hash    string
+	key     string // recovery key of the encrypted disk
 }
 
 // New makes a Server and writes the state file.
@@ -168,6 +172,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/install", s.authed(s.install))
 	mux.HandleFunc("GET /api/status", s.authed(s.status))
 	mux.HandleFunc("GET /api/answers", s.authed(s.answers))
+	mux.HandleFunc("GET /api/key.png", s.authed(s.keyPNG))
+	mux.HandleFunc("GET /api/key.txt", s.authed(s.keyText))
 	mux.HandleFunc("POST /api/power", s.authed(s.power))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -380,7 +386,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		ports = append(ports, port{i.Name, i.MAC, i.Carrier})
 	}
 	reply(w, http.StatusOK, map[string]any{
-		"disks": list, "blocked": others, "ports": ports,
+		"disks": list, "blocked": others, "ports": ports, "tpm": s.env.TPM(),
 		"system_bytes": install.ESPSize + install.BootSize,
 		"min_size":     disks.FormatDecimal(disks.DefaultMinSize),
 		"defaults":     s.defaults(),
@@ -394,6 +400,7 @@ type Form struct {
 	Data     bool   `json:"data"`
 	RootGiB  int    `json:"root_gib"`
 	Pool     string `json:"pool"`
+	Encrypt  bool   `json:"encrypt"`
 	Hostname string `json:"hostname"`
 	User     string `json:"user"`
 	FullName string `json:"full_name"`
@@ -413,7 +420,7 @@ func (s *Server) defaults() Form {
 	if s.opt.Base != nil {
 		b = *s.opt.Base
 	}
-	f := Form{Data: b.Disk.DataPartition, RootGiB: b.Disk.RootSizeGiB, Pool: b.Disk.DataPool, Hostname: b.Hostname,
+	f := Form{Data: b.Disk.DataPartition, RootGiB: b.Disk.RootSizeGiB, Pool: b.Disk.DataPool, Encrypt: b.Disk.Encrypt, Hostname: b.Hostname,
 		User: b.User.Name, FullName: b.User.FullName, Port: b.Network.Interface, Static: b.Network.Mode == answers.NetworkStatic,
 		Address: b.Network.Address, Gateway: b.Network.Gateway, DNS: strings.Join(b.Network.DNS, ", ")}
 	if f.RootGiB == 0 {
@@ -461,6 +468,7 @@ func (s *Server) answersOf(f Form) (*answers.Answers, *disks.Disk, error) {
 			a.Disk.RootSizeGiB = -1 // 0 would mean "the default"
 		}
 	}
+	a.Disk.Encrypt = f.Encrypt
 	a.Hostname = strings.TrimSpace(f.Hostname)
 	a.User.Name, a.User.FullName = strings.TrimSpace(f.User), strings.TrimSpace(f.FullName)
 	if f.Password != "" || a.User.PasswordHash == "" {
@@ -483,6 +491,9 @@ func (s *Server) checked(f Form) (*answers.Answers, *disks.Disk, map[string]stri
 		return nil, nil, nil, err
 	}
 	errs := tui.Check(f.Lang, a, target, f.Password, f.Again)
+	if f.Encrypt && !s.env.TPM() {
+		errs["layout"] = tui.Texts(f.Lang)["layout.notpm"]
+	}
 	if target == nil {
 		errs["disk"] = pageText(f.Lang, "web.disk_gone")
 		if f.Disk == "" {
@@ -541,7 +552,7 @@ func (s *Server) install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.phase, s.tasks, s.started, s.log, s.err = PhaseInstalling, install.NewTracker(), s.opt.Now(), nil, nil
-	s.raw, s.final, s.hash = a, final, ""
+	s.raw, s.final, s.hash, s.key = a, final, "", ""
 	s.publish()
 	go s.run(final)
 	reply(w, http.StatusAccepted, map[string]any{})
@@ -575,6 +586,7 @@ type sink struct {
 var (
 	_ io.Writer        = (*sink)(nil)
 	_ tui.ProgressSink = (*sink)(nil)
+	_ tui.KeySink      = (*sink)(nil)
 )
 
 func (k *sink) line(l string) {
@@ -591,6 +603,13 @@ func (k *sink) Progress(e install.Event) {
 	k.s.mu.Lock()
 	defer k.s.mu.Unlock()
 	k.s.tasks.Apply(e)
+}
+
+// RecoveryKey implements tui.KeySink.
+func (k *sink) RecoveryKey(key string) {
+	k.s.mu.Lock()
+	defer k.s.mu.Unlock()
+	k.s.key = key
 }
 
 type task struct {
@@ -628,6 +647,7 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 			out["busy"] = errors.Is(s.err, tui.ErrBusy)
 		}
 		if s.phase == PhaseDone {
+			out["recovery_key"] = s.key
 			out["url"], out["user"] = tui.AdminURL(s.final), s.final.User.Name
 			if s.final.Network.Mode == answers.NetworkStatic {
 				ip, _, _ := strings.Cut(s.final.Network.Address, "/")
@@ -655,6 +675,44 @@ func (s *Server) answers(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+tui.AnswerFileName+`"`)
 	_, _ = w.Write(data)
+}
+
+// recovery is the key to write down, or "" with the answer sent.
+func (s *Server) recovery(w http.ResponseWriter) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.phase != PhaseDone || s.key == "" {
+		fail(w, http.StatusConflict, "no_key")
+		return ""
+	}
+	return s.key
+}
+
+func (s *Server) keyPNG(w http.ResponseWriter, _ *http.Request) {
+	key := s.recovery(w)
+	if key == "" {
+		return
+	}
+	c, err := qr.Encode(key, qr.M)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "qr")
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	_, _ = w.Write(c.PNG())
+}
+
+func (s *Server) keyText(w http.ResponseWriter, _ *http.Request) {
+	key := s.recovery(w)
+	if key == "" {
+		return
+	}
+	s.mu.Lock()
+	host := s.final.Hostname
+	s.mu.Unlock()
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+host+`-recovery-key.txt"`)
+	fmt.Fprintf(w, "Kinolune OS, %s\n%s\n", host, key)
 }
 
 func (s *Server) power(w http.ResponseWriter, r *http.Request) {

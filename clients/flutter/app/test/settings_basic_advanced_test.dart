@@ -426,11 +426,11 @@ void main() {
           .isNotEmpty;
     }
 
-    // From the search field (↓ leaves it) down to Playback.
+    // From the search field, the last row (↑ leaves it), up to Playback.
     await t.tap(find.byKey(const ValueKey('settings-search')));
     await settle(t, 3);
     for (var i = 0; i < 20 && !on(_group('playback')); i++) {
-      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
     }
     expect(on(_group('playback')), isTrue, reason: 'never reached Playback');
     await pressKey(t, LogicalKeyboardKey.select);

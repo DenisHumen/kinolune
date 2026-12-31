@@ -30,7 +30,7 @@
 | `data/anime-mappings/` | `tools/anime-mappings/` | путь в `release-app.yml` и `precheck.sh` обновлён |
 | `tests/justfile`, `tests/media/` | `tools/qa/justfile`, `tools/qa/media/` (рядом со скриптами) | модуль just по-прежнему называется `tests`: `just tests::media` не меняется |
 
-**Остаются в корне:** `README.md`, `README.en.md`, `LICENSE`, `LICENSES/`, `REUSE.toml` (требование REUSE и GitHub), `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/` (корень workspace, rustup), `AGENTS.md` (агенты ищут в корне), `config/` (адрес `raw.githubusercontent.com/.../main/config/...` вшит в выпущенные сборки), `.pre-commit-config.yaml` (pre-commit ищет только в корне), `.env.example`, `.editorconfig`, `.gitattributes`, `.gitignore`.
+**Остаются в корне:** `README.md`, `README.uk.md`, `README.ru.md`, `LICENSE`, `LICENSES/`, `REUSE.toml` (требование REUSE и GitHub), `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/` (корень workspace, rustup), `AGENTS.md` (агенты ищут в корне), `config/` (адрес `raw.githubusercontent.com/.../main/config/...` вшит в выпущенные сборки), `.pre-commit-config.yaml` (pre-commit ищет только в корне), `.env.example`, `.editorconfig`, `.gitattributes`, `.gitignore`.
 
 Перенос Cargo workspace в `core/` отклонён, как и в плане: много путей (`target/`, FRB codegen, CI, кэши), мало пользы.
 

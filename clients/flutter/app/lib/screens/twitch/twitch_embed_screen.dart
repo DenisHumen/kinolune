@@ -385,7 +385,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
     _watchdog?.restart();
     _session = TwitchEmbedSession(
       target: widget.target,
-      saveProgress: _services.library.saveProgress,
+      saveProgress: _services.keepsPlace,
       handoff: _services.handoff,
       onLiveTick: _watchdog == null ? null : _onLiveTick,
       clock: _services.clock,
