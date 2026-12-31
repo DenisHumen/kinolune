@@ -200,6 +200,14 @@ HealthItem syncHealth(
     final error = f.error;
     // UI-064: not a failure — this device only has to join the family.
     if (error == FolderSyncError.unpaired) {
+      // Nobody asked for a folder: one device of its own is in order.
+      if (f.mode == FolderSyncMode.auto) {
+        return HealthItem(
+          id: 'sync', // l10n-ignore
+          level: HealthLevel.off,
+          status: l.healthSyncAlone,
+        );
+      }
       return HealthItem(
         id: 'sync', // l10n-ignore
         level: HealthLevel.warning,

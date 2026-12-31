@@ -303,18 +303,22 @@ class _Tab extends StatelessWidget {
                         step: word!,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
-                          child: Text(
-                            tab.label,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: color,
-                                  fontSize: 11,
-                                  height: 1.2,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                          // Six tabs are narrow: a long word gets a little
+                          // smaller instead of losing its end.
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              tab.label,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: color,
+                                    fontSize: 11,
+                                    height: 1.2,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
                           ),
                         ),
                       ),

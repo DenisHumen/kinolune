@@ -33,29 +33,33 @@ class CalmErrorText extends StatelessWidget {
   Widget build(BuildContext context) {
     final base = style ?? Theme.of(context).textTheme.bodySmall;
     final size = (base?.fontSize ?? 13) + 2;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 1, right: 8),
-            child: Icon(
-              Icons.error_outline_rounded,
-              size: size,
-              color: KColors.statusProblem,
+    // Of its own: a screen reader read it before what it is about.
+    return Semantics(
+      container: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 1, right: 8),
+              child: Icon(
+                Icons.error_outline_rounded,
+                size: size,
+                color: KColors.statusProblem,
+              ),
             ),
           ),
-        ),
-        Flexible(
-          child: Text(
-            text,
-            key: textKey,
-            maxLines: maxLines,
-            overflow: overflow,
-            style: base?.copyWith(color: KColors.textSecondary),
+          Flexible(
+            child: Text(
+              text,
+              key: textKey,
+              maxLines: maxLines,
+              overflow: overflow,
+              style: base?.copyWith(color: KColors.textSecondary),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

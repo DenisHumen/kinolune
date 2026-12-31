@@ -23,7 +23,7 @@
     }
   },
   "aboutCoreMissing": "Not loaded",
-  "aboutDescription": "{appName} is a free, open-source media player for your own library: movies, shows and music from local folders and network shares. Your library and playback run on your devices, and no account is needed for that. We do not see what you watch. Licensed under the Mozilla Public License 2.0.",
+  "aboutDescription": "{appName} is a free, open-source player for your own library; no account is needed. We do not see what you watch.",
   "@aboutDescription": {
     "placeholders": {
       "appName": {
@@ -2210,7 +2210,7 @@
   "@downloadsCleanupOff": {
     "description": "Downloads screen: auto-cleanup is set to Never."
   },
-  "downloadsCleanupRule": "{days, plural, =0{Auto-cleanup: watched copies are deleted right away, favourites stay} one{Auto-cleanup: watched copies are deleted {days} day after watching, favourites stay} other{Auto-cleanup: watched copies are deleted {days} days after watching, favourites stay}}",
+  "downloadsCleanupRule": "{days, plural, =0{Watched copies are deleted right away, except favourites} one{Watched copies are deleted after {days} day, except favourites} other{Watched copies are deleted after {days} days, except favourites}}",
   "@downloadsCleanupRule": {
     "description": "Downloads screen: the current auto-cleanup rule.",
     "placeholders": {
@@ -4055,6 +4055,10 @@
   "healthSummaryWarning": "Almost everything is OK — something is worth a look",
   "@healthSummaryWarning": {
     "description": "Health screen: summary with a yellow line."
+  },
+  "healthSyncAlone": "This device is not linked to others",
+  "@healthSyncAlone": {
+    "description": "Status page, sync: no other device is paired and no folder was chosen; not a problem."
   },
   "healthSyncAuto": "Starts by itself once a network folder is added",
   "@healthSyncAuto": {
@@ -7105,7 +7109,7 @@
   "profilesName": "Name",
   "profilesNameRequired": "Enter a name for the profile",
   "profilesNeedsParentPin": "Set a PIN on a profile without limits first: parental controls need a parent PIN.",
-  "profilesNote": "Each profile has its own progress, favourites and lists. Parental controls hide everything outside the limits everywhere: in the library, search, Continue Watching and the file browser.",
+  "profilesNote": "Each profile has its own progress, favorites and lists.",
   "profilesParentPinAgain": "Enter the parent PIN again to change profiles.",
   "profilesParentPinLeave": "Needed to leave this profile",
   "profilesParentPinManage": "Needed to change profiles and locks",
@@ -7119,7 +7123,6 @@
   },
   "profilesParentPinSetTitle": "Set a parent PIN",
   "profilesParentPinTitle": "Parent PIN",
-  "profilesParentalSubtitle": "What this profile can see",
   "profilesParentalTitle": "Parental controls",
   "profilesPickerOnStart": "Ask who is watching at start",
   "profilesPickerOnStartSubtitle": "When there are two or more profiles",
@@ -9698,7 +9701,7 @@
   "settingsGroupAbout": "About",
   "settingsGroupAboutSubtitle": "Version, health check, storage and diagnostics",
   "settingsGroupDevices": "Devices & sync",
-  "settingsGroupDevicesSubtitle": "Other screens, downloads, Trakt",
+  "settingsGroupDevicesSubtitle": "Other screens, downloads",
   "settingsGroupInterface": "Language & interface",
   "settingsGroupInterfaceSubtitle": "App language, audio and subtitle languages",
   "settingsGroupLibrary": "Library & sources",
@@ -9955,7 +9958,7 @@
     "description": "Name of the Onyx palette (near-black with a white-silver accent), the owner's choice of 2026-12-18."
   },
   "settingsPlaybackTitle": "Playback",
-  "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
+  "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices.",
   "@settingsPrivacyBody": {
     "placeholders": {
       "appName": {
@@ -9963,7 +9966,7 @@
       }
     }
   },
-  "settingsPrivacyBodyCounted": "{appName} does not know what is in your library or what you watch. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others). A cloud account is only for Kinolune+.",
+  "settingsPrivacyBodyCounted": "{appName} does not know what is in your library or what you watch. Your library, progress and keys stay on your devices.",
   "@settingsPrivacyBodyCounted": {
     "description": "SUB-030: the privacy section in builds with our backend",
     "placeholders": {
@@ -11148,6 +11151,10 @@
   "sourcesFormAdd": "Add",
   "@sourcesFormAdd": {
     "description": "Submit button when no scan follows."
+  },
+  "sourcesFormAddAnyway": "Add anyway",
+  "@sourcesFormAddAnyway": {
+    "description": "Submit button after the server of a new source did not answer."
   },
   "sourcesFormAddress": "Address: {address}",
   "@sourcesFormAddress": {

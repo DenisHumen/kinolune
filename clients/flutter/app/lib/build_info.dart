@@ -17,6 +17,15 @@ const kBuildVersion = _buildNumber == ''
     ? _builtVersion
     : '$_builtVersion+$_buildNumber';
 
+/// [version] as a store shows it: `0.1.0-alpha.19+50` is `0.1.0 (50)`. The
+/// App Store takes no app that calls itself an alpha (guideline 2.2).
+String storeVersionText(String version) {
+  final m = RegExp(r'^([^-+]+)(?:-[^+]*)?(?:\+(.+))?$').firstMatch(version);
+  if (m == null) return version;
+  final build = m.group(2);
+  return build == null ? m.group(1)! : '${m.group(1)} ($build)';
+}
+
 /// What About shows of this build (UI-016): the app version, the Dart
 /// flavor and capabilities (ADR-0041) and, when the Rust core is loaded,
 /// its version, flavor and capabilities (`coreVersion()`, `buildFlavor()`,
@@ -31,9 +40,12 @@ class BuildInfo {
     this.coreCapabilities,
   });
 
-  /// [kBuildVersion]: what About, «Состояние» and the diagnostic report
-  /// show.
+  /// [kBuildVersion]: what «Состояние» and the diagnostic report show.
   final String appVersion;
+
+  /// [appVersion] for a person: About and Settings.
+  String get shownVersion =>
+      flavor == 'store' ? storeVersionText(appVersion) : appVersion;
 
   /// `store` or `full` (`KINOLUNE_FLAVOR`).
   final String flavor;

@@ -30,7 +30,6 @@ import 'glass_pill.dart';
 import 'k_overlays.dart';
 import 'k_switch.dart';
 import 'k_waiting.dart';
-import 'named_field.dart';
 import 'thing_row.dart';
 import 'tv_form_focus.dart';
 import 'whole_words.dart';
@@ -525,63 +524,59 @@ class _KFieldState extends State<KField> {
     final theme = Theme.of(context).textTheme;
     final wrong = widget.error;
     final radius = BorderRadius.circular(d.controlRadius);
-    final field = NamedField(
-      name: widget.label,
+    final field = TextField(
+      key: widget.fieldKey,
       controller: widget.controller,
-      child: TextField(
-        key: widget.fieldKey,
-        controller: widget.controller,
-        focusNode: widget.focusNode,
-        autofocus: widget.autofocus,
-        enabled: widget.enabled,
-        obscureText: widget.secret && !_shown,
-        autocorrect: false,
-        // Scrolled to, it brings its name along, and the help under it.
-        scrollPadding: const EdgeInsets.fromLTRB(20, 48, 20, 56),
-        enableSuggestions: !widget.secret,
-        keyboardType: widget.keyboardType,
-        textInputAction: widget.textInputAction,
-        inputFormatters: widget.inputFormatters,
-        onChanged: widget.onChanged,
-        onSubmitted: widget.onSubmitted,
-        // A remote has no finger: no drop to drag the caret with.
-        selectionControls: d.isTv ? emptyTextSelectionControls : null,
-        minLines: widget.minLines,
-        maxLines: widget.maxLines,
-        maxLength: widget.maxLength,
-        style: widget.mono
-            ? const TextStyle(fontFamily: 'monospace', fontSize: 13)
-            : null,
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: widget.hint,
-          counterText: '',
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 14,
-          ),
-          enabledBorder: wrong == null
-              ? null
-              : OutlineInputBorder(
-                  borderRadius: radius,
-                  borderSide: BorderSide(
-                    color: KColors.statusProblem.withValues(alpha: .7),
-                  ),
-                ),
-          // On a TV the letters are dots: the remote goes field by field.
-          suffixIcon: widget.secret && !d.isTv
-              ? IconButton(
-                  tooltip: _shown ? l.commonHide : l.commonShow,
-                  onPressed: () => setState(() => _shown = !_shown),
-                  icon: Icon(
-                    _shown
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    size: 20,
-                  ),
-                )
-              : null,
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      enabled: widget.enabled,
+      obscureText: widget.secret && !_shown,
+      autocorrect: false,
+      // Scrolled to, it brings its name along, and the help under it.
+      scrollPadding: const EdgeInsets.fromLTRB(20, 48, 20, 56),
+      enableSuggestions: !widget.secret,
+      keyboardType: widget.keyboardType,
+      textInputAction: widget.textInputAction,
+      inputFormatters: widget.inputFormatters,
+      onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
+      // A remote has no finger: no drop to drag the caret with.
+      selectionControls: d.isTv ? emptyTextSelectionControls : null,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
+      maxLength: widget.maxLength,
+      style: widget.mono
+          ? const TextStyle(fontFamily: 'monospace', fontSize: 13)
+          : null,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: widget.hint,
+        counterText: '',
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
         ),
+        enabledBorder: wrong == null
+            ? null
+            : OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide(
+                  color: KColors.statusProblem.withValues(alpha: .7),
+                ),
+              ),
+        // On a TV the letters are dots: the remote goes field by field.
+        suffixIcon: widget.secret && !d.isTv
+            ? IconButton(
+                tooltip: _shown ? l.commonHide : l.commonShow,
+                onPressed: () => setState(() => _shown = !_shown),
+                icon: Icon(
+                  _shown
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                ),
+              )
+            : null,
       ),
     );
     return Padding(
