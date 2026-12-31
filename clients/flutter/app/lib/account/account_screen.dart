@@ -667,6 +667,23 @@ class _AccountScreenState extends State<AccountScreen> {
                     value: cloud.state.enabled,
                     onChanged: (on) => unawaited(cloud.setEnabled(on)),
                   ),
+                  if (cloud.step case final step?
+                      when cloud.state.enabled &&
+                          (cloud.keys ||
+                              step == AccountStep.ask ||
+                              step == AccountStep.off))
+                    SettingsSwitchTile(
+                      key: const ValueKey('account-keys'),
+                      icon: Icons.key_outlined,
+                      title: l.accountKeys,
+                      subtitle: cloud.keysFailed
+                          ? l.detailActionFailed
+                          : cloud.keys
+                          ? l.accountKeysOnHint
+                          : l.accountKeysOffHint,
+                      value: cloud.keys,
+                      onChanged: (on) => unawaited(cloud.setKeys(on)),
+                    ),
                   if (cloud.canRepeat)
                     SettingsTile(
                       key: const ValueKey('account-cloud-sync-retry'),
@@ -918,6 +935,7 @@ String _cloudText(AppLocalizations l, CloudSyncController c) {
   }
   if (c.blocked == 'plus_required') return l.accountCloudSyncNeedsPlus;
   final s = c.state;
+  if (c.step == AccountStep.waiting) return l.findDevicesNobody;
   if (!s.enabled) return l.accountCloudSyncHint;
   if (s.error == FolderSyncError.unpaired) return l.accountCloudSyncUnpaired;
   if (s.error != null || c.blocked != null) return l.accountCloudSyncFailed;

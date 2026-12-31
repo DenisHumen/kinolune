@@ -1248,6 +1248,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudDeviceKeyInfo dco_decode_cloud_device_key_info(dynamic raw);
 
   @protected
+  CoreAccountStep dco_decode_core_account_step(dynamic raw);
+
+  @protected
   CoreAchievement dco_decode_core_achievement(dynamic raw);
 
   @protected
@@ -4487,6 +4490,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudDeviceKeyInfo sse_decode_cloud_device_key_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CoreAccountStep sse_decode_core_account_step(SseDeserializer deserializer);
 
   @protected
   CoreAchievement sse_decode_core_achievement(SseDeserializer deserializer);
@@ -8636,6 +8642,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_cloud_device_key_info(
     CloudDeviceKeyInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_account_step(
+    CoreAccountStep self,
     SseSerializer serializer,
   );
 

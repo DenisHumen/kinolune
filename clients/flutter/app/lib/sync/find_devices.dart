@@ -138,6 +138,9 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       return;
     }
     widget.cloudSync?.searching = true;
+    widget.cloudSync?.addListener(_stepped);
+    // SUB-051: the account itself may let this device in.
+    unawaited(widget.cloudSync?.look());
     _servers;
     unawaited(_look());
   }
@@ -146,9 +149,25 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
   void dispose() {
     _turn++;
     _patience?.cancel();
+    widget.cloudSync?.removeListener(_stepped);
     widget.cloudSync?.searching = false;
     if (_view == _View.search) _quietly(_sync.findOwnStop());
     super.dispose();
+  }
+
+  /// The others are here, or there are none: nothing is searched any more.
+  void _stepped() {
+    final step = widget.cloudSync?.step;
+    if (!mounted || _view != _View.search) return;
+    if (step == AccountStep.joined || _sync.paired) {
+      _home = false;
+      _quietly(_sync.findOwnStop());
+      return _joined();
+    }
+    if (step == AccountStep.created) {
+      _turn++;
+      Navigator.of(context).pop();
+    }
   }
 
   static void _quietly(Future<void> f) =>
@@ -398,8 +417,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       title: l.findDevicesNobody,
       text: [
         plus ? l.findDevicesNobodyPlus : l.findDevicesNobodyHome,
-        // With Kinolune+, too: at home the others are found in the network.
-        if (apple) l.findDevicesNetworkApple,
+        if (apple && !plus) l.findDevicesNetworkApple,
       ],
       below: const FoundKinoluneServers(main: true),
       actions: [
@@ -540,7 +558,10 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
           key: const ValueKey('find-devices-fresh'),
           tall: true,
           label: l.findDevicesFresh,
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () {
+            unawaited(widget.cloudSync?.alone());
+            Navigator.of(context).pop();
+          },
         ),
       ],
     );
