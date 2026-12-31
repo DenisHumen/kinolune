@@ -19,6 +19,7 @@ import '../screens/quick_look.dart';
 import '../shell/film_route.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/home/tv_dense.dart';
 import '../tv_mode/home/tv_turn.dart';
 import '../tv_mode/parts/tv_parts.dart' show TvMatte;
 import 'artwork.dart';
@@ -149,94 +150,104 @@ class PosterCard extends StatelessWidget {
         (item.kind == ItemKind.movie || item.kind == ItemKind.episode
             ? () => playVideo(context, item)
             : null);
-    return KHoverCard(
-      preview: preview && d.isTv && onTap != null
-          ? (context) => KItemPreview(
-              item: item,
-              subtitle: caption,
-              onPlay: play,
-              onDetails: onTap,
-            )
-          : null,
-      onHighlight: onHighlight,
-      onQuickLook: quickLook && onTap != null
-          ? () => unawaited(
-              showQuickLook(context, item, onPlay: play, onDetails: onTap),
-            )
-          : null,
-      builder: (onHighlight) => SizedBox(
-        width: width,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            KFocusable(
-              haptic: HapticEvent.cardTap,
-              autofocus: autofocus,
-              onActivate: onTap,
-              onFocusChange: onFocus,
-              onContextMenu: onContextMenu,
-              focusScale: d.isDesktop
-                  ? PaTokens.posterHoverScale
-                  : d.focusScalePoster,
-              lift: true,
-              onHighlightChange: onHighlight,
-              // UI-068: «просмотрено» not only by colour; an [overlay]
-              // with watch marks says it itself.
-              semanticLabel: [
-                item.title,
-                if (watched && overlay == null) context.l10n.watchedDone,
-                if (away) context.l10n.outOfReachMark,
-                ?spokenNote,
-              ].join(', '),
-              builder: (context, active) {
-                final art = ReachArt(
-                  away: away,
-                  child: WatchedDim(
-                    watched: watched,
-                    highlighted: active,
-                    child: Builder(
-                      builder: (context) {
-                        picture = context;
-                        return poster();
-                      },
+    return TvDenseCard(
+      child: KHoverCard(
+        preview: preview && d.isTv && onTap != null
+            ? (context) => KItemPreview(
+                item: item,
+                subtitle: caption,
+                onPlay: play,
+                onDetails: onTap,
+              )
+            : null,
+        onHighlight: onHighlight,
+        onQuickLook: quickLook && onTap != null
+            ? () => unawaited(
+                showQuickLook(context, item, onPlay: play, onDetails: onTap),
+              )
+            : null,
+        builder: (onHighlight) => SizedBox(
+          width: width,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              KFocusable(
+                haptic: HapticEvent.cardTap,
+                autofocus: autofocus,
+                onActivate: onTap,
+                onFocusChange: onFocus,
+                onContextMenu: onContextMenu,
+                focusScale: d.isDesktop
+                    ? PaTokens.posterHoverScale
+                    : d.focusScalePoster,
+                lift: true,
+                onHighlightChange: onHighlight,
+                // UI-068: «просмотрено» not only by colour; an [overlay]
+                // with watch marks says it itself.
+                semanticLabel: [
+                  item.title,
+                  if (watched && overlay == null) context.l10n.watchedDone,
+                  if (away) context.l10n.outOfReachMark,
+                  ?spokenNote,
+                ].join(', '),
+                builder: (context, active) {
+                  final art = ReachArt(
+                    away: away,
+                    child: WatchedDim(
+                      watched: watched,
+                      highlighted: active,
+                      child: Builder(
+                        builder: (context) {
+                          picture = context;
+                          return poster();
+                        },
+                      ),
                     ),
+                  );
+                  // UI-057: «Новая серия в чт» / «Сериал завершён».
+                  final airing = item.kind == ItemKind.show
+                      ? AiringPosterLabel(item: item)
+                      : null;
+                  return AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: overlay == null && review == null && airing == null
+                        ? art
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [art, ?overlay, ?review, ?airing],
+                          ),
+                  );
+                },
+              ),
+              SizedBox(height: d.isTv ? 10 : 8),
+              if (TvDense.of(context) && captioned)
+                TvIdleCaption(
+                  child: TvDenseCaption(
+                    name: title ?? item.title,
+                    fact: caption ?? (item.year?.toString() ?? ''),
                   ),
-                );
-                // UI-057: «Новая серия в чт» / «Сериал завершён».
-                final airing = item.kind == ItemKind.show
-                    ? AiringPosterLabel(item: item)
-                    : null;
-                return AspectRatio(
-                  aspectRatio: 2 / 3,
-                  child: overlay == null && review == null && airing == null
-                      ? art
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [art, ?overlay, ?review, ?airing],
-                        ),
-                );
-              },
-            ),
-            SizedBox(height: d.isTv ? 10 : 8),
-            _Caption(
-              onTap: onTap,
-              shown: captioned,
-              children: [
-                Text(
-                  title ?? item.title,
-                  maxLines: titleLines,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
+                )
+              else
+                _Caption(
+                  onTap: onTap,
+                  shown: captioned,
+                  children: [
+                    Text(
+                      title ?? item.title,
+                      maxLines: titleLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    Text(
+                      caption ?? (item.year?.toString() ?? ''),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
                 ),
-                Text(
-                  caption ?? (item.year?.toString() ?? ''),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall,
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

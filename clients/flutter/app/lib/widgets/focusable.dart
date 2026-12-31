@@ -999,6 +999,33 @@ class PlacedByPage extends InheritedWidget {
   bool updateShouldNotify(PlacedByPage old) => false;
 }
 
+/// A card at the end of what a row shows stands inside the margins of the
+/// page, ring and all: a TV cuts the edges off (DSN-065).
+void _insideRow(BuildContext ctx) {
+  final d = KDensity.of(ctx);
+  final row = Scrollable.maybeOf(ctx, axis: Axis.horizontal)?.position;
+  final box = ctx.findRenderObject();
+  if (!d.isTv ||
+      row == null ||
+      !row.hasContentDimensions ||
+      box is! RenderBox ||
+      !box.attached) {
+    return;
+  }
+  final view = RenderAbstractViewport.maybeOf(box);
+  if (view == null) return;
+  // A row that is not as wide as the page has margins of its own.
+  if (row.viewportDimension < MediaQuery.sizeOf(ctx).width - 1) return;
+  final start = view.getOffsetToReveal(box, 0).offset - d.pageInsets.left;
+  final end = view.getOffsetToReveal(box, 1).offset + d.pageInsets.right;
+  // Wider than the page: its beginning.
+  final to = (end > start ? start : row.pixels.clamp(end, start)).clamp(
+    row.minScrollExtent,
+    row.maxScrollExtent,
+  );
+  if ((to - row.pixels).abs() >= .5) row.jumpTo(to);
+}
+
 /// DSN-053: on a TV the focused element is the lamp of the screen, so all of
 /// it is in the picture: its ring and, in a row of cards, the caption under
 /// it, inside the area no TV cuts off. Going [up] the heading of a row comes
@@ -1008,6 +1035,7 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final ctx = node.context;
     if (ctx == null || !ctx.mounted || !node.hasPrimaryFocus) return;
+    _insideRow(ctx);
     if (PlacedByPage.holds(ctx)) return;
     final d = KDensity.of(ctx);
     final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);

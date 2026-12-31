@@ -131,6 +131,29 @@ void main() {
             r.top.round(),
       };
       expect(whole.length, greaterThanOrEqualTo(2), reason: '$whole');
+
+      // The words stand under the card in the focus only, and are whole up
+      // to the end of the shelf.
+      final name = find.byKey(const ValueKey('tv-dense-name'));
+      expect(name, findsOneWidget);
+      final names = <String>{};
+      for (var i = 0; i < 9; i++) {
+        names.add(t.widget<Text>(name).data!);
+        final r = t.getRect(name);
+        expect(r.left, greaterThanOrEqualTo(0));
+        expect(r.right, lessThanOrEqualTo(1920));
+        // The card and its ring are inside the margins of the page.
+        final card = t.getRect(
+          find.ancestor(of: name, matching: find.byType(PosterCard)).first,
+        );
+        expect(card.left, greaterThanOrEqualTo(70));
+        expect(card.right, lessThanOrEqualTo(1920 - 70));
+        await _press(t, LogicalKeyboardKey.arrowRight);
+        await settle(t, 6);
+        if (name.evaluate().isEmpty) break;
+      }
+      expect(names.length, greaterThan(5));
+      await capture(t, 'dsn-073-dense-$percent-end');
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });
