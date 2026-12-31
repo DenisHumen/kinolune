@@ -23,6 +23,7 @@ import '../sources/availability.dart';
 import '../sources/relay_refusal.dart';
 import '../sync/device_sync.dart';
 import '../theme/kinolune_theme.dart';
+import 'calm_error.dart';
 import 'focusable.dart';
 import 'thing_row.dart';
 import 'work_page.dart';
@@ -370,11 +371,17 @@ class AvailabilityTrouble extends StatelessWidget {
         if (why != null)
           Padding(
             padding: const EdgeInsets.only(top: 3),
-            child: Text(
-              availabilityReasonText(l, why),
-              style: rowDetailStyle(context)
-                  ?.copyWith(color: KColors.textPrimary),
-            ),
+            // As a failed scan says it: one trouble has one look.
+            child: down
+                ? CalmErrorText(
+                    availabilityReasonText(l, why),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  )
+                : Text(
+                    availabilityReasonText(l, why),
+                    style: rowDetailStyle(context)
+                        ?.copyWith(color: KColors.textPrimary),
+                  ),
           ),
         if (down)
           Padding(

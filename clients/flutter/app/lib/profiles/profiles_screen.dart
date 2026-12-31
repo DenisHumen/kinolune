@@ -497,7 +497,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                   _nameError!,
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: Theme.of(context).colorScheme.error),
+                      ?.copyWith(color: KColors.statusProblem),
                 ),
               ),
         // The name says how long it is; the limit is far away.

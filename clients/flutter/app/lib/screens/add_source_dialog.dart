@@ -756,10 +756,12 @@ class SourceErrorView extends StatelessWidget {
     this.fix,
     this.fixKey,
     this.fixLabel,
+    this.fixIcon,
   });
 
-  /// The words of the action when it is a special one.
+  /// The words and the sign of the action when it is a special one.
   final String? fixLabel;
+  final IconData? fixIcon;
 
   final SourceErrorCode code;
 
@@ -778,6 +780,7 @@ class SourceErrorView extends StatelessWidget {
     onFix: onFix,
     fixKey: fixKey,
     fixLabel: fixLabel,
+    fixIcon: fixIcon,
     details: detail,
     compact: true,
   );

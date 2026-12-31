@@ -1082,7 +1082,7 @@
   "@availabilityActionPassword": {
     "description": "UI-053: the one action: open the source form to type the password."
   },
-  "availabilityActionRetry": "Retry",
+  "availabilityActionRetry": "Try again",
   "@availabilityActionRetry": {
     "description": "UI-053: the one action: probe again."
   },
@@ -3211,7 +3211,7 @@
   "@filesRestore": {
     "description": "Restore from the trash."
   },
-  "filesRetry": "Retry",
+  "filesRetry": "Try again",
   "@filesRetry": {
     "description": "Retry."
   },
@@ -6262,7 +6262,7 @@
   "offlineActionPause": "Pause",
   "offlineActionRemove": "Remove from list",
   "offlineActionResume": "Resume",
-  "offlineActionRetry": "Retry",
+  "offlineActionRetry": "Try again",
   "offlineCancelDialog": "Keep",
   "offlineChooseVersion": "Which version to download?",
   "offlineDeleteBody": "“{title}” will be removed from this device. It stays in the library and plays from the source.",
@@ -13652,7 +13652,7 @@
     "description": "Snack bar after removing a finished download or recording from the list, with Undo."
   },
   "twitchDownloadResume": "Resume",
-  "twitchDownloadRetry": "Retry",
+  "twitchDownloadRetry": "Try again",
   "twitchDownloadRetrying": "Will retry",
   "twitchDownloadRunning": "Downloading",
   "twitchDownloadWaiting": "Waiting",
