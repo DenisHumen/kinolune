@@ -746,7 +746,6 @@
   "@addSourceShareHint": {
     "description": "Example SMB address in the empty field."
   },
-  "addSourceSmbBeta": "SMB share (beta)",
   "addSourceSmbSoon": "SMB (coming soon)",
   "addSourceSubmit": "Add and scan",
   "addSourceTitle": "Add source",
@@ -6491,7 +6490,6 @@
       }
     }
   },
-  "onboardingModeServerBody": "The alpha-media server at home keeps one library and your progress for every device.",
   "onboardingModeTitle": "How will you watch?",
   "onboardingNext": "Next",
   "onboardingOpenHome": "Open home",
@@ -10199,7 +10197,7 @@
   },
   "settingsRemoveSourceTitle": "Remove source?",
   "settingsReplayGainAlbum": "By album",
-  "settingsReplayGainAuto": "Automatic: by album when an album plays in order, else by track",
+  "settingsReplayGainAuto": "Automatic (album or track)",
   "settingsReplayGainOff": "Off",
   "settingsReplayGainTrack": "By track",
   "settingsResolutionMatch": "Match resolution",
