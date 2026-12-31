@@ -1126,9 +1126,34 @@ class MediaKitEngine
   }
 
   @override
-  Future<void> play() {
+  Future<void> play() async {
     _retryExclusive();
-    return _player.play();
+    if (await _overWhilePaused()) {
+      _set(_state.value.copyWith(playing: false, completed: true));
+      return;
+    }
+    await _player.play();
+  }
+
+  /// BUG-480: a paused file moved to its end. media_kit drops what libmpv
+  /// says about the end during a pause, and Play would then stand on the last
+  /// frame for ever: nothing more comes. Asks libmpv.
+  Future<bool> _overWhilePaused() async {
+    final s = _state.value;
+    final p = _player.platform;
+    if (s.playing || s.completed || s.duration <= Duration.zero || !s.nearEnd) {
+      return false;
+    }
+    // A list goes on with its next entry by itself.
+    if (s.playlistIndex < _player.state.playlist.medias.length - 1) {
+      return false;
+    }
+    if (p is! mk.NativePlayer) return false;
+    try {
+      return await p.getProperty('eof-reached') == 'yes';
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
