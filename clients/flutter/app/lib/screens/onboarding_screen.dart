@@ -906,6 +906,10 @@ class _SourcesStepState extends State<_SourcesStep> {
   Timer? _quiet;
   bool _searchedAWhile = false;
 
+  /// BUG-488: an own server is in this network. «Nothing found» over it was
+  /// a lie, and the white button offered a folder instead.
+  bool _server = false;
+
   /// The first «Добавить». It takes the focus once, when the first result
   /// shows up and the focus is still where the page put it ([_start]): one
   /// OK adds.
@@ -1043,7 +1047,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     final supported = services.discovery.supported;
     final localBadge = sourceKindBadge(l, services, SourceType.local);
     // The one white action: the first that can be added while nothing is.
-    final main = services.sources.isNotEmpty
+    final main = services.sources.isNotEmpty || _server
         ? null
         : found
               .where((d) => _sourceOf(services.managedSources, d) == null)
@@ -1051,7 +1055,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     // Sources that are not among the found ones: a folder, an address.
     // With neither found nor added sources the page still has its one main
     // action: a folder here, or an address where folders cannot be read.
-    final alone = found.isEmpty && services.sources.isEmpty;
+    final alone = found.isEmpty && !_server && services.sources.isEmpty;
     final byAddress = localBadge != null;
     final start = !alone || d.isPhone ? null : (byAddress ? _address : _folder);
     if (start != null) _start = start;
@@ -1092,7 +1096,11 @@ class _SourcesStepState extends State<_SourcesStep> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // SRV-021: «Найден сервер Kinolune — настроить?» first.
-          FoundKinoluneServers(onSetUp: widget.onServerReady),
+          FoundKinoluneServers(
+            onSetUp: widget.onServerReady,
+            main: services.sources.isEmpty,
+            onFound: (there) => setState(() => _server = there),
+          ),
           if (found.isNotEmpty) ...[
             _ListTitle(l.onboardingFindFound),
             _Panel(
@@ -1132,7 +1140,7 @@ class _SourcesStepState extends State<_SourcesStep> {
               padding: EdgeInsets.only(bottom: 20),
               child: _ScanLine(inset: 4, gap: 0),
             ),
-          if (found.isNotEmpty) _ListTitle(l.onboardingFindOther),
+          if (found.isNotEmpty || _server) _ListTitle(l.onboardingFindOther),
           if (alone) ...[
             KButton(
               key: ValueKey(

@@ -819,7 +819,7 @@
   "findDevicesNoOthers": "Других устройств нет",
   "findDevicesNobody": "Откройте Kinolune на другом своём устройстве",
   "findDevicesNobodyHome": "Оба должны быть в одной домашней сети.",
-  "findDevicesNobodyPlus": "Оно может быть где угодно.",
+  "findDevicesNobodyPlus": "Оно может быть где угодно, но с последней версией Kinolune.",
   "findDevicesNotMine": "Это не моё",
   "findDevicesRefused": "На другом устройстве ответили «Нет»",
   "findDevicesRefusedHint": "Нажали случайно? Откройте Kinolune там: «Устройства», «Не впустили».",

@@ -334,7 +334,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       path: PathState.busy,
       title: l.findDevicesLooking,
       text: [l.findDevicesLookingHint],
-      below: const FoundKinoluneServers(),
+      below: const FoundKinoluneServers(main: true),
       actions: [_skip(l)],
     );
   }
@@ -376,9 +376,10 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       title: l.findDevicesNobody,
       text: [
         plus ? l.findDevicesNobodyPlus : l.findDevicesNobodyHome,
-        if (apple && !plus) l.findDevicesNetworkApple,
+        // With Kinolune+, too: at home the others are found in the network.
+        if (apple) l.findDevicesNetworkApple,
       ],
-      below: const FoundKinoluneServers(),
+      below: const FoundKinoluneServers(main: true),
       actions: [
         _skip(l),
         KButton(

@@ -38,6 +38,7 @@ import 'package:kinolune/sources/remote_access.dart';
 import 'package:kinolune/sources/server_admin.dart';
 import 'package:kinolune/sources/server_notice.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/closed_folder_help.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/twitch/twitch_archive.dart' show TwitchRecordRule;
@@ -711,6 +712,15 @@ void main() {
     await _tap(tester, 'onboarding-next');
     final en = lookupAppLocalizations(const Locale('en'));
     expect(find.text(en.serverSetupAddServerBody('NAS')), findsOneWidget);
+    // BUG-488: found, so nothing says «nothing found», and it is the one
+    // white action.
+    expect(find.byKey(const ValueKey('onboarding-searching')), findsNothing);
+    expect(
+      tester
+          .widget<KButton>(find.byKey(const ValueKey('found-server-add-srv-2')))
+          .primary,
+      isTrue,
+    );
     await _tap(tester, 'found-server-add-srv-2');
     expect(env.link.calls, ['probe 192.168.1.50:8487']);
     await _enter(tester, 'kinolune-user', 'Denys');

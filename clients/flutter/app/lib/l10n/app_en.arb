@@ -3464,7 +3464,7 @@
   "@findDevicesNobodyHome": {
     "description": "SUB-043: under findDevicesNobody without Kinolune+."
   },
-  "findDevicesNobodyPlus": "It can be anywhere.",
+  "findDevicesNobodyPlus": "It can be anywhere, but needs the latest Kinolune.",
   "@findDevicesNobodyPlus": {
     "description": "SUB-043: under findDevicesNobody with Kinolune+."
   },
