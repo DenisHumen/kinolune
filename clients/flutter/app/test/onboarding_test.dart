@@ -25,6 +25,7 @@ import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
@@ -94,6 +95,8 @@ Future<AppServices> _services({
   SourceDiscovery discovery = demoDiscovery,
   List<FakeSmbServer>? smb,
   FakeLibrary? library,
+  // Nobody else has Kinolune yet.
+  DeviceSync? sync,
 }) async {
   final lib = library ?? FakeLibrary(scanStepDelay: Duration.zero);
   final manager = FakeSourceManager(lib);
@@ -105,7 +108,7 @@ Future<AppServices> _services({
     playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
     sourceManager: manager,
     discovery: discovery,
-    sync: FakeDeviceSync.demo(),
+    sync: sync ?? FakeDeviceSync(id: 'knew', name: 'New one'),
     clock: () => demoNow,
     imageCache: demoImageCache(),
   );
@@ -585,6 +588,94 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester, 6);
     expect(find.byType(OnboardingScreen), findsOneWidget);
+  });
+
+  group('let into the family on the first step (BUG-700)', () {
+    Future<(AppServices, _RefusedLibrary, String)> join(WidgetTester t) async {
+      final looks = AppServices.arrivedLooks;
+      addTearDown(() => AppServices.arrivedLooks = looks);
+      AppServices.arrivedLooks = List.filled(5, const Duration(seconds: 65));
+      final library = _RefusedLibrary();
+      final services = await _services(
+        library: library,
+        sync: FakeDeviceSync.demo(),
+      );
+      final server = await _manager(services).create(
+        const SourceDraft(
+          type: SourceType.kinolune,
+          name: 'Home server',
+          address: 'https://192.168.1.50:8487',
+          username: 'Alex',
+          sync: SourceSyncMode.settings,
+        ),
+      );
+      await _start(t, services);
+      await services.arrivedForTest();
+      await settle(t, 6);
+      return (services, library, server.id);
+    }
+
+    String status(WidgetTester t) => t
+        .widget<Text>(find.byKey(const ValueKey('onboarding-scan-status')))
+        .data!;
+
+    testWidgets('no demo and no question about other devices', (t) async {
+      final (services, _, _) = await join(t);
+      expect(services.sync.paired, isTrue);
+      expect(find.text(en.onboardingTryDemo), findsNothing);
+      await _next(t);
+      await _next(t);
+      expect(find.text(en.onboardingDevicesTitle('Kinolune')), findsNothing);
+      expect(find.text(en.devicesTitle), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      services.dispose();
+    });
+
+    testWidgets('the own server lets it in a minute later: said so, no error', (
+      t,
+    ) async {
+      final (services, library, id) = await join(t);
+      expect(services.sessionScans[id]?.error, isNotNull);
+      expect(services.waitsToBeLetIn(id), isTrue);
+      expect(services.scanErrorOf(id), isNull);
+      await _next(t);
+      expect(find.byKey(ValueKey('onboarding-failed-$id')), findsNothing);
+      await _next(t);
+      expect(status(t), en.onboardingServerLetsIn);
+      library.letsIn = true;
+      await t.pump(const Duration(seconds: 66));
+      await settle(t, 10);
+      expect(services.sessionScans[id]?.error, isNull);
+      expect(status(t), isNot(en.onboardingServerLetsIn));
+      await t.pumpWidget(const SizedBox());
+      services.dispose();
+    });
+
+    testWidgets('refused twice more it is an error with a name', (t) async {
+      final (services, _, id) = await join(t);
+      await _next(t);
+      await _next(t);
+      for (var i = 0; i < 3; i++) {
+        await t.pump(const Duration(seconds: 66));
+        await settle(t, 6);
+      }
+      expect(services.waitsToBeLetIn(id), isFalse);
+      expect(services.scanErrorOf(id), isNotNull);
+      expect(status(t), en.sourcesErrorAuth);
+      // One of two is told by its name.
+      await services.addSource(
+        const MediaSource(
+          id: 'mine',
+          name: 'My films',
+          kind: SourceKind.localFolder,
+          path: '/films',
+        ),
+      );
+      await settle(t, 6);
+      expect(status(t), 'Home server: ${en.sourcesErrorAuth}');
+      await t.pumpWidget(const SizedBox());
+      services.dispose();
+    });
   });
 
   testWidgets('Back returns to the previous step', (tester) async {

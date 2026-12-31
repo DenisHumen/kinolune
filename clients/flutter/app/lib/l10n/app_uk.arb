@@ -1600,6 +1600,7 @@
   "onboardingProfileNameHint": "Наприклад, Оля",
   "onboardingProfileTitle": "Хто дивиться?",
   "onboardingServerFound": "Знайдено в цій мережі",
+  "onboardingServerLetsIn": "Ваш сервер впускає цей пристрій. Фільми з’являться самі за хвилину.",
   "onboardingServerNone": "У цій мережі сервер не знайдено.",
   "onboardingServerSearching": "Шукаємо сервери в цій мережі…",
   "onboardingServerSoonNote": "Підключення до сервера з’явиться в наступній версії. А поки що додайте папки й мережеві папки напряму — на наступному кроці.",
