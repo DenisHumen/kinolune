@@ -151,8 +151,17 @@ class Album {
 }
 
 /// A file's place for people (DSN-045): the folder of the app's container on
-/// an iPhone is «This device», the rest of the path stays as it is.
+/// an iPhone is «This device», an address is the server and its folders, the
+/// rest of the path stays as it is.
 String displayFilePath(AppLocalizations l, String path) {
+  if (_address.firstMatch(path) case final a?) {
+    // BUG-459: no scheme, no sign-in, and names as people wrote them.
+    return [
+      a[1]!,
+      for (final part in path.substring(a.end).split('/'))
+        if (part.isNotEmpty) _decoded(part),
+    ].join(' / ');
+  }
   final m = _iosContainer.firstMatch(path);
   if (m == null) {
     // BUG-220: of a folder of another app, only what «Files» shows.
@@ -168,6 +177,21 @@ String displayFilePath(AppLocalizations l, String path) {
   // BUG-157: «Library/…» is nothing a person can find in the Files app.
   final hidden = rest.isEmpty || rest.first == 'Library';
   return [l.devicesThisDeviceTag, if (!hidden) ...rest].join(' / ');
+}
+
+final _address = RegExp(
+  r'^(?!file:)[a-z][a-z0-9+.-]*://(?:[^/@]*@)?([^/@]+)(?=/|$)',
+);
+
+/// [part] without `%20`; as it is where the percent sign is its own.
+String _decoded(String part) {
+  try {
+    return Uri.decodeComponent(part);
+  } on ArgumentError {
+    return part;
+  } on FormatException {
+    return part;
+  }
 }
 
 final _iosOther = RegExp(

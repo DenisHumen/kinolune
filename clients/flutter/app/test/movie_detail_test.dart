@@ -374,7 +374,7 @@ void main() {
     await settle(t, 4);
     expect(find.text('48.0 GB'), findsOneWidget);
     expect(
-      find.textContaining('HEVC Main 10  ·  3840×1600  ·  10-bit'),
+      find.textContaining('HEVC\u00a0Main\u00a010  ·  3840×1600  ·  10-bit'),
       findsOneWidget,
     );
     expect(find.text('ENG, RUS'), findsOneWidget);

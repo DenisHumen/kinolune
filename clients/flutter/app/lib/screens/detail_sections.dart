@@ -1433,7 +1433,8 @@ String videoLine(AppLocalizations l, Locale locale, TechInfo t) {
       l.detailTechFps(NumberFormat('0.###', locale.toLanguageTag()).format(f)),
     if (t.hdr.isNotEmpty) t.hdr.map(hdrLabel).join(', '),
   ];
-  return parts.join('  ·  ');
+  // A number stays on one line with its unit.
+  return [for (final p in parts) p.replaceAll(' ', '\u00a0')].join('  ·  ');
 }
 
 String _languages(AppLocalizations l, List<String> codes) => codes.isEmpty
