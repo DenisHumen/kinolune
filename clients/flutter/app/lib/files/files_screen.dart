@@ -377,9 +377,12 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
     final task = 'tr-${DateTime.now().microsecondsSinceEpoch}';
     final l = context.l10n;
     final personal = PersonalLockGuard.libraryOf(context);
-    // The work may stop a moment later (BUG-454).
+    // The work may stop a moment later: the button goes out and the ring
+    // turns at once, so the press is seen (BUG-454).
     void stop() {
+      if (stopping.value) return;
       stopping.value = true;
+      progress.value = null;
       files.files.cancel(task);
     }
 
@@ -405,8 +408,7 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
                 valueListenable: stopping,
                 builder: (_, busy, _) => KButton(
                   autofocus: KDensity.of(c).isTv,
-                  busy: busy,
-                  onPressed: stop,
+                  onPressed: busy ? null : stop,
                   label: l.commonCancel,
                 ),
               ),
@@ -433,7 +435,9 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
           toSource: toSource,
           toDir: toDir,
           conflict: conflict,
-          onProgress: (d, t) => progress.value = t > 0 ? d / t : null,
+          onProgress: (d, t) {
+            if (!stopping.value) progress.value = t > 0 ? d / t : null;
+          },
         );
         await files.afterWrite(
           toSource,

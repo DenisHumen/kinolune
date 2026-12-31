@@ -41,6 +41,11 @@ class _UploadsPanelState extends State<UploadsPanel> {
   /// (BUG-454), so a notice does not lie over it.
   Timer? _leave;
 
+  List<UploadJob> get _shown => [
+    for (final j in widget.controller.uploads)
+      if (widget.sourceId == null || j.sourceId == widget.sourceId) j,
+  ];
+
   void _leaveSoon(bool finished) {
     if (!finished) {
       _leave?.cancel();
@@ -49,7 +54,7 @@ class _UploadsPanelState extends State<UploadsPanel> {
     }
     _leave ??= Timer(const Duration(seconds: 4), () {
       _leave = null;
-      if (mounted) widget.controller.clearFinished();
+      if (mounted) unawaited(widget.controller.clearFinished(_shown));
     });
   }
 
@@ -63,10 +68,7 @@ class _UploadsPanelState extends State<UploadsPanel> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.controller,
     builder: (context, _) {
-      final jobs = [
-        for (final j in widget.controller.uploads)
-          if (widget.sourceId == null || j.sourceId == widget.sourceId) j,
-      ];
+      final jobs = _shown;
       final motion = PaMotion.of(context);
       _leaveSoon(
         jobs.isNotEmpty &&
@@ -160,7 +162,7 @@ class _UploadsPanelState extends State<UploadsPanel> {
       key: const ValueKey('files-uploads-clear'),
       icon: Icons.done_all_rounded,
       label: l.filesClearDone,
-      onPressed: widget.controller.clearFinished,
+      onPressed: () => unawaited(widget.controller.clearFinished(jobs)),
     );
     return Padding(
       padding: const EdgeInsets.all(8),

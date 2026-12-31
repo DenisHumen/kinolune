@@ -29,6 +29,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/thing_row.dart';
 import 'package:kinolune/widgets/undo_snack.dart';
 import 'package:material_ui/material_ui.dart';
@@ -223,6 +224,26 @@ void main() {
       expect(env.files.exists(env.nas, 'a.mp4'), isTrue);
     });
 
+    testWidgets('clearing takes a failed upload too (BUG-454)', (t) async {
+      final env = await _open(t);
+      await _openFiles(t, env);
+      env.files.failNextUpload = FilesError.unavailable;
+      pickUploads = ({required bool media, String? title}) async => [
+        const UploadRequest('/pick/a.mp4'),
+        const UploadRequest('/pick/b.mp4'),
+      ];
+      await _tapKey(t, 'files-upload', 10);
+      expect(_key('files-upload-a.mp4'), findsOneWidget);
+      expect(_key('files-upload-b.mp4'), findsOneWidget);
+      // First what is done, then what is left of the failures.
+      await _tapKey(t, 'files-uploads-clear', 6);
+      expect(_key('files-upload-a.mp4'), findsOneWidget);
+      expect(_key('files-upload-b.mp4'), findsNothing);
+      await _tapKey(t, 'files-uploads-clear', 6);
+      expect(_key('files-uploads'), findsNothing);
+      expect(env.files.exists(env.nas, 'a.mp4'), isFalse);
+    });
+
     testWidgets('a phone picks from the gallery or from files', (t) async {
       final env = await _open(
         t,
@@ -314,6 +335,18 @@ void main() {
         if (tv) await t.sendKeyEvent(LogicalKeyboardKey.gameButtonB);
         await settle(t, 4);
         expect(_key('files-transfer'), findsOneWidget, reason: 'it still goes');
+        // BUG-454: the press is seen while the work still stops.
+        expect(
+          t
+              .widget<KButton>(
+                find.descendant(
+                  of: _key('files-transfer'),
+                  matching: find.byType(KButton),
+                ),
+              )
+              .onPressed,
+          isNull,
+        );
         hold.complete();
         await settle(t, 10);
         expect(_key('files-transfer'), findsNothing);
