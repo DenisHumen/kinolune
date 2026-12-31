@@ -12,6 +12,7 @@ import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
@@ -118,9 +119,7 @@ void main() {
     expect(of(FolderSyncMode.manual).level, HealthLevel.warning);
   });
 
-  testWidgets('Twitch is off: one switch; on: the rest and whole tab words', (
-    t,
-  ) async {
+  testWidgets('Twitch is off: one switch; on: the rest', (t) async {
     t.view
       ..physicalSize = const Size(393, 852)
       ..devicePixelRatio = 1;
@@ -147,15 +146,34 @@ void main() {
     services.setShowTwitch(true);
     await settle(t, 6);
     expect(more, findsOneWidget);
-    // Six tabs: every word is whole.
-    for (final word in t.renderObjectList<RenderParagraph>(
-      find.descendant(
-        of: find.byKey(const ValueKey('nav-tab-1')),
-        matching: find.byType(RichText),
-      ),
-    )) {
-      expect(word.didExceedMaxLines, isFalse);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('many tabs on a small phone: whole words of one size', (t) async {
+    setSurface(t, const Size(375, 667));
+    final services = await demoServices();
+    await services.setLocale(const Locale('ru'));
+    services.setShowTwitch(true);
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t);
+    // Drawn as it is: neither cut nor made smaller than its neighbours
+    // (BUG-456).
+    final sizes = <double>{};
+    final tabs = t.widget<PhoneTabBar>(find.byType(PhoneTabBar)).tabs;
+    expect(tabs.length, greaterThanOrEqualTo(4));
+    for (var i = 0; i < tabs.length; i++) {
+      final word = find.descendant(
+        of: find.byKey(ValueKey('nav-tab-$i')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Text && w.style?.fontWeight == FontWeight.w600,
+        ),
+      );
+      sizes.add(t.widget<Text>(word).style!.fontSize!);
+      final box = t.renderObject<RenderBox>(word);
+      expect(t.getRect(word).width, closeTo(box.size.width, .01));
     }
+    expect(sizes, hasLength(1));
+    expect(sizes.single, lessThan(11), reason: 'the tabs are narrow here');
     expect(t.takeException(), isNull);
   });
 
