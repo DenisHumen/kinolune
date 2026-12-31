@@ -688,6 +688,58 @@ void main() {
     expect(find.text(en.onboardingFindTitle), findsOneWidget);
   });
 
+  // BUG-665: after a look at the corner the remote went back there with every
+  // step, and OK on «Skip» left the setup.
+  testWidgets('TV: a new step has the remote on its own action', (
+    tester,
+  ) async {
+    final services = await _services(
+      discovery: const StaticSourceDiscovery([_dlna]),
+    );
+    await _start(
+      tester,
+      services,
+      formFactor: FormFactor.tv,
+      size: const Size(960, 540),
+    );
+    bool on(Key key) {
+      final ctx = FocusManager.instance.primaryFocus?.context;
+      var hit = ctx?.widget.key == key;
+      ctx?.visitAncestorElements((e) {
+        hit = hit || e.widget.key == key;
+        return !hit;
+      });
+      return hit;
+    }
+
+    const skip = ValueKey('onboarding-skip');
+    const next = ValueKey('onboarding-next');
+    Future<void> toSkip() async {
+      for (var i = 0; i < 6 && !on(skip); i++) {
+        await pressKey(tester, LogicalKeyboardKey.arrowUp);
+        await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      }
+      expect(on(skip), isTrue, reason: 'the remote does not reach «Skip»');
+    }
+
+    await toSkip();
+    for (var i = 0; i < 6 && !on(next); i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    }
+    expect(on(next), isTrue);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await settle(tester, 6);
+    expect(find.text(en.onboardingFindTitle), findsOneWidget);
+    expect(on(const ValueKey('onboarding-add-dlna-192.168.1.40')), isTrue);
+
+    await toSkip();
+    await tester.binding.handlePopRoute();
+    await settle(tester, 6);
+    expect(find.text(en.onboardingFindTitle), findsNothing);
+    expect(on(next), isTrue);
+  });
+
   testWidgets('TV: «Добавить» has the remote, OK adds, then on to «Далее»', (
     tester,
   ) async {
