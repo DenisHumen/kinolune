@@ -62,6 +62,9 @@ class CoreFacets {
   final List<CoreTextFacet> genres;
   final int? yearMin;
   final int? yearMax;
+
+  /// First years of the decades that have an item, newest first.
+  final Int32List decades;
   final List<CoreResolutionFacet> resolutions;
   final List<CoreHdrFacet> hdr;
   final List<CoreTextFacet> audioFormats;
@@ -75,6 +78,7 @@ class CoreFacets {
     required this.genres,
     this.yearMin,
     this.yearMax,
+    required this.decades,
     required this.resolutions,
     required this.hdr,
     required this.audioFormats,
@@ -90,6 +94,7 @@ class CoreFacets {
       genres.hashCode ^
       yearMin.hashCode ^
       yearMax.hashCode ^
+      decades.hashCode ^
       resolutions.hashCode ^
       hdr.hashCode ^
       audioFormats.hashCode ^
@@ -107,6 +112,7 @@ class CoreFacets {
           genres == other.genres &&
           yearMin == other.yearMin &&
           yearMax == other.yearMax &&
+          decades == other.decades &&
           resolutions == other.resolutions &&
           hdr == other.hdr &&
           audioFormats == other.audioFormats &&

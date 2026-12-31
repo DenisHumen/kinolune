@@ -41730,6 +41730,7 @@ impl SseDecode for crate::api::library_query::CoreFacets {
             <Vec<crate::api::library_query::CoreTextFacet>>::sse_decode(deserializer);
         let mut var_yearMin = <Option<i32>>::sse_decode(deserializer);
         let mut var_yearMax = <Option<i32>>::sse_decode(deserializer);
+        let mut var_decades = <Vec<i32>>::sse_decode(deserializer);
         let mut var_resolutions =
             <Vec<crate::api::library_query::CoreResolutionFacet>>::sse_decode(deserializer);
         let mut var_hdr = <Vec<crate::api::library_query::CoreHdrFacet>>::sse_decode(deserializer);
@@ -41749,6 +41750,7 @@ impl SseDecode for crate::api::library_query::CoreFacets {
             genres: var_genres,
             year_min: var_yearMin,
             year_max: var_yearMax,
+            decades: var_decades,
             resolutions: var_resolutions,
             hdr: var_hdr,
             audio_formats: var_audioFormats,
@@ -49809,6 +49811,18 @@ impl SseDecode for Vec<Vec<crate::api::twitch_panels::CoreTwitchPanelRun>> {
     }
 }
 
+impl SseDecode for Vec<i32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<i32>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<i64> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -56895,6 +56909,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::library_query::CoreFacets {
             self.genres.into_into_dart().into_dart(),
             self.year_min.into_into_dart().into_dart(),
             self.year_max.into_into_dart().into_dart(),
+            self.decades.into_into_dart().into_dart(),
             self.resolutions.into_into_dart().into_dart(),
             self.hdr.into_into_dart().into_dart(),
             self.audio_formats.into_into_dart().into_dart(),
@@ -66688,6 +66703,7 @@ impl SseEncode for crate::api::library_query::CoreFacets {
         <Vec<crate::api::library_query::CoreTextFacet>>::sse_encode(self.genres, serializer);
         <Option<i32>>::sse_encode(self.year_min, serializer);
         <Option<i32>>::sse_encode(self.year_max, serializer);
+        <Vec<i32>>::sse_encode(self.decades, serializer);
         <Vec<crate::api::library_query::CoreResolutionFacet>>::sse_encode(
             self.resolutions,
             serializer,
@@ -72235,6 +72251,16 @@ impl SseEncode for Vec<Vec<crate::api::twitch_panels::CoreTwitchPanelRun>> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <Vec<crate::api::twitch_panels::CoreTwitchPanelRun>>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<i32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <i32>::sse_encode(item, serializer);
         }
     }
 }

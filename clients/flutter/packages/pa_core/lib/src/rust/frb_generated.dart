@@ -36468,20 +36468,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreFacets dco_decode_core_facets(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return CoreFacets(
       genres: dco_decode_list_core_text_facet(arr[0]),
       yearMin: dco_decode_opt_box_autoadd_i_32(arr[1]),
       yearMax: dco_decode_opt_box_autoadd_i_32(arr[2]),
-      resolutions: dco_decode_list_core_resolution_facet(arr[3]),
-      hdr: dco_decode_list_core_hdr_facet(arr[4]),
-      audioFormats: dco_decode_list_core_text_facet(arr[5]),
-      audioLanguages: dco_decode_list_core_text_facet(arr[6]),
-      sources: dco_decode_list_core_source_facet(arr[7]),
-      categories: dco_decode_list_core_category_facet(arr[8]),
-      tags: dco_decode_list_core_text_facet(arr[9]),
-      ratings: dco_decode_list_core_rating_facet(arr[10]),
+      decades: dco_decode_list_prim_i_32_strict(arr[3]),
+      resolutions: dco_decode_list_core_resolution_facet(arr[4]),
+      hdr: dco_decode_list_core_hdr_facet(arr[5]),
+      audioFormats: dco_decode_list_core_text_facet(arr[6]),
+      audioLanguages: dco_decode_list_core_text_facet(arr[7]),
+      sources: dco_decode_list_core_source_facet(arr[8]),
+      categories: dco_decode_list_core_category_facet(arr[9]),
+      tags: dco_decode_list_core_text_facet(arr[10]),
+      ratings: dco_decode_list_core_rating_facet(arr[11]),
     );
   }
 
@@ -42008,6 +42009,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Int32List dco_decode_list_prim_i_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Int32List;
+  }
+
+  @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeInt64List(raw);
@@ -46168,6 +46175,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_genres = sse_decode_list_core_text_facet(deserializer);
     var var_yearMin = sse_decode_opt_box_autoadd_i_32(deserializer);
     var var_yearMax = sse_decode_opt_box_autoadd_i_32(deserializer);
+    var var_decades = sse_decode_list_prim_i_32_strict(deserializer);
     var var_resolutions = sse_decode_list_core_resolution_facet(deserializer);
     var var_hdr = sse_decode_list_core_hdr_facet(deserializer);
     var var_audioFormats = sse_decode_list_core_text_facet(deserializer);
@@ -46180,6 +46188,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       genres: var_genres,
       yearMin: var_yearMin,
       yearMax: var_yearMax,
+      decades: var_decades,
       resolutions: var_resolutions,
       hdr: var_hdr,
       audioFormats: var_audioFormats,
@@ -53737,6 +53746,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Int32List sse_decode_list_prim_i_32_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getInt32List(len_);
+  }
+
+  @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -58560,6 +58576,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_core_text_facet(self.genres, serializer);
     sse_encode_opt_box_autoadd_i_32(self.yearMin, serializer);
     sse_encode_opt_box_autoadd_i_32(self.yearMax, serializer);
+    sse_encode_list_prim_i_32_strict(self.decades, serializer);
     sse_encode_list_core_resolution_facet(self.resolutions, serializer);
     sse_encode_list_core_hdr_facet(self.hdr, serializer);
     sse_encode_list_core_text_facet(self.audioFormats, serializer);
@@ -64396,6 +64413,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     for (final item in self) {
       sse_encode_list_core_twitch_panel_run(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_list_prim_i_32_strict(
+    Int32List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putInt32List(self);
   }
 
   @protected

@@ -1441,11 +1441,7 @@ class _Toolbar extends StatelessWidget {
   /// The filters by kind, each with its heading in the phone's sheet.
   List<(String, List<Widget>)> groups(AppLocalizations l) {
     final f = facets;
-    final decades = <int>[
-      if (f != null && f.yearMin != null && f.yearMax != null)
-        for (var y = f.yearMax! ~/ 10 * 10; y >= f.yearMin! ~/ 10 * 10; y -= 10)
-          y,
-    ];
+    final decades = f?.decades ?? const <int>[];
     return [
       (
         l.libraryFilterState,
