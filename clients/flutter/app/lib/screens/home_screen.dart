@@ -332,6 +332,15 @@ class _HomeScreenState extends State<HomeScreen> {
                         const FoundNearbyButton(
                           key: ValueKey('home-find-sources'),
                         ),
+                        // PKG-013: who skipped the setup and has no films
+                        // at hand still sees what the app does.
+                        if (Services.read(context).openDemo case final demo?)
+                          KButton(
+                            key: const ValueKey('home-try-demo'),
+                            label: l.homeTryDemo,
+                            icon: Icons.auto_awesome_outlined,
+                            onPressed: () => unawaited(demo()),
+                          ),
                       ],
                     ),
                   ],
