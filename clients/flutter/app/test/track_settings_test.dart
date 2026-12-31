@@ -139,6 +139,10 @@ void main() {
     expect(find.text('None chosen'), findsOneWidget);
     await t.tap(list);
     await settle(t);
+    // BUG-619: the language of the interface stands first.
+    double at(String code) =>
+        t.getTopLeft(find.byKey(ValueKey('tracks-language-$code'))).dy;
+    expect(at('eng'), lessThan(at('rus')));
     await t.tap(find.byKey(const ValueKey('tracks-language-ger')));
     await t.pump();
     await t.tap(find.byKey(const ValueKey('tracks-language-eng')));
