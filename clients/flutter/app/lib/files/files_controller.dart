@@ -517,6 +517,10 @@ class FilesController extends ChangeNotifier {
           ..done = job.size
           ..resultPath = _join(job.dir, job.remoteName);
       } else {
+        // Somebody may have removed the folder on the NAS (BUG-646).
+        if (job.dir.isNotEmpty) {
+          await files.ensureFolder(job.sourceId, job.dir);
+        }
         if (!job.started && job.conflict == NameConflict.keepBoth) {
           job.target = await _freeName(job);
         }

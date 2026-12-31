@@ -382,6 +382,9 @@ class FakeSourceFiles implements SourceFiles {
       failNextUpload = null;
       throw FilesException(e, 'test');
     }
+    if (dir.isNotEmpty && _src(sourceId)[dir]?.isFolder != true) {
+      throw const FilesException(FilesError.notFound, 'no such folder');
+    }
     final size = sizeOf?.call(localPath) ?? 4 * 1024 * 1024;
     if (freeBytes case final free? when size > free) {
       throw const FilesException(FilesError.full, 'no space');

@@ -1008,6 +1008,26 @@ void main() {
     });
   });
 
+  test('BUG-646: an upload makes a folder removed on the NAS again', () async {
+    final files = FakeSourceFiles()..addFolder(4, 'Kinolune/Clips');
+    await files.deletePermanently(4, 'Kinolune/Clips');
+    expect(files.exists(4, 'Kinolune/Clips'), isFalse);
+    final c = FilesController(
+      files: files,
+      preferences: MemoryPreferences(),
+      sources: () => const [],
+    );
+    await c.enqueue(
+      const [UploadRequest('/p/a.mp4')],
+      sourceId: 4,
+      dir: 'Kinolune/Clips',
+    );
+    for (var i = 0; i < 200 && c.pendingUploads > 0; i++) {
+      await pumpEventQueue();
+    }
+    expect(files.exists(4, 'Kinolune/Clips/a.mp4'), isTrue);
+  });
+
   test('a library of the personal storage keeps its folder', () async {
     final files = FakeSourceFiles();
     final personal = FakePersonalMedia();
