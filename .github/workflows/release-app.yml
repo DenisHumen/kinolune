@@ -167,14 +167,21 @@ jobs:
             exit 0
           fi
           before="$(runs '.event == "workflow_dispatch"')"
-          gh workflow run flavors.yml --ref "$REF"
-          id=
+          # A run starts on the tip of a branch. While this one built, the tip of
+          # main may have moved (BUG-674): gh names the run it started.
+          id="$(gh workflow run flavors.yml --ref "$REF" | sed -n 's|.*/actions/runs/\([0-9][0-9]*\).*|\1|p' | head -n1)"
           for _ in $(seq 30); do
+            [ -z "$id" ] || break
             sleep 10
             id="$(runs '.event == "workflow_dispatch"' | grep -vxF "${before:-none}" | head -n1 || true)"
-            [ -z "$id" ] || break
           done
           [ -n "$id" ] || { echo "::error::flavors.yml did not start for $GITHUB_SHA"; exit 1; }
+          sha="$(gh api "repos/$GH_REPO/actions/runs/$id" -q .head_sha)"
+          if [ "$sha" != "$GITHUB_SHA" ]; then
+            # Never for a release: the store builds must be of what it ships.
+            [ "$GITHUB_REF_TYPE" != tag ] || { echo "::error::The store builds are of $sha, not of $GITHUB_SHA"; exit 1; }
+            echo "::notice::The store builds are of $sha: $REF moved on from $GITHUB_SHA"
+          fi
           echo "https://github.com/$GH_REPO/actions/runs/$id" >> "$GITHUB_STEP_SUMMARY"
           gh run watch "$id" --exit-status --interval 60 >/dev/null
 
