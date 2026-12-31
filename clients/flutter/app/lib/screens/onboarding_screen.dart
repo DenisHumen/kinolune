@@ -50,6 +50,7 @@ import '../widgets/moon.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/k_panel.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/thing_row.dart' show RowButton;
 import 'add_source_dialog.dart';
 import 'detail_sections.dart' show heroTitleStyle;
 import 'devices_screen.dart';
@@ -466,13 +467,23 @@ class _BottomRow extends StatelessWidget {
         overflowSpacing: 8,
         children: [
           if (onBack case final back?)
-            KButton(
-              key: const ValueKey('onboarding-back'),
-              icon: paBackIcon,
-              label: l.onboardingBack,
-              tall: last,
-              onPressed: back,
-            ),
+            // A small phone has no room for both words in a line (BUG-456).
+            if (d.isPhone)
+              RowButton(
+                key: const ValueKey('onboarding-back'),
+                icon: paBackIcon,
+                label: l.onboardingBack,
+                filled: true,
+                onPressed: back,
+              )
+            else
+              KButton(
+                key: const ValueKey('onboarding-back'),
+                icon: paBackIcon,
+                label: l.onboardingBack,
+                tall: last,
+                onPressed: back,
+              ),
           KButton(
             key: const ValueKey('onboarding-next'),
             focusNode: nextFocus,

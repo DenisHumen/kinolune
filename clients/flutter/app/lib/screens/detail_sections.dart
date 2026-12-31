@@ -208,19 +208,10 @@ class DetailFacts extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (facts.isNotEmpty)
-            Text(
+            _FactsLine([
               // A fact breaks only where it must: «17 ч 50 мин» stays whole.
-              [for (final f in facts) _whole(context, f)].join(' · '),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                fontSize: KDensity.of(context).type.caption + 1,
-                // Whole pixels: 20 a line at the usual size.
-                height: 20 / (KDensity.of(context).type.caption + 1),
-                color: KColors.textPrimary,
-              ),
-            ),
+              for (final f in facts) _whole(context, f),
+            ]),
           if (badges.isNotEmpty || ratings.isNotEmpty) ...[
             if (facts.isNotEmpty) const SizedBox(height: 8),
             Wrap(
@@ -311,6 +302,60 @@ class DetailFacts extends StatelessWidget {
             ],
           ),
       ],
+    );
+  }
+}
+
+/// The facts of a phone, «2010 · 1 h 56 min · Drama», in the middle. A line
+/// that has to break does so between two facts, and the dot between them goes
+/// with it (BUG-456).
+class _FactsLine extends StatelessWidget {
+  const _FactsLine(this.facts);
+  final List<String> facts;
+
+  @override
+  Widget build(BuildContext context) {
+    final caption = KDensity.of(context).type.caption + 1;
+    final style = Theme.of(context).textTheme.labelMedium?.copyWith(
+      fontSize: caption,
+      // Whole pixels: 20 a line at the usual size.
+      height: 20 / caption,
+      color: KColors.textPrimary,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        const dot = ' · ';
+        final line = facts.join(dot);
+        final painter = TextPainter(
+          text: TextSpan(
+            text: line,
+            style: DefaultTextStyle.of(context).style.merge(style),
+          ),
+          textAlign: TextAlign.center,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout(maxWidth: box.maxWidth);
+        int lineOf(int at) =>
+            painter.getLineBoundary(TextPosition(offset: at)).start;
+        final text = StringBuffer(facts.first);
+        var end = facts.first.length;
+        for (final fact in facts.skip(1)) {
+          final start = end + dot.length;
+          text
+            ..write(lineOf(end - 1) == lineOf(start) ? dot : '\n')
+            ..write(fact);
+          end = start + fact.length;
+        }
+        painter.dispose();
+        return Text(
+          '$text',
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: style,
+        );
+      },
     );
   }
 }

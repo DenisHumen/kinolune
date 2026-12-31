@@ -47,9 +47,7 @@ class StoreKitBackend
 
   @override
   Future<List<PlusPlan>> plans() => _call(() async {
-    final products = {
-      for (final p in await _kit.products([...PlusProducts.all.keys])) p.id: p,
-    };
+    final products = {for (final p in await _sold()) p.id: p};
     return [
       for (final MapEntry(key: id, value: period) in PlusProducts.all.entries)
         if (products[id] case final p?)
@@ -61,6 +59,17 @@ class StoreKitBackend
           ),
     ];
   });
+
+  /// BUG-456: the plugin calls an empty answer of the App Store an error.
+  /// The products are not there then; nothing is wrong with the account.
+  Future<List<SK2Product>> _sold() async {
+    try {
+      return await _kit.products([...PlusProducts.all.keys]);
+    } on PlatformException catch (e) {
+      if (e.code == 'storekit_no_response') return const [];
+      rethrow;
+    }
+  }
 
   /// The trial, only when this Apple account may still have it: else the
   /// price would promise what the sheet does not give.

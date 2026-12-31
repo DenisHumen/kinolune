@@ -222,8 +222,16 @@ void main() {
     expect(kit.sheets, isEmpty, reason: 'no sheet that cannot end well');
   });
 
-  test('nothing on sale is said as such', () async {
+  test('nothing on sale: no plans, and no word about the account', () async {
     kit.productsError = PlatformException(code: 'storekit_no_response');
+    expect(await store.plans(), isEmpty);
+  });
+
+  test('a plan that is not sold here is said as such', () async {
+    kit.productsError = PlatformException(
+      code: 'storekit2_products_error',
+      message: 'notAvailableInStorefront',
+    );
     await expectLater(
       store.plans(),
       throwsA(
