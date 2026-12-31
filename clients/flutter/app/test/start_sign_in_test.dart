@@ -4,12 +4,14 @@
 // without films; the ways without an account stand below them.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/account_screen.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/sync/find_devices.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,14 +32,25 @@ Future<AccountController> _start(
   FormFactor form,
   Size size, {
   required bool firstRun,
+  bool signedIn = false,
 }) async {
   debugKinolunePlusLaunched = true;
   addTearDown(() => debugKinolunePlusLaunched = null);
   final account = AccountController(
-    backend: SignInBackend(),
+    backend: SignInBackend()..done = signedIn,
     store: MemorySecureStore(),
     entitlements: MemoryEntitlements(),
   );
+  if (signedIn) {
+    await t.runAsync(
+      () => account.signIn(AccountProvider.google, (_) async => true),
+    );
+    while (account.phase != AccountPhase.signedIn) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+    }
+  }
   debugSharedAccount = account;
   addTearDown(() => debugSharedAccount = null);
   final services = await demoServices(
@@ -97,6 +110,36 @@ void main() {
       expect(t.takeException(), isNull);
       await capture(t, 'start-home-$name');
       await _pressed(t, account);
+    });
+  }
+
+  for (final (name, form, size) in _screens) {
+    // BUG-493: an iPhone keeps the sign-in when the app is removed.
+    testWidgets('$name: signed in already, the first button leads on', (
+      t,
+    ) async {
+      final account = await _start(
+        t,
+        form,
+        size,
+        firstRun: true,
+        signedIn: true,
+      );
+      final mine = t.getRect(_key('onboarding-my-devices'));
+      final next = t.getRect(_key('onboarding-next'));
+      expect(find.text('mia.lindholm@example.org'), findsOneWidget);
+      expect(mine.top, lessThanOrEqualTo(next.top));
+      expect(next.bottom, lessThanOrEqualTo(size.height));
+      expect(_key('account-sign-in-google'), findsNothing);
+      expect(_key('onboarding-have-devices'), findsNothing);
+      expect(t.takeException(), isNull);
+      await capture(t, 'start-known-$name');
+      await t.tap(_key('onboarding-my-devices'));
+      await settle(t, 10);
+      expect(find.byType(FindDevicesPage), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      account.dispose();
+      await settle(t, 2);
     });
   }
 
