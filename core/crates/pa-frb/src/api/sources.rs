@@ -461,6 +461,20 @@ impl CoreSources {
 
     /// Replaces the settings of source `id` (the kind cannot change).
     pub fn update(&self, id: i64, input: CoreSourceInput) -> SourcesResult<CoreManagedSource> {
+        let update = self.update_of(id, input)?;
+        let updated = self.inner.update(id, update)?;
+        crate::shared::sources_changed(&self.db_path);
+        Ok(updated.into())
+    }
+
+    /// Fails as the source would after [`update`](Self::update) with the
+    /// same `input`; nothing is saved.
+    pub fn try_update(&self, id: i64, input: CoreSourceInput) -> SourcesResult<()> {
+        let update = self.update_of(id, input)?;
+        Ok(self.inner.try_update(id, &update)?)
+    }
+
+    fn update_of(&self, id: i64, input: CoreSourceInput) -> SourcesResult<s::SourceUpdate> {
         let password = match (key_of(&input), input.password) {
             (Some(key), passphrase) => {
                 s::PasswordChange::Set(s::ssh_key_secret(&key, passphrase.as_deref()))
@@ -491,7 +505,7 @@ impl CoreSources {
         if options.lan_name.is_none() {
             options.lan_name = stored.lan_name;
         }
-        let update = s::SourceUpdate {
+        Ok(s::SourceUpdate {
             name: Some(input.name),
             address: Some(input.address),
             username: Some(input.username),
@@ -501,10 +515,7 @@ impl CoreSources {
             auto_scan: Some(input.auto_scan),
             enabled: Some(input.enabled),
             sync: Some(input.sync.parse()?),
-        };
-        let updated = self.inner.update(id, update)?;
-        crate::shared::sources_changed(&self.db_path);
-        Ok(updated.into())
+        })
     }
 
     /// Deletes a source and its password (and, if it syncs, on the paired

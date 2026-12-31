@@ -1175,10 +1175,11 @@ class _SourceFormState extends State<SourceForm> {
           _silent != draft.address;
       final ManagedSource saved;
       if (_editing) {
-        saved = await services.updateSource(widget.initial!.id, draft);
-        if (check) {
-          if (await services.sourceTrouble(saved.id) case final e?) throw e;
-        }
+        saved = await services.updateSource(
+          widget.initial!.id,
+          draft,
+          check: check,
+        );
       } else {
         saved = await services.createSource(draft, check: check);
       }
@@ -1453,7 +1454,11 @@ class _SourceFormState extends State<SourceForm> {
             FormSwitch(
               title: l.sourcesFormForgetPassword,
               value: _forgetPassword,
-              onChanged: (v) => setState(() => _forgetPassword = v),
+              onChanged: (v) => setState(() {
+                _forgetPassword = v;
+                // What was wrong with the old answer.
+                _error = null;
+              }),
             ),
         ],
         // What went wrong, beside the answers it is about.

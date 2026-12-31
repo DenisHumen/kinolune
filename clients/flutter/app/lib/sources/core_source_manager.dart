@@ -180,6 +180,10 @@ class CoreSourceManager extends SourceManager {
   );
 
   @override
+  Future<void> tryUpdate(String id, SourceDraft draft) =>
+      _guard(() => _core.tryUpdate(id: _id(id), input: inputOf(draft)));
+
+  @override
   Future<void> delete(String id) => _guard(() => _core.delete(id: _id(id)));
 
   @override

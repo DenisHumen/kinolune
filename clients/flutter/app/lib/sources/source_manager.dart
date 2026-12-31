@@ -697,6 +697,10 @@ abstract class SourceManager {
   Future<ManagedSource> create(SourceDraft draft);
   Future<ManagedSource> update(String id, SourceDraft draft);
 
+  /// Throws what would keep the source from opening after [update] with the
+  /// same [draft]; nothing is saved. A manager that cannot tell says nothing.
+  Future<void> tryUpdate(String id, SourceDraft draft) async {}
+
   /// Forgets the source's settings and password. The app removes its
   /// library items separately (`Library.removeSource`).
   Future<void> delete(String id);
