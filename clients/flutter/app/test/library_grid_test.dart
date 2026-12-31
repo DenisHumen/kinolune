@@ -515,6 +515,11 @@ void main() {
       find.byKey(const ValueKey('badge-progress-m-bravo')),
       findsOneWidget,
     );
+    // The bar of a row is told in words, as on a poster.
+    expect(
+      find.bySemanticsLabel(RegExp('Bravo Run, 40.% watched')),
+      findsWidgets,
+    );
     expect(prefs.values[Preferences.libraryLayout('movies')], 'list');
 
     await t.pumpWidget(const SizedBox());
