@@ -101,8 +101,9 @@ Future<void> saveQueueAsPlaylist(
   _snack(messenger, l.musicQueueSaved(playlist.name, added));
 }
 
-/// Exports [tracks] as `<name>.m3u8`. Where the system says where the file
-/// went (desktop), it is rewritten with paths relative to that folder.
+/// Exports [tracks] as `<name>.m3u8`. On a desktop it is rewritten with paths
+/// relative to the folder it went to; an iPhone lets the app write there only
+/// through the system, so the file stays as saved.
 Future<void> exportM3u(
   BuildContext context,
   String name,
@@ -118,7 +119,7 @@ Future<void> exportM3u(
       dialogTitle: l.musicM3uExport,
     );
     if (uri == null) return;
-    if (uri.scheme == 'file') {
+    if (uri.scheme == 'file' && !Platform.isIOS) {
       final path = uri.toFilePath();
       await File(path).writeAsString(writeM3u(tracks, playlistPath: path));
     }
