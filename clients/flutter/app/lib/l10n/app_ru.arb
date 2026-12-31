@@ -1930,7 +1930,7 @@
   "reviewIdRenameNothing": "Не переименовано: папка с таким именем уже есть",
   "reviewInboxEmpty": "Здесь появятся названия, в которых приложение не уверено.",
   "reviewInboxSubtitle": "Проверить: {check}, без совпадения: {manual}",
-  "reviewInboxSubtitleEmpty": "Проверять нечего: всё распознано или решено",
+  "reviewInboxSubtitleEmpty": "Проверять нечего",
   "reviewInboxTitle": "На проверку",
   "reviewIsItThis": "Это оно?",
   "reviewKindAnime": "Аниме",

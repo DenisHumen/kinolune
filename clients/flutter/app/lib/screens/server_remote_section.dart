@@ -337,6 +337,18 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
     }
   }
 
+  /// «Check» asks about what the fields say: an address typed and not saved
+  /// yet is saved first (that checks too), or the answer is about another one.
+  Future<void> _checkTyped() {
+    final s = _state;
+    final typed =
+        s != null &&
+        (_direct.text.trim() != (s.direct ?? '') ||
+            s.relay == RemoteRelay.custom &&
+                _relayUrl.text.trim() != (s.relayUrl ?? ''));
+    return typed ? _save() : _check();
+  }
+
   Future<void> _save({bool? enabled, RemoteRelay? relay}) async {
     final s = _state;
     if (s == null) return;
@@ -599,7 +611,7 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
                       label: _checking
                           ? l.serverRemoteChecking
                           : l.serverRemoteCheck,
-                      onPressed: _checking ? null : _check,
+                      onPressed: _checking ? null : _checkTyped,
                     ),
                   ],
                 ),

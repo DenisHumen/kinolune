@@ -7553,7 +7553,7 @@
       }
     }
   },
-  "reviewInboxSubtitleEmpty": "Nothing to check: every title is recognised or decided",
+  "reviewInboxSubtitleEmpty": "Nothing to check",
   "reviewInboxTitle": "To review",
   "reviewIsItThis": "Is it this?",
   "@reviewIsItThis": {
