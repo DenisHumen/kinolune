@@ -483,7 +483,18 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
       },
       decoration: InputDecoration(
         hintText: _mayStayUnnamed ? l.profilesDefaultName : l.profilesName,
-        errorText: _nameError,
+        // The name stands in the middle, and what is wrong with it too.
+        error: _nameError == null
+            ? null
+            : Center(
+                heightFactor: 1,
+                child: Text(
+                  _nameError!,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
         // The name says how long it is; the limit is far away.
         counterText: '',
         contentPadding: const EdgeInsets.symmetric(
