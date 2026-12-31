@@ -66,10 +66,12 @@ LibraryItem? nextEpisodeIn(
 typedef ShowContinueTarget = ({ShowEpisode episode, bool resume});
 
 /// Of two episodes marked at the same moment, whether [a] says where the show
-/// goes on: a seen one before one marked unwatched, then the last of the seen
-/// and the first of the unwatched.
+/// goes on: a seen one before one marked unwatched, a regular one before a
+/// special (BUG-480), then the last of the seen and the first of the unwatched.
 bool _decides(ShowEpisode a, ShowEpisode b) {
   if (a.unseen != b.unseen) return b.unseen;
+  final regular = _isRegular(a.item);
+  if (regular != _isRegular(b.item)) return regular;
   final later = _compare(a.item, b.item) > 0;
   return a.unseen ? !later : later;
 }

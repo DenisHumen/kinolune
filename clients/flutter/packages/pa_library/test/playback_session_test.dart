@@ -141,6 +141,19 @@ void main() {
       expect(id(reversed), 'e3');
     });
 
+    test('BUG-480: a show with specials marked unwatched: not a special', () {
+      final special = ep('s1', 0, 1);
+      for (final order in [
+        [special, e1, e2],
+        [e2, e1, special],
+      ]) {
+        final t = showContinueTarget([
+          for (final e in order) ShowEpisode(item: e, progress: at(e.id, 0, 5)),
+        ]);
+        expect(id(t), 'e1');
+      }
+    });
+
     test('BUG-173: a whole season marked together: the first one again', () {
       final t = showContinueTarget(
         show({
