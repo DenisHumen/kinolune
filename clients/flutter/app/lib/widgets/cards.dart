@@ -22,6 +22,7 @@ import '../theme/kinolune_theme.dart';
 import '../tv_mode/home/tv_dense.dart';
 import '../tv_mode/home/tv_turn.dart';
 import '../tv_mode/parts/tv_parts.dart' show TvMatte;
+import '../tv_mode/parts/tv_floor.dart' show TvFloorLamp;
 import '../tv_mode/parts/tv_shade.dart';
 import 'artwork.dart';
 import 'poster_art.dart';
@@ -31,6 +32,7 @@ import 'focusable.dart';
 import 'tv_idle.dart';
 import 'watched_art.dart';
 import 'watched_dim.dart';
+import 'local_pictures.dart' show posterOf;
 import 'reach_art.dart';
 import 'whole_words.dart';
 
@@ -192,18 +194,23 @@ class PosterCard extends StatelessWidget {
                   ?spokenNote,
                 ].join(', '),
                 builder: (context, active) {
-                  final art = TvShade(
+                  final art = TvFloorLamp(
                     focused: active,
-                    child: ReachArt(
-                      away: away,
-                      child: WatchedDim(
-                        watched: watched,
-                        highlighted: active,
-                        child: Builder(
-                          builder: (context) {
-                            picture = context;
-                            return poster();
-                          },
+                    url: posterOf(context, item),
+                    seed: item.id,
+                    child: TvShade(
+                      focused: active,
+                      child: ReachArt(
+                        away: away,
+                        child: WatchedDim(
+                          watched: watched,
+                          highlighted: active,
+                          child: Builder(
+                            builder: (context) {
+                              picture = context;
+                              return poster();
+                            },
+                          ),
                         ),
                       ),
                     ),
@@ -369,34 +376,39 @@ class LandscapeCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    TvShade(
+                    TvFloorLamp(
                       focused: focused,
-                      child: ReachArt(
-                        away: away,
-                        child: switch (progress) {
-                          final p? => ProgressStill(
-                            fraction: p,
-                            remaining: remaining,
-                            child:
-                                art ??
-                                Artwork(
-                                  url: imageUrl,
-                                  seed: seed,
-                                  style: ArtStyle.backdrop,
-                                ),
-                          ),
-                          null => WatchedDim(
-                            watched: watched,
-                            highlighted: focused,
-                            child:
-                                art ??
-                                Artwork(
-                                  url: imageUrl,
-                                  seed: seed,
-                                  style: ArtStyle.backdrop,
-                                ),
-                          ),
-                        },
+                      url: imageUrl,
+                      seed: seed,
+                      child: TvShade(
+                        focused: focused,
+                        child: ReachArt(
+                          away: away,
+                          child: switch (progress) {
+                            final p? => ProgressStill(
+                              fraction: p,
+                              remaining: remaining,
+                              child:
+                                  art ??
+                                  Artwork(
+                                    url: imageUrl,
+                                    seed: seed,
+                                    style: ArtStyle.backdrop,
+                                  ),
+                            ),
+                            null => WatchedDim(
+                              watched: watched,
+                              highlighted: focused,
+                              child:
+                                  art ??
+                                  Artwork(
+                                    url: imageUrl,
+                                    seed: seed,
+                                    style: ArtStyle.backdrop,
+                                  ),
+                            ),
+                          },
+                        ),
                       ),
                     ),
                     if (badge != null)
@@ -669,11 +681,21 @@ class AlbumCard extends StatelessWidget {
                 return AspectRatio(
                   aspectRatio: 1,
                   child: mark == null
-                      ? TvShade(focused: focused, child: art())
+                      ? TvFloorLamp(
+                          focused: focused,
+                          url: artUrl,
+                          seed: seed,
+                          child: TvShade(focused: focused, child: art()),
+                        )
                       : Stack(
                           fit: StackFit.expand,
                           children: [
-                            TvShade(focused: focused, child: art()),
+                            TvFloorLamp(
+                              focused: focused,
+                              url: artUrl,
+                              seed: seed,
+                              child: TvShade(focused: focused, child: art()),
+                            ),
                             Positioned(
                               left: 10,
                               top: 10,

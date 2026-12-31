@@ -30,9 +30,13 @@ typedef TvBand = ({double top, double bottom});
 /// is bright and of which colour. Worked out once, small, and stretched over
 /// the screen.
 class TvSoftMap {
-  TvSoftMap(this.image, this.light, {this.band});
+  TvSoftMap(this.image, this.light, {this.band, double? peak})
+    : peak = peak ?? light;
 
   final ui.Image image;
+
+  /// The luminance of its lightest place: the eighth of it in each direction.
+  final double peak;
 
   /// Where most of what there is to see stands, shares of the height; null:
   /// an even picture. Not a face, only details: leaves outweigh a smooth
@@ -154,6 +158,7 @@ class TvSoftMap {
               soft,
               lightOf(bytes),
               band: bandOf(bytes, _small, _smallHeight),
+              peak: peakOf(bytes, _small, _smallHeight),
             );
     } catch (e) {
       debugPrint('Soft light not made: $e');
@@ -195,6 +200,29 @@ class TvSoftMap {
           .0722 * _linear[rgba.getUint8(i * 4 + 2)];
     }
     return n == 0 ? 0 : sum / n;
+  }
+
+  /// The mean luminance of the lightest of 8 × 6 tiles.
+  static double peakOf(ByteData rgba, int w, int h) {
+    var most = 0.0;
+    for (var ty = 0; ty < 6; ty++) {
+      for (var tx = 0; tx < 8; tx++) {
+        var sum = 0.0;
+        var n = 0;
+        for (var y = ty * h ~/ 6; y < (ty + 1) * h ~/ 6; y++) {
+          for (var x = tx * w ~/ 8; x < (tx + 1) * w ~/ 8; x++) {
+            final i = (y * w + x) * 4;
+            sum +=
+                .2126 * _linear[rgba.getUint8(i)] +
+                .7152 * _linear[rgba.getUint8(i + 1)] +
+                .0722 * _linear[rgba.getUint8(i + 2)];
+            n++;
+          }
+        }
+        if (n > 0) most = math.max(most, sum / n);
+      }
+    }
+    return most;
   }
 
   /// The rows with the details of RGBA pixels: from 15 to 85 % of them all.

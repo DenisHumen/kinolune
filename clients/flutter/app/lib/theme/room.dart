@@ -22,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 import '../shell/section_active.dart';
+import '../tv_mode/parts/tv_floor.dart' show TvFloor;
 import '../widgets/k_panel.dart' show KPanel;
 import 'kinolune_theme.dart';
 
@@ -295,6 +296,7 @@ class _KRoomBackdropState extends State<KRoomBackdrop>
         brush: _brush,
         base: widget.base,
         lit: !off,
+        box: _paintBox,
         // Where this page stands in the window: its navigator does not move
         // with the page's transition.
         origin: _own != null
@@ -335,7 +337,11 @@ class _RoomPainter extends CustomPainter {
     required this.base,
     required this.lit,
     required this.origin,
-  }) : super(repaint: lit ? room : null);
+    required this.box,
+  }) : super(repaint: lit ? Listenable.merge([room, TvFloor.instance]) : null);
+
+  /// What this paints on, to find the card of the floor in it.
+  final RenderBox? Function() box;
 
   final KRoom room;
   final PaRoomBrush brush;
@@ -353,6 +359,8 @@ class _RoomPainter extends CustomPainter {
       offset: origin?.call() ?? Offset.zero,
       brush: brush,
     ).paint(canvas, size);
+    // The light of the card in the focus, under all of them (a TV).
+    if (box() case final page? when lit) TvFloor.instance.paint(canvas, page);
   }
 
   @override
