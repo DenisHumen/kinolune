@@ -19,6 +19,7 @@ import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../flavor.dart';
 import '../integration/player.dart' show ScrollFade;
+import '../flavor.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/profile_avatar.dart';
@@ -582,7 +583,9 @@ class _AccountScreenState extends State<AccountScreen> {
                 // There is no way to get it yet, and it says so.
                 ? (kinolunePlusLaunched || sub.status.entitles
                       ? null
-                      : l.accountPagePlanLater)
+                      : AppFlavor.isFull
+                      ? l.accountPagePlanLater
+                      : null)
                 : l.accountFeatures(
                     [
                       for (final f in features)

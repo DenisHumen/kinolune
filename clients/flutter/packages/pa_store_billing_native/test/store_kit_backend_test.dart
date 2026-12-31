@@ -118,6 +118,22 @@ class _Kit implements StoreKit {
   @override
   Future<bool> canPay() async => pays;
 
+  bool? renews;
+  String? managed;
+  final asked = <String>[];
+
+  @override
+  Future<bool?> willRenew(String productId) async {
+    asked.add(productId);
+    return renews;
+  }
+
+  @override
+  Future<bool> manage(String? productId) async {
+    managed = productId;
+    return true;
+  }
+
   @override
   Stream<void> get updates => news.stream;
 }
@@ -162,6 +178,19 @@ void main() {
         ),
       ];
     expect((await store.plans()).single.freeTrial, isNull);
+  });
+
+  test('whether Apple renews it is asked only with a subscription', () async {
+    expect((await store.status()).willRenew, isNull);
+    expect(kit.asked, isEmpty);
+    kit.has = [_signed()];
+    for (final renews in [true, false, null]) {
+      kit.renews = renews;
+      expect((await store.status()).willRenew, renews);
+    }
+    expect(kit.asked.toSet(), {(await store.status()).productId});
+    expect(await store.manage(), isTrue);
+    expect(kit.managed, kit.has.single.productId);
   });
 
   test('a purchase names the account and brings what Apple signed', () async {
