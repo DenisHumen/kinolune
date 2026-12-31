@@ -136,12 +136,20 @@ class _Fit {
   /// Apple's button is the system's own, and it stands in the middle.
   final bool own;
 
-  /// Both buttons beside Apple's own one, which may not be the smaller: with
-  /// large text they grow alike, the words of ours stay on one line.
-  double tall(BuildContext context) => math.max(
-    height,
-    MediaQuery.textScalerOf(context).scale(words) * 1.2 + 18,
-  );
+  /// The words of ours. Apple's own button takes the size of its words from
+  /// its height, not from the system's text size: beside it both buttons and
+  /// both words grow alike, so that Apple's is never the smaller (BUG-480).
+  TextScaler scaler(BuildContext context) {
+    final system = MediaQuery.textScalerOf(context);
+    if (!own) return system;
+    return TextScaler.linear((system.scale(words) / words).clamp(1, _grows));
+  }
+
+  /// Both buttons beside Apple's own one.
+  double tall(BuildContext context) => scaler(context).scale(height);
+
+  /// How much they grow at the most: the words stay on one line of a phone.
+  static const _grows = 1.4;
 
   double get markSide => height * .42;
 
@@ -190,8 +198,7 @@ class SignInButtons extends StatelessWidget {
   _Fit _fit(BuildContext context, double width, Set<String> marks) {
     final l = context.l10n;
     final height = heightOf(KDensity.of(context));
-    final scaler = MediaQuery.textScalerOf(context);
-    double wide(String text, TextStyle? style) {
+    double wide(String text, TextStyle? style, TextScaler scaler) {
       final p = TextPainter(
         text: TextSpan(text: text, style: style),
         textDirection: Directionality.of(context),
@@ -206,8 +213,10 @@ class SignInButtons extends StatelessWidget {
     bool fits(_Fit f, {required bool notes}) => ways.every((w) {
       final note = notes ? signInWayNote(l, w) : null;
       return f.lead +
-              wide(signInWayTitle(l, w), f.style(context)) +
-              (note == null ? 0 : 14 + wide(note, f.noteStyle(context))) +
+              wide(signInWayTitle(l, w), f.style(context), f.scaler(context)) +
+              (note == null
+                  ? 0
+                  : 14 + wide(note, f.noteStyle(context), f.scaler(context))) +
               _side +
               2 <=
           width;
@@ -351,6 +360,7 @@ class SignInButton extends StatelessWidget {
     final title = Text(
       signInWayTitle(l, way),
       style: _f.style(context)?.copyWith(color: words),
+      textScaler: _f.scaler(context),
     );
     final soon = note == null
         ? null
@@ -362,14 +372,14 @@ class SignInButton extends StatelessWidget {
         spoken,
         _AppleOwnButton(
           height: _f.tall(context),
-          radius: _f.height / 2,
+          radius: _f.tall(context) / 2,
           busy: busy,
         ),
       );
     }
     // Half of its height before large text: a capsule while it has one line,
     // calm corners when the words take more.
-    final radius = _f.height / 2;
+    final radius = (_f.own ? _f.tall(context) : _f.height) / 2;
     final face = Container(
       constraints: _f.own
           ? BoxConstraints.tightFor(height: _f.tall(context))
@@ -502,11 +512,15 @@ class _AppleOwnButton extends StatelessWidget {
               SignInMarks.debugAppleOwn?.call(context) ??
                   (defaultTargetPlatform == TargetPlatform.macOS
                       ? AppKitView(
+                          // Its corners are given once, when it is made.
+                          key: ValueKey(radius),
                           viewType: _type,
                           creationParams: params,
                           creationParamsCodec: codec,
                         )
                       : UiKitView(
+                          // Its corners are given once, when it is made.
+                          key: ValueKey(radius),
                           viewType: _type,
                           creationParams: params,
                           creationParamsCodec: codec,
