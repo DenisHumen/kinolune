@@ -330,7 +330,7 @@ class _FolderPickerState extends State<_FolderPicker> {
         ? l.filesChooseFolder
         : [
             _sourceName(source),
-            ..._dir.split('/').where((s) => s.isNotEmpty),
+            ..._dir.split('/').where((s) => s.isNotEmpty).map(l.placeName),
           ].join(' › ');
     return FormWindow(
       key: const ValueKey('files-picker'),

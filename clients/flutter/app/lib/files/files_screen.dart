@@ -358,10 +358,12 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
     final parent = e.relPath.contains('/')
         ? e.relPath.substring(0, e.relPath.lastIndexOf('/'))
         : '';
-    if (move && toSource == widget.sourceId && toDir == parent) return;
-    final conflict = await conflictFor(context, files, toSource, toDir, [
-      e.name,
-    ]);
+    final here = toSource == widget.sourceId && toDir == parent;
+    if (move && here) return;
+    // A copy next to its original is a second one, nothing to ask (BUG-454).
+    final conflict = here
+        ? NameConflict.keepBoth
+        : await conflictFor(context, files, toSource, toDir, [e.name]);
     if (conflict == null || conflict == NameConflict.skip || !mounted) return;
     final progress = ValueNotifier<double?>(null);
     final task = 'tr-${DateTime.now().microsecondsSinceEpoch}';

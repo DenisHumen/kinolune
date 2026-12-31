@@ -288,6 +288,13 @@ void main() {
       await _tapKey(t, 'files-pick-here', 10);
       expect(env.files.exists(env.nas, 'Фильмы/Заметки.txt'), isTrue);
       expect(env.files.exists(env.nas, 'Заметки.txt'), isTrue);
+
+      // BUG-454: into its own folder it is a second copy, without a question.
+      await _menu(t, 'Заметки.txt', 'copy');
+      await _tapKey(t, 'files-pick-here', 10);
+      expect(_key('files-conflict'), findsNothing);
+      expect(env.files.exists(env.nas, 'Заметки.txt'), isTrue);
+      expect(env.files.exists(env.nas, 'Заметки (2).txt'), isTrue);
     });
 
     for (final tv in [false, true]) {

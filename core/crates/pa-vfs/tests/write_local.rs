@@ -125,6 +125,26 @@ fn a_cancelled_copy_leaves_nothing_behind() {
     assert!(film.join("film.mkv").exists(), "the original stays");
 }
 
+/// BUG-454: a copy into the folder of its original never replaces the
+/// original with itself.
+#[test]
+fn a_copy_next_to_the_original_keeps_it() {
+    let (dir, vfs) = source();
+    std::fs::write(dir.path().join("a.bin"), b"data").expect("write");
+    let out = files::copy_within(
+        &vfs,
+        &VfsPath::parse("/a.bin").expect("path"),
+        &VfsPath::root(),
+        Conflict::Replace,
+        &mut |_, _| true,
+    )
+    .expect("copy");
+    assert_eq!(out.path.as_str(), "/a (2).bin");
+    for name in ["a.bin", "a (2).bin"] {
+        assert_eq!(std::fs::read(dir.path().join(name)).expect(name), b"data");
+    }
+}
+
 #[test]
 fn foreign_part_is_not_resumed() {
     let (dir, vfs) = source();

@@ -135,6 +135,11 @@ void main() {
 
     await menu((await own(lib)).id);
     expect(find.byType(MusicPlaylistScreen), findsNothing);
+    // The whole menu is on the screen, the last entry too.
+    expect(
+      t.getBottomLeft(_key('playlist-menu-delete')).dy,
+      lessThanOrEqualTo(844),
+    );
     await t.tap(_key('playlist-menu-rename'));
     await settle(t, 8);
     await t.enterText(_key('playlist-name'), 'Ночь');

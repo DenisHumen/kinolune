@@ -330,6 +330,12 @@ pub fn copy_within(
             format!("{from}: a folder cannot be copied into itself"),
         ));
     }
+    // A copy next to its original is a second one: «replace» would put the
+    // original into the trash and find nothing to copy (BUG-454).
+    let conflict = match conflict {
+        Conflict::Replace if parent_of(from) == *to_dir => Conflict::KeepBoth,
+        c => c,
+    };
     let meta = vfs.stat(from)?;
     let name = file_name(from)?;
     let Some((target, replace)) = resolve_target(vfs, to_dir, name, meta.is_dir(), conflict)?
