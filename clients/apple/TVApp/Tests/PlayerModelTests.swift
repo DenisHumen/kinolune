@@ -437,6 +437,28 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(m.upNextSeconds, PlayerModel.upNextCountdown)
     }
 
+    /// DSN-055: with VoiceOver the next episode waits for the user.
+    func testNextUpDoesNotCountDownWithVoiceOver() async throws {
+        for goesOn in [true, false] {
+            let m = await started("e1")
+            m.autoAdvance = { goesOn }
+            backend.emit(.position(positionMs: 2_975_000, bufferedMs: 2_975_000))
+            await settle()
+            XCTAssertTrue(m.upNextVisible)
+            try await Task.sleep(for: .milliseconds(1500))
+            if goesOn {
+                XCTAssertLessThan(m.upNextSeconds, PlayerModel.upNextCountdown)
+            } else {
+                XCTAssertEqual(m.upNextSeconds, PlayerModel.upNextCountdown)
+            }
+            m.stop()
+        }
+    }
+
+    func testTheSheetHasRoomForItsContent() {
+        XCTAssertGreaterThanOrEqual(PlayerPanel.contentHeight, 112)
+    }
+
     func testSelectJumpsWhileScrubbingUnderNextUp() async {
         let m = await started("e1")
         backend.emit(.position(positionMs: 2_975_000, bufferedMs: 2_975_000))
@@ -787,6 +809,15 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(p.accent, Color(.sRGB, red: 0.76, green: 0.46, blue: 0.5, opacity: 1))
         XCTAssertEqual(p.edge, Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.12))
         XCTAssertNil(RedesignPalette.parse(Data("{}".utf8)))
+        // DSN-055: what the file leaves out comes from its own colours, not
+        // from another theme: white is the text, its label the background.
+        XCTAssertEqual(p.focusFill, p.text)
+        XCTAssertEqual(p.focusLabel, p.bg)
+        let grey = UIColor(p.surfaceRaised)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        XCTAssertTrue(grey.getRed(&r, green: &g, blue: &b, alpha: nil))
+        XCTAssertEqual(r, 0.24, accuracy: 0.005)
+        XCTAssertEqual(r, b, accuracy: 0.001)
         XCTAssertEqual(p.onAccent, .white, "white still reads on a mid accent")
         // DSN-036: a silver accent gets the graphite label, not white.
         let silver = json.replacingOccurrences(of: "[0.76,0.46,0.5]", with: "[0.79,0.81,0.84]")

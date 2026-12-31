@@ -103,6 +103,7 @@ private struct WatchedDim: ViewModifier {
 
     let watched: Bool
     let focused: Bool
+    let around: Double
     @Environment(\.dimWatched) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -111,7 +112,12 @@ private struct WatchedDim: ViewModifier {
         content
             .saturation(dim ? Self.saturation : 1)
             .colorMultiply(Color(white: dim ? Self.brightness : 1))
+            .overlay {
+                Color.black.opacity(CardLight.veil(around, focused: focused, watchedDim: dim ? Self.brightness : 1))
+            }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: dim)
+            .animation(.easeOut(duration: 0.2), value: focused)
+            .animation(.easeOut(duration: 0.2), value: around)
     }
 }
 
@@ -133,9 +139,9 @@ private struct WatchedMark: View {
 
 extension View {
     /// The artwork of a card of a watched title: dimmed until focused, with
-    /// the mark.
-    func watchedArtwork(_ watched: Bool, focused: Bool) -> some View {
-        modifier(WatchedDim(watched: watched, focused: focused))
+    /// the mark. `around` is the dark beside the lamp (`CardLight`).
+    func watchedArtwork(_ watched: Bool, focused: Bool, around: Double = 0) -> some View {
+        modifier(WatchedDim(watched: watched, focused: focused, around: around))
             .overlay(alignment: .topTrailing) {
                 if watched { WatchedMark() }
             }

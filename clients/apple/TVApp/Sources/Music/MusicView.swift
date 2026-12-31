@@ -32,10 +32,11 @@ struct MusicView: View {
                 header
                 content
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollClipDisabled()
+        .lampPage()
         .v2Background()
         // What was played meanwhile is in the rows.
         .task { await music.reload() }
@@ -185,33 +186,4 @@ struct MusicView: View {
 private extension View {
     /// The cells are a little wider than the cards: in line with the title.
     func gridCell() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
-}
-
-/// A pill of a row of sections: the chosen one is filled, the focused one
-/// has the focus colours.
-struct SectionPillStyle: ButtonStyle {
-    let selected: Bool
-
-    func makeBody(configuration: Configuration) -> some View { Pill(configuration: configuration, selected: selected) }
-
-    private struct Pill: View {
-        let configuration: ButtonStyleConfiguration
-        let selected: Bool
-        @Environment(\.isFocused) private var focused
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        var body: some View {
-            let p = V2.palette
-            configuration.label
-                .font(.system(size: 28, weight: .semibold))
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(focused ? p.focusLabel : selected ? p.text : p.textMuted)
-                .padding(.horizontal, 30)
-                .padding(.vertical, 16)
-                .background(Capsule().fill(focused ? p.focusFill : selected ? p.surfaceRaised : .clear))
-                .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
-                .animation(.easeOut(duration: 0.15), value: focused)
-        }
-    }
 }

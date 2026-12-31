@@ -34,10 +34,10 @@ struct SearchView: View {
                     )
                 }
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollClipDisabled()
         .searchable(text: $text, prompt: Text("Movies, shows and episodes"))
         .accessibilityIdentifier(AppTab.search.screenID)
         .background(ItemAmbientBackground(item: dwell.shown))
@@ -69,22 +69,25 @@ struct SearchView: View {
 
     @ViewBuilder
     private var rows: some View {
-        let focus = CardFocus.from(dwell)
         if !results.movies.isEmpty {
             CardRow(title: String(localized: "Movies"), id: "search-movies", items: results.movies) { item in
-                PosterCard(item: item, focus: focus) { open(item) }
+                PosterCard(item: item, focus: focus("movies")) { open(item) }
             }
         }
         if !results.shows.isEmpty {
             CardRow(title: String(localized: "TV Shows"), id: "search-shows", items: results.shows) { item in
-                PosterCard(item: item, focus: focus) { open(item) }
+                PosterCard(item: item, focus: focus("shows")) { open(item) }
             }
         }
         if !results.episodes.isEmpty {
             CardRow(title: String(localized: "Episodes"), id: "search-episodes", items: results.episodes) { item in
-                WideCard(item: item, focus: focus) { open(item) }
+                WideCard(item: item, focus: focus("episodes")) { open(item) }
             }
         }
+    }
+
+    private func focus(_ row: String) -> CardFocus {
+        .from(dwell, row: row, around: dwell.lit ? CardLight.neighbour : 0)
     }
 
     @ViewBuilder
