@@ -253,6 +253,55 @@ void main() {
     await settle(t, 2);
   });
 
+  for (final hide in [false, true]) {
+    testWidgets('a show without a picture: the still of the next episode'
+        '${hide ? ' is not shown to who asked not to be told' : ''}', (
+      t,
+    ) async {
+      setSurface(t, const Size(1920, 1080), dpr: 1);
+      final now = DateTime(2026, 11, 20, 12);
+      LibraryItem item(ItemKind kind, String id, [int? episode]) => LibraryItem(
+        id: id,
+        kind: kind,
+        title: 'Long Voyage $id',
+        showId: episode == null ? null : 'show',
+        season: episode == null ? null : 1,
+        episode: episode,
+        filePath: '/media/$id',
+        backdropUrl: episode == null ? null : 'demo:backdrop/$id',
+        durationMs: 44 * 60000,
+        addedAt: now,
+        matchConfidence: .97,
+      );
+      final s = await demoServices(
+        library: FakeLibrary.items(
+          [
+            item(ItemKind.show, 'show'),
+            item(ItemKind.episode, 'e1', 1),
+            item(ItemKind.episode, 'e2', 2),
+          ],
+          progress: [
+            Progress(
+              itemId: 'e1',
+              positionMs: 44 * 60000,
+              durationMs: 44 * 60000,
+              updatedAt: now,
+              watched: true,
+            ),
+          ],
+        ),
+      );
+      await s.setHideSpoilers(hide);
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+      await settle(t, 20);
+      final card = t.widget<TvFirstRow>(_key('tv-home-first')).cards.first;
+      expect(card.id, 'next-e2');
+      expect(card.wideUrl, hide ? isNull : 'demo:backdrop/e2');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  }
+
   testWidgets('far down the page and back: the same card', (t) async {
     await open(t);
     await _press(t, LogicalKeyboardKey.arrowDown);
