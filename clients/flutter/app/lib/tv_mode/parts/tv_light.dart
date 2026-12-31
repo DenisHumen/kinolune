@@ -23,13 +23,21 @@ import '../../theme/kinolune_theme.dart' show KColors, KDensity;
 import '../../widgets/artwork.dart';
 import '../../widgets/artwork_image.dart';
 
+/// Where in a picture its details are, shares of its height.
+typedef TvBand = ({double top, double bottom});
+
 /// The soft light of a picture: no faces and no edges are in it, only where it
 /// is bright and of which colour. Worked out once, small, and stretched over
 /// the screen.
 class TvSoftMap {
-  TvSoftMap(this.image, this.light);
+  TvSoftMap(this.image, this.light, {this.band});
 
   final ui.Image image;
+
+  /// Where most of what there is to see stands, shares of the height; null:
+  /// an even picture. Not a face, only details: leaves outweigh a smooth
+  /// cheek, and «Поднять картинку» is there for those.
+  final TvBand? band;
 
   /// The mean relative luminance, 0…1.
   final double light;
@@ -41,20 +49,34 @@ class TvSoftMap {
   static final _kept = <String, Future<TvSoftMap?>>{};
   static const _most = 24;
 
+  static String _keyOf(String? url, String seed) =>
+      url == null || url.isEmpty || url.startsWith(kDemoArtScheme)
+      ? 'seed:$seed'
+      : url;
+
+  /// [of] when it is known already: what is there from the first frame does
+  /// not jump in the second.
+  static TvSoftMap? peek(String? url, String seed) => _made[_keyOf(url, seed)];
+  static final _made = <String, TvSoftMap>{};
+
   /// Of the picture at [url], else of the one drawn for [seed]. Null when it
   /// cannot be read; it is asked for again the next time then.
   static Future<TvSoftMap?> of(String? url, String seed) {
     final drawn = url == null || url.isEmpty || url.startsWith(kDemoArtScheme);
-    final key = drawn ? 'seed:$seed' : url;
+    final key = _keyOf(url, seed);
     final known = _kept.remove(key);
     if (known != null) return _kept[key] = known;
     // Those thrown out may still be on the screen: the engine frees them.
-    if (_kept.length >= _most) _kept.remove(_kept.keys.first);
+    if (_kept.length >= _most) {
+      _made.remove(_kept.keys.first);
+      _kept.remove(_kept.keys.first);
+    }
     final made = drawn ? _drawn(seed) : _read(url);
     _kept[key] = made;
     unawaited(
       made.then((map) {
-        if (map == null && _kept[key] == made) _kept.remove(key);
+        if (_kept[key] != made) return;
+        map == null ? _kept.remove(key) : _made[key] = map;
       }),
     );
     return made;
@@ -126,7 +148,13 @@ class TvSoftMap {
             ),
         );
       });
-      return TvSoftMap(soft, bytes == null ? .2 : lightOf(bytes));
+      return bytes == null
+          ? TvSoftMap(soft, .2)
+          : TvSoftMap(
+              soft,
+              lightOf(bytes),
+              band: bandOf(bytes, _small, _smallHeight),
+            );
     } catch (e) {
       debugPrint('Soft light not made: $e');
       return null;
@@ -167,6 +195,36 @@ class TvSoftMap {
           .0722 * _linear[rgba.getUint8(i * 4 + 2)];
     }
     return n == 0 ? 0 : sum / n;
+  }
+
+  /// The rows with the details of RGBA pixels: from 15 to 85 % of them all.
+  static TvBand? bandOf(ByteData rgba, int w, int h) {
+    double luma(int x, int y) {
+      final i = (y * w + x) * 4;
+      return .2126 * rgba.getUint8(i) +
+          .7152 * rgba.getUint8(i + 1) +
+          .0722 * rgba.getUint8(i + 2);
+    }
+
+    final rows = [
+      for (var y = 0; y < h; y++)
+        [
+          for (var x = 1; x < w; x++)
+            (luma(x, y) - luma(x - 1, y)).abs() +
+                (y == 0 ? 0 : (luma(x, y) - luma(x, y - 1)).abs()),
+        ].fold(0.0, (a, b) => a + b),
+    ];
+    final all = rows.fold(0.0, (a, b) => a + b);
+    // Less than one step of 255 between neighbours.
+    if (all < w * h) return null;
+    double? top, bottom;
+    var sum = 0.0;
+    for (var y = 0; y < h; y++) {
+      sum += rows[y];
+      if (sum >= .15 * all) top ??= y / h;
+      if (sum >= .85 * all) bottom ??= (y + 1) / h;
+    }
+    return (top: top ?? 0, bottom: bottom ?? 1);
   }
 
   static final _linear = [
@@ -210,7 +268,8 @@ class _TvTamedState extends State<TvTamed> {
     final tv = KDensity.of(context).isTv;
     if (tv == _tv) return;
     _tv = tv;
-    tv ? unawaited(_measure()) : _kept = 1;
+    _kept = tv ? TvSoftMap.peek(widget.url, widget.seed)?.kept ?? 1 : 1;
+    if (tv) unawaited(_measure());
   }
 
   @override

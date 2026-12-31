@@ -797,6 +797,7 @@ class DetailBackdrop extends StatelessWidget {
         seed: item.id,
         child: TvRaised(
           id: item.id,
+          url: a.backdropUrl,
           child: HeroArt(
             backdropUrl: a.backdropUrl,
             posterUrl: a.posterUrl,

@@ -610,6 +610,7 @@ class _Picture extends StatelessWidget {
                 seed: card.seed,
                 child: TvRaised(
                   id: card.seed,
+                  url: card.wideUrl,
                   child: HeroArt(
                     backdropUrl: card.wideUrl,
                     posterUrl: card.posterUrl,
