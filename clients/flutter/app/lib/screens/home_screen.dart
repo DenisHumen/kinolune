@@ -308,14 +308,66 @@ class _HomeScreenState extends State<HomeScreen> {
     final albums = groupAlbums(l, tracks);
     if (movies.isEmpty && shows.isEmpty && albums.isEmpty) {
       final restricted = Services.of(context).profileControl.restricted;
+      // DSN-028 №4: one clear way to fix it — add a source; or what is
+      // on the network already (UI-042). SRV-021: a Kinolune server
+      // without an owner, to set up. [signIn]: Apple and Google first, the
+      // ways without an account below (BUG-488).
+      Widget? action(bool signIn) => restricted
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (signIn) ...[
+                  const StartSignIn(key: ValueKey('home-sign-in')),
+                  const SizedBox(height: 20),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l.accountWithout,
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(color: KColors.textSecondary),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                const ServerFoundBanner(),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: d.isTv ? 20 : 12,
+                  runSpacing: 10,
+                  children: [
+                    KButton(
+                      key: const ValueKey('home-add-source'),
+                      label: l.homeAddSource,
+                      icon: Icons.add_rounded,
+                      lens: !signIn,
+                      tall: signIn,
+                      focusNode: _mainAction,
+                      onPressed: () => showAddSourceDialog(context),
+                    ),
+                    const FoundNearbyButton(key: ValueKey('home-find-sources')),
+                    // PKG-013: who skipped the setup and has no films
+                    // at hand still sees what the app does.
+                    if (Services.read(context).openDemo case final demo?)
+                      KButton(
+                        key: const ValueKey('home-try-demo'),
+                        label: l.homeTryDemo,
+                        icon: Icons.auto_awesome_outlined,
+                        onPressed: () => unawaited(demo()),
+                      ),
+                  ],
+                ),
+              ],
+            );
       // LIB-025: only the user's own clips — show them, not "empty".
-      final empty = HomeOwnVideosOrEmpty(
-        // DSN-054: the glass moon is the lamp of a Home without films.
-        // BUG-488: the sign-in first, the ways without an account below.
-        empty: SignInFirst(
-          builder: (context, offered) {
-            final signIn = offered && !restricted;
-            return MoonPage(
+      final empty = SignInFirst(
+        builder: (context, offered) {
+          final signIn = offered && !restricted;
+          final actions = action(signIn);
+          return HomeOwnVideosOrEmpty(
+            below: actions,
+            // DSN-054: the glass moon is the lamp of a Home without films.
+            empty: MoonPage(
               key: const ValueKey('home-empty'),
               // Three buttons, one under the other on a phone (BUG-650).
               wordsRoom: signIn
@@ -330,62 +382,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   : signIn
                   ? l.homeEmptySignIn
                   : l.homeEmptyMessage,
-              // DSN-028 №4: one clear way to fix it — add a source; or what is
-              // on the network already (UI-042). SRV-021: a Kinolune server
-              // without an owner, to set up.
-              action: restricted
-                  ? null
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (signIn) ...[
-                          const StartSignIn(key: ValueKey('home-sign-in')),
-                          const SizedBox(height: 20),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              l.accountWithout,
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(color: KColors.textSecondary),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        const ServerFoundBanner(),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: d.isTv ? 20 : 12,
-                          runSpacing: 10,
-                          children: [
-                            KButton(
-                              key: const ValueKey('home-add-source'),
-                              label: l.homeAddSource,
-                              icon: Icons.add_rounded,
-                              lens: !signIn,
-                              tall: signIn,
-                              focusNode: _mainAction,
-                              onPressed: () => showAddSourceDialog(context),
-                            ),
-                            const FoundNearbyButton(
-                              key: ValueKey('home-find-sources'),
-                            ),
-                            // PKG-013: who skipped the setup and has no films
-                            // at hand still sees what the app does.
-                            if (Services.read(context).openDemo
-                                case final demo?)
-                              KButton(
-                                key: const ValueKey('home-try-demo'),
-                                label: l.homeTryDemo,
-                                icon: Icons.auto_awesome_outlined,
-                                onPressed: () => unawaited(demo()),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-            );
-          },
-        ),
+              action: actions,
+            ),
+          );
+        },
       );
       // TWI-046: live streams above an empty library too (a Streams-only
       // user); the row takes no room when there is nothing live.

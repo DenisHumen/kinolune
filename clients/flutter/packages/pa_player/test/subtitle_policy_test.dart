@@ -16,6 +16,8 @@ const ruExternal = MediaTrack(
   external: true,
 );
 const jaFull = MediaTrack(id: '6', language: 'jpn');
+const deMarked = MediaTrack(id: '7', language: 'ger', isDefault: true);
+const enMarked = MediaTrack(id: '8', language: 'eng', isDefault: true);
 
 final ru = SubtitlePreferences(languages: ['ru']);
 
@@ -87,9 +89,58 @@ void main() {
             enFull,
           ),
           (
-            'foreign audio, nothing in the user languages: engine choice',
+            'foreign audio, nothing in the user languages: off',
             [jaFull],
             'jpn',
+            null,
+            MediaTrack.off,
+          ),
+          (
+            'BUG-658: English audio, only languages the user does not read: off',
+            [deMarked, enMarked],
+            'eng',
+            null,
+            MediaTrack.off,
+          ),
+          (
+            'BUG-658: audio in a third language: English ones',
+            [deMarked, enMarked],
+            'jpn',
+            null,
+            enMarked,
+          ),
+          (
+            'BUG-658: the one default track in English stays',
+            [jaFull, enMarked],
+            'eng',
+            null,
+            enMarked,
+          ),
+          (
+            'BUG-658: the one default track in another language: off',
+            [deMarked, enFull],
+            'eng',
+            null,
+            MediaTrack.off,
+          ),
+          (
+            'BUG-658: captions on in the system: in the audio language',
+            [deMarked, enFull],
+            'eng',
+            SubtitlePreferences(languages: ['uk'], captionsOn: true),
+            enFull,
+          ),
+          (
+            'BUG-658: always on: in the audio language',
+            [deMarked, enFull],
+            'eng',
+            SubtitlePreferences(languages: ['uk'], mode: SubtitleMode.always),
+            enFull,
+          ),
+          (
+            'a track of unknown language: engine choice',
+            [deMarked, MediaTrack(id: '9')],
+            'eng',
             null,
             null,
           ),
