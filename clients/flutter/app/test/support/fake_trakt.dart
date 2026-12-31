@@ -6,7 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:kinolune/trakt/trakt_link.dart';
 
 class FakeTrakt implements TraktLink {
-  FakeTrakt({String? account, this.configured = true}) : _account = ValueNotifier(account);
+  FakeTrakt({String? account, this.configured = true})
+    : _account = ValueNotifier(account);
 
   final ValueNotifier<String?> _account;
   final calls = <String>[];

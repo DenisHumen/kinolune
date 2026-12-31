@@ -697,6 +697,16 @@ void main() {
     expect(find.byType(SearchScreen), findsOneWidget);
   });
 
+  testWidgets('Search Lock holds once Settings are left (BUG-449)', (t) async {
+    final s = await _services();
+    await _open(t, s);
+    await _select(t, Section.settings);
+    await s.profileControl.setSearchLock(true);
+    await _select(t, Section.search);
+    expect(find.byKey(const ValueKey('profiles-gate-search')), findsOneWidget);
+    expect(find.byType(SearchScreen), findsNothing);
+  });
+
   testWidgets('a parent adds a kid profile in Settings', (t) async {
     final store = FakeProfiles.demo();
     final s = await _services(profiles: store);
