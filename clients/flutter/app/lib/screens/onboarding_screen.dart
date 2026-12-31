@@ -1357,7 +1357,7 @@ class _FoundRow extends StatelessWidget {
         _failedSource(services, added.id);
     return _SourceRow(
       disc: _SourceDisc(type: source.type, busy: busy, id: added?.id),
-      name: source.name,
+      name: l.placeName(source.name),
       nameKey: added == null ? null : ValueKey('onboarding-added-${added.id}'),
       // The dot stays with the kind when the address goes on to a new line.
       note: host

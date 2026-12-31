@@ -635,10 +635,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('home-find-sources')));
     await settle(tester, 6);
     expect(find.byType(OnboardingScreen), findsOneWidget);
-    expect(find.text(en.onboardingStep(2, 3)), findsOneWidget);
+    // A page of its own, not a step of the setup (BUG-449).
+    expect(find.text(en.onboardingStep(2, 3)), findsNothing);
     expect(find.text('Living-room NAS'), findsOneWidget);
-    // No demo from here; Skip returns to the library.
-    await tester.tap(find.byKey(const ValueKey('onboarding-skip')));
+    // No demo from here; «Done» returns to the library.
+    await tester.tap(find.text(en.commonDone));
     await settle(tester, 6);
     expect(find.byType(OnboardingScreen), findsNothing);
     expect(find.byType(HomeScreen), findsOneWidget);

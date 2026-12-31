@@ -7,7 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/build_info.dart';
 import 'package:kinolune/diagnostics/health_screen.dart';
 import 'package:kinolune/l10n/app_localizations.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/profiles_screen.dart';
+import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
@@ -18,13 +21,19 @@ import 'support/test_app.dart';
 void main() {
   final en = lookupAppLocalizations(const Locale('en'));
 
-  Future<void> open(WidgetTester t, Widget page) async {
+  Future<void> open(
+    WidgetTester t,
+    Widget page, {
+    FormFactor form = FormFactor.desktop,
+  }) async {
     t.view
       ..physicalSize = const Size(393, 852)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final services = await demoServices();
-    await t.pumpWidget(testApp(services, section: Section.settings));
+    await t.pumpWidget(
+      testApp(services, section: Section.settings, formFactor: form),
+    );
     await settle(t);
     Navigator.of(t.element(find.byType(Scaffold).first))
         .push(MaterialPageRoute<void>(builder: (_) => page));
@@ -148,5 +157,22 @@ void main() {
       expect(word.didExceedMaxLines, isFalse);
     }
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('«Find on the network» is a page, not a step of the setup', (
+    t,
+  ) async {
+    await open(t, const SourcesScreen(), form: FormFactor.phone);
+    final find0 = find.text(en.onboardingFindAgain);
+    await t.ensureVisible(find0);
+    await t.tap(find0);
+    await settle(t, 8);
+    expect(find.byKey(const ValueKey('onboarding-step')), findsNothing);
+    expect(find.byKey(const ValueKey('onboarding-skip')), findsNothing);
+    expect(find.byKey(const ValueKey('onboarding-back')), findsNothing);
+    await t.tap(find.text(en.commonDone));
+    await settle(t, 8);
+    expect(find.byType(SourcesScreen), findsOneWidget);
+    expect(find.byType(OnboardingScreen), findsNothing);
   });
 }
