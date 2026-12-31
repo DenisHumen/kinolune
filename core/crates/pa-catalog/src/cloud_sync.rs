@@ -276,11 +276,11 @@ impl Catalog {
         };
         self.enable_sync(device_id)?;
         // The name says what the journal holds, too. One of an older version
-        // is written anew: without the PINs (SUB-032), or with lines sealed
-        // by the cipher before BUG-482, which iOS and tvOS do not have
-        // (BUG-710).
+        // is written anew: without the PINs (SUB-032) or the passwords of the
+        // sources (SUB-051), or with lines sealed by the cipher before
+        // BUG-482, which iOS and tvOS do not have (BUG-710).
         let ours = format!(
-            "{}:{}:pins:{}",
+            "{}:{}:passwords:{}",
             seal.family(),
             seal.epoch(),
             pa_sync::seal::FORM
