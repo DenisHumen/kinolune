@@ -303,10 +303,7 @@ void main() {
       await s.checkSource(source.id);
       await settle(t, 6);
       expect(
-        find.descendant(
-          of: card,
-          matching: find.text(en.sourcesErrorAuth),
-        ),
+        find.descendant(of: card, matching: find.text(en.sourcesErrorAuth)),
         findsOneWidget,
       );
     });

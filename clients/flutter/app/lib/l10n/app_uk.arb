@@ -1621,7 +1621,7 @@
   "osUpdateSize": "Розмір — {size}.",
   "osUpdateTitle": "Оновлення Kinolune OS",
   "osUpdateWithdrawn": "Версію {version} більше не роздають. Нічого не встановлено.",
-  "outOfReachMark": "сервер вимкнено",
+  "outOfReachMark": "зараз недоступно",
   "outOfReachNoNetwork": "На цьому пристрої немає мережі. Щойно вона з’явиться, усе знову відкриється.",
   "outOfReachNoNetworkHere": "Завантажене можна дивитися. Сірі картки оживуть, щойно з’явиться мережа.",
   "outOfReachNoNetworkWait": "Сірі картки оживуть, щойно з’явиться мережа.",

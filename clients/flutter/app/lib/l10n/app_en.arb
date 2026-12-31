@@ -6641,7 +6641,7 @@
       }
     }
   },
-  "outOfReachMark": "server is off",
+  "outOfReachMark": "not available right now",
   "@outOfReachMark": {
     "description": "UI-085: said after the title of a grey card."
   },

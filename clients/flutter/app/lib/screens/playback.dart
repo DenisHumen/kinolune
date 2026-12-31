@@ -26,6 +26,7 @@ import '../subtitles/online_subtitles.dart';
 import '../shell/film_route.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
+import '../widgets/availability_status.dart';
 import '../widgets/dialog_option.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/format.dart';
@@ -279,6 +280,13 @@ Future<void> _playVideo(
             content: Text(
               outOfReachText(services, context.l10n, item.filePath),
             ),
+            action: switch (refusedSourceOf(services, item.filePath)) {
+              final t? => SnackBarAction(
+                label: availabilityFixLabel(context.l10n, availabilityFix(t)),
+                onPressed: () => runAvailabilityFix(context, t),
+              ),
+              null => null,
+            },
           ),
         );
       return;
