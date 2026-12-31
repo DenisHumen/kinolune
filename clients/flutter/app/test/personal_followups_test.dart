@@ -412,6 +412,19 @@ void main() {
       expect(library.contentCallsAtScan.length, greaterThan(scans));
     });
 
+    testWidgets('no sources yet: the message leads to adding one', (t) async {
+      await _open(t, section: Section.personal);
+      await t.tap(_key('personal-library-2'));
+      await settle(t, 6);
+      await _tapKey(t, 'personal-menu');
+      await t.tap(find.text(en.personalAddFolder).last);
+      await settle(t, 6);
+      expect(find.text(en.personalNoSources), findsOneWidget);
+      await t.tap(find.text(en.addSourceTitle).last);
+      await settle(t, 6);
+      expect(_key('source-place-local'), findsOneWidget);
+    });
+
     testWidgets('a folder joins a library by browsing the source', (t) async {
       final (s, personal, _) = await _open(t, section: Section.personal);
       final source = await _addLocal(s);

@@ -363,6 +363,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('family-join-later')));
     await settle(t);
     expect(notice, findsOneWidget);
+    await capture(t, 'bug-650-notice');
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

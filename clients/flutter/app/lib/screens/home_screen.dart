@@ -312,6 +312,8 @@ class _HomeScreenState extends State<HomeScreen> {
         // DSN-054: the glass moon is the lamp of a Home without films.
         empty: MoonPage(
           key: const ValueKey('home-empty'),
+          // Three buttons, one under the other on a phone (BUG-650).
+          wordsRoom: d.isPhone ? 370 : 290,
           title: l.homeEmptyTitle,
           // BUG-337: the sources are the parent's to choose.
           message: restricted ? l.profilesKidEmptyHint : l.homeEmptyMessage,

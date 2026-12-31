@@ -182,7 +182,11 @@ class MoonPage extends StatelessWidget {
     this.action,
     this.seeking = false,
     this.rise = true,
+    this.wordsRoom = 290,
   });
+
+  /// What the words and the actions need: the moon gives way to them.
+  final double wordsRoom;
 
   final String title;
   final String? message;
@@ -205,7 +209,7 @@ class MoonPage extends StatelessWidget {
             // What the words need stays theirs: the action is in sight.
             : math
                   .min(
-                    math.min(room * (large ? .18 : .40), room - 290),
+                    math.min(room * (large ? .18 : .40), room - wordsRoom),
                     box.maxWidth * .62,
                   )
                   .clamp(88.0, d.isTv ? 230.0 : 300.0);
