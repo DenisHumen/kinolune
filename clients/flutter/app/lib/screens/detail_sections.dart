@@ -1414,7 +1414,12 @@ String formatSize(AppLocalizations l, Locale locale, int bytes) {
   if (bytes >= 1000 * 1000 * 1000) {
     return l.detailSizeGb(NumberFormat('0.0#', tag).format(bytes / 1e9));
   }
-  return l.detailSizeMb(NumberFormat('0', tag).format(bytes / 1e6));
+  final mb = bytes / 1e6;
+  // A short clip is not «0 МБ».
+  if (mb < 10) {
+    return l.detailSizeMb(NumberFormat('0.#', tag).format(math.max(mb, 0.1)));
+  }
+  return l.detailSizeMb(NumberFormat('0', tag).format(mb));
 }
 
 /// `HEVC Main 10 · 3840×1600 · 10-bit · 23.976 fps · Dolby Vision, HDR10`.

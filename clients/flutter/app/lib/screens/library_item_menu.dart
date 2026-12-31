@@ -55,6 +55,7 @@ import '../trailers/trailer_settings.dart';
 import '../trakt/trakt_link.dart';
 import '../widgets/artwork.dart';
 import '../widgets/format.dart' show episodeCode;
+import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart' show KButton;
 import '../widgets/k_overlays.dart';
 import '../widgets/k_window.dart';
@@ -633,14 +634,21 @@ Future<void> _showFileInfo(
     builder: (context) => SafeArea(
       child: SingleChildScrollView(
         key: const ValueKey('item-file-info'),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        // The section stands on the page's insets itself.
+        padding: const EdgeInsets.only(top: 8, bottom: 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              context.l10n.libraryMenuFileInfo,
-              style: Theme.of(context).textTheme.titleLarge,
+            Padding(
+              padding: EdgeInsets.only(
+                left: KDensity.of(context).pageInsets.left,
+                right: KDensity.of(context).pageInsets.right,
+              ),
+              child: Text(
+                context.l10n.libraryMenuFileInfo,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
             const SizedBox(height: 12),
             TechInfoSection(
