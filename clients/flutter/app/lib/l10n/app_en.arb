@@ -7067,7 +7067,7 @@
   "profilesName": "Name",
   "profilesNameRequired": "Enter a name for the profile",
   "profilesNeedsParentPin": "Set a PIN on a profile without limits first: parental controls need a parent PIN.",
-  "profilesNote": "Each profile has its own progress, favourites and lists. Parental controls hide everything outside the limits everywhere: in the library, search, Continue Watching and the file browser.",
+  "profilesNote": "Each profile has its own progress, favorites and lists.",
   "profilesParentPinAgain": "Enter the parent PIN again to change profiles.",
   "profilesParentPinLeave": "Needed to leave this profile",
   "profilesParentPinManage": "Needed to change profiles and locks",
@@ -7081,7 +7081,6 @@
   },
   "profilesParentPinSetTitle": "Set a parent PIN",
   "profilesParentPinTitle": "Parent PIN",
-  "profilesParentalSubtitle": "What this profile can see",
   "profilesParentalTitle": "Parental controls",
   "profilesPickerOnStart": "Ask who is watching at start",
   "profilesPickerOnStartSubtitle": "When there are two or more profiles",
@@ -9909,7 +9908,7 @@
     "description": "Name of the Onyx palette (near-black with a white-silver accent), the owner's choice of 2026-12-18."
   },
   "settingsPlaybackTitle": "Playback",
-  "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
+  "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices.",
   "@settingsPrivacyBody": {
     "placeholders": {
       "appName": {
@@ -9917,7 +9916,7 @@
       }
     }
   },
-  "settingsPrivacyBodyCounted": "{appName} does not know what is in your library or what you watch. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others). A cloud account is only for Kinolune+.",
+  "settingsPrivacyBodyCounted": "{appName} does not know what is in your library or what you watch. Your library, progress and keys stay on your devices.",
   "@settingsPrivacyBodyCounted": {
     "description": "SUB-030: the privacy section in builds with our backend",
     "placeholders": {
@@ -11102,6 +11101,10 @@
   "sourcesFormAdd": "Add",
   "@sourcesFormAdd": {
     "description": "Submit button when no scan follows."
+  },
+  "sourcesFormAddAnyway": "Add anyway",
+  "@sourcesFormAddAnyway": {
+    "description": "Submit button after the server of a new source did not answer."
   },
   "sourcesFormAddress": "Address: {address}",
   "@sourcesFormAddress": {

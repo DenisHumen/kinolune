@@ -523,6 +523,54 @@ void main() {
       await settle(tester, 4);
     });
 
+    testWidgets('a wrong password is told in the form, nothing is added', (
+      tester,
+    ) async {
+      final services = await _openAdd(tester);
+      final fake = _fake(services)
+        ..checkError = const SourceException(
+          SourceErrorCode.authFailed,
+          'authentication failed: /: no',
+        );
+      final had = services.sources.length;
+      await pickSourceKind(tester, SourceType.webdav);
+      await _enter(tester, 'source-url', 'nas.local/dav');
+      await _submit(tester);
+      expect(find.text(en.sourcesErrorAuth), findsOneWidget);
+      expect(find.text(en.addSourceSubmit), findsOneWidget);
+      expect(services.sources, hasLength(had));
+      expect(await fake.list(), hasLength(had));
+      fake.checkError = null;
+      await _submit(tester);
+      expect(find.text(en.sourcesErrorAuth), findsNothing);
+      expect(services.sources, hasLength(had + 1));
+      await settle(tester, 4);
+    });
+
+    testWidgets('a server that is off may be added all the same', (
+      tester,
+    ) async {
+      final services = await _openAdd(tester);
+      _fake(services).checkError = const SourceException(
+        SourceErrorCode.unreachable,
+        'source unavailable: nas.local',
+      );
+      final had = services.sources.length;
+      await pickSourceKind(tester, SourceType.webdav);
+      await _enter(tester, 'source-url', 'nas.local/dav');
+      await _submit(tester);
+      expect(find.text(en.sourcesErrorUnreachable), findsOneWidget);
+      expect(services.sources, hasLength(had));
+      // Another address is a new question.
+      await _enter(tester, 'source-url', 'nas2.local/dav');
+      expect(find.text(en.sourcesFormAddAnyway), findsNothing);
+      await _enter(tester, 'source-url', 'nas.local/dav');
+      expect(find.text(en.sourcesFormAddAnyway), findsOneWidget);
+      await _submit(tester);
+      expect(services.sources, hasLength(had + 1));
+      await settle(tester, 4);
+    });
+
     testWidgets('SFTP form: address, key login, host key (NET-006)', (
       tester,
     ) async {

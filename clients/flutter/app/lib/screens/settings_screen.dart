@@ -104,6 +104,8 @@ import 'tv_mode_settings.dart';
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
 import '../services/settings_group.dart';
+import '../sources/source_manager.dart' show classifySourceMessage;
+import '../sources/source_text.dart' show sourceErrorText;
 import '../widgets/k_overlays.dart';
 import '../widgets/named_field.dart';
 import '../widgets/whole_words.dart';
@@ -1904,6 +1906,8 @@ class _SourceTile extends StatelessWidget {
         displayFilePath(l, playlistDisplay(source.path)),
         if (source.username != null) l.settingsSourceUser(source.username!),
       ].join('  ·  '),
+      // What is wrong with it and what to do is said there.
+      onTap: () => _push(context, const SourcesScreen()),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -2006,7 +2010,9 @@ class _ScanTile extends StatelessWidget {
         : scanning
         ? scanStatusText(l, p)
         : p.error != null
-        ? l.settingsScanFailed(p.error!)
+        ? l.settingsScanFailed(
+            sourceErrorText(l, classifySourceMessage(p.error!)),
+          )
         : l.settingsScanUpToDate(p.filesFound);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -146,12 +146,15 @@ class FakeSourceManager extends SourceManager {
     _status.remove(id);
   }
 
+  /// What every [check] finds wrong, until it is null again.
+  SourceException? checkError;
+
   @override
   Future<SourceStatusInfo> check(String id) async {
     final now = DateTime.now();
     final prev = _status[id] ?? const SourceStatusInfo();
-    final e = nextError;
-    nextError = null;
+    final e = checkError ?? nextError;
+    if (checkError == null) nextError = null;
     final status = SourceStatusInfo(
       online: e == null,
       checkedAt: now,

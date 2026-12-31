@@ -2240,9 +2240,42 @@ class AppServices extends ChangeNotifier {
 
   /// Adds a source through [sourceManager]. Its password stays in the
   /// core's secret store only (LIB-018): the core reads the share itself.
-  Future<ManagedSource> createSource(SourceDraft draft) async {
+  /// With [check] one that cannot be opened is not added, the reason is
+  /// thrown.
+  Future<ManagedSource> createSource(
+    SourceDraft draft, {
+    bool check = false,
+  }) async {
     if (draft.scanIntoLibrary) _refuseOverlap(draft);
-    return _addSource(draft);
+    if (!check) return _addSource(draft);
+    final known = {for (final s in await sourceManager.list()) s.id};
+    final added = await sourceManager.create(draft);
+    if (await sourceTrouble(added.id) case final trouble?) {
+      if (!known.contains(added.id)) {
+        await sourceManager.delete(added.id);
+        await removeSource(added.id);
+      }
+      throw trouble;
+    }
+    return _added(added);
+  }
+
+  /// Why the source cannot be opened now, or null.
+  Future<SourceException?> sourceTrouble(String id) async {
+    try {
+      final status = await sourceManager
+          .check(id)
+          .timeout(const Duration(seconds: 12));
+      if (status.online != false) return null;
+      final why = status.currentError;
+      return why == null
+          ? const SourceException(SourceErrorCode.unreachable)
+          : SourceException(classifySourceMessage(why), why);
+    } on TimeoutException {
+      return const SourceException(SourceErrorCode.timedOut);
+    } on SourceException catch (e) {
+      return e;
+    }
   }
 
   /// Throws when a library source other than [except] (the one being
@@ -2259,8 +2292,10 @@ class AppServices extends ChangeNotifier {
     }
   }
 
-  Future<ManagedSource> _addSource(SourceDraft draft) async {
-    final added = await sourceManager.create(draft);
+  Future<ManagedSource> _addSource(SourceDraft draft) async =>
+      _added(await sourceManager.create(draft));
+
+  Future<ManagedSource> _added(ManagedSource added) async {
     await refreshSources();
     // The add dialog scans the new source itself.
     unawaited(startWatching(scanOnStart: false));

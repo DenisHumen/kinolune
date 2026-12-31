@@ -832,6 +832,10 @@ class _SourceFormState extends State<SourceForm> {
   bool _submitted = false;
   bool _busy = false;
   SourceException? _error;
+
+  /// The address that did not answer: pressed once more, it is added all
+  /// the same (the server may be off now).
+  String? _silent;
   String? _pickerError;
 
   bool get _editing => widget.initial != null;
@@ -1144,15 +1148,35 @@ class _SourceFormState extends State<SourceForm> {
           secret: password,
         );
       }
-      final saved = _editing
-          ? await services.updateSource(widget.initial!.id, draft)
-          : await services.createSource(draft);
+      final check =
+          const {
+            SourceType.smb,
+            SourceType.webdav,
+            SourceType.sftp,
+            SourceType.ftp,
+            SourceType.nfs,
+          }.contains(widget.type) &&
+          _silent != draft.address;
+      final ManagedSource saved;
+      if (_editing) {
+        saved = await services.updateSource(widget.initial!.id, draft);
+        if (check) {
+          if (await services.sourceTrouble(saved.id) case final e?) throw e;
+        }
+      } else {
+        saved = await services.createSource(draft, check: check);
+      }
       if (mounted) Navigator.of(context).pop(saved);
     } on SourceException catch (e) {
       if (mounted) {
         setState(() {
           _busy = false;
           _error = e;
+          _silent =
+              e.code == SourceErrorCode.unreachable ||
+                  e.code == SourceErrorCode.timedOut
+              ? draft.address
+              : null;
         });
       }
     } catch (e) {
@@ -1196,6 +1220,8 @@ class _SourceFormState extends State<SourceForm> {
     final type = widget.type;
     final submitLabel = _editing
         ? l.commonSave
+        : _silent != null && _silent == address.address
+        ? l.sourcesFormAddAnyway
         : (type.indexable && _scanIntoLibrary
               ? l.addSourceSubmit
               : l.sourcesFormAdd);

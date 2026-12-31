@@ -16,6 +16,7 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
+import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
 import '../theme/tv_colours.dart';
 import 'focusable.dart';
@@ -826,8 +827,8 @@ class SettingsChoiceTile<T> extends StatelessWidget {
   );
 }
 
-/// A row for a web address. Activating it copies the address: the app has
-/// no browser integration, and on a TV there may be no browser at all.
+/// A row for a web address: it opens in the browser. A TV may have none:
+/// there, and where nothing opened it, the address is copied.
 class SettingsLinkTile extends StatelessWidget {
   const SettingsLinkTile({
     super.key,
@@ -850,19 +851,27 @@ class SettingsLinkTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
-    return Tooltip(
-      message: l.aboutCopyLink,
-      child: SettingsTile(
-        icon: icon,
-        title: title,
-        subtitle: subtitle ?? url,
-        subtitleLines: subtitleLines,
-        value: value,
-        onTap: () => copyLink(context, url),
-        sign: Icons.copy_rounded,
-      ),
+    final tile = SettingsTile(
+      icon: icon,
+      title: title,
+      subtitle: subtitle ?? url,
+      subtitleLines: subtitleLines,
+      value: value,
+      onTap: () => _open(context),
+      sign: KDensity.of(context).isTv
+          ? Icons.copy_rounded
+          : Icons.open_in_new_rounded,
     );
+    return KDensity.of(context).isTv
+        ? Tooltip(message: context.l10n.aboutCopyLink, child: tile)
+        : tile;
+  }
+
+  Future<void> _open(BuildContext context) async {
+    if (!KDensity.of(context).isTv && await openExternalLink(Uri.parse(url))) {
+      return;
+    }
+    if (context.mounted) await copyLink(context, url);
   }
 }
 
