@@ -6863,6 +6863,14 @@
     }
   },
   "plusPaywallAnnual": "Yearly",
+  "plusPaywallCancelled": "Won’t renew, active until {date}",
+  "@plusPaywallCancelled": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "plusPaywallElsewhere": "Your account already has Kinolune+: it was bought in another store or on the site. Everything works here too, there is nothing to buy.",
   "@plusPaywallElsewhere": {
     "description": "Page of the subscription, in place of the prices: the signed-in account has it from another store."

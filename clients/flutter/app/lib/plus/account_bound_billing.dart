@@ -46,7 +46,7 @@ class AccountControllerLink implements PurchaseAccountLink {
 
 /// A [PurchaseBackend] that binds purchases to the signed-in account and
 /// claims them after they complete. Everything else goes to [inner].
-class AccountBoundBilling implements PurchaseBackend {
+class AccountBoundBilling implements PurchaseBackend, ManagedSubscription {
   AccountBoundBilling(this.inner, this.link);
 
   final PurchaseBackend inner;
@@ -68,6 +68,13 @@ class AccountBoundBilling implements PurchaseBackend {
   @override
   Future<StoreProof> proof({required String accountId}) =>
       inner.proof(accountId: accountId);
+
+  @override
+  Future<bool> manage() async {
+    final billing = inner;
+    return billing is ManagedSubscription &&
+        await (billing as ManagedSubscription).manage();
+  }
 
   /// Tells [inner] who the purchases are for, once per account.
   Future<PurchaseBinding?> _bind() async {
