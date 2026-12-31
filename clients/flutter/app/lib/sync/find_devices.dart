@@ -19,9 +19,11 @@ import '../account/account_controller.dart';
 import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
 import '../profiles/profile_picker.dart';
-import '../screens/add_source_dialog.dart' show showAddSourceDialog;
+import '../screens/add_source_dialog.dart'
+    show addFoundKinoluneServer, showAddSourceDialog;
 import '../screens/server_setup_screen.dart' show FoundKinoluneServers;
 import '../services/app_services.dart';
+import '../sources/discovery.dart' show DiscoveredServer;
 import '../sources/source_manager.dart' show SourceType;
 import '../theme/kinolune_theme.dart';
 import '../widgets/device_art.dart';
@@ -65,6 +67,7 @@ class FindDevicesPage extends StatefulWidget {
     this.cloudSync,
     this.onWatch,
     this.patience = const Duration(seconds: 15),
+    this.serverPatience = const Duration(seconds: 3),
   });
 
   final AccountController account;
@@ -73,6 +76,9 @@ class FindDevicesPage extends StatefulWidget {
 
   /// How long nobody may answer before the page says what to do.
   final Duration patience;
+
+  /// How long the address of a server that answered is looked up.
+  final Duration serverPatience;
 
   @override
   State<FindDevicesPage> createState() => _FindDevicesPageState();
@@ -88,6 +94,9 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
   /// Nobody has answered for [FindDevicesPage.patience].
   bool _nobody = false;
   Timer? _patience;
+
+  /// The form of the server that answered is on its way.
+  bool _opening = false;
 
   /// The person answered the pictures here, the other device not yet.
   bool _said = false;
@@ -260,6 +269,40 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
   Future<void> _server() async {
     final added = await showAddSourceDialog(context, type: SourceType.kinolune);
     if (added != null && mounted) _watch();
+  }
+
+  /// The server [id] in this network; null when it is not seen in time.
+  Future<DiscoveredServer?> _found(String id) async {
+    final found = Completer<DiscoveredServer?>();
+    void done([DiscoveredServer? s]) {
+      if (!found.isCompleted) found.complete(s);
+    }
+
+    final late = Timer(widget.serverPatience, done);
+    final watch = _services.discovery.watchServers().listen((all) {
+      final s = all.where((s) => s.id == id).firstOrNull;
+      if (s != null) done(s);
+    }, onError: (Object _) => done());
+    final server = await found.future;
+    late.cancel();
+    unawaited(watch.cancel());
+    return server;
+  }
+
+  /// SUB-044: no other device at hand. The server that answered is signed in
+  /// to by name and password; its address is known.
+  Future<void> _byPassword(String serverId) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      final server = await _found(serverId);
+      if (!mounted) return;
+      if (server == null) return await _server();
+      final added = await addFoundKinoluneServer(context, server);
+      if (added != null && mounted) _watch();
+    } finally {
+      _opening = false;
+    }
   }
 
   @override
@@ -447,6 +490,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
         ],
       );
     }
+    final server = _now.families.firstOrNull?.serverId;
     return _State(
       name: 'asking',
       path: PathState.busy,
@@ -456,9 +500,17 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
           _now.pictures == null
               ? l.findDevicesSameCode
               : l.findDevicesSamePictures,
+        if (server != null) l.findDevicesServerAsks,
       ],
       sign: sign,
       actions: [
+        if (server != null)
+          KButton(
+            key: const ValueKey('find-devices-password'),
+            icon: Icons.dns_rounded,
+            label: l.findDevicesServer,
+            onPressed: () => unawaited(_byPassword(server)),
+          ),
         KButton(
           key: const ValueKey('find-devices-cancel'),
           label: l.commonCancel,

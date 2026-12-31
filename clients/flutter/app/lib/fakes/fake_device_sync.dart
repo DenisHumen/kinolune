@@ -756,6 +756,9 @@ class FakeDeviceSync implements DeviceSync {
   CloudNews cloudNews = CloudNews.none;
   final List<bool> cloudAsked = [];
 
+  /// SUB-044: the id of the person's server when it answers for the family.
+  String? ownServerId;
+
   /// It has sources: their passwords go to the family, so it asks here, too.
   bool ownSources = false;
 
@@ -850,6 +853,7 @@ class FakeDeviceSync implements DeviceSync {
             familyId: e.key,
             devices: [for (final d in e.value) d.name],
             away: elsewhere || e.value.every((d) => d.elsewhere),
+            serverId: e.value.map((d) => d.ownServerId).nonNulls.firstOrNull,
           ),
     ];
   }
