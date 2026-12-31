@@ -761,6 +761,7 @@
   "filesNewFolder": "Нова папка",
   "filesNewName": "Нова назва",
   "filesNoFolders": "Вкладених папок немає",
+  "filesNowIn": "«{name}» тепер у «{place}»",
   "filesNowhere": "Немає куди завантажувати: додайте джерело, у яке можна записувати.",
   "filesPersonalName": "Особисте",
   "filesRename": "Перейменувати",

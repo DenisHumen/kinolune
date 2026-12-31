@@ -761,6 +761,7 @@
   "filesNewFolder": "Новая папка",
   "filesNewName": "Новое имя",
   "filesNoFolders": "Вложенных папок нет",
+  "filesNowIn": "«{name}» теперь в «{place}»",
   "filesNowhere": "Загружать некуда: добавьте источник, в который можно записывать.",
   "filesPersonalName": "Личное",
   "filesRename": "Переименовать",

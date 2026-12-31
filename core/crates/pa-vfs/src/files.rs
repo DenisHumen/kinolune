@@ -862,7 +862,9 @@ fn send(
         return Err(cancelled(part));
     }
     let r = w.write_file(part, offset, &mut reader, len);
-    if reader.cancelled {
+    // The last bytes may wait in the network's buffers long after they were
+    // read: a cancel pressed then counts as well (BUG-454).
+    if reader.cancelled || !(reader.on_progress)(reader.done, total) {
         return Err(cancelled(part));
     }
     let n = r?;

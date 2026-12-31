@@ -346,7 +346,13 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
       moving: e.isFolder ? e.relPath : null,
     );
     if (pick == null || !mounted) return;
-    await _transferTo(e, pick.sourceId, pick.dir, move: move);
+    await _transferTo(
+      e,
+      pick.sourceId,
+      pick.dir,
+      move: move,
+      place: pick.dir.isEmpty ? pick.name : pick.dir.split('/').last,
+    );
   }
 
   Future<void> _transferTo(
@@ -354,6 +360,7 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
     int toSource,
     String toDir, {
     required bool move,
+    String? place,
   }) async {
     final parent = e.relPath.contains('/')
         ? e.relPath.substring(0, e.relPath.lastIndexOf('/'))
@@ -366,9 +373,16 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
         : await conflictFor(context, files, toSource, toDir, [e.name]);
     if (conflict == null || conflict == NameConflict.skip || !mounted) return;
     final progress = ValueNotifier<double?>(null);
+    final stopping = ValueNotifier(false);
     final task = 'tr-${DateTime.now().microsecondsSinceEpoch}';
     final l = context.l10n;
     final personal = PersonalLockGuard.libraryOf(context);
+    // The work may stop a moment later (BUG-454).
+    void stop() {
+      stopping.value = true;
+      files.files.cancel(task);
+    }
+
     final root = Navigator.of(context, rootNavigator: true);
     final dialog = showKDialog<void>(
       context: context,
@@ -381,16 +395,20 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
         PopScope(
           canPop: false,
           onPopInvokedWithResult: (popped, _) {
-            if (!popped) files.files.cancel(task);
+            if (!popped) stop();
           },
           child: KWindow(
             key: const ValueKey('files-transfer'),
             title: move ? l.filesMoving(e.name) : l.filesCopying(e.name),
             actions: [
-              KButton(
-                autofocus: KDensity.of(c).isTv,
-                onPressed: () => files.files.cancel(task),
-                label: l.commonCancel,
+              ValueListenableBuilder<bool>(
+                valueListenable: stopping,
+                builder: (_, busy, _) => KButton(
+                  autofocus: KDensity.of(c).isTv,
+                  busy: busy,
+                  onPressed: stop,
+                  label: l.commonCancel,
+                ),
               ),
             ],
             child: Center(
@@ -422,10 +440,15 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
           out,
           fromSource: toSource == widget.sourceId ? null : widget.sourceId,
         );
+        // The other place is not on the screen: say where it went (BUG-454).
+        if (mounted && !here && place != null) {
+          _snack(l.filesNowIn(e.name, l.placeName(place)));
+        }
       } finally {
         // The page may be gone: its personal library has locked (BUG-267).
         if (!closed && root.mounted) root.pop();
         progress.dispose();
+        stopping.dispose();
       }
     });
   }

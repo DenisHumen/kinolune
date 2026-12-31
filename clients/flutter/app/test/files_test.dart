@@ -286,6 +286,7 @@ void main() {
       await _menu(t, 'Заметки.txt', 'copy');
       await _tapKey(t, 'files-pick-Фильмы', 6);
       await _tapKey(t, 'files-pick-here', 10);
+      expect(find.text('«Заметки.txt» теперь в «Фильмы»'), findsOneWidget);
       expect(env.files.exists(env.nas, 'Фильмы/Заметки.txt'), isTrue);
       expect(env.files.exists(env.nas, 'Заметки.txt'), isTrue);
 
