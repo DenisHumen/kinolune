@@ -1364,7 +1364,7 @@
       }
     }
   },
-  "availabilitySyncPaused": "{count, plural, =0{Sync via {name} is paused. Nothing waits on this device.} =1{Sync via {name} is paused: 1 change waits on this device and will go by itself when the connection is back.} other{Sync via {name} is paused: {count} changes wait on this device and will go by themselves when the connection is back.}}",
+  "availabilitySyncPaused": "{count, plural, =0{Sync via {name} is paused} =1{Sync via {name} is paused · 1 change waits} other{Sync via {name} is paused · {count} changes wait}}",
   "@availabilitySyncPaused": {
     "description": "UI-053: the plate while a sync channel (folder, hub, server, device) is down.",
     "placeholders": {

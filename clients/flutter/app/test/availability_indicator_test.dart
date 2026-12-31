@@ -371,8 +371,19 @@ void main() {
         find.text(
           _en.availabilitySyncLast('NAS', _en.devicesFolderMinutesAgo(30)),
         ),
+        findsNothing,
+      );
+      // When it was the last time stands on the page it opens.
+      await t.tap(find.byKey(const ValueKey('availability-sync-plate')));
+      await settle(t, 8);
+      expect(
+        find.text(
+          _en.availabilitySyncLast('NAS', _en.devicesFolderMinutesAgo(30)),
+        ),
         findsOneWidget,
       );
+      await t.binding.handlePopRoute();
+      await settle(t, 8);
 
       // The folder is back: the round empties the journal.
       sync.folder = FolderSyncState(

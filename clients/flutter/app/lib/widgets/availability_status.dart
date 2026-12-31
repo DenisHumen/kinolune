@@ -576,15 +576,18 @@ class _SyncPausedPlateState extends State<SyncPausedPlate> {
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
-            const SizedBox(height: 4),
-            for (final c in model.channels)
-              Text(
-                l.availabilitySyncLast(
-                  l.placeName(c.target.name),
-                  availabilityWhen(context, c.lastSync, now),
+            // When, only on the page this opens: here it is one line.
+            if (!widget.openOnActivate) ...[
+              const SizedBox(height: 4),
+              for (final c in model.channels)
+                Text(
+                  l.availabilitySyncLast(
+                    l.placeName(c.target.name),
+                    availabilityWhen(context, c.lastSync, now),
+                  ),
+                  style: rowDetailStyle(context),
                 ),
-                style: rowDetailStyle(context),
-              ),
+            ],
           ],
         ),
       );
