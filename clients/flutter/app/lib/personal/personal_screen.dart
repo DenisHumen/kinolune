@@ -2057,41 +2057,38 @@ Future<String?> _askText(
 }
 
 /// Adds a folder of one of the sources to [library]: the user browses the
-/// source's folders (UI-034) instead of typing a path.
+/// source's folders (UI-034) instead of typing a path. Without a source it
+/// asks for one first.
 Future<void> showAddPersonalFolderDialog(
   BuildContext context,
   PersonalMedia personal,
   PersonalLibrary library,
 ) async {
   final services = Services.read(context);
-  final l = context.l10n;
-  final sources = [
+  List<ManagedSource> sources() => [
     for (final s in services.managedSources)
       if (int.tryParse(s.id) != null) s,
   ];
-  if (sources.isEmpty) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(l.personalNoSources),
-        // The way there, and not only its name.
-        persist: false,
-        action: SnackBarAction(
-          label: l.addSourceTitle,
-          onPressed: () {
-            if (context.mounted) unawaited(showAddSourceDialog(context));
-          },
-        ),
-      ),
-    );
-    return;
+  MediaSource? added;
+  if (sources().isEmpty) {
+    // Nothing to choose from yet: first where the files are (BUG-659). Not
+    // scanned before the folder is chosen: a personal one is not looked up
+    // on the internet.
+    added = await showAddSourceDialog(context, scanAfter: false);
+    if (added == null) return;
   }
-  final result = await showKForm<(int, String)>(
-    context: context,
-    maxWidth: 520,
-    builder: (_) => PersonalFolderPicker(sources: sources),
-  );
-  if (result == null) return;
-  await personal.addFolder(library.id, result.$1, result.$2);
+  try {
+    if (!context.mounted || sources().isEmpty) return;
+    final result = await showKForm<(int, String)>(
+      context: context,
+      maxWidth: 520,
+      builder: (_) => PersonalFolderPicker(sources: sources()),
+    );
+    if (result == null) return;
+    await personal.addFolder(library.id, result.$1, result.$2);
+  } finally {
+    if (added != null) unawaited(services.scan(sourceId: added.id));
+  }
 }
 
 /// Picks a source, then a folder in it, by browsing (UI-034): the source's

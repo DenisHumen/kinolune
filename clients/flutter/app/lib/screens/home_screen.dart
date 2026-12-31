@@ -307,8 +307,45 @@ class _HomeScreenState extends State<HomeScreen> {
     final albums = groupAlbums(l, tracks);
     if (movies.isEmpty && shows.isEmpty && albums.isEmpty) {
       final restricted = Services.of(context).profileControl.restricted;
+      // DSN-028 №4: one clear way to fix it — add a source; or what is
+      // on the network already (UI-042). SRV-021: a Kinolune server
+      // without an owner, to set up.
+      final action = restricted
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ServerFoundBanner(),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: d.isTv ? 20 : 12,
+                  runSpacing: 10,
+                  children: [
+                    KButton(
+                      key: const ValueKey('home-add-source'),
+                      label: l.homeAddSource,
+                      icon: Icons.add_rounded,
+                      lens: true,
+                      focusNode: _mainAction,
+                      onPressed: () => showAddSourceDialog(context),
+                    ),
+                    const FoundNearbyButton(key: ValueKey('home-find-sources')),
+                    // PKG-013: who skipped the setup and has no films
+                    // at hand still sees what the app does.
+                    if (Services.read(context).openDemo case final demo?)
+                      KButton(
+                        key: const ValueKey('home-try-demo'),
+                        label: l.homeTryDemo,
+                        icon: Icons.auto_awesome_outlined,
+                        onPressed: () => unawaited(demo()),
+                      ),
+                  ],
+                ),
+              ],
+            );
       // LIB-025: only the user's own clips — show them, not "empty".
       final empty = HomeOwnVideosOrEmpty(
+        below: action,
         // DSN-054: the glass moon is the lamp of a Home without films.
         empty: MoonPage(
           key: const ValueKey('home-empty'),
@@ -317,44 +354,7 @@ class _HomeScreenState extends State<HomeScreen> {
           title: l.homeEmptyTitle,
           // BUG-337: the sources are the parent's to choose.
           message: restricted ? l.profilesKidEmptyHint : l.homeEmptyMessage,
-          // DSN-028 №4: one clear way to fix it — add a source; or what is
-          // on the network already (UI-042). SRV-021: a Kinolune server
-          // without an owner, to set up.
-          action: restricted
-              ? null
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const ServerFoundBanner(),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: d.isTv ? 20 : 12,
-                      runSpacing: 10,
-                      children: [
-                        KButton(
-                          key: const ValueKey('home-add-source'),
-                          label: l.homeAddSource,
-                          icon: Icons.add_rounded,
-                          lens: true,
-                          focusNode: _mainAction,
-                          onPressed: () => showAddSourceDialog(context),
-                        ),
-                        const FoundNearbyButton(
-                          key: ValueKey('home-find-sources'),
-                        ),
-                        // PKG-013: who skipped the setup and has no films
-                        // at hand still sees what the app does.
-                        if (Services.read(context).openDemo case final demo?)
-                          KButton(
-                            key: const ValueKey('home-try-demo'),
-                            label: l.homeTryDemo,
-                            icon: Icons.auto_awesome_outlined,
-                            onPressed: () => unawaited(demo()),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
+          action: action,
         ),
       );
       // TWI-046: live streams above an empty library too (a Streams-only
