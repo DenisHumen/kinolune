@@ -4,16 +4,17 @@
 // card in the focus shines on what is under it, in its own colours. It lies
 // under every card of the page, so the background of the page draws it
 // (KRoomBackdrop) and not the card: a neighbour painted later would cover a
-// half of it. Where a large picture lights the room there is no floor.
+// half of it. The same light lies over the whole window, quieter: the walls.
+// Where a large picture lights the room there are none.
 
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaGlowBrush, PaMotion;
 
-import '../../theme/kinolune_theme.dart' show KColors, KDensity;
+import '../../theme/kinolune_theme.dart' show KDensity;
+import '../../theme/room.dart' show KRoom;
 import 'tv_light.dart';
 
 /// The lamps that burn now: of the card in the focus and, for a moment, of
@@ -39,56 +40,63 @@ class TvFloor extends ChangeNotifier {
 
   void _changed() => notifyListeners();
 
-  /// Draws the lamps whose cards stand in [page], the box painted now.
-  void paint(Canvas canvas, RenderBox page) {
+  /// How strong the walls are: the same light over the whole window, under
+  /// everything (3.1). A page with a large picture has none.
+  static const walls = .14;
+
+  /// What the floor adds to [on] of the walls: under a caption both together
+  /// are no lighter than [strengthOf] allows.
+  static double floorOver(TvSoftMap map, double on) =>
+      math.max(0, (strengthOf(map) - on) / (1 - on));
+
+  /// How much of the walls of [room] is lit now, 0…1: what else shines in it
+  /// goes down by as much.
+  double lit(KRoom room) {
+    var most = 0.0;
     for (final lamp in _lamps) {
-      final box = lamp._boxIn(page);
-      final map = lamp._map;
-      if (box == null || map == null || lamp.light <= 0) continue;
-      final floor = Rect.fromCenter(
-        center: box.bottomCenter,
-        width: box.width * 2.2,
-        height: box.height * 1.6,
-      );
-      if (!floor.overlaps(Offset.zero & page.size)) continue;
-      canvas
-        ..saveLayer(
-          floor,
-          Paint()
-            ..color = KColors.bgBase.withValues(
-              alpha: lamp.light * strengthOf(map),
-            ),
-        )
-        ..drawImageRect(
-          map.image,
-          Offset.zero & Size(map.image.width * 1.0, map.image.height * 1.0),
-          floor,
-          Paint()..filterQuality = FilterQuality.medium,
-        )
-        // Round and without an edge.
-        ..translate(floor.center.dx, floor.center.dy)
-        ..scale(1, floor.height / floor.width)
-        ..drawRect(
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: floor.width,
-            height: floor.width,
-          ),
-          Paint()
-            ..blendMode = BlendMode.dstIn
-            ..shader = ui.Gradient.radial(
-              Offset.zero,
-              floor.width / 2,
-              [for (final a in _falls) KColors.bgBase.withValues(alpha: a)],
-              [for (var i = 0; i < _falls.length; i++) i / (_falls.length - 1)],
-            ),
-        )
-        ..restore();
+      if (lamp._room == room && lamp._map != null) {
+        most = math.max(most, lamp.light);
+      }
     }
+    return most;
   }
 
-  /// Eased, or the end of the light is seen as a ring.
-  static const _falls = [1.0, .96, .84, .65, .43, .23, .08, .02, 0.0];
+  /// Draws the light of the lamps of [room] in [page], the box painted now,
+  /// which stands at [offset] in a window of [window]: every page and the
+  /// menu show their part of the same walls. [bare]: how far the room is
+  /// without a large picture.
+  void paint(
+    Canvas canvas,
+    RenderBox page, {
+    required KRoom room,
+    required Size window,
+    required Offset offset,
+    required double bare,
+    required PaGlowBrush brush,
+  }) {
+    for (final lamp in _lamps) {
+      final map = lamp._map;
+      if (lamp._room != room || map == null || lamp.light <= 0) continue;
+      // Of another page: only its walls are seen here.
+      final box = lamp._boxIn(page);
+      final on = math.min(walls, strengthOf(map)) * bare;
+      brush.paint(
+        canvas,
+        Offset.zero & page.size,
+        map: map.image,
+        window: -offset & window,
+        walls: on * lamp.light,
+        floor: box == null
+            ? Offset.zero & page.size
+            : Rect.fromCenter(
+                center: box.bottomCenter,
+                width: box.width * 2.2,
+                height: box.height * 1.6,
+              ),
+        strength: box == null ? 0 : floorOver(map, on) * lamp.light,
+      );
+    }
+  }
 }
 
 /// [child], the picture of a card at [url], shines on the floor of its page
@@ -117,6 +125,7 @@ class TvFloorLampState extends State<TvFloorLamp>
   TvSoftMap? _map;
   final _scrolls = <ScrollPosition>[];
   bool _on = false;
+  KRoom? _room;
 
   /// How much of it there is, 0…1.
   double get light => _fade?.value ?? 0;
@@ -124,6 +133,7 @@ class TvFloorLampState extends State<TvFloorLamp>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _room = KRoom.maybeOf(context);
     _sync();
   }
 
