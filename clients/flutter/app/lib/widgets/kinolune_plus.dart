@@ -212,10 +212,10 @@ class KinolunePlusAccountSlot extends StatelessWidget {
 
 /// The words of the button that opens the subscription: what it is of, and
 /// for who has it only its name, since the page says until when.
-String plusOpenLabel(BuildContext context) =>
+String plusOpenLabel(AppLocalizations l) =>
     plusEntitlements.allows('remote_relay')
     ? kPlusName
-    : context.l10n.plusCheckoutGet(kPlusName);
+    : l.plusCheckoutGet(kPlusName);
 
 /// The button that sells Kinolune+ in this build, for a place outside
 /// Settings (SUB-028): the store's paywall in store builds, the site's

@@ -61,7 +61,7 @@ class PlusStoreButton extends StatelessWidget {
         autofocus: lens && KDensity.of(context).isTv,
         icon: lens ? Icons.add_rounded : null,
         onPressed: () => openPlusPaywall(context, billing),
-        label: plusOpenLabel(context),
+        label: plusOpenLabel(context.l10n),
       ),
     );
   }
