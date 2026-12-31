@@ -733,6 +733,8 @@ class _WelcomeStep extends StatelessWidget {
     // SYNC-015: the user's devices in the LAN let this one in with one tap;
     // nothing while none is in sight.
     final family = FamilyJoinOffer(
+      // BUG-495: it stands elsewhere once this device is let in.
+      key: const ValueKey('onboarding-family'),
       gapAfter: 12,
       art: fit.wide,
       onWatch: onSetupDone,

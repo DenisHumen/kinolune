@@ -665,7 +665,8 @@ class FamilyJoinOffer extends StatefulWidget {
   /// After joining.
   final VoidCallback? onJoined;
 
-  /// «Смотреть» on the page of the search (SUB-043): the first run ends.
+  /// «Смотреть» once this device is let in (SUB-043, BUG-495): the first run
+  /// ends.
   final VoidCallback? onWatch;
 
   /// «Не сейчас» next to «Присоединиться» (BUG-072, the Home banner); no
@@ -819,6 +820,15 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         });
         _timer?.cancel();
         widget.onJoined?.call();
+        // BUG-495: the first run is over, there is something to watch.
+        if (widget.onWatch case final watch? when mounted) {
+          await openJoined(context, onWatch: watch);
+          // «Это не моё» there: the offer comes back.
+          if (!_disposed && !sync.paired) {
+            _timer = Timer.periodic(widget.poll, (_) => unawaited(_look()));
+            await _cancel();
+          }
+        }
         return;
       }
     }

@@ -17,6 +17,8 @@ import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/search_sources.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/screens/media_delete_ui.dart'
+    show mediaDeletePermanentKey;
 import 'package:kinolune/widgets/cards.dart' show PosterCard;
 import 'package:material_ui/material_ui.dart';
 
@@ -268,6 +270,32 @@ void main() {
       await settle(t, 6);
       // The results are read again without a new query.
       expect(find.byKey(const ValueKey('search-personal')), findsOneWidget);
+      await settle(t, 60);
+    });
+
+    testWidgets('BUG-486: a title added lately has the menu too, and leaves '
+        'the row with it', (t) async {
+      setSurface(t, const Size(402, 1600));
+      final services = await demoServices();
+      await t.pumpWidget(
+        testApp(
+          services,
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(t, 6);
+      final card = find.byType(PosterCard).first;
+      await t.ensureVisible(card);
+      await settle(t, 2);
+      final id = t.widget<PosterCard>(card).item.id;
+      await t.longPress(card);
+      await settle(t, 6);
+      await t.tap(find.byKey(const ValueKey('item-menu-deleteMedia')));
+      await settle(t, 6);
+      await t.tap(find.byKey(mediaDeletePermanentKey));
+      await settle(t, 10);
+      expect(find.byKey(ValueKey('search-offer-$id')), findsNothing);
       await settle(t, 60);
     });
 

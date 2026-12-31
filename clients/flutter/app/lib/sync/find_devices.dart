@@ -56,18 +56,36 @@ Future<void> openFindDevices(
   ),
 );
 
+/// The same «Готово» for a device let in by a neighbour of its own
+/// (BUG-495): nothing is searched.
+Future<void> openJoined(
+  BuildContext context, {
+  required VoidCallback onWatch,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) => FindDevicesPage.joined(onWatch: onWatch),
+  ),
+);
+
 enum _View { search, alone, failed, done }
 
 class FindDevicesPage extends StatefulWidget {
   const FindDevicesPage({
     super.key,
-    required this.account,
+    required AccountController this.account,
     this.cloudSync,
     this.onWatch,
     this.patience = const Duration(seconds: 15),
   });
 
-  final AccountController account;
+  /// This device is among the others already.
+  const FindDevicesPage.joined({super.key, this.onWatch})
+    : account = null,
+      cloudSync = null,
+      patience = Duration.zero;
+
+  /// Null: there is nothing to search for any more.
+  final AccountController? account;
   final CloudSyncController? cloudSync;
   final VoidCallback? onWatch;
 
@@ -115,6 +133,10 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.account == null) {
+      _view = _View.done;
+      return;
+    }
     widget.cloudSync?.searching = true;
     _servers;
     unawaited(_look());
@@ -145,7 +167,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
     _waitForSomebody();
     try {
       // The sign-in may be news to the core, too.
-      await _sync.setAccount(widget.account.account?.id);
+      await _sync.setAccount(widget.account?.account?.id);
       await _sync.findOwn();
       while (!over()) {
         final now = await _sync.findOwnStep(const Duration(seconds: 4));
@@ -365,7 +387,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
 
   Widget _nobodyThere(BuildContext context) {
     final l = context.l10n;
-    final plus = widget.account.allows('cloud_sync');
+    final plus = widget.account?.allows('cloud_sync') ?? false;
     final apple = switch (defaultTargetPlatform) {
       TargetPlatform.iOS || TargetPlatform.macOS => true,
       _ => false,
