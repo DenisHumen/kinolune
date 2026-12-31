@@ -237,6 +237,19 @@ void main() {
     expect(merged[2].isDiscImage, isTrue);
   });
 
+  test('a .strm link to a film is listed as a film (BUG-479)', () {
+    final entries = mergeListing(const [
+      SourceFolderEntry(
+        name: 'The Stranger (1946).STRM',
+        relPath: 'The Stranger (1946)/The Stranger (1946).STRM',
+        isFolder: false,
+      ),
+      SourceFolderEntry(name: 'a.nfo', relPath: 'a.nfo', isFolder: false),
+    ], const {});
+    expect(entries.single.name, 'The Stranger (1946).STRM');
+    expect(entries.single.mediaType, MediaType.video);
+  });
+
   test('tree listing of library paths counts files in folders', () {
     final e = treeListing('/media', 'Shows', [
       '/media/Shows/A/Season 01/a1.mkv',

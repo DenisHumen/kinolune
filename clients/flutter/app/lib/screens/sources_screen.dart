@@ -109,6 +109,35 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
+  /// The new source comes into view: it stands last, below the screen when
+  /// there are many, and may need an answer (BUG-508).
+  Future<void> _add() async {
+    final services = Services.read(context);
+    final before = {for (final s in services.managedSources) s.id};
+    await showAddSourceDialog(context);
+    if (!mounted) return;
+    final added = services.managedSources
+        .where((s) => !before.contains(s.id))
+        .firstOrNull;
+    if (added == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _spots[added.id]?.currentContext;
+      if (row == null || !row.mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          row,
+          alignment: .4,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : KMotion.page,
+        ),
+      );
+    });
+  }
+
+  /// Where the row of a source stands.
+  final _spots = <String, GlobalKey>{};
+
   Future<void> _checkAll() async {
     if (!mounted) return;
     final services = Services.read(context);
@@ -165,7 +194,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
       primary: !d.isTv,
       lens: lens,
       autofocus: d.isTv && sources.isEmpty,
-      onPressed: () => showAddSourceDialog(context),
+      onPressed: () => unawaited(_add()),
     );
     // UI-042: what was found on the network, with a one-tap «Добавить».
     const find = FindSourcesButton(
@@ -241,17 +270,20 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (final (i, s) in sources.indexed)
-                        _SourceCard(
-                          key: ValueKey('source-card-${s.id}'),
-                          source: s,
-                          holds: holds(s),
-                          first: i == 0,
-                          checking: _checking.contains(s.id),
-                          storage: _needsStorage(s)
-                              ? _storage
-                              : StorageAnswer.allowed,
-                          onCheck: () => _check(s.id),
-                          onError: _showError,
+                        KeyedSubtree(
+                          key: _spots[s.id] ??= GlobalKey(),
+                          child: _SourceCard(
+                            key: ValueKey('source-card-${s.id}'),
+                            source: s,
+                            holds: holds(s),
+                            first: i == 0,
+                            checking: _checking.contains(s.id),
+                            storage: _needsStorage(s)
+                                ? _storage
+                                : StorageAnswer.allowed,
+                            onCheck: () => _check(s.id),
+                            onError: _showError,
+                          ),
                         ),
                     ],
                   ),
@@ -546,10 +578,15 @@ class _SourceCard extends StatelessWidget {
     final scanning = online == _Online.scanning;
     final session = services.sessionScans[source.id];
     final lastScan = _lastScan(services, source);
-    final rawError =
-        source.status.currentError ??
-        (session != null && session.at == lastScan ? session.error : null);
     final p = scanning ? services.scanProgress : null;
+    // Files come in: the trouble of the time before is over (BUG-508).
+    final reading = p != null && p.filesFound > 0 && p.error == null;
+    final rawError = reading
+        ? null
+        : source.status.currentError ??
+              (session != null && session.at == lastScan
+                  ? session.error
+                  : null);
     bool pickFolder(String error) =>
         source.type == SourceType.smb &&
         manager.canBrowseSmb &&
@@ -565,6 +602,8 @@ class _SourceCard extends StatelessWidget {
     ].join(', ');
     final nothing =
         holds.nothing &&
+        // Nobody could look (BUG-508).
+        rawError == null &&
         !scanning &&
         lastScan != null &&
         source.scanIntoLibrary &&
@@ -678,7 +717,7 @@ class _SourceCard extends StatelessWidget {
             ),
           ),
         ),
-      ] else if (nothing && rawError == null && online == _Online.online) ...[
+      ] else if (nothing && online == _Online.online) ...[
         // BUG-476: connected, and no film in sight: most often the address
         // names another folder.
         Padding(
@@ -724,6 +763,19 @@ class _SourceCard extends StatelessWidget {
       else ...[
         SourceErrorView(
           code: classifySourceMessage(rawError),
+          // BUG-508: a wrong address is no moved folder and no lost drive.
+          text:
+              classifySourceMessage(rawError) == SourceErrorCode.pathNotFound &&
+                  const {
+                    SourceType.webdav,
+                    SourceType.sftp,
+                    SourceType.ftp,
+                    SourceType.nfs,
+                    SourceType.dlna,
+                    SourceType.playlist,
+                  }.contains(source.type)
+              ? l.sourcesErrorNoSuchAddress
+              : null,
           detail: rawError,
           fixKey: ValueKey(
             pickFolder(rawError)
@@ -743,6 +795,15 @@ class _SourceCard extends StatelessWidget {
                   SourceErrorCode.notEncrypted when _https =>
                     l.sourcesConnectPlain,
                   _ => null,
+                },
+          fixIcon: pickFolder(rawError)
+              ? null
+              : switch (classifySourceMessage(rawError)) {
+                  SourceErrorCode.certificateUnknown =>
+                    Icons.verified_user_outlined,
+                  SourceErrorCode.notEncrypted => Icons.no_encryption_outlined,
+                  SourceErrorCode.signedOut => Icons.login_rounded,
+                  _ => Icons.link_rounded,
                 },
           onFix: pickFolder(rawError)
               ? () => _fixFolder(context)
@@ -1042,6 +1103,7 @@ _Online _withMonitor(
         SourceErrorCode.hostKeyChanged,
         SourceErrorCode.certificateChanged,
         SourceErrorCode.certificateUnknown,
+        SourceErrorCode.notEncrypted,
         SourceErrorCode.signedOut,
       }.contains(classifySourceMessage(error))) {
     return _Online.noAccess;

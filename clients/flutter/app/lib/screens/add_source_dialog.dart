@@ -750,10 +750,16 @@ class SourceErrorView extends StatelessWidget {
     this.fix,
     this.fixKey,
     this.fixLabel,
+    this.fixIcon,
+    this.text,
   });
 
-  /// The words of the action when it is a special one.
+  /// Instead of the common words of [code].
+  final String? text;
+
+  /// The words and the icon of the action when it is a special one.
   final String? fixLabel;
+  final IconData? fixIcon;
 
   final SourceErrorCode code;
 
@@ -767,11 +773,12 @@ class SourceErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FriendlyErrorView(
-    text: sourceErrorText(context.l10n, code),
+    text: text ?? sourceErrorText(context.l10n, code),
     fix: fix ?? sourceErrorFix(code),
     onFix: onFix,
     fixKey: fixKey,
     fixLabel: fixLabel,
+    fixIcon: fixIcon,
     details: detail,
     compact: true,
   );

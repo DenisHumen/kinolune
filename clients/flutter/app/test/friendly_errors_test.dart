@@ -229,6 +229,7 @@ void main() {
         '(Connect): received corrupt message of type InvalidContentType',
       );
       expect(find.text(en.sourcesErrorNotEncrypted), findsOneWidget);
+      expect(find.textContaining(en.availabilityStatusAvailable), findsNothing);
       await t.ensureVisible(fix);
       await t.tap(fix);
       await settle(t, 6);
@@ -297,6 +298,48 @@ void main() {
       await t.tap(other);
       await settle(t, 8);
       expect(find.text(en.sourcesEditTitle), findsWidgets);
+    });
+
+    testWidgets('a source just added comes into view, and a wrong address is '
+        'called that (BUG-508)', (t) async {
+      setSurface(t, const Size(390, 700));
+      final (s, manager) = await services();
+      for (var i = 0; i < 8; i++) {
+        await s.createSource(
+          SourceDraft(
+            type: SourceType.webdav,
+            name: 'NAS $i',
+            address: 'https://192.168.1.$i:5006/video',
+          ),
+        );
+      }
+      await open(t, s);
+      await t.tap(find.byKey(const ValueKey('sources-add')));
+      await settle(t, 6);
+      final kind = find.byKey(const ValueKey('source-place-playlist'));
+      await t.ensureVisible(kind);
+      await t.tap(kind);
+      await settle(t, 6);
+      await t.enterText(
+        find.byKey(const ValueKey('source-url')),
+        'http://192.168.1.9/list.m3u',
+      );
+      await t.tap(find.byKey(const ValueKey('source-submit')));
+      await settle(t, 12);
+
+      final added = s.managedSources.last;
+      expect(added.type, SourceType.playlist);
+      final row = find.byKey(ValueKey('source-card-${added.id}'));
+      expect(t.getRect(row).top, inInclusiveRange(0, 600));
+
+      manager.nextError = const SourceException(
+        SourceErrorCode.pathNotFound,
+        'not found: /list.m3u',
+      );
+      await s.checkSource(added.id).catchError((_) => added.status);
+      await settle(t, 4);
+      expect(find.text(en.sourcesErrorNoSuchAddress), findsOneWidget);
+      expect(find.text(en.sourcesErrorPathNotFound), findsNothing);
     });
 
     testWidgets('a refused password: words, «Исправить» opens the form, the '

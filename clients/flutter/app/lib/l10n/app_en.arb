@@ -11040,6 +11040,7 @@
   "sourcesErrorNotIndexable": "Files from this kind of source cannot be added to the library yet.",
   "sourcesErrorOther": "Something went wrong. The details below may help.",
   "sourcesErrorPathNotFound": "The folder was not found. It may have been moved or renamed, or the drive is disconnected.",
+  "sourcesErrorNoSuchAddress": "The server answers, but there is nothing at this address. Check the address and the folder in it.",
   "sourcesErrorNotEncrypted": "The server answers, but without encryption (http, not https).",
   "sourcesErrorPermission": "Access denied. Check the permissions of the folder or the share.",
   "sourcesErrorRsaDisabled": "The server or the key uses RSA, and RSA keys are turned off in Settings → Library & sources. Turn them on or use an ed25519 or ECDSA key.",
