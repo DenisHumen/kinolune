@@ -3235,6 +3235,15 @@
   "@filesRetry": {
     "description": "Retry."
   },
+  "filesShareFailed": "{count, plural, one{A shared file could not be added. Check the free space on this device and share it again.} other{{count} shared files could not be added. Check the free space on this device and share them again.}}",
+  "@filesShareFailed": {
+    "description": "Android: files another app shared to Kinolune could not be read or copied.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "filesSizeKb": "{size} KB",
   "@filesSizeKb": {
     "description": "A size under a megabyte.",
@@ -10950,6 +10959,7 @@
   "sourcesAutoScanOn": "Rescanned automatically",
   "sourcesBrowseOnly": "Not added to the library",
   "sourcesCheck": "Check connection",
+  "sourcesCheckCertificate": "Check the certificate",
   "sourcesCheckFailed": "The source did not answer",
   "@sourcesCheckFailed": {
     "description": "Title of the window that tells why a source did not answer."
@@ -11090,7 +11100,6 @@
   "@sourcesCodeCopied": {
     "description": "A press on the code of a sign-in copied it."
   },
-  "sourcesCheckCertificate": "Check the certificate",
   "sourcesConnectAgain": "Connect again",
   "sourcesConnectPlain": "Connect without encryption",
   "sourcesDetails": "Details",
@@ -11121,12 +11130,12 @@
   "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was set up anew, connect again. If not, someone may be intercepting the connection.",
   "sourcesErrorInvalid": "The source settings were not accepted. Check the address and the options.",
   "sourcesErrorInvalidPath": "The path contains characters this source does not allow.",
+  "sourcesErrorNoSuchAddress": "The server answers, but there is nothing at this address. Check the address and the folder in it.",
   "sourcesErrorNotADirectory": "The address points to a file, not to a folder.",
+  "sourcesErrorNotEncrypted": "The server answers, but without encryption (http, not https).",
   "sourcesErrorNotIndexable": "Files from this kind of source cannot be added to the library yet.",
   "sourcesErrorOther": "Something went wrong. Try again.",
   "sourcesErrorPathNotFound": "The folder was not found. It may have been moved or renamed, or the drive is disconnected.",
-  "sourcesErrorNoSuchAddress": "The server answers, but there is nothing at this address. Check the address and the folder in it.",
-  "sourcesErrorNotEncrypted": "The server answers, but without encryption (http, not https).",
   "sourcesErrorPermission": "Access denied. Check the permissions of the folder or the share.",
   "sourcesErrorRsaDisabled": "The server or the key uses RSA, and RSA keys are turned off in Settings → Library & sources. Turn them on or use an ed25519 or ECDSA key.",
   "sourcesErrorSecretLocked": "The password could not be saved or read: the system keychain is locked. Unlock it (for example in Passwords and Keys) and try again.",
@@ -11313,8 +11322,6 @@
   "sourcesHoldsNothingHint": "The connection works, but this folder has nothing to play. The films may be in another folder.",
   "sourcesHoldsNothingPlaylistHint": "The playlist opens, but no film in it could be read. TV channels are left out, and links may be out of date.",
   "sourcesHoldsNothingServerHint": "The server answers, but it has nothing to play yet. What you add there shows up here after the next scan.",
-  "sourcesHostKeyAgainText": "Kinolune will remember the server's new key and sign in with your password. If nobody touched the server, do not connect: someone may be posing as it.",
-  "sourcesHostKeyAgainTitle": "Was the server set up anew?",
   "sourcesHoldsShows": "{count, plural, one{{count} show} other{{count} shows}}",
   "@sourcesHoldsShows": {
     "description": "How many shows a source holds, in its row.",
@@ -11324,6 +11331,8 @@
       }
     }
   },
+  "sourcesHostKeyAgainText": "Kinolune will remember the server's new key and sign in with your password. If nobody touched the server, do not connect: someone may be posing as it.",
+  "sourcesHostKeyAgainTitle": "Was the server set up anew?",
   "sourcesJellyfinAddressHint": "http://192.168.1.10:8096",
   "@sourcesJellyfinAddressHint": {
     "description": "Example Jellyfin server address in the empty field."
@@ -11417,13 +11426,13 @@
       }
     }
   },
-  "sourcesKinolunePlainHttp": "The server works without encryption (HTTP). Use it only at home.",
-  "@sourcesKinolunePlainHttp": {
-    "description": "Warning when the own server answers over plain HTTP."
-  },
   "sourcesKinoluneNoOwner": "This server has no owner yet: it is new or was installed again. Set it up, and your films from it come back.",
   "@sourcesKinoluneNoOwner": {
     "description": "The own server answered, but nobody owns it yet; the button sets it up (BUG-639)"
+  },
+  "sourcesKinolunePlainHttp": "The server works without encryption (HTTP). Use it only at home.",
+  "@sourcesKinolunePlainHttp": {
+    "description": "Warning when the own server answers over plain HTTP."
   },
   "sourcesKinoluneTokenNote": "The password is used once to sign in: Kinolune keeps only a key that the server renews.",
   "@sourcesKinoluneTokenNote": {
@@ -15800,14 +15809,5 @@
   "webUploadTitle": "Upload from a computer",
   "@webUploadTitle": {
     "description": "Title of the web upload screen."
-  },
-  "filesShareFailed": "{count, plural, one{A shared file could not be added. Check the free space on this device and share it again.} other{{count} shared files could not be added. Check the free space on this device and share them again.}}",
-  "@filesShareFailed": {
-    "description": "Android: files another app shared to Kinolune could not be read or copied.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
   }
 }
