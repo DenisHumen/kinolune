@@ -4496,7 +4496,7 @@ class _BottomBar extends StatelessWidget {
         facts: [
           if (chapter >= 0) chapterTitle(chapters, chapter, l),
           if (s.duration > Duration.zero)
-            bar.endsAt(endsAtLabel(state.now.value, s)),
+            bar.endsAt(endsAtLabel(context, state.now.value, s)),
         ].join(' · '),
         ring: transportButton(
           layout,
@@ -4591,14 +4591,27 @@ Duration remainingOf(EngineState s) {
   return left.isNegative ? Duration.zero : left;
 }
 
-/// "21:40": when the video ends at the current speed, from [now].
-String endsAtLabel(DateTime now, EngineState s) {
+/// When the video ends at the current speed, from [now].
+DateTime endsAtTime(DateTime now, EngineState s) {
   final rate = s.rate <= 0 ? 1.0 : s.rate;
-  final endsAt = now.add(
+  return now.add(
     Duration(milliseconds: (remainingOf(s).inMilliseconds / rate).round()),
   );
-  return '${endsAt.hour.toString().padLeft(2, '0')}:'
-      '${endsAt.minute.toString().padLeft(2, '0')}';
+}
+
+/// [endsAtTime] as the clock of this device shows it: "21:40", or "9:40 PM"
+/// where it counts by twelve hours. Without MaterialLocalizations: the app has
+/// none of Flutter's own.
+String endsAtLabel(BuildContext context, DateTime now, EngineState s) {
+  final at = endsAtTime(now, s);
+  final minute = at.minute.toString().padLeft(2, '0');
+  // Russian and Ukrainian count by twenty-four anyway.
+  if (MediaQuery.alwaysUse24HourFormatOf(context) ||
+      Localizations.maybeLocaleOf(context)?.languageCode != 'en') {
+    return '${at.hour.toString().padLeft(2, '0')}:$minute';
+  }
+  final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
+  return '$hour:$minute ${at.hour < 12 ? 'AM' : 'PM'}';
 }
 
 /// Under the title: the chapter playing now and when the film ends.
@@ -4636,7 +4649,7 @@ class _ChapterLine extends StatelessWidget {
               Text(
                 PlayerBarStrings.of(
                   context,
-                ).endsAt(endsAtLabel(state.now.value, s)),
+                ).endsAt(endsAtLabel(context, state.now.value, s)),
                 key: const ValueKey('osd-ends-at'),
                 style: style,
               ),

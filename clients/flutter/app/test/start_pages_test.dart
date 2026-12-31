@@ -331,9 +331,12 @@ void main() {
     await t.tap(_key('onboarding-next'));
     await settle(t);
     expect(_key('onboarding-skip'), findsOneWidget);
+    // BUG-480: the number of the step stays where it was.
+    final number = t.getCenter(_key('onboarding-step')).dy;
     await t.tap(_key('onboarding-next'));
     await settle(t);
     expect(_key('onboarding-skip'), findsNothing);
+    expect(t.getCenter(_key('onboarding-step')).dy, number);
   });
 
   testWidgets('the system «back» goes a step back, not out of the setup', (

@@ -26,6 +26,7 @@ import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
 import 'thing_row.dart';
 import 'work_page.dart';
+import 'format.dart';
 
 /// The colour of [status]: green, yellow, red or grey.
 Color availabilityColor(Availability status) => switch (status) {
@@ -51,8 +52,7 @@ String availabilityTime(BuildContext context, DateTime t, DateTime now) {
   final sameDay =
       t.year == now.year && t.month == now.month && t.day == now.day;
   final locale = Localizations.localeOf(context).toLanguageTag();
-  final time = MaterialLocalizations.of(context)
-      .formatTimeOfDay(TimeOfDay.fromDateTime(t));
+  final time = clockTime(locale, t);
   if (sameDay) return time;
   return '${DateFormat.MMMd(locale).format(t)} $time';
 }

@@ -779,7 +779,9 @@ void main() {
       <DiscoveredServer>[],
     ]) {
       final env = await _services(onboarded: true, servers: servers);
-      env.setup.hasFolders = true;
+      env.setup
+        ..hasFolders = true
+        ..setUp = true;
       setSurface(tester, const Size(1280, 900));
       await tester.pumpWidget(testApp(env.services));
       await settle(tester);
@@ -826,6 +828,7 @@ void main() {
         kid: true,
         servers: setUp ? const [] : const [_newServer],
       );
+      env.setup.setUp = setUp;
       setSurface(tester, const Size(1280, 900));
       await tester.pumpWidget(testApp(env.services));
       await settle(tester);

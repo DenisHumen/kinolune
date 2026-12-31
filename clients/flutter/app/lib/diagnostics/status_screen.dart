@@ -33,6 +33,7 @@ import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'diagnostics_section.dart' show showDiagnosticsSaved;
 import '../widgets/k_overlays.dart';
+import '../widgets/format.dart';
 
 /// Log lines the screen shows (the report carries all of them).
 const statusLogLines = 300;
@@ -361,8 +362,10 @@ class _CrashSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    String when(DateTime? t) =>
-        t == null ? '' : DateFormat.yMMMd(locale).add_Hm().format(t.toLocal());
+    String when(DateTime? t) => t == null
+        ? ''
+        : '${DateFormat.yMMMd(locale).format(t.toLocal())}, '
+              '${clockTime(locale, t.toLocal())}';
     return SettingsSection(
       key: const ValueKey('status-crashes'),
       icon: Icons.report_problem_outlined,

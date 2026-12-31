@@ -325,10 +325,7 @@ void main() {
       until: DateTime(2026, 12, 25, 3),
     );
     await t.pump(const Duration(seconds: 5));
-    expect(
-      find.textContaining('limit is used up until 3:00 AM'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('limit is used up until 03:00'), findsOneWidget);
     core.now = const ProviderProxyStatus(trouble: ProviderProxyTrouble.down);
     await t.pump(const Duration(seconds: 5));
     expect(find.textContaining('is not answering now'), findsOneWidget);
@@ -343,7 +340,7 @@ void main() {
       (
         ProviderProxyTrouble.downloads,
         {
-          'en': 'subtitle downloads are used up until 3:00 AM',
+          'en': 'subtitle downloads are used up until 03:00',
           'ru': 'Скачивания субтитров через Kinolune+ на сегодня кончились',
           'uk': 'Завантаження субтитрів через Kinolune+ на сьогодні',
         },

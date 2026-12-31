@@ -41,6 +41,7 @@ import '../widgets/thing_row.dart';
 import '../widgets/work_page.dart';
 import 'new_device_screen.dart';
 import 'qr_scan_screen.dart';
+import '../widgets/format.dart';
 
 class DevicesScreen extends StatefulWidget {
   const DevicesScreen({super.key, this.scanQr, this.twitchAuth});
@@ -994,10 +995,7 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
     final minutes = now.difference(lastSync).inMinutes;
     if (minutes < 1) return l.devicesFolderJustNow;
     if (minutes < 60) return l.devicesFolderMinutesAgo(minutes);
-    return l.devicesFolderAt(
-      MaterialLocalizations.of(context)
-          .formatTimeOfDay(TimeOfDay.fromDateTime(lastSync)),
-    );
+    return l.devicesFolderAt(clockTimeOf(context, lastSync));
   }
 
   String _status(FolderSyncState state, DateTime now) {
@@ -1306,8 +1304,7 @@ class _InviteView extends StatelessWidget {
     final l = context.l10n;
     final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
-    final until = MaterialLocalizations.of(context)
-        .formatTimeOfDay(TimeOfDay.fromDateTime(invite.expiresAt));
+    final until = clockTimeOf(context, invite.expiresAt);
     final words = Column(
       mainAxisSize: MainAxisSize.min,
       children: [

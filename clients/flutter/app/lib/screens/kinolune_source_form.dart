@@ -21,8 +21,9 @@ import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
 import 'server_owner_session.dart' show ownerWithoutFolders;
 import 'server_remote_section.dart' show askFamilyIn;
-import 'server_setup_screen.dart' show openServerFolders;
+import 'server_setup_screen.dart' show openServerFolders, openServerSetup;
 import '../widgets/form_window.dart';
+import '../sources/server_admin.dart';
 
 /// The add or edit form of the own Kinolune server; pops the saved source.
 class KinoluneSourceForm extends StatefulWidget {
@@ -130,6 +131,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
         );
       }
       if (!mounted) return;
+      if (await _setsUp(server) || !mounted) return;
       setState(() {
         _busy = false;
         _server = server;
@@ -137,6 +139,49 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     } catch (e) {
       _fail(e);
     }
+  }
+
+  /// A server without an owner has nobody to sign in as: its setup opens
+  /// instead (BUG-480; mDNS says it for a server found on the network, a
+  /// typed address or a QR code does not). False: it has an owner, or does
+  /// not say.
+  Future<bool> _setsUp(KinoluneServerInfo server) async {
+    final services = Services.read(context);
+    final setup = services.serverSetup;
+    if (setup == null || _editing || widget.username != null) return false;
+    // The announcement has said already that it has an owner.
+    if (widget.found?.fingerprint != null) return false;
+    try {
+      final probe = await setup.probe(
+        server.address,
+        fingerprint: server.fingerprint,
+      );
+      if (!probe.setupRequired) return false;
+    } on ServerAdminException {
+      return false;
+    }
+    if (!mounted) return true;
+    final at = Uri.parse(server.address);
+    await openServerSetup(
+      context,
+      widget.found ??
+          DiscoveredServer(
+            name: 'Kinolune', // l10n-ignore
+            host: at.host,
+            port: at.port,
+            fingerprint: server.fingerprint,
+          ),
+    );
+    if (!mounted) return true;
+    final added = services.managedSources
+        .where((m) => m.type.ownServer && m.address == server.address)
+        .firstOrNull;
+    if (added != null) {
+      Navigator.of(context).pop(added);
+    } else {
+      setState(() => _busy = false);
+    }
+    return true;
   }
 
   Future<void> _signIn() async {

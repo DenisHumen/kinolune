@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../branding.dart';
 import '../build_info.dart';
+import '../platform/share_text.dart';
 import '../services/preferences.dart';
 
 /// Opt-in and what is kept.
@@ -610,6 +611,7 @@ Future<bool> _revealReport(DiagnosticsExport report) async {
       return false;
     }
   }
+  if (Platform.isIOS) return shareFile(report.path);
   final cmd = revealCommand(
     Platform.operatingSystem,
     report.path,

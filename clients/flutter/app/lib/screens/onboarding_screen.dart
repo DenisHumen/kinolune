@@ -353,6 +353,21 @@ class _TopRow extends StatelessWidget {
                     label: l.onboardingSkip,
                     selected: false,
                     onTap: onSkip,
+                  )
+                else
+                  // Its height stays, so the step's number does not jump.
+                  Visibility(
+                    visible: false,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    maintainSize: true,
+                    child: ExcludeFocus(
+                      child: FilterPill(
+                        label: l.onboardingSkip,
+                        selected: false,
+                        onTap: () {},
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -410,7 +425,7 @@ class _LanguageChoice extends StatelessWidget {
                       icon: locale == current
                           ? Icons.check_rounded
                           : (locale == null
-                                ? Icons.settings_suggest_outlined
+                                ? Icons.settings_outlined
                                 : Icons.language),
                       label: name,
                     ),

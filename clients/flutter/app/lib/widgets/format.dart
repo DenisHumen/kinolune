@@ -13,6 +13,19 @@ String formatRuntime(AppLocalizations l, int? ms) {
   return l.formatHoursMinutes(m ~/ 60, m % 60);
 }
 
+/// The time of day as the clock of this device shows it: `14:05`, or
+/// `2:05 PM` where the system counts by twelve hours and [locale] does too
+/// (BUG-480).
+String clockTime(String locale, DateTime t) =>
+    (WidgetsBinding.instance.platformDispatcher.alwaysUse24HourFormat
+            ? DateFormat.Hm(locale)
+            : DateFormat.jm(locale))
+        .format(t);
+
+/// [clockTime] in the language of the interface.
+String clockTimeOf(BuildContext context, DateTime t) =>
+    clockTime(Localizations.localeOf(context).toLanguageTag(), t);
+
 String formatClock(int ms) {
   final d = Duration(milliseconds: ms);
   final s = d.inSeconds % 60;

@@ -22,6 +22,7 @@ import '../../../widgets/settings_page.dart';
 import '../../../widgets/settings_tiles.dart';
 import 'history_forget.dart';
 import 'history_widgets.dart';
+import '../../../widgets/format.dart';
 
 /// From this size on the page says that old conversations can go.
 const kHistoryBig = 500 * 1000 * 1000;
@@ -160,10 +161,9 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
     ].reduce((a, b) => a > b ? a : b);
     if (last == 0) return l.twitchHistorySyncHint;
     final locale = Localizations.localeOf(context).toLanguageTag();
+    final at = DateTime.fromMillisecondsSinceEpoch(last);
     return l.twitchHistorySyncLast(
-      DateFormat.yMMMd(locale)
-          .add_Hm()
-          .format(DateTime.fromMillisecondsSinceEpoch(last)),
+      '${DateFormat.yMMMd(locale).format(at)}, ${clockTime(locale, at)}',
     );
   }
 

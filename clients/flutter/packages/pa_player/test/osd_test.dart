@@ -153,8 +153,11 @@ void main() {
         duration: Duration(minutes: 70),
       );
       final now = DateTime(2026, 11, 14, 20, 0);
-      expect(endsAtLabel(now, s), '21:00');
-      expect(endsAtLabel(now, s.copyWith(rate: 2)), '20:30');
+      expect(endsAtTime(now, s), DateTime(2026, 11, 14, 21));
+      expect(
+        endsAtTime(now, s.copyWith(rate: 2)),
+        DateTime(2026, 11, 14, 20, 30),
+      );
       expect(
         remainingOf(s.copyWith(position: const Duration(hours: 2))),
         Duration.zero,
@@ -165,6 +168,13 @@ void main() {
   testWidgets('remaining beside the timeline, the end under the title', (
     t,
   ) async {
+    void clock24(bool on) {
+      t.platformDispatcher.alwaysUse24HourFormatTestValue = on;
+      t.binding.handleMetricsChanged();
+    }
+
+    clock24(true);
+    addTearDown(t.platformDispatcher.clearAlwaysUse24HourTestValue);
     final h = await _open(t);
     await h.engine.seek(const Duration(minutes: 10));
     await t.pump();
@@ -174,6 +184,10 @@ void main() {
     await h.engine.setRate(2);
     await t.pump();
     expect(find.text('Ends at 20:10'), findsOneWidget);
+    // BUG-480: a device that counts by twelve hours.
+    clock24(false);
+    await t.pump();
+    expect(find.text('Ends at 8:10 PM'), findsOneWidget);
     await _close(t);
   });
 
