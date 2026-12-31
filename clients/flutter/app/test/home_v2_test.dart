@@ -78,6 +78,34 @@ void main() {
     await _end(t);
   });
 
+  testWidgets('BUG-442: a film watched again plays from its place', (t) async {
+    setSurface(t, _desktop);
+    final s = await demoServices();
+    await t.pumpWidget(testApp(s));
+    await settle(t, 6);
+    final library = s.library as FakeLibrary;
+    final place = (await library.progress('movie-the-quiet-orbit'))!;
+    await _focus(t, _key('continue-movie-the-quiet-orbit'));
+    await library.saveProgress(
+      Progress(
+        itemId: place.itemId,
+        positionMs: place.positionMs,
+        durationMs: place.durationMs,
+        updatedAt: place.updatedAt,
+        watched: true,
+      ),
+    );
+    await settle(t, 6);
+    // Out of «Continue watching», as every watched film.
+    expect(_inHero(find.text('Resume')), findsNothing);
+    expect(_inHero(find.text('The Quiet Orbit')), findsOneWidget);
+    await t.tap(_key('home-hero-play'));
+    await settle(t, 6);
+    final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
+    expect(player.request.startPositionMs, place.positionMs);
+    await _end(t);
+  });
+
   // Review of #748: a title the user pointed at keeps no stale position —
   // the hero always resumes from the Continue row as it is now.
   testWidgets('the hero follows the saved position of a pointed title', (

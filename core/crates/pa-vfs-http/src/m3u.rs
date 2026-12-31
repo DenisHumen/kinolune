@@ -219,6 +219,22 @@ mod tests {
     }
 
     #[test]
+    fn a_film_without_a_length_is_not_a_channel() {
+        let live = |link: &str| {
+            parse_m3u(&format!("#EXTM3U\n#EXTINF:-1,X\n{link}\n"), None)
+                .unwrap()
+                .entries[0]
+                .is_live()
+        };
+        assert!(!live("http://a.example/Film.MKV"));
+        assert!(!live("http://a.example/vod/1.mp4?token=x.y"));
+        assert!(live("http://a.example/live/1.ts"));
+        assert!(live("http://a.example/live/1"));
+        assert!(live("http://a.example/v1.mp4/channel"));
+        assert!(live("http://a.example/live/1.m3u8"));
+    }
+
+    #[test]
     fn plain_m3u_without_base_keeps_absolute_links() {
         let p = parse_m3u("http://a.example/1.mp4\nrelative.mp4\n", None).unwrap();
         assert_eq!(p.entries.len(), 1);

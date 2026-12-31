@@ -61,6 +61,7 @@ PLATFORMS = ("Android", "Android TV", "iOS", "iPadOS", "tvOS", "macOS", "Windows
 MARK_RE = re.compile(
     r"^(?:—|⬜|🤖|✅ \d{4}-\d{2}-\d{2}|❌ (?:\[[^\]]+\]\([^)]+\)|#\d+|https?://\S+))$"
 )
+ROW_RE = re.compile(r"[A-Z]+(?:-[A-Z]+)*-\d{2,3}")
 CITE_RE = re.compile(r"`([^`]+)`")
 
 
@@ -237,6 +238,8 @@ def parse_catalog(text: str, report: Report) -> dict[str, str]:
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if header is None:
             header = cells if cells and cells[0] == "ID" else None
+            if header is None and ROW_RE.fullmatch(cells[0]):
+                report.errors.append(f"catalog:{n}: row `{cells[0]}` stands outside a table")
             if header is not None and tuple(header[2:]) != PLATFORMS:
                 report.errors.append(
                     f"catalog:{n}: header must be `| ID | Проверка | "
@@ -249,7 +252,7 @@ def parse_catalog(text: str, report: Report) -> dict[str, str]:
             report.errors.append(f"catalog:{n}: {len(cells)} cells, header has {len(header)}")
             continue
         row = cells[0]
-        if not re.fullmatch(r"[A-Z]+(?:-[A-Z]+)*-\d{2,3}", row):
+        if not ROW_RE.fullmatch(row):
             report.errors.append(f"catalog:{n}: row ID `{row}` is not like `HOME-01`")
         if row in rows:
             report.errors.append(f"catalog:{n}: row ID `{row}` is used twice")

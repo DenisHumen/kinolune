@@ -23,7 +23,7 @@
     }
   },
   "aboutCoreMissing": "Not loaded",
-  "aboutDescription": "{appName} is a free, open-source media player for your own library: movies, shows and music from local folders and network shares. Your library and playback run on your devices, and no account is needed for that. We do not see what you watch. Licensed under the Mozilla Public License 2.0.",
+  "aboutDescription": "{appName} is a free, open-source player for your own library; no account is needed. We do not see what you watch.",
   "@aboutDescription": {
     "placeholders": {
       "appName": {
@@ -2228,7 +2228,7 @@
   "@downloadsCleanupOff": {
     "description": "Downloads screen: auto-cleanup is set to Never."
   },
-  "downloadsCleanupRule": "{days, plural, =0{Auto-cleanup: watched copies are deleted right away, favourites stay} one{Auto-cleanup: watched copies are deleted {days} day after watching, favourites stay} other{Auto-cleanup: watched copies are deleted {days} days after watching, favourites stay}}",
+  "downloadsCleanupRule": "{days, plural, =0{Watched copies are deleted right away, except favourites} one{Watched copies are deleted after {days} day, except favourites} other{Watched copies are deleted after {days} days, except favourites}}",
   "@downloadsCleanupRule": {
     "description": "Downloads screen: the current auto-cleanup rule.",
     "placeholders": {
@@ -3195,6 +3195,18 @@
   "@filesNoFolders": {
     "description": "The window «Move to…»: the folder holds no folders."
   },
+  "filesNowIn": "“{name}” is now in “{place}”",
+  "@filesNowIn": {
+    "description": "A file was copied or moved to another folder.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
   "filesNowhere": "There is nowhere to upload: add a source that can be written.",
   "@filesNowhere": {
     "description": "No personal storage."
@@ -3309,15 +3321,6 @@
   "filesUploadDone": "Uploaded",
   "@filesUploadDone": {
     "description": "Upload state."
-  },
-  "filesUploadFailed": "Failed: {reason}",
-  "@filesUploadFailed": {
-    "description": "Upload state.",
-    "placeholders": {
-      "reason": {
-        "type": "String"
-      }
-    }
   },
   "filesUploadWaiting": "Waiting",
   "@filesUploadWaiting": {
@@ -4081,6 +4084,10 @@
   "healthSummaryWarning": "Almost everything is OK — something is worth a look",
   "@healthSummaryWarning": {
     "description": "Health screen: summary with a yellow line."
+  },
+  "healthSyncAlone": "This device is not linked to others",
+  "@healthSyncAlone": {
+    "description": "Status page, sync: no other device is paired and no folder was chosen; not a problem."
   },
   "healthSyncAuto": "Starts by itself once a network folder is added",
   "@healthSyncAuto": {
@@ -7147,7 +7154,7 @@
   "profilesName": "Name",
   "profilesNameRequired": "Enter a name for the profile",
   "profilesNeedsParentPin": "Set a PIN on a profile without limits first: parental controls need a parent PIN.",
-  "profilesNote": "Each profile has its own progress, favourites and lists. Parental controls hide everything outside the limits everywhere: in the library, search, Continue Watching and the file browser.",
+  "profilesNote": "Each profile has its own progress, favorites and lists.",
   "profilesParentPinAgain": "Enter the parent PIN again to change profiles.",
   "profilesParentPinLeave": "Needed to leave this profile",
   "profilesParentPinManage": "Needed to change profiles and locks",
@@ -7161,7 +7168,6 @@
   },
   "profilesParentPinSetTitle": "Set a parent PIN",
   "profilesParentPinTitle": "Parent PIN",
-  "profilesParentalSubtitle": "What this profile can see",
   "profilesParentalTitle": "Parental controls",
   "profilesPickerOnStart": "Ask who is watching at start",
   "profilesPickerOnStartSubtitle": "When there are two or more profiles",
@@ -7760,7 +7766,7 @@
       }
     }
   },
-  "reviewPasteField": "Link or ID: TMDB, TheTVDB, AniDB, MyAnimeList, Shikimori",
+  "reviewPasteField": "TMDB, TheTVDB, AniDB, MyAnimeList, Shikimori",
   "reviewPasteFromClipboard": "Paste from clipboard",
   "reviewPasteNothing": "Nothing found for this {site} ID",
   "@reviewPasteNothing": {
@@ -9997,7 +10003,7 @@
     "description": "Name of the Onyx palette (near-black with a white-silver accent), the owner's choice of 2026-12-18."
   },
   "settingsPlaybackTitle": "Playback",
-  "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
+  "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices.",
   "@settingsPrivacyBody": {
     "placeholders": {
       "appName": {
@@ -10005,7 +10011,7 @@
       }
     }
   },
-  "settingsPrivacyBodyCounted": "{appName} does not know what is in your library or what you watch. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others). A cloud account is only for Kinolune+.",
+  "settingsPrivacyBodyCounted": "{appName} does not know what is in your library or what you watch. Your library, progress and keys stay on your devices.",
   "@settingsPrivacyBodyCounted": {
     "description": "SUB-030: the privacy section in builds with our backend",
     "placeholders": {
@@ -10434,7 +10440,6 @@
     "description": "Settings → Playback: what the player does in intros and credits (PLAY-011)."
   },
   "settingsSkipSegmentsHint": "Intros and credits are found by comparing the episodes of a season while you watch; chapters named Opening or Credits count too.",
-  "settingsSourceSmbSuffix": "(SMB)",
   "settingsSourceUser": "as {username}",
   "@settingsSourceUser": {
     "placeholders": {
@@ -10767,14 +10772,6 @@
   "@showMarkShowWatched": {
     "description": "UI-049: menu of the show: mark every episode watched."
   },
-  "showMarkUnwatched": "Mark as unwatched",
-  "@showMarkUnwatched": {
-    "description": "UI-049: menu of an episode: clear its watched mark."
-  },
-  "showMarkWatched": "Mark as watched",
-  "@showMarkWatched": {
-    "description": "UI-049: menu of an episode: mark it watched."
-  },
   "showMarkedUnwatched": "{count, plural, =1{1 episode marked as unwatched} other{{count} episodes marked as unwatched}}",
   "@showMarkedUnwatched": {
     "description": "UI-049: snack bar after a bulk unmark, with Undo.",
@@ -10923,10 +10920,6 @@
   "sourcesAddDiscovered": "On this network",
   "@sourcesAddDiscovered": {
     "description": "Add flow: shares found on the LAN."
-  },
-  "sourcesAddDiscoveredEmpty": "Nothing on your network answered. Choose where your files are.",
-  "@sourcesAddDiscoveredEmpty": {
-    "description": "Adding a source: nobody on the network answered the search within a few seconds; the places are listed below."
   },
   "sourcesAddManual": "Add manually",
   "sourcesAgoDays": "{count, plural, one{{count} day ago} other{{count} days ago}}",
@@ -11130,7 +11123,7 @@
   "sourcesErrorInvalidPath": "The path contains characters this source does not allow.",
   "sourcesErrorNotADirectory": "The address points to a file, not to a folder.",
   "sourcesErrorNotIndexable": "Files from this kind of source cannot be added to the library yet.",
-  "sourcesErrorOther": "Something went wrong. The details below may help.",
+  "sourcesErrorOther": "Something went wrong. Try again.",
   "sourcesErrorPathNotFound": "The folder was not found. It may have been moved or renamed, or the drive is disconnected.",
   "sourcesErrorNoSuchAddress": "The server answers, but there is nothing at this address. Check the address and the folder in it.",
   "sourcesErrorNotEncrypted": "The server answers, but without encryption (http, not https).",
@@ -11196,6 +11189,10 @@
   "@sourcesFormAdd": {
     "description": "Submit button when no scan follows."
   },
+  "sourcesFormAddAnyway": "Add anyway",
+  "@sourcesFormAddAnyway": {
+    "description": "Submit button after the server of a new source did not answer."
+  },
   "sourcesFormAddress": "Address: {address}",
   "@sourcesFormAddress": {
     "placeholders": {
@@ -11227,9 +11224,9 @@
   "sourcesFormErrorShareEmpty": "Enter the name of the shared folder.",
   "sourcesFormErrorTlsPin": "The fingerprint must be 64 hexadecimal characters (SHA-256).",
   "sourcesFormErrorUrlEmpty": "Enter the server address.",
-  "sourcesFormErrorUrlScheme": "Use an address like https://server/folder.",
+  "sourcesFormErrorUrlScheme": "Use an address like https://server.",
   "sourcesFormForgetPassword": "Forget the saved password",
-  "sourcesFormFtpUrlHelper": "The folder is relative to your login folder (empty: the login folder; /%2F… for an absolute path). ftpes:// — encrypted (AUTH TLS), ftps:// — encrypted from the start (port 990), ftp:// — not encrypted.",
+  "sourcesFormFtpUrlHelper": "ftpes:// and ftps:// are encrypted. Without a folder: the login folder.",
   "@sourcesFormFtpUrlHelper": {
     "description": "Keep the scheme names (ftpes://, ftps://, ftp://) and /%2F as they are."
   },
@@ -11254,7 +11251,7 @@
   },
   "sourcesFormPasswordKeep": "Leave empty to keep the saved password.",
   "sourcesFormScanIntoLibrary": "Add files to the library",
-  "sourcesFormSftpUrlHelper": "The folder is an absolute path on the server; /~/… is under your home folder, no folder is the home folder.",
+  "sourcesFormSftpUrlHelper": "Without a folder: your home folder.",
   "sourcesFormSftpUrlHint": "sftp://nas.local/srv/media",
   "@sourcesFormSftpUrlHint": {
     "description": "Example SFTP address in the empty field."
@@ -11375,7 +11372,7 @@
   "@sourcesKindNfsHint": {
     "description": "Under the NFS kind."
   },
-  "sourcesKindPlaylistHint": "A link or a file",
+  "sourcesKindPlaylistHint": "A link or an .m3u file",
   "@sourcesKindPlaylistHint": {
     "description": "Under the M3U playlist kind."
   },
@@ -11541,7 +11538,7 @@
   "@sourcesPlaylistHint": {
     "description": "Example playlist link in the empty field."
   },
-  "sourcesPlaylistNote": "Files from the playlist's links go to the library and play over the network. Live TV channels are left out. Links of a playlist from the Internet are not opened when they lead into the home network or to this device.",
+  "sourcesPlaylistNote": "Films and music from the playlist go to the library. TV channels are not shown. A playlist from the Internet cannot open home network addresses.",
   "sourcesPlaylistPick": "Choose an .m3u file",
   "@sourcesPlaylistPick": {
     "description": "Button: pick a playlist file on this device."
@@ -11567,9 +11564,18 @@
   },
   "sourcesPlexNewCode": "New code",
   "sourcesPlexNoServers": "This Plex account has no servers it can reach. Make sure the server is signed in to the same account or shared with you.",
-  "sourcesPlexNote": "Kinolune keeps only the server's access key. The connection is picked automatically: on your network first, then over the internet, then through Plex Relay.",
+  "sourcesPlexNote": "Kinolune keeps only the server's access key.",
   "@sourcesPlexNote": {
-    "description": "Plex Relay is Plex's own relay service; keep the name."
+    "description": "Under the Plex code: what is kept of the sign-in."
+  },
+  "sourcesPlexOpen": "Open {url}",
+  "@sourcesPlexOpen": {
+    "description": "Button under the Plex code: opens the page that asks for it.",
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
   },
   "sourcesPlexOwner": "Owner",
   "@sourcesPlexOwner": {
@@ -11840,6 +11846,10 @@
   "@sourcesStatusChecking": {
     "description": "Source status chip."
   },
+  "sourcesStatusHere": "Available",
+  "@sourcesStatusHere": {
+    "description": "State of a folder on this device: it can be read"
+  },
   "sourcesStatusNoAccess": "No access",
   "@sourcesStatusNoAccess": {
     "description": "UI-053: source status chip when the server refuses the password or rights."
@@ -11857,9 +11867,9 @@
     "description": "Source status chip."
   },
   "sourcesSubsonicApiKey": "Sign in with an API key",
-  "sourcesSubsonicApiKeyHint": "For OpenSubsonic servers that issue API keys. Without one, Kinolune signs in with your user name and password and sends only a salted hash of the password, unless the server cannot check one.",
+  "sourcesSubsonicApiKeyHint": "If the server gives out API keys.",
   "sourcesSubsonicKeyField": "API key",
-  "sourcesSubsonicNote": "Music from the server goes to the Music section. Played songs are reported to the server (scrobbles), so its play counts and Last.fm or ListenBrainz, if set up there, see them.",
+  "sourcesSubsonicNote": "The server counts the songs you play.",
   "sourcesSubsonicUrlHint": "http://192.168.1.10:4533",
   "@sourcesSubsonicUrlHint": {
     "description": "Example Subsonic/Navidrome server address in the empty field."

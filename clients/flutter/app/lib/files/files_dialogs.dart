@@ -207,7 +207,7 @@ Future<NameConflict?> conflictFor(
 }
 
 /// A folder of a writable source.
-typedef FolderPick = ({int sourceId, String dir});
+typedef FolderPick = ({int sourceId, String dir, String name});
 
 /// «Переместить в…» / «Копировать в…»: browse the folders of the writable
 /// sources, starting at [sourceId]/[dir]; [moving] is excluded (a folder
@@ -330,8 +330,8 @@ class _FolderPickerState extends State<_FolderPicker> {
     final where = source == null
         ? l.filesChooseFolder
         : [
-            _sourceName(source),
-            ..._dir.split('/').where((s) => s.isNotEmpty),
+            l.placeName(_sourceName(source)),
+            ..._dir.split('/').where((s) => s.isNotEmpty).map(l.placeName),
           ].join(' › ');
     return FormWindow(
       key: const ValueKey('files-picker'),
@@ -344,7 +344,11 @@ class _FolderPickerState extends State<_FolderPicker> {
         icon: widget.move ? Icons.drive_file_move_outline : Icons.copy_rounded,
         onPressed: source == null
             ? null
-            : () => Navigator.pop(context, (sourceId: source, dir: _dir)),
+            : () => Navigator.pop(context, (
+                sourceId: source,
+                dir: _dir,
+                name: _sourceName(source),
+              )),
         label: widget.move ? l.filesMoveHere : l.filesCopyHere,
       ),
       children: [
@@ -402,7 +406,7 @@ class _FolderPickerState extends State<_FolderPicker> {
               key: ValueKey('files-pick-${f.relPath}'),
               autofocus: d.isTv && i == 0,
               picture: const ThingPicture(icon: Icons.folder_rounded),
-              title: f.name,
+              title: l.placeName(f.name),
               trailing: const RowChevron(),
               onTap: () => _go(source, f.relPath),
             ),

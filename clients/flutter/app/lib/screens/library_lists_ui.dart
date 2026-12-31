@@ -13,7 +13,9 @@ import '../platform/local_path.dart';
 import '../services/app_services.dart';
 import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart' show KButton;
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
 import 'video_playlists.dart' show openVideoPlaylist;
 
 /// The lists of the app's library, or null if it has none.
@@ -144,63 +146,49 @@ class _PlaylistDialogState extends State<_PlaylistDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    return AlertDialog(
-      title: Text(l.libraryMenuPlaylist),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (widget.playlists.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    l.libraryPlaylistEmpty,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: KColors.textSecondary,
-                    ),
-                  ),
-                ),
-              for (final p in widget.playlists)
-                ListTile(
-                  key: ValueKey('playlist-${p.id}'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.playlist_play_rounded),
-                  title: Text(p.name, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(l.libraryPlaylistCount(p.itemCount)),
-                  onTap: () =>
-                      Navigator.pop<_PlaylistChoice>(context, _Existing(p)),
-                ),
-              const SizedBox(height: 8),
-              TextField(
-                textCapitalization: TextCapitalization.sentences,
-                key: const ValueKey('playlist-new-name'),
-                controller: _name,
-                autofocus: widget.playlists.isEmpty,
-                decoration: InputDecoration(
-                  labelText: l.libraryPlaylistNew,
-                  hintText: l.libraryPlaylistName,
-                ),
-                onSubmitted: (_) => _create(),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final tv = KDensity.of(context).isTv;
+    return KWindow(
+      title: l.libraryMenuPlaylist,
+      message: widget.playlists.isEmpty ? l.libraryPlaylistEmpty : null,
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
+        KButton(label: l.commonCancel, onPressed: () => Navigator.pop(context)),
+        KButton(
           key: const ValueKey('playlist-create'),
+          label: l.libraryPlaylistCreate,
+          primary: true,
           onPressed: _create,
-          child: Text(l.libraryPlaylistCreate),
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, p) in widget.playlists.indexed)
+            KChoiceTile(
+              key: ValueKey('playlist-${p.id}'),
+              plate: true,
+              autofocus: tv && i == 0,
+              selected: false,
+              leading: const Icon(Icons.playlist_play_rounded),
+              title: Text(p.name, overflow: TextOverflow.ellipsis),
+              subtitle: Text(l.libraryPlaylistCount(p.itemCount)),
+              onTap: () =>
+                  Navigator.pop<_PlaylistChoice>(context, _Existing(p)),
+            ),
+          if (widget.playlists.isNotEmpty) const SizedBox(height: 8),
+          TextField(
+            textCapitalization: TextCapitalization.sentences,
+            key: const ValueKey('playlist-new-name'),
+            controller: _name,
+            autofocus: widget.playlists.isEmpty,
+            decoration: InputDecoration(
+              labelText: l.libraryPlaylistNew,
+              hintText: l.libraryPlaylistName,
+            ),
+            onSubmitted: (_) => _create(),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -262,7 +250,6 @@ class _VersionDialogState extends State<_VersionDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final sources = Services.read(context).managedSources;
     // BUG-217: two versions called the same are told apart by their files,
     // files called the same by where they lie (BUG-472).
@@ -281,41 +268,48 @@ class _VersionDialogState extends State<_VersionDialog> {
           : displayLocalPath(v.filePath);
     }
 
-    return SimpleDialog(
-      title: Text(l.libraryVersionsTitle),
-      children: [
-        for (final v in _versions)
-          ListTile(
-            key: ValueKey('version-${v.id}'),
-            autofocus: v.isDefault,
-            leading: Icon(
-              v.isDefault ? Icons.play_circle_fill_rounded : Icons.play_circle,
-            ),
-            title: Text(v.label, overflow: TextOverflow.ellipsis),
-            subtitle: v.isDefault || file(v) != null
-                ? Text(
-                    [
-                      ?file(v),
-                      if (v.isDefault) l.libraryVersionDefault,
-                    ].join(' · '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: KColors.textSecondary,
-                    ),
-                  )
-                : null,
-            trailing: v.isDefault
-                ? null
-                : IconButton(
-                    key: ValueKey('version-default-${v.id}'),
-                    tooltip: l.libraryVersionMakeDefault,
-                    icon: const Icon(Icons.push_pin_outlined),
-                    onPressed: () => _makeDefault(v),
-                  ),
-            onTap: () => Navigator.pop<MediaVersion>(context, v),
-          ),
+    return KWindow(
+      title: l.libraryVersionsTitle,
+      actions: [
+        KButton(label: l.commonCancel, onPressed: () => Navigator.pop(context)),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final v in _versions)
+            KChoiceTile(
+              key: ValueKey('version-${v.id}'),
+              plate: true,
+              autofocus: v.isDefault,
+              selected: false,
+              leading: Icon(
+                v.isDefault
+                    ? Icons.play_circle_fill_rounded
+                    : Icons.play_circle_outline_rounded,
+              ),
+              title: Text(v.label, overflow: TextOverflow.ellipsis),
+              subtitle: v.isDefault || file(v) != null
+                  ? Text(
+                      [
+                        ?file(v),
+                        if (v.isDefault) l.libraryVersionDefault,
+                      ].join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  : null,
+              trailing: v.isDefault
+                  ? null
+                  : IconButton(
+                      key: ValueKey('version-default-${v.id}'),
+                      tooltip: l.libraryVersionMakeDefault,
+                      icon: const Icon(Icons.push_pin_outlined),
+                      onPressed: () => _makeDefault(v),
+                    ),
+              onTap: () => Navigator.pop<MediaVersion>(context, v),
+            ),
+        ],
+      ),
     );
   }
 }

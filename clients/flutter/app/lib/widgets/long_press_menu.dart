@@ -512,6 +512,12 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
         : previewWidth;
 
     final previewChild = widget.preview;
+    // A square cover above the entries leaves them room (BUG-454).
+    final square =
+        previewChild is LongPressMenuPreview && previewChild.aspectRatio <= 1;
+    final cardWidth = !wide && square
+        ? math.min(previewWidth, math.max(160.0, size.height * .3))
+        : previewWidth;
     final preview = previewChild == null
         ? null
         : ScaleTransition(
@@ -520,7 +526,7 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
             child: FadeTransition(
               opacity: a,
               child: SizedBox(
-                width: previewWidth,
+                width: cardWidth,
                 child: GestureDetector(
                   key: const ValueKey('long-press-menu-preview'),
                   behavior: HitTestBehavior.opaque,

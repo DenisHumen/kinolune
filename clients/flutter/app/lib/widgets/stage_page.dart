@@ -14,6 +14,7 @@ import 'package:pa_design/pa_design.dart' show PaAnimatedSize, PaMotion;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'back_icon.dart';
 import 'form_window.dart' show FormFrame, FormOutset;
 import 'soft_end.dart';
 import 'thing_row.dart';
@@ -110,7 +111,7 @@ class StagePage extends StatelessWidget {
               offset: const Offset(-10, 0),
               child: RowButton(
                 key: backKey,
-                icon: Icons.arrow_back_rounded,
+                icon: paBackIcon,
                 label: context.l10n.commonBack,
                 onPressed: onBack ?? () => Navigator.of(context).maybePop(),
               ),

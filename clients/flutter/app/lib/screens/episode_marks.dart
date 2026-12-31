@@ -264,8 +264,8 @@ IconData markActionIcon(EpisodeMarkAction a) => switch (a) {
 
 /// The label of a watched-mark entry.
 String markActionLabel(AppLocalizations l, EpisodeMarkAction a) => switch (a) {
-  EpisodeMarkAction.watched => l.showMarkWatched,
-  EpisodeMarkAction.unwatched => l.showMarkUnwatched,
+  EpisodeMarkAction.watched => l.libraryMenuMarkWatched,
+  EpisodeMarkAction.unwatched => l.libraryMenuMarkUnwatched,
   EpisodeMarkAction.previous => l.showMarkPreviousWatched,
   EpisodeMarkAction.seasonWatched => l.showMarkSeasonWatched,
   EpisodeMarkAction.seasonUnwatched => l.showMarkSeasonUnwatched,

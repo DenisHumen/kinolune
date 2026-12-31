@@ -635,27 +635,22 @@ class _PlaceChooserState extends State<_PlaceChooser> {
                       ? _AddMark(l.sourcesFoundAdd)
                       : const RowChevron(),
                 ),
-            ] else
+            ] else if (searching)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                child: searching
-                    ? Row(
-                        key: const ValueKey('sources-searching'),
-                        children: [
-                          const KWaiting(size: 20),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              l.sourcesFoundSearching,
-                              style: rowDetailStyle(context),
-                            ),
-                          ),
-                        ],
-                      )
-                    : Text(
-                        l.sourcesAddDiscoveredEmpty,
+                child: Row(
+                  key: const ValueKey('sources-searching'),
+                  children: [
+                    const KWaiting(size: 20),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        l.sourcesFoundSearching,
                         style: rowDetailStyle(context),
                       ),
+                    ),
+                  ],
+                ),
               ),
             FormHeading(l.sourcesPlaceWhere),
           ],
@@ -918,6 +913,10 @@ class _SourceFormState extends State<SourceForm> {
   bool _submitted = false;
   bool _busy = false;
   SourceException? _error;
+
+  /// The address that did not answer: pressed once more, it is added all
+  /// the same (the server may be off now).
+  String? _silent;
   String? _pickerError;
   bool _pickerBroken = false;
 
@@ -1237,6 +1236,9 @@ class _SourceFormState extends State<SourceForm> {
           ? _name.text.trim()
           : widget.type == SourceType.dlna
           ? (Uri.tryParse(address.address!)?.host ?? address.address!)
+          : widget.type == SourceType.playlist
+          ? suggestSourceName(playlistDisplay(address.address!))
+                .replaceFirst(RegExp(r'\.m3u8?$', caseSensitive: false), '')
           : suggestSourceName(playlistDisplay(address.address!)),
       address: address.address!,
       username:
@@ -1281,15 +1283,35 @@ class _SourceFormState extends State<SourceForm> {
           secret: password,
         );
       }
-      final saved = _editing
-          ? await services.updateSource(widget.initial!.id, draft)
-          : await services.createSource(draft);
+      final check =
+          const {
+            SourceType.smb,
+            SourceType.webdav,
+            SourceType.sftp,
+            SourceType.ftp,
+            SourceType.nfs,
+          }.contains(widget.type) &&
+          _silent != draft.address;
+      final ManagedSource saved;
+      if (_editing) {
+        saved = await services.updateSource(widget.initial!.id, draft);
+        if (check) {
+          if (await services.sourceTrouble(saved.id) case final e?) throw e;
+        }
+      } else {
+        saved = await services.createSource(draft, check: check);
+      }
       if (mounted) Navigator.of(context).pop(saved);
     } on SourceException catch (e) {
       if (mounted) {
         setState(() {
           _busy = false;
           _error = e;
+          _silent =
+              e.code == SourceErrorCode.unreachable ||
+                  e.code == SourceErrorCode.timedOut
+              ? draft.address
+              : null;
         });
       }
     } catch (e) {
@@ -1333,6 +1355,8 @@ class _SourceFormState extends State<SourceForm> {
     final type = widget.type;
     final submitLabel = _editing
         ? l.commonSave
+        : _silent != null && _silent == address.address
+        ? l.sourcesFormAddAnyway
         : (type.indexable && _scanIntoLibrary
               ? l.addSourceSubmit
               : l.sourcesFormAdd);
@@ -1382,7 +1406,25 @@ class _SourceFormState extends State<SourceForm> {
         onPressed: _submit,
       ),
       children: [
-        if (type == SourceType.local)
+        // BUG-448: an iPhone has no paths to type: the folder is chosen in
+        // «Files» and named the way it is there.
+        if (type == SourceType.local && FolderAccess.instance.byPickerOnly)
+          _FolderRow(
+            label: l.addSourceFolder,
+            where: _folder.text.isEmpty
+                ? l.sourcesSmbSetupFolderNone
+                : displayFilePath(l, _folder.text),
+            whereKey: const ValueKey('source-folder-name'),
+            chooseKey: const ValueKey('source-folder-pick'),
+            error:
+                _pickerError ??
+                _fieldError(addrError, {
+                  SourceFormError.folderEmpty,
+                  SourceFormError.folderNotAbsolute,
+                }),
+            onChoose: _busy ? null : _browse,
+          )
+        else if (type == SourceType.local)
           KField(
             fieldKey: const ValueKey('source-folder'),
             label: l.addSourceFolder,
@@ -1432,9 +1474,19 @@ class _SourceFormState extends State<SourceForm> {
             }),
           ),
           if (_browseSmb)
-            _SmbFolderRow(
-              share: _share.text.trim(),
-              folder: _subfolder.text.trim(),
+            _FolderRow(
+              label: l.sourcesSmbSetupFolderLabel,
+              where: _share.text.trim().isEmpty
+                  ? l.sourcesSmbSetupFolderNone
+                  : [
+                      _share.text.trim(),
+                      ..._subfolder.text
+                          .trim()
+                          .split('/')
+                          .where((s) => s.isNotEmpty),
+                    ].join(' › '),
+              whereKey: const ValueKey('source-smb-folder'),
+              chooseKey: const ValueKey('source-choose-folder'),
               error: _fieldError(addrError, {SourceFormError.shareEmpty}),
               onChoose: _busy ? null : _chooseSmbFolder,
             )
@@ -1495,9 +1547,12 @@ class _SourceFormState extends State<SourceForm> {
             fieldKey: const ValueKey('source-user'),
             label: type == SourceType.nfs
                 ? l.sourcesFormNfsUser
+                : type == SourceType.subsonic
+                ? l.sourcesSmbSetupUser
                 : l.addSourceUsername,
             controller: _user,
             enabled: !_busy,
+            textInputAction: secret ? TextInputAction.next : null,
             help: type == SourceType.nfs ? l.sourcesFormNfsUserHelper : null,
             error: type == SourceType.nfs
                 ? _fieldError(_badNfsUser ? SourceFormError.nfsUser : null, {
@@ -1510,6 +1565,8 @@ class _SourceFormState extends State<SourceForm> {
             fieldKey: const ValueKey('source-password'),
             label: type == SourceType.subsonic && _apiKey
                 ? l.sourcesSubsonicKeyField
+                : type == SourceType.subsonic
+                ? l.sourcesSmbSetupPassword
                 : l.addSourcePassword,
             controller: _password,
             secret: true,
@@ -1688,16 +1745,20 @@ class _SourceFormState extends State<SourceForm> {
 }
 
 /// The chosen SMB folder; a press picks another (UI-028).
-class _SmbFolderRow extends StatelessWidget {
-  const _SmbFolderRow({
-    required this.share,
-    required this.folder,
+class _FolderRow extends StatelessWidget {
+  const _FolderRow({
+    required this.label,
+    required this.where,
+    required this.whereKey,
+    required this.chooseKey,
     required this.onChoose,
     this.error,
   });
 
-  final String share;
-  final String folder;
+  final String label;
+  final String where;
+  final Key whereKey;
+  final Key chooseKey;
   final VoidCallback? onChoose;
   final String? error;
 
@@ -1705,30 +1766,23 @@ class _SmbFolderRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context).textTheme;
-    final where = share.isEmpty
-        ? l.sourcesSmbSetupFolderNone
-        : [share, ...folder.split('/').where((s) => s.isNotEmpty)].join(' › ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l.sourcesSmbSetupFolderLabel, style: theme.titleSmall),
+          Text(label, style: theme.titleSmall),
           const SizedBox(height: 7),
           Row(
             children: [
               Icon(Icons.folder_outlined, color: KColors.textSecondary),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  where,
-                  key: const ValueKey('source-smb-folder'),
-                  style: theme.bodyLarge,
-                ),
+                child: Text(where, key: whereKey, style: theme.bodyLarge),
               ),
               const SizedBox(width: 10),
               KButton(
-                key: const ValueKey('source-choose-folder'),
+                key: chooseKey,
                 onPressed: onChoose,
                 icon: Icons.folder_open_rounded,
                 label: l.sourcesSmbSetupChooseFolder,

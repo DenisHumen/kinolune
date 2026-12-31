@@ -129,7 +129,11 @@ class _MovieDetailState extends State<_MovieDetail> {
       for (final (i, p) in cw) {
         if (i.id == _item.id) progress = p;
       }
-      _watched = await _readWatched(library) ?? _watched;
+      final own = await _readProgress(library);
+      if (own != null) _watched = own.watched;
+      // BUG-442: a film watched again is not in «Continue watching», its
+      // place is saved all the same.
+      if (progress == null && resumePositionMs(own) > 0) progress = own;
       return progress;
     });
     unawaited(_load());
@@ -222,10 +226,17 @@ class _MovieDetailState extends State<_MovieDetail> {
     if (ok && mounted) setState(() => _favorite = on);
   }
 
-  /// Whether the film is watched now; null when it can't be read.
-  Future<bool?> _readWatched(Library library) async {
+  /// The place of the film and its «watched» mark now, the start of an
+  /// unwatched one if it was never played; null when it can't be read.
+  Future<Progress?> _readProgress(Library library) async {
     try {
-      return (await library.progress(_item.id))?.watched ?? false;
+      return await library.progress(_item.id) ??
+          Progress(
+            itemId: _item.id,
+            positionMs: 0,
+            durationMs: 0,
+            updatedAt: DateTime.fromMillisecondsSinceEpoch(0),
+          );
     } catch (e) {
       debugPrint('Progress of ${_item.id} not read: $e');
       return null;

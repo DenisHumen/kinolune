@@ -29,6 +29,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/thing_row.dart';
 import 'package:kinolune/widgets/undo_snack.dart';
 import 'package:material_ui/material_ui.dart';
@@ -196,6 +197,20 @@ void main() {
       expect(_key('files-uploads'), findsNothing);
     });
 
+    testWidgets('the capsule of finished uploads leaves (BUG-454)', (t) async {
+      final env = await _open(t);
+      await _openFiles(t, env);
+      pickUploads = ({required bool media, String? title}) async => [
+        const UploadRequest('/pick/IMG_0001.mp4'),
+      ];
+      await _tapKey(t, 'files-upload', 8);
+      expect(find.text(ru.filesUploadsDone), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await settle(t, 8);
+      expect(_key('files-uploads'), findsNothing);
+      expect(_key('files-entry-IMG_0001.mp4'), findsOneWidget);
+    });
+
     testWidgets('a failed upload says why and retries', (t) async {
       final env = await _open(t);
       await _openFiles(t, env);
@@ -204,12 +219,29 @@ void main() {
         const UploadRequest('/pick/a.mp4'),
       ];
       await _tapKey(t, 'files-upload', 10);
-      expect(
-        find.text(ru.filesUploadFailed(ru.filesErrUnavailable)),
-        findsOneWidget,
-      );
+      expect(find.text(ru.filesErrUnavailable), findsOneWidget);
       await _tapKey(t, 'files-upload-retry-a.mp4', 10);
       expect(env.files.exists(env.nas, 'a.mp4'), isTrue);
+    });
+
+    testWidgets('clearing takes a failed upload too (BUG-454)', (t) async {
+      final env = await _open(t);
+      await _openFiles(t, env);
+      env.files.failNextUpload = FilesError.unavailable;
+      pickUploads = ({required bool media, String? title}) async => [
+        const UploadRequest('/pick/a.mp4'),
+        const UploadRequest('/pick/b.mp4'),
+      ];
+      await _tapKey(t, 'files-upload', 10);
+      expect(_key('files-upload-a.mp4'), findsOneWidget);
+      expect(_key('files-upload-b.mp4'), findsOneWidget);
+      // First what is done, then what is left of the failures.
+      await _tapKey(t, 'files-uploads-clear', 6);
+      expect(_key('files-upload-a.mp4'), findsOneWidget);
+      expect(_key('files-upload-b.mp4'), findsNothing);
+      await _tapKey(t, 'files-uploads-clear', 6);
+      expect(_key('files-uploads'), findsNothing);
+      expect(env.files.exists(env.nas, 'a.mp4'), isFalse);
     });
 
     testWidgets('a phone picks from the gallery or from files', (t) async {
@@ -272,8 +304,16 @@ void main() {
       await _menu(t, 'Заметки.txt', 'copy');
       await _tapKey(t, 'files-pick-Фильмы', 6);
       await _tapKey(t, 'files-pick-here', 10);
+      expect(find.text('«Заметки.txt» теперь в «Фильмы»'), findsOneWidget);
       expect(env.files.exists(env.nas, 'Фильмы/Заметки.txt'), isTrue);
       expect(env.files.exists(env.nas, 'Заметки.txt'), isTrue);
+
+      // BUG-454: into its own folder it is a second copy, without a question.
+      await _menu(t, 'Заметки.txt', 'copy');
+      await _tapKey(t, 'files-pick-here', 10);
+      expect(_key('files-conflict'), findsNothing);
+      expect(env.files.exists(env.nas, 'Заметки.txt'), isTrue);
+      expect(env.files.exists(env.nas, 'Заметки (2).txt'), isTrue);
     });
 
     for (final tv in [false, true]) {
@@ -295,6 +335,18 @@ void main() {
         if (tv) await t.sendKeyEvent(LogicalKeyboardKey.gameButtonB);
         await settle(t, 4);
         expect(_key('files-transfer'), findsOneWidget, reason: 'it still goes');
+        // BUG-454: the press is seen while the work still stops.
+        expect(
+          t
+              .widget<KButton>(
+                find.descendant(
+                  of: _key('files-transfer'),
+                  matching: find.byType(KButton),
+                ),
+              )
+              .onPressed,
+          isNull,
+        );
         hold.complete();
         await settle(t, 10);
         expect(_key('files-transfer'), findsNothing);

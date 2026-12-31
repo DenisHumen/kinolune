@@ -1148,18 +1148,23 @@ class LibraryUploadsSection extends StatelessWidget {
                 j.state == UploadState.running,
           )
           .length;
+      final failed = jobs.where((j) => j.state == UploadState.failed).length;
       return Column(
         key: const ValueKey('library-uploads'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           RowsHeading(
             l.libUploadSectionTitle,
-            count: left > 0 ? l.filesUploadsLeft(left) : l.filesUploadsDone,
+            count: left > 0
+                ? l.filesUploadsLeft(left)
+                : failed > 0
+                ? l.filesUploadsFailed(failed)
+                : l.filesUploadsDone,
             trailing: left < jobs.length
                 ? KButton(
                     key: const ValueKey('library-uploads-clear'),
                     icon: Icons.done_all_rounded,
-                    onPressed: files.clearFinished,
+                    onPressed: () => unawaited(files.clearFinished(jobs)),
                     label: l.filesClearDone,
                   )
                 : null,

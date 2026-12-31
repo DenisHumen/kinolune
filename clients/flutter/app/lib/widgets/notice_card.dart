@@ -100,13 +100,14 @@ class _NoticeCardState extends State<NoticeCard> {
                       KButton(
                         key: widget.okKey,
                         label: l.frameSearchNoticeOk,
-                        icon: Icons.check_rounded,
+                        // On a phone the two stand in one line (BUG-456).
+                        icon: d.isPhone ? null : Icons.check_rounded,
                         onPressed: widget.onOk,
                       ),
                       KButton(
                         key: widget.offKey,
                         label: l.frameSearchNoticeTurnOff,
-                        icon: Icons.block_rounded,
+                        icon: d.isPhone ? null : Icons.block_rounded,
                         onPressed: widget.onTurnOff,
                       ),
                     ],

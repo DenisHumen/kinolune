@@ -393,13 +393,13 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
             if (_mode == _Mode.password) ...[
               KField(
                 fieldKey: const ValueKey('jellyfin-user'),
-                label: l.sourcesSmbSetupUser,
+                label: l.nextcloudLogin,
                 controller: _user,
                 enabled: !_busy,
               ),
               KField(
                 fieldKey: const ValueKey('jellyfin-password'),
-                label: l.addSourcePassword,
+                label: l.sourcesSmbSetupPassword,
                 controller: _password,
                 secret: true,
                 enabled: !_busy,

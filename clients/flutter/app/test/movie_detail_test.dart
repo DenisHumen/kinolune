@@ -374,11 +374,29 @@ void main() {
     await settle(t, 4);
     expect(find.text('48.0 GB'), findsOneWidget);
     expect(
-      find.textContaining('HEVC Main 10  ·  3840×1600  ·  10-bit'),
+      find.textContaining('HEVC\u00a0Main\u00a010  ·  3840×1600  ·  10-bit'),
       findsOneWidget,
     );
     expect(find.text('ENG, RUS'), findsOneWidget);
     await _close(t);
+  });
+
+  testWidgets('BUG-442: a film watched again goes on from its place', (
+    t,
+  ) async {
+    final s = await _services(
+      progress: [
+        Progress(
+          itemId: 'm-arrival',
+          positionMs: 5025000,
+          durationMs: 116 * 60000,
+          updatedAt: _now.subtract(const Duration(minutes: 5)),
+          watched: true,
+        ),
+      ],
+    );
+    await _open(t, s, 'Arrival');
+    expect(find.text('Resume 1:23:45'), findsOneWidget);
   });
 
   testWidgets('without details the extra rows are hidden', (t) async {

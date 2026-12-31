@@ -15,6 +15,8 @@
 // - [FormSwitch], [FormChoices], [FormMore], [FormNote]: the other answers.
 // - [WaitingCode], [WaitingLine]: something is awaited from elsewhere.
 
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,12 +27,12 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'back_icon.dart';
 import 'focusable.dart';
 import 'glass_pill.dart';
 import 'k_overlays.dart';
 import 'k_switch.dart';
 import 'k_waiting.dart';
-import 'named_field.dart';
 import 'thing_row.dart';
 import 'tv_form_focus.dart';
 import 'whole_words.dart';
@@ -51,7 +53,9 @@ Future<T?> showKForm<T>({
       builder: (context) => Padding(
         // Over the keyboard, and clear of the home indicator without it.
         padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
+          // The spring that puts the iPhone keyboard away swings past zero,
+          // and a padding below zero breaks the whole sheet (BUG-450).
+          bottom: math.max(0, MediaQuery.viewInsetsOf(context).bottom),
         ),
         child: SafeArea(
           top: false,
@@ -282,7 +286,7 @@ class _FormWindowState extends State<FormWindow> {
           if (back != null) ...[
             RowButton(
               key: const ValueKey('form-back'),
-              icon: Icons.arrow_back_rounded,
+              icon: paBackIcon,
               label: l.commonBack,
               onPressed: widget.locked ? null : back,
             ),
@@ -523,6 +527,23 @@ class KField extends StatefulWidget {
 class _KFieldState extends State<KField> {
   bool _shown = false;
 
+  /// The key of the keyboard goes to the next field of the form, over the
+  /// buttons and switches between them; from the last one it closes.
+  void _nextField() {
+    widget.controller.clearComposing();
+    final here = FocusManager.instance.primaryFocus;
+    final fields = [
+      for (final n in FocusScope.of(context).traversalDescendants)
+        if (n.context?.findAncestorWidgetOfExactType<EditableText>() != null) n,
+    ]..sort((a, b) => a.rect.top.compareTo(b.rect.top));
+    final i = here == null ? -1 : fields.indexOf(here);
+    if (i < 0 || i + 1 == fields.length) {
+      here?.unfocus();
+    } else {
+      fields[i + 1].requestFocus();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -530,71 +551,74 @@ class _KFieldState extends State<KField> {
     final theme = Theme.of(context).textTheme;
     final wrong = widget.error;
     final radius = BorderRadius.circular(d.controlRadius);
-    final field = NamedField(
-      name: widget.label,
+    // On a TV the remote goes field by field.
+    final goesOn =
+        !d.isTv &&
+        widget.maxLines == 1 &&
+        (widget.textInputAction == TextInputAction.next ||
+            widget.textInputAction == null && widget.onSubmitted == null);
+    final field = TextField(
+      key: widget.fieldKey,
       controller: widget.controller,
-      child: TextField(
-        key: widget.fieldKey,
-        controller: widget.controller,
-        focusNode: widget.focusNode,
-        autofocus: widget.autofocus,
-        enabled: widget.enabled,
-        obscureText: widget.secret && !_shown,
-        autocorrect: false,
-        // Scrolled to, it brings its name along, and the help under it.
-        // The mini player lies over the end of the page, above the keyboard too.
-        scrollPadding: EdgeInsets.fromLTRB(
-          20,
-          48,
-          20,
-          56 + MediaQuery.paddingOf(context).bottom,
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      enabled: widget.enabled,
+      obscureText: widget.secret && !_shown,
+      autocorrect: false,
+      // Scrolled to, it brings its name along, and the help under it.
+      // The mini player lies over the end of the page, above the keyboard too.
+      scrollPadding: EdgeInsets.fromLTRB(
+        20,
+        48,
+        20,
+        56 + MediaQuery.paddingOf(context).bottom,
+      ),
+      enableSuggestions: !widget.secret,
+      keyboardType: widget.keyboardType,
+      textInputAction: goesOn ? TextInputAction.next : widget.textInputAction,
+      onEditingComplete: goesOn ? _nextField : null,
+      inputFormatters: widget.inputFormatters,
+      onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
+      readOnly: widget.onTap != null,
+      onTap: widget.onTap,
+      // A remote has no finger: no drop to drag the caret with.
+      selectionControls: d.isTv ? emptyTextSelectionControls : null,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
+      maxLength: widget.maxLength,
+      style: widget.mono
+          ? const TextStyle(fontFamily: 'monospace', fontSize: 13)
+          : null,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: widget.hint,
+        counterText: '',
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
         ),
-        enableSuggestions: !widget.secret,
-        keyboardType: widget.keyboardType,
-        textInputAction: widget.textInputAction,
-        inputFormatters: widget.inputFormatters,
-        onChanged: widget.onChanged,
-        onSubmitted: widget.onSubmitted,
-        readOnly: widget.onTap != null,
-        onTap: widget.onTap,
-        // A remote has no finger: no drop to drag the caret with.
-        selectionControls: d.isTv ? emptyTextSelectionControls : null,
-        minLines: widget.minLines,
-        maxLines: widget.maxLines,
-        maxLength: widget.maxLength,
-        style: widget.mono
-            ? const TextStyle(fontFamily: 'monospace', fontSize: 13)
-            : null,
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: widget.hint,
-          counterText: '',
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 14,
-          ),
-          enabledBorder: wrong == null
-              ? null
-              : OutlineInputBorder(
-                  borderRadius: radius,
-                  borderSide: BorderSide(
-                    color: KColors.statusProblem.withValues(alpha: .7),
-                  ),
+        enabledBorder: wrong == null
+            ? null
+            : OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide(
+                  color: KColors.statusProblem.withValues(alpha: .7),
                 ),
-          // On a TV the letters are dots: the remote goes field by field.
-          suffixIcon: widget.secret && !d.isTv
-              ? IconButton(
-                  tooltip: _shown ? l.commonHide : l.commonShow,
-                  onPressed: () => setState(() => _shown = !_shown),
-                  icon: Icon(
-                    _shown
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    size: 20,
-                  ),
-                )
-              : null,
-        ),
+              ),
+        // On a TV the letters are dots: the remote goes field by field.
+        suffixIcon: widget.secret && !d.isTv
+            ? IconButton(
+                tooltip: _shown ? l.commonHide : l.commonShow,
+                onPressed: () => setState(() => _shown = !_shown),
+                icon: Icon(
+                  _shown
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                ),
+              )
+            : null,
       ),
     );
     return Padding(
@@ -841,13 +865,13 @@ class _FormMoreState extends State<FormMore> {
   @override
   void didUpdateWidget(FormMore old) {
     super.didUpdateWidget(old);
-    // Another row in the same place, such as the next page of a setup.
     if (widget.rowKey != old.rowKey) {
+      // Another row in its place: the next step of the form.
       _open = widget.open;
-      return;
+    } else if (widget.open && !old.open) {
+      // It became needed.
+      _open = true;
     }
-    // It became needed.
-    if (widget.open && !old.open) _open = true;
   }
 
   @override

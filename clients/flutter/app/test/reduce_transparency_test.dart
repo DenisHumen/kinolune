@@ -115,8 +115,8 @@ void main() {
 
   for (final (lang, title, system, on, off) in [
     ('en', 'Reduce transparency', 'As in the system', 'On', 'Off'),
-    ('ru', 'Уменьшить прозрачность', 'Как в системе', 'Вкл', 'Выкл'),
-    ('uk', 'Зменшити прозорість', 'Як у системі', 'Увімк', 'Вимк'),
+    ('ru', 'Уменьшить прозрачность', 'Как в системе', 'Включено', 'Выключено'),
+    ('uk', 'Зменшити прозорість', 'Як у системі', 'Увімкнено', 'Вимкнено'),
   ]) {
     testWidgets('desktop ($lang): three values reach PaGlassSettings', (
       t,

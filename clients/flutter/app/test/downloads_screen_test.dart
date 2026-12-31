@@ -284,7 +284,7 @@ void main() {
     // Before the reload (150 ms later), which brings the fake's own state.
     await t.pump(const Duration(milliseconds: 20));
     await t.pump(const Duration(milliseconds: 20));
-    expect(find.textContaining('Downloading'), findsWidgets);
+    expect(find.textContaining('256 MB of 1 GB · 26%'), findsOneWidget);
     await settle(t, 4);
     expect(backend.reads, greaterThan(reads));
     backend.job(

@@ -5,7 +5,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
-import 'package:kinolune/screens/detail_sections.dart' show TechBadge;
+import 'package:kinolune/screens/detail_sections.dart'
+    show DetailFacts, TechBadge;
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,4 +49,37 @@ void main() {
       await settle(t, 2);
     });
   }
+
+  // BUG-456: «2010 · 1 мин ·» on a small iPhone, the genres under it.
+  testWidgets('a line of facts never ends with the dot between them', (
+    t,
+  ) async {
+    setSurface(t, const Size(375, 667));
+    const facts = ['2010', '1 мин', 'Мультфильм, Фэнтези, Короткометражка'];
+    Future<String> shown(List<String> facts) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: FormFactorScope(
+            formFactor: FormFactor.phone,
+            child: Scaffold(
+              body: SizedBox(
+                width: 343,
+                child: DetailFacts(factsKey: const ValueKey('f'), facts: facts),
+              ),
+            ),
+          ),
+        ),
+      );
+      final text = t.widget<Text>(
+        find.descendant(
+          of: find.byKey(const ValueKey('f')),
+          matching: find.byType(Text),
+        ),
+      );
+      return text.data!.replaceAll('\u00a0', ' ');
+    }
+
+    expect(await shown(facts), '2010 · 1 мин\n${facts.last}');
+    expect(await shown(facts.sublist(0, 2)), '2010 · 1 мин');
+  });
 }

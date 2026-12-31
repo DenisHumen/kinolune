@@ -287,10 +287,33 @@ void main() {
     expect(find.byType(DropdownButton<String?>), findsNothing);
   });
 
+  testWidgets('without a network source there is nothing to sync now', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 1400));
+    final services = await demoServices(
+      sync: FakeDeviceSync(id: 'pc', name: 'PC'),
+    );
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    await _openDevices(t);
+    await t.ensureVisible(find.byKey(const ValueKey('devices-folder-status')));
+    await settle(t, 4);
+    expect(find.text(_en.devicesFolderSearching), findsOneWidget);
+    expect(find.byKey(const ValueKey('devices-folder-now')), findsNothing);
+  });
+
   testWidgets('no network folder yet: it will be picked by itself', (t) async {
     setSurface(t, const Size(1280, 1400));
     final sync = FakeDeviceSync(id: 'pc', name: 'PC');
     final services = await demoServices(sync: sync);
+    await services.sourceManager.create(
+      const SourceDraft(
+        type: SourceType.smb,
+        name: 'NAS',
+        address: 'smb://nas/media',
+      ),
+    );
     await t.pumpWidget(testApp(services, section: Section.settings));
     await settle(t);
     await _openDevices(t);

@@ -11,6 +11,8 @@
 // scrolled down the capsule draws together to the sign of the current
 // section and leaves the page to the pictures.
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
@@ -123,6 +125,7 @@ class _PhoneTabBarState extends State<PhoneTabBar>
       child: LayoutBuilder(
         builder: (context, box) {
           // Built once: while the bar draws together they only move and fade.
+          final wordSize = _wordSize(context, box.maxWidth);
           final tabs = [
             for (final (i, tab) in widget.tabs.indexed)
               _Tab(
@@ -131,6 +134,7 @@ class _PhoneTabBarState extends State<PhoneTabBar>
                 index: i,
                 count: widget.tabs.length + 1,
                 word: _step,
+                wordSize: wordSize,
                 onTap: () => _tap(i),
               ),
           ];
@@ -149,6 +153,28 @@ class _PhoneTabBarState extends State<PhoneTabBar>
       ),
     ),
   );
+
+  /// Six tabs are narrow on a small phone: the longest word sets the size of
+  /// all of them, so that no word is smaller than its neighbours (BUG-456).
+  double _wordSize(BuildContext context, double width) {
+    final room = (width - _h - 8 - 2 * _inset) / widget.tabs.length - 4;
+    var widest = 0.0;
+    for (final tab in widget.tabs) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: tab.label,
+          style: DefaultTextStyle.of(context).style.merge(_wordStyle(context)),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    // A hair less, so that rounding does not shrink the longest one again.
+    return widest <= room ? _word : _word * (room - .5) / widest;
+  }
 
   Widget _bar(double width, List<Widget> tabs, Widget searchTab) {
     final t = _step.value;
@@ -246,6 +272,16 @@ class _PhoneTabBarState extends State<PhoneTabBar>
   }
 }
 
+const _word = 11.0;
+
+TextStyle? _wordStyle(BuildContext context, [double size = _word]) =>
+    Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: KColors.textPrimary,
+      fontSize: size,
+      height: 1.2,
+      fontWeight: FontWeight.w600,
+    );
+
 class _Tab extends StatelessWidget {
   const _Tab({
     required this.tab,
@@ -254,6 +290,7 @@ class _Tab extends StatelessWidget {
     required this.count,
     required this.onTap,
     this.word,
+    this.wordSize = _word,
   });
 
   final PhoneTab tab;
@@ -264,6 +301,7 @@ class _Tab extends StatelessWidget {
   /// The step of the bar: the word under the sign goes with it. Null: a sign
   /// without a word.
   final LiquidStep? word;
+  final double wordSize;
   final VoidCallback onTap;
 
   @override
@@ -303,27 +341,14 @@ class _Tab extends StatelessWidget {
                         step: word!,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
-                          // A long word is a little smaller, never cut:
-                          // «Библиотека» among six tabs (BUG-600).
-                          // The signs stay in one line.
-                          child: SizedBox(
-                            height:
-                                MediaQuery.textScalerOf(context).scale(11) *
-                                1.2,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                tab.label,
-                                maxLines: 1,
-                                softWrap: false,
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: color,
-                                      fontSize: 11,
-                                      height: 1.2,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
+                          // The size already fits; never cut its end.
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              tab.label,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: _wordStyle(context, wordSize),
                             ),
                           ),
                         ),
