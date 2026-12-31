@@ -2446,7 +2446,7 @@
   "settingsGroupAbout": "О приложении",
   "settingsGroupAboutSubtitle": "Версия, проверка, хранилище и диагностика",
   "settingsGroupDevices": "Устройства и синхронизация",
-  "settingsGroupDevicesSubtitle": "Другие экраны, загрузки, Trakt",
+  "settingsGroupDevicesSubtitle": "Другие экраны, загрузки",
   "settingsGroupInterface": "Язык и интерфейс",
   "settingsGroupInterfaceSubtitle": "Язык приложения, языки звука и субтитров",
   "settingsGroupLibrary": "Медиатека и источники",
