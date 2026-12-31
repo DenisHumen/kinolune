@@ -184,7 +184,7 @@ fn survives_restart_and_purge() {
     assert_eq!(cache.usage().files, 1);
 }
 
-/// BUG-455: the phone lost its power right after the download, the name is
+/// BUG-610: the phone lost its power right after the download, the name is
 /// there and the bytes are not.
 #[test]
 fn a_file_without_its_bytes_is_downloaded_again() {

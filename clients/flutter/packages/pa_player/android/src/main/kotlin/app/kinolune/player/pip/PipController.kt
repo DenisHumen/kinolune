@@ -140,7 +140,7 @@ class PipController(private val send: (Map<String, Any?>) -> Unit) {
             send(mapOf("inPip" to true, "dismissed" to false))
             return
         }
-        // Expanded: the activity resumes, on a busy phone more than half a second later (BUG-452). Closed: it is
+        // Expanded: the activity resumes, on a busy phone more than half a second later (BUG-607). Closed: it is
         // stopped, before or after this call.
         leaving = true
         if (stopped) left(dismissed = true)

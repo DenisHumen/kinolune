@@ -4608,7 +4608,7 @@ DateTime endsAt(DateTime now, EngineState s) {
 }
 
 /// "21:40", or "9:40 PM" in English where the device shows the time so
-/// (BUG-451). Written here: the app has the material_ui package, so its
+/// (BUG-606). Written here: the app has the material_ui package, so its
 /// MaterialLocalizations are not those of `flutter/material.dart` and the
 /// player would find none.
 String endsAtLabel(BuildContext context, DateTime now, EngineState s) {
