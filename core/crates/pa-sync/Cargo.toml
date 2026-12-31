@@ -20,7 +20,6 @@ lan = [
     "dep:pa-secrets",
     "dep:rcgen",
     "dep:rustls",
-    "dep:rustls-platform-verifier",
     "dep:tokio",
     "dep:tokio-rustls",
     "dep:tokio-tungstenite",
@@ -46,9 +45,6 @@ pa-runtime = { path = "../pa-runtime" }
 pa-secrets = { path = "../pa-secrets", optional = true }
 rcgen = { workspace = true, optional = true, features = ["crypto", "ring"] }
 rustls = { workspace = true, optional = true, features = ["ring", "std"] }
-# SYNC-023: the user's server behind a proxy with a certificate the system
-# trusts (the same crate as in pa-remote).
-rustls-platform-verifier = { version = "0.7", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

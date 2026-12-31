@@ -1478,8 +1478,12 @@ impl ReqwestUpstream {
     /// A client without a total timeout (prefetch segments stream for
     /// seconds) but with connect and read timeouts.
     pub fn new() -> Result<Self, PlaybackError> {
-        let _ = ring_provider().install_default();
+        use pa_discovery::system_tls::{HTTP2, system_client_config};
+        // BUG-478: reqwest's own default panics on Android.
+        let tls =
+            system_client_config(HTTP2).map_err(|e| PlaybackError::Transport(e.to_string()))?;
         let client = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls)
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(15))
             .build()
@@ -1547,15 +1551,6 @@ impl LiveUpstream for ReqwestUpstream {
             Ok(Box::new(ReqwestBody(response)) as Box<dyn SegmentBody>)
         })
     }
-}
-
-/// BUG-116: rustls deprecated its ring provider (no post-quantum key
-/// exchange); kept on purpose until aws-lc-rs builds on every platform
-/// (ADR «TLS: ring до перехода на aws-lc-rs»).
-#[cfg(feature = "reqwest")]
-#[allow(deprecated)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }
 
 #[cfg(test)]

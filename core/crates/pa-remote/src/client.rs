@@ -6,6 +6,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use pa_discovery::system_tls::{HTTP1, system_client_config};
 use pa_discovery::{Fingerprint, PinnedVerifier};
 use reqwest::Method;
 use reqwest::StatusCode;
@@ -428,23 +429,9 @@ impl Client {
                 (builder.tls_backend_preconfigured(tls.clone()), Some(tls))
             }
             Trust::System => {
-                // Fails only if a provider is installed already: fine.
-                let _ = ring_provider().install_default();
-                let tls = if address.starts_with("https://") {
-                    use rustls_platform_verifier::BuilderVerifierExt as _;
-                    let mut tls =
-                        rustls::ClientConfig::builder_with_provider(Arc::new(ring_provider()))
-                            .with_safe_default_protocol_versions()
-                            .map_err(tls_error)?
-                            .with_platform_verifier()
-                            .map_err(tls_error)?
-                            .with_no_client_auth();
-                    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
-                    Some(tls)
-                } else {
-                    None
-                };
-                (builder, tls)
+                // BUG-478: reqwest's own default panics on Android.
+                let tls = system_client_config(HTTP1).map_err(tls_error)?;
+                (builder.tls_backend_preconfigured(tls.clone()), Some(tls))
             }
         };
         // Plain `http://` never gets TLS, whatever the trust.

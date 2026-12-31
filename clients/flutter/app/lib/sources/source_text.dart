@@ -75,7 +75,6 @@ class SourceTypeIcon extends StatelessWidget {
       PaIconView(sourceTypeGlyph(type).icon, size: size, color: color);
 }
 
-/// A sentence that says what happened and what to try.
 /// The source the file at [path] belongs to; null when none holds it.
 ManagedSource? sourceOfFile(Iterable<ManagedSource> sources, String path) {
   String plain(String s) {
@@ -97,6 +96,7 @@ ManagedSource? sourceOfFile(Iterable<ManagedSource> sources, String path) {
   return found;
 }
 
+/// A sentence that says what happened and what to try.
 String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
     switch (code) {
       SourceErrorCode.sourceMissing => l.sourcesErrorSourceMissing,
@@ -107,6 +107,8 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.authFailed => l.sourcesErrorAuth,
       SourceErrorCode.hostKeyChanged => l.sourcesErrorHostKeyChanged,
       SourceErrorCode.certificateChanged => l.sourcesErrorCertificateChanged,
+      SourceErrorCode.certificateUnknown => l.sourcesErrorCertificateUnknown,
+      SourceErrorCode.notEncrypted => l.sourcesErrorNotEncrypted,
       SourceErrorCode.signedOut => l.sourcesErrorSignedOut,
       SourceErrorCode.rsaDisabled => l.sourcesErrorRsaDisabled,
       SourceErrorCode.permissionDenied => l.sourcesErrorPermission,

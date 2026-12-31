@@ -11005,7 +11005,9 @@
   "@sourcesCodeCopied": {
     "description": "A press on the code of a sign-in copied it."
   },
+  "sourcesCheckCertificate": "Check the certificate",
   "sourcesConnectAgain": "Connect again",
+  "sourcesConnectPlain": "Connect without encryption",
   "sourcesDetails": "Details",
   "@sourcesDetails": {
     "description": "An entry of the menu of a source: where it is, who signs in, when it was looked through."
@@ -11023,20 +11025,22 @@
   },
   "sourcesEmpty": "No sources yet. Add a folder on this device or a network share.",
   "sourcesErrorAlreadyAdded": "This folder is already in the library.",
-  "sourcesErrorAuth": "Wrong user name or password, or this user has no access to the share.",
+  "sourcesErrorAuth": "Wrong user name or password, or this user has no access.",
   "sourcesErrorCertificateChanged": "The server has a new certificate: it looks like it was set up again. If this is your server, connect to it once more. Nothing was sent to it.",
+  "sourcesErrorCertificateUnknown": "The server made its certificate itself, as most NAS do. Check that it is yours, then connect.",
   "sourcesErrorDetails": "Details",
   "@sourcesErrorDetails": {
     "description": "Expands the technical error message."
   },
   "sourcesErrorHoldsAdded": "A folder inside this one is already in the library as a separate source. Remove that source first, then add this folder.",
-  "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was reinstalled, clear the server key in the source settings; otherwise someone may be intercepting the connection.",
+  "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was set up anew, connect again. If not, someone may be intercepting the connection.",
   "sourcesErrorInvalid": "The source settings were not accepted. Check the address and the options.",
   "sourcesErrorInvalidPath": "The path contains characters this source does not allow.",
   "sourcesErrorNotADirectory": "The address points to a file, not to a folder.",
   "sourcesErrorNotIndexable": "Files from this kind of source cannot be added to the library yet.",
   "sourcesErrorOther": "Something went wrong. The details below may help.",
   "sourcesErrorPathNotFound": "The folder was not found. It may have been moved or renamed, or the drive is disconnected.",
+  "sourcesErrorNotEncrypted": "The server answers, but without encryption (http, not https).",
   "sourcesErrorPermission": "Access denied. Check the permissions of the folder or the share.",
   "sourcesErrorRsaDisabled": "The server or the key uses RSA, and RSA keys are turned off in Settings → Library & sources. Turn them on or use an ed25519 or ECDSA key.",
   "sourcesErrorSecretLocked": "The password could not be saved or read: the system keychain is locked. Unlock it (for example in Passwords and Keys) and try again.",
@@ -11215,6 +11219,10 @@
       }
     }
   },
+  "sourcesHoldsNothing": "No video or music found",
+  "sourcesHoldsNothingHint": "The connection works, but this folder has nothing to play. The films may be in another folder.",
+  "sourcesHostKeyAgainText": "Kinolune will remember the server's new key and sign in with your password. If nobody touched the server, do not connect: someone may be posing as it.",
+  "sourcesHostKeyAgainTitle": "Was the server set up anew?",
   "sourcesHoldsShows": "{count, plural, one{{count} show} other{{count} shows}}",
   "@sourcesHoldsShows": {
     "description": "How many shows a source holds, in its row.",
@@ -11434,7 +11442,7 @@
   "@sourcesPlaylistHint": {
     "description": "Example playlist link in the empty field."
   },
-  "sourcesPlaylistNote": "Films by the links of the playlist go to the library and play over the network. TV channels are not shown yet.",
+  "sourcesPlaylistNote": "Films by the links of the playlist go to the library and play over the network. TV channels are left out.",
   "sourcesPlaylistPick": "Choose an .m3u file",
   "@sourcesPlaylistPick": {
     "description": "Button: pick a playlist file on this device."

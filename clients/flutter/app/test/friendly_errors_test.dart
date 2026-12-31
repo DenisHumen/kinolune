@@ -9,11 +9,14 @@
 // message is only under «Подробнее», and unknown codes fall back to the
 // report.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/errors/friendly_errors.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/screens/add_source_dialog.dart';
@@ -25,6 +28,7 @@ import 'package:kinolune/sync/device_sync.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart';
 
+import 'support/fake_nextcloud.dart';
 import 'support/test_app.dart';
 
 final en = lookupAppLocalizations(const Locale('en'));
@@ -182,6 +186,119 @@ void main() {
       await settle(t, 6);
     }
 
+    testWidgets('a certificate the NAS made itself is shown and trusted, a '
+        'server without encryption is asked over http (BUG-475)', (t) async {
+      setSurface(t, const Size(1280, 900));
+      final (s, manager) = await services();
+      s.nextcloud = FakeNextcloudLink();
+      final nas = await s.createSource(
+        const SourceDraft(
+          type: SourceType.webdav,
+          name: 'NAS',
+          address: 'https://192.168.1.20:5006/video',
+          username: 'anna',
+        ),
+      );
+      Future<void> fails(String message) async {
+        manager.nextError = SourceException(SourceErrorCode.other, message);
+        await s.checkSource(nas.id).catchError((_) => nas.status);
+        await settle(t, 4);
+      }
+
+      await fails(
+        'source unavailable: /: untrusted TLS certificate: '
+        'invalid peer certificate: UnknownIssuer',
+      );
+      await open(t, s);
+      expect(find.text(en.sourcesErrorCertificateUnknown), findsOneWidget);
+      final fix = find.byKey(ValueKey('source-fix-${nas.id}'));
+      await t.ensureVisible(fix);
+      await t.tap(fix);
+      await settle(t, 6);
+      expect(find.text(FakeNextcloudLink.fingerprintValue), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('source-trust')));
+      await settle(t, 6);
+      expect(
+        s.managedSource(nas.id)!.tlsPin,
+        FakeNextcloudLink.fingerprintValue,
+      );
+      expect(fix, findsNothing);
+
+      await fails(
+        'source unavailable: /: error sending request: client error '
+        '(Connect): received corrupt message of type InvalidContentType',
+      );
+      expect(find.text(en.sourcesErrorNotEncrypted), findsOneWidget);
+      await t.ensureVisible(fix);
+      await t.tap(fix);
+      await settle(t, 6);
+      expect(
+        s.managedSource(nas.id)!.address,
+        'http://192.168.1.20:5006/video',
+      );
+      expect(fix, findsNothing);
+    });
+
+    testWidgets('another key of an SFTP server: no access, and one answer '
+        'connects anew (BUG-477)', (t) async {
+      setSurface(t, const Size(1280, 900));
+      final (s, manager) = await services();
+      final nas = await s.createSource(
+        const SourceDraft(
+          type: SourceType.sftp,
+          name: 'Box',
+          address: 'sftp://192.168.1.30/srv/media',
+          username: 'anna',
+          sshHostKey: 'ssh-ed25519 SHA256:old',
+        ),
+      );
+      manager.nextError = const SourceException(
+        SourceErrorCode.other,
+        'authentication failed: host key changed',
+      );
+      await s.checkSource(nas.id).catchError((_) => nas.status);
+      await open(t, s);
+      final card = find.byKey(ValueKey('source-card-${nas.id}'));
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.textContaining(en.sourcesStatusNoAccess),
+        ),
+        findsOneWidget,
+      );
+      final fix = find.byKey(ValueKey('source-fix-${nas.id}'));
+      await t.ensureVisible(fix);
+      await t.tap(fix);
+      await settle(t, 6);
+      expect(find.text(en.sourcesHostKeyAgainTitle), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('source-host-key-again')));
+      await settle(t, 6);
+      expect(s.managedSource(nas.id)!.sshHostKey, isNot(contains('old')));
+      expect(fix, findsNothing);
+    });
+
+    testWidgets('a folder with nothing to play says so and offers another one '
+        '(BUG-476)', (t) async {
+      setSurface(t, const Size(1280, 900));
+      final library = _HoldingLibrary();
+      final s = await demoServices(library: library);
+      final source = s.managedSources.firstWhere(
+        (m) => m.type == SourceType.local && m.scanIntoLibrary,
+      );
+      library.empty = source.id;
+      unawaited(s.scan(sourceId: source.id));
+      await settle(t, 6);
+      await s.checkSource(source.id);
+      await open(t, s);
+
+      expect(find.text(en.sourcesHoldsNothingHint), findsOneWidget);
+      final other = find.byKey(ValueKey('source-other-folder-${source.id}'));
+      await t.ensureVisible(other);
+      await t.tap(other);
+      await settle(t, 8);
+      expect(find.text(en.sourcesEditTitle), findsWidgets);
+    });
+
     testWidgets('a refused password: words, «Исправить» opens the form, the '
         'code only under «Подробнее»', (t) async {
       setSurface(t, const Size(1280, 900));
@@ -218,4 +335,16 @@ void main() {
       await settle(t, 2);
     });
   });
+}
+
+/// A library in which the source [empty] holds no file.
+class _HoldingLibrary extends FakeLibrary implements LibraryHoldings {
+  _HoldingLibrary() : super.items(const []);
+
+  String empty = '';
+
+  @override
+  Future<Map<String, SourceContents>> sourceHoldings() async => {
+    empty: (files: 0, titles: const {}),
+  };
 }

@@ -353,6 +353,20 @@ void main() {
       );
     });
 
+    test('a copy counts in every source that has one (BUG-476)', () {
+      final s = SourceShare(
+        [item(1, '/media/films/a.mkv'), item(2, '/media/films/b.mkv')],
+        {'1': '/media/films', '2': 'ftp://nas/films', '3': '/empty'},
+        held: {
+          '1': (files: 2, titles: {'1', '2'}),
+          // 7 is hidden from this profile: not in the list, not counted.
+          '2': (files: 3, titles: {'2', '7'}),
+        },
+      );
+      expect([s.count('1'), s.count('2'), s.count('3')], [2, 1, 0]);
+      expect([for (final i in s.newest('2')) i.id], ['2']);
+    });
+
     testWidgets('once per change of the library, not per rebuild', (t) async {
       final s = await demoServices();
       var asked = 0;
