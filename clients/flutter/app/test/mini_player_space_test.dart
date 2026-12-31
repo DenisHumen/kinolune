@@ -14,6 +14,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/cards.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_cast.dart';
@@ -163,4 +164,49 @@ void main() {
       });
     }
   }
+
+  testWidgets('BUG-637: a field is typed in above the mini player', (t) async {
+    setSurface(t, const Size(390, 844));
+    final s = await demoServices();
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+    await settle(t);
+    final track = (await libraryMusic(s.library).musicTracks().first).first;
+    await s.music.play([
+      PlayRequest(uri: track.item.playbackUri, title: track.item.title),
+    ]);
+    await settle(t);
+    final text = TextEditingController();
+    addTearDown(text.dispose);
+    Navigator.of(t.element(find.byType(HomeScreen))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                const SizedBox(height: 420),
+                KField(
+                  fieldKey: const ValueKey('typed-field'),
+                  label: 'Password',
+                  controller: text,
+                ),
+                const SizedBox(height: 700),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    // The keyboard comes with the field.
+    t.view.viewInsets = const FakeViewPadding(bottom: 320);
+    addTearDown(t.view.resetViewInsets);
+    await t.showKeyboard(find.byKey(const ValueKey('typed-field')));
+    await settle(t);
+    final mini = t.getRect(find.byType(NowPlayingBar));
+    final field = t.getRect(find.byKey(const ValueKey('typed-field')));
+    expect(mini.bottom, lessThanOrEqualTo(844 - 320));
+    expect(field.bottom, lessThanOrEqualTo(mini.top));
+    await s.music.stop();
+    await settle(t);
+  });
 }

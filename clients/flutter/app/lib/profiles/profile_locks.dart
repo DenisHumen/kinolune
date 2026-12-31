@@ -127,7 +127,11 @@ class AppLockScreen extends StatelessWidget {
                         size: d.isTv ? 72 : 88,
                         child: ProfileAvatar.of(active, size: d.isTv ? 72 : 88),
                       ),
-                title: l.profilesAppLockTitle,
+                // A profile without a PIN of its own opens with the parent's,
+                // and the pad says so (BUG-506).
+                title: active == null || active.hasPin
+                    ? l.profilesAppLockTitle
+                    : l.profilesParentPinTitle,
                 subtitle: active == null
                     ? null
                     : l.profilesAppLockBody(profileName(l, active)),

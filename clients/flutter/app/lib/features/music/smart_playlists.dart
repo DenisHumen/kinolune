@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../integration/library.dart';
+import '../../library/library_queries.dart' show compareNames, titleSortKey;
 import '../../services/preferences.dart';
 
 /// What a rule looks at.
@@ -168,7 +169,7 @@ class SmartPlaylist {
   List<MusicTrack> evaluate(List<MusicTrack> tracks) {
     final hits = tracks.where(matches).toList();
     int byTitle(MusicTrack a, MusicTrack b) =>
-        a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        titleSortKey(a.title).compareTo(titleSortKey(b.title));
     switch (sort) {
       case SmartSort.title:
         hits.sort(byTitle);
@@ -297,8 +298,7 @@ class SmartPlaylistStore {
   }
 
   static List<SmartPlaylist> _sorted(List<SmartPlaylist> l) =>
-      [...l]
-        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      [...l]..sort((a, b) => compareNames(a.name, b.name));
 
   Future<void> _write(List<SmartPlaylist> list) async {
     playlists.value = _sorted(list);

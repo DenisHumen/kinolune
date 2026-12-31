@@ -128,8 +128,8 @@ void main() {
       scrollable: pageScrollables().last,
     );
     expect(find.text('1 кГц'), findsOneWidget);
-    expect(find.text('−2.0 дБ'), findsOneWidget);
-    expect(find.text('+4.0 дБ'), findsWidgets);
+    expect(find.text('−2,0 дБ'), findsOneWidget);
+    expect(find.text('+4,0 дБ'), findsWidgets);
     await t.pumpWidget(const SizedBox());
     services.scrobbling.dispose();
     await settle(t, 2);

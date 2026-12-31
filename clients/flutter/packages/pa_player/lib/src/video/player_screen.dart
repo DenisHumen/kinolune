@@ -1645,7 +1645,11 @@ class PlayerScreenState extends State<PlayerScreen>
       // PLAY-022: «в конце серии» pauses here, without Up Next.
       _sleepHeldEnd = !_closing && sleepTimer.itemEnded();
       final next = _next;
-      if (next != null && !_closing && !_sleepHeldEnd) upNext.show(next);
+      if (next != null && !_closing && !_sleepHeldEnd) {
+        // BUG-503: a countdown the credits started goes on (some engines
+        // report a pause just before the end).
+        upNext.counts(next) ? upNext.resumeCountdown() : upNext.show(next);
+      }
     } else if (!ended && _endHandled) {
       // Played again or seeking back: the card is no longer relevant.
       _endHandled = false;
@@ -1712,7 +1716,8 @@ class PlayerScreenState extends State<PlayerScreen>
     if (credits == null) {
       if (_creditsOffered != null) {
         _creditsOffered = null;
-        if (upNext.visible && !_endHandled) upNext.hide();
+        // Its last moment may come before «completed» (BUG-503).
+        if (upNext.visible && !_endHandled && !s.nearEnd) upNext.hide();
       }
       return;
     }
@@ -2532,6 +2537,17 @@ class PlayerScreenState extends State<PlayerScreen>
     exit();
   }
 
+  /// «Back» of the system, a gesture or a button that is no key (Android 16):
+  /// it puts away what the Back key puts away first (BUG-625).
+  void _systemBack() {
+    if (sleepTimer.asking) return sleepTimer.stillWatching();
+    if (thread case final t? when t.open) return t.cancel();
+    if (upNext.visible) return upNext.hide();
+    if (playbackError != null) return exit();
+    if (!osd.visible && skipOffer.value != null) return _dropSkipOffer();
+    handleBack();
+  }
+
   /// Where [retry] opens the item: kept while it does not open.
   Duration? _retryAt;
 
@@ -2998,7 +3014,7 @@ class PlayerScreenState extends State<PlayerScreen>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) handleBack();
+        if (!didPop) _systemBack();
       },
       child: PaGlassSettings(
         scheme: PaTokens.glassScheme,
@@ -4496,7 +4512,7 @@ class _BottomBar extends StatelessWidget {
         facts: [
           if (chapter >= 0) chapterTitle(chapters, chapter, l),
           if (s.duration > Duration.zero)
-            bar.endsAt(endsAtLabel(state.now.value, s)),
+            bar.endsAt(endsAtLabel(context, state.now.value, s)),
         ].join(' · '),
         ring: transportButton(
           layout,
@@ -4591,14 +4607,27 @@ Duration remainingOf(EngineState s) {
   return left.isNegative ? Duration.zero : left;
 }
 
-/// "21:40": when the video ends at the current speed, from [now].
-String endsAtLabel(DateTime now, EngineState s) {
+/// When the video ends at the current speed, from [now].
+DateTime endsAt(DateTime now, EngineState s) {
   final rate = s.rate <= 0 ? 1.0 : s.rate;
-  final endsAt = now.add(
+  return now.add(
     Duration(milliseconds: (remainingOf(s).inMilliseconds / rate).round()),
   );
-  return '${endsAt.hour.toString().padLeft(2, '0')}:'
-      '${endsAt.minute.toString().padLeft(2, '0')}';
+}
+
+/// "21:40", or "9:40 PM" in English where the device shows the time so
+/// (BUG-606). Written here: the app has the material_ui package, so its
+/// MaterialLocalizations are not those of `flutter/material.dart` and the
+/// player would find none.
+String endsAtLabel(BuildContext context, DateTime now, EngineState s) {
+  final at = endsAt(now, s);
+  final minute = at.minute.toString().padLeft(2, '0');
+  final language = Localizations.maybeLocaleOf(context)?.languageCode ?? 'en';
+  if (language != 'en' || MediaQuery.alwaysUse24HourFormatOf(context)) {
+    return '${at.hour.toString().padLeft(2, '0')}:$minute';
+  }
+  final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
+  return '$hour:$minute ${at.hour < 12 ? 'AM' : 'PM'}';
 }
 
 /// Under the title: the chapter playing now and when the film ends.
@@ -4636,7 +4665,7 @@ class _ChapterLine extends StatelessWidget {
               Text(
                 PlayerBarStrings.of(
                   context,
-                ).endsAt(endsAtLabel(state.now.value, s)),
+                ).endsAt(endsAtLabel(context, state.now.value, s)),
                 key: const ValueKey('osd-ends-at'),
                 style: style,
               ),

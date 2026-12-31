@@ -80,6 +80,10 @@ export 'package:pa_library/pa_library.dart'
         // UI-085 what only a silent server has
         LibraryReach,
         libraryReachOf,
+        // BUG-476 what each source holds
+        LibraryHoldings,
+        SourceContents,
+        libraryHoldingsOf,
         // UI-035 files of writable sources
         RustSourceFiles,
         SourceFiles,

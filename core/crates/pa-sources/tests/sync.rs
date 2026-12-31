@@ -436,6 +436,7 @@ fn another_key_epoch_keeps_the_local_password() {
     let s = &tv.manager.list().unwrap()[0];
     assert_eq!(s.username.as_deref(), Some("anna"), "settings still apply");
     assert!(!s.has_password, "the container does not open");
+    assert!(tv.outgoing().is_empty(), "nothing empty goes back");
 
     // After the key rotation reaches the phone, it seals again.
     phone.seal = Some(family_key(2));
@@ -444,6 +445,61 @@ fn another_key_epoch_keeps_the_local_password() {
     tv.apply(&again[0]);
     let s = &tv.manager.list().unwrap()[0];
     assert_eq!(tv.password_of(s.id).as_deref(), Some(PASSWORD));
+}
+
+/// BUG-482: a password sealed by a version before the change of the cipher.
+#[test]
+fn a_password_sealed_by_an_older_version_still_arrives() {
+    const ID: &str = "0190d3c4-5b6a-7c8d-9e0f-112233445566";
+    const SEALED: &str =
+        "sb1.1.BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHi7jsZ2EJSYgh9NZpeXgH_rFQF1Lfs7PWvSA4_ey7";
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    phone
+        .manager
+        .create(smb(SourceSync::WithPassword, PASSWORD))
+        .unwrap();
+    let mut op = phone.outgoing().remove(0);
+    if let OpBody::SourceUpsert { source, secret, .. } = &mut op.body {
+        *source = ID.into();
+        *secret = Some(SEALED.into());
+    }
+    assert_eq!(tv.apply(&op), Applied::Changed);
+    let id = tv.manager.list().unwrap()[0].id;
+    assert_eq!(tv.password_of(id).as_deref(), Some("hunter2 of old"));
+}
+
+/// BUG-482: what an older version sent goes out once more in the new form,
+/// for the devices that cannot open the old one, and only once.
+#[test]
+fn a_password_goes_out_again_in_the_new_form_once() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    phone
+        .manager
+        .create(smb(SourceSync::WithPassword, PASSWORD))
+        .unwrap();
+    tv.apply(&phone.outgoing()[0]);
+    for dev in [&phone, &tv] {
+        let old = format!("\u{1f}1/{}", pa_sync::seal::FORM);
+        let changed = dev
+            .conn
+            .execute(
+                "UPDATE sources SET sync_seen = replace(sync_seen, ?1, ?2)
+                 WHERE instr(sync_seen, ?1) > 0",
+                [old.as_str(), "\u{1f}1"],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+    }
+    let again = phone.outgoing();
+    assert_eq!(again.len(), 1);
+    assert_eq!(tv.apply(&again[0]), Applied::Changed);
+    // The other device has the new form now and does not answer with its own.
+    assert!(tv.outgoing().is_empty());
+    assert!(phone.outgoing().is_empty());
+    let id = tv.manager.list().unwrap()[0].id;
+    assert_eq!(tv.password_of(id).as_deref(), Some(PASSWORD));
 }
 
 #[test]

@@ -36,6 +36,8 @@ struct Tree {
     /// a rotation does not look like a new sign-in. `None` until the client
     /// signs in with the device key.
     held: Arc<Mutex<Option<String>>>,
+    /// The account it is signed in to.
+    user: Option<String>,
     fs: Arc<ServerFs>,
 }
 
@@ -344,6 +346,7 @@ impl SourceManager {
             }
             Ok(secret.map(|s| s.expose().to_owned()))
         };
+        let mut before = None;
         let secret = match &*slot {
             Some(tree) => {
                 let held = lock(&tree.held);
@@ -351,6 +354,10 @@ impl SourceManager {
                 if tree.key == key && *held == secret {
                     return Ok(Arc::clone(&tree.fs));
                 }
+                // The same sign-in over another route: its client may still
+                // be at work, so both share one session (BUG-642).
+                before = (*held == secret && tree.user == s.username)
+                    .then(|| (Arc::clone(tree.fs.client()), Arc::clone(&tree.held)));
                 secret
             }
             None => read()?,
@@ -372,7 +379,10 @@ impl SourceManager {
         if let Some(t) = s.options.timeout_secs {
             config.timeout = Duration::from_secs(t.into());
         }
-        let held = Arc::new(Mutex::new(secret.clone()));
+        let held = match &before {
+            Some((_, held)) => Arc::clone(held),
+            None => Arc::new(Mutex::new(secret.clone())),
+        };
         let sink: pa_remote::TokenSink = {
             let held = Arc::clone(&held);
             let store = self.secret_store();
@@ -413,9 +423,10 @@ impl SourceManager {
             })
         };
         let mut client = Client::new(&config).map_err(|e| pa_remote::vfs_error(&e))?;
-        client = match &secret {
-            Some(token) => client.with_refresh_token(token, Some(sink)),
-            None => client.with_sink(sink),
+        client = match (&before, &secret) {
+            (Some((old, _)), _) => client.with_session_of(old),
+            (None, Some(token)) => client.with_refresh_token(token, Some(sink)),
+            (None, None) => client.with_sink(sink),
         };
         if let (Some(prove), Some(user)) = (&prover, &s.username) {
             client = client.with_device_sign_in(user, prove.clone());
@@ -431,6 +442,7 @@ impl SourceManager {
         *slot = Some(Tree {
             key,
             held,
+            user: s.username.clone(),
             fs: Arc::clone(&fs),
         });
         Ok(fs)

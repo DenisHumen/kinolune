@@ -333,6 +333,42 @@ void main() {
   });
 
   testWidgets(
+    'a folder found by itself worries nobody while there is one device '
+    '(BUG-473)',
+    (t) async {
+      setSurface(t, const Size(1280, 900));
+      final monitor = FakeAvailability();
+      final sync = FakeDeviceSync.demo();
+      final s = await demoServices(availability: monitor, sync: sync);
+      final id = s.managedSources.first.id;
+      monitor.targets = [
+        _t(
+          'source:$id',
+          Availability.unavailable,
+          name: 'NAS',
+          since: demoNow,
+          syncChannel: true,
+        ),
+      ];
+      const plate = ValueKey('availability-sync-plate');
+
+      sync.folder = FolderSyncState(sourceId: id, pending: 96);
+      await t.pumpWidget(testApp(s));
+      await settle(t, 4);
+      await _push(t, const DevicesScreen());
+      expect(find.byKey(plate), findsNothing);
+      await t.pumpWidget(const SizedBox());
+
+      // A second device waits for the same folder.
+      sync.folder = FolderSyncState(sourceId: id, pending: 96, devices: 1);
+      await t.pumpWidget(testApp(s));
+      await settle(t, 4);
+      await _push(t, const DevicesScreen());
+      expect(find.byKey(plate), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'a stopped sync folder shows the waiting changes until it is back',
     (t) async {
       setSurface(t, const Size(1280, 900));
@@ -513,6 +549,37 @@ void main() {
       feed.check();
       expect(notices.current, isNull);
     });
+  });
+
+  testWidgets('BUG-614: a device alone shows no queues', (t) async {
+    setSurface(t, const Size(412, 892), dpr: 2);
+    final ru = lookupAppLocalizations(const Locale('ru'));
+    final monitor = FakeAvailability([
+      _t(
+        'source:9',
+        Availability.available,
+        name: 'On this device',
+        syncChannel: true,
+        lastOk: demoNow,
+      ),
+    ]);
+    final s = await demoServices(
+      availability: monitor,
+      sync: FakeDeviceSync(id: 'kalone', name: 'Phone'),
+    );
+    await s.setLocale(const Locale('ru'));
+    expect(s.sync.paired, isFalse);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+    await settle(t, 4);
+    await _push(t, const ConnectionStatusScreen());
+    // A name the app gave follows the language.
+    expect(find.text('On this device'), findsNothing);
+    expect(find.text(ru.filesStorageDevice), findsOneWidget);
+    expect(find.text(ru.availabilitySyncAlone), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('connection-status-outbox')),
+      findsNothing,
+    );
   });
 
   testWidgets('advanced settings open «Состояние подключений»', (t) async {

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Real HTTPS transport: reqwest with rustls and the ring crypto provider.
 //! No OpenSSL and no aws-lc (deny.toml); certificates are checked by the
-//! platform verifier.
+//! system, on Android against the authorities of Mozilla.
 
 use std::time::Duration;
+
+use pa_discovery::system_tls::{HTTP2, system_client_config};
 
 use crate::transport::{BoxFuture, HttpRequest, HttpResponse, Transport, TransportError};
 
@@ -14,12 +16,12 @@ pub struct ReqwestTransport {
 }
 
 impl ReqwestTransport {
-    /// Builds a client with a per-request timeout. Installs ring as the
-    /// process-wide rustls provider if none is installed yet.
+    /// Builds a client with a per-request timeout.
     pub fn new(timeout: Duration) -> Result<Self, TransportError> {
-        // Fails only if another provider is already installed: that is fine.
-        let _ = ring_provider().install_default();
+        // BUG-478: reqwest's own default panics on Android.
+        let tls = system_client_config(HTTP2).map_err(|e| TransportError(e.to_string()))?;
         let client = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls)
             .timeout(timeout)
             .build()
             .map_err(|e| TransportError(e.to_string()))?;
@@ -68,12 +70,4 @@ impl Transport for ReqwestTransport {
             })
         })
     }
-}
-
-/// BUG-116: rustls deprecated its ring provider (no post-quantum key
-/// exchange); kept on purpose until aws-lc-rs builds on every platform
-/// (ADR «TLS: ring до перехода на aws-lc-rs»).
-#[allow(deprecated)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }

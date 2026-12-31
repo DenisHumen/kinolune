@@ -364,6 +364,27 @@ impl Pairing {
             .map(|_| ())
     }
 
+    /// The `family` text for `device` that was removed and has signed as in
+    /// [`verify`](Self::verify) with its old keys (BUG-641).
+    pub(crate) fn removal_notice(
+        &self,
+        device: &str,
+        device_nonce: &str,
+        own_nonce: &str,
+        sig: &str,
+    ) -> Option<String> {
+        let family = self.family();
+        let me = family.identity().device_id();
+        pa_pairing::auth::verify_removed(family.roster(), device, me, device_nonce, own_nonce, sig)
+            .then(|| family.removal_notice(device))?
+            .map(|u| u.to_json())
+    }
+
+    /// The same for a device that is connected and has proved who it is.
+    pub(crate) fn removed(&self, device: &str) -> Option<String> {
+        self.family().removal_notice(device).map(|u| u.to_json())
+    }
+
     /// The signature that goes with a sign-in `challenge`: it is of this
     /// server, behind this certificate. `None` without TLS.
     pub(crate) fn prove_challenge(&self, challenge: &str) -> Option<String> {

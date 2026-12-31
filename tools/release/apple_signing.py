@@ -353,6 +353,9 @@ def store_code(bundle_id: str) -> StoreCode:
     raise SigningError(f"{bundle_id} is not in STORE_CODE (tools/release/apple_signing.py)")
 
 
+IOS_PURPOSES = ("NSCameraUsageDescription", "NSLocalNetworkUsageDescription", "NSPhotoLibraryUsageDescription")
+
+
 def check_store_code(platform: str, app: pathlib.Path) -> None:
     """The app holds exactly the processes that STORE_CODE has profiles for."""
     expected = {c.path: c.bundle_id for c in STORE_CODE[platform]}
@@ -367,6 +370,18 @@ def check_store_code(platform: str, app: pathlib.Path) -> None:
             f"the {platform} app and STORE_CODE (tools/release/apple_signing.py) differ: "
             f"in the app {actual}, in the list {expected}"
         )
+    # App Store Connect refuses an Apple TV build whose app or extension does
+    # not name it; Xcode adds it to an iPhone app by itself (BUG-483).
+    if platform == "tvos":
+        for path, bundle_id in expected.items():
+            if "arm64" not in bundle_info(app / path).get("UIRequiredDeviceCapabilities", []):
+                raise SigningError(f"{bundle_id}: UIRequiredDeviceCapabilities of its Info.plist has no arm64")
+    # Without the words for the user it takes the upload and then fails the
+    # build: a library that only names the photos API is enough (BUG-485).
+    if platform == "ios":
+        absent = [key for key in IOS_PURPOSES if not bundle_info(app).get(key)]
+        if absent:
+            raise SigningError(f"the Info.plist of the iPhone app does not say why it needs: {', '.join(absent)}")
 
 
 APPLE_SIGN_IN = "com.apple.developer.applesignin"

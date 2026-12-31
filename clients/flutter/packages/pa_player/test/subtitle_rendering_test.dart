@@ -5,6 +5,8 @@
 // ASS style" sends ASS back to the overlay; the settings carry the option and
 // the HDR subtitle brightness; Android gets a fallback font per language.
 // The frames themselves are checked by tools/mpv/tests/subtitles (golden).
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
@@ -152,6 +154,17 @@ void main() {
       expect(all.fallbackFamily('zh-Hant'), 'Noto Sans CJK TC');
       expect(all.fallbackFamily('zh_TW'), 'Noto Sans CJK TC');
       expect(all.fallbackFamily('kor'), 'Noto Sans CJK KR');
+    });
+
+    test('BUG-632: Roboto on Android answers to every fallback family', () {
+      final kotlin = File(
+        'android/src/main/kotlin/app/kinolune/player/SubtitleFonts.kt',
+      ).readAsStringSync();
+      for (final language in [
+        null, 'ukr', 'chi', 'zh-Hant', 'kor', 'ara', 'heb', 'tha', //
+      ]) {
+        expect(kotlin, contains('"${all.fallbackFamily(language)}"'));
+      }
     });
 
     test('scripts Noto Sans CJK lacks', () {

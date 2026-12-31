@@ -20,7 +20,6 @@ lan = [
     "dep:pa-secrets",
     "dep:rcgen",
     "dep:rustls",
-    "dep:rustls-platform-verifier",
     "dep:tokio",
     "dep:tokio-rustls",
     "dep:tokio-tungstenite",
@@ -29,7 +28,7 @@ lan = [
 
 [dependencies]
 base64.workspace = true
-crypto_secretbox.workspace = true
+chacha20poly1305.workspace = true
 # TWI-053: pages of chat history are packed before they are sealed.
 flate2.workspace = true
 futures-util = { workspace = true, optional = true, features = ["sink"] }
@@ -46,9 +45,6 @@ pa-runtime = { path = "../pa-runtime" }
 pa-secrets = { path = "../pa-secrets", optional = true }
 rcgen = { workspace = true, optional = true, features = ["crypto", "ring"] }
 rustls = { workspace = true, optional = true, features = ["ring", "std"] }
-# SYNC-023: the user's server behind a proxy with a certificate the system
-# trusts (the same crate as in pa-remote).
-rustls-platform-verifier = { version = "0.7", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -59,6 +55,10 @@ tokio-tungstenite = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 uuid.workspace = true
 zeroize.workspace = true
+
+# BUG-482: boxes of older versions; not in the apps of Apple's stores.
+[target.'cfg(not(any(target_os = "ios", target_os = "tvos")))'.dependencies]
+crypto_secretbox.workspace = true
 
 [dev-dependencies]
 # BUG-040: the folder tests sign ops with a real family's keys.

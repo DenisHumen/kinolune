@@ -12,6 +12,7 @@
 | `android/check-update-cert.sh`, `release-cert.sha256` | Все APK подписаны сертификатом вышедших версий, иначе Android не поставит новую поверх прежней (PKG-009) |
 | `android/sign.sh` | Переподпись APK ключом из секретов (apksigner, v1+v2+v3) или оставляет debug-подпись |
 | `android/check-native-licences.sh` | Лицензионный гейт APK: только наш набор libmpv из `tools/mpv`, FFmpeg — отдельными `libav*/libsw*` с «LGPL version 2.1 or later» без `--enable-gpl/nonfree/version3`, libmpv — `-Dgpl=false` без вшитого FFmpeg; иначе релиз падает |
+| `android/play-bundle.sh`, `check-play-bundle.sh` | Бандл для Google Play и его проверка (PKG-027, [google-play.md](../../docs/dev/google-play.md)) |
 | `lgpl-sources.sh` | Исходники libmpv/FFmpeg для релиза: архив `tools/mpv/build.sh sources`, сверенный с `BUILDINFO.txt` вложенных сборок (см. ниже) |
 | `linux/relink-test.sh` | Проходит `THIRD-PARTY-README.md` вышедшего релиза: пересобирает FFmpeg из приложенных исходников без сети, подставляет в AppImage и играет файл (PKG-016) |
 | `libsmb2-sources.sh` | То же для libsmb2 (LIB-019): архив `tools/libsmb2/build.sh sources`, сверенный с `BUILDINFO.txt` |

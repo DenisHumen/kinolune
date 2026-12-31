@@ -15,9 +15,17 @@ const _shareChannel = MethodChannel('app.kinolune/share');
 
 /// Receives shared files and hands their local paths to [onShared].
 class ShareIntake {
-  ShareIntake({required this.onShared, this.channel = _shareChannel});
+  ShareIntake({
+    required this.onShared,
+    this.onFailed,
+    this.channel = _shareChannel,
+  });
 
   final Future<void> Function(List<String> paths) onShared;
+
+  /// How many of the shared files could not be taken: the device is full, or
+  /// the other app gave no right to read them (BUG-463).
+  final void Function(int count)? onFailed;
   final MethodChannel channel;
   bool _disposed = false;
 
@@ -31,11 +39,16 @@ class ShareIntake {
     channel.setMethodCallHandler(_onCall);
     try {
       final first = await channel.invokeListMethod<String>('take');
-      if (first == null || first.isEmpty) return;
       // The system has given them away: when this shell went away meanwhile,
       // the next one gets them.
-      final to = _disposed ? _current : this;
-      if (to != null) unawaited(to.onShared(first));
+      if (first != null && first.isNotEmpty) {
+        final to = _disposed ? _current : this;
+        if (to != null) unawaited(to.onShared(first));
+      }
+      final failed = await channel.invokeMethod<int>('takeFailed');
+      if (failed != null && failed > 0) {
+        (_disposed ? _current : this)?.onFailed?.call(failed);
+      }
     } on MissingPluginException {
       return;
     } on PlatformException catch (e) {
@@ -50,6 +63,10 @@ class ShareIntake {
           if (p is String) p,
       ];
       if (paths.isNotEmpty) unawaited(onShared(paths));
+      return true;
+    }
+    if (call.method == 'failed' && call.arguments is int && !_disposed) {
+      onFailed?.call(call.arguments as int);
       return true;
     }
     throw MissingPluginException();

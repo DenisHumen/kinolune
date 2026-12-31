@@ -131,7 +131,7 @@ impl Inner {
             return Ok(());
         }
         let asker = Asker::new(
-            &self.identity,
+            &self.identity.get(),
             &self.config.name,
             kind_of(self.config.class),
         )?;
@@ -266,17 +266,12 @@ impl Inner {
             let Some(code) = answered.ask.code() else {
                 return;
             };
-            let made = Joiner::start(
-                &self.identity,
-                &answered.ask.name,
-                answered.ask.kind,
-                &code,
-                None,
-            )
-            .and_then(|(mut joiner, mine)| {
-                let intro = joiner.intro(&self.identity, &hello)?;
-                Ok((joiner, [mine, intro]))
-            });
+            let keys = self.identity.get();
+            let made = Joiner::start(&keys, &answered.ask.name, answered.ask.kind, &code, None)
+                .and_then(|(mut joiner, mine)| {
+                    let intro = joiner.intro(&keys, &hello)?;
+                    Ok((joiner, [mine, intro]))
+                });
             match made {
                 Ok((joiner, list)) => {
                     let frame = answered.pair(&list);

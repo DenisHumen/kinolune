@@ -251,6 +251,32 @@ void main() {
       );
     });
 
+    testWidgets('a folder that is there already: said, and another one is a '
+        'tap away (BUG-510)', (t) async {
+      final services = await _open(t, discovery: _nas);
+      await services.createSource(
+        const SourceDraft(
+          type: SourceType.smb,
+          name: 'Films',
+          address: 'smb://192.168.1.10/Media/Movies',
+          username: 'alex',
+        ),
+      );
+      await _startSmb(t, en);
+      await _tapKey(t, 'smb-server-192.168.1.10');
+      await _signIn(t);
+      await _tapKey(t, 'smb-share-Media');
+      await _tapKey(t, 'smb-use-folder');
+      expect(find.text(en.sourcesErrorHoldsAdded), findsOneWidget);
+      expect(find.byKey(const ValueKey('smb-folder-Movies')), findsOneWidget);
+      await _tapKey(t, 'smb-folder-Movies');
+      expect(find.text(en.sourcesErrorHoldsAdded), findsNothing);
+      await _tapKey(t, 'smb-use-folder');
+      expect(find.text(en.sourcesErrorAlreadyAdded), findsOneWidget);
+      expect(find.text(en.sourcesSmbSetupRetry), findsNothing);
+      expect(_fake(services).drafts, hasLength(1));
+    });
+
     testWidgets('pick a folder without knowing any names', (t) async {
       final services = await _open(t, discovery: _nas);
       await _startSmb(t, en);

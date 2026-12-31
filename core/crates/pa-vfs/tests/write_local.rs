@@ -380,3 +380,88 @@ fn every_disk_has_its_own_trash() {
     let paths: Vec<_> = plan.entries.iter().map(|e| e.path.as_str()).collect();
     assert_eq!(paths, ["/pool/Solaris"]);
 }
+
+/// A folder of films as Android gives it to an app: any folder, but only
+/// files that are films by their extension.
+#[derive(Debug)]
+struct FilmsOnly(LocalFs);
+
+impl Vfs for FilmsOnly {
+    fn list(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
+        self.0.list(dir)
+    }
+    fn stat(&self, path: &VfsPath) -> Result<Metadata> {
+        self.0.stat(path)
+    }
+    fn open(&self, path: &VfsPath) -> Result<Box<dyn ByteSource>> {
+        self.0.open(path)
+    }
+    fn as_write(&self) -> Option<&dyn VfsWrite> {
+        Some(self)
+    }
+}
+
+impl VfsWrite for FilmsOnly {
+    fn create_dir(&self, path: &VfsPath) -> Result<()> {
+        self.0.create_dir(path)
+    }
+    fn write_file(
+        &self,
+        path: &VfsPath,
+        offset: u64,
+        data: &mut dyn std::io::Read,
+        len: u64,
+    ) -> Result<u64> {
+        if !path.as_str().ends_with(".mkv") {
+            return Err(VfsError::new(ErrorKind::PermissionDenied, "not a film"));
+        }
+        self.0.write_file(path, offset, data, len)
+    }
+    fn rename(&self, from: &VfsPath, to: &VfsPath) -> Result<()> {
+        self.0.rename(from, to)
+    }
+    fn part_name(&self, name: &str) -> String {
+        files::typed_part_name(name)
+    }
+    fn remove_file(&self, path: &VfsPath) -> Result<()> {
+        self.0.remove_file(path)
+    }
+    fn remove_dir(&self, path: &VfsPath) -> Result<()> {
+        self.0.remove_dir(path)
+    }
+}
+
+/// BUG-643: films are copied into such a folder, go to its trash and come
+/// back to where they were.
+#[test]
+fn a_folder_that_takes_only_films() {
+    let p = |s: &str| VfsPath::parse(s).expect("path");
+    let (from, src) = source();
+    std::fs::create_dir(from.path().join("Solaris (1972)")).expect("mkdir");
+    std::fs::write(from.path().join("Solaris (1972)/Solaris.mkv"), "film").expect("write");
+    let (dir, local) = source();
+    let vfs = FilmsOnly(local);
+    let out = files::copy_between(
+        &src,
+        &p("/Solaris (1972)"),
+        &vfs,
+        &VfsPath::root(),
+        Conflict::KeepBoth,
+        &mut |_, _| true,
+    );
+    out.expect("copy");
+    let film = dir.path().join("Solaris (1972)/Solaris.mkv");
+    assert_eq!(std::fs::read(&film).expect("read"), b"film");
+    assert_eq!(vfs.list(&p("/Solaris (1972)")).expect("list").len(), 1);
+
+    for path in ["/Solaris (1972)/Solaris.mkv", "/Solaris (1972)"] {
+        files::trash(&vfs, &p(path)).expect("trash");
+        assert!(!dir.path().join(&path[1..]).exists());
+        let items = files::list_trash(&vfs).expect("list");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].original, p(path));
+        files::restore(&vfs, &items[0].id, Conflict::Skip).expect("restore");
+        assert_eq!(std::fs::read(&film).expect("read"), b"film");
+        assert!(files::list_trash(&vfs).expect("list").is_empty());
+    }
+}
