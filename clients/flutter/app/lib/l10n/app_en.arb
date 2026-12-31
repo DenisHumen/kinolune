@@ -23,7 +23,7 @@
     }
   },
   "aboutCoreMissing": "Not loaded",
-  "aboutDescription": "{appName} is a free, open-source media player for your own library: movies, shows and music from local folders and network shares. Your library and playback run on your devices, and no account is needed for that. We do not see what you watch. Licensed under the Mozilla Public License 2.0.",
+  "aboutDescription": "{appName} is a free, open-source player for your own library. We do not see what you watch.",
   "@aboutDescription": {
     "placeholders": {
       "appName": {

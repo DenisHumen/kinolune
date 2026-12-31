@@ -92,6 +92,21 @@ class AboutScreen extends StatelessWidget {
                 title: l.aboutAttributionTitle,
                 onTap: () => open(const AttributionsScreen()),
               ),
+              // App Store 5.1.1: the policy is easy to find in the app itself.
+              SettingsLinkTile(
+                key: const ValueKey('about-privacy'),
+                icon: Icons.policy_outlined,
+                title: l.settingsPrivacyPolicy,
+                url: privacyPolicyUrl(l.localeName).toString(),
+                subtitle: privacyPolicyUrl(l.localeName).host,
+              ),
+              SettingsLinkTile(
+                key: const ValueKey('about-terms'),
+                icon: Icons.description_outlined,
+                title: l.plusPaywallTerms,
+                url: plusTermsUrl(l.localeName).toString(),
+                subtitle: plusTermsUrl(l.localeName).host,
+              ),
               SettingsTile(
                 key: const ValueKey('about-build-open'),
                 icon: Icons.build_circle_outlined,
