@@ -20,6 +20,7 @@
     start [-Fresh] [-Exe <path>] [-Kill] [-Sound]   launch the app, open a new run (muted unless -Sound)
     stop                                   close the app, restore the profile (-Fresh)
     restart                                close and start again in the same run (persistence)
+    adopt                                  the app started itself again (an update): go on with the new process
     restore                                restore a profile left aside by -Fresh
     status                                 process, memory, new crashes, log errors
     tree [-All]                            what is on screen (-All: also off-screen)
@@ -640,6 +641,31 @@ function Cmd-Restart {
     Check-Health $run
 }
 
+# The app closed and came back by itself, as after an update. Only the same
+# program, started within this run, and only when the old process is gone: a
+# Kinolune of the user is never taken.
+function Cmd-Adopt {
+    $run = Load-Run
+    if (App-Process $run) { throw "the app of the run is still there (pid $($run.pid))" }
+    $since = [datetime]$run.started
+    $deadline = (Get-Date).AddSeconds([int](Opt 'timeout' 40))
+    $p = $null
+    while (-not $p -and (Get-Date) -lt $deadline) {
+        $p = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($run.exe)) -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $run.exe -and $_.StartTime -gt $since -and [KqNative]::MainWindow($_.Id) -ne [IntPtr]::Zero } |
+            Select-Object -First 1
+        if (-not $p) { Start-Sleep -Milliseconds 400 }
+    }
+    if (-not $p) { throw "no new process of $($run.exe)" }
+    $run.pid = $p.Id
+    $run.stopped = $false
+    $run.muted = $false
+    $run.version = (Get-Item $run.exe).VersionInfo.ProductVersion
+    Save-Run $run
+    Log $run 'START' "came back by itself (pid $($p.Id)), $($run.version)"
+    Check-Health $run
+}
+
 function Restore-Profile($run) {
     $test = Join-Path $run.dir 'profile'
     New-Item -ItemType Directory -Force -Path $test | Out-Null
@@ -944,6 +970,7 @@ switch ($Command.ToLowerInvariant()) {
     'start' { Cmd-Start }
     'stop' { Cmd-Stop }
     'restart' { Cmd-Restart }
+    'adopt' { Cmd-Adopt }
     'restore' { Cmd-Restore }
     'status' { Cmd-Status }
     'tree' { Cmd-Tree }
