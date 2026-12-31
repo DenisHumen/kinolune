@@ -68,7 +68,7 @@ void main() {
       backend: HttpAccountBackend(server.baseUrl),
       store: slow,
       entitlements: MemoryEntitlements(),
-      readAgain: const Duration(milliseconds: 1),
+      readAgain: const Duration(milliseconds: 40),
     );
     addTearDown(c.dispose);
     await c.restore();
