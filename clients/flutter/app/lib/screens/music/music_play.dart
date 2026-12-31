@@ -15,7 +15,9 @@ import '../../services/app_services.dart';
 
 /// Counts plays of library tracks played by [player] in [music].
 class MusicPlayRecorder {
-  MusicPlayRecorder._(this._player, this._music) {
+  MusicPlayRecorder._(this._player, this._music)
+    // The queue of the last run is not a new play (BUG-444).
+    : _current = _player.current?.uri {
     _player.addListener(_onChange);
   }
 

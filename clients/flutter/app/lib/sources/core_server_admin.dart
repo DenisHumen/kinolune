@@ -201,6 +201,7 @@ class _CoreSession implements ServerSession {
     auto: u.auto,
     window: u.window,
     watching: u.watching,
+    disksBusy: u.disksBusy,
   );
 
   @override

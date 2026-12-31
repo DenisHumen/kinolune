@@ -14,7 +14,7 @@
 //! is watching ([`crate::activity`]). A person who presses «install now» is
 //! not asked; [`OsUpdate::watching`] lets the app warn them.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -88,6 +88,9 @@ pub struct OsUpdate {
     /// Devices that are playing something of this server now: an update
     /// restarts it.
     pub watching: usize,
+    /// Data is being copied between the disks: one is being replaced or a
+    /// second copy is made. A restart may make it begin again.
+    pub disks_busy: bool,
 }
 
 /// What to do.
@@ -190,7 +193,7 @@ fn version_of(v: AgentVersion) -> Option<String> {
 }
 
 impl AgentStatus {
-    fn into_update(self, watching: usize) -> OsUpdate {
+    fn into_update(self, watching: usize, disks_busy: bool) -> OsUpdate {
         let u = self.update;
         OsUpdate {
             state: serde_json::from_value(serde_json::Value::String(u.state))
@@ -207,8 +210,28 @@ impl AgentStatus {
             auto: self.settings.auto,
             window: self.settings.window,
             watching,
+            disks_busy,
         }
     }
+}
+
+/// Whether the kernel moves data between disks: RAID (md) fills a disk, btrfs replaces a disk or makes the second copy (BUG-397). The files
+/// of `sys` are readable to everyone and cost nothing.
+fn disks_busy(sys: &Path) -> bool {
+    let any = |dir: &str, file: &str, busy: &[&str]| {
+        std::fs::read_dir(sys.join(dir))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| std::fs::read_to_string(e.path().join(file)).ok())
+            .any(|s| busy.contains(&s.trim()))
+    };
+    any("block", "md/sync_action", &["recover"])
+        || any(
+            "fs/btrfs",
+            "exclusive_operation",
+            &["device replace", "device remove", "balance"],
+        )
 }
 
 /// Why a call to the agent failed.
@@ -274,7 +297,7 @@ impl OsUpdater {
         let body = self.call("GET", "/v1/status", None).await?;
         let status: AgentStatus = serde_json::from_slice(&body)
             .map_err(|e| OsUpdateError::Silent(format!("status: {e}")))?;
-        Ok(status.into_update(watching))
+        Ok(status.into_update(watching, disks_busy(Path::new("/sys"))))
     }
 
     async fn act(&self, action: OsUpdateAction) -> Result<(), OsUpdateError> {
@@ -484,6 +507,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_disk_being_filled_is_seen() {
+        let sys = tempfile::tempdir().unwrap();
+        assert!(!disks_busy(sys.path()), "a system without RAID and btrfs");
+        let put = |file: &str, text: &str| {
+            let file = sys.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        };
+        let (md, btrfs) = (
+            "block/md0/md/sync_action",
+            "fs/btrfs/ab-cd/exclusive_operation",
+        );
+        put("block/sda/size", "1\n");
+        put("fs/btrfs/features/raid1c34", "0\n");
+        put(md, "idle\n");
+        put(btrfs, "none\n");
+        assert!(!disks_busy(sys.path()));
+        for (file, busy, still) in [
+            (md, "recover\n", "check\n"),
+            (btrfs, "device replace\n", "swap activate\n"),
+            (btrfs, "balance\n", "balance paused\n"),
+        ] {
+            put(file, busy);
+            assert!(disks_busy(sys.path()), "{busy}");
+            put(file, still);
+            assert!(!disks_busy(sys.path()), "{still}");
+        }
+    }
+
+    #[test]
     fn the_agent_in_our_words() {
         let s: AgentStatus = serde_json::from_str(
             r#"{"os_version":"45.1","booted":{"digest":"sha256:a","version":"45.1"},
@@ -498,7 +551,7 @@ mod tests {
                 "next_window":"2026-12-18T03:00:00Z"}"#,
         )
         .unwrap();
-        let u = s.into_update(2);
+        let u = s.into_update(2, false);
         assert_eq!(u.state, OsUpdateState::Available);
         assert_eq!(u.version.as_deref(), Some("45.1"));
         assert_eq!(u.available_version.as_deref(), Some("45.2"));
@@ -513,7 +566,7 @@ mod tests {
     fn a_state_of_tomorrow_is_unknown() {
         let s: AgentStatus =
             serde_json::from_str(r#"{"update":{"state":"healing"},"new":1}"#).unwrap();
-        let u = s.into_update(0);
+        let u = s.into_update(0, false);
         assert_eq!(u.state, OsUpdateState::Unknown);
         assert_eq!((u.version, u.available_version), (None, None));
     }

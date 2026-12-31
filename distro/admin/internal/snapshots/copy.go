@@ -29,6 +29,20 @@ type Copier struct {
 	// Files and Bytes copied, special files (sockets, devices) skipped.
 	Files, Skipped int
 	Bytes          int64
+	// Progress hears of bytes as they are written (nil: nobody asks).
+	Progress func(n int64)
+}
+
+// counted tells progress what goes into w.
+type counted struct {
+	w        io.Writer
+	progress func(int64)
+}
+
+func (c counted) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.progress(int64(n))
+	return n, err
 }
 
 // ficlone is ioctl FICLONE: the copy shares the blocks of the original.
@@ -116,9 +130,15 @@ func (c *Copier) file(src, dst string, fi fs.FileInfo) error {
 	}
 	defer out.Close()
 	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, out.Fd(), ficlone, in.Fd()); e != 0 {
-		if _, err := io.Copy(out, in); err != nil {
+		w := io.Writer(out)
+		if c.Progress != nil {
+			w = counted{out, c.Progress}
+		}
+		if _, err := io.Copy(w, in); err != nil {
 			return err
 		}
+	} else if c.Progress != nil {
+		c.Progress(fi.Size())
 	}
 	if err := c.dress(in, out, fi); err != nil {
 		return err
@@ -164,8 +184,12 @@ func (c *Copier) dress(in, out *os.File, fi fs.FileInfo) error {
 		return err
 	}
 	// To the nanosecond: a time cut short would show the file as changed.
-	ts := syscall.NsecToTimespec(fi.ModTime().UnixNano())
-	return syscall.UtimesNano(proc(out), []syscall.Timespec{ts, ts})
+	mtime := syscall.NsecToTimespec(fi.ModTime().UnixNano())
+	atime := mtime
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		atime = st.Atim // in the trash of a folder: when the file was deleted
+	}
+	return syscall.UtimesNano(proc(out), []syscall.Timespec{atime, mtime})
 }
 
 func proc(f *os.File) string { return "/proc/self/fd/" + strconv.Itoa(int(f.Fd())) }

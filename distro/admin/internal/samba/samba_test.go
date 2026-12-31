@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -86,14 +87,14 @@ func TestGuestReadOnlyMedia(t *testing.T) {
 
 func TestSettingsRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "x", "settings.json")
-	if s, err := LoadSettings(p); err != nil || s != (Settings{}) {
+	if s, err := LoadSettings(p); err != nil || !reflect.DeepEqual(s, Settings{}) {
 		t.Fatalf("missing file: %+v %v", s, err)
 	}
-	want := Settings{MediaGuestRead: true, TimeMachineOff: true}
+	want := Settings{MediaGuestRead: true, TimeMachineOff: true, Folders: []Folder{{ID: "0123456789ab", Name: "Фото", Pool: "tank", Dir: "Фото", Everyone: Read, People: map[string]string{"anna": Write}}}}
 	if err := SaveSettings(p, want); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := LoadSettings(p); err != nil || got != want {
+	if got, err := LoadSettings(p); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if err := os.WriteFile(p, []byte("{"), 0o644); err != nil {
@@ -116,6 +117,74 @@ func TestShareCommentsAreEnglish(t *testing.T) {
 		}
 		if !conf["comment = "+sh.Comment] {
 			t.Fatalf("share %s: comment %q not in the rendered config", sh.Name, sh.Comment)
+		}
+	}
+}
+
+func section(conf, name string) map[string]bool {
+	_, rest, _ := strings.Cut(conf, "\n["+name+"]\n")
+	body, _, _ := strings.Cut(rest, "\n[")
+	return lines(body)
+}
+
+func TestFolderAccess(t *testing.T) {
+	people := map[string]string{"anna": Write, "bob": Read, "eve": None}
+	for _, tc := range []struct {
+		name string
+		f    Folder
+		want []string
+		not  []string
+	}{
+		{"everyone writes, but", Folder{Everyone: Write, People: people},
+			[]string{"read only = no", "read list = bob", "invalid users = eve", "valid users = @alpha-users @wheel @alpha-admin"}, []string{"write list = anna"}},
+		{"everyone reads, but", Folder{Everyone: Read, People: people},
+			[]string{"read only = yes", "write list = anna", "invalid users = eve"}, []string{"read list = bob"}},
+		{"only some", Folder{Everyone: None, People: people},
+			[]string{"read only = yes", "write list = anna", "valid users = anna bob"}, []string{"invalid users = eve"}},
+		{"nobody", Folder{Everyone: None}, []string{"read only = yes", "valid users = nobody"}, nil},
+		{"on the way", Folder{Everyone: Write, People: people, MoveTo: "new"},
+			[]string{"read only = yes"}, []string{"read only = no", "write list = anna"}},
+	} {
+		tc.f.Name, tc.f.Pool, tc.f.Dir = "Дім 1", "tank", "Дім 1"
+		l := section(Render(Settings{Folders: []Folder{tc.f}}), "Дім 1")
+		for _, w := range append(tc.want, "path = /var/srv/pools/tank/shares/Дім 1", "guest ok = no") {
+			if !l[w] {
+				t.Errorf("%s: no %q in %v", tc.name, w, l)
+			}
+		}
+		for _, w := range tc.not {
+			if l[w] {
+				t.Errorf("%s: unexpected %q", tc.name, w)
+			}
+		}
+	}
+}
+
+func TestFolderTrashAndVersions(t *testing.T) {
+	f := Folder{Name: "Docs", Pool: "tank", Dir: "Docs", Everyone: Read, Trash: true, Versions: true}
+	l := section(Render(Settings{Folders: []Folder{f}}), "Docs")
+	for _, w := range []string{"vfs objects = shadow_copy2 recycle catia fruit streams_xattr", "recycle:repository = .trash/%U",
+		"shadow:snapdir = /var/srv/pools/tank/snapshots/shares", "shadow:mountpoint = /var/srv/pools/tank/shares"} {
+		if !l[w] {
+			t.Errorf("no %q in %v", w, l)
+		}
+	}
+	f.Trash, f.Versions = false, false
+	if l := section(Render(Settings{Folders: []Folder{f}}), "Docs"); !l["vfs objects = catia fruit streams_xattr"] {
+		t.Errorf("%v", l)
+	}
+}
+
+func TestFolderNames(t *testing.T) {
+	for _, ok := range []string{"Docs", "Сімейні фото 2026", "a-b_c"} {
+		if err := ValidFolderName(ok); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", " a", "a ", "a  b", ".hidden", "a/b", "..", "a]b", "a%U", "a\nroot preexec = x", "a;b", "a#b", "a=b", "a$",
+		"Media", "GLOBAL", "homes", "TimeMachine", strings.Repeat("я", 41), "a\"b", "a\\b", "\xff"} {
+		if ValidFolderName(bad) == nil {
+			t.Errorf("%q accepted", bad)
 		}
 	}
 }

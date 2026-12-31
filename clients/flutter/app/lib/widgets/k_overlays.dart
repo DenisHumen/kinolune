@@ -93,6 +93,44 @@ Future<T?> showKDialog<T>({
   );
 }
 
+/// The text controllers of a window opened by a function. They live as long as
+/// the window is on the screen: it closes over some frames and is laid out
+/// again meanwhile (the keyboard goes down), so disposing of them right after
+/// `await showKDialog` breaks the page (BUG-446). What was typed goes back
+/// with [Navigator.pop].
+class KDialogFields extends StatefulWidget {
+  const KDialogFields({
+    super.key,
+    required this.initial,
+    required this.builder,
+  });
+
+  /// The text each field starts with; one controller for each.
+  final List<String?> initial;
+  final Widget Function(BuildContext context, List<TextEditingController> texts)
+  builder;
+
+  @override
+  State<KDialogFields> createState() => _KDialogFieldsState();
+}
+
+class _KDialogFieldsState extends State<KDialogFields> {
+  late final _texts = [
+    for (final text in widget.initial) TextEditingController(text: text),
+  ];
+
+  @override
+  void dispose() {
+    for (final text in _texts) {
+      text.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _texts);
+}
+
 /// The box of [context] on the screen: a menu opens beside it.
 Rect? globalBoxOf(BuildContext context) {
   final box = context.findRenderObject();

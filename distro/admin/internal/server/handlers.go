@@ -415,7 +415,7 @@ func (s *Server) powerStatus(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 		s.systemError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"inhibitors": inh})
+	writeJSON(w, http.StatusOK, map[string]any{"inhibitors": append(inh, s.poolWork(r.Context())...)})
 }
 
 // power is two-step: the first POST returns 409 confirmation_required with
@@ -488,7 +488,7 @@ func (s *Server) confirmedFor(w http.ResponseWriter, r *http.Request, sess *auth
 			"action":        action,
 			"confirm_token": token,
 			"expires_in":    int(ttl / time.Second),
-			"inhibitors":    inh,
+			"inhibitors":    append(inh, s.poolWork(r.Context())...),
 		})
 		return false
 	}

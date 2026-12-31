@@ -457,3 +457,28 @@ func TestHostileDisk(t *testing.T) {
 		t.Fatalf("%v", es)
 	}
 }
+
+// A pool that lacks a disk is open for reading only (BUG-421): it is copied all
+// the same, and what a job that was cut off left there waits.
+func TestPoolForReadingOnly(t *testing.T) {
+	n := newNAS(t, oldPasswd, oldGroup)
+	fill(t, n)
+	v := n.disk(t, "300M")
+	n.job(t, v.ID)
+	top := n.lab.Paths.Pools + "/tank"
+	left := top + "/snapshots/.backup-" + v.ID + "-photos"
+	btrfslab.Must(t, "btrfs", "-q", "subvolume", "create", left)
+	btrfslab.Must(t, "mount", "-o", "remount,ro", top)
+	n.now = n.now.AddDate(0, 0, 1)
+	if st := n.job(t, v.ID); st.Error != "" {
+		t.Fatalf("%+v", st)
+	}
+	if err := n.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	btrfslab.Must(t, "mount", "-o", "remount,rw", top)
+	n.job(t, v.ID)
+	if _, err := os.Lstat(left); err == nil {
+		t.Fatal("what was left stays")
+	}
+}

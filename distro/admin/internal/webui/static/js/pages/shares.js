@@ -5,13 +5,16 @@
 // through PUT /api/v1/sharing.
 
 import { put } from '../api.js';
+import { poolTitle } from '../store.js';
 import {
-  alert, caption, copyButton, empty, errText, errorBox, h, has, kv, linkButton,
+  alert, caption, empty, errText, errorBox, h, kv, linkButton,
   objectPage, panel, settingRow, skeleton, status, t, table, tn, toast,
 } from '../ui.js';
-
-/** The localized label of a share by its name (never the server comment). */
-export const shareLabel = (name) => (has(`share.name.${name}`) ? t(`share.name.${name}`) : name);
+import {
+  address, addresses, canMove, changeFolder, createButton, folderAccess, folderAlert, folderState, folderWord, hosts, macAddr, moveFolder, removeFolder,
+  shareLabel, winAddr,
+} from './folders.js';
+import { liveHeader, ready, slot } from './storage.js';
 
 // The shares the server can export (openapi Sharing.shares[].name). TimeMachine
 // leaves the server list when it is turned off; we keep it in the table (and its
@@ -34,15 +37,6 @@ function groupLevel(store) {
   return sh.data ? 'ok' : 'unknown';
 }
 
-/** Host part of the addresses: the hostname, "<host>.local" for the Mac when it is a bare name. */
-function hosts(ctx) {
-  const host = (ctx.host && ctx.host()) || 'kinolune';
-  return { win: host, mac: host.includes('.') ? host : `${host}.local` };
-}
-
-const winAddr = (ctx, name) => `\\\\${hosts(ctx).win}\\${name}`;
-const macAddr = (ctx, name) => `smb://${hosts(ctx).mac}/${name}`;
-
 /** Rows for the known shares, merged with what the server returned (+ unknown extra shares). */
 function shareRows(data) {
   const list = (data && data.shares) || [];
@@ -57,6 +51,7 @@ function shareRows(data) {
 /** Who can open a share, as a short phrase. */
 function accessText(row, data) {
   if (!row.on) return t('share.access.off');
+  if (row.folder) { const st = folderState(row); return st ? st.word : folderAccess(row.folder); }
   if (row.name === 'Media') return data && data.media_guest_read ? t('share.access.guest') : t('share.access.users');
   if (row.name === 'Users') return t('share.access.own');
   return row.guest ? t('share.access.guest') : t('share.access.users');
@@ -65,12 +60,11 @@ function accessText(row, data) {
 /** A share's lamp follows the SMB service too: it never reads healthy while sharing is stopped. */
 const accessLevel = (row, st) => {
   if (!row.on) return 'off';
+  const own = folderState(row);
+  if (own) return own.level;
   const smb = smbUnit(st);
   return !smb || smb.active_state === 'active' ? 'ok' : smb.active_state === 'failed' ? 'bad' : 'off';
 };
-
-/** An address with its copy button; plain text so it can be selected. */
-const address = (text, what) => h('span.row', h('span', text), copyButton(text, what));
 
 /** The "file sharing is stopped" alert with a link to the SMB service. */
 function smbAlert(store) {
@@ -154,7 +148,7 @@ export async function group(main, ctx) {
     href: (r) => `#/shares/${encodeURIComponent(r.name)}`,
     empty: t('share.none'),
   });
-  const tablePanel = panel({ title: t('share.folders'), testid: 'shares-panel' }, tbl);
+  const tablePanel = panel({ title: t('share.folders'), testid: 'shares-panel', tools: createButton(ctx, { small: true }) }, tbl);
   const how = caption(t('share.how'));
   let built = false;
 
@@ -185,6 +179,9 @@ export async function group(main, ctx) {
 export async function share(main, ctx) {
   const store = ctx.store;
   const name = ctx.params.name;
+  await ready(ctx, ['sharing']);
+  if (!ctx.alive()) return;
+  if (((store.data('sharing') || {}).shares || []).some((x) => x.name === name && x.folder)) { folderPage(main, ctx, name); return; }
   const label = shareLabel(name);
   const known = KNOWN.includes(name);
   const levelOf = (s) => {
@@ -250,4 +247,51 @@ export async function share(main, ctx) {
       syncSwitch(setting, name === 'Media' ? data.media_guest_read : data.time_machine);
     }
   });
+}
+
+// --- a folder somebody made (DIST-047) ----------------------------------------------------------
+
+function folderPage(main, ctx, name) {
+  const store = ctx.store;
+  const setHead = liveHeader(main, ctx);
+  const content = h('div.content');
+  const alerts = slot(content);
+  const body = slot(content);
+  ctx.watch(['sharing', 'services', 'storage'], (s) => {
+    const st = sourceState(s, ctx);
+    const row = shareRows(s.data('sharing')).find((r) => r.name === name && r.folder);
+    if (!row) {
+      setHead({ level: 'unknown', levelLabel: t('level.unknown'), name, fact: '', actions: [] });
+      alerts(null);
+      body('gone', () => panel({ title: t('share.folder') },
+        empty(t('share.unknown', { name }), linkButton({ label: t('share.back'), href: '#/shares', icon: 'back', small: true }))));
+      return;
+    }
+    const f = row.folder;
+    const level = accessLevel(row, s);
+    const moving = Boolean(f.move_to);
+    const wait = moving ? t('folder.err_moving') : undefined;
+    const cur = () => (shareRows(store.data('sharing')).find((r) => r.name === name) || row).folder;
+    setHead({
+      level, levelLabel: t(`level.${level}`), name, fact: t('folder.on_pool', { pool: poolTitle(f.pool) }), testid: 'share',
+      actions: [
+        { label: t('folder.change'), testid: 'folder-change', disabled: moving, title: wait, onClick: () => changeFolder(ctx, cur()) },
+        { label: t('folder.move'), testid: 'folder-move', disabled: moving || !canMove(f), title: wait || (canMove(f) ? undefined : t('folder.move_one_pool')), onClick: () => moveFolder(ctx, cur()) },
+        { label: t('folder.remove'), kind: 'danger', testid: 'folder-remove', disabled: moving, title: wait, onClick: () => removeFolder(ctx, cur()) },
+      ],
+    });
+    const smb = smbAlert(s), own = folderAlert(row);
+    alerts(JSON.stringify([Boolean(smb), row.state, f.move_to, f.move_error, Boolean(st.warn)]), () => h('div.stack.tight', smb, own, st.warn));
+    body(JSON.stringify([f, row.path, hosts(ctx)]), () => h('div.stack',
+      panel({ title: t('folder.addresses'), testid: 'share-info' }, kv(addresses(ctx, name), { testid: 'share-kv' })),
+      panel({ title: t('share.settings'), testid: 'folder-settings' }, kv([
+        [t('folder.everyone'), folderWord(f.everyone)],
+        ...Object.keys(f.people || {}).sort().map((u) => [t('folder.person', { name: u }), folderWord(f.people[u])]),
+        [t('folder.trash'), f.trash ? t('folder.on') : t('folder.off')],
+        [t('folder.versions'), f.versions ? t('folder.on') : t('folder.off')],
+        [t('share.path'), row.path, { mono: true }],
+      ], { testid: 'folder-kv' })),
+      caption(t('folder.how'))));
+  });
+  main.append(content);
 }

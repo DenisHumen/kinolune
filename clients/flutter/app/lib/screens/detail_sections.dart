@@ -298,8 +298,18 @@ class DetailFacts extends StatelessWidget {
               ],
             ),
           ),
-        for (final b in badges) TechBadge(b),
-        ...ratingChips(context, ratings),
+        // Together: where the line is too short they all go to the next one,
+        // not the last of them alone.
+        if (badges.isNotEmpty || ratings.isNotEmpty)
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final b in badges) TechBadge(b),
+              ...ratingChips(context, ratings),
+            ],
+          ),
       ],
     );
   }

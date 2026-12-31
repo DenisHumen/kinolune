@@ -925,6 +925,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         name: movies ? l.librarySearchMovies : l.librarySearchShows,
         controller: _searchCtl,
         child: TextField(
+          autocorrect: false,
           key: const ValueKey('library-tab-search'),
           controller: _searchCtl,
           focusNode: _searchFocus,

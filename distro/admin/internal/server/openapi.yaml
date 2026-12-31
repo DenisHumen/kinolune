@@ -95,6 +95,49 @@ components:
       properties:
         goal: {type: string, enum: [max_space, mirror, balanced, safe]}
         disks: {type: array, items: {type: string}, description: ids from GET /api/v1/storage}
+    PoolChanging:
+      type: object
+      description: New disks or another protection on a pool with files (DIST-046). Goes on after a restart.
+      properties:
+        goal: {type: string}
+        phase: {type: string, enum: [convert, remove, spread, grow]}
+        progress: {type: number, description: "0–1 of the phase, -1 unknown"}
+        back: {type: boolean, description: the change is being taken back}
+        can_cancel: {type: boolean}
+        error: {type: string, description: "why it has stopped; empty while it runs"}
+    PoolShape:
+      type: object
+      properties:
+        goal: {type: string}
+        disks: {type: integer}
+        layout: {type: string}
+        unused: {type: integer, description: bytes of the disks that this shape cannot use}
+        capacity: {type: integer, description: bytes for files}
+        tolerates: {type: integer, description: disks that may die}
+    PoolChangePlan:
+      type: object
+      properties:
+        now: {$ref: "#/components/schemas/PoolShape"}
+        then: {$ref: "#/components/schemas/PoolShape"}
+        used: {type: integer}
+        need: {type: integer, description: bytes the files need in the new shape}
+        seconds: {type: integer, description: a rough time}
+        refuse: {type: string, enum: [busy, degraded, away, too_few, no_room, nothing, parity_remove, parity_goal, parity_disk, needs_new_pool, too_late], description: "why it is not possible; absent when it is"}
+    PoolChangeRequest:
+      type: object
+      properties:
+        goal: {type: string, description: "absent: as it is"}
+        disks: {type: array, items: {type: string}, description: ids of free disks to add}
+        remove: {type: array, items: {type: integer}, description: devids of members to take out}
+        erase_copies: {type: boolean}
+        admin_password: {type: string, format: password, description: not needed for a plan}
+    PoolPart:
+      type: object
+      properties:
+        files: {type: integer}
+        bytes: {type: integer}
+        more: {type: boolean, description: "counting took too long, there is more"}
+        names: {type: array, items: {type: string}}
     SnapshotPolicy:
       type: object
       description: What is kept (DIST-027). Snapshots of the last `protect` days are never deleted automatically.
@@ -109,7 +152,7 @@ components:
       type: object
       properties:
         pool: {type: string}
-        subvolume: {type: string, enum: [media, photos]}
+        subvolume: {type: string, enum: [media, photos, shares]}
         policy: {$ref: "#/components/schemas/SnapshotPolicy"}
         default_policy: {$ref: "#/components/schemas/SnapshotPolicy"}
         paused:
@@ -134,7 +177,7 @@ components:
       required: [pool, subvolume]
       properties:
         pool: {type: string}
-        subvolume: {type: string, enum: [media, photos]}
+        subvolume: {type: string, enum: [media, photos, shares]}
         snapshot: {type: string}
     BackupPlan:
       type: object
@@ -148,7 +191,7 @@ components:
         bucket: {type: string}
         prefix: {type: string, description: Folder in the bucket}
         region: {type: string}
-        sources: {type: array, items: {type: string}, description: "`users`, `<pool>/photos`, `<pool>/media`"}
+        sources: {type: array, items: {type: string}, description: "`users`, `<pool>/photos`, `<pool>/media`, `<pool>/shares`"}
         every: {type: string, enum: [daily, weekly]}
         at: {type: string, example: "03:00"}
         enabled: {type: boolean}
@@ -230,6 +273,8 @@ components:
             md_level: {type: string, enum: [raid5, raid6]}
             data: {type: string}
             metadata: {type: string}
+        layout: {type: string}
+        unused: {type: integer, description: bytes of the disks that this shape cannot use}
         capacity: {type: integer, description: bytes for files}
         tolerates: {type: integer, description: disks that may fail}
         unused: {type: integer, description: bytes of the disks the layout cannot use}
@@ -270,10 +315,42 @@ components:
           items:
             type: object
             properties:
-              name: {type: string, enum: [Media, Users, TimeMachine]}
+              name: {type: string, description: "Media, Users, TimeMachine, or the name of a folder people made"}
               comment: {type: string}
               path: {type: string}
               guest: {type: boolean}
+              folder:
+                allOf: [{$ref: "#/components/schemas/Folder"}]
+                description: Only of folders people made
+              state:
+                type: object
+                description: Only with `folder`
+                properties:
+                  away: {type: boolean, description: "the pool is not mounted, or the files are not on it"}
+                  moved: {type: number, description: "how much of a move is done, 0 to 1"}
+    FolderAccess: {type: string, enum: [none, read, write]}
+    FolderSettings:
+      type: object
+      required: [name, everyone]
+      properties:
+        name: {type: string, maxLength: 40, description: "letters, digits, single spaces, `-` and `_`"}
+        everyone: {$ref: "#/components/schemas/FolderAccess"}
+        people:
+          type: object
+          description: What some users may do instead, by user name
+          additionalProperties: {$ref: "#/components/schemas/FolderAccess"}
+        trash: {type: boolean, description: "deleted files stay in `.trash` for 30 days"}
+        versions: {type: boolean, description: "the folder shows the previous versions of the pool"}
+    Folder:
+      allOf:
+        - {$ref: "#/components/schemas/FolderSettings"}
+        - type: object
+          properties:
+            id: {type: string}
+            pool: {type: string}
+            dir: {type: string, description: "folder in `<pool>/shares`; stays when the name changes"}
+            move_to: {type: string, description: "the pool the files are being copied to; read-only meanwhile"}
+            move_error: {type: string, enum: [no_room, failed], description: "why the last move did not happen"}
     SSH:
       type: object
       properties:
@@ -495,6 +572,9 @@ components:
         unmountable: {type: boolean}
     Inhibitor:
       type: object
+      description: >-
+        A lock of logind, or work on a storage pool: who is kinolune-storage,
+        why is "<pool>: rebuilding" or "<pool>: checking".
       properties:
         what: {type: string}
         who: {type: string}
@@ -967,6 +1047,100 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Sharing"}
+  /api/v1/sharing/folders:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Make a shared folder on a pool (DIST-047)
+      description: |
+        409 says why in `message`: `name_taken`, `files_there` (files of a removed folder with this name:
+        repeat with `adopt`), `pool_away`, `too_many`. 400 with `name`: the name will not do.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: "#/components/schemas/FolderSettings"}
+                - type: object
+                  required: [pool]
+                  properties:
+                    pool: {type: string}
+                    adopt: {type: boolean, description: "take the files that are there"}
+      responses:
+        "201":
+          description: Made
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sharing"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/sharing/folders/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Change the name, the access, the trash and the previous versions; all fields are replaced
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FolderSettings"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sharing"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Take the folder off the network; its files stay unless erase_files is set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                erase_files: {type: boolean}
+                admin_password: {type: string, description: "needed with erase_files"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sharing"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/sharing/folders/{id}/move:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Move the files to another pool, in the background; the folder is read-only meanwhile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pool]
+              properties:
+                pool: {type: string}
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sharing"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/ssh:
     get:
       summary: SSH server state (off by default, keys only)
@@ -1051,7 +1225,7 @@ paths:
                       properties:
                         id: {type: string}
                         key: {type: string}
-                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors]}
+                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change]}
                         level: {type: string, enum: [info, warning, critical]}
                         params: {type: object, additionalProperties: {type: string}}
                         first: {type: string, format: date-time}
@@ -1084,6 +1258,7 @@ paths:
                       type: object
                       properties:
                         name: {type: string}
+                        title: {type: string, description: "What people call it; absent: the name (DIST-046)"}
                         layout: {type: string, example: "mdadm raid5, btrfs single/dup"}
                         mounted: {type: boolean}
                         size: {type: integer}
@@ -1092,11 +1267,13 @@ paths:
                           type: object
                           description: DIST-017; absent when the storage helper did not answer
                           properties:
-                            state: {type: string, enum: [ok, degraded, rebuilding, checking, down, unknown], description: "ok only when mounted, complete and checked"}
+                            state: {type: string, enum: [ok, degraded, rebuilding, checking, changing, down, unknown], description: "ok only when mounted, complete and checked"}
+                            change: {$ref: "#/components/schemas/PoolChanging"}
                             rebuild: {type: number, description: 0–1 of a running rebuild, -1 none}
                             interrupted: {type: boolean, description: the last replacement of a disk was cut off, nothing fills the new disk (BUG-396)}
                             one_copy: {type: boolean, description: "all disks are there, but part of the pool lies on one of them only; the system makes the second copy by itself (BUG-396)"}
                             folder_away: {type: boolean, description: "the pool is mounted, its media folder is not; a restart brings it back (BUG-396)"}
+                            read_only: {type: boolean, description: "a disk was missing at the start: files can be read, nothing can be written until it is replaced or back (BUG-421)"}
                             problem: {type: string, enum: [disk_missing, two_same, disk_older, refused, check_failed], description: why the pool is not mounted or its check failed (BUG-396)}
                             old_disks:
                               type: array
@@ -1130,6 +1307,122 @@ paths:
                         has_data: {type: boolean}
                         labels: {type: array, items: {type: string}, description: Labels of its filesystems}
                         copies: {type: boolean, description: "Formatted for backup copies: erasing needs erase_copies"}
+  /api/v1/storage/pools/{name}:
+    put:
+      security: [{session: [], csrf: []}]
+      summary: "Rename a pool for people; its folders stay (DIST-046)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, properties: {title: {type: string, maxLength: 40}}}}}}
+      responses:
+        "200": {description: OK}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: "Erase a pool and free its disks (DIST-046)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [admin_password, confirm], properties: {admin_password: {type: string, format: password}, confirm: {type: string, description: the title of the pool as typed by the person}}}}}}
+      responses:
+        "200": {description: OK}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/pools/{name}/contents:
+    get:
+      security: [{session: []}]
+      summary: "What would go with the pool (DIST-046)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {contents: {type: object, properties: {away: {type: boolean}, folders: {type: array, items: {type: string}}, media: {$ref: "#/components/schemas/PoolPart"}, photos: {$ref: "#/components/schemas/PoolPart"}, shares: {$ref: "#/components/schemas/PoolPart"}, backups: {$ref: "#/components/schemas/PoolPart"}, versions: {type: integer}, copies: {type: array, items: {type: string}}}}}}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/pools/{name}/plan:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "What a change gives, before anything is done (DIST-046)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PoolChangeRequest"}}}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {plan: {$ref: "#/components/schemas/PoolChangePlan"}}}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/pools/{name}/change:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Add or take out disks, change the protection (DIST-046)"
+      description: "Runs in the background, GET /api/v1/storage shows pools[].health.change. 409 carries the reason as the message, see PoolChangePlan.refuse."
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PoolChangeRequest"}}}}
+      responses:
+        "202": {description: Started}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/pools/{name}/change/cancel:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Take a running change back (DIST-046)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}}}}
+      responses:
+        "200": {description: OK}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/pools/{name}/change/retry:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Go on with a change that has stopped (DIST-046)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}}}}
+      responses:
+        "200": {description: OK}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/pools/{name}/detach:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Disconnect a pool; the files stay on its disks (DIST-046)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}}}}
+      responses:
+        "200": {description: OK}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/found:
+    get:
+      security: [{session: []}]
+      summary: "Pools on the disks that are not connected (DIST-046)"
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {pools: {type: array, items: {type: object}}}}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/attach:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Connect a pool that was found (DIST-046)"
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [uuid, name, admin_password], properties: {uuid: {type: string}, name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}, admin_password: {type: string, format: password}}}}}}
+      responses:
+        "201": {description: Connected}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/storage/pools/{name}/replace:
     post:
       security: [{session: [], csrf: []}]
@@ -1182,7 +1475,7 @@ paths:
       summary: Erase the chosen disks and build a pool (administrator's password)
       description: >-
         mdadm RAID 5/6 when the goal needs it, btrfs with the plan's profiles,
-        subvolumes media, photos and backups, mount units for every boot; the
+        subvolumes media, photos, shares and backups, mount units for every boot; the
         media subvolume appears as /var/srv/media/<name> for Samba and the
         media server.
       requestBody:
