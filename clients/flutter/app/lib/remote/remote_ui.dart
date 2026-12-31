@@ -219,8 +219,15 @@ class _RemoteScreenState extends State<RemoteScreen> {
     }
   }
 
-  Future<void> _send(RemoteButton button, {int ms = 0}) async {
-    final ok = await _c.send(_deviceId, RemoteCommand(button, ms: ms));
+  Future<void> _send(
+    RemoteButton button, {
+    int ms = 0,
+    bool held = false,
+  }) async {
+    final ok = await _c.send(
+      _deviceId,
+      RemoteCommand(button, ms: ms, held: held),
+    );
     if (ok || !mounted) return;
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
@@ -312,7 +319,11 @@ class _RemoteScreenState extends State<RemoteScreen> {
                         ..._transport(context, p),
                         const SizedBox(height: 18),
                         if (p.state.pad) ...[
-                          RemoteWheel(size: wheel, onPress: _send),
+                          RemoteWheel(
+                            size: wheel,
+                            onPress: _send,
+                            onHeld: (b) => _send(b, held: true),
+                          ),
                           const SizedBox(height: 18),
                         ],
                         _keys(context, p),
@@ -366,7 +377,11 @@ class _RemoteScreenState extends State<RemoteScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             if (p.state.pad) ...[
-                              RemoteWheel(size: wheel, onPress: _send),
+                              RemoteWheel(
+                                size: wheel,
+                                onPress: _send,
+                                onHeld: (b) => _send(b, held: true),
+                              ),
                               const SizedBox(height: 14),
                             ],
                             _keys(context, p),
