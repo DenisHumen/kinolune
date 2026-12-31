@@ -605,9 +605,9 @@ void main() {
           UpdatePrefs.lastCheck,
           '${now.millisecondsSinceEpoch}',
         );
-        await host.close();
         final c = controller(windows);
         await c.start();
+        await host.close();
         await c.tick();
         int failed() => logs
             .where((l) => l.contains('Scheduled update check failed'))
@@ -616,10 +616,13 @@ void main() {
         now = now.add(UpdateSchedule.tick);
         await c.tick();
         expect(failed(), 1);
-        now = now.add(UpdateSchedule.retry);
-        await c.tick();
-        await c.tick();
-        expect(failed(), 1, reason: 'woke from sleep: a minute later');
+        // Half an hour after the try it is time again, step by step: a longer
+        // gap would mean that the computer slept.
+        for (var i = 0; i < 2; i++) {
+          now = now.add(UpdateSchedule.tick);
+          await c.tick();
+        }
+        expect(failed(), 2);
       },
     );
 
