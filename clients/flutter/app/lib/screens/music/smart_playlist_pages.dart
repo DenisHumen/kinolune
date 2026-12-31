@@ -3,6 +3,8 @@
 // Smart playlists (MUS-003 [P1]): the rule editor and the playlist page,
 // whose tracks are the rules evaluated over the library right now.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/music/smart_playlists.dart';
@@ -12,12 +14,12 @@ import '../../services/app_services.dart';
 import '../../widgets/artwork.dart' show kDemoArtScheme;
 import '../../widgets/focusable.dart';
 import '../../widgets/liquid_tabs.dart';
-import '../../widgets/undo_snack.dart';
 import '../detail_actions.dart';
 import 'music_dialog.dart';
 import 'music_pages.dart';
 import 'music_widgets.dart' show PlaylistArt, playlistCovers;
 import 'playlist_io.dart';
+import 'playlist_menu.dart';
 
 String smartFieldLabel(AppLocalizations l, SmartField f) => switch (f) {
   SmartField.genre => l.musicSmartFieldGenre,
@@ -382,19 +384,8 @@ class _SmartPlaylistScreenState extends State<SmartPlaylistScreen> {
                 label: l.musicSmartDelete,
                 icon: Icons.delete_outline_rounded,
                 destructive: true,
-                // QA-015: at once, with «Отменить» (the files' pattern).
-                onPick: () async {
-                  final nav = Navigator.of(context);
-                  final messenger = ScaffoldMessenger.maybeOf(context);
-                  await store.delete(p.id);
-                  nav.maybePop();
-                  final undone = await showUndoSnack(
-                    messenger,
-                    message: l.musicSmartDeleted(p.name),
-                    undoLabel: l.commonUndo,
-                  );
-                  if (undone) await store.save(p);
-                },
+                onPick: () =>
+                    unawaited(deleteSmartPlaylist(context, p, close: true)),
               ),
             ]),
           ],

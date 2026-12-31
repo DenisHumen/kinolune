@@ -52,6 +52,7 @@ import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../theme/kinolune_theme.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
 import '../widgets/k_waiting.dart';
@@ -1324,7 +1325,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                         Transform.translate(
                           offset: const Offset(-10, 0),
                           child: RowButton(
-                            icon: Icons.arrow_back_rounded,
+                            icon: paBackIcon,
                             label: l.commonBack,
                             onPressed: () => Navigator.of(context).maybePop(),
                           ),

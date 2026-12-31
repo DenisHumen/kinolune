@@ -30,6 +30,7 @@ import '../../../l10n/l10n.dart';
 import '../../../platform/form_factor.dart';
 import '../../../services/app_services.dart';
 import '../../../services/external_links.dart';
+import '../../../widgets/back_icon.dart';
 import '../../../widgets/focusable.dart';
 import '../../../widgets/k_waiting.dart';
 import '../../../widgets/thing_row.dart' show RowButton;
@@ -350,7 +351,7 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
                         label: l.commonBack,
                         filled: true,
                         onPressed: _back,
-                        icon: Icons.arrow_back_rounded,
+                        icon: paBackIcon,
                       ),
                     const SizedBox(width: 8),
                     Expanded(

@@ -36,6 +36,7 @@ import '../system/media_session.dart';
 import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
 import '../tracks/track_policy.dart';
+import '../ui/back_icon.dart';
 import '../ui/focus_button.dart';
 import '../ui/focus_look.dart';
 import '../ui/player_glyphs.dart';
@@ -3950,7 +3951,7 @@ class _Osd extends StatelessWidget {
                           visible: visible,
                           duration: fade,
                           child: FocusIconButton(
-                            icon: Icons.arrow_back_rounded,
+                            icon: paBackIcon,
                             tooltip: l.back,
                             onPressed: state.exit,
                           ),

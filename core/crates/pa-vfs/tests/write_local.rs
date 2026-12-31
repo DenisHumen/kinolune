@@ -125,6 +125,52 @@ fn a_cancelled_copy_leaves_nothing_behind() {
     assert!(film.join("film.mkv").exists(), "the original stays");
 }
 
+/// BUG-454: a cancel pressed when the last bytes are already on their way
+/// still leaves nothing on the target.
+#[test]
+fn a_cancel_at_the_very_end_counts() {
+    let (a, src) = source();
+    let (b, dst) = source();
+    std::fs::write(a.path().join("a.bin"), vec![7u8; 1 << 20]).expect("write");
+    let from = VfsPath::parse("/a.bin").expect("path");
+    let mut ends = 0;
+    let e = files::copy_between(
+        &src,
+        &from,
+        &dst,
+        &VfsPath::root(),
+        Conflict::KeepBoth,
+        &mut |done, total| {
+            ends += u32::from(done == total);
+            ends < 2
+        },
+    )
+    .expect_err("cancelled");
+    assert_eq!(e.kind(), ErrorKind::Cancelled);
+    let left = std::fs::read_dir(b.path()).expect("read_dir").count();
+    assert_eq!(left, 0);
+}
+
+/// BUG-454: a copy into the folder of its original never replaces the
+/// original with itself.
+#[test]
+fn a_copy_next_to_the_original_keeps_it() {
+    let (dir, vfs) = source();
+    std::fs::write(dir.path().join("a.bin"), b"data").expect("write");
+    let out = files::copy_within(
+        &vfs,
+        &VfsPath::parse("/a.bin").expect("path"),
+        &VfsPath::root(),
+        Conflict::Replace,
+        &mut |_, _| true,
+    )
+    .expect("copy");
+    assert_eq!(out.path.as_str(), "/a (2).bin");
+    for name in ["a.bin", "a (2).bin"] {
+        assert_eq!(std::fs::read(dir.path().join(name)).expect(name), b"data");
+    }
+}
+
 #[test]
 fn foreign_part_is_not_resumed() {
     let (dir, vfs) = source();

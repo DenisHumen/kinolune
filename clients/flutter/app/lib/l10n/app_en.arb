@@ -3177,6 +3177,18 @@
   "@filesNoFolders": {
     "description": "The window «Move to…»: the folder holds no folders."
   },
+  "filesNowIn": "“{name}” is now in “{place}”",
+  "@filesNowIn": {
+    "description": "A file was copied or moved to another folder.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
   "filesNowhere": "There is nowhere to upload: add a source that can be written.",
   "@filesNowhere": {
     "description": "No personal storage."
@@ -3291,15 +3303,6 @@
   "filesUploadDone": "Uploaded",
   "@filesUploadDone": {
     "description": "Upload state."
-  },
-  "filesUploadFailed": "Failed: {reason}",
-  "@filesUploadFailed": {
-    "description": "Upload state.",
-    "placeholders": {
-      "reason": {
-        "type": "String"
-      }
-    }
   },
   "filesUploadWaiting": "Waiting",
   "@filesUploadWaiting": {

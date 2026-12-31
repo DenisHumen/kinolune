@@ -30,6 +30,7 @@ import '../services/app_services.dart';
 import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/art_room.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'field_sources.dart';
@@ -1178,7 +1179,7 @@ class _ReviewQuestionState extends State<ReviewQuestion> {
               offset: const Offset(-10, 0),
               child: RowButton(
                 key: const ValueKey('review-back'),
-                icon: Icons.arrow_back_rounded,
+                icon: paBackIcon,
                 label: l.commonBack,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),

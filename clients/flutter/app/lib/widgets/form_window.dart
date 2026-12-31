@@ -27,6 +27,7 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'back_icon.dart';
 import 'focusable.dart';
 import 'glass_pill.dart';
 import 'k_overlays.dart';
@@ -285,7 +286,7 @@ class _FormWindowState extends State<FormWindow> {
           if (back != null) ...[
             RowButton(
               key: const ValueKey('form-back'),
-              icon: Icons.arrow_back_rounded,
+              icon: paBackIcon,
               label: l.commonBack,
               onPressed: widget.locked ? null : back,
             ),

@@ -196,6 +196,20 @@ void main() {
       expect(_key('files-uploads'), findsNothing);
     });
 
+    testWidgets('the capsule of finished uploads leaves (BUG-454)', (t) async {
+      final env = await _open(t);
+      await _openFiles(t, env);
+      pickUploads = ({required bool media, String? title}) async => [
+        const UploadRequest('/pick/IMG_0001.mp4'),
+      ];
+      await _tapKey(t, 'files-upload', 8);
+      expect(find.text(ru.filesUploadsDone), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await settle(t, 8);
+      expect(_key('files-uploads'), findsNothing);
+      expect(_key('files-entry-IMG_0001.mp4'), findsOneWidget);
+    });
+
     testWidgets('a failed upload says why and retries', (t) async {
       final env = await _open(t);
       await _openFiles(t, env);
@@ -204,10 +218,7 @@ void main() {
         const UploadRequest('/pick/a.mp4'),
       ];
       await _tapKey(t, 'files-upload', 10);
-      expect(
-        find.text(ru.filesUploadFailed(ru.filesErrUnavailable)),
-        findsOneWidget,
-      );
+      expect(find.text(ru.filesErrUnavailable), findsOneWidget);
       await _tapKey(t, 'files-upload-retry-a.mp4', 10);
       expect(env.files.exists(env.nas, 'a.mp4'), isTrue);
     });
@@ -272,8 +283,16 @@ void main() {
       await _menu(t, 'Заметки.txt', 'copy');
       await _tapKey(t, 'files-pick-Фильмы', 6);
       await _tapKey(t, 'files-pick-here', 10);
+      expect(find.text('«Заметки.txt» теперь в «Фильмы»'), findsOneWidget);
       expect(env.files.exists(env.nas, 'Фильмы/Заметки.txt'), isTrue);
       expect(env.files.exists(env.nas, 'Заметки.txt'), isTrue);
+
+      // BUG-454: into its own folder it is a second copy, without a question.
+      await _menu(t, 'Заметки.txt', 'copy');
+      await _tapKey(t, 'files-pick-here', 10);
+      expect(_key('files-conflict'), findsNothing);
+      expect(env.files.exists(env.nas, 'Заметки.txt'), isTrue);
+      expect(env.files.exists(env.nas, 'Заметки (2).txt'), isTrue);
     });
 
     for (final tv in [false, true]) {

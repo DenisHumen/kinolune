@@ -20,6 +20,7 @@
 // About open it again.
 
 import '../account/account_entry.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
 import 'dart:async';
@@ -467,7 +468,7 @@ class _BottomRow extends StatelessWidget {
           if (onBack case final back?)
             KButton(
               key: const ValueKey('onboarding-back'),
-              icon: Icons.arrow_back,
+              icon: paBackIcon,
               label: l.onboardingBack,
               tall: last,
               onPressed: back,

@@ -21,6 +21,7 @@ import '../play_request.dart';
 import '../subtitles/subtitle_search.dart';
 import '../subtitles/subtitle_style.dart';
 import '../trickplay.dart';
+import '../ui/back_icon.dart';
 import '../ui/focus_button.dart';
 import '../ui/focus_look.dart';
 import '../ui/min_tap_target.dart';
@@ -248,7 +249,7 @@ class OsdSidePanel extends StatelessWidget {
               if (page)
                 FocusIconButton(
                   key: const ValueKey('panel-back'),
-                  icon: Icons.arrow_back_rounded,
+                  icon: paBackIcon,
                   tooltip: l.back,
                   size: 40,
                   onPressed: () => osd.openPanel(

@@ -123,6 +123,17 @@ void main() {
       m.next();
       await t.pump();
       expect((await plays(1), await plays(4)), (before.$1, before.$2 + 1));
+
+      // BUG-454: a queue put back while plays are counted (another profile
+      // and home again) is not a new play either.
+      final back = m.snapshot();
+      m.next();
+      await t.pump();
+      final after = (await plays(1), await plays(4));
+      await m.restore(back);
+      await t.pump();
+      expect(m.current?.itemId, tracks[4].id);
+      expect((await plays(1), await plays(4)), after);
     });
 
     test('a drawn cover survives an update of the app on an iPhone '
