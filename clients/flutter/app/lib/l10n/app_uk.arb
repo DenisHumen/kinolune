@@ -57,7 +57,7 @@
   "accountBannedStoreHow": "Ми не можемо зупинити її за вас. iPhone, iPad: Параметри → ваше імʼя → Підписки → Kinolune+ → Скасувати. Mac: App Store → ваше імʼя → Параметри облікового запису → Підписки.",
   "accountBannedStoreTitle": "Скасуйте підписку в App Store",
   "accountBannedTitle": "Обліковий запис заблоковано",
-  "accountBannedUntil": "До {date}. Хмарні функції вимкнено, усе локальне працює.",
+  "accountBannedUntil": "До {date} хмарні функції вимкнено, усе локальне працює.",
   "accountCloudSync": "Синхронізація через хмару",
   "accountCloudSyncBusy": "Синхронізуємо…",
   "accountCloudSyncDone": "{count, plural, one{Синхронізовано з {count} пристроєм} few{Синхронізовано з {count} пристроями} many{Синхронізовано з {count} пристроями} other{Синхронізовано з {count} пристроями}}",

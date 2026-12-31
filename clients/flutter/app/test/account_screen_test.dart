@@ -634,6 +634,23 @@ void main() {
     expect(find.text('Cancel the App Store subscription'), findsOneWidget);
   });
 
+  // BUG-498: «Subscribe» stood under «Account blocked», and the cloud switch
+  // said everything was up to date.
+  testWidgets('a banned account is sold nothing', (t) async {
+    backend._account = const CloudAccount(
+      id: 'acc-1',
+      provider: AccountProvider.apple,
+      ban: AccountBan(reason: 'spam', untilMs: 1799015891560),
+    );
+    await t.pumpWidget(screen(subscribe: () {}));
+    await _press(t, 'account-sign-in-google');
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('account-subscribe')), findsNothing);
+    expect(find.byKey(const ValueKey('account-cloud-sync')), findsNothing);
+    expect(find.textContaining('..'), findsNothing);
+    expect(find.byKey(const ValueKey('account-refresh')), findsOneWidget);
+  });
+
   // BUG-406: how to stop paying was the part behind «…».
   group('phone, the whole text', () {
     setUpAll(loadAppFonts);
