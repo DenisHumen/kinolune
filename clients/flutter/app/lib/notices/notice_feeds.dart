@@ -280,7 +280,10 @@ class NoticeFeeds {
         ? const <LibraryItem>[]
         : [
             for (final i in items)
-              if (!seen.contains(i.id) && _isNew(i)) i,
+              if (!seen.contains(i.id) &&
+                  _isNew(i) &&
+                  !services.cameWithSource(i.addedAt))
+                i,
           ];
     (_seen[kind] ??= {}).addAll(items.map((i) => i.id));
     for (final i in items) {
