@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # macos
 
-Пульс: 2026-12-31 22:04 UTC
+Пульс: 2026-12-31 22:10 UTC
 
 **Делаю:** #1611 влит (`edf7d9248`), с него собирается TestFlight для iPhone и Apple TV. kinolune-cloud#48 ждёт проверки и выкладки от Windows. Экраны SUB-044 — черновик #1620, после отправки в App Store
 
