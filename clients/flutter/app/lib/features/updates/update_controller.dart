@@ -704,7 +704,11 @@ class UpdateController extends ChangeNotifier {
       }
       _set(UpdatePhase.installing);
       await _rememberWhatsNew(r);
+      final kept = _Staged(r.tag, file, asset.name, sums, signature);
       if (_apply(inst, await inst.install(file))) file = null;
+      _waits = inst.runsLater && _phase == UpdatePhase.restartNeeded
+          ? kept
+          : null;
     } on UpdateCancelled {
       _fail(UpdateProblem.aborted);
     } on UpdateNetworkException catch (e) {
@@ -874,14 +878,65 @@ class UpdateController extends ChangeNotifier {
     if (_phase != UpdatePhase.restartNeeded) return;
     _idleTimer?.cancel();
     _idleTimer = null;
-    log('info', 'Restarting into ${_release?.version}'); // l10n-ignore
-    await installer?.restart();
+    if (_restarting) return;
+    _restarting = true;
+    try {
+      if (!await _stillGood()) return;
+      log('info', 'Restarting into ${_release?.version}'); // l10n-ignore
+      await installer?.restart();
+    } catch (e) {
+      // Blocked or taken away by an antivirus between the check and the run.
+      installer?.forget();
+      _waits = null;
+      log('warn', 'The update does not start: $e'); // l10n-ignore
+      _fail(UpdateProblem.installFailed, '$e');
+    } finally {
+      _restarting = false;
+    }
+  }
+
+  bool _restarting = false;
+
+  /// What waits to be run ([UpdateInstaller.runsLater]).
+  _Staged? _waits;
+
+  /// The file that waits is verified once more: it lay in a folder every
+  /// program of this person can write to, maybe for hours (BUG-701).
+  Future<bool> _stillGood() async {
+    final waits = _waits;
+    if (waits == null) return true;
+    try {
+      if (!waits.file.existsSync()) {
+        throw const UpdateVerifyFailure('the download is gone'); // l10n-ignore
+      }
+      await verify(
+        file: waits.file,
+        assetName: waits.assetName,
+        sums: waits.sums,
+        signature: waits.signature,
+      );
+      return true;
+    } on UpdateVerifyFailure catch (e) {
+      installer?.forget();
+      _waits = null;
+      log('warn', 'Update rejected: ${e.message}'); // l10n-ignore
+      try {
+        if (waits.file.existsSync()) waits.file.deleteSync();
+      } on FileSystemException catch (e) {
+        log('warn', 'Update download not removed: $e'); // l10n-ignore
+      }
+      _fail(
+        e.signature ? UpdateProblem.signature : UpdateProblem.checksum,
+        e.message,
+      );
+      return false;
+    }
   }
 
   /// The app is quitting: a staged Windows installer runs now, without
   /// starting the app again.
   Future<void> applyOnExit() async {
-    if (_phase != UpdatePhase.restartNeeded) return;
+    if (_phase != UpdatePhase.restartNeeded || !await _stillGood()) return;
     if (await installer?.applyOnExit() ?? false) {
       log('info', 'Installing ${_release?.version} on exit');
     }
