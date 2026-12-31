@@ -18,8 +18,10 @@ import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/kinolune_source_form.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/cloud_sync_controller.dart';
 import 'package:kinolune/sync/device_sync.dart';
@@ -94,7 +96,9 @@ Future<AppServices> _services(
   DeviceSync sync, {
   bool kid = false,
   String? locale,
+  SourceDiscovery discovery = const NoSourceDiscovery(),
 }) => demoServices(
+  discovery: discovery,
   sync: sync,
   preferences: MemoryPreferences()
     ..values.addAll({
@@ -370,6 +374,59 @@ void main() {
     await settle(t);
     expect(_key('find-devices-done'), findsOneWidget);
     expect(laptop.paired, isTrue);
+  });
+
+  // SUB-044: only the person's server is on.
+  for (final (name, form, size) in _screens) {
+    testWidgets('$name: the server answers: its password is a way, too', (
+      t,
+    ) async {
+      final (:pc, :laptop) = _home();
+      pc.ownServerId = 'srv-1';
+      final services = await _services(
+        laptop,
+        discovery: const StaticSourceDiscovery(
+          [],
+          servers: [
+            DiscoveredServer(name: 'Attic', host: '192.0.2.7', port: 8487),
+            DiscoveredServer(
+              name: 'Home server',
+              host: '192.0.2.9',
+              port: 8487,
+              id: 'srv-1',
+            ),
+          ],
+        ),
+      );
+      setSurface(t, size);
+      await _open(t, services, await _signedIn(), form: form);
+      expect(_key('find-devices-asking'), findsOneWidget);
+      expect(find.text(en.findDevicesServerAsks), findsOneWidget);
+      await capture(t, 'sub-044-server-$name');
+      if (form == FormFactor.tv) {
+        expect(_focused(_key('find-devices-cancel')), isTrue);
+      }
+      await t.ensureVisible(_key('find-devices-password'));
+      await t.tap(_key('find-devices-password'));
+      await settle(t);
+      // The form knows the address already.
+      final asked = t.widget<KinoluneSourceForm>(
+        find.byType(KinoluneSourceForm),
+      );
+      expect(asked.found?.address, '192.0.2.9:8487');
+      await capture(t, 'sub-044-form-$name');
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('without a server nothing is said of one', (t) async {
+    final (pc: _, :laptop) = _home();
+    final services = await _services(laptop);
+    setSurface(t, const Size(390, 844));
+    await _open(t, services, await _signedIn(), form: FormFactor.phone);
+    expect(_key('find-devices-asking'), findsOneWidget);
+    expect(_key('find-devices-password'), findsNothing);
+    expect(find.text(en.findDevicesServerAsks), findsNothing);
   });
 
   testWidgets('two groups of one person: one is chosen', (t) async {

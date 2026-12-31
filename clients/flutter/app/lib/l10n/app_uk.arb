@@ -828,6 +828,7 @@
   "findDevicesSamePictures": "Малюнки на обох екранах мають збігатися.",
   "findDevicesSameQuestion": "Малюнки на обох екранах однакові?",
   "findDevicesServer": "Увійти на сервер",
+  "findDevicesServerAsks": "Запит є й на вебсторінці сервера.",
   "findDevicesSkip": "Пропустити",
   "findDevicesWatch": "Дивитися",
   "findDevicesYesSame": "Так, однакові",

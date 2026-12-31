@@ -196,6 +196,7 @@ class OwnFamily {
     required this.familyId,
     required this.devices,
     this.away = false,
+    this.serverId,
   });
 
   final String familyId;
@@ -205,6 +206,10 @@ class OwnFamily {
 
   /// Found through the account (Kinolune+), not in this network.
   final bool away;
+
+  /// The person's own server answered, too (SUB-044): `DiscoveredServer.id`.
+  /// It asks the same question in its web pages.
+  final String? serverId;
 }
 
 /// Where a new device is in its search for the others (SUB-043).
@@ -1778,7 +1783,12 @@ class CoreDeviceSync implements DeviceSync {
       },
       families: [
         for (final f in s.families)
-          OwnFamily(familyId: f.familyId, devices: f.devices, away: f.away),
+          OwnFamily(
+            familyId: f.familyId,
+            devices: f.devices,
+            away: f.away,
+            serverId: f.serverId,
+          ),
       ],
       pictures: s.pictures,
       shortCode: s.shortCode,

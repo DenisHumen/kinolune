@@ -3494,6 +3494,10 @@
   "@findDevicesServer": {
     "description": "SUB-043: button under findDevicesAlone."
   },
+  "findDevicesServerAsks": "The server asks in its web pages, too.",
+  "@findDevicesServerAsks": {
+    "description": "SUB-044: under the title Confirm on …; the person's own server shows the same question in its web pages."
+  },
   "findDevicesSkip": "Skip",
   "@findDevicesSkip": {
     "description": "SUB-043: leaves the search for own devices."
