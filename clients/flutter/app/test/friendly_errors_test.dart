@@ -173,14 +173,18 @@ void main() {
       return (s, manager);
     }
 
-    Future<void> open(WidgetTester t, AppServices s) async {
+    Future<void> open(
+      WidgetTester t,
+      AppServices s, {
+      bool check = false,
+    }) async {
       await t.pumpWidget(testApp(s));
       await settle(t, 4);
       final nav = t.state<NavigatorState>(find.byType(Navigator).first);
       // ignore: unawaited_futures
       nav.push(
         MaterialPageRoute<void>(
-          builder: (_) => const SourcesScreen(checkOnOpen: false),
+          builder: (_) => SourcesScreen(checkOnOpen: check),
         ),
       );
       await settle(t, 6);
@@ -306,6 +310,32 @@ void main() {
         find.descendant(of: card, matching: find.text(en.sourcesErrorAuth)),
         findsOneWidget,
       );
+    });
+
+    testWidgets('RSA allowed again: the check scans the source (BUG-617)', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 900));
+      final library = _HoldingLibrary()..scanError = 'RSA keys are turned off';
+      final s = await demoServices(library: library);
+      final source = s.managedSources.firstWhere((m) => m.scanIntoLibrary);
+      expect(
+        classifySourceMessage(library.scanError!),
+        SourceErrorCode.rsaDisabled,
+      );
+      unawaited(s.scan(sourceId: source.id));
+      await settle(t, 6);
+      library.scanError = null;
+      await open(t, s, check: true);
+      await settle(t, 6);
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('source-card-${source.id}')),
+          matching: find.text(en.sourcesErrorRsaDisabled),
+        ),
+        findsNothing,
+      );
+      expect(s.sessionScans[source.id]?.error, isNull);
     });
 
     testWidgets('a playlist with nothing to play is no folder (BUG-512)', (

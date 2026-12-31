@@ -47,6 +47,18 @@ import '../widgets/k_waiting.dart';
 import '../widgets/k_window.dart';
 import '../widgets/work_page.dart';
 
+/// Whether [error] of a scan came before the server was asked anything: an
+/// answer to a later check settles it (BUG-514, BUG-617).
+bool _onTheWay(String error) => const {
+  SourceErrorCode.unreachable,
+  SourceErrorCode.timedOut,
+  SourceErrorCode.hostKeyChanged,
+  SourceErrorCode.certificateChanged,
+  SourceErrorCode.certificateUnknown,
+  SourceErrorCode.notEncrypted,
+  SourceErrorCode.rsaDisabled,
+}.contains(classifySourceMessage(error));
+
 class SourcesScreen extends StatefulWidget {
   const SourcesScreen({super.key, this.checkOnOpen = true});
 
@@ -152,9 +164,14 @@ class _SourcesScreenState extends State<SourcesScreen> {
   /// Checks a source; the result shows in its status.
   Future<void> _check(String id, {bool quiet = false}) async {
     final services = Services.read(context);
+    final failed = services.sessionScans[id]?.error;
     setState(() => _checking.add(id));
     try {
-      await services.checkSource(id);
+      final now = await services.checkSource(id);
+      // BUG-617: the way is free again, and the scan never got through it.
+      if (failed != null && _onTheWay(failed) && now.online == true) {
+        unawaited(services.scan(sourceId: id));
+      }
     } on SourceException catch (e) {
       if (!quiet && mounted) _showError(e);
     } finally {
@@ -597,10 +614,7 @@ class _SourceCard extends StatelessWidget {
         source.status.online == true &&
         checked != null &&
         checked.isAfter(scan.at) &&
-        const {
-          SourceErrorCode.unreachable,
-          SourceErrorCode.timedOut,
-        }.contains(classifySourceMessage(error));
+        _onTheWay(error);
   }
 
   static DateTime? _lastScan(AppServices services, ManagedSource s) =>
