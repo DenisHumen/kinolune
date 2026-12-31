@@ -39,9 +39,10 @@ impl From<LifecycleState> for CoreLifecycle {
 
 /// Absolute directories of the core.
 ///
-/// Android passes `filesDir` (data and config) and `cacheDir`. On iOS and
-/// tvOS the core defaults to `Library/Application Support` and
-/// `Library/Caches` of the app container, so `dirs` may be left empty there.
+/// Android passes `filesDir` (data and config) and `cacheDir`. On iOS the
+/// core defaults to `Library/Application Support` and `Library/Caches` of the
+/// app container, on tvOS to two directories in `Library/Caches`, so `dirs`
+/// may be left empty there.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CoreDirs {
     /// Persistent state (databases).

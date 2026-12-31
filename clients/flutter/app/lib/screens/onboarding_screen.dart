@@ -665,7 +665,11 @@ class _WelcomeStep extends StatelessWidget {
     final d = KDensity.of(context);
     final l = context.l10n;
     final services = Services.of(context);
-    final demo = onTryDemo;
+    // Let into the family on this very step: the films are on their way, and
+    // nobody needs others to look at (BUG-700).
+    final demo = services.sync.paired || services.sources.isNotEmpty
+        ? null
+        : onTryDemo;
     final setUp = services.sync.available && !services.sync.paired;
     KButton start({required bool expand}) => KButton(
       key: const ValueKey('onboarding-next'),
@@ -858,6 +862,7 @@ ManagedSource? _sourceOf(List<ManagedSource> sources, DiscoveredSource found) {
 /// Whether the last scan of source [id] failed and no other is on its way.
 bool _failedSource(AppServices services, String id) =>
     services.sessionScans[id]?.error != null &&
+    !services.waitsToBeLetIn(id) &&
     !services.scanningSources.contains(id);
 
 /// What was found on the network with a one-tap «Добавить», the two other
@@ -1577,8 +1582,27 @@ class _ScanLine extends StatelessWidget {
     } else if (services.scanning) {
       text = scanStatusText(l, p);
     } else if (p.error != null) {
-      // What to do about it, not the core's own words (BUG-230).
-      text = sourceErrorText(l, classifySourceMessage(p.error!));
+      final failed = services.sources.where(
+        (s) => services.sessionScans[s.id]?.error != null,
+      );
+      final wrong = failed.where((s) => !services.waitsToBeLetIn(s.id));
+      if (failed.isNotEmpty && wrong.isEmpty) {
+        // The own server lets a new device in a minute later (BUG-700).
+        text = l.onboardingServerLetsIn;
+      } else {
+        final one = wrong.firstOrNull;
+        // What to do about it, not the core's own words (BUG-230).
+        final why = sourceErrorText(
+          l,
+          classifySourceMessage(
+            one == null ? p.error! : services.sessionScans[one.id]!.error!,
+          ),
+        );
+        // The step before marks it in its list.
+        text = one == null || !done || services.sources.length < 2
+            ? why
+            : '${l.placeName(one.name)}: $why';
+      }
     } else {
       text = done
           ? l.onboardingDoneFound(p.filesFound)
@@ -1652,12 +1676,13 @@ class _DoneStep extends StatelessWidget {
               SettingsTile(
                 key: const ValueKey('onboarding-pair'),
                 icon: Icons.devices,
-                title: l.onboardingDevicesTitle(kAppName),
+                title: paired > 0
+                    ? l.devicesTitle
+                    : l.onboardingDevicesTitle(kAppName),
                 subtitle: !sync.available
                     ? l.devicesUnavailable
                     : paired > 0
-                    ? '${l.onboardingDevicesPair} · '
-                          '${l.settingsDevicesCount(paired)}'
+                    ? l.settingsDevicesCount(paired)
                     : l.onboardingDevicesPair,
                 subtitleLines: 2,
                 onTap: !sync.available

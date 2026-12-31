@@ -2124,6 +2124,7 @@ class AppServices extends ChangeNotifier {
       unawaited(startWatching(scanOnStart: false));
     }
     _arrived[next.id] = next.hasPassword;
+    if (next.type == SourceType.kinolune) _strangers.add(next.id);
     unawaited(
       _scanAsArrived(next.id).then((_) {
         if (next.type == SourceType.kinolune) _lookAgain(next.id);
@@ -2163,6 +2164,8 @@ class AppServices extends ChangeNotifier {
   /// until the films are there and no more come; then the usual rounds do.
   void _lookAgain(String id, [int round = 0]) {
     if (round >= arrivedLooks.length || _looks.containsKey(id)) return;
+    // Refused twice more: now it is an error like any other.
+    if (round >= 2 && _strangers.remove(id)) notifyListeners();
     final before = _filesOf(id);
     _looks[id] = Timer(arrivedLooks[round], () async {
       final m = managedSource(id);
@@ -2709,7 +2712,7 @@ class AppServices extends ChangeNotifier {
   String? scanErrorOf(String id) {
     final scan = sessionScans[id];
     final error = scan?.error;
-    if (scan == null || error == null) return null;
+    if (scan == null || error == null || waitsToBeLetIn(id)) return null;
     if (!const {
       SourceErrorCode.unreachable,
       SourceErrorCode.timedOut,
@@ -2724,6 +2727,20 @@ class AppServices extends ChangeNotifier {
     ].any((at) => at != null && at.isAfter(scan.at));
     return back ? null : error;
   }
+
+  /// BUG-700: the own server [id] came from another device and has not let
+  /// this one in yet. It refuses as if the password were wrong, and asks to be
+  /// asked again in a minute, which happens by itself: nothing is to be done.
+  bool waitsToBeLetIn(String id) {
+    final error = sessionScans[id]?.error;
+    return error != null &&
+        _strangers.contains(id) &&
+        classifySourceMessage(error) == SourceErrorCode.authFailed;
+  }
+
+  /// Own servers that have just come and may not know this device; until it
+  /// was asked twice again.
+  final _strangers = <String>{};
 
   /// Forgets how the last scan of source [id] ended: it was corrected, and
   /// the old failure says nothing about it any more (BUG-405).
@@ -3691,6 +3708,9 @@ class AppServices extends ChangeNotifier {
   @override
   void dispose() {
     tvMode.dispose();
+    for (final look in _looks.values) {
+      look.cancel();
+    }
     achievements.dispose();
     serverFamily?.dispose();
     unawaited(_syncSub?.cancel());
