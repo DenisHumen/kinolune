@@ -19,6 +19,7 @@ void main() {
     expect(trackLanguageName('jpn', 'uk'), 'Японська');
     expect(label('tam'), 'tam', reason: 'unknown: the tag is all we have');
     expect(label('und'), 'Дорожка 1');
+    expect(label('auto'), 'Дорожка 1');
     expect(label(null), 'Дорожка 1');
   });
 
@@ -37,6 +38,20 @@ void main() {
     expect(label('rus', 'Русский - Дубляж'), 'Русский · Дубляж');
     expect(label('eng', 'French dub'), 'Английский · French dub');
     expect(label(null, 'Director'), 'Director');
+  });
+
+  test('a subtitle file names its language', () {
+    expect(subtitleFileLanguage('Night Ferry S01E01.fr.srt'), 'fr');
+    expect(subtitleFileLanguage('Film.2020.en.forced.srt'), 'en');
+    expect(subtitleFileLanguage('Film.2020.pt-BR.srt'), 'pt-BR');
+    expect(subtitleFileLanguage('Film.srt'), isNull);
+    expect(subtitleFileLanguage('It.srt'), isNull);
+    expect(subtitleFileLanguage('Film.WEB.DDP.srt'), isNull);
+  });
+
+  test('a mark in the title is not said again', () {
+    const sdh = MediaTrack(id: '2', language: 'eng', title: 'SDH');
+    expect(PaPlayerStrings.en.trackLabel(sdh), 'English · SDH');
   });
 
   test('codecs have their usual names', () {

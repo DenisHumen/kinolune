@@ -172,7 +172,7 @@ class _MusicScreenState extends State<MusicScreen> {
               // Being read: the shapes of what comes, not «No music yet».
               const SliverToBoxAdapter(child: CoverShelfShape(tabs: true))
             else if (index.isEmpty)
-              SliverFillRemaining(hasScrollBody: false, child: _empty(context))
+              EmptySliver(child: _empty(context))
             else ...[
               SliverToBoxAdapter(child: _switch(context)),
               if (_section case final section?)

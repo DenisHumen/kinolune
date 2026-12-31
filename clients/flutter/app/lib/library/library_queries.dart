@@ -401,6 +401,7 @@ class MemoryLibraryQueries implements LibraryQueries {
     final (all, _) = await _current(kind);
     final genres = <String, int>{};
     int? yMin, yMax;
+    final decades = <int>{};
     for (final i in all) {
       for (final g in genresOf?.call(i) ?? const <String>[]) {
         genres[g] = (genres[g] ?? 0) + 1;
@@ -408,6 +409,7 @@ class MemoryLibraryQueries implements LibraryQueries {
       if (i.year case final y?) {
         if (yMin == null || y < yMin) yMin = y;
         if (yMax == null || y > yMax) yMax = y;
+        decades.add(y ~/ 10 * 10);
       }
     }
     final g = genres.entries.toList()
@@ -416,6 +418,7 @@ class MemoryLibraryQueries implements LibraryQueries {
       genres: [for (final e in g) FacetCount(e.key, e.value)],
       yearMin: yMin,
       yearMax: yMax,
+      decades: decades.toList()..sort((a, b) => b.compareTo(a)),
       resolutions: const [],
       hdr: const [],
       audioFormats: const [],

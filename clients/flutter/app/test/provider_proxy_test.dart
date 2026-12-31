@@ -325,10 +325,7 @@ void main() {
       until: DateTime(2026, 12, 25, 3),
     );
     await t.pump(const Duration(seconds: 5));
-    expect(
-      find.textContaining('limit is used up until 3:00 AM'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('limit is used up until 03:00'), findsOneWidget);
     core.now = const ProviderProxyStatus(trouble: ProviderProxyTrouble.down);
     await t.pump(const Duration(seconds: 5));
     expect(find.textContaining('is not answering now'), findsOneWidget);
@@ -343,7 +340,7 @@ void main() {
       (
         ProviderProxyTrouble.downloads,
         {
-          'en': 'subtitle downloads are used up until 3:00 AM',
+          'en': 'subtitle downloads are used up until 03:00',
           'ru': 'Скачивания субтитров через Kinolune+ на сегодня кончились',
           'uk': 'Завантаження субтитрів через Kinolune+ на сьогодні',
         },
@@ -423,7 +420,7 @@ void main() {
       ),
     );
     await t.pump();
-    final wanted = find.textContaining('This build has no OpenSubtitles key');
+    final wanted = find.textContaining('A free key: opensubtitles.com');
     final optional = find.textContaining('Subtitles come through Kinolune+');
     // PKG-013: a store build does not ask even then, SubDL is enough.
     final asks = AppFlavor.isFull ? 1 : 0;

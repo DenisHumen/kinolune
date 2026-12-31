@@ -25,6 +25,7 @@ import 'history_line_sheet.dart';
 import 'history_settings_page.dart';
 import 'history_talk.dart';
 import 'history_widgets.dart';
+import '../../../widgets/format.dart';
 
 /// Opens the history; nothing without one.
 Future<void> openTwitchHistory(BuildContext context) async {
@@ -553,10 +554,10 @@ class _PersonRow extends StatelessWidget {
     final now = Services.read(context).clock();
     return switch (t) {
       _ when historyDay(ms) == historyDay(now.millisecondsSinceEpoch) =>
-        DateFormat.Hm(locale),
-      _ when t.year == now.year => DateFormat.MMMd(locale),
-      _ => DateFormat.yMMMd(locale),
-    }.format(t);
+        clockTime(locale, t),
+      _ when t.year == now.year => DateFormat.MMMd(locale).format(t),
+      _ => DateFormat.yMMMd(locale).format(t),
+    };
   }
 
   @override

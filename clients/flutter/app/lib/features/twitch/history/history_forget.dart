@@ -51,7 +51,10 @@ Future<bool> confirmForget(
         title: all
             ? l.twitchHistoryDeleteAllAsk
             : l.twitchHistoryDeleteTalkAsk(name),
-        message: all
+        // «(no messages)» in a sentence reads as a mistake.
+        message: all && lines == 0
+            ? l.twitchHistoryDeleteAllNone
+            : all
             ? l.twitchHistoryDeleteAllWhat(count)
             : l.twitchHistoryDeleteTalkWhat(count),
         actions: [

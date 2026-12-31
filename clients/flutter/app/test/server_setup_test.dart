@@ -798,7 +798,9 @@ void main() {
       <DiscoveredServer>[],
     ]) {
       final env = await _services(onboarded: true, servers: servers);
-      env.setup.hasFolders = true;
+      env.setup
+        ..hasFolders = true
+        ..setUp = true;
       setSurface(tester, const Size(1280, 900));
       await tester.pumpWidget(testApp(env.services));
       await settle(tester);
@@ -845,6 +847,7 @@ void main() {
         kid: true,
         servers: setUp ? const [] : const [_newServer],
       );
+      env.setup.setUp = setUp;
       setSurface(tester, const Size(1280, 900));
       await tester.pumpWidget(testApp(env.services));
       await settle(tester);
@@ -1241,6 +1244,11 @@ void main() {
       await settle(tester, 8);
       await press(LogicalKeyboardKey.select);
       expect(find.byType(ServerSetupScreen), findsNothing);
+      // «Open the library» opens it, whatever section the setup began in.
+      expect(
+        tester.state<AppShellState>(find.byType(AppShell)).section,
+        Section.movies,
+      );
     });
 
     testWidgets('a TV shows the password on request', (tester) async {
@@ -1344,6 +1352,17 @@ void main() {
       await _tap(tester, 'server-library-rescan-1');
       await _tap(tester, 'server-manage-rescan-all');
       expect(session.calls, containsAll(['rescan 1', 'rescan all']));
+      // Over in no time, but the press is seen.
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text(l.serverManageStatusScanning), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('server-manage-rescan-all')));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(l.serverManageStatusScanning), findsOneWidget);
+      // Not «No files yet» about a server that has some.
+      expect(find.text(l.serverSetupScanFiles(0)), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+      expect(find.text(l.serverManageStatusScanning), findsNothing);
 
       await _tap(tester, 'server-library-more-1');
       await _tap(tester, 'server-library-remove-1');

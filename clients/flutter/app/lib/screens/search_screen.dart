@@ -450,11 +450,17 @@ class _SearchScreenState extends State<SearchScreen> {
               listenable: search,
               builder: (context, _) => switch (typing ? null : _best(search)) {
                 null => const SizedBox(width: double.infinity),
-                final best => BestMatchBanner(
-                  item: best,
-                  top: _headHeight,
-                  remember: _open,
-                  playFocus: _bestPlay,
+                // Apart from the field over it: a screen reader took the
+                // name of the title for a part of the field.
+                final best => Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  child: BestMatchBanner(
+                    item: best,
+                    top: _headHeight,
+                    remember: _open,
+                    playFocus: _bestPlay,
+                  ),
                 ),
               },
             ),

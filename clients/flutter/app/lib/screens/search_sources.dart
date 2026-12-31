@@ -142,7 +142,8 @@ SearchSource familyLibrarySearchSource(
             // a TMDB id is not shown twice.
             if (t.kind == kind && !family.has(items, t)) t.toItem(),
         ];
-        out.add(cutHits(h.section, [...items, ...extra], limit));
+        // [mine] is cut already: what it left out counts for «Все» too.
+        out.add(cutHits(h.section, [...items, ...extra], limit, more: h.more));
       }
       for (final (section, kind) in const [
         (SearchSection.movies, ItemKind.movie),

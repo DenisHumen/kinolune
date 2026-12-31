@@ -4,6 +4,8 @@
 // version and certificate fingerprint first, then the sign-in; editing
 // signs in again.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -11,6 +13,7 @@ import 'package:kinolune/screens/add_source_dialog.dart';
 import 'package:kinolune/screens/kinolune_source_form.dart';
 import 'package:kinolune/screens/server_setup_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/core_source_manager.dart';
 import 'package:kinolune/sources/kinolune_link.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
@@ -147,6 +150,56 @@ void main() {
       'signIn https://nas.local:8487 $_fp kira 5',
       'signIn https://nas.local:8487 $_fp kira 6',
     ]);
+  });
+
+  testWidgets('a new name needs no password; a new sign-in is one tap away', (
+    tester,
+  ) async {
+    setSurface(tester, const Size(1280, 900));
+    final link = FakeKinoluneLink();
+    final services = await demoServices(kinolune: link);
+    final manager = services.sourceManager as FakeSourceManager;
+    final saved = await manager.create(
+      const SourceDraft(
+        type: SourceType.kinolune,
+        name: 'Kinolune',
+        address: 'https://nas.local:8487',
+        username: 'kira',
+        tlsPin: _fp,
+      ),
+    );
+    await services.refreshSources();
+    await tester.pumpWidget(testApp(services, section: Section.settings));
+    await settle(tester);
+    Future<void> open() async {
+      final context = tester.element(find.byType(AppShell));
+      unawaited(
+        showEditSourceDialog(context, services.managedSource(saved.id)!),
+      );
+      await settle(tester, 8);
+    }
+
+    await open();
+    expect(find.text(en.commonSave), findsOneWidget);
+    await _enter(tester, 'kinolune-name', 'Home server');
+    await _submit(tester);
+    expect(find.byType(KinoluneSourceForm), findsNothing);
+    expect(link.calls, isEmpty);
+    expect(manager.drafts.last.name, 'Home server');
+    expect(manager.drafts.last.password, isNull);
+    // The certificate the user trusts goes to the core with the name.
+    expect(CoreSourceManager.inputOf(manager.drafts.last).options.tlsPin, _fp);
+
+    await open();
+    await tester.tap(find.byKey(const ValueKey('kinolune-relink')));
+    await settle(tester, 8);
+    expect(find.byKey(const ValueKey('kinolune-password')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('form-back')));
+    await settle(tester, 8);
+    // Another address: there is something to sign in for.
+    await _enter(tester, 'kinolune-address', 'other.local');
+    expect(find.byKey(const ValueKey('kinolune-relink')), findsNothing);
+    expect(find.text(en.sourcesKinoluneConnect), findsOneWidget);
   });
 
   testWidgets('plain HTTP is said out loud', (tester) async {

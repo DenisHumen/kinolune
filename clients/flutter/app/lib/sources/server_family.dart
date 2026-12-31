@@ -640,10 +640,20 @@ class ServerFamily extends ChangeNotifier {
       items.any((i) => _same(i, t));
 
   /// An item of the app's library is the same work as [t]: same TMDB id,
-  /// or (one of them has no id) the same file of the same server.
+  /// or (one of them has no id) the same title and year, or the same file of
+  /// the same server.
   bool _same(LibraryItem i, FamilyTitle t) {
     if (i.kind != t.kind) return false;
     if (t.tmdbId != null && i.tmdbId != null) return i.tmdbId == t.tmdbId;
+    // The card may play a copy from elsewhere: its path tells nothing then.
+    if (i.year != null && i.year == t.year) {
+      final title = _plainTitle(i.title);
+      if (title.isNotEmpty &&
+          (title == _plainTitle(t.title) ||
+              title == _plainTitle(t.originalTitle ?? ''))) {
+        return true;
+      }
+    }
     return t.sources.any((s) {
       final server = _servers.where((x) => x.serverId == s.serverId);
       return server.any(
@@ -894,3 +904,10 @@ class FamilyHomeCatalog implements HomeCatalog {
   Future<List<LibraryItem>> recentlyWatchedShows(int limit) async =>
       family.visible(await base.recentlyWatchedShows(limit));
 }
+
+/// [title] without case, spaces and punctuation: «Safety Last!» of one
+/// source is «Safety Last» of another.
+String _plainTitle(String title) => title.toLowerCase().replaceAll(
+  RegExp(r'[^\p{L}\p{N}]+', unicode: true),
+  '',
+);

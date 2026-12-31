@@ -165,7 +165,10 @@ fn username(kind: SourceKind, username: Option<&str>) -> Result<Option<String>> 
 }
 
 /// Fails for a password on a source without a login; ignores an empty password.
-fn password(kind: SourceKind, password: Option<&SecretString>) -> Result<Option<&SecretString>> {
+pub(crate) fn password(
+    kind: SourceKind,
+    password: Option<&SecretString>,
+) -> Result<Option<&SecretString>> {
     let password = password.filter(|p| !p.is_empty());
     if password.is_some() && kind.is_open() {
         return Err(Error::Invalid(format!("a {kind} source has no login")));
@@ -365,17 +368,13 @@ impl SourceManager {
             .collect())
     }
 
-    /// Changes the settings of a source.
-    pub fn update(&self, id: i64, update: SourceUpdate) -> Result<Source> {
-        let stored = self.stored(id)?;
-        let mut s = stored.source;
+    /// The source as it would be after `update`, without its password.
+    pub(crate) fn changed(mut s: Source, update: &SourceUpdate) -> Result<Source> {
         let kind = s.kind;
         if let Some(name) = &update.name {
             s.name = non_empty(name, "name")?;
         }
         let old_uri = s.uri.clone();
-        let was_scanned = s.scan_into_library;
-        let in_library = s.enabled && s.scan_into_library;
         if let Some(address) = &update.address {
             s.uri = address::normalize(kind, address)?;
         }
@@ -393,11 +392,24 @@ impl SourceManager {
         if host_of(&s.uri) != host_of(&old_uri) && options.lan_name == s.options.lan_name {
             options.lan_name = None;
         }
-        let options = options_json(&options)?;
+        s.options = options;
         s.scan_into_library = update.scan_into_library.unwrap_or(s.scan_into_library);
         s.auto_scan = update.auto_scan.unwrap_or(s.auto_scan);
         s.enabled = update.enabled.unwrap_or(s.enabled);
-        let sync = sync_mode(kind, update.sync.unwrap_or(s.sync))?;
+        s.sync = update.sync.unwrap_or(s.sync);
+        Ok(s)
+    }
+
+    /// Changes the settings of a source.
+    pub fn update(&self, id: i64, update: SourceUpdate) -> Result<Source> {
+        let stored = self.stored(id)?;
+        let old_uri = stored.source.uri.clone();
+        let was_scanned = stored.source.scan_into_library;
+        let in_library = stored.source.enabled && was_scanned;
+        let s = Self::changed(stored.source, &update)?;
+        let kind = s.kind;
+        let options = options_json(&s.options)?;
+        let sync = sync_mode(kind, s.sync)?;
 
         let old_key = stored.credential_ref;
         let (credential_ref, set) = match &update.password {

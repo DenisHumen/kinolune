@@ -681,6 +681,83 @@ void main() {
     family.dispose();
   });
 
+  test(
+    'BUG-480: with a server joined «See all» stays when more was found',
+    () async {
+      final family = ServerFamily(FakeServerFamilyLink(const []));
+      await family.refreshAll();
+      Future<SearchHits> movies(int limit) async =>
+          (await familyLibrarySearchSource(
+            FakeLibrary.items([
+              for (var i = 0; i < 3; i++)
+                LibraryItem(
+                  id: 'm$i',
+                  kind: ItemKind.movie,
+                  title: 'Comet $i',
+                  filePath: '/v/Comet $i.mkv',
+                ),
+            ]),
+            family,
+          ).search('comet', limit)).singleWhere(
+            (h) => h.section == SearchSection.movies,
+          );
+      final cut = await movies(2);
+      expect(cut.items, hasLength(2));
+      expect(cut.more, isTrue);
+      expect((await movies(3)).more, isFalse);
+      family.dispose();
+    },
+  );
+
+  // The card plays a copy from this device, and nobody has a TMDB id.
+  test('a film that is here and on the server is one card', () async {
+    const here = LibraryItem(
+      id: 'm6',
+      kind: ItemKind.movie,
+      title: 'Safety Last!',
+      year: 1923,
+      filePath: '/var/downloads/a1b2.mkv',
+    );
+    const remake = LibraryItem(
+      id: 'm7',
+      kind: ItemKind.movie,
+      title: 'Metropolis',
+      year: 2001,
+      filePath: '/var/downloads/c3d4.mkv',
+    );
+    final family = ServerFamily(
+      FakeServerFamilyLink([
+        FakeFamilyServer(
+          sourceId: 'src-1',
+          serverId: 'srv-nas',
+          name: 'NAS',
+          address: 'https://nas:8487',
+          titles: [
+            FakeFamilyTitle(
+              'Safety Last',
+              year: 1923,
+              path: 'Films/Safety Last (1923).mkv',
+              addedAt: DateTime(2026),
+            ),
+            FakeFamilyTitle(
+              'Metropolis',
+              year: 1927,
+              path: 'Films/Metropolis (1927).mkv',
+              addedAt: DateTime(2026),
+            ),
+          ],
+        ),
+      ]),
+    );
+    await family.refreshAll();
+    final all = family.merge(ItemKind.movie, const [here, remake]);
+    expect(
+      [for (final i in all) (i.title, i.year)],
+      [('Safety Last!', 1923), ('Metropolis', 2001), ('Metropolis', 1927)],
+    );
+    family.dispose();
+  });
+
   // LIB-034: the same file on both servers is not a question.
   testWidgets('one file on two servers is one choice, played from the next '
       'server when the first has gone', (tester) async {

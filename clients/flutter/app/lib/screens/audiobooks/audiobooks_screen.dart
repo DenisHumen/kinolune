@@ -132,8 +132,7 @@ class AudiobooksScreen extends StatelessWidget {
           slivers: [
             SliverToBoxAdapter(child: PageTitle(l.audiobookTitle)),
             if (books.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
+              EmptySliver(
                 child: EmptyState(
                   icon: Icons.menu_book_outlined,
                   picture: const PaCrescent(size: 132),

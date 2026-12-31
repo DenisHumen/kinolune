@@ -77,7 +77,6 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
           scrollKey: const ValueKey('connection-status-list'),
           icon: Icons.network_check,
           title: l.availabilityScreenTitle,
-          about: l.availabilityScreenIntro,
           children: [
             const SyncPausedPlate(openOnActivate: false),
             SettingsSection(
@@ -186,8 +185,9 @@ class _TargetTile extends StatelessWidget {
       availabilityKindText(context, t),
       if (t.origin == 'synced') l.availabilityOriginSynced, // l10n-ignore
       if (t.origin == 'auto') l.availabilityOriginAuto, // l10n-ignore
-      if (t.syncChannel) l.availabilityChannelMark,
-      if (t.rttMs != null && t.status.isUp) l.availabilityRtt(t.rttMs!),
+      if (t.syncChannel && services.sync.paired) l.availabilityChannelMark,
+      // A folder of this device answers in no time: nothing to tell.
+      if ((t.rttMs ?? 0) > 0 && t.status.isUp) l.availabilityRtt(t.rttMs!),
       l.availabilityLastOk(availabilityWhen(context, t.lastOk, now)),
     ].join(' · ');
     final row = SettingsTile(
@@ -311,7 +311,7 @@ class ConnectionSettingsSection extends StatelessWidget {
           children: [
             for (final t in servers)
               SettingsExtra(
-                words: [t.name],
+                words: [l.placeName(t.name)],
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: AvailabilityStatusRow(target: t),

@@ -31,6 +31,7 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/app_menu.dart' show AppMenuModel;
 import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
@@ -66,7 +67,15 @@ Future<bool> openServerSetup(
         builder: (_) => ServerSetupScreen(server: server, code: code),
       ),
     )
-    .then((v) => v ?? false);
+    .then(_openedLibrary);
+
+/// «Open the library» was pressed on the last page: the shell shows it,
+/// wherever the setup was opened from. The first run has no shell yet and
+/// goes on by itself.
+bool _openedLibrary(bool? pressed) {
+  if (pressed ?? false) AppMenuModel.instance.shell?.openLibrary();
+  return pressed ?? false;
+}
 
 /// SRV-029: the folders of a server this person owns and has just signed in
 /// to, when it has none yet: without them it would look broken. The same
@@ -78,19 +87,21 @@ Future<void> openServerFolders(
   required String owner,
   required String sourceId,
   required String version,
-}) => Navigator.of(context).push<bool>(
-  MaterialPageRoute(
-    builder: (_) => ServerSetupScreen(
-      server: server,
-      signedIn: (
-        session: session,
-        owner: owner,
-        sourceId: sourceId,
-        version: version,
+}) => Navigator.of(context)
+    .push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ServerSetupScreen(
+          server: server,
+          signedIn: (
+            session: session,
+            owner: owner,
+            sourceId: sourceId,
+            version: version,
+          ),
+        ),
       ),
-    ),
-  ),
-);
+    )
+    .then(_openedLibrary);
 
 /// SRV-023: the setup of new server [id] from a notification, a push or
 /// another server's event (`kinolune://setup?server=<id>`). Opens only

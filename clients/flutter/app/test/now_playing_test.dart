@@ -65,6 +65,25 @@ void main() {
     });
   }
 
+  testWidgets('phone: the mini player stays under the keyboard (BUG-480)', (
+    t,
+  ) async {
+    setSurface(t, const Size(375, 667));
+    final s = await demoServices();
+    await _playAlbum(s);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+    await settle(t);
+    expect(find.byKey(_bar), findsOneWidget);
+    t.view.viewInsets = FakeViewPadding(bottom: 300 * t.view.devicePixelRatio);
+    addTearDown(t.view.resetViewInsets);
+    await settle(t, 3);
+    expect(find.byKey(_bar), findsNothing);
+    t.view.resetViewInsets();
+    await settle(t, 3);
+    expect(find.byKey(_bar), findsOneWidget);
+    await _done(t, s);
+  });
+
   testWidgets('the video player hides the mini player, closing it brings '
       'it back', (t) async {
     setSurface(t, const Size(1280, 800));

@@ -2548,7 +2548,15 @@ class AppServices extends ChangeNotifier {
   /// A new folder, or one that goes into the library now, must not overlap
   /// another source (BUG-234); sources that overlap since before can still
   /// be edited.
-  Future<ManagedSource> updateSource(String id, SourceDraft draft) async {
+  ///
+  /// [check]: another password or address is tried first. One that does not
+  /// open is thrown and what was there stays: a mistyped password used to
+  /// replace the good one, here and on the other devices (BUG-480).
+  Future<ManagedSource> updateSource(
+    String id,
+    SourceDraft draft, {
+    bool check = false,
+  }) async {
     final before = managedSource(id);
     if (draft.scanIntoLibrary &&
         (before == null ||
@@ -2559,9 +2567,18 @@ class AppServices extends ChangeNotifier {
             ))) {
       _refuseOverlap(draft, except: id);
     }
+    final otherWayIn = before != null && _otherWayIn(before, draft);
+    if (check && otherWayIn) {
+      try {
+        await sourceManager
+            .tryUpdate(id, draft)
+            .timeout(const Duration(seconds: 12));
+      } on TimeoutException {
+        throw const SourceException(SourceErrorCode.timedOut);
+      }
+    }
     final saved = await sourceManager.update(id, draft);
-    final corrected =
-        before != null && saved.scanIntoLibrary && _otherWayIn(before, draft);
+    final corrected = otherWayIn && saved.scanIntoLibrary;
     // Before anything is awaited: a scan of it may end meanwhile.
     if (corrected) _forgetOldWayIn(id);
     await refreshSources();

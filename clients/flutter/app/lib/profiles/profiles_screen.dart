@@ -491,7 +491,18 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
       },
       decoration: InputDecoration(
         hintText: _mayStayUnnamed ? l.profilesDefaultName : l.profilesName,
-        errorText: _nameError,
+        // The name stands in the middle, and what is wrong with it too.
+        error: _nameError == null
+            ? null
+            : Center(
+                heightFactor: 1,
+                child: Text(
+                  _nameError!,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: KColors.statusProblem),
+                ),
+              ),
         // The name says how long it is; the limit is far away.
         counterText: '',
         contentPadding: const EdgeInsets.symmetric(
@@ -518,7 +529,10 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
 
   /// The limits that are on, in words, so that the closed row says enough.
   String _limitsSummary(AppLocalizations l) {
+    final country = _settings.ratingCountry;
     final on = [
+      if (country.isNotEmpty)
+        '${l.profilesRatingCountry}: ${_countryLabel(l, country)}',
       if (_settings.hideUnrated) l.profilesHideUnrated,
       if (_settings.hideArtwork) l.profilesHideArtwork,
       if (_effectiveHideTwitch) l.profilesHideTwitch,

@@ -521,7 +521,14 @@ class _PlusName extends StatelessWidget {
     children: [
       Semantics(
         header: true,
-        child: KinolunePlusName(style: heroTitleStyle(context, scale: .86)),
+        // Large text must not run under the way back beside it (BUG-480).
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: centred ? 44 : 0),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: KinolunePlusName(style: heroTitleStyle(context, scale: .86)),
+          ),
+        ),
       ),
       const SizedBox(height: 8),
       Text(
