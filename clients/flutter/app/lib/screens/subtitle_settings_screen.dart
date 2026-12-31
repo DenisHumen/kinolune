@@ -79,7 +79,7 @@ class _SubtitleSettingsScreenState extends State<SubtitleSettingsScreen>
       ? null
       : _system == null
       ? l.subtitlesSystemStyleNone
-      : _system!.enabled
+      : _system!.applies
       ? l.subtitlesSystemStyleOn
       : l.subtitlesSystemStyleDisabled;
 

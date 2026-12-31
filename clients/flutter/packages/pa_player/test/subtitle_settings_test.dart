@@ -103,6 +103,19 @@ void main() {
       );
     });
 
+    test('an iPhone has its style with captions off as well (BUG-445)', () {
+      final off = SystemCaptionStyle.fromMap({
+        'enabled': false,
+        'applies': true,
+        'foregroundColor': 0xFFFFFF00,
+      });
+      expect(off.enabled, isFalse);
+      expect(
+        const SubtitleSettings().resolve(off).textColor,
+        const Color(0xFFFFFF00),
+      );
+    });
+
     test('custom style ignores the system one', () {
       const system = SystemCaptionStyle(
         enabled: true,
