@@ -13,6 +13,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
@@ -826,9 +827,10 @@ class _AccountScreenState extends State<AccountScreen> {
   String _statusText(AppLocalizations l, AccountSubscription s) {
     final until = s.expiresAtMs == null
         ? null
-        : MaterialLocalizations.of(context).formatMediumDate(
-            DateTime.fromMillisecondsSinceEpoch(s.expiresAtMs!),
-          );
+        // With the year: a yearly one ends on the day it was bought.
+        : DateFormat.yMMMd(Localizations.localeOf(context).toString())
+              .format(DateTime.fromMillisecondsSinceEpoch(s.expiresAtMs!))
+              .replaceAll(' ', '\u00a0');
     return switch (s.status) {
       SubscriptionStatus.none => l.accountPlanNone,
       SubscriptionStatus.expired => l.accountPlanExpired,

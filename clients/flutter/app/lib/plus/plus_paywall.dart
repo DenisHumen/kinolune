@@ -392,6 +392,20 @@ class _PlusPaywallState extends State<PlusPaywall> {
             onTap: c.busy ? null : () => unawaited(c.restore()),
             label: l.plusPaywallRestore,
           ),
+          // Where it is cancelled: only the store can do that.
+          if (c.status.active)
+            FilterPill(
+              key: const ValueKey('plus-paywall-manage'),
+              selected: false,
+              onTap: () => unawaited(
+                openExternalLink(switch (c.backend.store) {
+                  BillingStore.playStore => _playSubscriptions,
+                  BillingStore.appStore ||
+                  BillingStore.test => _appStoreSubscriptions,
+                }),
+              ),
+              label: l.plusPaywallManage,
+            ),
           FilterPill(
             key: const ValueKey('plus-paywall-terms'),
             selected: false,
@@ -411,6 +425,15 @@ class _PlusPaywallState extends State<PlusPaywall> {
     ];
   }
 }
+
+final _appStoreSubscriptions = Uri.https(
+  'apps.apple.com',
+  '/account/subscriptions',
+);
+final _playSubscriptions = Uri.https(
+  'play.google.com',
+  '/store/account/subscriptions',
+);
 
 /// The name, and the one sentence that matters: what is free stays free.
 class _PlusName extends StatelessWidget {

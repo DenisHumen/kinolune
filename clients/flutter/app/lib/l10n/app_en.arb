@@ -6859,6 +6859,10 @@
   "plusPaywallLegalPlayStore": "Payment is charged to your Google Play account. The subscription renews automatically until you cancel it. Manage or cancel it in Google Play → Payments and subscriptions.",
   "plusPaywallLegalTrial": "Cancel during the free trial and you won't be charged.",
   "plusPaywallLoadError": "Couldn't load the plans from the store.",
+  "plusPaywallManage": "Manage subscription",
+  "@plusPaywallManage": {
+    "description": "Page of the subscription, for who has it: opens the subscriptions of the App Store or Google Play."
+  },
   "plusPaywallMonthly": "Monthly",
   "plusPaywallNoPlans": "The store sent no prices. Try again in a minute. If nothing changes, Kinolune+ may not be sold in your region.",
   "plusPaywallNothingToRestore": "No purchases to restore for this store account.",

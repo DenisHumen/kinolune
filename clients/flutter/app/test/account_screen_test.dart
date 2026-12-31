@@ -423,7 +423,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('Kinolune+ is active, renews on'),
+      find.text('Kinolune+ is active, renews on Jan\u00a015,\u00a02099'),
       findsOneWidget,
     );
     expect(

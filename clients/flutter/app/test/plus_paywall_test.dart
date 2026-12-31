@@ -386,6 +386,7 @@ void main() {
     await t.pumpAndSettle();
     expect(_key('plus-paywall-no-plans'), findsNothing);
     expect(_key('plus-paywall-buy'), findsOneWidget);
+    expect(_key('plus-paywall-manage'), findsNothing);
   });
 
   testWidgets('without a network a subscriber sees the subscription', (
@@ -398,6 +399,8 @@ void main() {
     await open(t);
     expect(_key('plus-paywall-load-error'), findsNothing);
     expect(_key('plus-paywall-status'), findsOneWidget);
+    // The one place where it can be cancelled.
+    expect(_key('plus-paywall-manage'), findsOneWidget);
   });
 
   testWidgets('a fault while loading says nothing of a purchase', (t) async {
