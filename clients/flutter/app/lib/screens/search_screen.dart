@@ -369,6 +369,7 @@ class _SearchScreenState extends State<SearchScreen> {
             name: l.searchHint,
             controller: _text,
             child: TextField(
+              autocorrect: false,
               controller: _text,
               focusNode: _field,
               autofocus: d.isDesktop,

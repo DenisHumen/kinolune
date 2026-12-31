@@ -331,48 +331,51 @@ Future<void> _editLastfmKey(
   MusicScrobbleController s,
 ) async {
   final l = context.l10n;
-  final key = TextEditingController(text: s.accounts.lastfmApiKey);
-  final secret = TextEditingController(text: s.accounts.lastfmSecret);
-  final ok = await showKDialog<bool>(
+  final typed = await showKDialog<(String, String)>(
     context: context,
-    builder: (context) => KWindow(
-      title: l.scrobbleLastfmKey,
-      message: l.scrobbleLastfmKeyHint,
-      actions: [
-        KButton(
-          label: l.commonCancel,
-          onPressed: () => Navigator.pop(context, false),
-        ),
-        KButton(
-          label: l.commonSave,
-          primary: true,
-          onPressed: () => Navigator.pop(context, true),
-        ),
-      ],
-      child: Column(
-        children: [
-          TextField(
-            key: const ValueKey('scrobble-lastfm-api-key'),
-            controller: key,
-            autofocus: true,
-            decoration: InputDecoration(labelText: l.scrobbleLastfmApiKey),
+    builder: (context) => KDialogFields(
+      initial: [s.accounts.lastfmApiKey, s.accounts.lastfmSecret],
+      builder: (context, texts) {
+        final [key, secret] = texts;
+        return KWindow(
+          title: l.scrobbleLastfmKey,
+          message: l.scrobbleLastfmKeyHint,
+          actions: [
+            KButton(
+              label: l.commonCancel,
+              onPressed: () => Navigator.pop(context),
+            ),
+            KButton(
+              label: l.commonSave,
+              primary: true,
+              onPressed: () => Navigator.pop(context, (key.text, secret.text)),
+            ),
+          ],
+          child: Column(
+            children: [
+              TextField(
+                autocorrect: false,
+                key: const ValueKey('scrobble-lastfm-api-key'),
+                controller: key,
+                autofocus: true,
+                decoration: InputDecoration(labelText: l.scrobbleLastfmApiKey),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                autocorrect: false,
+                key: const ValueKey('scrobble-lastfm-secret'),
+                controller: secret,
+                obscureText: true,
+                decoration: InputDecoration(labelText: l.scrobbleLastfmSecret),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('scrobble-lastfm-secret'),
-            controller: secret,
-            obscureText: true,
-            decoration: InputDecoration(labelText: l.scrobbleLastfmSecret),
-          ),
-        ],
-      ),
+        );
+      },
     ),
   );
-  final k = key.text;
-  final sec = secret.text;
-  key.dispose();
-  secret.dispose();
-  if (ok != true || !context.mounted) return;
+  if (typed == null || !context.mounted) return;
+  final (k, sec) = typed;
   try {
     await saveSecret(context, () => s.setLastfmKey(k, sec));
   } catch (e) {
@@ -385,35 +388,38 @@ Future<void> _connectListenbrainz(
   MusicScrobbleController s,
 ) async {
   final l = context.l10n;
-  final token = TextEditingController();
-  final ok = await showKDialog<bool>(
+  final t = await showKDialog<String>(
     context: context,
-    builder: (context) => KWindow(
-      title: 'ListenBrainz', // l10n-ignore
-      message: l.scrobbleListenbrainzHint,
-      actions: [
-        KButton(
-          label: l.commonCancel,
-          onPressed: () => Navigator.pop(context, false),
-        ),
-        KButton(
-          label: l.scrobbleConnect,
-          primary: true,
-          onPressed: () => Navigator.pop(context, true),
-        ),
-      ],
-      child: TextField(
-        key: const ValueKey('scrobble-listenbrainz-token'),
-        controller: token,
-        autofocus: true,
-        obscureText: true,
-        decoration: InputDecoration(labelText: l.scrobbleListenbrainzToken),
-      ),
+    builder: (context) => KDialogFields(
+      initial: const [null],
+      builder: (context, texts) {
+        final [token] = texts;
+        return KWindow(
+          title: 'ListenBrainz', // l10n-ignore
+          message: l.scrobbleListenbrainzHint,
+          actions: [
+            KButton(
+              label: l.commonCancel,
+              onPressed: () => Navigator.pop(context),
+            ),
+            KButton(
+              label: l.scrobbleConnect,
+              primary: true,
+              onPressed: () => Navigator.pop(context, token.text),
+            ),
+          ],
+          child: TextField(
+            key: const ValueKey('scrobble-listenbrainz-token'),
+            controller: token,
+            autofocus: true,
+            obscureText: true,
+            decoration: InputDecoration(labelText: l.scrobbleListenbrainzToken),
+          ),
+        );
+      },
     ),
   );
-  final t = token.text;
-  token.dispose();
-  if (ok != true || t.trim().isEmpty) return;
+  if (t == null || t.trim().isEmpty) return;
   try {
     await s.connectListenbrainz(t);
     if (context.mounted) {

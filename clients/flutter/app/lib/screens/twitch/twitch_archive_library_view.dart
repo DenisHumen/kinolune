@@ -183,6 +183,7 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
                   name: l.twitchArchiveSearchHint,
                   controller: _search,
                   child: TextField(
+                    autocorrect: false,
                     key: const ValueKey('twitch-archive-search'),
                     controller: _search,
                     decoration: searchDecoration(
