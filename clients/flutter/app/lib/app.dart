@@ -37,6 +37,7 @@ import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'notices/tv_message.dart' show showTvWords;
 import 'personal/personal_screen.dart' show PersonalPrivacy;
+import 'platform/system_transparency.dart';
 import 'platform/apple_language.dart';
 import 'platform/app_links.dart'
     show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
@@ -749,13 +750,21 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
       // DSN-031: by default it follows the system «reduce transparency»
       // flag (iOS, iPadOS, macOS, Windows), live; AppServices gives the
       // value in effect.
-      final Widget page = ValueListenableBuilder<bool>(
-        valueListenable: _services.reduceTransparency,
-        builder: (context, reduceTransparency, _) => PaGlassSettings(
+      final quality = _services.tvMode.quality;
+      final Widget page = ListenableBuilder(
+        listenable: Listenable.merge([_services.reduceTransparency, quality]),
+        builder: (context, _) => PaGlassSettings(
           // DSN-030: the glass of the active palette (№12 by default).
           scheme: KColors.glass,
-          performance: widget.performance,
-          reduceTransparency: reduceTransparency,
+          // DSN-062: a computer that cannot keep up draws a TV more simply,
+          // unless the person asked for all of the glass.
+          performance:
+              tv &&
+                  _services.reduceTransparencyMode.value !=
+                      ReduceTransparencyMode.off
+              ? quality.of(widget.performance)
+              : widget.performance,
+          reduceTransparency: _services.reduceTransparency.value,
           // DSN-030: PaCard / PaCardHover in the palette and this density.
           child: PaCardTheme(
             style: PaCardStyle(
@@ -958,6 +967,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                     key: _tvRoot,
                     enabled: tv,
                     keys: _services.tvMode.on,
+                    quality: quality..busy = _tvBusy,
                     locked: _services.loaded && _services.profileControl.locked,
                     child: app,
                   ),

@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import '../platform/form_factor.dart';
 import '../services/preferences.dart';
 import 'entry/tv_displays.dart';
+import 'tv_quality.dart';
 
 /// `kinolune --tv` starts in the TV mode.
 const kTvModeArgument = '--tv'; // l10n-ignore
@@ -168,6 +169,9 @@ class TvMode extends ChangeNotifier {
     }
   }
 
+  /// How much of the glass and the light this device is able to draw.
+  late final quality = TvQuality(preferences, log: debugPrint);
+
   bool _on = false;
   bool get on => _on;
 
@@ -186,6 +190,7 @@ class TvMode extends ChangeNotifier {
     captionsAfterSkip.value =
         await preferences.read(Preferences.tvCaptionsAfterSkip) == 'true';
     await _loadRaised();
+    await quality.load();
     final ambient = int.tryParse(
       await preferences.read(Preferences.tvAmbientAfter) ?? '',
     );
@@ -304,6 +309,7 @@ class TvMode extends ChangeNotifier {
     livingStills.dispose();
     captionsAfterSkip.dispose();
     denseHome.dispose();
+    quality.dispose();
     super.dispose();
   }
 }

@@ -3097,6 +3097,8 @@ class AppServices extends ChangeNotifier {
   /// once.
   Future<void> setReduceTransparencyMode(ReduceTransparencyMode mode) async {
     reduceTransparencyMode.value = mode;
+    // What was measured before this choice does not stand against it.
+    await tvMode.quality.forget();
     await preferences.write(Preferences.reduceTransparency, mode.preference);
   }
 

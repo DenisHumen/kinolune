@@ -222,6 +222,10 @@ abstract class Preferences {
   /// JSON `{id: step}`; absent = none.
   static const tvRaisedPictures = 'tv_raised_pictures';
 
+  /// DSN-062: the sizes of screens this device is too slow for in the TV mode,
+  /// `3840x2160,…`; absent = none.
+  static const tvQuietScreens = 'tv_quiet_screens';
+
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
 
