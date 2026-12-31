@@ -16,11 +16,13 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_server_family.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/screens/family_sources_sheet.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_sources.dart';
@@ -66,6 +68,7 @@ class _Env {
 Future<_Env> _env({
   Locale locale = const Locale('en'),
   bool pcOwner = true,
+  LibraryProfiles? profiles,
 }) async {
   final lib = FakeLibrary(scanStepDelay: Duration.zero);
   final manager = FakeSourceManager(lib);
@@ -136,6 +139,7 @@ Future<_Env> _env({
     clock: () => demoNow,
     imageCache: demoImageCache(),
     serverFamily: ServerFamily(link),
+    profileStore: profiles,
   );
   await s.init();
   await s.setLocale(locale);
@@ -375,6 +379,61 @@ void main() {
     expect(shown.id, 'm1');
     expect(shown.posterUrl, endsWith('/1.jpg'));
   });
+
+  test(
+    'a limited profile sees no title only a server names (BUG-487)',
+    () async {
+      const parent = LibraryProfile(id: 1, syncId: 'default', name: 'Alex');
+      const kid = LibraryProfile(
+        id: 2,
+        syncId: 'p-mia',
+        name: 'Mia',
+        isKid: true,
+      );
+      final env = await _env(
+        profiles: FakeProfiles(profiles: const [parent, kid]),
+      );
+      final s = env.services;
+      final search = familyLibrarySearchSource(s.library, env.family);
+      final pages = <Set<String>>[];
+      final sub = s.queries
+          .watchQuery(const LibraryQuery(ItemKind.movie))
+          .listen((p) => pages.add({for (final i in p.items) i.title}));
+      addTearDown(sub.cancel);
+
+      Future<Set<String>> library() async => {
+        for (final i in (await s.queries.query(
+          const LibraryQuery(ItemKind.movie),
+        )).items)
+          i.title,
+      };
+      Future<Set<String>> found() async => {
+        for (final h in await search.search('dune', 5))
+          for (final i in h.items.cast<LibraryItem>()) i.title,
+      };
+
+      expect(await library(), containsAll(['Dune', 'Birthday']));
+      expect(await found(), contains('Dune'));
+      final dune = env.family
+          .titles(ItemKind.movie)
+          .firstWhere((t) => t.title == 'Dune');
+      expect(env.family.titleOf(dune.itemId), isNotNull);
+
+      expect(await s.profileControl.switchTo(kid), PinCheck.ok);
+      expect(await library(), isNot(anyElement(isIn(['Dune', 'Birthday']))));
+      expect(await found(), isEmpty);
+      expect(env.family.titleOf(dune.itemId), isNull);
+      await pumpEventQueue();
+      expect(
+        pages.last,
+        isNot(contains('Birthday')),
+        reason: 'the open list changes with the profile',
+      );
+
+      expect(await s.profileControl.switchTo(parent), PinCheck.ok);
+      expect(await library(), containsAll(['Dune', 'Birthday']));
+    },
+  );
 
   testWidgets('Home rows and search show the servers\' titles once', (
     tester,

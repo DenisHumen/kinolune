@@ -109,6 +109,8 @@ SearchSource familyLibrarySearchSource(
   return SearchSource(
     sections: own.sections,
     search: (q, limit) async {
+      // BUG-487: a limited profile finds only what the core lets it see.
+      if (family.limited()) return own.search(q, limit);
       final mine = own.search(q, limit);
       FamilyCatalogSnapshot found;
       try {
