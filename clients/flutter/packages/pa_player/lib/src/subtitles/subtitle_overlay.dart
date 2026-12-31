@@ -34,7 +34,13 @@ class SubtitleOverlay extends StatelessWidget {
         SubtitleFont.casual => ('casual', const []),
         SubtitleFont.cursive => ('cursive', const []),
         SubtitleFont.condensed => ('sans-serif-condensed', const []),
-        SubtitleFont.smallCaps => (null, const [FontFeature.enable('smcp')]),
+        // Android has a font of its own for them (BUG-518); the feature
+        // makes them in the fonts of the other systems and for the letters
+        // that font does not have.
+        SubtitleFont.smallCaps => (
+          'sans-serif-smallcaps',
+          const [FontFeature.enable('smcp')],
+        ),
       };
 
   /// Height of the frame subtitles are laid out in: a 16:9 picture that

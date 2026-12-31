@@ -84,11 +84,12 @@ String formatSeasonRuntime(AppLocalizations l, RuntimeTotal t) => [
 
 /// A started movie (UI-056): «всего 2 ч 28 мин · осталось 40 мин», the
 /// same formula as a show; just the time left when the length is unknown.
+/// The length is the one the player saw: the page, Home and the player say
+/// the same (BUG-519). [totalMs] is for progress without a length.
 String formatMovieProgress(AppLocalizations l, Progress p, {int? totalMs}) {
-  final total = (totalMs ?? 0) > 0 ? totalMs! : p.durationMs;
+  final total = p.durationMs > 0 ? p.durationMs : totalMs ?? 0;
   if (total <= 0) return formatRemaining(l, p);
-  final base = p.durationMs > 0 ? p.durationMs : total;
-  final left = (total * (1 - p.positionMs / base)).round().clamp(0, total);
+  final left = (total - p.positionMs).clamp(0, total);
   return [
     l.formatTotal(formatSpan(l, total)),
     p.watched ? l.formatAllWatched : l.formatLeft(formatSpan(l, left)),

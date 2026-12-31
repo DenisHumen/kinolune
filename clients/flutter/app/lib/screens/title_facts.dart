@@ -100,7 +100,8 @@ String titleFactsLine(
     if (lead != null) lead else if (item.year case final y?) '$y',
     if (details != null && details.genres.isNotEmpty)
       details.genres.take(2).map((g) => genreName(l, g)).join(', '),
-    formatRuntime(l, details?.runtimeMs ?? item.durationMs),
+    // The length of the file first (BUG-519); a show has none.
+    formatRuntime(l, item.durationMs ?? details?.runtimeMs),
     if (facts.minAge case final age? when age > 0) '$age+',
     if (rating != null) '★ ${rating.value.toStringAsFixed(1)}',
   ].where((s) => s.isNotEmpty).join('  ·  ');

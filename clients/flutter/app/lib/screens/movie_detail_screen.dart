@@ -286,17 +286,18 @@ class _MovieDetailState extends State<_MovieDetail> {
     final details = _details;
     final lists = libraryListsOf(context);
 
+    // The file knows its length better than a database of films (BUG-519).
+    final runtime = switch (item.durationMs) {
+      final ms? when ms > 0 => ms,
+      _ => details.runtimeMs,
+    };
     final meta = [
       if (item.year != null) '${item.year}',
       // UI-056: a started movie «всего 2 ч 28 мин · осталось 40 мин».
       if (progress != null)
-        formatMovieProgress(
-          l,
-          progress,
-          totalMs: details.runtimeMs ?? item.durationMs,
-        )
+        formatMovieProgress(l, progress, totalMs: runtime)
       else
-        formatRuntime(l, details.runtimeMs ?? item.durationMs),
+        formatRuntime(l, runtime),
       if (details.genres.isNotEmpty)
         details.genres.take(3).map((g) => genreName(l, g)).join(', '),
     ].where((s) => s.isNotEmpty).toList();

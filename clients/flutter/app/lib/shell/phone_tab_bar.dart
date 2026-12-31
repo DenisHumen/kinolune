@@ -303,18 +303,28 @@ class _Tab extends StatelessWidget {
                         step: word!,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
-                          child: Text(
-                            tab.label,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: color,
-                                  fontSize: 11,
-                                  height: 1.2,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                          // A long word is a little smaller, never cut:
+                          // «Библиотека» among six tabs (BUG-600).
+                          // The signs stay in one line.
+                          child: SizedBox(
+                            height:
+                                MediaQuery.textScalerOf(context).scale(11) *
+                                1.2,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                tab.label,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: color,
+                                      fontSize: 11,
+                                      height: 1.2,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
