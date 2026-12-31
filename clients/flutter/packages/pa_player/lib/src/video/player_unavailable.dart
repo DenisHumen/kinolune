@@ -4,6 +4,7 @@
 // (libmpv could not be loaded, e.g. an iOS build without Mpv.framework):
 // a plain message and a way back instead of Flutter's red error screen.
 import 'package:flutter/material.dart';
+import 'package:pa_design/pa_design.dart' show paBackIcon;
 
 import '../ui/focus_button.dart';
 import '../ui/tokens.dart';
@@ -39,7 +40,7 @@ class PlayerUnavailableView extends StatelessWidget {
                     padding: const EdgeInsets.all(4),
                     child: FocusIconButton(
                       key: const ValueKey('player-unavailable-back'),
-                      icon: Icons.arrow_back,
+                      icon: paBackIcon,
                       tooltip: s.back,
                       onPressed: onBack,
                     ),
@@ -62,7 +63,7 @@ class PlayerUnavailableView extends StatelessWidget {
                       PromptButton(
                         key: const ValueKey('player-unavailable-close'),
                         primary: true,
-                        icon: Icons.arrow_back_rounded,
+                        icon: paBackIcon,
                         autofocus: true,
                         label: s.back,
                         onPressed: onBack,

@@ -11,7 +11,8 @@ import 'package:pa_design/pa_design.dart'
         PaGlass,
         PaGlassLevel,
         PaMotion,
-        PaSpectralEdge;
+        PaSpectralEdge,
+        paBackIcon;
 
 import '../engine/audio_processing.dart';
 import '../engine/player_engine.dart';
@@ -254,7 +255,7 @@ class OsdSidePanel extends StatelessWidget {
               if (page)
                 FocusIconButton(
                   key: const ValueKey('panel-back'),
-                  icon: Icons.arrow_back_rounded,
+                  icon: paBackIcon,
                   tooltip: l.back,
                   size: 40,
                   onPressed: () => osd.openPanel(

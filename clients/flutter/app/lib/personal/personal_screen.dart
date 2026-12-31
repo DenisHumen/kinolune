@@ -34,7 +34,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaEdgeLight, PaMotion, PaSpectralEdge;
+    show PaEdgeLight, PaMotion, PaSpectralEdge, paBackIcon;
 
 import '../branding.dart';
 import '../files/personal_files.dart';
@@ -1324,7 +1324,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                         Transform.translate(
                           offset: const Offset(-10, 0),
                           child: RowButton(
-                            icon: Icons.arrow_back_rounded,
+                            icon: paBackIcon,
                             label: l.commonBack,
                             onPressed: () => Navigator.of(context).maybePop(),
                           ),

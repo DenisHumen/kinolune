@@ -16,7 +16,8 @@ import 'package:pa_design/pa_design.dart'
         PaGlassSettings,
         PaMoonRing,
         PaMotion,
-        PaPerformanceProfile;
+        PaPerformanceProfile,
+        paBackIcon;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../engine/audio_processing.dart';
@@ -3945,7 +3946,7 @@ class _Osd extends StatelessWidget {
                           visible: visible,
                           duration: fade,
                           child: FocusIconButton(
-                            icon: Icons.arrow_back_rounded,
+                            icon: paBackIcon,
                             tooltip: l.back,
                             onPressed: state.exit,
                           ),

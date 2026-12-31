@@ -29,7 +29,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaEdgeLight, PaMotion, PaSpectralDecoration;
+    show PaEdgeLight, PaMotion, PaSpectralDecoration, paBackIcon;
 import 'package:pa_player/pa_player.dart';
 
 import '../../achievements/foreign_player.dart';
@@ -1121,7 +1121,7 @@ class _Toolbar extends StatelessWidget {
                 label: l.twitchClose,
                 filled: true,
                 onPressed: onClose,
-                icon: Icons.arrow_back_rounded,
+                icon: paBackIcon,
               ),
             const SizedBox(width: 2),
             Expanded(

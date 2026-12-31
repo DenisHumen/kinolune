@@ -24,6 +24,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show paBackIcon;
 
 import '../../../integration/player.dart' show SystemPip;
 import '../../../l10n/l10n.dart';
@@ -350,7 +351,7 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
                         label: l.commonBack,
                         filled: true,
                         onPressed: _back,
-                        icon: Icons.arrow_back_rounded,
+                        icon: paBackIcon,
                       ),
                     const SizedBox(width: 8),
                     Expanded(

@@ -37,6 +37,28 @@ class _UploadsPanelState extends State<UploadsPanel> {
   /// something went wrong.
   bool? _open;
 
+  /// Everything arrived and nobody looks at the list: it leaves by itself
+  /// (BUG-454), so a notice does not lie over it.
+  Timer? _leave;
+
+  void _leaveSoon(bool finished) {
+    if (!finished) {
+      _leave?.cancel();
+      _leave = null;
+      return;
+    }
+    _leave ??= Timer(const Duration(seconds: 4), () {
+      _leave = null;
+      if (mounted) widget.controller.clearFinished();
+    });
+  }
+
+  @override
+  void dispose() {
+    _leave?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.controller,
@@ -46,6 +68,11 @@ class _UploadsPanelState extends State<UploadsPanel> {
           if (widget.sourceId == null || j.sourceId == widget.sourceId) j,
       ];
       final motion = PaMotion.of(context);
+      _leaveSoon(
+        jobs.isNotEmpty &&
+            _open != true &&
+            jobs.every((j) => j.state == UploadState.done),
+      );
       return PaAnimatedSize(
         duration: motion.normal,
         curve: motion.emphasized,

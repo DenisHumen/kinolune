@@ -12,7 +12,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaWaiting;
+import 'package:pa_design/pa_design.dart' show PaWaiting, paBackIcon;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -552,7 +552,7 @@ class _FromLibraryState<T> extends State<_FromLibrary<T>> {
               action: d.isTv
                   ? KButton(
                       autofocus: true,
-                      icon: Icons.arrow_back_rounded,
+                      icon: paBackIcon,
                       label: l.commonBack,
                       onPressed: () => Navigator.of(context).maybePop(),
                     )

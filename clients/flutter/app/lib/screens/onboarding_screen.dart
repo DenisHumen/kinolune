@@ -27,7 +27,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion, paBackIcon;
 
 import '../branding.dart';
 import '../integration/library.dart';
@@ -456,7 +456,7 @@ class _BottomRow extends StatelessWidget {
         children: [
           KButton(
             key: const ValueKey('onboarding-back'),
-            icon: Icons.arrow_back,
+            icon: paBackIcon,
             label: l.onboardingBack,
             tall: last,
             onPressed: onBack,

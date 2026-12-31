@@ -196,6 +196,20 @@ void main() {
       expect(_key('files-uploads'), findsNothing);
     });
 
+    testWidgets('the capsule of finished uploads leaves (BUG-454)', (t) async {
+      final env = await _open(t);
+      await _openFiles(t, env);
+      pickUploads = ({required bool media, String? title}) async => [
+        const UploadRequest('/pick/IMG_0001.mp4'),
+      ];
+      await _tapKey(t, 'files-upload', 8);
+      expect(find.text(ru.filesUploadsDone), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await settle(t, 8);
+      expect(_key('files-uploads'), findsNothing);
+      expect(_key('files-entry-IMG_0001.mp4'), findsOneWidget);
+    });
+
     testWidgets('a failed upload says why and retries', (t) async {
       final env = await _open(t);
       await _openFiles(t, env);

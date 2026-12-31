@@ -9,6 +9,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show paBackIcon;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
@@ -129,7 +130,7 @@ class WorkPage extends StatelessWidget {
         ? null
         : RowButton(
             key: backKey,
-            icon: Icons.arrow_back_rounded,
+            icon: paBackIcon,
             label: backLabel ?? context.l10n.commonBack,
             onPressed: onBack ?? () => Navigator.of(context).maybePop(),
           );
@@ -378,7 +379,7 @@ Widget? workWayOut(BuildContext context) => KDensity.of(context).isTv
     ? KButton(
         key: const ValueKey('work-way-out'),
         autofocus: true,
-        icon: Icons.arrow_back_rounded,
+        icon: paBackIcon,
         label: context.l10n.commonBack,
         onPressed: () => Navigator.of(context).maybePop(),
       )

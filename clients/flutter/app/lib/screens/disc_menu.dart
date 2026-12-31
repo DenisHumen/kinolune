@@ -11,6 +11,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show paBackIcon;
 
 import '../integration/library.dart';
 import '../integration/player.dart';
@@ -656,7 +657,7 @@ class _DiscMenuScreenState extends State<DiscMenuScreen>
                                   color: KColors.onArt,
                                   tooltip: MaterialLocalizations.of(context)
                                       .backButtonTooltip,
-                                  icon: const Icon(Icons.arrow_back_rounded),
+                                  icon: Icon(paBackIcon),
                                   onPressed: () => _leave(null),
                                 ),
                                 KButton(

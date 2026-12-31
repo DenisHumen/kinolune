@@ -126,6 +126,41 @@ void main() {
     });
   }
 
+  testWidgets('the menu of a playlist card (BUG-454)', (t) async {
+    final lib = await open(t, FormFactor.phone, const Size(390, 844));
+    Future<void> menu(String id) async {
+      await t.longPress(_key('music-playlist-$id'));
+      await settle(t, 10);
+    }
+
+    await menu((await own(lib)).id);
+    expect(find.byType(MusicPlaylistScreen), findsNothing);
+    await t.tap(_key('playlist-menu-rename'));
+    await settle(t, 8);
+    await t.enterText(_key('playlist-name'), 'Ночь');
+    await t.tap(_key('playlist-name-ok'));
+    await settle(t, 8);
+    expect((await own(lib)).name, 'Ночь');
+
+    await menu((await own(lib)).id);
+    await t.tap(_key('playlist-menu-delete'));
+    await settle(t, 10);
+    expect((await lib.musicPlaylists().first).single.fromServer, isTrue);
+    await t.tap(find.text(ru.commonUndo));
+    await settle(t, 10);
+    expect(await ids(lib), ['t1', 't2', 't3']);
+
+    // A server's playlist is changed on the server.
+    await menu(
+      (await lib.musicPlaylists().first).firstWhere((p) => p.fromServer).id,
+    );
+    expect(_key('playlist-menu-play'), findsOneWidget);
+    expect(_key('playlist-menu-rename'), findsNothing);
+    expect(_key('playlist-menu-delete'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('a track leaves the playlist and comes back in place', (t) async {
     final lib = await open(t, FormFactor.desktop, const Size(1280, 800));
     await t.tap(_key('music-playlist-${(await own(lib)).id}'));

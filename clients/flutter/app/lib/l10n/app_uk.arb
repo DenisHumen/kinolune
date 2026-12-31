@@ -783,7 +783,7 @@
   "filesTrashEmpty": "Кошик порожній",
   "filesTrashHint": "Видалене зберігається тут 30 днів, а потім видаляється назавжди.",
   "filesTrashOf": "Кошик: {name}",
-  "filesUndo": "Скасувати",
+  "filesUndo": "Повернути",
   "filesUpload": "Завантажити",
   "filesUploadDone": "Завантажено",
   "filesUploadFailed": "Не вдалося: {reason}",

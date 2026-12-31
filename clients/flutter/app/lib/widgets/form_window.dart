@@ -19,7 +19,7 @@ import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaAnimatedSize, PaMoonRing, PaMotion;
+    show PaAnimatedSize, PaMoonRing, PaMotion, paBackIcon;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -282,7 +282,7 @@ class _FormWindowState extends State<FormWindow> {
           if (back != null) ...[
             RowButton(
               key: const ValueKey('form-back'),
-              icon: Icons.arrow_back_rounded,
+              icon: paBackIcon,
               label: l.commonBack,
               onPressed: widget.locked ? null : back,
             ),

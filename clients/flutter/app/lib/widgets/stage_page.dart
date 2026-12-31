@@ -10,7 +10,8 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaAnimatedSize, PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaAnimatedSize, PaMotion, paBackIcon;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
@@ -110,7 +111,7 @@ class StagePage extends StatelessWidget {
               offset: const Offset(-10, 0),
               child: RowButton(
                 key: backKey,
-                icon: Icons.arrow_back_rounded,
+                icon: paBackIcon,
                 label: context.l10n.commonBack,
                 onPressed: onBack ?? () => Navigator.of(context).maybePop(),
               ),

@@ -591,7 +591,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
               children: [
                 RemoteKey(
                   key: const ValueKey('remote-back'),
-                  icon: Icons.arrow_back_rounded,
+                  icon: paBackIcon,
                   label: l.remoteBack,
                   size: h,
                   repeats: false,

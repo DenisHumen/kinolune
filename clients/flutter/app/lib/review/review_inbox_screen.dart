@@ -19,7 +19,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion, paBackIcon;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../errors/friendly_errors.dart';
@@ -1178,7 +1178,7 @@ class _ReviewQuestionState extends State<ReviewQuestion> {
               offset: const Offset(-10, 0),
               child: RowButton(
                 key: const ValueKey('review-back'),
-                icon: Icons.arrow_back_rounded,
+                icon: paBackIcon,
                 label: l.commonBack,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
