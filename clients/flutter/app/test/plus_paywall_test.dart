@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/branding.dart';
 import 'package:kinolune/flavor.dart';
@@ -59,6 +60,28 @@ String _text(WidgetTester t, String key) => t
           .first,
     )
     .data!;
+
+/// A signed-in account with the subscription [now].
+class _Signed extends AccountController {
+  _Signed(this.now)
+    : super(
+        backend: null,
+        store: MemorySecureStore(),
+        entitlements: MemoryEntitlements(),
+      );
+
+  AccountSubscription now;
+  int refreshed = 0;
+
+  @override
+  AccountPhase get phase => AccountPhase.signedIn;
+
+  @override
+  AccountSubscription get subscription => now;
+
+  @override
+  Future<void> refresh() async => refreshed++;
+}
 
 void main() {
   setUpAll(loadAppFonts);
@@ -375,6 +398,75 @@ void main() {
     expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallRestored);
     expect(_key('plus-paywall-status'), findsOneWidget);
     expect(ents.allows('push'), isTrue);
+  });
+
+  group('the account has it from another store', () {
+    final later = DateTime.now().add(const Duration(days: 40));
+
+    Future<_Signed> show(WidgetTester t, AccountSubscription s) async {
+      t.view.physicalSize = const Size(430, 932);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final account = _Signed(s);
+      addTearDown(account.dispose);
+      await t.pumpWidget(
+        _app(
+          PlusPaywall(
+            controller: PlusPurchaseController(
+              backend: store,
+              entitlements: ents,
+            ),
+            account: account,
+            onSignIn: () {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      return account;
+    }
+
+    AccountSubscription bought({int? freeUntilMs, DateTime? until}) =>
+        AccountSubscription(
+          status: SubscriptionStatus.active,
+          expiresAtMs: (until ?? later).millisecondsSinceEpoch,
+          freeUntilMs: freeUntilMs,
+        );
+
+    testWidgets('it is not sold a second time', (t) async {
+      final account = await show(t, bought());
+      expect(_key('plus-paywall-elsewhere'), findsOneWidget);
+      expect(_key('plus-paywall-status'), findsOneWidget);
+      expect(_key('plus-paywall-buy'), findsNothing);
+      expect(_key('plus-paywall-plan-annual'), findsNothing);
+      expect(_key('plus-paywall-restore'), findsOneWidget);
+      // The account was asked again before anything could be bought.
+      expect(account.refreshed, 1);
+      // Without a network too.
+      await t.pumpWidget(const SizedBox());
+      store.plansError = const PurchaseException(PurchaseErrorKind.network);
+      await show(t, bought());
+      expect(_key('plus-paywall-elsewhere'), findsOneWidget);
+    });
+
+    testWidgets('a gift and one that is over can be bought', (t) async {
+      await show(t, bought(freeUntilMs: later.millisecondsSinceEpoch));
+      expect(_key('plus-paywall-buy'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await show(t, bought(until: DateTime(2026)));
+      expect(_key('plus-paywall-buy'), findsOneWidget);
+    });
+
+    testWidgets('refunded here: the prices, whatever the account still says', (
+      t,
+    ) async {
+      store.emit(PlusStatus(active: true, expiresAt: later, willRenew: true));
+      await show(t, bought());
+      expect(_key('plus-paywall-elsewhere'), findsNothing);
+      expect(_key('plus-paywall-manage'), findsOneWidget);
+      store.emit(PlusStatus.none);
+      await t.pumpAndSettle();
+      expect(_key('plus-paywall-buy'), findsOneWidget);
+    });
   });
 
   testWidgets('an empty list of the store can be asked for again', (t) async {

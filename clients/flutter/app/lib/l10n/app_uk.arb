@@ -1708,6 +1708,7 @@
   "plusPaywallActive": "Активна до {date}",
   "plusPaywallActiveTrial": "Безкоштовний період до {date}",
   "plusPaywallAnnual": "На рік",
+  "plusPaywallElsewhere": "Ваш обліковий запис уже має Kinolune+: підписку куплено в іншому магазині або на сайті. Тут усе теж працює, купувати нічого не потрібно.",
   "plusPaywallErrorAlreadyOwned": "Kinolune+ у вас уже є. Натисніть «Відновити покупки».",
   "plusPaywallErrorNetwork": "Немає зв'язку з магазином. Перевірте інтернет і спробуйте ще раз.",
   "plusPaywallErrorNotAllowed": "Покупки на цьому пристрої вимкнено.",

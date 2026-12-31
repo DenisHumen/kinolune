@@ -16,6 +16,7 @@ import 'package:pa_design/pa_design.dart'
     show PaMoonRing, PaMotion, PaSpectralEdge;
 import 'package:pa_purchases/pa_purchases.dart';
 
+import '../account/account_backend.dart' show AccountSubscription;
 import '../account/account_controller.dart';
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -65,16 +66,46 @@ class _PlusPaywallState extends State<PlusPaywall> {
       widget.account != null &&
       widget.account!.phase != AccountPhase.signedIn;
 
+  /// This store sold it while the page was open: the account may still have
+  /// what was refunded or ended a moment ago.
+  bool _soldHere = false;
+
+  /// The subscription the account has from another store or from the site:
+  /// buying here would charge for the same thing twice. A free one (a gift)
+  /// ends, so it can be bought.
+  AccountSubscription? get _elsewhere {
+    final account = widget.account;
+    if (account == null ||
+        _soldHere ||
+        account.phase != AccountPhase.signedIn) {
+      return null;
+    }
+    final s = account.subscription;
+    if (!s.status.entitles || s.freeUntilMs != null) return null;
+    final until = s.expiresAtMs;
+    if (until != null && until <= DateTime.now().millisecondsSinceEpoch) {
+      return null;
+    }
+    return s;
+  }
+
   @override
   void initState() {
     super.initState();
     _resumed = AppLifecycleListener(onResume: () => unawaited(c.refresh()));
     c.addListener(_watchEnd);
     unawaited(c.start());
+    // Bought on another device a minute ago: known before selling.
+    // After the frame: the page under this one listens to the account.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final a = mounted ? widget.account : null;
+      if (a?.phase == AccountPhase.signedIn) unawaited(a!.refresh());
+    });
   }
 
   /// The page can stay open when the period ends.
   void _watchEnd() {
+    if (c.status.active) _soldHere = true;
     final until = c.status.active ? c.status.expiresAt : null;
     if (until == _until) return;
     _until = until;
@@ -241,6 +272,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
           ),
         ];
       case PlusLoad.failed:
+        if (_elsewhere case final s?) return _hasIt(context, s);
         return [
           Text(
             switch (c.error) {
@@ -258,6 +290,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
         break;
     }
     final active = c.status.active;
+    if (_elsewhere case final s? when !active) return _hasIt(context, s);
     return [
       if (active) _status(context),
       if (active && _unsigned) ...[
@@ -328,15 +361,44 @@ class _PlusPaywallState extends State<PlusPaywall> {
     ),
   ];
 
+  List<Widget> _hasIt(BuildContext context, AccountSubscription s) {
+    final l = context.l10n;
+    return [
+      _panel(context, switch (s.expiresAtMs) {
+        null => l.accountPlanActive,
+        final ms => l.accountPlanEnds(
+          _day(context, DateTime.fromMillisecondsSinceEpoch(ms)),
+        ),
+      }),
+      const SizedBox(height: 14),
+      Text(
+        l.plusPaywallElsewhere,
+        key: const ValueKey('plus-paywall-elsewhere'),
+        style: Theme.of(context).textTheme.bodyLarge,
+      ),
+      ..._footer(context, purchasable: false),
+    ];
+  }
+
+  String _day(BuildContext context, DateTime at) =>
+      DateFormat.yMMMd(Localizations.localeOf(context).toString())
+          .format(at.toLocal())
+          // «31 груд. 2026 р.» stays on one line.
+          .replaceAll(' ', '\u00a0');
+
   Widget _status(BuildContext context) {
     final l = context.l10n;
     final until = c.status.expiresAt;
-    final date = until == null
-        ? ''
-        : DateFormat.yMMMd(Localizations.localeOf(context).toString())
-              .format(until.toLocal())
-              // «31 груд. 2026 р.» stays on one line.
-              .replaceAll(' ', '\u00a0');
+    final date = until == null ? '' : _day(context, until);
+    return _panel(
+      context,
+      c.status.inTrial
+          ? l.plusPaywallActiveTrial(date)
+          : l.plusPaywallActive(date),
+    );
+  }
+
+  Widget _panel(BuildContext context, String text) {
     return KPanel(
       key: const ValueKey('plus-paywall-status'),
       borderRadius: BorderRadius.circular(24),
@@ -346,12 +408,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
           const _Sign(Icons.check_rounded),
           const SizedBox(width: 14),
           Expanded(
-            child: Text(
-              c.status.inTrial
-                  ? l.plusPaywallActiveTrial(date)
-                  : l.plusPaywallActive(date),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            child: Text(text, style: Theme.of(context).textTheme.titleMedium),
           ),
         ],
       ),

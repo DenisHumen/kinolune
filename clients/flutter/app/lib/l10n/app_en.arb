@@ -6833,6 +6833,10 @@
     }
   },
   "plusPaywallAnnual": "Yearly",
+  "plusPaywallElsewhere": "Your account already has Kinolune+: it was bought in another store or on the site. Everything works here too, there is nothing to buy.",
+  "@plusPaywallElsewhere": {
+    "description": "Page of the subscription, in place of the prices: the signed-in account has it from another store."
+  },
   "plusPaywallErrorAlreadyOwned": "You already have Kinolune+. Tap «Restore purchases».",
   "plusPaywallErrorNetwork": "No connection to the store. Check the internet and try again.",
   "plusPaywallErrorNotAllowed": "Purchases are turned off on this device.",
