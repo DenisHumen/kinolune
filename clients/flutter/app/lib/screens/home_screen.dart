@@ -1180,7 +1180,7 @@ class _SourceCard extends StatelessWidget {
       height: height(d),
       child: KFocusable(
         onActivate: () => _browse(context),
-        semanticLabel: source.name,
+        semanticLabel: context.l10n.placeName(source.name),
         light: false,
         builder: (context, focused) => DecoratedBox(
           decoration: BoxDecoration(
@@ -1204,7 +1204,7 @@ class _SourceCard extends StatelessWidget {
                     children: [
                       ExcludeSemantics(
                         child: Text(
-                          source.name,
+                          context.l10n.placeName(source.name),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall,

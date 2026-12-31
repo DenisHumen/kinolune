@@ -472,7 +472,9 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
 
   Widget _done(BuildContext context) {
     final l = context.l10n;
-    final here = _services.managedSources.map((s) => s.name).join(', ');
+    final here = _services.managedSources
+        .map((s) => l.placeName(s.name))
+        .join(', ');
     return _State(
       name: 'done',
       path: PathState.open,

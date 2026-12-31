@@ -531,7 +531,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
     final back = _places.wholeSource;
     final ok = await showLongPressMenu<bool>(
       context,
-      label: widget.source.name,
+      label: context.l10n.placeName(widget.source.name),
       anchor: anchor,
       sections: [
         [
@@ -584,11 +584,11 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
     final sizes = entries.any(
       (e) => e.isFolder ? e.fileCount != null : (e.sizeBytes ?? 0) > 0,
     );
-    final steps = pathSteps(widget.source.name, _dir);
+    final steps = pathSteps(context.l10n.placeName(widget.source.name), _dir);
     void files() => openFiles(
       context,
       sourceId: int.parse(widget.source.id),
-      sourceName: widget.source.name,
+      sourceName: context.l10n.placeName(widget.source.name),
       dir: _dir,
     );
     final Widget body;

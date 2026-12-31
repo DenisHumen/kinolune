@@ -150,7 +150,8 @@ Future<bool> confirmDeleteMedia(
   if (sourceIds.length > 1) {
     try {
       sourceNames = {
-        for (final s in await library.sources()) ?int.tryParse(s.id): s.name,
+        for (final s in await library.sources())
+          ?int.tryParse(s.id): l.placeName(s.name),
       };
     } catch (e) {
       debugPrint('Source names not read: $e');
