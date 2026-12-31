@@ -430,7 +430,7 @@ void main() {
         for (var n = 0; n < 8; n++)
           _movie(
             'm-$c-$n',
-            '${String.fromCharCode(65 + c)} title $n',
+            '${String.fromCharCode(65 + c)}b title $n',
             1990 + n,
           ),
     ];
@@ -438,14 +438,14 @@ void main() {
     testWidgets('a letter jumps to its first title', (t) async {
       await _pump(t, await _services(many));
       expect(find.byKey(const ValueKey('alphabet-index')), findsOneWidget);
-      expect(_title('A title 0'), findsOneWidget);
-      expect(_title('T title 0'), findsNothing);
+      expect(_title('Ab title 0'), findsOneWidget);
+      expect(_title('Tb title 0'), findsNothing);
 
       await t.tap(find.byKey(const ValueKey('alpha-T')));
       await settle(t, 4);
-      expect(_title('T title 0'), findsOneWidget);
-      expect(_title('A title 0'), findsNothing);
-      final top = t.getTopLeft(_title('T title 0')).dy;
+      expect(_title('Tb title 0'), findsOneWidget);
+      expect(_title('Ab title 0'), findsNothing);
+      final top = t.getTopLeft(_title('Tb title 0')).dy;
       expect(top, lessThan(400));
 
       // Dragging the strip scrubs through the letters.
@@ -460,7 +460,7 @@ void main() {
       );
       await settle(t, 4);
       expect(strip.height, greaterThan(0));
-      expect(_title('E title 0'), findsOneWidget);
+      expect(_title('Eb title 0'), findsOneWidget);
 
       // List mode jumps too (the toolbar is at the top).
       t.state<ScrollableState>(pageScrollables().first).position.jumpTo(0);
@@ -468,8 +468,8 @@ void main() {
       await _tapKey(t, 'layout-list');
       await t.tap(find.byKey(const ValueKey('alpha-W')));
       await settle(t, 4);
-      expect(_title('W title 0'), findsOneWidget);
-      expect(_title('A title 0'), findsNothing);
+      expect(_title('Wb title 0'), findsOneWidget);
+      expect(_title('Ab title 0'), findsNothing);
     });
 
     testWidgets('only shown when sorted by title', (t) async {

@@ -319,6 +319,72 @@ fn pair_by_qr_then_progress_and_watched_sync() {
     assert_eq!(*pc.library.left.lock().unwrap(), Some(Left::Alone));
 }
 
+/// BUG-641: a removed device hears of it when it connects next, and may
+/// come back: the family never takes its old keys again, so it has new ones.
+#[test]
+fn a_removed_device_hears_of_it_and_can_come_back() {
+    let pc = app("PC", DeviceClass::Desktop, None);
+    let tv = app("TV", DeviceClass::Tv, None);
+    let phone = app("Phone", DeviceClass::Mobile, None);
+    for a in [&tv, &phone] {
+        a.service.join(&pc.service.invite().unwrap().qr).unwrap();
+        wait("paired", Duration::from_secs(10), || {
+            [&pc, a]
+                .iter()
+                .all(|a| a.service.is_paired() && a.service.sync_addr().is_some())
+        });
+    }
+    introduce(&pc, &tv);
+    let old = phone.service.fingerprint();
+    // The phone is away while the PC removes it.
+    pc.service.unpair(phone.service.device_id()).unwrap();
+    assert!(phone.service.is_paired());
+    introduce(&pc, &phone);
+    wait("the phone hears of it", Duration::from_secs(15), || {
+        !phone.service.is_paired() && !phone.service.is_running()
+    });
+    assert_eq!(*phone.library.left.lock().unwrap(), Some(Left::Removed));
+    assert_ne!(phone.service.fingerprint(), old);
+    // Let in once more, under its old name.
+    phone
+        .service
+        .join(&pc.service.invite().unwrap().qr)
+        .unwrap();
+    wait("both are in", Duration::from_secs(10), || {
+        [&pc, &phone]
+            .iter()
+            .all(|a| a.service.is_paired() && a.service.sync_addr().is_some())
+    });
+    introduce(&pc, &phone);
+    pc.library.play(&movie(603), 1_200_000);
+    pc.service.flush();
+    wait(
+        "progress reaches the phone",
+        Duration::from_secs(10),
+        || phone.library.position(&movie(603)) == Some((1_200_000, false)),
+    );
+}
+
+/// BUG-641: the same for one that left by itself.
+#[test]
+fn a_device_that_left_can_come_back() {
+    let pc = app("PC", DeviceClass::Desktop, None);
+    let phone = app("Phone", DeviceClass::Mobile, None);
+    phone
+        .service
+        .join(&pc.service.invite().unwrap().qr)
+        .unwrap();
+    phone.service.unpair(phone.service.device_id()).unwrap();
+    pc.service.unpair(phone.service.device_id()).unwrap();
+    phone
+        .service
+        .join(&pc.service.invite().unwrap().qr)
+        .unwrap();
+    wait("both are in", Duration::from_secs(10), || {
+        phone.service.is_paired() && pc.service.is_paired()
+    });
+}
+
 #[test]
 fn pair_by_typed_code_over_mdns() {
     let mdns = MdnsConfig {
