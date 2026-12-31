@@ -22,6 +22,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/kinolune_plus.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/whole_words.dart';
+import 'account_backend.dart' show AccountProvider;
 import 'account_controller.dart';
 import 'account_photo.dart';
 import 'account_screen.dart';
@@ -29,8 +30,12 @@ import 'account_screen.dart';
 /// Whether this build has accounts at all.
 bool get accountOffered => kinolunePlusLaunched || kinolunePlusActive;
 
-/// [onWatch]: see [AccountScreen.onWatch].
-void openAccount(BuildContext context, {VoidCallback? onWatch}) {
+/// [onWatch]: see [AccountScreen.onWatch], [start]: [AccountScreen.start].
+void openAccount(
+  BuildContext context, {
+  VoidCallback? onWatch,
+  AccountProvider? start,
+}) {
   final services = Services.read(context);
   final account = sharedAccountController(services.secureStore);
   // Where a store sells it, the page of the account does too.
@@ -40,6 +45,7 @@ void openAccount(BuildContext context, {VoidCallback? onWatch}) {
       builder: (page) => AccountScreen(
         controller: account,
         onWatch: onWatch,
+        start: start,
         subscribe: billing == null
             ? null
             : () => unawaited(openPlusPaywall(page, billing)),

@@ -612,6 +612,7 @@
   "@accountWaitingBrowser": {
     "description": "While the sign-in page is open in the browser."
   },
+  "accountWithout": "Without an account",
   "achievementLevelCommon": "Common",
   "@achievementLevelCommon": {
     "description": "SUB-023: achievements"
@@ -4196,6 +4197,7 @@
   "homeContinueWatching": "Continue Watching",
   "homeDetails": "Details",
   "homeEmptyMessage": "Show the folder or the server they are on",
+  "homeEmptySignIn": "Sign in to bring everything over from your other devices",
   "homeEmptyTitle": "This is where your movies will be",
   "homeEpisodes": "Episodes",
   "homeFavorites": "Favorites",

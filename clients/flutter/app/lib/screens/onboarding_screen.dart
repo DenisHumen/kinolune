@@ -20,6 +20,7 @@
 // About open it again.
 
 import '../account/account_entry.dart';
+import '../account/start_sign_in.dart';
 import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
@@ -661,7 +662,11 @@ class _WelcomeStep extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SignInFirst(builder: _page);
+
+  /// [signIn]: Apple and Google first, the way without an account below
+  /// (BUG-488).
+  Widget _page(BuildContext context, bool signIn) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final services = Services.of(context);
@@ -673,11 +678,12 @@ class _WelcomeStep extends StatelessWidget {
     final setUp = services.sync.available && !services.sync.paired;
     KButton start({required bool expand}) => KButton(
       key: const ValueKey('onboarding-next'),
-      autofocus: !d.isPhone,
-      lens: true,
+      autofocus: !d.isPhone && !signIn,
+      lens: !signIn,
+      tall: signIn && !d.isPhone,
       expand: expand,
-      icon: Icons.arrow_forward_rounded,
-      label: l.onboardingStart,
+      icon: signIn ? null : Icons.arrow_forward_rounded,
+      label: signIn ? l.accountPageSkip : l.onboardingStart,
       onPressed: onStart,
     );
     // SYNC-015: the user's devices in the LAN let this one in with one tap;
@@ -689,7 +695,7 @@ class _WelcomeStep extends StatelessWidget {
     );
     // SUB-043: whoever has Kinolune elsewhere signs in, and everything comes
     // from there: nothing is set up a second time.
-    final have = !setUp || !accountOffered
+    final have = !setUp || !accountOffered || signIn
         ? null
         : FilterPill(
             key: const ValueKey('onboarding-have-devices'),
@@ -700,7 +706,11 @@ class _WelcomeStep extends StatelessWidget {
           );
     if (!fit.wide) {
       final side = math
-          .min(height * (fit.large ? .22 : .41), fit.size.width * .74)
+          .min(
+            // The two ways to sign in take what the moon gives up.
+            height * (fit.large ? .22 : (signIn ? .3 : .41)),
+            fit.size.width * .74,
+          )
           .clamp(84.0, 440.0);
       return Center(
         child: ConstrainedBox(
@@ -730,6 +740,14 @@ class _WelcomeStep extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       family,
+                      if (signIn) ...[
+                        StartSignIn(
+                          key: const ValueKey('onboarding-sign-in'),
+                          maxWidth: double.infinity,
+                          onWatch: onSetupDone,
+                        ),
+                        const SizedBox(height: 14),
+                      ],
                       start(expand: true),
                       const SizedBox(height: 14),
                       Wrap(
@@ -795,6 +813,13 @@ class _WelcomeStep extends StatelessWidget {
                         large: true,
                       ),
                       SizedBox(height: d.isTv ? 20 : 32),
+                      if (signIn) ...[
+                        StartSignIn(
+                          key: const ValueKey('onboarding-sign-in'),
+                          onWatch: onSetupDone,
+                        ),
+                        const SizedBox(height: 20),
+                      ],
                       Wrap(
                         // The line of the focus stands clear of its neighbour.
                         spacing: d.isTv ? 20 : 12,

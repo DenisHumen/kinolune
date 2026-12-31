@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// BUG-488: Apple and Google come first on the first run and on a Home
+// without films; the ways without an account stand below them.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/account/account_screen.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/sign_in_backend.dart';
+import 'support/test_app.dart';
+
+const _screens = [
+  ('phone', FormFactor.phone, Size(390, 844)),
+  ('phone-small', FormFactor.phone, Size(375, 667)),
+  ('desktop', FormFactor.desktop, Size(1280, 800)),
+  ('desktop-small', FormFactor.desktop, Size(900, 600)),
+];
+
+Finder _key(String key) => find.byKey(ValueKey(key));
+
+Future<AccountController> _start(
+  WidgetTester t,
+  FormFactor form,
+  Size size, {
+  required bool firstRun,
+}) async {
+  debugKinolunePlusLaunched = true;
+  addTearDown(() => debugKinolunePlusLaunched = null);
+  final account = AccountController(
+    backend: SignInBackend(),
+    store: MemorySecureStore(),
+    entitlements: MemoryEntitlements(),
+  );
+  debugSharedAccount = account;
+  addTearDown(() => debugSharedAccount = null);
+  final services = await demoServices(
+    empty: true,
+    sync: FakeDeviceSync(id: 'new', name: 'New'),
+    preferences: MemoryPreferences(),
+  );
+  if (!firstRun) await services.completeOnboarding();
+  setSurface(t, size);
+  await t.pumpWidget(testApp(services, formFactor: form));
+  await settle(t, 40);
+  return account;
+}
+
+Future<void> _pressed(WidgetTester t, AccountController account) async {
+  await t.ensureVisible(_key('account-sign-in-google'));
+  await t.tap(_key('account-sign-in-google'));
+  await settle(t, 10);
+  // No second page with the same two buttons: the sign-in has begun.
+  expect(find.byType(AccountScreen), findsOneWidget);
+  expect(account.phase, isNot(AccountPhase.signedOut));
+  expect(_key('account-signed-out'), findsNothing);
+  await t.pumpWidget(const SizedBox());
+  account.dispose();
+  await settle(t, 2);
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  for (final (name, form, size) in _screens) {
+    testWidgets('$name: the first run begins with Apple and Google', (t) async {
+      final account = await _start(t, form, size, firstRun: true);
+      final apple = t.getRect(_key('account-sign-in-apple'));
+      final google = t.getRect(_key('account-sign-in-google'));
+      final without = t.getRect(_key('onboarding-next'));
+      expect(google.bottom, lessThan(apple.top));
+      expect(apple.bottom, lessThan(without.top));
+      expect(without.bottom, lessThanOrEqualTo(size.height));
+      expect(find.text('Continue without an account'), findsOneWidget);
+      expect(_key('onboarding-have-devices'), findsNothing);
+      expect(t.takeException(), isNull);
+      await capture(t, 'start-first-run-$name');
+      await _pressed(t, account);
+    });
+
+    testWidgets('$name: so does a Home without films', (t) async {
+      final account = await _start(t, form, size, firstRun: false);
+      final apple = t.getRect(_key('account-sign-in-apple'));
+      final google = t.getRect(_key('account-sign-in-google'));
+      final add = t.getRect(_key('home-add-source'));
+      expect(google.bottom, lessThan(apple.top));
+      expect(apple.bottom, lessThan(add.top));
+      expect(apple.bottom, lessThan(size.height));
+      expect(find.text('Without an account'), findsOneWidget);
+      expect(_key('home-find-sources'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await capture(t, 'start-home-$name');
+      await _pressed(t, account);
+    });
+  }
+
+  testWidgets('a TV keeps its own pages', (t) async {
+    final account = await _start(
+      t,
+      FormFactor.tv,
+      const Size(960, 540),
+      firstRun: false,
+    );
+    expect(_key('home-sign-in'), findsNothing);
+    expect(_key('home-add-source'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    account.dispose();
+    await settle(t, 2);
+  });
+}
