@@ -215,7 +215,8 @@ void main() {
     final link = _Link(plainHttp: false);
     await _openForm(tester, link);
     expect(find.byKey(const ValueKey('plain-http-warning')), findsNothing);
-    expect(find.text(_fp), findsOneWidget);
+    // The certificate is folded away (BUG-488).
+    expect(find.byKey(const ValueKey('kinolune-more')), findsOneWidget);
     expect(_enabled(tester, 'kinolune-submit'), isTrue);
     await _tap(tester, 'kinolune-submit');
     expect(link.calls.last, 'signIn https://nas.local:8487 $_fp kira');

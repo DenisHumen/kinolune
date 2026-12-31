@@ -122,8 +122,8 @@ void main() {
     await _enter(tester, 'kinolune-address', 'nas.local');
     await _submit(tester);
     expect(find.text(en.sourcesKinoluneFound('0.2.0')), findsOneWidget);
-    expect(find.text(_fp), findsOneWidget);
-    expect(find.text(en.sourcesKinoluneFingerprintHow), findsOneWidget);
+    // BUG-488: only a name and a password are asked for.
+    expect(find.text(_fp), findsNothing);
 
     await _enter(tester, 'kinolune-user', 'kira');
     await _enter(tester, 'kinolune-password', 'wrong');
@@ -132,6 +132,12 @@ void main() {
     expect(find.text(en.sourcesErrorAuth), findsOneWidget);
 
     await _enter(tester, 'kinolune-password', 'secret');
+    // The name and the certificate are folded away.
+    await tester.ensureVisible(find.byKey(const ValueKey('kinolune-more')));
+    await tester.tap(find.byKey(const ValueKey('kinolune-more')));
+    await settle(tester);
+    expect(find.text(_fp), findsOneWidget);
+    expect(find.text(en.sourcesKinoluneFingerprintHow), findsOneWidget);
     await _enter(tester, 'kinolune-name', 'Home server');
     await _submit(tester);
     expect(find.byType(KinoluneSourceForm), findsNothing);
@@ -159,6 +165,9 @@ void main() {
     await _enter(tester, 'kinolune-address', 'nas.local');
     await _submit(tester);
     expect(find.byKey(const ValueKey('kinolune-no-owner')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('kinolune-more')));
+    await tester.tap(find.byKey(const ValueKey('kinolune-more')));
+    await settle(tester);
     expect(find.text(_fp), findsOneWidget);
     expect(find.byKey(const ValueKey('kinolune-password')), findsNothing);
     expect(find.text(en.serverSetupFoundAction), findsOneWidget);

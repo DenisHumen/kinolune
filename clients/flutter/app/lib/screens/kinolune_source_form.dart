@@ -313,14 +313,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
             icon: Icons.check_circle_outline_rounded,
             gap: 10,
           ),
-          if (server.fingerprint case final fp?)
-            Fingerprint(
-              fp,
-              textKey: const ValueKey('kinolune-fingerprint'),
-              title: l.sourcesKinoluneFingerprint,
-              how: l.sourcesKinoluneFingerprintHow,
-            )
-          else if (!setup)
+          if (server.fingerprint == null && !setup)
             Padding(
               padding: const EdgeInsets.only(bottom: 18),
               child: PlainHttpWarning(
@@ -352,12 +345,32 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
           FormTrouble(
             child: SourceErrorView(code: e.code, detail: e.detail),
           ),
-        if (server != null && !setup)
-          KField(
-            fieldKey: const ValueKey('kinolune-name'),
-            label: l.addSourceDisplayName,
-            controller: _name,
-            enabled: !_busy,
+        // BUG-488: a person signs in with a name and a password. Whoever wants
+        // to compare the certificate finds it here.
+        if (server != null && (!setup || server.fingerprint != null))
+          FormMore(
+            rowKey: const ValueKey('kinolune-more'),
+            title: l.sourcesMoreOptions,
+            detail: server.fingerprint == null
+                ? null
+                : l.sourcesKinoluneFingerprint,
+            open: _editing,
+            children: [
+              if (!setup)
+                KField(
+                  fieldKey: const ValueKey('kinolune-name'),
+                  label: l.addSourceDisplayName,
+                  controller: _name,
+                  enabled: !_busy,
+                ),
+              if (server.fingerprint case final fp?)
+                Fingerprint(
+                  fp,
+                  textKey: const ValueKey('kinolune-fingerprint'),
+                  title: l.sourcesKinoluneFingerprint,
+                  how: l.sourcesKinoluneFingerprintHow,
+                ),
+            ],
           ),
       ],
     );
