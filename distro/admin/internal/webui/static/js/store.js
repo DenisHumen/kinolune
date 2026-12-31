@@ -19,7 +19,7 @@ const SOURCES = {
   storage: { path: '/api/v1/storage', every: 10000 },
   network: { path: '/api/v1/network', every: (d) => (d && d.address_change && ['applying', 'waiting'].includes(d.address_change.state) ? 2000 : 10000) },
   connections: { path: '/api/v1/network/connections', every: 10000 },
-  sharing: { path: '/api/v1/sharing', every: 10000, feature: 'sharing' },
+  sharing: { path: '/api/v1/sharing', every: (d) => (d && (d.shares || []).some((x) => x.folder && x.folder.move_to) ? 3000 : 10000), feature: 'sharing' },
   backups: { path: '/api/v1/backups', every: (d) => (d && ((d.targets || []).some((b) => b.status.running) || (d.restores || []).some((r) => r.state === 'running' || r.state === 'queued')) ? 3000 : 15000), feature: 'backups' },
   snapshots: { path: '/api/v1/snapshots', every: 30000, feature: 'backups' },
   update: { path: '/api/v1/system/update', every: (d) => (d && d.operation ? 2000 : 10000) },
@@ -226,9 +226,12 @@ const RANK = { ok: 0, off: 0, unknown: 1, warn: 2, bad: 3 };
 export const worst = (...levels) => levels.reduce((a, b) => ((RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a), 'ok');
 
 /** Lamp levels of API states, shared by the tree, tables and headers. */
+/** What people call the storage `name` (DIST-046); its folder keeps the name. */
+export const poolTitle = (name) => ((((store.data('storage') || {}).pools || []).find((p) => p.name === name)) || {}).title || name;
+
 export const levels = {
   drive: (d) => ({ ok: 'ok', warning: 'warn', failing: 'bad' }[d && d.health && d.health.status] || 'unknown'),
-  pool: (p) => ({ ok: 'ok', degraded: 'bad', rebuilding: 'warn', checking: 'warn', down: 'bad' }[p && p.health && p.health.state] || (p && p.health ? 'unknown' : (p && p.mounted === false ? 'bad' : 'ok'))),
+  pool: (p) => ({ ok: 'ok', degraded: 'bad', rebuilding: 'warn', checking: 'warn', changing: 'warn', down: 'bad' }[p && p.health && p.health.state] || (p && p.health ? 'unknown' : (p && p.mounted === false ? 'bad' : 'ok'))),
   service: (u) => ({ active: 'ok', failed: 'bad', activating: 'warn', reloading: 'warn', deactivating: 'warn' }[u && u.active_state] || 'off'),
   device: (d) => (d && d.state === 'activated' ? 'ok' : 'off'),
   connectivity: (n) => ({ full: 'ok', limited: 'warn', portal: 'warn', none: 'bad' }[n && n.connectivity] || 'unknown'),

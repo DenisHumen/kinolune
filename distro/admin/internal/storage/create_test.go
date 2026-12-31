@@ -125,7 +125,7 @@ func TestCreateRAID5(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{"What=/dev/disk/by-uuid/1111-2222", "Options=subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=false", "WantedBy=multi-user.target", "mdadm raid5"} {
+	for _, w := range []string{"What=/dev/disk/by-uuid/1111-2222", "Options=subvolid=5,compress=zstd:1,noatime,nosuid,nodev,x-systemd.device-bound=false", "WantedBy=multi-user.target", "mdadm raid5"} {
 		if !strings.Contains(string(unit), w) {
 			t.Errorf("pool unit lacks %q:\n%s", w, unit)
 		}

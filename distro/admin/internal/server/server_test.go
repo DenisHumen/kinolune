@@ -24,6 +24,8 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system/fakebus"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
@@ -547,6 +549,28 @@ func TestPowerConfirmation(t *testing.T) {
 	want(t, c.do("POST", "/api/v1/power/suspend", nil), 404, "not_found")
 }
 
+// A disk that is being filled is named before a restart; the rest is not (BUG-397).
+func TestPoolWorkBeforeRestart(t *testing.T) {
+	e := newEnv(t)
+	demoPool(t, e)
+	c := e.admin()
+	for state, told := range map[string]bool{storage.HealthRebuilding: true, storage.HealthChecking: true, storage.HealthOK: false, storage.HealthDegraded: false} {
+		e.srv.Storage = poolState(state)
+		for _, r := range []resp{c.do("POST", "/api/v1/power/reboot", nil), c.do("POST", "/api/v1/system/update/apply", map[string]string{"when": "now"}), c.do("GET", "/api/v1/power", nil)} {
+			if got := strings.Contains(r.raw, `"why":"media: `+state+`"`); got != told || !strings.Contains(r.raw, "alpha-media") {
+				t.Errorf("%s: %s", state, r.raw)
+			}
+		}
+	}
+}
+
+// poolState is a storage helper whose pool is in this state.
+type poolState string
+
+func (p poolState) Do(context.Context, privhelper.Request) (privhelper.Response, error) {
+	return privhelper.Response{Health: map[string]storage.Health{"media": {State: string(p)}}}, nil
+}
+
 func TestUpdateProxy(t *testing.T) {
 	e := newEnv(t)
 	c := e.admin()
@@ -658,7 +682,10 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 		"/api/v1/network/wireless:", "/api/v1/firewall:", "/api/v1/firewall/openings/{name}:", "/api/v1/disks:",
 		"/api/v1/disks/{device}/mount:", "/api/v1/disks/{device}/unmount:", "/api/v1/power:", "/api/v1/power/{action}:",
 		"/api/v1/users:", "/api/v1/users/{name}:", "/api/v1/users/{name}/password:", "/api/v1/users/{name}/admin:",
-		"/api/v1/sharing:", "/api/v1/ssh:",
+		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/ssh:",
+		"/api/v1/storage/pools/{name}:", "/api/v1/storage/pools/{name}/contents:", "/api/v1/storage/pools/{name}/plan:",
+		"/api/v1/storage/pools/{name}/change:", "/api/v1/storage/pools/{name}/change/cancel:", "/api/v1/storage/pools/{name}/change/retry:",
+		"/api/v1/storage/pools/{name}/detach:", "/api/v1/storage/found:", "/api/v1/storage/attach:",
 	} {
 		if !strings.Contains(doc, "\n  "+p+"\n") {
 			t.Errorf("openapi.yaml lacks %s", p)

@@ -19,6 +19,7 @@ magic			_BHRfS_M [match]
 fsid			883e6f37-21af-4df5-bb95-a2816216a869
 metadata_uuid		00000000-0000-0000-0000-000000000000
 generation		2775
+log_root		0
 num_devices		2
 cache_generation	0
 dev_item.uuid		8f236d67-4f73-423d-b4e2-875f7976b320
@@ -62,7 +63,7 @@ func TestDisksSpeakForThemselves(t *testing.T) {
 }
 
 func TestJudge(t *testing.T) {
-	a, b := member{"/dev/sda", 1, 100, 2}, member{"/dev/sdb", 2, 100, 2}
+	a, b := member{"/dev/sda", 1, 100, 2, false}, member{"/dev/sdb", 2, 100, 2, false}
 	older := func(m member, dev string, gen uint64) member { m.Dev, m.Gen = dev, gen; return m }
 	none := history{}
 	for name, tc := range map[string]struct {
@@ -75,7 +76,16 @@ func TestJudge(t *testing.T) {
 			verdict{Mount: "/dev/sda", Old: []string{"/dev/sdc"}}},
 		"whatever the order": {[]member{b, a, older(a, "/dev/sdc", 60)}, none,
 			verdict{Mount: "/dev/sdb", Old: []string{"/dev/sdc"}}},
-		"a disk is missing": {[]member{b}, none, verdict{Problem: ProblemMissing}},
+		"a disk is missing": {[]member{b}, none, verdict{Problem: ProblemMissing, One: true, Mount: "/dev/sdb"}},
+		"a disk is missing after a power cut": {[]member{{"/dev/sdb", 2, 100, 2, true}}, none,
+			verdict{Problem: ProblemMissing, One: true, Mount: "/dev/sdb", Write: true}},
+		"two disks are missing": {[]member{{"/dev/sdb", 2, 100, 3, false}}, none, verdict{Problem: ProblemMissing}},
+		"one is missing, another is older": {[]member{{"/dev/sda", 1, 100, 3, false}, {"/dev/sdb", 2, 99, 3, false}}, none,
+			verdict{Problem: ProblemMissing}},
+		"came back, the pool had written without it": {[]member{a, older(b, "/dev/sdb", 90)}, history{Alone: 91},
+			verdict{Mount: "/dev/sda", Check: true}},
+		"came back older than it was when it went": {[]member{a, older(b, "/dev/sdb", 90)}, history{Alone: 92},
+			verdict{Problem: ProblemAge}},
 		"a disk is missing, its predecessor is there": {[]member{older(a, "/dev/sdc", 60), b}, none,
 			verdict{Problem: ProblemAge}},
 		"two claim to be the same": {[]member{a, older(a, "/dev/sdc", 100), b}, none, verdict{Problem: ProblemTwoSame}},
@@ -85,15 +95,15 @@ func TestJudge(t *testing.T) {
 			verdict{Mount: "/dev/sda", Check: true}},
 		"cut off, the new disk is not usable": {[]member{a, older(b, "/dev/sdb", 97)}, history{ReplaceFrom: 2},
 			verdict{Mount: "/dev/sda", Check: true, Cancel: true}},
-		"cut off, btrfs can go on": {[]member{a, older(b, "/dev/sdb", 97), {"/dev/sdc", 0, 100, 2}}, history{ReplaceFrom: 2},
+		"cut off, btrfs can go on": {[]member{a, older(b, "/dev/sdb", 97), {"/dev/sdc", 0, 100, 2, false}}, history{ReplaceFrom: 2},
 			verdict{Mount: "/dev/sda", Check: true}},
-		"cut off, the disk to replace is gone": {[]member{a, {"/dev/sdc", 0, 100, 2}}, history{ReplaceFrom: 2},
+		"cut off, the disk to replace is gone": {[]member{a, {"/dev/sdc", 0, 100, 2, false}}, history{ReplaceFrom: 2},
 			verdict{Problem: ProblemMissing}},
 		"nothing to read": {nil, none, verdict{Problem: ProblemRefused}},
 	} {
 		got := judge(tc.disks, tc.h)
 		if got.Problem != tc.want.Problem || got.Mount != tc.want.Mount || got.Check != tc.want.Check ||
-			got.Cancel != tc.want.Cancel || !slices.Equal(got.Old, tc.want.Old) {
+			got.Cancel != tc.want.Cancel || got.One != tc.want.One || got.Write != tc.want.Write || !slices.Equal(got.Old, tc.want.Old) {
 			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
 		}
 	}
@@ -117,7 +127,7 @@ func (o *oneMachine) Run(ctx context.Context, stdin, name string, args ...string
 	case strings.HasPrefix(cmd, "btrfs inspect-internal dump-super"):
 		for _, d := range o.disks {
 			if d.Dev == args[len(args)-1] {
-				return fmt.Sprintf("fsid\t\t1a2b\ngeneration\t%d\nnum_devices\t%d\ndev_item.devid\t%d\n", d.Gen, d.Total, d.Devid), nil
+				return fmt.Sprintf("fsid\t\t1a2b\ngeneration\t%d\nlog_root\t%d\nnum_devices\t%d\ndev_item.devid\t%d\n", d.Gen, map[bool]int{true: 30408704}[d.Log], d.Total, d.Devid), nil
 			}
 		}
 	case strings.HasPrefix(cmd, "btrfs inspect-internal dump-tree"):
@@ -129,7 +139,7 @@ func (o *oneMachine) Run(ctx context.Context, stdin, name string, args ...string
 // A pool that nobody can open is never "ok", whatever its disks say, and what
 // is not clear is not mounted.
 func TestNotMountedIsNeverOK(t *testing.T) {
-	a, b := member{"/dev/sde", 1, 100, 2}, member{"/dev/sdf", 2, 100, 2}
+	a, b := member{"/dev/sde", 1, 100, 2, false}, member{"/dev/sdf", 2, 100, 2, false}
 	at := func(m member, dev string, gen uint64) member { m.Dev, m.Gen = dev, gen; return m }
 	for name, tc := range map[string]struct {
 		disks   []member
@@ -142,7 +152,9 @@ func TestNotMountedIsNeverOK(t *testing.T) {
 		"cut off by a restart":                     {[]member{at(b, "/dev/sdf", 97), a}, treeOut, ProblemRefused, "/dev/sde", true},
 		"two claim to be the same":                 {[]member{a, at(a, "/dev/sdg", 100), b}, "", ProblemTwoSame, "", false},
 		"older, no reason known":                   {[]member{a, at(b, "/dev/sdf", 50)}, "", ProblemAge, "", false},
-		"a disk is not there":                      {[]member{a}, "", ProblemMissing, "", false},
+		"a disk is not there":                      {[]member{a}, "", ProblemMissing, "degraded,ro,", false},
+		"not there after a power cut":              {[]member{{"/dev/sde", 1, 100, 2, true}}, "", ProblemMissing, "degraded,ro,", true},
+		"two are not there":                        {[]member{{"/dev/sde", 1, 100, 3, false}}, "", ProblemMissing, "", false},
 	} {
 		f := &oneMachine{disks: tc.disks, tree: tc.tree}
 		f.out = map[string]string{"btrfs filesystem show": showTwo}
@@ -159,7 +171,7 @@ func TestNotMountedIsNeverOK(t *testing.T) {
 		if tc.mounts == "" && strings.Contains(all, "mount ") {
 			t.Errorf("%s: mounted: %s", name, all)
 		}
-		if tc.mounts != "" && !strings.Contains(all, " "+tc.mounts+" ") {
+		if tc.mounts != "" && !strings.Contains(all, " "+tc.mounts) {
 			t.Errorf("%s: not mounted from %s: %s", name, tc.mounts, all)
 		}
 		if got := markLeft(p); got != tc.check {

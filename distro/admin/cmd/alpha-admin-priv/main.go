@@ -40,15 +40,15 @@ import (
 func main() {
 	allowUser := flag.String("allow-user", "alpha-admin", "the only non-root user that may ask (the web daemon)")
 	timeout := flag.Duration("timeout", 100*time.Second, "time limit for one request")
-	ops := flag.String("ops", "accounts", "what this helper does: accounts (users, Samba, SSH), storage (pools and versions of files, DIST-015: its own unit with access to disks) or backup (copies, DIST-027: its own unit with the network)")
+	ops := flag.String("ops", "accounts", "what this helper does: accounts (users, Samba, SSH), storage (pools, versions of files and shared folders, DIST-015: its own unit with access to disks) or backup (copies, DIST-027: its own unit with the network)")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	h := privhelper.New(authhelper.NewSystem(), log)
 	switch *ops {
 	case "accounts":
-		h.Refuse = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.BackupOps)
+		h.Refuse = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps, privhelper.BackupOps)
 	case "storage":
-		h.Only = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps)
+		h.Only = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps)
 	case "backup":
 		h.Only = privhelper.BackupOps
 	default:
@@ -100,9 +100,15 @@ func main() {
 // jobs of the timers (DIST-027).
 var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string) error{
 	"snapshots": func(ctx context.Context, h *privhelper.Helper, _ string) error {
+		h.TidyFolders(ctx)
 		return h.SnapshotManager(ctx).Tick(ctx)
 	},
-	"backups": func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },
+	// Shared folders (DIST-047).
+	"move-folder":  func(ctx context.Context, h *privhelper.Helper, id string) error { return h.MoveFolder(ctx, id) },
+	"tidy-folders": func(ctx context.Context, h *privhelper.Helper, _ string) error { h.TidyFolders(ctx); return nil },
+	// A pool gets other disks or another protection (DIST-046).
+	"change-pool": func(ctx context.Context, h *privhelper.Helper, pool string) error { return h.ChangePool(ctx, pool) },
+	"backups":     func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },
 	"backup": func(ctx context.Context, h *privhelper.Helper, id string) error {
 		return h.BackupManager(ctx).Job(ctx, id)
 	},

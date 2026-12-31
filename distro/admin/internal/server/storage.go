@@ -99,7 +99,7 @@ func (s *Server) storageInfo(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"goals": storage.Goals,
-		"pools": s.poolsWithHealth(r),
+		"pools": s.poolsWithHealth(r.Context(), 20*time.Second),
 		"disks": candidates(rep, s.takenDisks(r)),
 	})
 }
@@ -112,11 +112,11 @@ type PoolView struct {
 
 // poolsWithHealth asks the storage helper how each pool is doing; without
 // an answer the pools are listed without health.
-func (s *Server) poolsWithHealth(r *http.Request) []PoolView {
+func (s *Server) poolsWithHealth(ctx context.Context, wait time.Duration) []PoolView {
 	pools := storage.List(storage.DefaultPaths)
 	var health map[string]storage.Health
 	if s.Storage != nil && len(pools) > 0 {
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, wait)
 		defer cancel()
 		if resp, err := s.Storage.Do(ctx, privhelper.Request{Op: privhelper.OpPoolStatus}); err == nil {
 			health = resp.Health
@@ -131,6 +131,28 @@ func (s *Server) poolsWithHealth(r *http.Request) []PoolView {
 			v.Health = &h
 		}
 		out = append(out, v)
+	}
+	return out
+}
+
+// PoolWork is the owner ("who") of the inhibitors that poolWork adds.
+const PoolWork = "kinolune-storage"
+
+// poolWork lists the pools whose disk is being filled or whose copies are
+// compared, in the form of logind's inhibitors: "why" is "<pool>: <state>".
+// It may take a day, and btrfs begins again after a restart (BUG-397).
+// The question is asked anyway when the pools do not answer in time.
+func (s *Server) poolWork(ctx context.Context) []system.Inhibitor {
+	var out []system.Inhibitor
+	for _, p := range s.poolsWithHealth(ctx, 5*time.Second) {
+		if p.Health == nil {
+			continue
+		}
+		working := p.Health.State == storage.HealthRebuilding || p.Health.State == storage.HealthChecking ||
+			p.Health.State == storage.HealthChanging && p.Health.Change.Error == ""
+		if working {
+			out = append(out, system.Inhibitor{What: "shutdown", Who: PoolWork, Why: p.Label() + ": " + p.Health.State, Mode: "delay"})
+		}
 	}
 	return out
 }

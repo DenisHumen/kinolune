@@ -5,7 +5,7 @@
 // `snapshots` store sources. The first action everywhere is "Restore".
 
 import { ApiError, del, get, post, put } from '../api.js';
-import { levels, store, worst } from '../store.js';
+import { levels, store, worst, poolTitle } from '../store.js';
 import {
   alert, bytes, button, caption, confirmDialog, copyButton, dateTime, dialog, empty, errText, errorBox, field, formDialog, h, kv,
   linkButton, meter, num, panel, percent, relTime, select, skeleton, status, t, table, tag, tn, toast, uid,
@@ -25,8 +25,9 @@ const at = (x) => (x ? dateTime(x) : '—');
 /** "users", "tank/photos" → words. */
 export function sourceWord(src) {
   if (src === 'users') return t('bk.src_users');
-  const [pool, sv] = String(src).split('/');
-  return ({ media: t('bk.src_media', { pool }), photos: t('bk.src_photos', { pool }) })[sv] || src;
+  const [name, sv] = String(src).split('/');
+  const pool = poolTitle(name);
+  return ({ media: t('bk.src_media', { pool }), photos: t('bk.src_photos', { pool }), shares: t('bk.src_shares', { pool }) })[sv] || src;
 }
 const folderWord = (s) => sourceWord(`${s.pool}/${s.subvolume}`);
 

@@ -32,12 +32,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"log/syslog"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -207,6 +209,13 @@ func space(ctx context.Context, store *notify.Store) error {
 func health(ctx context.Context, store *notify.Store) error {
 	for _, p := range storage.List(storage.DefaultPaths) {
 		h := storage.Status(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, p.Name, nil)
+		if err := change(ctx, store, p, h); err != nil {
+			return err
+		}
+		if h.State == storage.HealthChanging {
+			_ = store.Resolve("raid:" + p.Name)
+			continue
+		}
 		if strings.HasPrefix(p.Layout, "mdadm") || h.State == storage.HealthUnknown ||
 			h.State == storage.HealthDown || h.State == storage.HealthChecking { // the pages say it
 			continue
@@ -214,7 +223,13 @@ func health(ctx context.Context, store *notify.Store) error {
 		key := "raid:" + p.Name
 		if h.State == storage.HealthOK {
 			_ = store.Resolve(key)
+			if err := reserve(ctx, store, p); err != nil {
+				return err
+			}
 			continue
+		}
+		if h.ReadOnly && !slices.ContainsFunc(h.Members, func(m storage.Member) bool { return m.State != storage.MemberOK }) {
+			continue // the disk is back: the pool opens for writing in a moment
 		}
 		if h.OneCopy {
 			// No disk to replace: the system makes the second copy itself.
@@ -230,7 +245,7 @@ func health(ctx context.Context, store *notify.Store) error {
 			}
 		}
 		n := notify.Notice{Key: key, Code: notify.CodeRAIDDegraded, Level: notify.Critical,
-			Params: map[string]string{"array": p.Name, "disk": missing}}
+			Params: map[string]string{"array": p.Label(), "disk": missing}}
 		if h.State == storage.HealthRebuilding {
 			continue // replacing: the notice stays until it is whole
 		}
@@ -241,25 +256,76 @@ func health(ctx context.Context, store *notify.Store) error {
 	return nil
 }
 
-// busy prints the pools in which a disk is filled or both copies are compared.
+// change goes on with a change of the disks or the protection that a restart or
+// a dead disk has cut off, and tells the person when it has stopped (DIST-046).
+func change(ctx context.Context, store *notify.Store, p storage.Pool, h storage.Health) error {
+	key := "change:" + p.Name
+	if h.Change == nil || h.Change.Error == "" {
+		_ = store.Resolve(key)
+	}
+	switch {
+	case h.State != storage.HealthChanging:
+		return nil
+	case h.Change.Error != "":
+		return add(ctx, store, notify.Notice{Key: key, Code: notify.CodePoolChange, Level: notify.Warning, Params: map[string]string{"pool": p.Label()}})
+	}
+	if err := storage.ResumeChange(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, p); err != nil {
+		log.Error("change of a pool", "pool", p.Name, "err", err)
+	}
+	return nil
+}
+
+// busy prints the pools in which a disk is filled, both copies are compared or
+// a change is under way.
 func busy(ctx context.Context) {
 	for _, p := range storage.List(storage.DefaultPaths) {
 		switch h := storage.Status(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, p.Name, nil); h.State {
 		case storage.HealthRebuilding, storage.HealthChecking:
-			fmt.Printf("pool %s: %s\n", p.Name, h.State)
+			fmt.Printf("pool %s: %s\n", p.Label(), h.State)
+		case storage.HealthChanging:
+			if h.Change.Error == "" {
+				fmt.Printf("pool %s: %s\n", p.Label(), h.State)
+			}
 		}
 	}
+}
+
+// hourly is true once an hour for a stamp.
+func hourly(stamp string) bool {
+	if fi, err := os.Stat(stamp); err == nil && time.Since(fi.ModTime()) < time.Hour {
+		return false
+	}
+	_ = os.Remove(stamp)
+	_ = os.WriteFile(stamp, nil, 0o600)
+	return true
+}
+
+// reserve keeps room for replacing a disk (BUG-420), and tells the person
+// before a disk dies when the pool is too full for it.
+func reserve(ctx context.Context, store *notify.Store, p storage.Pool) error {
+	pool := p.Name
+	if !hourly("/run/kinolune-reserve-" + pool) {
+		return nil
+	}
+	key := "reserve:" + pool
+	err := storage.Reserve(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, pool)
+	switch {
+	case err == nil:
+		_ = store.Resolve(key)
+	case errors.Is(err, storage.ErrNoReserve):
+		return add(ctx, store, notify.Notice{Key: key, Code: notify.CodeNoReserve, Level: notify.Warning, Params: map[string]string{"pool": p.Label()}})
+	default:
+		log.Error("room for a replacement", "pool", pool, "err", err)
+	}
+	return nil
 }
 
 // mirror starts the second copy (BUG-396), at most once an hour: when it
 // fails, say on a full pool, it fails again at once.
 func mirror(ctx context.Context, pool string) {
-	stamp := "/run/kinolune-mirror-" + pool
-	if fi, err := os.Stat(stamp); err == nil && time.Since(fi.ModTime()) < time.Hour {
+	if !hourly("/run/kinolune-mirror-" + pool) {
 		return
 	}
-	_ = os.Remove(stamp)
-	_ = os.WriteFile(stamp, nil, 0o600)
 	if err := storage.Mirror(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, pool); err != nil {
 		log.Error("second copy", "pool", pool, "err", err)
 		return
@@ -275,6 +341,9 @@ func scrub(ctx context.Context, store *notify.Store) error {
 			continue
 		}
 		dir := storage.DefaultPaths.Pools + "/" + p.Name
+		if storage.ReadOnly(dir) {
+			continue // a disk is missing: nothing to compare with, nothing may be put right
+		}
 		out, err := exec.CommandContext(ctx, "btrfs", "scrub", "start", "-B", "-R", dir).CombinedOutput()
 		errs, fixed := 0, 0
 		uncorrectable := 0
@@ -302,7 +371,7 @@ func scrub(ctx context.Context, store *notify.Store) error {
 			level = notify.Critical
 		}
 		n := notify.Notice{Key: key, Code: notify.CodeScrubErrors, Level: level,
-			Params: map[string]string{"pool": p.Name, "errors": strconv.Itoa(errs + uncorrectable)}}
+			Params: map[string]string{"pool": p.Label(), "errors": strconv.Itoa(errs + uncorrectable)}}
 		if e := add(ctx, store, n); e != nil {
 			return e
 		}
