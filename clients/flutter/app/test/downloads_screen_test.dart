@@ -547,6 +547,10 @@ void main() {
     await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
     await settle(t, 6);
     expect(_key('nav-downloads'), findsOneWidget);
+    // BUG-459: a screen reader hears how far it is, not a bare «1».
+    final said = t.getSemantics(_key('nav-downloads')).getSemanticsData();
+    expect(said.tooltip, contains('50'));
+    expect(said.label, isEmpty);
     await t.tap(_key('nav-downloads'));
     await settle(t, 6);
     expect(_key('downloads-page'), findsOneWidget);
