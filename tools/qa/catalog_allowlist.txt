@@ -258,6 +258,7 @@ stage-scroll  # DSN-054: scroll view of Now Playing with large text
 stream-art-*-*  # picture of the large stream over a page (DSN-054)
 stream-hero-tap  # the same picture as a target of the mouse and finger (DSN-054); the action is cited as TWI-900
 subsearch-*  # subtitle search panel view keyed by the file uri
+subtitles-online-subdl-only  # PKG-013: text of the page in a store build without a key of OpenSubtitles
 subtitles-page  # DSN-054: scrolling content of the subtitle style
 title-*  # rebuilds a title page whose title was corrected, not interactive
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
