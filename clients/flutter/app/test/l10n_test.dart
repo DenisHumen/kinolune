@@ -12,6 +12,8 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/features/music/music_extras_settings.dart'
+    show decibelsLabel;
 import 'package:kinolune/l10n/l10n.dart';
 
 import '../tool/pseudo_l10n.dart';
@@ -346,6 +348,14 @@ void main() {
         reason: 'Run `dart run tool/pseudo_l10n.dart` in clients/flutter/app',
       );
     });
+  });
+
+  test('fractions follow the language (BUG-618)', () {
+    final uk = lookupAppLocalizations(const Locale('uk'));
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(decibelsLabel(uk, 6), '+6,0 дБ'); // l10n-ignore
+    expect(decibelsLabel(uk, -4), '−4,0 дБ'); // l10n-ignore
+    expect(decibelsLabel(en, 4.5), '+4.5 dB');
   });
 
   test('no hardcoded user-facing strings in lib/', () {
