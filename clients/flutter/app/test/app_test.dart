@@ -221,6 +221,29 @@ void main() {
       expect(await services.library.tmdbApiKey(), 'abc123');
     });
 
+    testWidgets('BUG-613: a tap beside the field keeps the key', (
+      tester,
+    ) async {
+      setSurface(tester, const Size(412, 892), dpr: 2);
+      final services = await demoServices(advancedSettings: true);
+      await tester.pumpWidget(
+        testApp(
+          services,
+          formFactor: FormFactor.phone,
+          section: Section.settings,
+        ),
+      );
+      await settle(tester);
+      await openSettingsKeys(tester);
+      final field = find.byKey(const ValueKey('settings-tmdb-key'));
+      await tester.enterText(field, 'abc123');
+      await tester.pump();
+      await tester.tapAt(tester.getTopLeft(field) - const Offset(0, 60));
+      await settle(tester);
+      expect(await services.tmdbKey(), 'abc123');
+      expect(find.text('Saved'), findsOneWidget);
+    });
+
     testWidgets('TheTVDB and Fanart.tv keys are saved (META-012)', (
       tester,
     ) async {

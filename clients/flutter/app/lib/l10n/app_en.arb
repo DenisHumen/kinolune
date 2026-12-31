@@ -1364,6 +1364,10 @@
   "@availabilityStatusUnknown": {
     "description": "UI-053: status word: not checked yet."
   },
+  "availabilitySyncAlone": "This is the only device so far. Changes go to the second one by themselves once you add it in “Devices”.",
+  "@availabilitySyncAlone": {
+    "description": "BUG-614: connection status, section Sync, on a device without a family."
+  },
   "availabilitySyncLast": "Last sync via {name}: {when}",
   "@availabilitySyncLast": {
     "description": "UI-053: last successful sync of a channel; when is 'just now', '5 minutes ago', 'at 14:05' or 'not yet'.",
@@ -9691,7 +9695,7 @@
   "@settingsExperimentalTitle": {
     "description": "Experimental features (SUB-023)"
   },
-  "settingsExtraProvidersHint": "Daily shows by air date, logos and clear art work by themselves. The keys below are optional.",
+  "settingsExtraProvidersHint": "Daily shows by air date, logos and clear art work by themselves. These keys are optional.",
   "@settingsExtraProvidersHint": {
     "description": "Settings, metadata: what the extra sources do without setup."
   },
@@ -10069,7 +10073,7 @@
   "@settingsProviderProxyTitle": {
     "description": "Settings switch: posters, descriptions and subtitles through the paid service."
   },
-  "settingsRecognitionDone": "Everything is recognised",
+  "settingsRecognitionDone": "Recognition is finished",
   "settingsRecognitionRetry": "{count, plural, one{{count} title could not be loaded, will try again} other{{count} titles could not be loaded, will try again}}",
   "@settingsRecognitionRetry": {
     "placeholders": {

@@ -314,7 +314,7 @@ class _SpeedSection extends StatelessWidget {
           SettingsTile(
             key: ValueKey('status-speed-${s.id}'),
             icon: Icons.storage_rounded,
-            title: s.name,
+            title: l.placeName(s.name),
             subtitle: _last(l, s),
             subtitleLines: 2,
             onTap: canTest && s.enabled

@@ -3,6 +3,7 @@
 // UI-005: the Sources screen, the add flow and its forms (local folder, SMB,
 // WebDAV), and readable error texts from the core's error codes.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +15,9 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/folder_access.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/storage_access.dart';
+import 'package:kinolune/screens/add_source_dialog.dart' show foundAlready;
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -418,6 +421,88 @@ void main() {
         find.byKey(const ValueKey('source-host')),
       );
       expect(host.controller!.text, 'nas.local');
+    });
+
+    testWidgets('BUG-616: sources of one name show their servers', (t) async {
+      setSurface(t, const Size(412, 892), dpr: 2);
+      final s = await demoServices();
+      for (final (type, address) in [
+        (SourceType.sftp, 'sftp://anna@nas.local:2222/media'),
+        (SourceType.ftp, 'ftp://box.local/media'),
+      ]) {
+        await s.createSource(
+          SourceDraft(type: type, name: 'media', address: address),
+        );
+      }
+      await s.createSource(
+        const SourceDraft(
+          type: SourceType.webdav,
+          name: 'dav',
+          address: 'https://dav.local/dav',
+        ),
+      );
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+      await settle(t, 4);
+      unawaited(
+        t
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .push(
+              MaterialPageRoute<void>(builder: (_) => const SourcesScreen()),
+            ),
+      );
+      await settle(t, 6);
+      expect(find.textContaining('sftp://nas.local:2222'), findsOneWidget);
+      expect(find.textContaining('ftp://box.local'), findsOneWidget);
+      expect(find.textContaining('anna'), findsNothing);
+      expect(find.textContaining('https://dav.local'), findsNothing);
+    });
+
+    test('BUG-615: a whole server found again is known', () {
+      const dlna = DiscoveredSource(
+        type: SourceType.dlna,
+        name: 'TV box',
+        host: '192.168.1.40',
+        url: 'http://192.168.1.40:8200/rootDesc.xml',
+        stableName: 'uuid:1',
+      );
+      const jellyfin = DiscoveredSource(
+        type: SourceType.jellyfin,
+        name: 'Home',
+        host: '192.168.1.41',
+        url: 'http://192.168.1.41:8096',
+      );
+      const smb = DiscoveredSource(
+        type: SourceType.smb,
+        name: 'NAS',
+        host: '192.168.1.42',
+        url: 'smb://192.168.1.42/',
+      );
+      const known = [
+        ManagedSource(
+          id: '1',
+          name: 'TV box',
+          type: SourceType.dlna,
+          address: 'http://192.168.1.40:8200/rootDesc.xml',
+        ),
+        ManagedSource(
+          id: '2',
+          name: 'Home',
+          type: SourceType.jellyfin,
+          address: 'http://192.168.1.41:8096',
+          username: 'anna',
+        ),
+        ManagedSource(
+          id: '3',
+          name: 'Films',
+          type: SourceType.smb,
+          address: 'smb://192.168.1.42/films',
+        ),
+      ];
+      expect(foundAlready(known, dlna), isTrue);
+      expect(foundAlready(known, jellyfin), isTrue);
+      // The computer may share more folders.
+      expect(foundAlready(known, smb), isFalse);
+      expect(foundAlready(known.skip(2), dlna), isFalse);
     });
 
     testWidgets('discovered shares prefill the address the core built', (

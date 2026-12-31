@@ -378,7 +378,7 @@ class _FolderPickerState extends State<_FolderPicker> {
                 key: ValueKey('files-pick-source-${s.id}'),
                 autofocus: d.isTv && i == 0,
                 picture: ThingPicture(sign: SourceTypeIcon(s.type)),
-                title: s.name,
+                title: context.l10n.placeName(s.name),
                 trailing: const RowChevron(),
                 onTap: () => _go(int.parse(s.id), ''),
               ),

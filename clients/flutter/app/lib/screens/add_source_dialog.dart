@@ -30,6 +30,7 @@ import '../services/app_services.dart';
 import '../sources/discovery.dart';
 import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
+import '../sources/source_overlap.dart';
 import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
@@ -179,6 +180,29 @@ Future<SourceDraft?> quickSourceDraft(
     default:
       return null;
   }
+}
+
+/// Whether [found], a whole server, is a source already (BUG-615): the list
+/// said «Добавить» about it, and the tap opened a form that refused it. A
+/// Windows share is only a computer, which may hold more folders.
+@visibleForTesting
+bool foundAlready(Iterable<ManagedSource> known, DiscoveredSource found) {
+  final url = found.url;
+  if (url == null ||
+      !(found.type == SourceType.dlna || found.type.mediaServer)) {
+    return false;
+  }
+  return known.any(
+    (m) =>
+        networkOverlap(
+          m,
+          type: found.type,
+          address: url,
+          username: m.username,
+          lanName: found.stableName,
+        ) !=
+        null,
+  );
 }
 
 Future<void> _checkQuietly(AppServices services, String id) async {
@@ -570,6 +594,10 @@ class _PlaceChooserState extends State<_PlaceChooser> {
     final local = sourceKindBadge(l, services, SourceType.local) == null;
     final playlist = sourceKindBadge(l, services, SourceType.playlist) == null;
     final any = found?.isNotEmpty ?? false;
+    final added = {
+      for (final f in found ?? const <DiscoveredSource>[])
+        if (foundAlready(services.managedSources, f)) f,
+    };
     if (any) _meet();
     // BUG-157: found servers push the rows down under the finger.
     return ShiftGuard(
@@ -590,12 +618,20 @@ class _PlaceChooserState extends State<_PlaceChooser> {
                     busy: widget.adding == foundSourceId(f),
                   ),
                   title: f.name,
-                  detail: '${_shortFound(l, f.type)} · ${f.host}',
+                  detail: [
+                    _shortFound(l, f.type),
+                    f.host,
+                    if (added.contains(f)) l.onboardingFindAdded,
+                  ].join(' · '),
+                  // A media server may be added again for another user.
                   enabled:
-                      widget.adding == null ||
-                      widget.adding == foundSourceId(f),
+                      !(added.contains(f) && f.type == SourceType.dlna) &&
+                      (widget.adding == null ||
+                          widget.adding == foundSourceId(f)),
                   onTap: () => widget.onFound(f),
-                  trailing: _oneTap(f)
+                  trailing: added.contains(f) && f.type == SourceType.dlna
+                      ? const Icon(Icons.check_rounded)
+                      : _oneTap(f)
                       ? _AddMark(l.sourcesFoundAdd)
                       : const RowChevron(),
                 ),

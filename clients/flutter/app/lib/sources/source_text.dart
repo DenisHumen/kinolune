@@ -37,6 +37,14 @@ String sourceTypeLabel(AppLocalizations l, SourceType t) => switch (t) {
   SourceType.dropbox => 'Dropbox', // l10n-ignore
 };
 
+/// The server of a source in a few letters (`sftp://nas:2222`), to tell two
+/// of one name apart (BUG-616). Null: it has none, as a folder here.
+String? sourcePlace(ManagedSource s) {
+  final uri = Uri.tryParse(s.address.trim());
+  if (uri == null || uri.host.isEmpty) return null;
+  return '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
+}
+
 /// The source and service icon of a kind (DSN-007, design/icons/sources.json):
 /// neutral glyphs; third-party products are named in text only, their logos
 /// are not used (design/LICENSES.md).

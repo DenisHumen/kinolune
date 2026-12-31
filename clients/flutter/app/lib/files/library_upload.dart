@@ -610,7 +610,7 @@ class _SourceDialog extends StatelessWidget {
             key: ValueKey('library-upload-source-${s.id}'),
             autofocus: i == 0,
             picture: ThingPicture(sign: SourceTypeIcon(s.type)),
-            title: s.name,
+            title: l.placeName(s.name),
             detail: s.address,
             detailLines: 1,
             trailing: const RowChevron(),

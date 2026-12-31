@@ -551,6 +551,37 @@ void main() {
     });
   });
 
+  testWidgets('BUG-614: a device alone shows no queues', (t) async {
+    setSurface(t, const Size(412, 892), dpr: 2);
+    final ru = lookupAppLocalizations(const Locale('ru'));
+    final monitor = FakeAvailability([
+      _t(
+        'source:9',
+        Availability.available,
+        name: 'On this device',
+        syncChannel: true,
+        lastOk: demoNow,
+      ),
+    ]);
+    final s = await demoServices(
+      availability: monitor,
+      sync: FakeDeviceSync(id: 'kalone', name: 'Phone'),
+    );
+    await s.setLocale(const Locale('ru'));
+    expect(s.sync.paired, isFalse);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+    await settle(t, 4);
+    await _push(t, const ConnectionStatusScreen());
+    // A name the app gave follows the language.
+    expect(find.text('On this device'), findsNothing);
+    expect(find.text(ru.filesStorageDevice), findsOneWidget);
+    expect(find.text(ru.availabilitySyncAlone), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('connection-status-outbox')),
+      findsNothing,
+    );
+  });
+
   testWidgets('advanced settings open «Состояние подключений»', (t) async {
     setSurface(t, const Size(1280, 900));
     final monitor = FakeAvailability([
