@@ -6550,6 +6550,7 @@
   "onboardingProfileNameHint": "For example, Alex",
   "onboardingProfileTitle": "Who is watching?",
   "onboardingServerFound": "Found on this network",
+  "onboardingServerLetsIn": "Your server is letting this device in. The films appear by themselves in a minute.",
   "onboardingServerNone": "No server found on this network.",
   "onboardingServerSearching": "Looking for servers on this network…",
   "onboardingServerSoonNote": "Connecting to a server comes in a later version. Until then, add folders and shares directly in the next step.",
