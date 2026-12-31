@@ -124,6 +124,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool get _only => widget.initialStep == OnboardingStep.sources;
 
   void _go(int by) {
+    // The first step shares no button with the others, so the pressed one goes
+    // away. The scope would hand the remote back to where it was before, the
+    // language or «Skip» in the corner, and one more OK left the setup
+    // (BUG-665). Without that memory the new step's own action takes it.
+    if (_step == OnboardingStep.welcome ||
+        _step.index + by == OnboardingStep.welcome.index) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
     _landed?.cancel();
     _landed = Timer(MoonFlight.duration, () {
       if (mounted) setState(() => _flying = false);
