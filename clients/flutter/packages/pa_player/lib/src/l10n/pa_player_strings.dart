@@ -468,6 +468,12 @@ class PaPlayerStrings {
   /// Russian and Ukrainian write "0,3" and "150 %".
   bool get _decimalComma => languageCode == 'ru' || languageCode == 'uk';
 
+  /// "1.25×" of the speed or the zoom, "1,25×" in Russian and Ukrainian.
+  String times(double value) {
+    final s = value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+    return '${_decimalComma ? s.replaceAll('.', ',') : s}×';
+  }
+
   /// "150 %" (Volume Boost).
   String percent(int value) => _decimalComma ? '$value %' : '$value%';
 

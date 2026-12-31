@@ -238,7 +238,8 @@ class _PlusPaywallState extends State<PlusPaywall> {
   Widget _narrow(double height) => Builder(
     builder: (context) {
       // The moon takes what they leave: the price and the button are in
-      // sight at once (PKG-013). On the smallest phone nothing is left.
+      // sight at once (PKG-013). On the smallest phone nothing is left, and
+      // what it gives goes under the button (BUG-456).
       final moon = math.min(240.0, height - _narrowWords);
       final roomy = moon >= 72;
       return ConstrainedBox(
@@ -249,16 +250,16 @@ class _PlusPaywallState extends State<PlusPaywall> {
             if (roomy) Center(child: MoonLamp(size: moon, rise: true)),
             const _PlusName(centred: true),
             SizedBox(height: roomy ? 26 : 18),
-            const _Benefits(),
-            SizedBox(height: roomy ? 28 : 18),
-            ..._body(context),
+            if (roomy) ...[const _Benefits(), const SizedBox(height: 28)],
+            ..._body(context, tight: !roomy),
           ],
         ),
       );
     },
   );
 
-  List<Widget> _body(BuildContext context) {
+  /// [tight]: what the subscription gives stands under the button.
+  List<Widget> _body(BuildContext context, {bool tight = false}) {
     final l = context.l10n;
     switch (c.load) {
       case PlusLoad.loading:
@@ -272,7 +273,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
           ),
         ];
       case PlusLoad.failed:
-        if (_elsewhere case final s?) return _hasIt(context, s);
+        if (_elsewhere case final s?) return _hasIt(context, s, tight: tight);
         return [
           Text(
             switch (c.error) {
@@ -284,13 +285,16 @@ class _PlusPaywallState extends State<PlusPaywall> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           ..._retry(context),
+          if (tight) ...const [SizedBox(height: 24), _Benefits()],
           ..._footer(context, purchasable: false),
         ];
       case PlusLoad.ready:
         break;
     }
     final active = c.status.active;
-    if (_elsewhere case final s? when !active) return _hasIt(context, s);
+    if (_elsewhere case final s? when !active) {
+      return _hasIt(context, s, tight: tight);
+    }
     return [
       if (active) _status(context),
       if (active && _unsigned) ...[
@@ -344,6 +348,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
           style: Theme.of(context).textTheme.bodyLarge,
         ),
       ],
+      if (tight) ...const [SizedBox(height: 24), _Benefits()],
       ..._footer(context, purchasable: !active && c.selected != null),
     ];
   }
@@ -361,7 +366,11 @@ class _PlusPaywallState extends State<PlusPaywall> {
     ),
   ];
 
-  List<Widget> _hasIt(BuildContext context, AccountSubscription s) {
+  List<Widget> _hasIt(
+    BuildContext context,
+    AccountSubscription s, {
+    required bool tight,
+  }) {
     final l = context.l10n;
     return [
       _panel(context, switch (s.expiresAtMs) {
@@ -376,6 +385,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
         key: const ValueKey('plus-paywall-elsewhere'),
         style: Theme.of(context).textTheme.bodyLarge,
       ),
+      if (tight) ...const [SizedBox(height: 24), _Benefits()],
       ..._footer(context, purchasable: false),
     ];
   }

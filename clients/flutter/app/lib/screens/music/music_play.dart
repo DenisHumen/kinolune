@@ -16,7 +16,6 @@ import '../../services/app_services.dart';
 /// Counts plays of library tracks played by [player] in [music].
 class MusicPlayRecorder {
   MusicPlayRecorder._(this._player, this._music)
-    // The queue of the last run is not a new play (BUG-444).
     : _current = _player.current?.uri {
     _player.addListener(_onChange);
   }
@@ -54,6 +53,9 @@ class MusicPlayRecorder {
     final uri = cur?.uri;
     if (uri == _current) return;
     _current = uri;
+    // The queue of the last run, or of the profile that came back, is not a
+    // new play, whoever was first: it or this recorder (BUG-444, BUG-454).
+    if (_player.continued) return;
     final id = uri == null ? null : (cur?.itemId ?? _ids[uri]);
     if (id != null) _music.recordTrackPlay(id).ignore();
   }

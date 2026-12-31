@@ -13,10 +13,7 @@ import '../widgets/notice_card.dart';
 /// is answered. Nothing is sent in the run that shows it first unless the
 /// user says «Понятно».
 class InstallCountNoticeBanner extends StatefulWidget {
-  const InstallCountNoticeBanner({super.key, this.padTop = false});
-
-  /// The card is the top of the page (an empty library).
-  final bool padTop;
+  const InstallCountNoticeBanner({super.key});
 
   @override
   State<InstallCountNoticeBanner> createState() =>
@@ -45,7 +42,7 @@ class _InstallCountNoticeBannerState extends State<InstallCountNoticeBanner> {
         return Padding(
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,
-            widget.padTop ? d.safeTop(context) + (d.isPhone ? 48 : 0) : 8,
+            8,
             d.pageInsets.right,
             8,
           ),

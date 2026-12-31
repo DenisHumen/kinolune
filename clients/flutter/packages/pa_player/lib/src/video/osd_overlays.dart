@@ -14,7 +14,6 @@ import '../engine/player_engine.dart';
 import '../l10n/pa_player_strings.dart';
 import '../ui/tokens.dart';
 import 'osd_model.dart';
-import 'osd_panels.dart' show formatRate;
 
 /// What the feedback pill shows: an icon, a text and, for volume and
 /// brightness, a level 0..1.
@@ -253,7 +252,7 @@ class StatsOverlay extends StatelessWidget {
                   ],
                   for (final e in s.stats.entries)
                     (l.engineInfoKey(e.key), e.value),
-                  (l.speed, formatRate(s.rate)),
+                  (l.speed, l.times(s.rate)),
                   (l.zoom, OsdSidePanelLabels.zoom(zoom.value, l)),
                   (l.volume, '${s.volume.round()} %'),
                   (l.infoPosition, formatDuration(s.position)),

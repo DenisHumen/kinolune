@@ -10,6 +10,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart' show AppLink;
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/share_text.dart';
 import 'package:kinolune/screens/library_item_menu.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
@@ -309,6 +311,27 @@ void main() {
     await settle(t, 2);
   });
 
+  test('BUG-458: an iPhone also hears the name of what is shared', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final shared = <Object?>[];
+    const channel = MethodChannel('app.kinolune/share');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      shared.add(call.arguments);
+      return true;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    expect(await shareText('kinolune://item/m1', title: 'Alpha'), isTrue);
+    expect(shared, [
+      {'text': 'kinolune://item/m1', 'title': 'Alpha'},
+    ]);
+  });
+
   testWidgets('«Share»: the system menu gets the link, else it is copied', (
     t,
   ) async {
@@ -329,8 +352,7 @@ void main() {
     await settle(t, 6);
     expect(shared, [AppLink.item('m-alpha')]);
 
-    // No share menu shown (a computer, iOS for now, no app to share
-    // with): the link is copied.
+    // No share menu shown (Windows, Linux, no app to share with): the link is copied.
     shown = false;
     String? clip;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {

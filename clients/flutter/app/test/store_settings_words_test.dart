@@ -72,6 +72,11 @@ void main() {
       await settle(t, 10);
       await openSettingsGroup(t, 'devices');
       await settle(t, 10);
+      // Without a key it is among the rare settings (BUG-447).
+      if (AppFlavor.isFull && !configured) {
+        await openAdvancedSettings(t);
+        await settle(t, 10);
+      }
       expect(
         find.byKey(const ValueKey('settings-section-trakt')),
         AppFlavor.isFull || configured ? findsOneWidget : findsNothing,

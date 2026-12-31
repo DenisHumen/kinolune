@@ -22,11 +22,18 @@
 // The marks are the files the two companies give out (assets/signin/
 // README.md), never tinted, faded or cut; without a file the button has its
 // words and nothing that imitates the mark.
+//
+// On an iPhone, an iPad and a Mac the ready way of Apple is Apple's own button
+// (ASAuthorizationAppleIDButton, darwin/AppleSignIn): the system draws the
+// logo and the words, and the page keeps the press, the focus and what a
+// screen reader says (BUG-447). It stands in the middle of the capsule, so
+// Google's mark and words stand there too.
 
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show AssetManifest, rootBundle;
+import 'package:flutter/services.dart'
+    show AssetManifest, StandardMessageCodec, rootBundle;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing;
@@ -35,6 +42,7 @@ import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'account_backend.dart';
+import 'apple_sheet.dart' show appleDrawsButton;
 import 'sign_in_ways.dart';
 
 /// The official marks this build carries.
@@ -51,10 +59,17 @@ abstract final class SignInMarks {
 
   static const all = [google, appleBlack, appleWhite];
 
+  /// Not a file: the system has a button of its own ([_AppleOwnButton]).
+  static const appleOwn = 'system:apple-button';
+
   /// Draws [file] in tests in place of the artwork: Apple's files are not in
   /// the repository yet.
   @visibleForTesting
   static Widget Function(String file)? debugDraw;
+
+  /// Stands in tests where Apple's own button is.
+  @visibleForTesting
+  static WidgetBuilder? debugAppleOwn;
 
   static String of(SignInWay way) => switch (way.provider) {
     AccountProvider.google => google,
@@ -71,7 +86,10 @@ abstract final class SignInMarks {
       final files = (await AssetManifest.loadFromAssetBundle(rootBundle))
           .listAssets()
           .toSet();
-      return _known = files.intersection(all.toSet());
+      return _known = {
+        ...files.intersection(all.toSet()),
+        if (await appleDrawsButton()) appleOwn,
+      };
     } catch (_) {
       return const <String>{};
     }
@@ -100,6 +118,7 @@ class _Fit {
     required this.words,
     required this.marks,
     required this.under,
+    required this.own,
   });
 
   /// Before large text.
@@ -113,6 +132,16 @@ class _Fit {
 
   /// «Скоро» stands under the name of its way, not at the end of the line.
   final bool under;
+
+  /// Apple's button is the system's own, and it stands in the middle.
+  final bool own;
+
+  /// Both buttons beside Apple's own one, which may not be the smaller: with
+  /// large text they grow alike, the words of ours stay on one line.
+  double tall(BuildContext context) => math.max(
+    height,
+    MediaQuery.textScalerOf(context).scale(words) * 1.2 + 18,
+  );
 
   double get markSide => height * .42;
 
@@ -184,11 +213,21 @@ class SignInButtons extends StatelessWidget {
           width;
     });
 
-    _Fit fit(double part, bool under) =>
-        _Fit(height: height, words: height * part, marks: marks, under: under);
+    final own =
+        marks.contains(SignInMarks.appleOwn) &&
+        ways.any((w) => w.ready && w.provider == AccountProvider.apple);
+    final files = marks.difference(const {SignInMarks.appleOwn});
+    _Fit fit(double part, bool under) => _Fit(
+      height: height,
+      words: height * part,
+      marks: files,
+      under: under,
+      own: own,
+    );
     // Apple's 43 %, then a little less for a narrow page, then «Скоро» goes
     // to a line of its own; very large text breaks between words.
-    for (final part in const [.43, .4, .37, .34]) {
+    // Beside the button Apple draws the words are as large as there.
+    for (final part in own ? const [.37, .34] : const [.43, .4, .37, .34]) {
       if (fits(fit(part, false), notes: true)) return fit(part, false);
     }
     for (final part in const [.43, .4, .37]) {
@@ -206,9 +245,12 @@ class SignInButtons extends StatelessWidget {
       initialData: SignInMarks._known,
       builder: (context, found) => LayoutBuilder(
         builder: (context, box) {
-          final marks = SignInMarks.debugDraw != null
-              ? SignInMarks.all.toSet()
-              : found.data ?? const <String>{};
+          final marks = {
+            ...SignInMarks.debugDraw != null
+                ? SignInMarks.all
+                : found.data ?? const <String>{},
+            if (SignInMarks.debugAppleOwn != null) SignInMarks.appleOwn,
+          };
           final fit = _fit(context, box.maxWidth, marks);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -313,11 +355,25 @@ class SignInButton extends StatelessWidget {
     final soon = note == null
         ? null
         : Text(note, style: _f.noteStyle(context)?.copyWith(color: words));
+    final spoken = signInWaySemantics(l, way);
+    if (ready && way.provider == AccountProvider.apple && _f.own) {
+      return _press(
+        d,
+        spoken,
+        _AppleOwnButton(
+          height: _f.tall(context),
+          radius: _f.height / 2,
+          busy: busy,
+        ),
+      );
+    }
     // Half of its height before large text: a capsule while it has one line,
     // calm corners when the words take more.
     final radius = _f.height / 2;
     final face = Container(
-      constraints: BoxConstraints(minHeight: _f.height),
+      constraints: _f.own
+          ? BoxConstraints.tightFor(height: _f.tall(context))
+          : BoxConstraints(minHeight: _f.height),
       decoration: BoxDecoration(
         color: ready ? _brandFill : KColors.onArt.withValues(alpha: .07),
         borderRadius: BorderRadius.circular(radius),
@@ -326,42 +382,57 @@ class SignInButton extends StatelessWidget {
         ),
       ),
       child: ExcludeSemantics(
-        child: Row(
-          children: [
-            _mark(),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: soon == null || !_f.under
-                    ? title
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [title, const SizedBox(height: 2), soon],
+        child: _f.own
+            ? Stack(
+                alignment: AlignmentDirectional.centerEnd,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _mark(),
+                      Flexible(
+                        child: FittedBox(fit: BoxFit.scaleDown, child: title),
                       ),
-              ),
-            ),
-            if (busy)
-              SizedBox.square(
-                dimension: 26,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: KColors.lens,
+                      const SizedBox(width: _side),
+                    ],
                   ),
-                  child: const PaMoonRing(busy: true, inset: 2),
-                ),
+                  if (busy)
+                    const Padding(
+                      padding: EdgeInsetsDirectional.only(end: 13),
+                      child: _Busy(),
+                    ),
+                ],
               )
-            else if (soon != null && !_f.under) ...[
-              const SizedBox(width: 14),
-              soon,
-            ],
-            SizedBox(width: busy ? 13 : _side),
-          ],
-        ),
+            : Row(
+                children: [
+                  _mark(),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: soon == null || !_f.under
+                          ? title
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                title,
+                                const SizedBox(height: 2),
+                                soon,
+                              ],
+                            ),
+                    ),
+                  ),
+                  if (busy)
+                    const _Busy()
+                  else if (soon != null && !_f.under) ...[
+                    const SizedBox(width: 14),
+                    soon,
+                  ],
+                  SizedBox(width: busy ? 13 : _side),
+                ],
+              ),
       ),
     );
-    final spoken = signInWaySemantics(l, way);
     // Not a button yet: nothing to press, the remote and Tab pass by it.
     if (!ready) {
       return Semantics(
@@ -372,16 +443,86 @@ class SignInButton extends StatelessWidget {
         child: face,
       );
     }
-    return KFocusable(
-      onActivate: onTap,
-      disabled: onTap == null,
-      autofocus: autofocus,
-      radius: radius,
-      light: false,
-      ownNode: true,
-      focusScale: d.focusScaleButton,
-      semanticLabel: spoken,
-      builder: (context, active) => face,
+    return _press(d, spoken, face);
+  }
+
+  Widget _press(KDensity d, String spoken, Widget face) => KFocusable(
+    onActivate: onTap,
+    disabled: onTap == null,
+    autofocus: autofocus,
+    radius: _f.height / 2,
+    light: false,
+    ownNode: true,
+    focusScale: d.focusScaleButton,
+    semanticLabel: spoken,
+    builder: (context, active) => face,
+  );
+}
+
+/// The turning moon of a way whose page is being opened.
+class _Busy extends StatelessWidget {
+  const _Busy();
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 26,
+    child: DecoratedBox(
+      decoration: BoxDecoration(shape: BoxShape.circle, color: KColors.lens),
+      child: const PaMoonRing(busy: true, inset: 2),
+    ),
+  );
+}
+
+/// The button the system draws (AppleSignInButtonFactory in Swift). Nothing
+/// of a touch reaches it: one press, that of the page.
+class _AppleOwnButton extends StatelessWidget {
+  const _AppleOwnButton({
+    required this.height,
+    required this.radius,
+    required this.busy,
+  });
+
+  static const _type = 'app.kinolune/apple_sign_in_button';
+
+  final double height;
+  final double radius;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final params = {'radius': radius};
+    const codec = StandardMessageCodec();
+    return SizedBox(
+      height: height,
+      child: ExcludeSemantics(
+        child: IgnorePointer(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              SignInMarks.debugAppleOwn?.call(context) ??
+                  (defaultTargetPlatform == TargetPlatform.macOS
+                      ? AppKitView(
+                          viewType: _type,
+                          creationParams: params,
+                          creationParamsCodec: codec,
+                        )
+                      : UiKitView(
+                          viewType: _type,
+                          creationParams: params,
+                          creationParamsCodec: codec,
+                        )),
+              if (busy)
+                const Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(end: 13),
+                    child: _Busy(),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

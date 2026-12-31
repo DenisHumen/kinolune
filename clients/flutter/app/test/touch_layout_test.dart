@@ -162,6 +162,20 @@ void main() {
       'This device / Lantern / S01E01.mkv',
     );
     expect(displayFilePath(l, '/media/Films/A.mkv'), '/media/Films/A.mkv');
+    // BUG-459: a file of a server by its place there, not by its address.
+    for (final (path, shown) in [
+      (
+        'http://10.0.0.2:8096/Films/A%20(1949).mkv',
+        '10.0.0.2:8096 / Films / A (1949).mkv',
+      ),
+      (
+        'smb://me:secret@nas/Films/100% Wolf.mkv',
+        'nas / Films / 100% Wolf.mkv',
+      ),
+      ('webdav://nas/', 'nas'),
+    ]) {
+      expect(displayFilePath(l, path), shown);
+    }
     // BUG-220: a folder of «Files» by its name, not by the way to it.
     const id = '01234567-89AB-CDEF-0123-456789ABCDEF';
     expect(
@@ -170,7 +184,7 @@ void main() {
         '/private/var/mobile/Containers/Shared/AppGroup/$id/'
         'File Provider Storage/Films/',
       ),
-      'File Provider Storage / Films',
+      'Films',
     );
     expect(
       displayFilePath(

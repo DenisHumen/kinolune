@@ -7,6 +7,8 @@
 // core scans its libraries into the library and streams its files through
 // the proxy.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/jellyfin.dart';
@@ -288,6 +290,10 @@ class CoreJellyfinLink implements JellyfinLink, JellyfinTrailers {
 /// SYNC-014: the player saves every second; the server hears at its own
 /// pace, every [gap] (~10 s, like its own clients), and at once after a
 /// seek. [close] always sends the last position.
+///
+/// BUG-452: the reports go one after another, and nothing goes after
+/// [close]: the player saves its place once more while its page leaves, and
+/// the server took that for a film that plays on.
 class JellyfinReporter {
   JellyfinReporter(
     this._link, {
@@ -300,6 +306,11 @@ class JellyfinReporter {
   final DateTime Function() _clock;
   String? _item;
   int _position = 0;
+  bool _closed = false;
+
+  /// What the server has not been told yet, in order.
+  final _queue = <({String item, int at, bool stop})>[];
+  bool _sending = false;
 
   /// When the server was told last, and the position then.
   DateTime? _sentAt;
@@ -310,10 +321,10 @@ class JellyfinReporter {
 
   void report(String itemId, int positionMs) {
     final link = _link;
-    if (link == null) return;
+    if (link == null || _closed) return;
     final previous = _item;
     if (previous != null && previous != itemId) {
-      _quietly(link.stopped(previous, _position));
+      _send(link, (item: previous, at: _position, stop: true));
       _sentAt = null;
     }
     _item = itemId;
@@ -328,20 +339,46 @@ class JellyfinReporter {
     }
     _sentAt = now;
     _sentPosition = positionMs;
-    _quietly(link.report(itemId, positionMs));
+    // A newer position takes the place of one that still waits, so they do
+    // not pile up while the server does not answer.
+    if (_queue.lastOrNull case (item: final i, at: _, stop: false)
+        when i == itemId) {
+      _queue.removeLast();
+    }
+    _send(link, (item: itemId, at: positionMs, stop: false));
   }
 
-  /// The player closed.
+  /// The player closed: what it still reports is not told.
   void close() {
+    leave();
+    _closed = true;
+  }
+
+  /// Something the server does not have plays next in the same player.
+  void leave() {
     final link = _link;
     final item = _item;
     if (link == null || item == null) return;
     _item = null;
     _sentAt = null;
-    _quietly(link.stopped(item, _position));
+    _send(link, (item: item, at: _position, stop: true));
   }
 
-  static void _quietly(Future<void> call) => call.catchError((Object e) {
-    debugPrint('Jellyfin report failed: $e');
-  });
+  void _send(JellyfinLink link, ({String item, int at, bool stop}) message) {
+    _queue.add(message);
+    if (!_sending) unawaited(_drain(link));
+  }
+
+  Future<void> _drain(JellyfinLink link) async {
+    _sending = true;
+    while (_queue.isNotEmpty) {
+      final (:item, :at, :stop) = _queue.removeAt(0);
+      try {
+        await (stop ? link.stopped(item, at) : link.report(item, at));
+      } catch (e) {
+        debugPrint('Jellyfin report failed: $e');
+      }
+    }
+    _sending = false;
+  }
 }

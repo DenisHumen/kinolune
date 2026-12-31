@@ -262,7 +262,7 @@ void main() {
     backend.advance(.5);
     await settle(t, 4);
     expect(away, findsNothing);
-    expect(find.textContaining('Downloading'), findsOneWidget);
+    expect(find.textContaining('805 MB of 1.1 GB'), findsOneWidget);
     // On pause nothing is awaited.
     await t.tap(find.byKey(const ValueKey('download-j100-pause')));
     await t.pump(OfflineController.stallAfter * 2);

@@ -62,6 +62,7 @@ export 'src/system/pip.dart';
 export 'src/system/window_fullscreen.dart';
 export 'src/tracks/track_policy.dart';
 export 'src/trickplay.dart';
+export 'src/ui/back_icon.dart';
 export 'src/ui/focus_button.dart' show FocusIconButton;
 export 'src/ui/player_glyphs.dart';
 export 'src/ui/scroll_fade.dart';

@@ -4,6 +4,13 @@
 use pa_vfs::{ErrorKind, VfsError};
 use url::Url;
 
+/// Links that end so are files even without a length. Not `ts`: channels
+/// are streamed as an endless one.
+const FILE_EXTENSIONS: &[&str] = &[
+    "aac", "avi", "flac", "m2ts", "m4a", "m4b", "m4v", "mka", "mkv", "mov", "mp3", "mp4", "mpeg",
+    "mpg", "oga", "ogg", "ogv", "opus", "wav", "webm", "wma", "wmv",
+];
+
 /// One link of a playlist.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlaylistEntry {
@@ -19,15 +26,20 @@ pub struct PlaylistEntry {
 }
 
 impl PlaylistEntry {
-    /// A live channel or an HLS stream rather than a file: `#EXTINF:-1`
-    /// (or 0), or a link to another `.m3u8`/`.m3u` playlist. These have no
-    /// size and cannot be a file of the source (ADR-0124).
+    /// A live channel or an HLS stream rather than a file: a link to another
+    /// `.m3u8`/`.m3u` playlist, or `#EXTINF:-1` (or 0) without the name of a
+    /// media file. These have no size and cannot be a file of the source
+    /// (ADR-0124). Lists of films often say `-1` too, only because their
+    /// maker did not know the length: `film.mkv` stays a file (BUG-450).
     #[must_use]
     pub fn is_live(&self) -> bool {
         let path = self.url.path().to_ascii_lowercase();
-        self.duration_secs.is_some_and(|d| d <= 0.0)
-            || path.ends_with(".m3u8")
-            || path.ends_with(".m3u")
+        let name = path.rsplit('/').next().unwrap_or_default();
+        match name.rsplit_once('.').map(|(_, ext)| ext) {
+            Some("m3u8" | "m3u") => true,
+            Some(ext) if FILE_EXTENSIONS.contains(&ext) => false,
+            _ => self.duration_secs.is_some_and(|d| d <= 0.0),
+        }
     }
 }
 
@@ -196,6 +208,22 @@ mod tests {
         assert_eq!(s.url.as_str(), "http://media.example/lists/song.mp3");
         assert_eq!(s.group.as_deref(), Some("Music"));
         assert_eq!(s.title.as_deref(), Some("Song"));
+    }
+
+    #[test]
+    fn a_film_without_a_length_is_not_a_channel() {
+        let live = |link: &str| {
+            parse_m3u(&format!("#EXTM3U\n#EXTINF:-1,X\n{link}\n"), None)
+                .unwrap()
+                .entries[0]
+                .is_live()
+        };
+        assert!(!live("http://a.example/Film.MKV"));
+        assert!(!live("http://a.example/vod/1.mp4?token=x.y"));
+        assert!(live("http://a.example/live/1.ts"));
+        assert!(live("http://a.example/live/1"));
+        assert!(live("http://a.example/v1.mp4/channel"));
+        assert!(live("http://a.example/live/1.m3u8"));
     }
 
     #[test]

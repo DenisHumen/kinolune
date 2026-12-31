@@ -136,6 +136,36 @@ fn plex_server_is_a_library_source() {
     assert_eq!(all.len(), 300_000);
 }
 
+/// BUG-451: a film added to the server is there after the next scan, not
+/// only when the listing of the last one has grown old.
+#[test]
+fn a_new_film_is_found_by_the_next_scan() {
+    let (mock, base) = mock::start();
+    mock.not_yet.lock().unwrap().push("102".into());
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let cat = Arc::new(Catalog::open(&db).unwrap());
+    let manager = Arc::new(SourceManager::open(&db, Arc::new(MemoryStore::new())).unwrap());
+    cat.set_connector(Arc::new(SourcesConnector::new(Arc::clone(&manager))));
+    let mut sign_in = PlexSignIn::start_at(&base, "pa-catalog tests").unwrap();
+    while !sign_in.poll().unwrap() {}
+    let id = manager
+        .create_plex(sign_in.finish("abc123").unwrap(), None, Vec::new())
+        .unwrap()
+        .id;
+    let titles = || {
+        cat.scan(Some(id), &CancelToken::new(), &mut |_| {})
+            .unwrap();
+        let mut t: Vec<_> = cat.movies().unwrap().into_iter().map(|m| m.title).collect();
+        t.sort();
+        t
+    };
+    assert_eq!(titles(), ["Big Buck Bunny"]);
+
+    mock.not_yet.lock().unwrap().clear();
+    assert_eq!(titles(), ["Big Buck Bunny", "Sintel"]);
+}
+
 /// NET-013 «done when», with the server stand-in in place of a real Plex
 /// Media Server: the position played here reaches the server as its
 /// timeline (what Plex Web shows under Continue Watching), and a position
