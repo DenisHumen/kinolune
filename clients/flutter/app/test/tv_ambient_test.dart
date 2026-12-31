@@ -17,6 +17,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
+import 'package:kinolune/platform/screen_held.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/ambient/tv_ambient.dart';
@@ -87,6 +88,25 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t, 6);
     expect(_screen, findsNothing);
+    await close(t, s);
+  });
+
+  testWidgets('not while another program keeps the screen on', (t) async {
+    var call = true;
+    debugScreenHeld = () => call;
+    addTearDown(() => debugScreenHeld = null);
+    final s = await open(t, minutes: 2);
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await wait(t, const Duration(minutes: 2, seconds: 2));
+    expect(_screen, findsNothing);
+    await wait(t, const Duration(minutes: 10));
+    expect(_screen, findsNothing);
+    // The call is over: within a minute, not after two more.
+    call = false;
+    await wait(t, const Duration(minutes: 1, seconds: 2));
+    expect(_screen, findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
     await close(t, s);
   });
 

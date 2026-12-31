@@ -19,6 +19,7 @@ import 'package:pa_player/pa_player.dart' as player show Artwork;
 import '../../integration/library.dart';
 import '../../integration/player.dart' show MusicPlayerController, PlayRequest;
 import '../../library/library_queries.dart';
+import '../../platform/screen_held.dart';
 import '../../screens/playback.dart' show nowPlayingOpen;
 import '../../services/app_services.dart';
 import '../../widgets/artwork.dart';
@@ -59,6 +60,9 @@ Future<List<LibraryItem>> tvAmbientTitles(
 
 /// Opens the idle screen over the pages of a TV after a time without input.
 class TvAmbientHost extends StatefulWidget {
+  /// How soon after a program held the screen it is looked at again.
+  static const askAgain = Duration(minutes: 1);
+
   const TvAmbientHost({
     super.key,
     required this.enabled,
@@ -129,6 +133,12 @@ class _TvAmbientHostState extends State<TvAmbientHost>
     final music = nowPlayingOpen && _services.music.playing
         ? _services.music
         : null;
+    // Music of this app may hold the screen itself. A call that is over is
+    // seen within a minute.
+    if (music == null && screenHeld()) {
+      _timer = Timer(TvAmbientHost.askAgain, () => unawaited(_show()));
+      return;
+    }
     List<LibraryItem> titles;
     try {
       titles = music != null
