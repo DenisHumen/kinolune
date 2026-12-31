@@ -88,8 +88,6 @@ class TvMode extends ChangeNotifier {
   /// «Открывать при запуске».
   final ValueNotifier<bool> onStart = ValueNotifier(false);
 
-  /// «Размер интерфейса»: how much larger than drawn, one of
-  /// [TvModeScale.sizes].
   /// After how many minutes without the remote the idle screen comes; 0:
   /// never (DSN-074).
   int get ambientMinutes => _ambientMinutes;
@@ -108,6 +106,8 @@ class TvMode extends ChangeNotifier {
     );
   }
 
+  /// «Размер интерфейса»: how much larger than drawn, one of
+  /// [TvModeScale.sizes].
   double get interfaceSize => _interfaceSize;
   double _interfaceSize = 1;
 
@@ -186,11 +186,11 @@ class TvMode extends ChangeNotifier {
     captionsAfterSkip.value =
         await preferences.read(Preferences.tvCaptionsAfterSkip) == 'true';
     await _loadRaised();
-    if (!supported) return;
     final ambient = int.tryParse(
       await preferences.read(Preferences.tvAmbientAfter) ?? '',
     );
     if (ambientChoices.contains(ambient)) _ambientMinutes = ambient!;
+    if (!supported) return;
     _display = await preferences.read(Preferences.tvDisplay);
     onStart.value = await preferences.read(Preferences.tvModeOnStart) == 'true';
     if (onStart.value || arguments.contains(kTvModeArgument)) set(true);
@@ -203,6 +203,10 @@ class TvMode extends ChangeNotifier {
 
   /// The window did not go full screen; the mode is there all the same.
   VoidCallback? onNoFullscreen;
+
+  /// Told with the first frame of a change the person asked for, before
+  /// anything of it is seen: into the mode or out of it.
+  void Function(bool entering)? onChange;
 
   /// At once, with nothing to hide it: the start of the app.
   void set(bool on) => unawaited(_set(on));
@@ -234,13 +238,20 @@ class TvMode extends ChangeNotifier {
   /// In or out; a press while it changes is not a second one.
   void toggle() {
     final hide = curtain;
-    if (hide == null) return set(!_on);
+    if (hide == null) {
+      onChange?.call(!_on);
+      return set(!_on);
+    }
     if (_changing || !supported) return;
     _changing = true;
     final to = !_on;
     unawaited(
       _askFirst(to)
-          .then((go) => go ? hide(() => _set(to)) : null)
+          .then((go) {
+            if (!go) return null;
+            onChange?.call(to);
+            return hide(() => _set(to));
+          })
           .whenComplete(() => _changing = false),
     );
   }

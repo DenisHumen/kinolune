@@ -1331,6 +1331,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
           if (services.tvMode.supported) ...[
             services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
             l.tvModeOnStart,
+            if (services.soundsOfTvMode && services.uiSounds.backend.available)
+              l.settingsUiSoundsTitle,
           ],
           l.tvModeSize,
           l.tvAmbientAfter,
@@ -1396,7 +1398,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         ],
       ),
     // UI-065: interface sounds where the device plays them (Android).
-    if (services.uiSounds.supported)
+    // On a computer they are a part of the TV mode and stand there.
+    if (services.uiSounds.supported && !services.soundsOfTvMode)
       _Entry(
         SettingsGroup.interface,
         const UiSoundsSettingsSection(),

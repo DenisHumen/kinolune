@@ -1713,6 +1713,7 @@ class AppServices extends ChangeNotifier {
         : percent.clamp(10, 100) / 100;
     filmHaptics.loudOnly.value =
         await preferences.read(Preferences.filmHapticsLoudOnly) == 'true';
+    _followSounds();
     final sounds = await preferences.read(Preferences.uiSounds);
     uiSounds.enabled.value = sounds == null
         ? uiSounds.onByDefault
@@ -3048,6 +3049,30 @@ class AppServices extends ChangeNotifier {
     haptics.enabled.value = value;
     if (value) haptics.fire(HapticEvent.toggleOn);
     await preferences.write(Preferences.hapticsEnabled, value ? null : 'false');
+  }
+
+  bool _soundsFollowed = false;
+
+  /// The interface sounds are a part of the TV mode here: a computer, not a
+  /// phone or a TV, which have them at any time.
+  bool get soundsOfTvMode => tvMode.supported && !_soundsAlways;
+  bool _soundsAlways = false;
+
+  /// DSN-073: a computer has the interface sounds in its TV mode only. Where
+  /// they are on by themselves, on a TV, they are not heard over music.
+  void _followSounds() {
+    if (_soundsFollowed) return;
+    _soundsFollowed = true;
+    uiSounds.music = () => uiSounds.onByDefault && music.playing;
+    _soundsAlways = uiSounds.supported;
+    if (!soundsOfTvMode) return;
+    final tv = tvMode;
+    void follow() => uiSounds.supported = tv.on;
+    tv
+      ..addListener(follow)
+      ..onChange = (entering) =>
+          uiSounds.change(entering ? UiSound.lightsDown : UiSound.lightsUp);
+    follow();
   }
 
   /// «Звуки интерфейса» (UI-065). Turning them on plays the «on» sound, so

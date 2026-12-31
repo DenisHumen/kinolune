@@ -31,6 +31,7 @@ class TvModeSettingsSection extends StatelessWidget {
         tv.livingStills,
         tv.captionsAfterSkip,
         tv.denseHome,
+        services.uiSounds.enabled,
         services.reduceTransparencyMode,
       ]),
       builder: (context, _) => SettingsSection(
@@ -82,6 +83,15 @@ class TvModeSettingsSection extends StatelessWidget {
             value: tv.captionsAfterSkip.value,
             onChanged: tv.setCaptionsAfterSkip,
           ),
+          // A TV box has them in a section of their own, with phones.
+          if (services.soundsOfTvMode && services.uiSounds.backend.available)
+            SettingsSwitchTile(
+              key: const ValueKey('settings-tv-sounds'),
+              icon: Icons.volume_up_rounded,
+              title: l.settingsUiSoundsTitle,
+              value: services.uiSounds.enabled.value,
+              onChanged: services.setUiSoundsEnabled,
+            ),
           // The one switch of the glass, in the words of a TV; elsewhere it
           // is «Уменьшить прозрачность».
           if (KDensity.of(context).isTv)

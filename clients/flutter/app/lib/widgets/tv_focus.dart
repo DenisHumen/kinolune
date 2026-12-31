@@ -95,6 +95,13 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     LogicalKeyboardKey.gameButtonA,
   };
 
+  static final _arrows = {
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+  };
+
   static final _backKeys = {
     LogicalKeyboardKey.goBack,
     LogicalKeyboardKey.escape,
@@ -105,6 +112,12 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
   /// Select on an element (not in a text field) the select sound; the key
   /// itself goes on as before.
   bool _keySound(KeyEvent e) {
+    if (_arrows.contains(e.logicalKey)) {
+      _TvDirectionalFocusAction._held = switch (e) {
+        KeyRepeatEvent() => _TvDirectionalFocusAction._held + 1,
+        _ => 0,
+      };
+    }
     if (!widget.enabled || e is! KeyDownEvent) return false;
     if (_backKeys.contains(e.logicalKey)) {
       UiSounds.play(UiSound.back);
@@ -438,7 +451,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       final first = TvFocus.firstIn(from);
       if (first != null) {
         FocusTraversalPolicy.defaultTraversalRequestFocusCallback(first);
-        UiSounds.play(UiSound.focus);
+        _tick();
         return;
       }
     }
@@ -504,10 +517,18 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       }
       _moved = now;
       _up = intent.direction == TraversalDirection.up;
-      UiSounds.play(UiSound.focus);
+      _tick();
       _keepInView(now, 2);
     });
     WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// How many times the arrow that is held has repeated.
+  static int _held = 0;
+
+  /// Three steps are heard; a run along a shelf goes on in silence.
+  static void _tick() {
+    if (_held < 3) UiSounds.play(UiSound.focus);
   }
 
   /// The element the last D-pad move focused.
