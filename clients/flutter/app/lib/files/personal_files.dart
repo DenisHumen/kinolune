@@ -85,7 +85,10 @@ Future<void> uploadToLibrary(
 ) async {
   final files = Services.read(context).filesControl;
   final target = await personalUploadFolder(context, library);
-  if (target == null || files == null || !context.mounted) return;
+  if (target == null || files == null || !context.mounted) {
+    await files?.dropUnused(picked);
+    return;
+  }
   await uploadInto(
     context,
     files,

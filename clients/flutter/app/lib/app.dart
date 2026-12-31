@@ -466,6 +466,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
       personal: clips == null ? FakePersonalMedia.demo() : null,
       reviewInbox: clips == null ? FakeReviewInbox.demo() : null,
     );
+    demo.leaveDemo = _leaveDemo;
     await demo.init();
     return demo;
   }
@@ -860,29 +861,36 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                               ),
                             Expanded(
                               key: const ValueKey('app-pages'),
-                              child: Column(
-                                children: [
-                                  Expanded(
-                                    child: MediaQuery.removePadding(
-                                      context: context,
-                                      // The banner above has taken the status
-                                      // bar's space.
-                                      removeTop: libmpvWarning || demoBanner,
-                                      // The strip below pads for the edge of
-                                      // the screen.
-                                      removeBottom: !tv && secrets != null,
-                                      child: child!,
+                              // BUG-604: a route hides from a screen reader
+                              // all that is drawn before it. In a container
+                              // of its own it does not reach the banners.
+                              child: Semantics(
+                                container: true,
+                                explicitChildNodes: true,
+                                child: Column(
+                                  children: [
+                                    Expanded(
+                                      child: MediaQuery.removePadding(
+                                        context: context,
+                                        // The banner above has taken the status
+                                        // bar's space.
+                                        removeTop: libmpvWarning || demoBanner,
+                                        // The strip below pads for the edge of
+                                        // the screen.
+                                        removeBottom: !tv && secrets != null,
+                                        child: child!,
+                                      ),
                                     ),
-                                  ),
-                                  // On a TV the slot is page, not a strip.
-                                  if (secrets != null)
-                                    tv
-                                        ? ColoredBox(
-                                            color: KColors.bgBase,
-                                            child: secrets,
-                                          )
-                                        : secrets,
-                                ],
+                                    // On a TV the slot is page, not a strip.
+                                    if (secrets != null)
+                                      tv
+                                          ? ColoredBox(
+                                              color: KColors.bgBase,
+                                              child: secrets,
+                                            )
+                                          : secrets,
+                                  ],
+                                ),
                               ),
                             ),
                           ],

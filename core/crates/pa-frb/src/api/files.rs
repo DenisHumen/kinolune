@@ -172,6 +172,16 @@ fn touched(t: &[Touched]) -> Vec<CoreTouched> {
         .collect()
 }
 
+/// What of the library lies in one source (BUG-476).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreSourceHoldings {
+    pub source_id: i64,
+    /// Media files the last scan saw there, recognized or not.
+    pub files: i64,
+    /// Ids of its films and shows, those with copies elsewhere too.
+    pub titles: Vec<String>,
+}
+
 /// Result of a write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreFileOutcome {
@@ -882,6 +892,20 @@ impl CoreLibrary {
     pub fn library_unreachable(&self, down: Vec<i64>) -> Result<Vec<String>> {
         let ids = self.catalog().unreachable(&down).map_err(catalog_error)?;
         Ok(ids.iter().map(ToString::to_string).collect())
+    }
+
+    /// What each source holds (BUG-476), copies of what another one has
+    /// included.
+    pub fn library_source_holdings(&self) -> Result<Vec<CoreSourceHoldings>> {
+        let all = self.catalog().source_holdings().map_err(catalog_error)?;
+        Ok(all
+            .into_iter()
+            .map(|h| CoreSourceHoldings {
+                source_id: h.source_id,
+                files: i64::try_from(h.files).unwrap_or(i64::MAX),
+                titles: h.titles.iter().map(ToString::to_string).collect(),
+            })
+            .collect())
     }
 
     /// The sources that must be writable for «Удалить» on `item_id`: a

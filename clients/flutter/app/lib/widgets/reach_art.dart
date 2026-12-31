@@ -16,6 +16,7 @@ import '../services/app_services.dart';
 import '../sources/availability.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../theme/kinolune_theme.dart';
+import 'availability_status.dart';
 import 'focusable.dart' show KButton;
 import 'watched_dim.dart';
 import 'work_page.dart' show WorkNotice;
@@ -57,6 +58,10 @@ class ReachBuilder extends StatelessWidget {
     );
   }
 }
+
+/// How far labels in the same corner stand aside for the sign.
+double reachMarkRoom(BuildContext context) =>
+    KDensity.of(context).isTv ? 44 : 32;
 
 /// [child] without colour and with the sign while [away].
 class ReachArt extends StatelessWidget {
@@ -107,28 +112,79 @@ class ReachArt extends StatelessWidget {
   }
 }
 
-/// Why the title does not play now, in one sentence.
-String outOfReachText(AppServices services, AppLocalizations l, String path) {
-  final reach = services.outOfReach;
-  final off = [
-    for (final m in services.managedSources)
-      if (reach.down.contains(m.id)) m,
-  ];
-  if (off.isNotEmpty &&
-      off.every(
-        (m) =>
-            services.availability.ofSource(m.id)?.status ==
-            Availability.noNetwork,
-      )) {
-    return l.outOfReachNoNetwork;
-  }
+/// It is not the servers: this device itself has no network.
+bool _noNetwork(AppServices services, List<ManagedSource> off) =>
+    off.isNotEmpty &&
+    off.every(
+      (m) =>
+          services.availability.ofSource(m.id)?.status ==
+          Availability.noNetwork,
+    );
+
+List<ManagedSource> _off(AppServices services) => [
+  for (final m in services.managedSources)
+    if (services.outOfReach.down.contains(m.id)) m,
+];
+
+/// Which of [off] has the file [path]; null when it cannot be told.
+ManagedSource? _sourceOf(List<ManagedSource> off, String path) {
   ManagedSource? of;
   for (final m in off) {
     final root = m.address.endsWith('/') ? m.address : '${m.address}/';
     if (path.startsWith(root)) of = m;
   }
-  of ??= off.length == 1 ? off.single : null;
+  return of ?? (off.length == 1 ? off.single : null);
+}
+
+/// The source with the file [path], when it answers but does not let us in
+/// (BUG-517): the password was changed there. Turning it on helps nobody.
+TargetAvailability? refusedSourceOf(AppServices services, String path) =>
+    _refused(services, _sourceOf(_off(services), path));
+
+TargetAvailability? _refused(AppServices services, ManagedSource? source) {
+  if (source == null) return null;
+  final t = services.availability.ofSource(source.id);
+  return t?.status == Availability.noAccess ? t : null;
+}
+
+String? _refusedWhy(AppLocalizations l, TargetAvailability t) =>
+    switch (availabilityReason(t)) {
+      final reason? => availabilityReasonText(l, reason),
+      null => null,
+    };
+
+/// Why the title does not play now, in one sentence or two.
+String outOfReachText(AppServices services, AppLocalizations l, String path) {
+  final off = _off(services);
+  if (_noNetwork(services, off)) return l.outOfReachNoNetwork;
+  final of = _sourceOf(off, path);
+  if (_refused(services, of) case final t?) {
+    return [
+      '${l.availabilityLineNoAccess(t.name)}.',
+      ?_refusedWhy(l, t),
+    ].join(' ');
+  }
   return of == null ? l.outOfReachSome : l.outOfReachServer(of.name);
+}
+
+/// «Enter the password» of a source that refuses us.
+class _FixButton extends StatelessWidget {
+  const _FixButton(this.target);
+
+  final TargetAvailability target;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: KButton(
+        key: const ValueKey('out-of-reach-fix'),
+        label: availabilityFixLabel(context.l10n, availabilityFix(target)),
+        onPressed: () => runAvailabilityFix(context, target),
+      ),
+    ),
+  );
 }
 
 /// The notice on the page of a title that is out of reach; it goes away by
@@ -144,25 +200,28 @@ class ReachNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ReachBuilder(
     id: id,
-    builder: (context, away) => PaAnimatedSize(
-      duration: PaMotion.of(context).duration(KMotion.focus),
-      alignment: Alignment.topCenter,
-      child: !away
-          ? const SizedBox(width: double.infinity)
-          : Semantics(
-              liveRegion: true,
-              child: WorkNotice(
-                key: const ValueKey('out-of-reach-notice'),
-                icon: Icons.power_settings_new_rounded,
-                text: outOfReachText(
-                  Services.read(context),
-                  context.l10n,
-                  path,
+    builder: (context, away) {
+      final services = Services.read(context);
+      final refused = away ? refusedSourceOf(services, path) : null;
+      return PaAnimatedSize(
+        duration: PaMotion.of(context).duration(KMotion.focus),
+        alignment: Alignment.topCenter,
+        child: !away
+            ? const SizedBox(width: double.infinity)
+            : Semantics(
+                liveRegion: true,
+                child: WorkNotice(
+                  key: const ValueKey('out-of-reach-notice'),
+                  icon: refused == null
+                      ? Icons.power_settings_new_rounded
+                      : Icons.lock_outline_rounded,
+                  text: outOfReachText(services, context.l10n, path),
+                  margin: const EdgeInsets.only(bottom: 14),
+                  child: refused == null ? null : _FixButton(refused),
                 ),
-                margin: const EdgeInsets.only(bottom: 14),
               ),
-            ),
-    ),
+      );
+    },
   );
 }
 
@@ -186,11 +245,19 @@ class ServerOffNotice extends StatelessWidget {
       listenable: reach,
       builder: (context, _) {
         final services = Services.read(context);
-        final off = [
-          for (final m in services.managedSources)
-            if (reach.down.contains(m.id)) m.name,
+        final all = _off(services);
+        final silent = [
+          for (final m in all)
+            if (_refused(services, m) == null) m,
         ];
+        // What refuses us waits until the silent ones are back.
+        final refused = silent.isEmpty && all.isNotEmpty
+            ? _refused(services, all.first)
+            : null;
+        final off = silent.isEmpty ? all : silent;
         final shown = reach.value.isNotEmpty && off.isNotEmpty;
+        // BUG-627: a phone in flight mode blames no server.
+        final noNetwork = _noNetwork(services, off);
         final here =
             services.offline?.downloads.any(
               (d) => d.state == OfflineState.done,
@@ -214,14 +281,33 @@ class ServerOffNotice extends StatelessWidget {
                   liveRegion: true,
                   child: WorkNotice(
                     key: const ValueKey('server-off-notice'),
-                    icon: Icons.power_settings_new_rounded,
+                    icon: refused != null
+                        ? Icons.lock_outline_rounded
+                        : noNetwork
+                        ? Icons.wifi_off_rounded
+                        : Icons.power_settings_new_rounded,
                     margin: margin,
-                    text: off.length == 1
-                        ? l.outOfReachTitle(off.single)
-                        : l.outOfReachSeveral(off.join(', ')),
-                    detail: here ? l.outOfReachPlaysHere : l.outOfReachWait,
-                    trailing: compact ? null : button,
-                    child: !compact || button == null
+                    text: refused != null
+                        ? l.availabilityLineNoAccess(refused.name)
+                        : noNetwork
+                        ? l.availabilityLineNoNetwork
+                        : off.length == 1
+                        ? l.outOfReachTitle(off.single.name)
+                        : l.outOfReachSeveral(
+                            off.map((m) => m.name).join(', '),
+                          ),
+                    detail: refused != null
+                        ? _refusedWhy(l, refused)
+                        : switch ((noNetwork, here)) {
+                            (true, true) => l.outOfReachNoNetworkHere,
+                            (true, false) => l.outOfReachNoNetworkWait,
+                            (false, true) => l.outOfReachPlaysHere,
+                            (false, false) => l.outOfReachWait,
+                          },
+                    trailing: compact || refused != null ? null : button,
+                    child: refused != null
+                        ? _FixButton(refused)
+                        : !compact || button == null
                         ? null
                         : Padding(
                             padding: const EdgeInsets.only(top: 12),

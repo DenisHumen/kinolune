@@ -156,6 +156,8 @@ void main() {
     services.locale.value = const Locale('ru');
     final library = services.library as FakeLibrary;
     library.openSubtitlesHasProjectKey = false;
+    // Every store build has the key of SubDL.
+    library.subdlHasProjectKey = !AppFlavor.keylessServices;
     await t.pumpWidget(
       testApp(
         services,
@@ -182,6 +184,15 @@ void main() {
     await t.tap(save);
     await settle(t);
     expect(find.text('Нет ключа API: добавьте свой'), findsOneWidget);
+
+    // BUG-612: a key of SubDL alone searches too.
+    await t.enterText(find.byKey(const ValueKey('subdl-key')), 'sd-1');
+    await showClear(t, save);
+    await t.tap(save);
+    await settle(t);
+    expect(find.text('Нет ключа API: добавьте свой'), findsNothing);
+    expect(find.textContaining('SubDL.com'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('subdl-key')), '');
 
     library.openSubtitlesHasProjectKey = true;
     await t.tap(save);

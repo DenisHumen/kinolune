@@ -282,6 +282,10 @@ impl Catalog {
         let file = {
             let conn = self.scoped(None)?;
             crate::profiles::require_visible(&conn, item)?;
+            // A profile without posters gets no frame of the film either.
+            if pa_library::profiles::artwork_hidden(&conn)? {
+                return Ok(None);
+            }
             let asked: bool = conn.query_row(
                 "SELECT EXISTS (SELECT 1 FROM work_metadata WHERE work_id = ?1)",
                 [work],

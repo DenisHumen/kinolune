@@ -332,6 +332,28 @@ impl State {
         pa_pairing::auth::verify(family.roster(), peer, me, peer_nonce, own_nonce, sig).map(|_| ())
     }
 
+    /// The `family` message for a peer that was removed and has proved that
+    /// it is the one (BUG-641): it learns of it instead of looking for a
+    /// family that is silent.
+    pub(crate) fn removal_notice(&self, proof: &Proof<'_>, sig: &str) -> Option<Message> {
+        if self.revoked {
+            return None;
+        }
+        let Proof {
+            peer,
+            peer_nonce,
+            own_nonce,
+        } = proof;
+        let me = self.family.identity().device_id();
+        pa_pairing::auth::verify_removed(self.family.roster(), peer, me, peer_nonce, own_nonce, sig)
+            .then(|| self.removed(peer))?
+    }
+
+    fn removed(&self, device_id: &str) -> Option<Message> {
+        let body = self.family.removal_notice(device_id)?.to_json();
+        Some(Message::Family(crate::proto::Family { body }))
+    }
+
     /// SUB-043: checks an unknown peer again with the roster it brought
     /// (`body` of its `family` message). Every record in it is signed by a
     /// member, so a stranger cannot vouch for itself; it is taken over only
@@ -1104,6 +1126,9 @@ impl State {
                 ),
                 Ok(_) => {}
                 Err(_) => {
+                    if let Some(notice) = self.removed(&link.device_id) {
+                        Self::send(&link.tx, &notice);
+                    }
                     Self::send_error(&link.tx, code::UNAUTHORIZED, None);
                     let _ = link.tx.send(None);
                 }

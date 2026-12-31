@@ -5,6 +5,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use pa_proxy::{Opener, Proxy, ProxyOptions};
@@ -331,4 +332,84 @@ fn is_local_matches_open_local_without_opening() {
 
     drop(proxy);
     assert!(!pa_proxy::is_local(&url));
+}
+
+/// A file whose server gives its size and then refuses every read, or every
+/// read after the first `good` bytes.
+#[derive(Debug)]
+struct Away {
+    good: u64,
+    asked: Arc<AtomicUsize>,
+}
+
+impl ByteSource for Away {
+    fn size(&self) -> u64 {
+        1000
+    }
+
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> pa_vfs::Result<usize> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        if offset >= self.good {
+            return Err(pa_vfs::VfsError::new(
+                pa_vfs::ErrorKind::TimedOut,
+                "the server is off",
+            ));
+        }
+        let n = buf.len().min(usize::try_from(self.good - offset).unwrap());
+        buf[..n].fill(7);
+        Ok(n)
+    }
+}
+
+struct Sleeping {
+    good: u64,
+    asked: Arc<AtomicUsize>,
+}
+
+impl Opener for Sleeping {
+    fn open(&self, _: &str) -> pa_vfs::Result<Arc<dyn ByteSource>> {
+        Ok(Arc::new(Away {
+            good: self.good,
+            asked: Arc::clone(&self.asked),
+        }))
+    }
+}
+
+/// BUG-509: the player used to get «200» and an empty body, and asked again
+/// and again for three quarters of a minute.
+#[test]
+fn a_source_that_is_away_is_refused_at_once() {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let opener = Sleeping {
+        good: 0,
+        asked: Arc::clone(&asked),
+    };
+    let proxy = Proxy::start(Arc::new(opener), ProxyOptions::default()).unwrap();
+    let path = path_of(&proxy.url("film.mkv"));
+    let mut r = connect(&proxy);
+    assert_eq!(request(&mut r, "GET", &path, "").status, 504);
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "one more try, no more");
+    let start = request(&mut r, "GET", &path, "Range: bytes=0-\r\n");
+    assert_eq!(start.status, 504);
+    // The size is known all the same.
+    assert_eq!(request(&mut r, "HEAD", &path, "").status, 200);
+}
+
+/// The part read ahead of the answer is neither lost nor sent twice.
+#[test]
+fn the_first_part_is_sent_once() {
+    let opener = Sleeping {
+        good: 1000,
+        asked: Arc::default(),
+    };
+    let options = ProxyOptions {
+        chunk_size: 64,
+        ..ProxyOptions::default()
+    };
+    let proxy = Proxy::start(Arc::new(opener), options).unwrap();
+    let path = path_of(&proxy.url("film.mkv"));
+    let mut r = connect(&proxy);
+    assert_eq!(request(&mut r, "GET", &path, "").body, vec![7; 1000]);
+    let part = request(&mut r, "GET", &path, "Range: bytes=0-99\r\n");
+    assert_eq!((part.status, part.body.len()), (206, 100));
 }

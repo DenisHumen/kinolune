@@ -264,7 +264,16 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
   static const _fade = 28.0;
 
   /// The first row as the window opens.
-  late final _first = _picked.firstOrNull ?? kTrackLanguages.first.$1;
+  late final _first = _picked.firstOrNull ?? _offered.first.$1;
+
+  /// The language of the interface first: most often it is the one looked for.
+  late final _offered = () {
+    final own = normalizeLanguage(context.l10n.localeName);
+    return [
+      ...kTrackLanguages.where((e) => e.$1 == own),
+      ...kTrackLanguages.where((e) => e.$1 != own),
+    ];
+  }();
 
   late final List<String> _picked = [
     for (final c in widget.initial) ?normalizeLanguage(c),
@@ -315,7 +324,7 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
                 // The chosen ones first, in their order.
                 for (final (code, name) in [
                   for (final c in _picked) (c, languageName(c)),
-                  for (final e in kTrackLanguages)
+                  for (final e in _offered)
                     if (!_picked.contains(e.$1)) e,
                 ])
                   SettingsTile(

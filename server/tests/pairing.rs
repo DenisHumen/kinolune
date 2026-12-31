@@ -310,7 +310,14 @@ async fn revoked_device_can_no_longer_connect() {
     let (status, _) = http(server.addr, "DELETE", "/api/v1/devices/nobody").await;
     assert_eq!(status, 404);
 
-    // The connected TV is dropped; the phone gets the rotated key.
+    // The connected TV hears that it was removed (BUG-641) and is dropped;
+    // the phone gets the rotated key.
+    let removed = |update: &FamilyUpdate| {
+        assert!(update.key.is_none());
+        let err = tv.duplicate().apply_update(update).unwrap_err();
+        assert!(matches!(err, pa_pairing::Error::Revoked(_)), "{err:?}");
+    };
+    removed(&family_update(&mut tv_ws).await);
     expect_unauthorized(&mut tv_ws).await;
     let mut phone = phone;
     let update = family_update(&mut phone_ws).await;
@@ -321,12 +328,14 @@ async fn revoked_device_can_no_longer_connect() {
 
     // The revoked TV cannot connect again, not even after a restart.
     let (mut ws, _) = connect(server.addr, tv.identity(), tv.roster()).await;
+    removed(&family_update(&mut ws).await);
     expect_unauthorized(&mut ws).await;
     drop(phone_ws);
     server.stop().await;
 
     let server = Running::start(tmp.path()).await;
     let (mut ws, _) = connect(server.addr, tv.identity(), tv.roster()).await;
+    removed(&family_update(&mut ws).await);
     expect_unauthorized(&mut ws).await;
     let (mut ws, hub_ok) = connect(server.addr, phone.identity(), phone.roster()).await;
     assert!(hub_ok);

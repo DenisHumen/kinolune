@@ -18,6 +18,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../branding.dart';
+import '../platform/notice_agent.dart';
 import '../profiles/profile_controller.dart';
 import '../services/preferences.dart';
 import 'offline_downloads.dart';
@@ -127,6 +128,7 @@ class BackgroundDownloads with WidgetsBindingObserver {
     this.offline, {
     required this.preferences,
     this.profiles,
+    this.askPermission,
     MethodChannel? channel,
     this.progressInterval = const Duration(seconds: 1),
   }) : _channel = channel ?? const MethodChannel(channelName);
@@ -141,6 +143,10 @@ class BackgroundDownloads with WidgetsBindingObserver {
   /// it is read without the PIN. Not null but a name also because iOS keeps
   /// the title it had when none comes.
   final ProfileController? profiles;
+
+  /// BUG-500: asks the system for notifications with the first download, once
+  /// (Android 13+ phones): its progress and "Pause" are there.
+  final Future<void> Function()? askPermission;
   final Duration progressInterval;
   final MethodChannel _channel;
 
@@ -245,6 +251,9 @@ class BackgroundDownloads with WidgetsBindingObserver {
     _sent = s;
     _sentName = name;
     _sentAt = DateTime.now();
+    if (askPermission case final ask? when s.active > 0 && _visible) {
+      unawaited(askForNotificationsOnce(preferences, ask));
+    }
     unawaited(
       _channel.invokeMethod<void>('update', s.toMap(name: name)).catchError((
         Object e,

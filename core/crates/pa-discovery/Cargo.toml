@@ -16,10 +16,16 @@ default = ["mdns"]
 mdns = ["dep:mdns-sd"]
 # Certificate pinning of our server (SRV-004): the `fp` fingerprint format
 # and a rustls verifier that trusts one certificate (ring provider).
-tls = ["dep:rustls", "dep:sha2"]
+# `system_client_config`: the authorities of the system, on Android those of
+# Mozilla (BUG-478).
+tls = ["dep:rustls", "dep:rustls-platform-verifier", "dep:sha2", "dep:webpki-roots"]
 
 [dependencies]
 mdns-sd = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true, features = ["ring", "std", "tls12"] }
 sha2 = { workspace = true, optional = true }
 thiserror.workspace = true
+webpki-roots = { workspace = true, optional = true }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rustls-platform-verifier = { version = "0.7", optional = true }

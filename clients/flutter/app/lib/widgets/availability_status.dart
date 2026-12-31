@@ -452,10 +452,16 @@ class SyncChannelsModel extends ChangeNotifier {
   List<SyncChannelState> get channels =>
       syncChannels(availability.targets, folder: _folder, outbox: _outbox);
 
-  /// The channels sync through which is paused.
+  /// The channels sync through which is paused. A folder the app found by
+  /// itself and no other device uses yet has nobody to wait for (BUG-473).
   List<SyncChannelState> get paused => [
     for (final c in channels)
-      if (c.paused) c,
+      if (c.paused &&
+          !(c.target.sourceId == _folder.sourceId &&
+              _folder.enabled &&
+              _folder.mode == FolderSyncMode.auto &&
+              _folder.devices == 0))
+        c,
   ];
 
   /// Changes waiting on this device across all channels.
@@ -482,6 +488,8 @@ class SyncChannelsModel extends ChangeNotifier {
     if (folder.pending == _folder.pending &&
         folder.lastSync == _folder.lastSync &&
         folder.sourceId == _folder.sourceId &&
+        folder.mode == _folder.mode &&
+        folder.devices == _folder.devices &&
         outbox == _outbox) {
       return;
     }

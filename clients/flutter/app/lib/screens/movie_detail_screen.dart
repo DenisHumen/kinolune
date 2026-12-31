@@ -297,17 +297,18 @@ class _MovieDetailState extends State<_MovieDetail> {
     final details = _details;
     final lists = libraryListsOf(context);
 
+    // The file knows its length better than a database of films (BUG-519).
+    final runtime = switch (item.durationMs) {
+      final ms? when ms > 0 => ms,
+      _ => details.runtimeMs,
+    };
     final meta = [
       if (item.year != null) '${item.year}',
       // UI-056: a started movie «всего 2 ч 28 мин · осталось 40 мин».
       if (progress != null)
-        formatMovieProgress(
-          l,
-          progress,
-          totalMs: details.runtimeMs ?? item.durationMs,
-        )
+        formatMovieProgress(l, progress, totalMs: runtime)
       else
-        formatRuntime(l, details.runtimeMs ?? item.durationMs),
+        formatRuntime(l, runtime),
       if (details.genres.isNotEmpty)
         details.genres.take(3).map((g) => genreName(l, g)).join(', '),
     ].where((s) => s.isNotEmpty).toList();
@@ -356,12 +357,14 @@ class _MovieDetailState extends State<_MovieDetail> {
           castMenuEntry(context, castTo),
       ]),
       DetailMenuSection(title: l.detailMenuSectionLibrary, [
-        DetailMenuEntry(
-          key: detailFixMatchKey,
-          icon: Icons.manage_search,
-          label: l.commonFixMatch,
-          onPick: fixMatch,
-        ),
+        // BUG-624: not for a kid, as in the menu of a card.
+        if (!Services.read(context).profileControl.restricted)
+          DetailMenuEntry(
+            key: detailFixMatchKey,
+            icon: Icons.manage_search,
+            label: l.commonFixMatch,
+            onPick: fixMatch,
+          ),
         if (watched != null && (!watched || canUnmark))
           DetailMenuEntry(
             key: detailMenuWatchedKey,

@@ -18,6 +18,7 @@ use std::str::FromStr;
 use pa_library::rusqlite::{Connection, OptionalExtension, Row, ToSql, params, params_from_iter};
 use pa_library::search::{MAX_LIMIT, SearchHit, SearchKind, SearchOptions};
 
+use crate::query::sort_key;
 use crate::ways::{added_at, track_elsewhere, way_rank};
 use crate::{Catalog, Error, uri};
 
@@ -701,7 +702,7 @@ pub(crate) fn episodes(conn: &Connection, work_id: i64) -> Result<Vec<Item>, Err
 }
 
 pub(crate) fn tracks(conn: &Connection) -> Result<Vec<Item>, Error> {
-    query(
+    let mut tracks = query(
         conn,
         TRACK_SQL,
         TRACK_ONCE,
@@ -709,7 +710,11 @@ pub(crate) fn tracks(conn: &Connection) -> Result<Vec<Item>, Error> {
          t.track_number, t.title COLLATE NOCASE, t.id",
         &[],
         track_row,
-    )
+    )?;
+    // SQLite knows the case and the order of Latin letters alone (BUG-622).
+    let key = |name: &Option<String>| name.as_deref().map(sort_key);
+    tracks.sort_by_cached_key(|t| (key(&t.artist), key(&t.album)));
+    Ok(tracks)
 }
 
 pub(crate) fn item(conn: &Connection, id: ItemRef) -> Result<Option<Item>, Error> {

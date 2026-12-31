@@ -4162,8 +4162,10 @@ version = "0.1.0"
 dependencies = [
  "mdns-sd",
  "rustls",
+ "rustls-platform-verifier",
  "sha2",
  "thiserror 2.0.21",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -4549,7 +4551,6 @@ dependencies = [
  "pa-vfs",
  "reqwest",
  "rustls",
- "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sha2",
@@ -4817,7 +4818,6 @@ dependencies = [
  "proptest",
  "rcgen",
  "rustls",
- "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sha2",
@@ -4882,6 +4882,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "httpdate",
+ "pa-discovery",
  "pa-flavor",
  "pa-library",
  "pa-model",
@@ -4889,7 +4890,6 @@ dependencies = [
  "pa-secrets",
  "pa-twitch",
  "reqwest",
- "rustls",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

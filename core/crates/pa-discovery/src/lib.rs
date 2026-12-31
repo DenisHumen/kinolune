@@ -22,6 +22,8 @@
 //!   `mdns-sd` for Linux, Windows, macOS and Android (Android holds a
 //!   [`MulticastLock`]).
 //! - [`PlatformBackend`]: `NWBrowser` on iOS and tvOS through a callback.
+//! - [`system_tls`] (feature `tls`): TLS to servers with a certificate of a
+//!   public authority, on Android too (BUG-478).
 //! - `pin` (feature `tls`): the TXT `fp` format of our server and a rustls
 //!   verifier that trusts only the pinned certificate (SRV-004).
 //!
@@ -51,6 +53,8 @@ mod pin;
 mod platform;
 mod registry;
 mod service;
+#[cfg(feature = "tls")]
+pub mod system_tls;
 
 pub use discovery::{Backend, Discovery, DiscoveryError, EventSink};
 pub use kind::{LOCAL_DOMAIN, ServiceKind};

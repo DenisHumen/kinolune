@@ -389,8 +389,8 @@ class ProfileController extends ChangeNotifier {
     return r;
   }
 
-  /// The parent PIN opens Search until the app goes to the background or
-  /// the profile changes.
+  /// The parent PIN opens Search until the user leaves Settings, the app goes
+  /// to the background or the profile changes.
   Future<PinCheck> unlockSearch(String pin) async {
     final r = await verifyParent(pin);
     if (r == PinCheck.ok) {
@@ -427,11 +427,14 @@ class ProfileController extends ChangeNotifier {
     );
   }
 
-  /// Leaving Settings locks them again for a restricted profile.
+  /// Leaving Settings locks them again for a restricted profile, and Search
+  /// with them: a parent who has just turned Search Lock on and gives the
+  /// phone back must not leave it open (BUG-506).
   void relockSettings() {
-    if (!_settingsUnlocked) return;
+    if (!_settingsUnlocked && !_searchUnlocked) return;
+    if (_settingsUnlocked) _endElevation();
     _settingsUnlocked = false;
-    _endElevation();
+    _searchUnlocked = false;
     notifyListeners();
   }
 
@@ -759,7 +762,7 @@ class ProfileController extends ChangeNotifier {
       throw const ProfileChangeException(ProfileChangeError.needsParentPin);
     }
     _searchLock = on;
-    // The parent turning it on keeps Search open for now.
+    // Open until the parent leaves Settings ([relockSettings]).
     _searchUnlocked = on;
     notifyListeners();
     await _prefs.write(Preferences.profilesSearchLock, on ? 'true' : null);

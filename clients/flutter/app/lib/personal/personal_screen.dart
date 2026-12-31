@@ -47,10 +47,12 @@ import '../platform/form_factor.dart';
 import '../profiles/pin_pad.dart';
 import '../profiles/profile_flows.dart';
 import '../shell/above_tab_bar.dart';
+import '../shell/section_active.dart';
 import '../screens/outside_library.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart' show ManagedSource;
+import '../sources/source_text.dart' show sourceTwinPlace;
 import '../theme/kinolune_theme.dart';
 import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart';
@@ -1107,6 +1109,12 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         label: stars.isEmpty
             ? l.personalRating
             : stars.map((s) => s == 0 ? l.personalUnrated : '$s').join(', '),
+        // BUG-460: beside the star icon a bare «5» is clear, read aloud it
+        // is not.
+        semanticLabel: stars.isEmpty
+            ? null
+            : '${l.personalRating}: '
+                  '${stars.map((s) => s == 0 ? l.personalUnrated : l.personalStars(s)).join(', ')}',
         selected: stars.isNotEmpty,
         onTap: _chooseStars,
       ),
@@ -2153,14 +2161,20 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
     final l = context.l10n;
     final source = _source;
     final entries = _entries;
-    Widget row(Key key, IconData icon, String title, VoidCallback onTap) =>
-        ThingRow(
-          key: key,
-          picture: ThingPicture(icon: icon, size: 40),
-          title: title,
-          trailing: const RowChevron(),
-          onTap: onTap,
-        );
+    Widget row(
+      Key key,
+      IconData icon,
+      String title,
+      VoidCallback onTap, {
+      String? detail,
+    }) => ThingRow(
+      key: key,
+      picture: ThingPicture(icon: icon, size: 40),
+      title: title,
+      detail: detail,
+      trailing: const RowChevron(),
+      onTap: onTap,
+    );
     final List<Widget> rows;
     if (source == null) {
       rows = [
@@ -2168,8 +2182,9 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
           row(
             ValueKey('personal-folder-source-${s.id}'),
             Icons.storage_rounded,
-            s.name,
+            l.placeName(s.name),
             () => _open(s, ''),
+            detail: sourceTwinPlace(l, s, widget.sources),
           ),
       ];
     } else if (_error != null) {
@@ -2533,7 +2548,8 @@ class _PersonalLockGuardState extends State<PersonalLockGuard> {
 
 /// Marks a personal library as open on screen while [child] is shown, and
 /// asks the platform to keep it out of screenshots and the app switcher
-/// (Android FLAG_SECURE).
+/// (Android FLAG_SECURE). Behind another section it is not on screen, and
+/// the rest of the app is no secret (BUG-462).
 class PersonalSecureScope extends StatefulWidget {
   const PersonalSecureScope({super.key, required this.child});
 
@@ -2559,15 +2575,27 @@ Future<void> _setSecure(bool on) async {
 }
 
 class _PersonalSecureScopeState extends State<PersonalSecureScope> {
+  bool _counted = false;
+
+  void _count(bool on) {
+    if (on == _counted) return;
+    _counted = on;
+    if (on) {
+      if (_secureScopes++ == 0) unawaited(_setSecure(true));
+    } else {
+      if (--_secureScopes == 0) unawaited(_setSecure(false));
+    }
+  }
+
   @override
-  void initState() {
-    super.initState();
-    if (_secureScopes++ == 0) unawaited(_setSecure(true));
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _count(SectionActive.of(context));
   }
 
   @override
   void dispose() {
-    if (--_secureScopes == 0) unawaited(_setSecure(false));
+    _count(false);
     super.dispose();
   }
 

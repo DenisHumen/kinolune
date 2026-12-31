@@ -278,6 +278,12 @@ impl VfsWrite for LocalFs {
         Ok(())
     }
 
+    /// Android refuses `film.mkv.part` in the folder of films (BUG-643).
+    #[cfg(target_os = "android")]
+    fn part_name(&self, name: &str) -> String {
+        crate::files::typed_part_name(name)
+    }
+
     fn remove_file(&self, path: &VfsPath) -> Result<()> {
         let host = self.write_path(path)?;
         // `remove_file` removes a link itself, never its target.

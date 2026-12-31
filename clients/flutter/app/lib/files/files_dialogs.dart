@@ -8,10 +8,11 @@ import 'package:pa_library/pa_library.dart'
     show FileEntry, FilesError, FilesException, NameConflict;
 
 import '../l10n/l10n.dart';
+import '../library/library_queries.dart' show compareNames;
 import '../personal/personal_screen.dart' show PersonalLockGuard;
 import '../services/app_services.dart';
 import '../sources/source_manager.dart' show ManagedSource;
-import '../sources/source_text.dart' show SourceTypeIcon;
+import '../sources/source_text.dart' show SourceTypeIcon, sourceTwinPlace;
 import 'files_controller.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/form_window.dart';
@@ -287,7 +288,7 @@ class _FolderPickerState extends State<_FolderPicker> {
           if (e.isFolder &&
               !(source == widget.sourceId && e.relPath == widget.moving))
             e,
-      ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      ]..sort((a, b) => compareNames(a.name, b.name));
       if (!left()) setState(() => _folders = folders);
     } catch (e) {
       if (!left()) setState(() => _error = e);
@@ -382,7 +383,8 @@ class _FolderPickerState extends State<_FolderPicker> {
                 key: ValueKey('files-pick-source-${s.id}'),
                 autofocus: d.isTv && i == 0,
                 picture: ThingPicture(sign: SourceTypeIcon(s.type)),
-                title: l.placeName(s.name),
+                title: context.l10n.placeName(s.name),
+                detail: sourceTwinPlace(l, s, sources),
                 trailing: const RowChevron(),
                 onTap: () => _go(int.parse(s.id), ''),
               ),

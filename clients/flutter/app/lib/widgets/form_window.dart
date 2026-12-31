@@ -474,6 +474,7 @@ class KField extends StatefulWidget {
     this.inputFormatters,
     this.onChanged,
     this.onSubmitted,
+    this.onTap,
     this.minLines,
     this.maxLines = 1,
     this.maxLength,
@@ -502,6 +503,10 @@ class KField extends StatefulWidget {
   final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+
+  /// The value is chosen, not typed: a press anywhere in the field opens the
+  /// choice and no keyboard.
+  final VoidCallback? onTap;
   final int? minLines;
   final int maxLines;
   final int? maxLength;
@@ -561,7 +566,13 @@ class _KFieldState extends State<KField> {
       obscureText: widget.secret && !_shown,
       autocorrect: false,
       // Scrolled to, it brings its name along, and the help under it.
-      scrollPadding: const EdgeInsets.fromLTRB(20, 48, 20, 56),
+      // The mini player lies over the end of the page, above the keyboard too.
+      scrollPadding: EdgeInsets.fromLTRB(
+        20,
+        48,
+        20,
+        56 + MediaQuery.paddingOf(context).bottom,
+      ),
       enableSuggestions: !widget.secret,
       keyboardType: widget.keyboardType,
       textInputAction: goesOn ? TextInputAction.next : widget.textInputAction,
@@ -569,6 +580,8 @@ class _KFieldState extends State<KField> {
       inputFormatters: widget.inputFormatters,
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
+      readOnly: widget.onTap != null,
+      onTap: widget.onTap,
       // A remote has no finger: no drop to drag the caret with.
       selectionControls: d.isTv ? emptyTextSelectionControls : null,
       minLines: widget.minLines,

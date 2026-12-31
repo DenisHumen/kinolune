@@ -853,6 +853,48 @@ async fn a_new_device_of_the_family_signs_in_as_the_owner() {
     assert_eq!(get("/api/v1/libraries").await, 401);
     assert_eq!(sign_in(&laptop, None, "Admin").await.status, 403);
 
+    // BUG-638: the session of the password becomes the laptop's, only with
+    // its key, for the account of the session, and once.
+    let bind = async |who: &DeviceIdentity, user: &str| {
+        let asked = server
+            .call("POST", "/api/v1/auth/challenge", None, None)
+            .await
+            .json();
+        let nonce = pa_pairing::auth::nonce().unwrap();
+        let sig = pa_pairing::auth::AccountSignIn {
+            device_id: who.device_id(),
+            server_id: asked["server_id"].as_str().unwrap(),
+            nonce: &nonce,
+            challenge: asked["challenge"].as_str().unwrap(),
+            fingerprint: &own,
+            user,
+        }
+        .sign(who);
+        let body = json!({
+            "device_id": who.device_id(), "nonce": nonce, "challenge": asked["challenge"],
+            "sig": sig, "user": user,
+        });
+        server
+            .call(
+                "PUT",
+                "/api/v1/auth/session/device",
+                Some(&bearer),
+                Some(body),
+            )
+            .await
+            .status
+    };
+    assert_eq!(bind(&laptop, "Nobody").await, 403);
+    assert_eq!(bind(other.identity(), "Admin").await, 403, "a stranger");
+    assert_eq!(bind(&laptop, "Admin").await, 204);
+    assert_eq!(bind(&laptop, "Admin").await, 204, "asked again");
+    assert_eq!(bind(tv.identity(), "Admin").await, 403, "not another's");
+    let me = server
+        .call("GET", "/api/v1/auth/me", Some(&bearer), None)
+        .await;
+    assert_eq!(me.json()["device_id"], "laptop");
+    assert_eq!(me.json()["method"], "password", "it still manages");
+
     // Revoked, the list that let it in does not bring it back.
     assert_eq!(allow(&bearer, true).await, 200);
     server.pairing.revoke("laptop").unwrap();

@@ -87,11 +87,15 @@ class FriendlyErrorView extends StatelessWidget {
     this.details,
     this.fixKey,
     this.fixLabel,
+    this.fixIcon,
     this.compact = false,
   });
 
   /// Instead of the common words of [fix].
   final String? fixLabel;
+
+  /// The icon of [fixLabel]; a folder without it.
+  final IconData? fixIcon;
 
   /// The error of the core by its code: the common text and action.
   factory FriendlyErrorView.code(
@@ -180,7 +184,7 @@ class FriendlyErrorView extends StatelessWidget {
                   key: fixKey,
                   label: fixLabel ?? errorFixLabel(l, fix),
                   icon: fixLabel != null
-                      ? Icons.folder_open_rounded
+                      ? fixIcon ?? Icons.folder_open_rounded
                       : fix == ErrorFix.retry
                       ? Icons.refresh_rounded
                       : Icons.build_outlined,

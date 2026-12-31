@@ -320,12 +320,7 @@ Future<void> _ownServer(
         seen: ServerNoticeSeen.inDir(dir),
         preferences: start.preferences,
         background: noticeBackgroundFor(dir),
-        askPermission:
-            Platform.isAndroid &&
-                start.device.formFactor != FormFactor.tv &&
-                AppConfig.askNotifications
-            ? requestNotificationPermission
-            : null,
+        askPermission: notificationRequestFor(start.device.formFactor),
       ),
   );
 }
@@ -563,7 +558,9 @@ Future<void> _device(AppStart start, RustLibrary library) async {
     ),
     late: (backend) {
       offlineThere(backend);
-      if (start.services.joined) followOffline(start.services);
+      if (start.services.joined) {
+        followOffline(start.services, start.device.formFactor);
+      }
     },
   );
   if (backend != null) offlineThere(backend);
