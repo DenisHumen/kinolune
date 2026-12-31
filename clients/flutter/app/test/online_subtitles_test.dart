@@ -156,7 +156,8 @@ void main() {
     services.locale.value = const Locale('ru');
     final library = services.library as FakeLibrary;
     library.openSubtitlesHasProjectKey = false;
-    library.subdlHasProjectKey = false;
+    // Every store build has the key of SubDL.
+    library.subdlHasProjectKey = !AppFlavor.keylessServices;
     await t.pumpWidget(
       testApp(
         services,
