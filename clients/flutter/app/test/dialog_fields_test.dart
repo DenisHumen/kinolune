@@ -4,6 +4,7 @@
 // keyboard that goes down lays it out again meanwhile.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/features/music/scrobbling.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -72,7 +73,9 @@ void main() {
   }
 
   for (final (row, field) in [
-    ('Ключ API Last.fm', 'scrobble-lastfm-api-key'),
+    // A store build does not ask for a key of one's own (PKG-013).
+    if (AppFlavor.keylessServices)
+      ('Ключ API Last.fm', 'scrobble-lastfm-api-key'),
     ('ListenBrainz', 'scrobble-listenbrainz-token'),
   ]) {
     testWidgets('«$row» can be closed with the keyboard up', (t) async {
