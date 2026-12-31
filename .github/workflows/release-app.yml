@@ -1882,40 +1882,39 @@ jobs:
           {
             if [ "$SIGNING" = debug ]; then
               echo "> [!WARNING]"
-              echo "> Android: тестовая подпись — следующую версию поверх не поставить, сначала удалите эту."
               echo "> Android: debug-signed — uninstall it before installing a later release."
               echo
             fi
             if [ -n "$message" ]; then printf '%s\n\n' "$message"; else echo "Kinolune $VERSION."; echo; fi
-            echo "## Скачать · Download"
+            echo "## Downloads"
             echo
             echo "| | |"
             echo "|---|---|"
             echo "| **Windows** 10/11 | [\`kinolune-$VERSION-windows-x64-setup.exe\`]($BASE/kinolune-$VERSION-windows-x64-setup.exe) |"
-            echo "| **macOS** — Apple M1 и новее · Apple silicon | [\`kinolune-$VERSION-macos-arm64.dmg\`]($BASE/kinolune-$VERSION-macos-arm64.dmg) |"
-            echo "| **macOS** — Intel | [\`kinolune-$VERSION-macos-x86_64.dmg\`]($BASE/kinolune-$VERSION-macos-x86_64.dmg) |"
+            echo "| **macOS**, Apple silicon | [\`kinolune-$VERSION-macos-arm64.dmg\`]($BASE/kinolune-$VERSION-macos-arm64.dmg) |"
+            echo "| **macOS**, Intel | [\`kinolune-$VERSION-macos-x86_64.dmg\`]($BASE/kinolune-$VERSION-macos-x86_64.dmg) |"
             echo "| **Linux** (Ubuntu 24.04+) | [\`kinolune-$VERSION-x86_64.AppImage\`]($BASE/kinolune-$VERSION-x86_64.AppImage) |"
             echo "| **Ubuntu, Debian, Mint** (.deb) | [\`kinolune-$VERSION-linux-amd64.deb\`]($BASE/kinolune-$VERSION-linux-amd64.deb) |"
             echo "| **Fedora, openSUSE** (.rpm) | [\`kinolune-$VERSION-linux-x86_64.rpm\`]($BASE/kinolune-$VERSION-linux-x86_64.rpm) |"
-            echo "| **Linux ARM** (aarch64: Raspberry Pi 5, ARM-ноутбуки) | [\`AppImage\`]($BASE/kinolune-$VERSION-aarch64.AppImage) · [\`.deb\`]($BASE/kinolune-$VERSION-linux-arm64.deb) · [\`.rpm\`]($BASE/kinolune-$VERSION-linux-aarch64.rpm) |"
-            echo "| **Android** и Android TV | [\`kinolune-$VERSION-android-arm64-v8a.apk\`]($BASE/kinolune-$VERSION-android-arm64-v8a.apk) |"
-            echo "| Старые 32-битные ТВ-приставки · older 32-bit TV boxes | [\`kinolune-$VERSION-android-armeabi-v7a.apk\`]($BASE/kinolune-$VERSION-android-armeabi-v7a.apk) |"
+            echo "| **Linux ARM** (aarch64: Raspberry Pi 5, ARM laptops) | [\`AppImage\`]($BASE/kinolune-$VERSION-aarch64.AppImage) · [\`.deb\`]($BASE/kinolune-$VERSION-linux-arm64.deb) · [\`.rpm\`]($BASE/kinolune-$VERSION-linux-aarch64.rpm) |"
+            echo "| **Android** and Android TV | [\`kinolune-$VERSION-android-arm64-v8a.apk\`]($BASE/kinolune-$VERSION-android-arm64-v8a.apk) |"
+            echo "| Older 32-bit TV boxes | [\`kinolune-$VERSION-android-armeabi-v7a.apk\`]($BASE/kinolune-$VERSION-android-armeabi-v7a.apk) |"
             echo
-            echo "Дальше приложение обновляется само. · The app updates itself from then on."
+            echo "The app updates itself from then on."
             echo
-            echo "<details><summary>Первый запуск · First start</summary>"
+            echo "<details><summary>First start</summary>"
             echo
             if [ "${MACOS_SIGNING:-}" = signed ]; then
-              echo "- **macOS:** откройте DMG и перетащите Kinolune в «Программы». Нотаризовано Apple. · Open the DMG and drag Kinolune to Applications. Notarized by Apple."
+              echo "- **macOS:** open the DMG and drag Kinolune to Applications. Notarized by Apple."
             else
-              echo "- **macOS:** приложение пока без нотаризации Apple. Перетащите Kinolune в «Программы», затем правый клик → **Открыть** → **Открыть** (macOS 15+: Настройки → Конфиденциальность и безопасность → **Всё равно открыть**). · Not notarized yet: right-click → **Open** → **Open** (macOS 15+: Privacy & Security → **Open Anyway**)."
+              echo "- **macOS:** not notarized by Apple yet. Drag Kinolune to Applications, then right-click → **Open** → **Open** (macOS 15+: Privacy & Security → **Open Anyway**)."
             fi
-            echo "- **Windows:** установщик без прав администратора. Если SmartScreen предупредит — **Подробнее** → **Выполнить в любом случае**. · No admin rights needed; on SmartScreen click **More info** → **Run anyway**."
-            echo "- **Linux:** \`chmod +x\` на AppImage и запуск; .deb/.rpm добавляют репозиторий Kinolune, дальше \`apt upgrade\` / \`dnf upgrade\` (README: «Установка на Linux»). · Make the AppImage executable and run it; the .deb/.rpm add the Kinolune repository so \`apt upgrade\` / \`dnf upgrade\` bring updates."
+            echo "- **Windows:** no admin rights needed; if SmartScreen warns, click **More info** → **Run anyway**."
+            echo "- **Linux:** make the AppImage executable and run it; the .deb/.rpm add the Kinolune repository so \`apt upgrade\` / \`dnf upgrade\` bring updates."
             echo
             echo "</details>"
             echo
-            echo "Проверка файлов · Verify: \`SHA256SUMS\` (подпись minisign · signed), \`releases.json\` — версии и совместимость · versions and compatibility. SBOM: \`kinolune-$VERSION-sbom.spdx.json\`. Лицензии и исходники LGPL-библиотек (libmpv, FFmpeg, libsmb2) · Licences and LGPL sources: \`kinolune-$VERSION-third-party.tar\`. Kinolune — MPL-2.0."
+            echo "To verify: \`SHA256SUMS\` (signed with minisign), \`releases.json\` (versions and compatibility). SBOM: \`kinolune-$VERSION-sbom.spdx.json\`. Licences and the sources of the LGPL libraries (libmpv, FFmpeg, libsmb2): \`kinolune-$VERSION-third-party.tar\`. Kinolune is under MPL-2.0."
           } > "$notes"
           cat "$notes" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

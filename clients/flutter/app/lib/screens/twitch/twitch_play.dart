@@ -166,7 +166,7 @@ Future<void> playTwitchFile(
     );
   }
   if (clear != null && !await clear() || !context.mounted) return;
-  final writer = ProgressWriter(services.library.saveProgress);
+  final writer = ProgressWriter(services.keepsPlace);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(

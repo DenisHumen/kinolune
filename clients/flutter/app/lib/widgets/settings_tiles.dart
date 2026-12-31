@@ -17,6 +17,7 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../theme/kinolune_theme.dart';
+import '../theme/tv_colours.dart';
 import 'focusable.dart';
 import 'k_panel.dart';
 import 'k_slider.dart';
@@ -27,7 +28,32 @@ import 'whole_words.dart';
 /// Space round the light plaque of a focused row on a TV. The plaque is the
 /// focus of a row in a panel, as in the navigation and in menus: no line
 /// round it (DSN-053); the ring is for what stands by itself.
-const tvPlaqueGap = 1.0;
+/// The rows of a TV (docs/design/tv-mode.md 10.11), two pixels a point:
+/// matte plates 8 px apart.
+const tvRowMargin = EdgeInsets.symmetric(vertical: 2);
+const tvRowRadius = 12.0;
+
+/// What a row at rest lies on: matte on a TV, nothing elsewhere.
+Color settingsRowColour(BuildContext context) => !KDensity.of(context).isTv
+    ? KColors.overlay(0)
+    : KColors.brightness == Brightness.dark
+    ? TvColours.matte
+    : KColors.overlay(.05);
+
+/// The row the remote stands on: the words beside the rows tell it whole.
+class SettingsTvAim extends InheritedWidget {
+  const SettingsTvAim({super.key, required this.row, required super.child});
+
+  final ValueNotifier<SettingsTvRow?> row;
+
+  static ValueNotifier<SettingsTvRow?>? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<SettingsTvAim>()?.row;
+
+  @override
+  bool updateShouldNotify(SettingsTvAim old) => old.row != row;
+}
+
+typedef SettingsTvRow = ({String title, String? about});
 
 /// The words under a row: large enough for three metres on a TV, and on a
 /// phone nearer to the name than to small print.
@@ -417,6 +443,16 @@ class SettingsTile extends StatelessWidget {
         onActivate: onTap,
         autofocus: autofocus,
         focusNode: focusNode,
+        onFocusChange: !d.isTv
+            ? null
+            : (f) {
+                if (f) {
+                  SettingsTvAim.maybeOf(context)?.value = (
+                    title: title,
+                    about: subtitle,
+                  );
+                }
+              },
         // A row without its own action around its own buttons (a source
         // with Rescan and Remove) is no Tab stop itself (UI-021).
         focusable: onTap != null || trailing == null,
@@ -445,19 +481,23 @@ class SettingsTile extends StatelessWidget {
           );
           return AnimatedContainer(
             duration: PaMotion.of(context).duration(KMotion.focus),
-            margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
-            constraints: BoxConstraints(minHeight: d.isTv ? 40 : 46),
+            margin: d.isTv ? tvRowMargin : EdgeInsets.zero,
+            constraints: BoxConstraints(
+              minHeight: !d.isTv ? 46 : (subtitle == null ? 44 : 52),
+            ),
             padding: EdgeInsets.symmetric(
-              horizontal: d.isTv ? 12 - tvPlaqueGap : 12,
-              vertical: d.isTv ? 9 - tvPlaqueGap : 10,
+              horizontal: d.isTv ? 16 : 12,
+              vertical: d.isTv ? 7 : 10,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(d.controlRadius),
+              borderRadius: BorderRadius.circular(
+                d.isTv ? tvRowRadius : d.controlRadius,
+              ),
               color: plaque
                   ? KColors.focusFill
                   : focused && onTap != null
                   ? KColors.overlay(.09)
-                  : KColors.overlay(0),
+                  : settingsRowColour(context),
             ),
             child: Row(
               children: [
@@ -496,7 +536,11 @@ class SettingsTile extends StatelessWidget {
                           // matter stay (DSN-045); nor has half a TV.
                           maxLines: switch (d.formFactor) {
                             FormFactor.phone => math.max(subtitleLines, 4),
-                            FormFactor.tv => math.max(subtitleLines, 3),
+                            // Beside the rows it stands whole.
+                            FormFactor.tv =>
+                              SettingsTvAim.maybeOf(context) == null
+                                  ? math.max(subtitleLines, 3)
+                                  : 1,
                             FormFactor.desktop => subtitleLines,
                           },
                           overflow: TextOverflow.ellipsis,

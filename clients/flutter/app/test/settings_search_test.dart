@@ -177,6 +177,45 @@ void main() {
     await _close(t, s);
   });
 
+  testWidgets('TV: the search is the last row until something is looked for', (
+    t,
+  ) async {
+    final s = await _open(t, ff: FormFactor.tv, size: const Size(960, 540));
+    final field = find.byKey(const ValueKey('settings-search'));
+    final groups = find.byKey(const ValueKey('settings-groups'));
+    expect(t.getTopLeft(field).dy, greaterThan(t.getBottomLeft(groups).dy - 1));
+    // The rows stand in the right half (docs/design/tv-mode.md 10.11).
+    expect(t.getRect(groups).left, closeTo(440, 2));
+    expect(t.getRect(groups).right, closeTo(920, 2));
+    await t.tap(field);
+    await t.enterText(field, 'звук');
+    await settle(t, 8);
+    // At the top now, on the screen, and the letters still go into it.
+    expect(t.getTopLeft(field).dy, inInclusiveRange(0, 200));
+    expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    await t.enterText(field, '');
+    await settle(t, 8);
+    expect(t.getTopLeft(field).dy, greaterThan(t.getBottomLeft(groups).dy - 1));
+    await _close(t, s);
+  });
+
+  testWidgets('TV: the words of the row in focus stand whole beside it', (
+    t,
+  ) async {
+    final s = await _open(t, ff: FormFactor.tv, size: const Size(960, 540));
+    await t.tap(find.byKey(const ValueKey('settings-group-playback')));
+    await settle(t, 20);
+    final about = find.text(_ru.settingsContinuousPlaybackSubtitle);
+    expect(about, findsOneWidget);
+    for (var i = 0; i < 6 && about.evaluate().length < 2; i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 2);
+    }
+    // In its row on one line, and beside the rows.
+    expect(about, findsNWidgets(2));
+    await _close(t, s);
+  });
+
   testWidgets('TV: the large sign says what was looked for', (t) async {
     final s = await _open(t, ff: FormFactor.tv, size: const Size(960, 540));
     String sign() =>

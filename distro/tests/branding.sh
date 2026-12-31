@@ -8,6 +8,7 @@
 #    except the attribution "based on Fedora Linux" and technical identifiers (ID_LIKE),
 #    no fedora-logos, our icon, dnf still sees the Fedora release, and `fastfetch --pipe`
 #    (as root and as an unprivileged user) prints "Kinolune OS" and our logo.
+# 3. LEGAL-010: every package comes from Fedora or from us, none that we may not pass on.
 # With CAPTURE_DIR the plain and the coloured fastfetch output (machine-neutral modules
 # only) are saved there.
 # The edition is read from the image: Server (nas) also has the address of the control panel
@@ -75,6 +76,16 @@ done
 ok "${checked} branding files checked for the Fedora brand"
 grep -q -i "based on Fedora Linux" /usr/lib/motd.d/10-kinolune-os || bad "motd lacks the attribution"
 case "$(cat /etc/system-release)" in "Kinolune OS release "*) ok "system-release: $(cat /etc/system-release)" ;; *) bad "system-release: $(cat /etc/system-release)" ;; esac
+# --- what may be in an image at all (LEGAL-010, docs/legal/distro.md) ----------
+# Built by Fedora (not RPM Fusion or anyone else) or by us, with a licence, no NVIDIA driver.
+others="$(rpm -qa --qf '%{VENDOR}\t%{NAME}\n' | grep -v -E '^Fedora Project\s|\s(gpg-pubkey|kinolune[a-z-]*)$')"
+[ -z "${others}" ] && ok "every package is Fedora's or ours" || bad "packages of others, see docs/legal/distro.md: ${others}"
+nolicence="$(rpm -qa --qf '%{NAME}\t%{LICENSE}\n' | grep -E '\s(\(none\))?$' | grep -v ^gpg-pubkey)"
+[ -z "${nolicence}" ] || bad "packages without a licence: ${nolicence}"
+closed="$(rpm -qa --qf '%{NAME}\n' | grep -i -E 'nvidia|cuda|openh264|freeworld|rpmfusion' | grep -v -x nvidia-gpu-firmware)"
+[ -z "${closed}" ] && ok "no NVIDIA driver, OpenH264 or RPM Fusion" || bad "not allowed in an image: ${closed}"
+grep -q "https://fedoraproject.org/" /usr/share/kinolune-os/sources/README.md || bad "README of the sources lacks the notice about Fedora"
+
 # Tools that probe the family by file keep working.
 [ -e /etc/fedora-release ] && [ -e /etc/redhat-release ] || bad "fedora-release/redhat-release links are gone"
 

@@ -53,6 +53,10 @@ type Installer struct {
 	// /etc/shadow; set by Run. The TUI saves it in a repeat-install answer
 	// file instead of the clear-text password.
 	PasswordHash string
+	// RecoveryKey opens the encrypted disk without its TPM (DIST-022); set by
+	// Run. It is kept nowhere: whoever runs the installer shows it.
+	RecoveryKey string
+	luksUUID    map[string]string // by partition label
 
 	// Progress receives the progress of every task (DIST-034); nil: none.
 	Progress func(Event)
@@ -72,6 +76,8 @@ type Installer struct {
 	// WaitUUID waits until udev reports the UUID of a new file system
 	// (tests replace it).
 	WaitUUID func(ctx context.Context, path string) error
+	// TPM reports a TPM 2.0 (tests replace it).
+	TPM func() bool
 
 	progMu   sync.Mutex
 	started  time.Time
@@ -118,6 +124,9 @@ func (in *Installer) defaults() {
 	if in.WaitUUID == nil {
 		in.WaitUUID = waitUUID
 	}
+	if in.TPM == nil {
+		in.TPM = func() bool { return TPM2("/") }
+	}
 	if in.Ticker == nil {
 		in.Ticker = newRealTicker
 	}
@@ -142,6 +151,9 @@ func (in *Installer) Required() []string {
 	} else {
 		req = append(req, "bootc")
 	}
+	if in.Answers.Disk.Encrypt {
+		req = append(req, "cryptsetup", "systemd-cryptenroll")
+	}
 	if in.Answers.User.Password != "" {
 		req = append(req, "chpasswd")
 	}
@@ -161,6 +173,12 @@ func (in *Installer) Run(ctx context.Context) (err error) {
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("missing programs on the installer system: %s", strings.Join(missing, ", "))
+	}
+	if in.Answers.Disk.Encrypt {
+		if !in.TPM() {
+			return ErrNoTPM
+		}
+		defer in.closeVolumes(context.WithoutCancel(ctx))
 	}
 	defer func() {
 		if err != nil {
@@ -223,6 +241,9 @@ func (in *Installer) DiskCommands() []Cmd {
 		{Name: "udevadm", Args: []string{"settle", "--timeout=30"}},
 	}
 	for _, p := range in.Layout.Parts {
+		if p.Crypt != "" {
+			cmds = append(cmds, in.luksFormat(p), in.luksOpen(p))
+		}
 		cmds = append(cmds, mkfsCmd(p))
 	}
 	return cmds
@@ -231,11 +252,11 @@ func (in *Installer) DiskCommands() []Cmd {
 func mkfsCmd(p Part) Cmd {
 	switch p.FS {
 	case "vfat":
-		return Cmd{Name: "mkfs.vfat", Args: []string{"-F", "32", "-n", p.Label, p.Device}}
+		return Cmd{Name: "mkfs.vfat", Args: []string{"-F", "32", "-n", p.Label, p.FSDevice()}}
 	case "ext4":
-		return Cmd{Name: "mkfs.ext4", Args: []string{"-F", "-q", "-L", p.Label, p.Device}}
+		return Cmd{Name: "mkfs.ext4", Args: []string{"-F", "-q", "-L", p.Label, p.FSDevice()}}
 	default:
-		return Cmd{Name: "mkfs.btrfs", Args: []string{"-f", "-q", "-L", p.Label, p.Device}}
+		return Cmd{Name: "mkfs.btrfs", Args: []string{"-f", "-q", "-L", p.Label, p.FSDevice()}}
 	}
 }
 
@@ -261,12 +282,24 @@ func (in *Installer) partition(ctx context.Context) error {
 
 func (in *Installer) format(ctx context.Context) error {
 	// One unit per file system and one for mounting them; done in Run.
-	in.begin(StepFormat, int64(len(in.Layout.Parts)+1))
+	// An encrypted partition is one more.
+	units := len(in.Layout.Parts) + 1
 	for _, p := range in.Layout.Parts {
-		in.step("Creating %s on %s (%s)", p.FS, p.Device, p.Label)
+		if p.Crypt != "" {
+			units++
+		}
+	}
+	in.begin(StepFormat, int64(units))
+	if in.Answers.Disk.Encrypt {
+		if err := in.encrypt(ctx); err != nil {
+			return err
+		}
+	}
+	for _, p := range in.Layout.Parts {
+		in.step("Creating %s on %s (%s)", p.FS, p.FSDevice(), p.Label)
 		// Old signatures inside the new partition (a previous install with the
 		// same offsets) would confuse blkid; mkfs -f alone is not enough for vfat.
-		if _, err := in.run(ctx, "wipefs", "--all", "--force", p.Device); err != nil {
+		if _, err := in.run(ctx, "wipefs", "--all", "--force", p.FSDevice()); err != nil {
 			return err
 		}
 		if _, err := in.Runner.Run(ctx, mkfsCmd(p)); err != nil {
@@ -280,13 +313,13 @@ func (in *Installer) format(ctx context.Context) error {
 	// until it reports each UUID.
 	trigger := []string{"trigger", "--action=change", "--settle"}
 	for _, p := range in.Layout.Parts {
-		trigger = append(trigger, p.Device)
+		trigger = append(trigger, p.FSDevice())
 	}
 	if _, err := in.run(ctx, "udevadm", trigger...); err != nil {
 		return err
 	}
 	for _, p := range in.Layout.Parts {
-		if err := in.WaitUUID(ctx, p.Device); err != nil {
+		if err := in.WaitUUID(ctx, p.FSDevice()); err != nil {
 			return err
 		}
 	}
@@ -301,7 +334,7 @@ func (in *Installer) mount(ctx context.Context) error {
 	if err := os.MkdirAll(in.Root, 0o755); err != nil {
 		return err
 	}
-	if _, err := in.run(ctx, "mount", "-t", "btrfs", "-o", "compress=zstd:1", root.Device, in.Root); err != nil {
+	if _, err := in.run(ctx, "mount", "-t", "btrfs", "-o", "compress=zstd:1", root.FSDevice(), in.Root); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Join(in.Root, "boot"), 0o755); err != nil {
@@ -348,6 +381,7 @@ func (in *Installer) BootcCommand() Cmd {
 	}
 	// We write /etc and /var after bootc; finalize would remount read-only.
 	args = append(args, "--skip-finalize")
+	args = append(args, in.cryptArgs()...)
 	for _, k := range in.Answers.KernelArgs {
 		args = append(args, "--karg", k)
 	}

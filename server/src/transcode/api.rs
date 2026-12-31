@@ -86,6 +86,21 @@ pub struct Playback {
     /// allowed it (`draw_subtitles`) and it is pictures.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn_subtitle_stream: Option<u32>,
+    /// Audio streams of the file (API 1.28): a player that would get only
+    /// one of them knows what it loses. Absent: the file was not probed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_streams: Option<u32>,
+    /// Subtitle streams of the file (API 1.28).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_streams: Option<u32>,
+}
+
+/// Audio and subtitle streams of a file.
+fn stream_counts(info: &super::probe::MediaInfo) -> (Option<u32>, Option<u32>) {
+    (
+        u32::try_from(info.audio.len()).ok(),
+        u32::try_from(info.subtitles.len()).ok(),
+    )
 }
 
 fn transcode_error(e: TranscodeError) -> Response {
@@ -143,7 +158,9 @@ pub(crate) async fn playback(
     let principal = user(who)?;
     let request = request.map(|Json(r)| r).unwrap_or_default();
     let (path, _rel) = stream::file_path(&library, &media, id).await?;
-    let direct = |reasons: Vec<Reason>, duration_ms: Option<u64>| {
+    let direct = |reasons: Vec<Reason>,
+                  duration_ms: Option<u64>,
+                  streams: (Option<u32>, Option<u32>)| {
         let library = library.clone();
         let media = media.clone();
         let principal = principal.clone();
@@ -162,6 +179,8 @@ pub(crate) async fn playback(
                     audio: None,
                     subtitle_stream: None,
                     drawn_subtitle_stream: None,
+                    audio_streams: streams.0,
+                    subtitle_streams: streams.1,
                 })
                 .into_response(),
             ))
@@ -174,13 +193,14 @@ pub(crate) async fn playback(
     });
     let info = match transcoder.probe(&path).await {
         Ok(info) => info,
-        Err(TranscodeError::Unavailable) => return direct(Vec::new(), None).await,
+        Err(TranscodeError::Unavailable) => return direct(Vec::new(), None, (None, None)).await,
         Err(e) => return Ok(transcode_error(e)),
     };
     let duration_ms = (info.duration_s > 0.0).then(|| (info.duration_s * 1000.0).round() as u64);
+    let counts = stream_counts(&info);
     let decision = decide::decide(&info, &request.profile, request.audio_stream);
     if decision.method == Method::DirectPlay {
-        return direct(Vec::new(), duration_ms).await;
+        return direct(Vec::new(), duration_ms, counts).await;
     }
     let decided = decision.method;
     let asked = request.subtitle_stream.and_then(|n| {
@@ -246,6 +266,8 @@ pub(crate) async fn playback(
             audio: session.decision.audio,
             subtitle_stream: session.subtitle.as_ref().map(|(n, _)| *n),
             drawn_subtitle_stream: session.picture,
+            audio_streams: counts.0,
+            subtitle_streams: counts.1,
         })
         .into_response(),
     ))

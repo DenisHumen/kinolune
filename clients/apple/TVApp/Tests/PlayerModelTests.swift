@@ -95,6 +95,8 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
     var resumeMs: UInt64 = 0
     /// Items in HDR and MP4, which the core gives to the system player.
     var systemPlayer: Set<String> = []
+    /// Items in HDR and MKV, which the own server repacks into HLS.
+    var serverHLS: Set<String> = []
     var askPassword = false
     /// What the source says about every file.
     var check = PlayCheck.ready
@@ -113,9 +115,8 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
             itemId: itemID, kind: episode ? .episode : .movie, title: "Title \(itemID)",
             showTitle: episode ? "Show" : nil, posterUrl: "https://example.invalid/p.jpg", season: episode ? 1 : nil, episode: episode ? 1 : nil,
             uris: ["http://127.0.0.1:1/token/1/\(itemID).mkv"],
-            media: systemPlayer.contains(itemID)
-                ? AppleMediaFacts(container: "mov,mp4,m4a,3gp,3g2,mj2", videoCodec: "hevc", hdr: ["hdr10"])
-                : AppleMediaFacts(container: "matroska,webm", videoCodec: "h264"),
+            systemUri: serverHLS.contains(itemID) ? "http://127.0.0.1:1/token/1/\(itemID)/index.m3u8" : nil,
+            media: facts(itemID),
             startPositionMs: resumeMs, durationMs: durationMs,
             sourceId: 7, relPath: "\(itemID).mkv", sourceName: "NAS",
             passwordMissing: false,
@@ -124,6 +125,16 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
             skipSegments: segments,
             next: itemID == "e1" ? PlayNext(itemId: "e2", title: "Two", season: 1, episode: 2, imageUrl: nil) : nil
         )
+    }
+
+    private func facts(_ itemID: String) -> AppleMediaFacts {
+        if serverHLS.contains(itemID) {
+            return AppleMediaFacts(container: "matroska,webm", videoCodec: "hevc", hdr: ["dolby_vision"], serverHls: true)
+        }
+        if systemPlayer.contains(itemID) {
+            return AppleMediaFacts(container: "mov,mp4,m4a,3gp,3g2,mj2", videoCodec: "hevc", hdr: ["hdr10"])
+        }
+        return AppleMediaFacts(container: "matroska,webm", videoCodec: "h264")
     }
 
     func checkPlay(_ target: PlayTarget) -> PlayCheck {
@@ -695,6 +706,26 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertTrue(backend.closed)
         XCTAssertEqual(second.opened.count, 1)
         XCTAssertTrue(m.backend === second)
+    }
+
+    /// PLAY-APL-002: the system player gets the HLS of the own server, and
+    /// the engine that takes over gets the file, from the same place.
+    func testHLSOfTheServerIsOnlyForTheSystemPlayer() async throws {
+        library.serverHLS = ["m1"]
+        library.resumeMs = 900_000
+        let target = try library.playTarget(itemID: "m1")
+        XCTAssertEqual(PlayerBackends.choose(for: target).engines.first, .avFoundation)
+        let next = FakePlayerBackend()
+        next.engines = [.mpv]
+        backend.engines = [.avFoundation, .mpv]
+        backend.refuses = "not found"
+        backend.fallback = { next }
+        let m = await started()
+        await settle()
+        XCTAssertEqual(backend.opened.first?.items.first?.uri, "http://127.0.0.1:1/token/1/m1/index.m3u8")
+        XCTAssertEqual(next.opened.first?.items.first?.uri, "http://127.0.0.1:1/token/1/m1.mkv")
+        XCTAssertEqual(next.opened.first?.startPositionMs, 900_000)
+        XCTAssertEqual(m.phase, .playing)
     }
 
     /// PLAY-APL-011: the same order plays the next episode with the engine

@@ -69,7 +69,7 @@ Paddle — продавец для покупателя (merchant of record): о
 6. **Sign in with Apple.** Certificates, Identifiers & Profiles:
    - у App ID приложения включить Sign in with Apple;
    - Services ID для входа через браузер, Return URL — `https://api.kinolune.com/v1/auth/apple/browser/callback`; домен `api.kinolune.com` подтвердить;
-   - ключ Sign in with Apple (`.p8`) → `KINOLUNE_CLOUD_APPLE_SIGNIN_KEY_FILE`, `KINOLUNE_CLOUD_APPLE_SIGNIN_KEY_ID`; Team ID → `KINOLUNE_CLOUD_APPLE_TEAM_ID`; Services ID → `KINOLUNE_CLOUD_APPLE_SERVICES_ID`; App ID и Services ID → `KINOLUNE_CLOUD_APPLE_AUDIENCES`.
+   - ключ Sign in with Apple (`.p8`) → `KINOLUNE_CLOUD_APPLE_SIGNIN_KEY_FILE`, `KINOLUNE_CLOUD_APPLE_SIGNIN_KEY_ID`; Team ID → `KINOLUNE_CLOUD_APPLE_TEAM_ID`; Services ID → `KINOLUNE_CLOUD_APPLE_SERVICES_ID`; App ID и Services ID → `KINOLUNE_CLOUD_APPLE_AUDIENCES`. App ID `app.kinolune` нужен для системного окна на iPhone, iPad и Mac (SUB-046): без него окно откроется, но вход пойдёт через браузер.
    - Если бэкенд будет писать на скрытые адреса Apple (`privaterelay.appleid.com`) — зарегистрировать домен отправителя в «Sign in with Apple for Email Communication» (нужна SPF-запись, раздел 6).
 7. Для тестов sandbox — тестовые учётные записи Sandbox (Users and Access → Sandbox) и TestFlight.
 

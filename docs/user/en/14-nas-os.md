@@ -58,7 +58,7 @@ Give the machine 4 GB of memory and a disk of 20 GB or more, and attach the ISO 
 |---|---|
 | Language | Ukrainian, English or Russian |
 | Disk | the disk for the system. The installer shows its model, size and what is on it now. It does not offer the USB stick or disks that are too small |
-| Layout | "whole disk for the system" or "rest for data": the system takes the size you set (20 GB or more), the rest becomes a partition for your films |
+| Layout | "whole disk for the system" or "rest for data": the system takes the size you set (20 GB or more), the rest becomes a partition for your films. "Encrypt the disk" is here too ([below](#encrypting-the-disk)) |
 | Name | the computer's name on the network, `kinolune` by default. The admin page will then open at `https://kinolune.local` |
 | Administrator | a name (`admin` by default) and a password of at least 8 characters. The same password opens the shared folders |
 | Network | usually DHCP. A static address if your network needs one |
@@ -67,6 +67,31 @@ Give the machine 4 GB of memory and a disk of 20 GB or more, and attach the ISO 
 4. Installation takes 5–15 minutes; the screen shows every step and the time left.
 5. Afterwards you can save the answer file to the stick: the next installation (on a second computer, say) fills in the screens by itself.
 6. Remove the stick and choose "Restart".
+
+### From a phone, without a keyboard
+
+Connect the computer with a cable to the same router as your phone or laptop.
+
+1. Start the computer from the stick, as in step 1 above.
+2. The first screen shows an address like `https://192.168.1.57` and a 6-digit PIN under the languages. Open the address on the phone. `https://kinolune-setup.local` works too.
+3. The browser warns about the certificate. This is expected: the installer made it itself. Choose "Advanced" → "Proceed".
+4. Enter the PIN and go through four steps: disk, name and administrator, network, check. Before installing, type the name of the disk that will be erased.
+5. You can lock the phone: the installation runs on the computer. When it is done, remove the stick and choose "Restart".
+
+**No monitor at all.** Take a second USB stick (FAT32 or exFAT) and create a file `kinolune-pin.txt` on it with a PIN you make up: 6 to 12 digits. Plug both sticks in before turning the computer on. Its address is `https://kinolune-setup.local`, or in your router's device list.
+
+After 5 wrong PINs the page locks for a minute. On a network you don't trust, such as a dormitory, install with a keyboard.
+
+### Encrypting the disk
+
+Anyone can read a disk taken out of the server, unless it is encrypted. To prevent that, tick "Encrypt the disk" on the "Disk layout" screen. It needs a TPM 2.0 chip: almost every computer since 2016 has one, and sometimes it has to be turned on in the UEFI settings ("TPM", "Intel PTT" or "AMD fTPM"). There is no password to type at power-on: the computer opens the disk itself.
+
+At the end you get a **recovery key**, 8 groups of letters, and its QR code. You need it when the board fails or the disk moves to another computer. Keep it somewhere other than this server: it is not shown again, and without it the data is gone. Type the last 8 letters to go on.
+
+- After a firmware (BIOS) update the server may ask for the key once, on its own screen. Connect a monitor and a keyboard and type the key with its dashes. Next time it starts by itself.
+- You lost the key but the server works: `sudo /usr/libexec/alpha/kinolune-disk-key recovery` in the console makes a new one, and the old one stops working.
+- If the whole server is stolen rather than the disk, encryption protects less: this computer opens the disk by itself.
+- The disks of storage pools are not encrypted yet. Encryption cannot be turned on in a system that is already installed.
 
 ## First sign-in
 
@@ -214,8 +239,13 @@ If you don't remember the password, or the system does not see its disk, start t
 | The computer doesn't see the stick | write the ISO again (Rufus in DD mode); allow booting from USB in the UEFI settings |
 | The installer says the computer is in the old BIOS mode | the disks are untouched. Power off, turn off CSM (Legacy) in the BIOS settings and start from the stick marked UEFI. For a virtual machine, see "Virtual machine" above |
 | The installer doesn't offer the disk you want | the Disk screen says at the bottom why a disk isn't offered: too small, it's the boot stick, it's mounted |
+| The installer page doesn't open | wait 2 minutes after power-on; use the IP address instead of the name; check the cable and that the phone is not on the guest network |
 | `kinolune.local` doesn't open | use the IP address from your router's device list; check that the phone or computer is on the same network, not the guest one |
 | Shared folders don't open | check the name and password; in the admin page → Network and access, SMB must be open |
 | The app doesn't see the server | open `https://kinolune.local:8487`: if the page opens, add the server by that address in Kinolune on the device |
 
 For the rest see [Troubleshooting](12-troubleshooting.md).
+
+## What the system is based on
+
+Kinolune OS is based on Fedora® Linux: the packages come from there, the rest is ours. The Fedora Project neither provides nor supports this system; ask us. The unmodified Fedora Linux is at [fedoraproject.org](https://fedoraproject.org/). Fedora is a registered trademark of Red Hat, Inc., or its subsidiaries in the United States and other countries.

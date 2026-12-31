@@ -20,6 +20,7 @@ on:
       - "design/**"
       - "distro/branding/plymouth/**"
       - "distro/admin/internal/webui/static/tokens.css"
+      - "distro/installer/internal/web/static/tokens.css"
       - ".github/workflows/design.yml"
   push:
     branches: [main]
@@ -27,6 +28,7 @@ on:
       - "design/**"
       - "distro/branding/plymouth/**"
       - "distro/admin/internal/webui/static/tokens.css"
+      - "distro/installer/internal/web/static/tokens.css"
   workflow_dispatch:
 
 permissions:

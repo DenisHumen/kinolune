@@ -460,11 +460,7 @@ func mountUnit(desc, what, where, options, after string) string {
 }
 
 func writeFile(path, text string) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return writeSynced(path, []byte(text))
 }
 
 // arrayLine is the ARRAY line of `mdadm --detail --brief` without spares=N:
