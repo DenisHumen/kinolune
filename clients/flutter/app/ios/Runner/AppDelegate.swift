@@ -43,6 +43,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneFolderAccess") {
       FolderAccess.shared.attach(registrar.messenger())
     }
+    // BUG-458: «Share» of a card and of a clip.
+    if let registrar = registry.registrar(forPlugin: "KinoluneShareSheet") {
+      ShareSheet.shared.attach(registrar.messenger())
+    }
     // DSN-031: the system «Reduce Transparency» flag for the glass.
     if let registrar = registry.registrar(forPlugin: "KinoluneTransparency") {
       SystemTransparency.shared.attach(registrar.messenger())

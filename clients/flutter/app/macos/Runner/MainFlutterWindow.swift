@@ -43,6 +43,8 @@ class MainFlutterWindow: NSWindow {
     // SUB-046: the system window of Sign in with Apple.
     AppleSignInBridge.shared.attach(
       flutterViewController.registrar(forPlugin: "KinoluneAppleSignIn"))
+    // BUG-458: «Share» of a card and of a clip.
+    ShareSheet.shared.attach(messenger)
     // BUG-263: Restart, Shut Down and Log Out wait for Dart.
     SessionEnd.shared.attach(messenger)
     // PLAY-012: AirPlay for the cast button.
