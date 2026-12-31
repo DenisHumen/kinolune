@@ -40,6 +40,8 @@ const (
 	CodeSpaceLow     = "space_low"
 	CodeSpaceFull    = "space_full"
 	CodeScrubErrors  = "scrub_errors"
+	CodeNoReserve    = "no_reserve"
+	CodePoolChange   = "pool_change"
 
 	// Snapshots and backups (DIST-027).
 	CodeSnapshotFailed    = "snapshot_failed"

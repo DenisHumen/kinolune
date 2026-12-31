@@ -577,6 +577,7 @@ class _HistorySearchFieldState extends State<HistorySearchField> {
             name: widget.hint,
             controller: widget.controller,
             child: TextField(
+              autocorrect: false,
               controller: widget.controller,
               focusNode: _focus,
               textInputAction: TextInputAction.search,

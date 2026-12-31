@@ -93,7 +93,7 @@ class _WebUploadScreenState extends State<WebUploadScreen> {
     final server = WebUploadServer(
       tempDir: dir,
       onFile: _onFile,
-      pageTitle: l.webUploadPageTitle(widget.library.name),
+      pageTitle: l.webUploadPageTitle(l.placeName(widget.library.name)),
       pageChoose: l.webUploadPageChoose,
       pageHint: l.webUploadPageHint,
       pageSent: l.webUploadPageSent,

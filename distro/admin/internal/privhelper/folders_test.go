@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package privhelper
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+)
+
+// folderHelper: pools "tank" and "new", both mounted.
+func folderHelper(t *testing.T) (*Helper, *fakeRunner, map[string]uint64) {
+	t.Helper()
+	h, r, dir := newHelper(t)
+	h.Storage = storage.Paths{Units: dir + "/units", Pools: dir + "/pools", Media: dir + "/media", Work: dir + "/work"}
+	free := map[string]uint64{"tank": 100 << 30, "new": 100 << 30}
+	must(t, os.MkdirAll(h.Storage.Units, 0o755))
+	for name := range free {
+		where := filepath.Join(h.Storage.Pools, name)
+		must(t, os.MkdirAll(filepath.Join(where, samba.FoldersDir), 0o755))
+		unit := strings.ReplaceAll(strings.Trim(where, "/"), "/", "-") + ".mount"
+		must(t, os.WriteFile(filepath.Join(h.Storage.Units, unit), []byte("[Mount]\nWhere="+where+"\n"), 0o644))
+	}
+	h.Usage = func(d string) (uint64, uint64, bool) {
+		n, ok := free[filepath.Base(d)]
+		return 200 << 30, n, ok
+	}
+	h.Chown = func(string, int, int) error { return nil }
+	return h, r, free
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func makeFolder(t *testing.T, h *Helper, f samba.Folder) samba.Folder {
+	t.Helper()
+	resp, err := h.Handle(ctx, Request{Op: OpFolderCreate, Folder: &f})
+	must(t, err)
+	return resp.Settings.Folders[len(resp.Settings.Folders)-1]
+}
+
+func text(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	must(t, err)
+	return string(b)
+}
+
+func TestFolderCreate(t *testing.T) {
+	h, r, _ := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{ID: "x", Dir: "../../etc", MoveTo: "new", Name: "Docs", Pool: "tank", Everyone: samba.Read,
+		People: map[string]string{"anna": samba.Write}, Trash: true})
+	if f.Dir != "Docs" || f.MoveTo != "" || !samba.ValidFolderID(f.ID) {
+		t.Fatalf("%+v", f)
+	}
+	for _, d := range []string{"Docs", "Docs/.trash"} {
+		fi, err := os.Stat(filepath.Join(h.Storage.Pools, "tank/shares", d))
+		must(t, err)
+		if fi.Mode().Perm() != 0o770 || fi.Mode()&os.ModeSetgid == 0 {
+			t.Errorf("%s: %v", d, fi.Mode())
+		}
+	}
+	if !strings.Contains(text(t, h.Paths.SambaConf), "\n[Docs]\n") {
+		t.Fatal("not rendered")
+	}
+	for _, bad := range []struct {
+		f    samba.Folder
+		code string
+	}{
+		{samba.Folder{Name: "docs", Pool: "tank", Everyone: samba.Read}, CodeConflict},
+		{samba.Folder{Name: "a]\nx", Pool: "tank", Everyone: samba.Read}, CodeBadRequest},
+		{samba.Folder{Name: "B", Pool: "tank", Everyone: "all"}, CodeBadRequest},
+		{samba.Folder{Name: "B", Pool: "tank", Everyone: samba.Read, People: map[string]string{"carla": samba.Read}}, CodeBadRequest},
+		{samba.Folder{Name: "B", Pool: "tank", Everyone: samba.Read, People: map[string]string{"@wheel": samba.Read}}, CodeBadRequest},
+		{samba.Folder{Name: "B", Pool: "../tank", Everyone: samba.Read}, CodeNotFound},
+	} {
+		if _, err := h.Handle(ctx, Request{Op: OpFolderCreate, Folder: &bad.f}); code(err) != bad.code {
+			t.Errorf("%+v: %v", bad.f, err)
+		}
+	}
+	// Samba refuses: nothing is left.
+	r.fail["testparm"] = true
+	if _, err := h.Handle(ctx, Request{Op: OpFolderCreate, Folder: &samba.Folder{Name: "B", Pool: "tank", Everyone: samba.Read}}); err == nil {
+		t.Fatal("accepted")
+	}
+	if _, err := os.Stat(filepath.Join(h.Storage.Pools, "tank/shares/B")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the folder stayed")
+	}
+	if s, _ := samba.LoadSettings(h.Paths.Settings); len(s.Folders) != 1 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestFolderSettingsStayApart(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Read, People: map[string]string{"boris": samba.Write}})
+	// The switches cannot bring folders of their own nor lose the real ones.
+	resp, err := h.Handle(ctx, Request{Op: OpSharingSet, Settings: &samba.Settings{MediaGuestRead: true, Folders: []samba.Folder{{Name: "Root", Dir: "../../.."}}}})
+	must(t, err)
+	if fs := resp.Settings.Folders; len(fs) != 1 || fs[0].Name != "Docs" || !resp.Settings.MediaGuestRead {
+		t.Fatalf("%+v", resp.Settings)
+	}
+	// Neither the pool nor the place of the files changes with the rest.
+	resp, err = h.Handle(ctx, Request{Op: OpFolderSet, Folder: &samba.Folder{ID: f.ID, Name: "Papers", Pool: "new", Dir: "x", Everyone: samba.None, People: map[string]string{"boris": samba.Read}}})
+	must(t, err)
+	if g := resp.Settings.Folders[0]; g.Name != "Papers" || g.Pool != "tank" || g.Dir != "Docs" || g.People["boris"] != samba.Read {
+		t.Fatalf("%+v", g)
+	}
+	// A deleted user leaves the folders.
+	_, err = h.Handle(ctx, Request{Op: OpUserDelete, User: "boris", Actor: "anna", ActorPassword: goodPW})
+	must(t, err)
+	if s, _ := samba.LoadSettings(h.Paths.Settings); len(s.Folders[0].People) != 0 {
+		t.Fatalf("%+v", s)
+	}
+	if !strings.Contains(text(t, h.Paths.SambaConf), "valid users = nobody") {
+		t.Fatal("the last one gone must not open the folder to all")
+	}
+}
+
+func TestFolderDelete(t *testing.T) {
+	h, r, _ := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
+	shares := filepath.Join(h.Storage.Pools, "tank/shares")
+	must(t, os.WriteFile(shares+"/Docs/a", []byte("a"), 0o600))
+	_, err := h.Handle(ctx, Request{Op: OpFolderDelete, Folder: &samba.Folder{ID: f.ID}})
+	must(t, err)
+	if text(t, shares+"/Docs/a") != "a" || strings.Contains(text(t, h.Paths.SambaConf), "[Docs]") {
+		t.Fatal("files gone or share still there")
+	}
+	// The files that stayed are taken only when asked to.
+	again := samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write}
+	if _, err := h.Handle(ctx, Request{Op: OpFolderCreate, Folder: &again}); code(err) != CodeConflict || !strings.Contains(err.Error(), "files_there") {
+		t.Fatal(err)
+	}
+	resp, err := h.Handle(ctx, Request{Op: OpFolderCreate, Folder: &again, Adopt: true})
+	must(t, err)
+	del := Request{Op: OpFolderDelete, Folder: &samba.Folder{ID: resp.Settings.Folders[0].ID}, Erase: true, Actor: "anna", ActorPassword: "guess"}
+	if _, err := h.Handle(ctx, del); code(err) != CodeDenied {
+		t.Fatal(err)
+	}
+	del.ActorPassword = goodPW
+	_, err = h.Handle(ctx, del)
+	must(t, err)
+	if !slices.ContainsFunc(r.argvs(), func(a string) bool {
+		return strings.HasPrefix(a, "systemd-run") && strings.HasSuffix(a, " tidy-folders")
+	}) {
+		t.Fatal(r.argvs())
+	}
+	h.TidyFolders(ctx)
+	if left, _ := os.ReadDir(shares); len(left) != 0 {
+		t.Fatal(left)
+	}
+}
+
+func startMove(t *testing.T, h *Helper, f samba.Folder) {
+	t.Helper()
+	resp, err := h.Handle(ctx, Request{Op: OpFolderMove, Folder: &samba.Folder{ID: f.ID, Pool: "new"}})
+	must(t, err)
+	if resp.Settings.Folders[0].MoveTo != "new" || !strings.Contains(text(t, h.Paths.SambaConf), "read only = yes") {
+		t.Fatalf("%+v", resp.Settings)
+	}
+}
+
+func TestFolderMove(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write, Trash: true})
+	old, dst := filepath.Join(h.Storage.Pools, "tank/shares"), filepath.Join(h.Storage.Pools, "new/shares")
+	must(t, os.MkdirAll(old+"/Docs/in/side", 0o750))
+	must(t, os.WriteFile(old+"/Docs/in/side/a", []byte("hello"), 0o640))
+	// Deleted yesterday, written years ago: a month in the trash still.
+	must(t, os.MkdirAll(old+"/Docs/.trash/anna", 0o700))
+	must(t, os.WriteFile(old+"/Docs/.trash/anna/t", nil, 0o600))
+	must(t, os.Chtimes(old+"/Docs/.trash/anna/t", h.now().AddDate(0, 0, -1), time.Unix(0, 0)))
+	// Files of an earlier folder with the same name, and of a move cut off.
+	must(t, os.MkdirAll(dst+"/Docs", 0o700))
+	must(t, os.MkdirAll(dst+"/"+movingPrefix+f.ID+"/half", 0o700))
+	startMove(t, h, f)
+	if _, err := h.Handle(ctx, Request{Op: OpFolderDelete, Folder: &samba.Folder{ID: f.ID}}); code(err) != CodeConflict {
+		t.Fatal("changed on the way:", err)
+	}
+	must(t, h.MoveFolder(ctx, f.ID))
+	s, err := samba.LoadSettings(h.Paths.Settings)
+	must(t, err)
+	if g := s.Folders[0]; g.Pool != "new" || g.Dir != "Docs-2" || g.MoveTo != "" || g.MoveError != "" {
+		t.Fatalf("%+v", g)
+	}
+	if text(t, dst+"/Docs-2/in/side/a") != "hello" {
+		t.Fatal("content")
+	}
+	h.TidyFolders(ctx)
+	if _, err := os.Stat(dst + "/Docs-2/.trash/anna/t"); err != nil {
+		t.Fatal("the move emptied the trash:", err)
+	}
+	if fi, _ := os.Stat(dst + "/Docs-2/in/side/a"); fi.Mode().Perm() != 0o640 {
+		t.Fatal(fi.Mode())
+	}
+	if left, _ := os.ReadDir(old); len(left) != 0 {
+		t.Fatal("the old files stayed", left)
+	}
+	if left, _ := os.ReadDir(dst); len(left) != 2 {
+		t.Fatal(left)
+	}
+	if !strings.Contains(text(t, h.Paths.SambaConf), "read only = no") {
+		t.Fatal("still closed for writing")
+	}
+	must(t, h.MoveFolder(ctx, f.ID)) // done already
+}
+
+func TestFolderMoveNoRoom(t *testing.T) {
+	h, _, free := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
+	at := filepath.Join(h.Storage.Pools, "tank/shares/Docs/a")
+	must(t, os.WriteFile(at, []byte("hello"), 0o640))
+	startMove(t, h, f)
+	free["new"] = 1 << 20
+	if err := h.MoveFolder(ctx, f.ID); !errors.Is(err, errNoRoom) {
+		t.Fatal(err)
+	}
+	s, _ := samba.LoadSettings(h.Paths.Settings)
+	if g := s.Folders[0]; g.Pool != "tank" || g.MoveTo != "" || g.MoveError != "no_room" || text(t, at) != "hello" {
+		t.Fatalf("%+v", g)
+	}
+}
+
+func TestFolderMoveGoesOn(t *testing.T) {
+	h, r, _ := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
+	startMove(t, h, f)
+	half := filepath.Join(h.Storage.Pools, "new/shares", movingPrefix+f.ID)
+	must(t, os.MkdirAll(half, 0o700))
+	runs := func() (n int) {
+		for _, a := range r.argvs() {
+			if strings.HasSuffix(a, "move-folder "+f.ID) {
+				n++
+			}
+		}
+		return n
+	}
+	r.reset()
+	r.out["systemctl show"] = "active\n"
+	h.TidyFolders(ctx)
+	if _, err := os.Stat(half); err != nil || runs() != 0 {
+		t.Fatal("a running move was touched")
+	}
+	r.out["systemctl show"] = "inactive\n"
+	h.TidyFolders(ctx)
+	if runs() != 1 {
+		t.Fatal(r.argvs())
+	}
+	must(t, h.RenderBoot(ctx))
+	if runs() != 2 {
+		t.Fatal(r.argvs())
+	}
+}
+
+func TestTrashIsEmptied(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write, Trash: true})
+	docs := filepath.Join(h.Storage.Pools, "tank/shares/Docs")
+	for path, age := range map[string]int{"old-live": 90, ".trash/anna/in/old": 31, ".trash/anna/new": 29} {
+		at := filepath.Join(docs, path)
+		must(t, os.MkdirAll(filepath.Dir(at), 0o700))
+		must(t, os.WriteFile(at, nil, 0o600))
+		must(t, os.Chtimes(at, h.now().AddDate(0, 0, -age), time.Unix(0, 0)))
+	}
+	h.TidyFolders(ctx)
+	for path, stays := range map[string]bool{"old-live": true, ".trash/anna/in": false, ".trash/anna/new": true} {
+		if _, err := os.Stat(filepath.Join(docs, path)); (err == nil) != stays {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}

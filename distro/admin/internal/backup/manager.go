@@ -617,6 +617,64 @@ func (m *Manager) Change(id string, sources []string, every, at string, enabled 
 	return err
 }
 
+// ForgetPool takes the folders of a pool that goes away out of every backup:
+// a missing one would stop the copies of all the others. It returns them by
+// target for RememberPool. A backup with nothing else in it is switched off.
+func (m *Manager) ForgetPool(ctx context.Context, pool string) (map[string][]string, error) {
+	gone := map[string][]string{}
+	of := func(s string) bool { return strings.HasPrefix(s, pool+"/") }
+	for _, t := range m.Targets() {
+		if !slices.ContainsFunc(t.Sources, of) {
+			continue
+		}
+		if err := m.locked(ctx, t.ID, func() error {
+			_, err := m.edit(t.ID, func(t *Target) error {
+				var left []string
+				for _, s := range t.Sources {
+					if of(s) {
+						gone[t.ID] = append(gone[t.ID], s)
+					} else {
+						left = append(left, s)
+					}
+				}
+				if len(left) == 0 {
+					if !t.Enabled {
+						delete(gone, t.ID) // it stays off when the pool is back
+					}
+					t.Enabled = false
+					return nil
+				}
+				t.Sources = left
+				return nil
+			})
+			return err
+		}); err != nil {
+			return gone, err
+		}
+	}
+	return gone, nil
+}
+
+// RememberPool puts folders of a pool that is back into the backups again.
+func (m *Manager) RememberPool(pool string, sources map[string][]string) {
+	for id, src := range sources {
+		if _, err := m.edit(id, func(t *Target) error {
+			before := len(t.Sources)
+			for _, s := range src {
+				if !slices.Contains(t.Sources, s) {
+					t.Sources = append(t.Sources, s)
+				}
+			}
+			if len(t.Sources) == before {
+				t.Enabled = true // it had nothing else and was switched off
+			}
+			return t.Check()
+		}); err != nil {
+			m.log().Warn("the pool is not back in a backup", "pool", pool, "backup", id, "err", err)
+		}
+	}
+}
+
 // Delete the target here. The copies stay where they are.
 func (m *Manager) Delete(ctx context.Context, id string) error {
 	if _, err := m.Target(id); err != nil {

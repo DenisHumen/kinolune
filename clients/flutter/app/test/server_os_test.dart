@@ -26,6 +26,7 @@ ServerOsUpdate _os({
   String channel = 'stable',
   String auto = 'download',
   int watching = 0,
+  bool disksBusy = false,
 }) => ServerOsUpdate(
   state: state,
   version: version,
@@ -39,6 +40,7 @@ ServerOsUpdate _os({
   auto: auto,
   window: '03:00-05:00',
   watching: watching,
+  disksBusy: disksBusy,
 );
 
 class _Session implements ServerSession {
@@ -175,6 +177,17 @@ void main() {
     await settle(t);
     await _tap(t, 'server-os-install');
     expect(find.textContaining(l.serverOsWatching(2)), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('work on the disks is told before the restart', (t) async {
+    final l = lookupAppLocalizations(const Locale('ru'));
+    setSurface(t, _sizes[FormFactor.desktop]!);
+    final s = _Session(_os(disksBusy: true));
+    await t.pumpWidget(_app(s, 'ru', FormFactor.desktop));
+    await settle(t);
+    await _tap(t, 'server-os-install');
+    expect(find.textContaining(l.serverOsDisksBusy), findsOneWidget);
     await _close(t);
   });
 

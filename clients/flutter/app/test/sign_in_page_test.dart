@@ -274,6 +274,23 @@ void main() {
     await _end(t, c);
   });
 
+  testWidgets('the whole page stands above the mini player (BUG-445)', (
+    t,
+  ) async {
+    // The tab bar and the mini player of an iPhone 17.
+    const bars = 174.0;
+    t.view.padding = const FakeViewPadding(top: 62, bottom: bars);
+    addTearDown(t.view.resetPadding);
+    final c = signInController(
+      SignInBackend(offered: AccountProvider.values.toSet()),
+    );
+    await _open(t, c, size: const Size(402, 874));
+    for (final key in ['account-skip', 'account-privacy']) {
+      expect(t.getBottomLeft(_key(key)).dy, lessThanOrEqualTo(874 - bars));
+    }
+    await _end(t, c);
+  });
+
   testWidgets('while the page is being opened nothing else is pressed', (
     t,
   ) async {

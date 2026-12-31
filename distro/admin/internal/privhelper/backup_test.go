@@ -53,7 +53,7 @@ func TestBackupOpsNeedPassword(t *testing.T) {
 
 // Each helper does its own operations only.
 func TestHelpersAreApart(t *testing.T) {
-	all := slices.Concat(StorageOps, SnapshotOps, BackupOps)
+	all := slices.Concat(StorageOps, SnapshotOps, FolderOps, BackupOps)
 	seen := map[string]bool{}
 	for _, op := range all {
 		if seen[op] {

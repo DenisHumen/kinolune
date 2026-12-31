@@ -35,6 +35,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneKeychainSecrets") {
       KeychainSecrets.shared.attach(registrar.messenger())
     }
+    // BUG-445: subtitles look as the system settings say.
+    if let registrar = registry.registrar(forPlugin: "KinoluneCaptionStyle") {
+      CaptionStyleBridge.shared.attach(registrar.messenger())
+    }
     // BUG-216: folders outside the app.
     if let registrar = registry.registrar(forPlugin: "KinoluneFolderAccess") {
       FolderAccess.shared.attach(registrar.messenger())

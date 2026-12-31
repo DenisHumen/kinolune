@@ -30,6 +30,7 @@ const (
 	MediaDir     = "/var/srv/media"
 	UsersDir     = "/var/srv/users"
 	TimeMachDir  = "/var/srv/timemachine"
+	PoolsDir     = "/var/srv/pools"
 )
 
 // UsersGroup is the group of NAS users (sysusers.d/alpha.conf).
@@ -47,6 +48,8 @@ type Settings struct {
 	MediaGuestRead bool `json:"media_guest_read"`
 	// TimeMachineOff hides the TimeMachine share.
 	TimeMachineOff bool `json:"time_machine_off,omitempty"`
+	// Folders people made on the pools (DIST-047).
+	Folders []Folder `json:"folders,omitempty"`
 }
 
 // TimeMachine reports whether the TimeMachine share is on.
@@ -66,6 +69,8 @@ type Share struct {
 	Path    string `json:"path"`
 	// Guest: readable without a password.
 	Guest bool `json:"guest"`
+	// Folder: made by a person, can be changed, moved and removed.
+	Folder *Folder `json:"folder,omitempty"`
 }
 
 // Shares lists the shares s renders.
@@ -76,6 +81,9 @@ func Shares(s Settings) []Share {
 	}
 	if s.TimeMachine() {
 		out = append(out, Share{Name: "TimeMachine", Comment: "Time Machine", Path: TimeMachDir})
+	}
+	for _, f := range s.Folders {
+		out = append(out, Share{Name: f.Name, Path: f.Path(PoolsDir), Folder: &f})
 	}
 	return out
 }
@@ -159,6 +167,9 @@ func Render(s Settings) string {
 		w("    fruit:time machine = yes")
 		w("    create mask = 0600")
 		w("    directory mask = 0700")
+	}
+	for _, f := range s.Folders {
+		f.render(w)
 	}
 	return b.String()
 }

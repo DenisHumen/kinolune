@@ -369,6 +369,7 @@ class _SearchScreenState extends State<SearchScreen> {
             name: l.searchHint,
             controller: _text,
             child: TextField(
+              autocorrect: false,
               controller: _text,
               focusNode: _field,
               autofocus: d.isDesktop,
@@ -1025,7 +1026,9 @@ class _PersonalTile extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      context.l10n.searchPersonalIn(hit.library.name),
+                      context.l10n.searchPersonalIn(
+                        context.l10n.placeName(hit.library.name),
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall,

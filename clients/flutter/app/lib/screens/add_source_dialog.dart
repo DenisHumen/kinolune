@@ -21,6 +21,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../errors/error_view.dart';
 import '../errors/friendly_errors.dart';
+import '../flavor.dart';
 import '../integration/library.dart';
 import '../platform/local_path.dart';
 import '../l10n/l10n.dart';
@@ -351,8 +352,16 @@ enum SourcePlace {
   /// The kinds of it this build can add.
   List<SourceType> open(AppLocalizations l, AppServices services) => [
     for (final t in types)
-      if (sourceKindBadge(l, services, t) == null) t,
+      if (sourceKindBadge(l, services, t) == null && _hasKey(services, t)) t,
   ];
+
+  /// Only the list leaves a cloud out: a source of it from another device
+  /// still signs in.
+  static bool _hasKey(AppServices services, SourceType t) =>
+      AppFlavor.keylessServices ||
+      !(services.cloud?.providers() ?? const []).any(
+        (p) => p.type == t && p.oauth && !p.configured,
+      );
 
   String label(AppLocalizations l) => switch (this) {
     network => l.sourcesPlaceNetwork,

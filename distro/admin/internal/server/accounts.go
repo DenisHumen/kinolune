@@ -253,13 +253,32 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request, sess *auth.S
 // --- sharing (Samba) ---
 
 type sharingResponse struct {
-	MediaGuestRead bool          `json:"media_guest_read"`
-	TimeMachine    bool          `json:"time_machine"`
-	Shares         []samba.Share `json:"shares"`
+	MediaGuestRead bool        `json:"media_guest_read"`
+	TimeMachine    bool        `json:"time_machine"`
+	Shares         []shareView `json:"shares"`
 }
 
-func sharingOf(st samba.Settings) sharingResponse {
-	return sharingResponse{MediaGuestRead: st.MediaGuestRead, TimeMachine: st.TimeMachine(), Shares: samba.Shares(st)}
+// shareView is a share and, for a folder people made, how it is doing.
+type shareView struct {
+	samba.Share
+	State *privhelper.FolderState `json:"state,omitempty"`
+}
+
+func sharingOf(resp privhelper.Response) sharingResponse {
+	var st samba.Settings
+	if resp.Settings != nil {
+		st = *resp.Settings
+	}
+	out := sharingResponse{MediaGuestRead: st.MediaGuestRead, TimeMachine: st.TimeMachine(), Shares: []shareView{}}
+	for _, x := range samba.Shares(st) {
+		v := shareView{Share: x}
+		if x.Folder != nil {
+			state := resp.FolderStates[x.Folder.ID]
+			v.State = &state
+		}
+		out.Shares = append(out.Shares, v)
+	}
+	return out
 }
 
 func (s *Server) sharing(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
@@ -267,11 +286,7 @@ func (s *Server) sharing(w http.ResponseWriter, r *http.Request, sess *auth.Sess
 	if !ok {
 		return
 	}
-	var st samba.Settings
-	if resp.Settings != nil {
-		st = *resp.Settings
-	}
-	writeJSON(w, http.StatusOK, sharingOf(st))
+	writeJSON(w, http.StatusOK, sharingOf(resp))
 }
 
 func (s *Server) setSharing(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
@@ -290,16 +305,18 @@ func (s *Server) setSharing(w http.ResponseWriter, r *http.Request, sess *auth.S
 	if cur.Settings != nil {
 		st = *cur.Settings
 	}
+	st.Folders = nil // the helper keeps them itself
 	if req.MediaGuestRead != nil {
 		st.MediaGuestRead = *req.MediaGuestRead
 	}
 	if req.TimeMachine != nil {
 		st.TimeMachineOff = !*req.TimeMachine
 	}
-	if _, ok := s.do(w, r, sess, privhelper.Request{Op: privhelper.OpSharingSet, Settings: &st}, true); !ok {
+	resp, ok := s.do(w, r, sess, privhelper.Request{Op: privhelper.OpSharingSet, Settings: &st}, true)
+	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, sharingOf(st))
+	writeJSON(w, http.StatusOK, sharingOf(resp))
 }
 
 // --- SSH ---
