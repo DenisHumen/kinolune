@@ -1033,7 +1033,9 @@ class _SourcesStepState extends State<_SourcesStep> {
     ];
     final headline = <Widget>[
       _ComeIn(child: _StepTitle(l.onboardingFindTitle, centred: !wide)),
-      if (supported && found.isEmpty) ...[
+      // Not once a source is there: «nothing found» over it reads as a
+      // failure (PKG-013).
+      if (supported && alone) ...[
         const SizedBox(height: 10),
         _ComeIn(
           order: 1,

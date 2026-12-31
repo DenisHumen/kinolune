@@ -6863,6 +6863,10 @@
     }
   },
   "plusPaywallAnnual": "Yearly",
+  "plusPaywallElsewhere": "Your account already has Kinolune+: it was bought in another store or on the site. Everything works here too, there is nothing to buy.",
+  "@plusPaywallElsewhere": {
+    "description": "Page of the subscription, in place of the prices: the signed-in account has it from another store."
+  },
   "plusPaywallErrorAlreadyOwned": "You already have Kinolune+. Tap «Restore purchases».",
   "plusPaywallErrorNetwork": "No connection to the store. Check the internet and try again.",
   "plusPaywallErrorNotAllowed": "Purchases are turned off on this device.",
@@ -6870,15 +6874,31 @@
   "plusPaywallErrorUnavailable": "This plan isn't available for your account.",
   "plusPaywallErrorUnknown": "The purchase didn't go through. Try again.",
   "plusPaywallFeaturePush": "Instant notifications on all your devices",
+  "plusPaywallFeaturePushHow": "A download is ready: you know it on any device, even with the app closed",
+  "@plusPaywallFeaturePushHow": {
+    "description": "The same, under notifications."
+  },
   "plusPaywallFeatureRemote": "Your library away from home",
+  "plusPaywallFeatureRemoteHow": "With the free Kinolune server on your computer or NAS",
+  "@plusPaywallFeatureRemoteHow": {
+    "description": "Page of the subscription, small, under the first thing it gives: what it needs."
+  },
   "plusPaywallFeatureSync": "Cloud sync between your devices",
+  "plusPaywallFeatureSyncHow": "Your place in every film and your sources, encrypted so that we cannot read them",
+  "@plusPaywallFeatureSyncHow": {
+    "description": "The same, under cloud sync."
+  },
   "plusPaywallFree": "Everything that works on your own devices stays free forever.",
   "plusPaywallLegalAppStore": "Payment is charged to your Apple Account. The subscription renews automatically unless you cancel it at least 24 hours before the end of the current period. Manage or cancel it in your App Store account settings.",
   "plusPaywallLegalPlayStore": "Payment is charged to your Google Play account. The subscription renews automatically until you cancel it. Manage or cancel it in Google Play → Payments and subscriptions.",
   "plusPaywallLegalTrial": "Cancel during the free trial and you won't be charged.",
   "plusPaywallLoadError": "Couldn't load the plans from the store.",
+  "plusPaywallManage": "Manage subscription",
+  "@plusPaywallManage": {
+    "description": "Page of the subscription, for who has it: opens the subscriptions of the App Store or Google Play."
+  },
   "plusPaywallMonthly": "Monthly",
-  "plusPaywallNoPlans": "Kinolune+ isn't sold in your store's region yet.",
+  "plusPaywallNoPlans": "The store sent no prices. Try again in a minute. If nothing changes, Kinolune+ may not be sold in your region.",
   "plusPaywallNothingToRestore": "No purchases to restore for this store account.",
   "plusPaywallPending": "Waiting for the purchase to be approved. Kinolune+ turns on by itself when it is.",
   "plusPaywallPerMonth": "{price} / month",
@@ -9676,7 +9696,7 @@
     "description": "Frame rate choice: never switch the TV (PLAY-AND-005)."
   },
   "settingsGroupAbout": "About",
-  "settingsGroupAboutSubtitle": "Version, updates, health check, storage and diagnostics",
+  "settingsGroupAboutSubtitle": "Version, health check, storage and diagnostics",
   "settingsGroupDevices": "Devices & sync",
   "settingsGroupDevicesSubtitle": "Other screens, downloads, Trakt",
   "settingsGroupInterface": "Language & interface",
@@ -9697,7 +9717,7 @@
   "settingsGroupPlaybackSubtitle": "Player, subtitles, skipping, shows, trailers, music",
   "settingsGroupProfile": "Profile",
   "settingsGroupProfileSubtitle": "Who is watching, parental controls, privacy",
-  "settingsGroupTwitchSubtitle": "Streams, chat, notifications, archive",
+  "settingsGroupTwitchSubtitle": "Streams, chat, notifications",
   "settingsHapticsFilm": "Vibrate with the sound",
   "@settingsHapticsFilm": {
     "description": "PLAY-023: a switch; the phone vibrates with the loud bass of a film."
