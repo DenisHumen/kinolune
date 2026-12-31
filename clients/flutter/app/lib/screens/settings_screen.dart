@@ -106,7 +106,8 @@ import 'tv_mode_settings.dart';
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
 import '../services/settings_group.dart';
-import '../sources/source_manager.dart' show classifySourceMessage;
+import '../sources/source_manager.dart'
+    show SourceErrorCode, classifySourceMessage;
 import '../sources/source_text.dart' show sourceErrorText;
 import '../widgets/k_overlays.dart';
 import '../widgets/named_field.dart';
@@ -1906,7 +1907,12 @@ class _SourceTile extends StatelessWidget {
   final MediaSource source;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Services.of(context).availability,
+    builder: (context, _) => _tile(context),
+  );
+
+  Widget _tile(BuildContext context) {
     final services = Services.of(context);
     final type = services.managedSource(source.id)?.type;
     final l = context.l10n;
@@ -1917,10 +1923,30 @@ class _SourceTile extends StatelessWidget {
         where,
       if (source.username != null) l.settingsSourceUser(source.username!),
     ].join('  ·  ');
+    final scanning =
+        services.scanning && services.scanningSources.contains(source.id);
+    // The scan's own row may be far below: what went wrong is said here, as
+    // long as it is so (BUG-454).
+    final failure = switch (services.sessionScans[source.id]?.error) {
+      final e? when !scanning => classifySourceMessage(e),
+      _ => null,
+    };
+    final back =
+        (services.availability.ofSource(source.id)?.status.isUp ?? false) &&
+        const {
+          SourceErrorCode.unreachable,
+          SourceErrorCode.timedOut,
+        }.contains(failure);
+    final error = back ? null : failure;
     return SettingsTile(
       icon: sourcePlaceIcon(type ?? SourceType.local),
       title: l.placeName(source.name),
-      subtitle: about.isEmpty ? null : about,
+      subtitle: error != null
+          ? sourceErrorText(l, error)
+          : about.isEmpty
+          ? null
+          : about,
+      subtitleLines: error != null ? 3 : 1,
       // What is wrong with it and what to do is said there.
       onTap: () => _push(context, const SourcesScreen()),
       trailing: Row(
@@ -1936,7 +1962,9 @@ class _SourceTile extends StatelessWidget {
             onPressed: services.scanning
                 ? null
                 : () => services.scan(sourceId: source.id),
-            icon: const Icon(Icons.refresh),
+            icon: scanning
+                ? const KWaiting(size: 24)
+                : const Icon(Icons.refresh),
           ),
           IconButton(
             tooltip: l.settingsRemoveSource,

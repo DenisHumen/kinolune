@@ -2677,6 +2677,12 @@ class AppServices extends ChangeNotifier {
         if (_correctedInScan.remove(s.id)) continue;
         if (failed != null) errors.add(failed);
         sessionScans[s.id] = (at: DateTime.now(), error: sourceError);
+        // The monitor's last look may be older than this scan: it looks again
+        // when the two say different things (BUG-454).
+        final seen = availability.ofSource(s.id)?.status;
+        if (seen != null && seen.isUp != (sourceError == null)) {
+          availability.retry('source:${s.id}');
+        }
         if (sourceError == null) await _importServerState(s.id);
       }
     } catch (e) {

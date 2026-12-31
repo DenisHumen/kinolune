@@ -2,13 +2,20 @@
 //
 // BUG-228: a source added while another scan runs is scanned after it.
 // BUG-422: one corrected during its own scan is scanned again.
+// BUG-454: a scan that failed says so in the row of its source.
 
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/settings_screen.dart';
+import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/k_waiting.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
 
@@ -122,5 +129,67 @@ void main() {
     expect(library.started, hasLength(3));
     library.finish();
     await pumpEventQueue();
+  });
+
+  testWidgets('a failed scan is told in the row of its source', (t) async {
+    setSurface(t, const Size(390, 844));
+    final en = lookupAppLocalizations(const Locale('en'));
+    final library = _Library();
+    final monitor = FakeAvailability();
+    final services = await demoServices(
+      empty: true,
+      library: library,
+      availability: monitor,
+    );
+    final nas = await services.createSource(
+      const SourceDraft(
+        type: SourceType.webdav,
+        name: 'NAS',
+        address: 'http://192.168.1.20:8080/dav/',
+      ),
+    );
+    void seen(Availability status) => monitor.targets = [
+      TargetAvailability(
+        id: 'source:${nas.id}',
+        kind: 'webdav',
+        name: 'NAS',
+        status: status,
+      ),
+    ];
+    seen(Availability.available);
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t, 4);
+    unawaited(
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: SettingsScreen()),
+            ),
+          ),
+    );
+    await settle(t, 6);
+    await openSettingsGroup(t, 'library');
+    await settle(t, 6);
+    final scan = find.byTooltip(en.settingsScanSource);
+    await t.tap(scan);
+    await settle(t, 2);
+    expect(
+      find.descendant(of: scan, matching: find.byType(KWaiting)),
+      findsOneWidget,
+    );
+    library
+      ..error = 'connection refused'
+      ..finish();
+    await settle(t, 4);
+    // The monitor's old word is asked again.
+    expect(monitor.retried, ['source:${nas.id}']);
+    seen(Availability.unavailable);
+    await settle(t, 2);
+    expect(find.text(en.sourcesErrorUnreachable), findsOneWidget);
+    // It is back: the reason goes by itself.
+    seen(Availability.available);
+    await settle(t, 2);
+    expect(find.text(en.sourcesErrorUnreachable), findsNothing);
   });
 }
