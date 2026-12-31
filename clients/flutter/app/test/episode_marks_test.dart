@@ -10,7 +10,9 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
 import 'package:kinolune/screens/episode_marks.dart';
@@ -148,6 +150,44 @@ Future<void> _choose(WidgetTester t, EpisodeMarkAction a) async {
 }
 
 void main() {
+  testWidgets('one episode is downloaded from its menu (BUG-450)', (t) async {
+    final backend = FakeOfflineBackend(titles: {'e-1-1': 'Episode 1.1'});
+    final s = AppServices(
+      library: FakeLibrary.items([
+        _show,
+        LibraryItem(
+          id: 'e-1-1',
+          kind: ItemKind.episode,
+          title: 'Episode 1.1',
+          showId: _showId,
+          season: 1,
+          episode: 1,
+          filePath: 'smb://nas/Shows/Harbor.S01E01.mkv',
+          streamUri: 'http://127.0.0.1:1/t/1/Harbor.S01E01.mkv',
+          durationMs: 40 * _minute,
+          addedAt: _now,
+        ),
+        // A file on the device itself has nothing to download.
+        _ep(1, 2),
+      ]),
+      secureStore: MemorySecureStore(),
+      playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+      clock: () => _now,
+      offline: OfflineController(backend),
+    );
+    await s.init();
+    await _open(t, s);
+    const entry = ValueKey('mark-menu-download');
+    await _tapKey(t, showEpisodeMenuKey('e-1-1'));
+    await _tapKey(t, entry);
+    expect(s.offline!.stateOf('e-1-1'), isNotNull);
+
+    await _tapKey(t, showEpisodeMenuKey('e-1-2'));
+    expect(find.byKey(const ValueKey('mark-menu-watched')), findsOneWidget);
+    expect(find.byKey(entry), findsNothing);
+    await _close(t);
+  });
+
   testWidgets('one episode: «⋯» marks it watched, right click unmarks it', (
     t,
   ) async {
