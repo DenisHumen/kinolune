@@ -51,12 +51,6 @@ const Set<String> kSubtitleExtensions = {
   '.txt',
 };
 
-String formatRate(double r) {
-  var s = r.toStringAsFixed(2);
-  s = s.replaceFirst(RegExp(r'\.?0+$'), '');
-  return '$s×';
-}
-
 /// The OSD panel: the Audio · Subtitles · Video tabs (UI-014), a subtitle
 /// file or search, speed, zoom, chapters, info. Beside the picture, as a
 /// bottom sheet or low in the corner of a TV ([placement]).
@@ -623,7 +617,7 @@ class OsdSidePanel extends StatelessWidget {
         const ValueKey('osd-speed'),
         Icons.speed_rounded,
         l.playbackSpeed,
-        formatRate(s.rate),
+        l.times(s.rate),
         OsdPanel.speed,
         autofocus: sheet,
       ),
@@ -1094,7 +1088,7 @@ class OsdSidePanel extends StatelessWidget {
     for (final r in speeds)
       FocusListRow(
         key: ValueKey('speed-$r'),
-        title: r == 1.0 ? l.normalSpeed : formatRate(r),
+        title: r == 1.0 ? l.normalSpeed : l.times(r),
         selected: (s.rate - r).abs() < 0.001,
         autofocus: (s.rate - r).abs() < 0.001,
         onPressed: () {
@@ -1143,7 +1137,8 @@ class OsdSidePanel extends StatelessWidget {
           builder: (context, scale, _) => scale > 1.001
               ? FocusListRow(
                   key: const ValueKey('zoom-reset-pinch'),
-                  title: '${l.resetPinch} (${scale.toStringAsFixed(1)}×)',
+                  title:
+                      '${l.resetPinch} (${l.times((scale * 10).round() / 10)})',
                   leading: const Icon(Icons.zoom_out_map_rounded),
                   onPressed: () {
                     onResetPinch?.call();
@@ -1184,7 +1179,7 @@ class OsdSidePanel extends StatelessWidget {
     final rows = <String, String>{
       l.infoTitle: request.title,
       l.infoPosition: '${_fmt(s.position)} / ${_fmt(s.duration)}',
-      l.speed: formatRate(s.rate),
+      l.speed: l.times(s.rate),
       if (s.audioTrack != null) l.audio: l.trackLabel(s.audioTrack!),
       if (s.subtitleTrack != null) l.subtitles: l.trackLabel(s.subtitleTrack!),
       for (final e in s.info.entries) l.engineInfoKey(e.key): e.value,
@@ -1529,11 +1524,14 @@ class _Caption extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-    child: Text(
-      text,
-      style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+      child: Text(
+        text,
+        style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
+      ),
     ),
   );
 }
@@ -1564,44 +1562,47 @@ class _Stepper extends StatelessWidget {
   final VoidCallback? onMore;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: PaTokens.text, fontSize: 15),
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: PaTokens.text, fontSize: 15),
+            ),
           ),
-        ),
-        FocusIconButton(
-          key: lessKey,
-          icon: Icons.remove_rounded,
-          tooltip: lessTooltip,
-          size: 40,
-          onPressed: onLess,
-        ),
-        SizedBox(
-          width: 96,
-          child: Text(
-            value,
-            key: valueKey,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: PaTokens.text, fontSize: 15),
+          FocusIconButton(
+            key: lessKey,
+            icon: Icons.remove_rounded,
+            tooltip: lessTooltip,
+            size: 40,
+            onPressed: onLess,
           ),
-        ),
-        FocusIconButton(
-          key: moreKey,
-          icon: Icons.add_rounded,
-          tooltip: moreTooltip,
-          size: 40,
-          onPressed: onMore,
-        ),
-      ],
+          SizedBox(
+            width: 96,
+            child: Text(
+              value,
+              key: valueKey,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: PaTokens.text, fontSize: 15),
+            ),
+          ),
+          FocusIconButton(
+            key: moreKey,
+            icon: Icons.add_rounded,
+            tooltip: moreTooltip,
+            size: 40,
+            onPressed: onMore,
+          ),
+        ],
+      ),
     ),
   );
 }

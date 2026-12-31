@@ -586,6 +586,12 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    // BUG-442: each row is an element of its own for a screen reader.
+    expect(
+      t.getSemantics(find.text('Background: none')).label,
+      'Background: none',
+    );
+    expect(t.getSemantics(find.text('Text size')).label, 'Text size\nSystem');
     expect(find.text('System'), findsOneWidget);
     // The first step leaves the system style at the normal size.
     await tap('sub-size-more');
