@@ -490,8 +490,11 @@ List<LibraryItem> applyQuery(
         i,
   ];
   final s = query.sort;
+  final keys = <String, String>{};
+  String titleKey(LibraryItem i) =>
+      keys.putIfAbsent(i.title, () => titleSortKey(i.title));
   int byTitle(LibraryItem a, LibraryItem b) =>
-      a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      titleKey(a).compareTo(titleKey(b));
   int? key(LibraryItem i) => switch (s.field) {
     SortField.title => null,
     SortField.year => i.year,
@@ -552,13 +555,47 @@ List<AlphabetEntry> regroupedAlphabet(
   ];
 }
 
-/// Index letter of a title: its first letter upper-cased, `#` for digits
-/// and symbols.
+/// Letters whose code is after `я`, with the letter they follow in the
+/// alphabet and a mark above all others.
+const _lateLetters = {
+  'ґ': 'г\u{10FFFE}', // l10n-ignore
+  'є': 'е\u{10FFFE}', // l10n-ignore
+  'і': 'и\u{10FFFE}', // l10n-ignore
+  'ї': 'и\u{10FFFF}', // l10n-ignore
+  'ў': 'у\u{10FFFE}', // l10n-ignore
+};
+final _late = RegExp('[${_lateLetters.keys.join()}]');
+final _lead = RegExp(r'^[^\p{L}\p{N}]+', unicode: true);
+final _article = RegExp('^(?:the|a|an) ');
+final _digits = RegExp('[0-9]+');
+
+/// The key titles are sorted by, the same rules as `sort_key` of the core
+/// (BUG-621): no case, `ё` as `е`, no leading punctuation and English
+/// article, numbers by value, Ukrainian letters in their places.
+String titleSortKey(String title) {
+  final lower = title
+      .replaceFirst(_lead, '')
+      .toLowerCase()
+      .replaceAll('ё', 'е'); // l10n-ignore
+  final bare = lower.replaceFirst(_article, '').replaceFirst(_lead, '');
+  return (bare.isEmpty || !_article.hasMatch(lower) ? lower : bare)
+      .replaceAllMapped(
+        _digits,
+        (m) => m[0]!.replaceFirst(RegExp('^0+'), '').padLeft(10, '0'),
+      )
+      .replaceAllMapped(_late, (m) => _lateLetters[m[0]]!);
+}
+
+/// Index letter of a title: the first letter of its [titleSortKey]
+/// upper-cased, `#` for digits and symbols.
 String indexLetter(String title) {
-  final t = title.trimLeft();
-  if (t.isEmpty) return '#';
-  final c = String.fromCharCode(t.runes.first).toUpperCase();
-  return c == c.toLowerCase() ? '#' : c;
+  final key = titleSortKey(title);
+  if (key.isEmpty) return '#';
+  for (final e in _lateLetters.entries) {
+    if (key.startsWith(e.value)) return e.key.toUpperCase();
+  }
+  final c = String.fromCharCode(key.runes.first);
+  return c.toUpperCase() == c ? '#' : c.toUpperCase();
 }
 
 /// Alphabet index of a title-sorted list.
