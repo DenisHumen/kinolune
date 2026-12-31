@@ -13,6 +13,7 @@ import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/shell/phone_tab_bar.dart';
+import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +32,9 @@ void main() {
       ..physicalSize = const Size(393, 852)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final services = await demoServices();
+    final services = await demoServices(
+      discovery: const StaticSourceDiscovery([]),
+    );
     await t.pumpWidget(
       testApp(services, section: Section.settings, formFactor: form),
     );
@@ -188,6 +191,13 @@ void main() {
     expect(find.byKey(const ValueKey('onboarding-step')), findsNothing);
     expect(find.byKey(const ValueKey('onboarding-skip')), findsNothing);
     expect(find.byKey(const ValueKey('onboarding-back')), findsNothing);
+    // It answers with the network, what is there already comes after the
+    // other ways to add (BUG-480).
+    expect(find.byKey(const ValueKey('onboarding-searching')), findsOneWidget);
+    expect(
+      t.getTopLeft(find.text(en.onboardingSourceAdded)).dy,
+      greaterThan(t.getTopLeft(find.text(en.onboardingFindAddress)).dy),
+    );
     await t.tap(find.text(en.commonDone));
     await settle(t, 8);
     expect(find.byType(SourcesScreen), findsOneWidget);

@@ -228,6 +228,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       onSetupDone: widget.onFinish,
                                     ),
                                     OnboardingStep.sources => _SourcesStep(
+                                      only: _only,
                                       fit: fit,
                                       height: room.maxHeight - top - bottom,
                                       moon: _moon,
@@ -884,8 +885,13 @@ class _SourcesStep extends StatefulWidget {
     required this.height,
     required this.moon,
     required this.onward,
+    this.only = false,
     this.onServerReady,
   });
+
+  /// Opened by «Найти в сети» and not as a step of the setup: the page
+  /// answers with the network first, what is there already comes last.
+  final bool only;
 
   final _Fit fit;
 
@@ -1080,8 +1086,8 @@ class _SourcesStepState extends State<_SourcesStep> {
     final headline = <Widget>[
       _ComeIn(child: _StepTitle(l.onboardingFindTitle, centred: !wide)),
       // Not once a source is there: «nothing found» over it reads as a
-      // failure (PKG-013).
-      if (supported && alone) ...[
+      // failure (PKG-013), unless the search is what was asked for.
+      if (supported && (alone || widget.only && found.isEmpty)) ...[
         const SizedBox(height: 10),
         _ComeIn(
           order: 1,
@@ -1094,6 +1100,15 @@ class _SourcesStepState extends State<_SourcesStep> {
             ),
           ),
         ),
+      ],
+    ];
+    final added = [
+      if (others.isNotEmpty) ...[
+        _ListTitle(l.onboardingSourceAdded),
+        _Panel(
+          children: [for (final s in others) _AddedRow(id: s.id, onFix: _fix)],
+        ),
+        const SizedBox(height: 20),
       ],
     ];
     final lists = _ComeIn(
@@ -1127,15 +1142,7 @@ class _SourcesStepState extends State<_SourcesStep> {
             ),
             const SizedBox(height: 20),
           ],
-          if (others.isNotEmpty) ...[
-            _ListTitle(l.onboardingSourceAdded),
-            _Panel(
-              children: [
-                for (final s in others) _AddedRow(id: s.id, onFix: _fix),
-              ],
-            ),
-            const SizedBox(height: 20),
-          ],
+          if (!widget.only) ...added,
           // Beside what was added, so that a failure is in sight on a TV too.
           if (services.sources.isNotEmpty && services.scanProgress != null)
             const Padding(
@@ -1185,6 +1192,10 @@ class _SourcesStepState extends State<_SourcesStep> {
                 ),
             ],
           ),
+          if (widget.only && added.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            ...added,
+          ],
         ],
       ),
     );
