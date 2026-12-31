@@ -206,9 +206,12 @@ Future<Map<String, Object?>?> _open(
 
 const kAndroidPlayerWords = ['Media3', 'ExoPlayer', 'mpv'];
 
-/// The «Плеер» tile of the playback section, on Android.
+/// The «Плеер» tile of the playback section, on Android: under
+/// «Дополнительно» (BUG-611), a new user has nothing to choose here.
 List<Widget> androidPlayerTiles(BuildContext context) {
-  if (!androidPlayerChoiceAvailable) return const [];
+  if (!androidPlayerChoiceAvailable || !SettingsAdvancedScope.of(context)) {
+    return const [];
+  }
   final services = Services.of(context);
   final l = context.l10n;
   return [

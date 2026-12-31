@@ -20,6 +20,7 @@ import 'package:pa_library/pa_library.dart'
     show FileEntry, FileOutcome, FilesError, FilesException, NameConflict;
 
 import '../l10n/l10n.dart';
+import '../library/library_queries.dart' show compareNames;
 import '../notices/notice_room.dart';
 import '../personal/personal_screen.dart' show PersonalLockGuard;
 import '../platform/form_factor.dart';
@@ -153,7 +154,7 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
       final entries = await f.files.list(widget.sourceId, dir);
       entries.sort((a, b) {
         if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
-        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return compareNames(a.name, b.name);
       });
       if (mounted && dir == _dir) {
         setState(() {
@@ -785,15 +786,24 @@ Future<void> uploadInto(
   String dir, {
   String? placeName,
 }) async {
-  final conflict = await conflictFor(
-    context,
-    files,
-    sourceId,
-    dir,
-    picked.map((p) => p.name),
-  );
-  if (conflict == null || !context.mounted) return;
-  await files.enqueue(picked, sourceId: sourceId, dir: dir, conflict: conflict);
+  try {
+    final conflict = await conflictFor(
+      context,
+      files,
+      sourceId,
+      dir,
+      picked.map((p) => p.name),
+    );
+    if (conflict == null || !context.mounted) return;
+    await files.enqueue(
+      picked,
+      sourceId: sourceId,
+      dir: dir,
+      conflict: conflict,
+    );
+  } finally {
+    await files.dropUnused(picked);
+  }
   // Without a place it is the folder on screen: the queue below shows the
   // same, and a snack bar would lie on its progress (BUG-182).
   if (!context.mounted || placeName == null) return;

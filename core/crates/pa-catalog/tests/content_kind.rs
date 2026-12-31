@@ -203,6 +203,16 @@ fn one_source_holds_everything_and_the_user_picks_nothing() {
         day(&own[2])
     );
 
+    // BUG-601: nobody recognizes the clips, so nothing waits for them.
+    assert_eq!(
+        lib.cat
+            .pending_work("en-US", false)
+            .unwrap()
+            .unrecognized_files,
+        0
+    );
+    assert!(lib.cat.sources_to_finish().unwrap().is_empty());
+
     // Audiobooks are tracks of the music library, marked.
     assert_eq!(lib.audiobooks(), [BOOK1, BOOK2]);
     assert_eq!(lib.cat.music_tracks().unwrap().len(), 4);

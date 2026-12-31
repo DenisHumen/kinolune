@@ -9,6 +9,7 @@
 //   flutter test --update-goldens test/navigation_test.dart
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/shell/phone_tab_bar.dart';
@@ -126,6 +127,28 @@ void main() {
           .toList();
       expect(labels, ['Home', 'Library', 'Music', 'Search']);
       expect(find.byTooltip('Profile and settings'), findsOneWidget);
+    });
+
+    testWidgets('no word is cut with six tabs (BUG-600)', (t) async {
+      final s = await demoServices();
+      s.showTwitch.value = true;
+      setSurface(t, const Size(411, 914), dpr: 2);
+      for (final code in ['ru', 'uk', 'en']) {
+        s.locale.value = Locale(code);
+        await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+        await settle(t);
+        final words = find.descendant(
+          of: find.byType(PhoneTabBar),
+          matching: find.byType(RichText),
+        );
+        for (final w in t.renderObjectList<RenderParagraph>(words)) {
+          expect(
+            w.didExceedMaxLines || w.size.width < w.getMaxIntrinsicWidth(50),
+            isFalse,
+            reason: '$code: ${w.text.toPlainText()}',
+          );
+        }
+      }
     });
 
     testWidgets('Library switches Movies / TV Shows and remembers', (t) async {

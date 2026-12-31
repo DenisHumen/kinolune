@@ -105,6 +105,42 @@ List<String> _order(WidgetTester t) {
 }
 
 void main() {
+  test('titles sort as in the core (BUG-621)', () {
+    // l10n-ignore-start
+    const order = [
+      '12 Monkeys',
+      'The Birds',
+      'Charade',
+      'Part 2',
+      'Part 10',
+      'Білий',
+      'Бор',
+      'Гурт',
+      'Ґанок',
+      'Ёлки',
+      'Ємність',
+      'Жага',
+      'Ирій',
+      'Ігри',
+      'Їжак',
+      'Йод',
+      'Яблуко',
+    ];
+    // l10n-ignore-end
+    final sorted = [...order.reversed]
+      ..sort((a, b) => titleSortKey(a).compareTo(titleSortKey(b)));
+    expect(sorted, order);
+    expect(order.map(indexLetter).join(), '#BCPPББГҐЕЄЖИІЇЙЯ'); // l10n-ignore
+    expect(titleSortKey('A'), 'a');
+  });
+
+  test('files and folders keep their articles (BUG-622)', () {
+    // l10n-ignore-start
+    const order = ['Episode 2', 'Episode 10', 'The Birds', 'Кіно', 'океан'];
+    // l10n-ignore-end
+    expect([...order.reversed]..sort(compareNames), order);
+  });
+
   test('in memory: watched last under every sort, groups keep the order', () {
     final badges = {
       'm-alpha': const ItemBadge(WatchState.watched),

@@ -124,10 +124,15 @@ fn a_library_that_has_doubles_loses_them_and_a_removed_source_comes_back() {
             .unwrap();
     };
     n.scan();
-    // Only for browsing: the outer source has the files.
+    // Only for browsing: the outer source has the files, and the inner one
+    // has none in the library, whoever scans it (BUG-474).
     set(false);
     n.scan();
-    assert_eq!(n.files(), n.twice());
+    let outer_only = vec![
+        (n.outer, "/Movies 2/Heat 1995.mkv".to_owned()),
+        (n.outer, "/Movies/The Matrix 1999.mkv".to_owned()),
+    ];
+    assert_eq!(n.files(), outer_only);
     set(true);
     n.scan();
     assert_eq!(n.files(), n.once());

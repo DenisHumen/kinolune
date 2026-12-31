@@ -222,6 +222,30 @@ void main() {
     });
   });
 
+  testWidgets('BUG-501: another row in the same place starts closed', (
+    t,
+  ) async {
+    Widget page(String key, {required bool open}) => MaterialApp(
+      home: Material(
+        child: ListView(
+          children: [
+            FormMore(
+              rowKey: ValueKey(key),
+              title: key,
+              open: open,
+              children: [Text('inside $key')],
+            ),
+          ],
+        ),
+      ),
+    );
+    await t.pumpWidget(page('help', open: true));
+    expect(find.text('inside help'), findsOneWidget);
+    await t.pumpWidget(page('advanced', open: false));
+    await t.pumpAndSettle();
+    expect(find.text('inside advanced'), findsNothing);
+  });
+
   group('what takes away for good', () {
     double contrast(Color a, Color b) {
       final (x, y) = (a.computeLuminance(), b.computeLuminance());
@@ -327,6 +351,20 @@ void main() {
         [for (final i in s.newest('1')) i.id],
         ['28', '26', '24', '22', '20', '18'],
       );
+    });
+
+    test('a copy counts in every source that has one (BUG-476)', () {
+      final s = SourceShare(
+        [item(1, '/media/films/a.mkv'), item(2, '/media/films/b.mkv')],
+        {'1': '/media/films', '2': 'ftp://nas/films', '3': '/empty'},
+        held: {
+          '1': (files: 2, titles: {'1', '2'}),
+          // 7 is hidden from this profile: not in the list, not counted.
+          '2': (files: 3, titles: {'2', '7'}),
+        },
+      );
+      expect([s.count('1'), s.count('2'), s.count('3')], [2, 1, 0]);
+      expect([for (final i in s.newest('2')) i.id], ['2']);
     });
 
     testWidgets('once per change of the library, not per rebuild', (t) async {

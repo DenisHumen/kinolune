@@ -1160,6 +1160,15 @@ impl Connection {
                         Ok(()) => self.authenticated = true,
                         Err(e) if self.hub.inner.require_pairing => {
                             tracing::info!(conn = self.id, device = %remote.device_id, reason = %e, "sync: unauthorized");
+                            let notice = self.hub.inner.pairing.removal_notice(
+                                &remote.device_id,
+                                device_nonce,
+                                &nonce,
+                                &auth.sig,
+                            );
+                            if let Some(body) = notice {
+                                self.send(&Message::Family(Family { body })).await?;
+                            }
                             return self.fail(code::UNAUTHORIZED, "device is not paired").await;
                         }
                         Err(e) => {
@@ -1246,6 +1255,14 @@ impl Connection {
                 event = family.recv() => match event {
                     Ok(FamilyEvent::Revoked(ids)) if ids.iter().any(|id| Some(id) == self.device.as_ref()) => {
                         tracing::info!(conn = self.id, device = self.device(), "sync: device revoked");
+                        let notice = self
+                            .device
+                            .as_deref()
+                            .filter(|_| self.authenticated)
+                            .and_then(|id| self.hub.inner.pairing.removed(id));
+                        if let Some(body) = notice {
+                            self.send(&Message::Family(Family { body })).await?;
+                        }
                         return self.fail(code::UNAUTHORIZED, "device revoked").await;
                     }
                     Ok(FamilyEvent::Changed) | Err(broadcast::error::RecvError::Lagged(_)) => {

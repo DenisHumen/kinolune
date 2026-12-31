@@ -246,6 +246,9 @@ class _SettingsFieldState extends State<SettingsField>
                   autocorrect: false,
                   enableSuggestions: !widget.secret,
                   keyboardType: widget.keyboardType,
+                  // BUG-613: Flutter leaves the field in focus here on a
+                  // touch screen, and nothing was kept or said.
+                  onTapOutside: (_) => _focus.unfocus(),
                   onSubmitted: (_) {
                     unawaited(_keep());
                     if (d.isTv) _row.requestFocus();

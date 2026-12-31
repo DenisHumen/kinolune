@@ -400,6 +400,11 @@ impl Catalog {
                 if report.cancelled {
                     return Ok(Flow::Stop);
                 }
+                // Taken out of the library, maybe while its files were read.
+                if sources::outside_library(&conn, src.id)? {
+                    pa_library::nested_sources::leave_library(&conn, src.id, crate::now_ms())?;
+                    return Ok(Flow::Next);
+                }
 
                 // LIB-034: the hashes a server knows come before its music,
                 // so that a song known from another source is not opened.

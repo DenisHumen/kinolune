@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::StatusCode;
-use reqwest::header::CONTENT_TYPE;
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
 use serde::{Deserialize, Deserializer};
 
 use crate::client::{read_json, status_error};
@@ -238,6 +238,43 @@ impl Client {
         }
     }
 
+    /// Binds the session to this device, so that a device taken off the
+    /// server's family loses the films at once too (BUG-638): the password
+    /// is typed before the device is in the family. Best effort; `access` is
+    /// the token in use. `now`: also right after a try that did not work.
+    pub(crate) fn bind_to_device(&self, access: &str, now: bool) {
+        let Some(device) = self.device.as_ref().filter(|_| self.may_bind(now)) else {
+            return;
+        };
+        let Ok(asked) = self.post_open::<Challenge>("/api/v1/auth/challenge", String::new()) else {
+            return;
+        };
+        let Some(proof) = self.device_proof(&device.prove, &asked, &device.user) else {
+            return;
+        };
+        let body = serde_json::json!({
+            "device_id": proof.device_id,
+            "nonce": proof.nonce,
+            "challenge": asked.challenge,
+            "sig": proof.sig,
+            "family": proof.family,
+            "user": device.user,
+        });
+        let sent = self
+            .http
+            .put(self.url("/api/v1/auth/session/device"))
+            .header(CONTENT_TYPE, "application/json")
+            .header(AUTHORIZATION, format!("Bearer {access}"))
+            .body(body.to_string())
+            .send();
+        // 404, 405: a server before API 1.29 cannot do it.
+        if let Ok(r) = sent
+            && matches!(r.status().as_u16(), 200..=299 | 404 | 405)
+        {
+            self.bind_done();
+        }
+    }
+
     /// Lets the devices of the device family sign in as the signed-in user
     /// without the password, or stops it. The session must come from the
     /// password. `false`: the server is too old for it.
@@ -246,6 +283,9 @@ impl Client {
     ///
     /// [`Error::Forbidden`] for a session without the password.
     pub fn set_family_devices(&self, allowed: bool) -> Result<bool> {
+        if let Some(access) = self.access() {
+            self.bind_to_device(&access, true);
+        }
         let url = self.url("/api/v1/auth/family-devices");
         let body = serde_json::json!({ "allowed": allowed }).to_string();
         let response = self.send(&|h| {

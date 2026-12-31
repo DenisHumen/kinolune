@@ -153,8 +153,16 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
           library is LibraryOnlineSubtitles &&
               (library as LibraryOnlineSubtitles).openSubtitlesHasProjectKey ||
           proxy != null && proxy.enabled && proxy.offered;
+      // BUG-612: a key of SubDL alone, one's own or of the build, is enough
+      // for the search.
+      final subdl =
+          (account.subdlApiKey ?? '').trim().isNotEmpty ||
+          library is LibraryOnlineSubtitles &&
+              (library as LibraryOnlineSubtitles).subdlHasProjectKey;
       (status, bad) = canSearch
           ? (l.subtitlesOnlineNoAccount, false)
+          : subdl
+          ? (l.subtitlesOnlineSubdlOnly, false)
           : (l.subtitlesOnlineErrorNoKey, true);
     }
     if (!mounted) return;

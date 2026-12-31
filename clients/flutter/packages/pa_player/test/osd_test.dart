@@ -153,8 +153,8 @@ void main() {
         duration: Duration(minutes: 70),
       );
       final now = DateTime(2026, 11, 14, 20, 0);
-      expect(endsAtLabel(now, s), '21:00');
-      expect(endsAtLabel(now, s.copyWith(rate: 2)), '20:30');
+      expect(endsAt(now, s), DateTime(2026, 11, 14, 21));
+      expect(endsAt(now, s.copyWith(rate: 2)), DateTime(2026, 11, 14, 20, 30));
       expect(
         remainingOf(s.copyWith(position: const Duration(hours: 2))),
         Duration.zero,
@@ -170,11 +170,42 @@ void main() {
     await t.pump();
     // 20 min left at 1× from 20:00.
     expect(find.text('-20:00'), findsOneWidget);
-    expect(find.text('Ends at 20:20'), findsOneWidget);
+    expect(find.text('Ends at 8:20 PM'), findsOneWidget);
     await h.engine.setRate(2);
     await t.pump();
-    expect(find.text('Ends at 20:10'), findsOneWidget);
+    expect(find.text('Ends at 8:10 PM'), findsOneWidget);
     await _close(t);
+  });
+
+  testWidgets('BUG-606: the end as the device shows the time', (t) async {
+    // No Material above, as in the app: it has the material_ui package.
+    Future<String> label(DateTime now, String language, bool day) async {
+      late String text;
+      await t.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(alwaysUse24HourFormat: day),
+          child: Localizations(
+            locale: Locale(language),
+            delegates: const [DefaultWidgetsLocalizations.delegate],
+            child: Builder(
+              builder: (context) {
+                text = endsAtLabel(context, now, const EngineState());
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      return text;
+    }
+
+    final evening = DateTime(2026, 12, 31, 20, 5);
+    expect(await label(evening, 'en', false), '8:05 PM');
+    expect(await label(evening, 'en', true), '20:05');
+    expect(await label(evening, 'ru', false), '20:05');
+    expect(await label(DateTime(2026, 12, 31, 0, 5), 'en', false), '12:05 AM');
+    expect(await label(DateTime(2026, 12, 31, 12), 'en', false), '12:00 PM');
   });
 
   testWidgets('skip step is configurable', (t) async {

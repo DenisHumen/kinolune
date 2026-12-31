@@ -88,6 +88,14 @@ pub(crate) fn pinned_config(pin: Fingerprint) -> Result<rustls::ClientConfig> {
         .map_err(|e| VfsError::new(ErrorKind::Other, format!("TLS config: {e}")))
 }
 
+/// Client config for [`TlsTrust::System`]; without it reqwest panics on
+/// Android (BUG-478).
+pub(crate) fn system_config() -> Result<rustls::ClientConfig> {
+    use pa_discovery::system_tls::{HTTP1, system_client_config};
+    system_client_config(HTTP1)
+        .map_err(|e| VfsError::new(ErrorKind::Other, format!("TLS config: {e}")))
+}
+
 /// Connects to `url`'s host, completes enough of a TLS handshake to see the
 /// server certificate, and returns its fingerprint. No HTTP request and no
 /// credentials are sent. Use it to show the user what to pin.

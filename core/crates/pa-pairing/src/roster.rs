@@ -286,6 +286,33 @@ impl Roster {
         Ok(active)
     }
 
+    /// What tells the removed `device_id` so (BUG-641): its records, their
+    /// revocations and the members that vouch for them, nobody else of the
+    /// family. `None` when it was not removed.
+    pub fn removal_notice(&self, device_id: &str) -> Option<Self> {
+        if !matches!(self.authorize(device_id), Err(Error::Revoked(_))) {
+            return None;
+        }
+        let mut notice = Self {
+            family: self.family.clone(),
+            members: BTreeMap::new(),
+            revoked: BTreeMap::new(),
+        };
+        let mut wanted = Vec::new();
+        for m in self.records_of(device_id) {
+            let revocation = self.revoked.get(&m.keys.sign)?;
+            notice.revoked.insert(m.keys.sign, revocation.clone());
+            wanted.extend([m.keys.sign, revocation.by]);
+        }
+        while let Some(key) = wanted.pop() {
+            let m = self.members.get(&key)?;
+            if notice.members.insert(key, m.clone()).is_none() && !m.is_founder() {
+                wanted.push(m.sponsor);
+            }
+        }
+        Some(notice)
+    }
+
     /// Every record of `device_id`, revoked ones too.
     pub fn records_of<'a>(&'a self, device_id: &'a str) -> impl Iterator<Item = &'a Member> {
         self.members
@@ -631,6 +658,38 @@ mod tests {
 
     fn id(name: &str) -> DeviceIdentity {
         DeviceIdentity::generate(name).unwrap()
+    }
+
+    /// BUG-641: a removed device learns so and nothing about anyone new.
+    #[test]
+    fn a_removal_notice_names_only_who_vouches_for_it() {
+        let (phone, tv, pc, cam) = (id("phone"), id("tv"), id("pc"), id("cam"));
+        let mut roster = Roster::found(&phone, "Phone", DeviceKind::Phone, 1).unwrap();
+        roster
+            .admit(&phone, "tv", "TV", DeviceKind::Tv, tv.public(), 2)
+            .unwrap();
+        let mut old = roster.clone();
+        // Added later, one of them removes the TV.
+        roster
+            .admit(&phone, "pc", "PC", DeviceKind::Desktop, pc.public(), 3)
+            .unwrap();
+        roster
+            .admit(&phone, "cam", "Cam", DeviceKind::Tablet, cam.public(), 4)
+            .unwrap();
+        assert!(roster.removal_notice("tv").is_none());
+        roster.revoke(&pc, "tv", 5).unwrap();
+        let text = roster.removal_notice("tv").unwrap().to_json();
+        assert!(!text.contains("Cam"));
+        old.merge(&Roster::from_json(&text).unwrap()).unwrap();
+        assert!(!old.is_active(&tv.public().sign));
+        assert!(old.is_active(&phone.public().sign));
+        assert!(roster.removal_notice("nobody").is_none());
+        // Back with new keys: not removed any more.
+        let again = id("tv");
+        roster
+            .admit(&phone, "tv", "TV", DeviceKind::Tv, again.public(), 6)
+            .unwrap();
+        assert!(roster.removal_notice("tv").is_none());
     }
 
     #[test]

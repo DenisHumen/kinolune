@@ -3,6 +3,7 @@
 // PKG-013: the demo of a store build plays bundled clips; a build without
 // them keeps the demo of pictures; a banner leads out of the demo.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,7 +16,9 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/app.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/add_source_dialog.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
@@ -170,6 +173,11 @@ void main() {
       );
       expect(shown.personal, withClips ? isNull : isNotNull);
       expect(shown.buildInfo, same(build), reason: 'BUG-347');
+      // BUG-604: a screen reader finds the way out.
+      final semantics = t.ensureSemantics();
+      await t.pump();
+      expect(find.semantics.byLabel(_en.demoLeave), findsOne);
+      semantics.dispose();
 
       await t.tap(find.byKey(const ValueKey('demo-leave')));
       await settle(t);
@@ -231,6 +239,30 @@ void main() {
     await pressKey(t, LogicalKeyboardKey.select);
     await settle(t);
     expect(find.byType(OnboardingScreen), findsOneWidget);
+  });
+
+  testWidgets('no broken sources in the demo, a way out instead (BUG-603)', (
+    t,
+  ) async {
+    setSurface(t, const Size(390, 844));
+    await openDemo(t, FormFactor.phone);
+    BuildContext shell() => t.element(find.byType(AppShell));
+    unawaited(showAddSourceDialog(shell()));
+    await settle(t);
+    expect(find.text(_en.demoOwnText), findsOneWidget);
+    await t.tap(find.text(_en.commonCancel));
+    await settle(t);
+    unawaited(
+      Navigator.of(shell())
+          .push(MaterialPageRoute<void>(builder: (_) => const SourcesScreen())),
+    );
+    await settle(t);
+    expect(find.text(_en.demoOwnTitle), findsOneWidget);
+    expect(find.text(_en.sourcesStatusOffline), findsNothing);
+    await t.tap(find.byKey(const ValueKey('sources-leave-demo')));
+    await settle(t);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('demo-banner')), findsNothing);
   });
 
   testWidgets('the page under the banner does not pad for the clock again', (

@@ -9,8 +9,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.Process
 import android.util.Log
 import android.util.Rational
@@ -33,22 +31,31 @@ class PipController(private val send: (Map<String, Any?>) -> Unit) {
     private var activity: Activity? = null
     private var autoEnter = false
     private var aspect = Rational(16, 9)
-    private var resumed = true
+    private var stopped = false
+
+    /** The PiP window is gone; expanded or closed is known with the next resume or stop. */
+    private var leaving = false
     private var inPip = false
-    private val main = Handler(Looper.getMainLooper())
 
     private val lifecycle = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityResumed(a: Activity) {
-            if (a === activity) resumed = true
-        }
-
-        override fun onActivityPaused(a: Activity) {
-            if (a === activity) resumed = false
+            if (a !== activity) return
+            stopped = false
+            left(dismissed = false)
         }
 
         override fun onActivityCreated(a: Activity, b: Bundle?) {}
-        override fun onActivityStarted(a: Activity) {}
-        override fun onActivityStopped(a: Activity) {}
+        override fun onActivityStarted(a: Activity) {
+            if (a === activity) stopped = false
+        }
+
+        override fun onActivityPaused(a: Activity) {}
+        override fun onActivityStopped(a: Activity) {
+            if (a !== activity) return
+            stopped = true
+            left(dismissed = true)
+        }
+
         override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
         override fun onActivityDestroyed(a: Activity) {}
     }
@@ -57,7 +64,8 @@ class PipController(private val send: (Map<String, Any?>) -> Unit) {
         if (activity === a) return
         detach()
         activity = a
-        resumed = true
+        stopped = false
+        leaving = false
         a.application.registerActivityLifecycleCallbacks(lifecycle)
         current = this
         if (autoEnter) apply()
@@ -68,8 +76,9 @@ class PipController(private val send: (Map<String, Any?>) -> Unit) {
      * outlive it (ADR-0068), so Dart hears that the PiP window is closed: no mode change comes any more.
      */
     fun detach(gone: Boolean = false) {
-        if (gone && inPip) {
+        if (gone && (inPip || leaving)) {
             inPip = false
+            leaving = false
             send(mapOf("inPip" to false, "dismissed" to true))
         }
         activity?.application?.unregisterActivityLifecycleCallbacks(lifecycle)
@@ -127,11 +136,20 @@ class PipController(private val send: (Map<String, Any?>) -> Unit) {
         Log.i(TAG, "PiP mode $inPip")
         this.inPip = inPip
         if (inPip) {
+            leaving = false
             send(mapOf("inPip" to true, "dismissed" to false))
             return
         }
-        // Expanded: the activity resumes right away. Closed: it stays stopped.
-        main.postDelayed({ send(mapOf("inPip" to false, "dismissed" to !resumed)) }, DISMISS_CHECK_MS)
+        // Expanded: the activity resumes, on a busy phone more than half a second later (BUG-607). Closed: it is
+        // stopped, before or after this call.
+        leaving = true
+        if (stopped) left(dismissed = true)
+    }
+
+    private fun left(dismissed: Boolean) {
+        if (!leaving) return
+        leaving = false
+        send(mapOf("inPip" to false, "dismissed" to dismissed))
     }
 
     private fun setAspect(width: Int?, height: Int?) {
@@ -164,7 +182,6 @@ class PipController(private val send: (Map<String, Any?>) -> Unit) {
 
     companion object {
         private const val TAG = "KinolunePip"
-        private const val DISMISS_CHECK_MS = 400L
 
         /** The controller of the attached activity, for [Activity.onPictureInPictureModeChanged]. */
         @Volatile

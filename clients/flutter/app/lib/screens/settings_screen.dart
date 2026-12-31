@@ -30,6 +30,7 @@ import 'package:pa_player/pa_player.dart'
 
 import '../achievements/achievements_controller.dart';
 import '../achievements/achievements_ui.dart';
+import '../platform/picked_playlist.dart';
 import '../review/review_inbox_screen.dart';
 import '../branding.dart';
 import '../build_info.dart';
@@ -1476,6 +1477,9 @@ List<_Entry> _settingsEntries(BuildContext context) {
         if (_remoteAllowed(context)) l.settingsRemoteAllowed,
         if (_remotePanel(context)) l.settingsRemotePanel,
       ],
+      advancedParts: [
+        if (androidPlayerChoiceAvailable) l.settingsAndroidPlayer,
+      ],
       hints: [
         ...kOnlineSubtitlesWords,
         if (audioPassthroughAvailable) ...[
@@ -1934,7 +1938,10 @@ class _SourceTile extends StatelessWidget {
     final managed = services.managedSource(source.id);
     final type = managed?.type;
     final l = context.l10n;
-    final where = displayFilePath(l, playlistDisplay(source.path));
+    final where = displayFilePath(
+      l,
+      PickedPlaylists.instance.shown(playlistDisplay(source.path)),
+    );
     final about = [
       // The app's own folder, or one named by its place, says it already.
       if (where != l.devicesThisDeviceTag && where != l.placeName(source.name))

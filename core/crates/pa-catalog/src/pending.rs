@@ -7,7 +7,7 @@
 //!
 //! - **Unrecognised files**: videos without a live match whose name the
 //!   current parser has not read yet (the scan stopped between listing and
-//!   recognition). Only a scan of their source finishes them (fingerprints
+//!   recognition); not own footage and personal media, which stay unread. Only a scan of their source finishes them (fingerprints
 //!   and moves come first), so their sources are scanned again
 //!   ([`Catalog::sources_to_finish`]).
 //! - **Unfinished scans**: a source whose last scan started and never
@@ -68,17 +68,23 @@ fn count(conn: &Connection, sql: &str) -> Result<u64, Error> {
 }
 
 /// `(source, path)` of the videos without a live match that the current
-/// parser has not read.
+/// parser has not read. Own footage and personal media are left out as in
+/// [`crate::recognize::video_files`]: nobody ever reads them, and their
+/// sources would be scanned again on every start (BUG-601).
 fn unrecognized(conn: &Connection) -> Result<Vec<(i64, String)>, Error> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(concat!(
         "SELECT f.source_id, f.path FROM files f
          WHERE f.missing_since_ms IS NULL
            AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.file_id = f.id AND m.state <> 'rejected')
            AND NOT EXISTS (SELECT 1 FROM group_assets ga
                            WHERE ga.file_id = f.id AND ga.role = 'ignore')
            AND NOT EXISTS (SELECT 1 FROM parse_results pr
-                           WHERE pr.file_id = f.id AND pr.parser_version = ?1)",
-    )?;
+                           WHERE pr.file_id = f.id AND pr.parser_version = ?1)
+           AND NOT EXISTS (SELECT 1 FROM file_content_kinds k
+                           WHERE k.file_id = f.id AND k.kind <> 'video')
+           AND NOT ",
+        pa_library::file_personal!("f"),
+    ))?;
     let rows = stmt.query_map(params![PARSER_VERSION], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let mut out = Vec::new();
     for row in rows {

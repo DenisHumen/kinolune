@@ -63,6 +63,18 @@ pub(crate) fn get(conn: &Connection, id: i64) -> Result<Option<Source>, Error> {
         .optional()?)
 }
 
+/// Whether "Add files to the library" is off for source `id` (BUG-474).
+pub(crate) fn outside_library(conn: &Connection, id: i64) -> Result<bool, Error> {
+    Ok(conn
+        .query_row(
+            "SELECT NOT scan_into_library FROM sources WHERE id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(false))
+}
+
 /// The folders of the local source `outer` that are library sources of their
 /// own (BUG-363): scanned as part of `outer` too, every file in them would be
 /// there twice. Each with the id of its source. A folder that shares files

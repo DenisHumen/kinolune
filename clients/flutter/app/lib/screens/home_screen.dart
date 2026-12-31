@@ -19,6 +19,7 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 import '../diagnostics/install_count_notice.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../platform/picked_playlist.dart';
 import '../plus/plus_free_end.dart';
 import '../profiles/grown_ups_only.dart';
 import '../review/frame_search_notice.dart';
@@ -1283,7 +1284,9 @@ class _SourceCard extends StatelessWidget {
                       Text(
                         displayFilePath(
                           AppLocalizations.of(context),
-                          playlistDisplay(source.path),
+                          PickedPlaylists.instance.shown(
+                            playlistDisplay(source.path),
+                          ),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

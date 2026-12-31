@@ -21,6 +21,7 @@ import '../notices/push_text_key.dart';
 import '../offline/background_downloads.dart';
 import '../platform/carplay.dart';
 import '../platform/form_factor.dart';
+import '../platform/notice_agent.dart' show notificationRequestFor;
 import '../plus/plus_availability.dart';
 import '../plus/plus_store.dart';
 import '../screens/twitch/twitch_embed_screen.dart';
@@ -76,7 +77,7 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
   watchSyncPace(services.sync);
   // SUB-012: cloud sync rounds (only with an account backend).
   if (AppConfig.accountBackendUrl.isNotEmpty) _followAccount(services);
-  followOffline(services);
+  followOffline(services, start.device.formFactor);
   await _followRemoteConfig(start, twitch);
   // UI-054: online trailers play in the same web view on Windows and Linux
   // once its runtime is found.
@@ -105,7 +106,7 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
 /// NET-019 (ADR-0072): downloads go on in the background on Android (a
 /// dataSync foreground service, WorkManager kicks) and, NET-022 (ADR-0261),
 /// on iOS (background tasks of the system).
-void followOffline(AppServices services) {
+void followOffline(AppServices services, FormFactor form) {
   final offline = services.offline;
   if (offline == null || !(Platform.isAndroid || Platform.isIOS)) return;
   unawaited(
@@ -113,6 +114,7 @@ void followOffline(AppServices services) {
       offline,
       preferences: services.preferences,
       profiles: services.profileControl,
+      askPermission: notificationRequestFor(form),
     ).start(),
   );
 }

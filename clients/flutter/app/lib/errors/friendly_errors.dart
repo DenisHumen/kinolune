@@ -134,6 +134,8 @@ ErrorFix sourceErrorFix(SourceErrorCode code) => switch (code) {
   SourceErrorCode.invalidSettings ||
   SourceErrorCode.hostKeyChanged ||
   SourceErrorCode.certificateChanged ||
+  SourceErrorCode.certificateUnknown ||
+  SourceErrorCode.notEncrypted ||
   SourceErrorCode.signedOut ||
   SourceErrorCode.rsaDisabled ||
   SourceErrorCode.pathNotFound ||

@@ -16,6 +16,7 @@ class KinoluneServerInfo {
     required this.address,
     required this.version,
     this.fingerprint,
+    this.setupRequired = false,
   });
 
   /// `https://host:port`, as the source stores it.
@@ -26,6 +27,9 @@ class KinoluneServerInfo {
 
   /// `sha256:…` of the server's certificate; null over plain HTTP.
   final String? fingerprint;
+
+  /// It has no owner yet: nobody can sign in, it is to be set up.
+  final bool setupRequired;
 }
 
 /// Signing in to the own server.
@@ -84,6 +88,7 @@ class CoreKinoluneLink implements KinoluneLink {
       address: s.address,
       version: s.version,
       fingerprint: s.fingerprint,
+      setupRequired: s.setupRequired,
     );
   });
 

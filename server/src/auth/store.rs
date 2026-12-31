@@ -766,6 +766,18 @@ impl Store {
         )
     }
 
+    /// Binds an open session to `device_id`; `false` when it ended or
+    /// belongs to another device.
+    pub fn bind_session(&self, id: &str, device_id: &str) -> rusqlite::Result<bool> {
+        let n = self.conn.execute(
+            "UPDATE sessions SET device_id = ?2
+             WHERE id = ?1 AND revoked_ms IS NULL
+               AND (device_id IS NULL OR device_id = ?2)",
+            params![id, device_id],
+        )?;
+        Ok(n == 1)
+    }
+
     /// Revokes every session bound to `device_id`; returns how many.
     pub fn revoke_device_sessions(
         &self,

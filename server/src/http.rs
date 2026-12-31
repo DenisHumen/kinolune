@@ -266,6 +266,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_api::challenge))
         .routes(routes!(auth_api::login_device))
         .routes(routes!(auth_api::set_family_devices))
+        .routes(routes!(auth_api::bind_session_device))
         .routes(routes!(auth_api::refresh))
         .routes(routes!(auth_api::logout))
         .routes(routes!(auth_api::me))

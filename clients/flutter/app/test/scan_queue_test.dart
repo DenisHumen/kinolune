@@ -144,6 +144,37 @@ void main() {
     await pumpEventQueue();
   });
 
+  test('a source out of the library is not read into it (BUG-474)', () async {
+    final library = _Library();
+    final services = await demoServices(empty: true, library: library);
+    final films = await services.createSource(
+      const SourceDraft(
+        type: SourceType.local,
+        name: 'Films',
+        address: 'file:///storage/films',
+      ),
+    );
+    SourceDraft draft({required bool inLibrary, String name = 'Films'}) =>
+        SourceDraft(
+          type: SourceType.local,
+          name: name,
+          address: '/storage/films',
+          scanIntoLibrary: inLibrary,
+        );
+
+    // The form writes the same folder without "file://".
+    await services.updateSource(films.id, draft(inLibrary: true, name: 'My'));
+    await services.updateSource(films.id, draft(inLibrary: false));
+    await pumpEventQueue();
+    expect(library.started, isEmpty);
+
+    await services.updateSource(films.id, draft(inLibrary: true));
+    await pumpEventQueue();
+    expect(library.started, [films.id]);
+    library.finish();
+    await pumpEventQueue();
+  });
+
   test('a source that cannot be opened does not stop the others', () async {
     final library = _Broken();
     final services = await demoServices(empty: true, library: library);

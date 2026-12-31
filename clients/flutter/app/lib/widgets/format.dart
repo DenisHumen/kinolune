@@ -8,6 +8,8 @@ import '../l10n/l10n.dart';
 
 String formatRuntime(AppLocalizations l, int? ms) {
   if (ms == null || ms <= 0) return '';
+  // A clip of a phone is often shorter than a minute (BUG-516).
+  if (ms < 60000) return l.formatSeconds((ms / 1000).ceil());
   final m = (ms / 60000).round();
   if (m < 60) return l.formatMinutes(m);
   return l.formatHoursMinutes(m ~/ 60, m % 60);
@@ -82,11 +84,12 @@ String formatSeasonRuntime(AppLocalizations l, RuntimeTotal t) => [
 
 /// A started movie (UI-056): «всего 2 ч 28 мин · осталось 40 мин», the
 /// same formula as a show; just the time left when the length is unknown.
+/// The length is the one the player saw: the page, Home and the player say
+/// the same (BUG-519). [totalMs] is for progress without a length.
 String formatMovieProgress(AppLocalizations l, Progress p, {int? totalMs}) {
-  final total = (totalMs ?? 0) > 0 ? totalMs! : p.durationMs;
+  final total = p.durationMs > 0 ? p.durationMs : totalMs ?? 0;
   if (total <= 0) return formatRemaining(l, p);
-  final base = p.durationMs > 0 ? p.durationMs : total;
-  final left = (total * (1 - p.positionMs / base)).round().clamp(0, total);
+  final left = (total - p.positionMs).clamp(0, total);
   return [
     l.formatTotal(formatSpan(l, total)),
     p.watched ? l.formatAllWatched : l.formatLeft(formatSpan(l, left)),
@@ -152,8 +155,15 @@ class Album {
 
 /// A file's place for people (DSN-045): the folder of the app's container on
 /// an iPhone is «This device», an address is the server and its folders, the
-/// rest of the path stays as it is.
+/// rest of the path stays as it is. On Android the memory of the phone is
+/// this device too, and the app's own folder there is one nobody can open
+/// (BUG-513).
 String displayFilePath(AppLocalizations l, String path) {
+  if (_androidPrivate.hasMatch(path)) return l.devicesThisDeviceTag;
+  if (_androidShared.firstMatch(path) case final m?) {
+    final rest = path.substring(m.end).split('/').where((s) => s.isNotEmpty);
+    return [l.devicesThisDeviceTag, ...rest].join(' / ');
+  }
   if (_address.firstMatch(path) case final a?) {
     // BUG-459: no scheme, no sign-in, and names as people wrote them.
     return [
@@ -178,6 +188,14 @@ String displayFilePath(AppLocalizations l, String path) {
   final hidden = rest.isEmpty || rest.first == 'Library';
   return [l.devicesThisDeviceTag, if (!hidden) ...rest].join(' / ');
 }
+
+final _androidPrivate = RegExp(
+  r'^(?:file://)?/data/(?:data|user/\d+|user_de/\d+)/[^/]+(?:/|$)',
+);
+
+final _androidShared = RegExp(
+  r'^(?:file://)?(?:/storage/emulated/\d+|/sdcard)(?:/|$)',
+);
 
 final _address = RegExp(
   r'^(?!file:)[a-z][a-z0-9+.-]*://(?:[^/@]*@)?([^/@]+)(?=/|$)',

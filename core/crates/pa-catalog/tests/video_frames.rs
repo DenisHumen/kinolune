@@ -19,7 +19,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use pa_catalog::frame_search::{FrameReader, FrameSource};
-use pa_catalog::{Catalog, ContentType, Error, Lock, PersonalFilter, PersonalSort};
+use pa_catalog::{
+    Catalog, ContentType, Error, Lock, PersonalFilter, PersonalSort, ProfileSettings,
+};
 use pa_probe::VideoFrame;
 use pa_scanner::CancelToken;
 use pa_vfs::Vfs;
@@ -296,4 +298,16 @@ fn a_title_gets_a_frame_only_after_the_providers_were_asked() {
     // An episode has its own still or its show's art.
     let episode = cat.episodes(show).unwrap()[0].id;
     assert_eq!(cat.title_frame(episode, &frames).unwrap(), None);
+
+    // BUG-631: a profile that hides artwork gets no frame, cached or not.
+    let kid = ProfileSettings {
+        name: "Kid".into(),
+        hide_artwork: true,
+        ..ProfileSettings::default()
+    };
+    let kid = cat.create_profile(&kid, None).unwrap();
+    cat.switch_profile(kid.id, None, None).unwrap();
+    for title in [movie, show] {
+        assert_eq!(cat.title_frame(title, &frames).unwrap(), None);
+    }
 }
