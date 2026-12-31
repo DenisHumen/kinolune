@@ -82,7 +82,15 @@ class StoreKitBackend
   Future<PlusStatus> status() => _call(() async => (await _current()).$1);
 
   @override
-  Future<bool> manage() => _kit.manage();
+  Future<bool> manage() async {
+    String? product;
+    try {
+      product = (await _current()).$2?.productId;
+    } on PlatformException {
+      // The list of all subscriptions then.
+    }
+    return _kit.manage(product);
+  }
 
   /// The subscription now, and the transaction that gives it.
   Future<(PlusStatus, SignedTransaction?)> _current() async {

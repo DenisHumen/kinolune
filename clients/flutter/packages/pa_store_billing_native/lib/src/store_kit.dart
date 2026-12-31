@@ -57,9 +57,9 @@ abstract interface class StoreKit {
   /// Whether Apple will renew [productId]; null when that is not known.
   Future<bool?> willRenew(String productId);
 
-  /// Apple's own sheet for the subscription, over the app; comes back when
-  /// it is closed. False: there is none here (a Mac).
-  Future<bool> manage();
+  /// Apple's own sheet for the subscription to [productId], over the app;
+  /// comes back when it is closed. False: there is none here (a Mac).
+  Future<bool> manage(String? productId);
 
   /// Something was bought, renewed, taken back or approved.
   Stream<void> get updates;
@@ -132,7 +132,8 @@ class PluginStoreKit implements StoreKit {
   Future<bool?> willRenew(String productId) => _ask('willRenew', productId);
 
   @override
-  Future<bool> manage() async => await _ask('manage') ?? false;
+  Future<bool> manage(String? productId) async =>
+      await _ask('manage', productId) ?? false;
 
   /// Flutter registers the plugin only for an app with `in_app_purchase`,
   /// which this one does not have. Once: registering again makes another

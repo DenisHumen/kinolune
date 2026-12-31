@@ -174,6 +174,7 @@ class PlusPurchaseController extends ChangeNotifier {
     final store = backend;
     if (store is! ManagedSubscription) return false;
     if (!await (store as ManagedSubscription).manage()) return false;
+    notice = null;
     await refresh();
     return true;
   }

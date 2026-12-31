@@ -119,6 +119,7 @@ class _Kit implements StoreKit {
   Future<bool> canPay() async => pays;
 
   bool? renews;
+  String? managed;
   final asked = <String>[];
 
   @override
@@ -128,7 +129,10 @@ class _Kit implements StoreKit {
   }
 
   @override
-  Future<bool> manage() async => true;
+  Future<bool> manage(String? productId) async {
+    managed = productId;
+    return true;
+  }
 
   @override
   Stream<void> get updates => news.stream;
@@ -186,6 +190,7 @@ void main() {
     }
     expect(kit.asked.toSet(), {(await store.status()).productId});
     expect(await store.manage(), isTrue);
+    expect(kit.managed, kit.has.single.productId);
   });
 
   test('a purchase names the account and brings what Apple signed', () async {

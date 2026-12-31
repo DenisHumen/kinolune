@@ -22,7 +22,7 @@ void main() {
   test('the sheet of Apple, and where there is none', () async {
     const kit = PluginStoreKit();
     // A Mac has no native part.
-    expect(await kit.manage(), isFalse);
+    expect(await kit.manage('x'), isFalse);
     expect(await kit.willRenew('x'), isNull);
     final calls = <(String, Object?)>[];
     messenger.setMockMethodCallHandler(_own, (call) async {
@@ -30,9 +30,9 @@ void main() {
       return true;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(_own, null));
-    expect(await kit.manage(), isTrue);
+    expect(await kit.manage('x'), isTrue);
     expect(await kit.willRenew('x'), isTrue);
-    expect(calls, [('manage', null), ('willRenew', 'x')]);
+    expect(calls, [('manage', 'x'), ('willRenew', 'x')]);
   });
 
   test('what the App Store tells is heard, by a second listener too', () async {
