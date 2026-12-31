@@ -13,9 +13,27 @@ import 'package:pa_store_billing/src/store_kit.dart';
 
 const _channel = 'dev.flutter.pigeon.in_app_purchase_storekit';
 
+const _own = MethodChannel('app.kinolune/store_billing');
+
 void main() {
   final messenger =
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+
+  test('the sheet of Apple, and where there is none', () async {
+    const kit = PluginStoreKit();
+    // A Mac has no native part.
+    expect(await kit.manage(), isFalse);
+    expect(await kit.willRenew('x'), isNull);
+    final calls = <(String, Object?)>[];
+    messenger.setMockMethodCallHandler(_own, (call) async {
+      calls.add((call.method, call.arguments));
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_own, null));
+    expect(await kit.manage(), isTrue);
+    expect(await kit.willRenew('x'), isTrue);
+    expect(calls, [('manage', null), ('willRenew', 'x')]);
+  });
 
   test('what the App Store tells is heard, by a second listener too', () async {
     var listening = 0;

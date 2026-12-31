@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
 import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
@@ -52,6 +53,13 @@ abstract interface class StoreKit {
 
   /// Whether this device may buy at all (Screen Time, a managed device).
   Future<bool> canPay();
+
+  /// Whether Apple will renew [productId]; null when that is not known.
+  Future<bool?> willRenew(String productId);
+
+  /// Apple's own sheet for the subscription, over the app; comes back when
+  /// it is closed. False: there is none here (a Mac).
+  Future<bool> manage();
 
   /// Something was bought, renewed, taken back or approved.
   Stream<void> get updates;
@@ -106,6 +114,25 @@ class PluginStoreKit implements StoreKit {
 
   @override
   Future<bool> canPay() => AppStore().canMakePayments();
+
+  /// The native part of this package (ios/pa_store_billing).
+  static const _channel = MethodChannel('app.kinolune/store_billing');
+
+  static Future<bool?> _ask(String method, [Object? arguments]) async {
+    try {
+      return await _channel.invokeMethod<bool>(method, arguments);
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool?> willRenew(String productId) => _ask('willRenew', productId);
+
+  @override
+  Future<bool> manage() async => await _ask('manage') ?? false;
 
   /// Flutter registers the plugin only for an app with `in_app_purchase`,
   /// which this one does not have. Once: registering again makes another

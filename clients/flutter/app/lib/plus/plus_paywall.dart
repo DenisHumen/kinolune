@@ -392,7 +392,9 @@ class _PlusPaywallState extends State<PlusPaywall> {
     final date = until == null ? '' : _day(context, until);
     return _panel(
       context,
-      c.status.inTrial
+      c.status.willRenew == false && until != null
+          ? l.plusPaywallCancelled(date)
+          : c.status.inTrial
           ? l.plusPaywallActiveTrial(date)
           : l.plusPaywallActive(date),
     );
@@ -413,6 +415,15 @@ class _PlusPaywallState extends State<PlusPaywall> {
         ],
       ),
     );
+  }
+
+  /// Over the app where the store can (SUB-049), else its page.
+  Future<void> _manage() async {
+    if (await c.manage()) return;
+    await openExternalLink(switch (c.backend.store) {
+      BillingStore.playStore => _playSubscriptions,
+      BillingStore.appStore || BillingStore.test => _appStoreSubscriptions,
+    });
   }
 
   List<Widget> _footer(BuildContext context, {required bool purchasable}) {
@@ -454,13 +465,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
             FilterPill(
               key: const ValueKey('plus-paywall-manage'),
               selected: false,
-              onTap: () => unawaited(
-                openExternalLink(switch (c.backend.store) {
-                  BillingStore.playStore => _playSubscriptions,
-                  BillingStore.appStore ||
-                  BillingStore.test => _appStoreSubscriptions,
-                }),
-              ),
+              onTap: () => unawaited(_manage()),
               label: l.plusPaywallManage,
             ),
           FilterPill(

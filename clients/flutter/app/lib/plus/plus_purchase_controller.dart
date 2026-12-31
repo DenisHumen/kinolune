@@ -168,6 +168,16 @@ class PlusPurchaseController extends ChangeNotifier {
     }
   }
 
+  /// The store's own window for the subscription, over the app; then what
+  /// was changed there is asked for. False: there is none here.
+  Future<bool> manage() async {
+    final store = backend;
+    if (store is! ManagedSubscription) return false;
+    if (!await (store as ManagedSubscription).manage()) return false;
+    await refresh();
+    return true;
+  }
+
   /// The store tells something with no button pressed: a renewal, an
   /// approved request, a refund, the end.
   Future<void> _storeChanged(PlusStatus s) async {

@@ -83,6 +83,22 @@ class _Signed extends AccountController {
   Future<void> refresh() async => refreshed++;
 }
 
+/// A store with a window of its own for the subscription (SUB-049).
+class _Managed extends FakePurchaseBackend implements ManagedSubscription {
+  _Managed({required super.clock});
+
+  int opened = 0;
+  bool opens = true;
+
+  @override
+  Future<bool> manage() async {
+    opened++;
+    // Cancelled there: the store says so only when it is asked.
+    if (opens) quietly((await status()).renewing(false));
+    return opens;
+  }
+}
+
 void main() {
   setUpAll(loadAppFonts);
   late FakePurchaseBackend store;
@@ -342,6 +358,39 @@ void main() {
     await t.pumpAndSettle();
     expect(_key('plus-paywall-status'), findsNothing);
     expect(_key('plus-paywall-buy'), findsOneWidget);
+  });
+
+  testWidgets('cancelled in the window of the store: said at once', (t) async {
+    final links = <Uri>[];
+    final prev = openExternalLink;
+    openExternalLink = (uri) async {
+      links.add(uri);
+      return true;
+    };
+    addTearDown(() => openExternalLink = prev);
+    final managed = _Managed(clock: () => now);
+    store = managed;
+    final until = DateTime(2027, 1, 3);
+    store.emit(
+      PlusStatus(
+        active: true,
+        expiresAt: until,
+        inTrial: true,
+        willRenew: true,
+      ),
+    );
+    await open(t);
+    expect(find.textContaining('Бесплатный период до'), findsOneWidget);
+    await t.tap(_key('plus-paywall-manage'));
+    await t.pumpAndSettle();
+    expect(managed.opened, 1);
+    expect(links, isEmpty);
+    expect(find.textContaining('Не продлится, действует до'), findsOneWidget);
+    // Where it cannot open, the page of the store.
+    managed.opens = false;
+    await t.tap(_key('plus-paywall-manage'));
+    await t.pumpAndSettle();
+    expect(links.single.host, 'apps.apple.com');
   });
 
   testWidgets('a store late with the end is asked again', (t) async {

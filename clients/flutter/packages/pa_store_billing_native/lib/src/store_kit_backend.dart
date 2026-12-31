@@ -23,7 +23,11 @@ abstract final class PlusProducts {
 }
 
 class StoreKitBackend
-    implements PurchaseBackend, AccountBoundPurchases, SignedPurchases {
+    implements
+        PurchaseBackend,
+        AccountBoundPurchases,
+        SignedPurchases,
+        ManagedSubscription {
   StoreKitBackend(this._kit);
 
   final StoreKit _kit;
@@ -77,6 +81,9 @@ class StoreKitBackend
   @override
   Future<PlusStatus> status() => _call(() async => (await _current()).$1);
 
+  @override
+  Future<bool> manage() => _kit.manage();
+
   /// The subscription now, and the transaction that gives it.
   Future<(PlusStatus, SignedTransaction?)> _current() async {
     PlusStatus best = PlusStatus.none;
@@ -90,6 +97,7 @@ class StoreKitBackend
               (best.expiresAt?.isBefore(s.expiresAt!) ?? false));
       if (later) (best, by) = (s, t);
     }
+    if (by != null) best = best.renewing(await _kit.willRenew(by.productId));
     return (best, by);
   }
 
