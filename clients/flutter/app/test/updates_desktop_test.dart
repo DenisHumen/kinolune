@@ -517,6 +517,57 @@ void main() {
       },
     );
 
+    for (final (what, spoil) in [
+      ('another file in its place', (File f) => f.writeAsStringSync('evil')),
+      ('gone', (File f) => f.deleteSync()),
+    ]) {
+      for (final exits in [false, true]) {
+        test('Windows: $what: not run '
+            '${exits ? 'on exit' : 'by «Перезапустить»'} (BUG-701)', () async {
+          final installer = WindowsSetupInstaller(
+            launch: (exe, args) async => fail('must not run'),
+            quit: () => fail('must not quit'),
+          );
+          final c = controller(windows, installer: installer);
+          await c.start();
+          await c.tick();
+          expect(c.phase, UpdatePhase.restartNeeded);
+          final file = installer.staged!;
+          spoil(file);
+          exits ? await c.applyOnExit() : await c.restart();
+          expect(c.phase, UpdatePhase.failed);
+          expect(c.problem, UpdateProblem.checksum);
+          expect(file.existsSync(), isFalse);
+          expect(installer.staged, isNull);
+        });
+      }
+    }
+
+    test('Windows: an installer that is not let run is told, and can be '
+        'downloaded again (BUG-701)', () async {
+      var blocked = true;
+      var quit = 0;
+      final installer = WindowsSetupInstaller(
+        launch: (exe, args) async {
+          if (blocked) throw ProcessException(exe, args, 'Access denied', 5);
+        },
+        quit: () => quit++,
+      );
+      final c = controller(windows, installer: installer);
+      await c.start();
+      await c.tick();
+      await c.restart();
+      expect(quit, 0);
+      expect(c.phase, UpdatePhase.failed);
+      expect(c.problem, UpdateProblem.installFailed);
+      expect(c.detail, contains('Access denied'));
+      blocked = false;
+      await c.update();
+      expect(c.phase, UpdatePhase.restartNeeded);
+      await c.restart();
+      expect(quit, 1);
+    });
+
     test('Windows: the installer leaves a reopened app alone (BUG-235)', () {
       // No Inno Setup here: the script's own words. The behaviour is
       // checked by the installer smoke test of release-app.yml.
