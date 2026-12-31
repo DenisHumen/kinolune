@@ -28,6 +28,7 @@ import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
 import '../detail_actions.dart';
+import '../../widgets/k_overlays.dart';
 import '../../widgets/local_pictures.dart';
 import 'album_menu.dart';
 import 'music_dialog.dart';
@@ -250,7 +251,6 @@ Future<void> showAddToMusicPlaylist(
   final playlists = await music.musicPlaylists().first;
   if (!context.mounted) return;
   final l = context.l10n;
-  final name = TextEditingController();
   final own = [
     for (final p in playlists)
       // MUS-012: a server's playlist is changed on the server.
@@ -258,45 +258,51 @@ Future<void> showAddToMusicPlaylist(
   ];
   final chosen = await showMusicDialog<Object>(
     context,
-    (context) => MusicDialog(
-      title: l.musicAddToPlaylist,
-      action: l.libraryPlaylistCreate,
-      onAction: () => Navigator.pop(context, name.text.trim()),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (own.isEmpty)
-            Text(
-              l.musicPlaylistsEmpty,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          for (final p in own)
-            TrackRow(
-              key: ValueKey('music-add-to-${p.id}'),
-              title: p.name,
-              subtitle: l.musicPlaylistTrackCount(p.trackCount),
-              art: PlaylistCovers(
-                music: music,
-                playlist: p,
-                builder: (covers) => PlaylistArt(name: p.name, covers: covers),
+    (context) => KDialogFields(
+      initial: const [null],
+      builder: (context, texts) {
+        final [name] = texts;
+        return MusicDialog(
+          title: l.musicAddToPlaylist,
+          action: l.libraryPlaylistCreate,
+          onAction: () => Navigator.pop(context, name.text.trim()),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (own.isEmpty)
+                Text(
+                  l.musicPlaylistsEmpty,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              for (final p in own)
+                TrackRow(
+                  key: ValueKey('music-add-to-${p.id}'),
+                  title: p.name,
+                  subtitle: l.musicPlaylistTrackCount(p.trackCount),
+                  art: PlaylistCovers(
+                    music: music,
+                    playlist: p,
+                    builder: (covers) =>
+                        PlaylistArt(name: p.name, covers: covers),
+                  ),
+                  onTap: () => Navigator.pop(context, p),
+                ),
+              const SizedBox(height: 14),
+              MusicField(
+                fieldKey: const ValueKey('track-playlist-name'),
+                name: l.libraryPlaylistNew,
+                controller: name,
+                // Nothing to pick: the name is the only way on.
+                autofocus: own.isEmpty,
+                onSubmitted: (v) => Navigator.pop(context, v.trim()),
               ),
-              onTap: () => Navigator.pop(context, p),
-            ),
-          const SizedBox(height: 14),
-          MusicField(
-            fieldKey: const ValueKey('track-playlist-name'),
-            name: l.libraryPlaylistNew,
-            controller: name,
-            // Nothing to pick: the name is the only way on.
-            autofocus: own.isEmpty,
-            onSubmitted: (v) => Navigator.pop(context, v.trim()),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     ),
   );
-  name.dispose();
   if (!context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
   final MusicPlaylist playlist;

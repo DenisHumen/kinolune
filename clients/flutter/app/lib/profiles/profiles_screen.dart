@@ -471,6 +471,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
     name: l.profilesName,
     controller: _name,
     child: TextField(
+      textCapitalization: TextCapitalization.words,
       key: const ValueKey('profile-name'),
       controller: _name,
       focusNode: _nameFocus,

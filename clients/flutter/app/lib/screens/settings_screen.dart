@@ -286,6 +286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             name: l.settingsSearchHint,
             controller: _query,
             child: TextField(
+              autocorrect: false,
               key: const ValueKey('settings-search'),
               controller: _query,
               focusNode: _field,

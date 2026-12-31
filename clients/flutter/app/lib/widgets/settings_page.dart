@@ -97,20 +97,23 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      // UI-080: the sides are in pageInsets.
-      left: false,
-      right: false,
-      bottom: false,
-      child: KDensity.of(context).isTv
-          ? _tv(context)
-          : LayoutBuilder(
-              builder: (context, box) =>
-                  widget.beside != null && SettingsPage.isWide(box.biggest)
-                  ? _wide(context)
-                  : _column(context),
-            ),
+  Widget build(BuildContext context) => SettingsPageTitle(
+    title: widget.title,
+    child: Scaffold(
+      body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
+        bottom: false,
+        child: KDensity.of(context).isTv
+            ? _tv(context)
+            : LayoutBuilder(
+                builder: (context, box) =>
+                    widget.beside != null && SettingsPage.isWide(box.biggest)
+                    ? _wide(context)
+                    : _column(context),
+              ),
+      ),
     ),
   );
 
