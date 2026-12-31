@@ -68,6 +68,14 @@ class _Billing implements PurchaseBackend, AccountBoundPurchases {
       StoreProof(store: store, appUserId: accountId);
 }
 
+/// A store that has its own signed proof of what is active.
+class _SignedBilling extends _Billing implements SignedPurchases {
+  var signed = const [StoreReceipt.appStoreSigned('a.b.c')];
+
+  @override
+  Future<List<StoreReceipt>> receipts() async => signed;
+}
+
 /// A billing that cannot bind (a store SDK without such a call).
 class _PlainBilling extends _Billing {}
 
@@ -180,5 +188,19 @@ void main() {
       await bound.proof(accountId: 'acc-1'),
       const StoreProof(store: BillingStore.test, appUserId: 'acc-1'),
     );
+  });
+
+  test('a restore gives the account what the store has signed', () async {
+    final billing = _SignedBilling(), link = _Link(_binding);
+    await AccountBoundBilling(billing, link).restore();
+    expect(link.claims, billing.signed);
+  });
+
+  test('without an account nothing is claimed; it waits for one', () async {
+    final billing = _SignedBilling(), link = _Link(null);
+    await AccountBoundBilling(billing, link).restore();
+    expect(link.claims, isEmpty);
+    await claimStorePurchases(billing, link);
+    expect(link.claims, billing.signed);
   });
 }
