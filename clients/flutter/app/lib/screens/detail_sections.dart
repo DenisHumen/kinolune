@@ -1214,22 +1214,30 @@ class CreditsRow extends StatelessWidget {
             semanticLabel: role.isEmpty ? p.name : '${p.name}, $role',
             builder: (context, _) => SizedBox.square(
               dimension: size,
-              child: ClipOval(child: _Avatar(person: p)),
+              // BUG-486: a screen reader says the name and the role once,
+              // not the initials and the words below as well.
+              child: ExcludeSemantics(
+                child: ClipOval(child: _Avatar(person: p)),
+              ),
             ),
           ),
           SizedBox(height: d.isTv ? 10 : 8),
-          Text(
-            p.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall?.copyWith(height: 1.2),
+          ExcludeSemantics(
+            child: Text(
+              p.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(height: 1.2),
+            ),
           ),
           if (role.isNotEmpty)
-            Text(
-              role,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall,
+            ExcludeSemantics(
+              child: Text(
+                role,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall,
+              ),
             ),
         ],
       ),

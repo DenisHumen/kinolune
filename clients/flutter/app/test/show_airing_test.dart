@@ -256,6 +256,8 @@ void main() {
         // The card is the last one of the row: no frame, the date.
         await _showRowEnd(t);
         final card = find.byKey(showUpcomingKey);
+        // BUG-486: a screen reader says it once.
+        expect(t.getSemantics(card).label, isNot(contains(l.airingCardTitle)));
         expect(card, findsOneWidget);
         expect(
           find.descendant(of: card, matching: find.text(date)),

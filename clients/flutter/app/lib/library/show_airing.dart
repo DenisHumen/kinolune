@@ -277,93 +277,100 @@ class UpcomingEpisodeCard extends StatelessWidget {
         semanticLabel: l.airingCardLabel(code, when),
         // BUG-205: only the tile lifts, the caption stays, as on the cards
         // of the episodes beside it.
-        builder: (context, focused) => SizedBox(
-          width: width,
-          child: AspectRatio(
-            aspectRatio: 16 / 9,
-            child: AnimatedContainer(
-              duration: KMotion.focus,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(radius),
-                color: KColors.onArt.withValues(alpha: focused ? .12 : .05),
-                border: Border.all(color: KColors.onArt.withValues(alpha: .18)),
-              ),
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.event_outlined,
-                    size: focused ? 30 : 26,
-                    color: KColors.textSecondary,
+        // BUG-486: the label says it all, the words are not read again.
+        builder: (context, focused) => ExcludeSemantics(
+          child: SizedBox(
+            width: width,
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: AnimatedContainer(
+                duration: KMotion.focus,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(radius),
+                  color: KColors.onArt.withValues(alpha: focused ? .12 : .05),
+                  border: Border.all(
+                    color: KColors.onArt.withValues(alpha: .18),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    when,
-                    key: const ValueKey('show-upcoming-date'),
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        (focused
-                                ? theme.textTheme.titleMedium
-                                : theme.textTheme.titleSmall)
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  if (countdown != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      countdown,
-                      maxLines: 1,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: KColors.textSecondary,
-                      ),
+                ),
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.event_outlined,
+                      size: focused ? 30 : 26,
+                      color: KColors.textSecondary,
                     ),
+                    const SizedBox(height: 8),
+                    Text(
+                      when,
+                      key: const ValueKey('show-upcoming-date'),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          (focused
+                                  ? theme.textTheme.titleMedium
+                                  : theme.textTheme.titleSmall)
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    if (countdown != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        countdown,
+                        maxLines: 1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: KColors.textSecondary,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
         ),
         // On a TV two lines as under the episodes beside it (DSN-067).
-        below: Padding(
-          padding: EdgeInsets.only(top: d.isTv ? tvPx(20) : 10),
-          child: SizedBox(
-            width: width,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              verticalDirection: d.isTv
-                  ? VerticalDirection.up
-                  : VerticalDirection.down,
-              children: [
-                Text(
-                  code,
-                  style: d.isTv
-                      ? TextStyle(
-                          fontSize: tvPx(25),
-                          height: 32 / 25,
-                          color: TvColours.textSecond,
-                        )
-                      : theme.textTheme.labelSmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  l.airingCardTitle,
-                  style: d.isTv
-                      ? TextStyle(
-                          fontSize: tvPx(29),
-                          height: 36 / 29,
-                          color: TvColours.textSecond,
-                        )
-                      : theme.textTheme.titleMedium?.copyWith(
-                          color: KColors.textSecondary,
-                        ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+        below: ExcludeSemantics(
+          child: Padding(
+            padding: EdgeInsets.only(top: d.isTv ? tvPx(20) : 10),
+            child: SizedBox(
+              width: width,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                verticalDirection: d.isTv
+                    ? VerticalDirection.up
+                    : VerticalDirection.down,
+                children: [
+                  Text(
+                    code,
+                    style: d.isTv
+                        ? TextStyle(
+                            fontSize: tvPx(25),
+                            height: 32 / 25,
+                            color: TvColours.textSecond,
+                          )
+                        : theme.textTheme.labelSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    l.airingCardTitle,
+                    style: d.isTv
+                        ? TextStyle(
+                            fontSize: tvPx(29),
+                            height: 36 / 29,
+                            color: TvColours.textSecond,
+                          )
+                        : theme.textTheme.titleMedium?.copyWith(
+                            color: KColors.textSecondary,
+                          ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
