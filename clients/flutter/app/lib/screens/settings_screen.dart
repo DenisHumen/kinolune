@@ -1452,6 +1452,9 @@ List<_Entry> _settingsEntries(BuildContext context) {
         if (_remoteAllowed(context)) l.settingsRemoteAllowed,
         if (_remotePanel(context)) l.settingsRemotePanel,
       ],
+      advancedParts: [
+        if (androidPlayerChoiceAvailable) l.settingsAndroidPlayer,
+      ],
       hints: [
         ...kOnlineSubtitlesWords,
         if (audioPassthroughAvailable) ...[
