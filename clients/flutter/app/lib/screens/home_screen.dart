@@ -50,6 +50,7 @@ import '../widgets/format.dart';
 import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/local_pictures.dart';
+import '../widgets/pad_unless_empty.dart';
 import '../widgets/reach_art.dart';
 import '../widgets/moon.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
@@ -355,17 +356,29 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Each of these keeps clear of the status bar and of the round
-            // profile button of a phone by itself (BUG-436).
-            const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
-            // BUG-072: another device of the user's is on the LAN.
-            const GrownUpsOnly(child: HomeFamilyBanner(padTop: true)),
-            // SUB-043: a source the other devices removed, cloud sync on.
-            const GrownUpsOnly(child: HomeOwnDevices(padTop: true)),
-            // SUB-030: what is counted, said before the first count.
-            const GrownUpsOnly(child: InstallCountNoticeBanner(padTop: true)),
-            // SUB-028: free Kinolune+ is ending.
-            const GrownUpsOnly(child: PlusFreeEndBanner(padTop: true)),
+            // Clear of the status bar and of the round profile button of a
+            // phone, once, and only when there is a card (BUG-436).
+            PadUnlessEmpty(
+              padding: EdgeInsets.only(
+                top: d.safeTop(context) + (d.isPhone ? 40 : 0),
+              ),
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  HomeLiveShelf(key: ValueKey('home-live')),
+                  // BUG-072: another device of the user's is on the LAN.
+                  GrownUpsOnly(child: HomeFamilyBanner()),
+                  // SUB-043: a source the other devices removed, cloud sync
+                  // on.
+                  GrownUpsOnly(child: HomeOwnDevices()),
+                  // SUB-030: what is counted, said before the first count.
+                  GrownUpsOnly(child: InstallCountNoticeBanner()),
+                  // SUB-028: free Kinolune+ is ending.
+                  GrownUpsOnly(child: PlusFreeEndBanner()),
+                ],
+              ),
+            ),
             Expanded(child: empty),
           ],
         ),
