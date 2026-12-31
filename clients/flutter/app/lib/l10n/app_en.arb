@@ -9699,7 +9699,7 @@
   "settingsGroupAbout": "About",
   "settingsGroupAboutSubtitle": "Version, health check, storage and diagnostics",
   "settingsGroupDevices": "Devices & sync",
-  "settingsGroupDevicesSubtitle": "Other screens, downloads, Trakt",
+  "settingsGroupDevicesSubtitle": "Other screens, downloads",
   "settingsGroupInterface": "Language & interface",
   "settingsGroupInterfaceSubtitle": "App language, audio and subtitle languages",
   "settingsGroupLibrary": "Library & sources",
