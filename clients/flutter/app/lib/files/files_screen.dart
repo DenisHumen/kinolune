@@ -756,15 +756,24 @@ Future<void> uploadInto(
   String dir, {
   String? placeName,
 }) async {
-  final conflict = await conflictFor(
-    context,
-    files,
-    sourceId,
-    dir,
-    picked.map((p) => p.name),
-  );
-  if (conflict == null || !context.mounted) return;
-  await files.enqueue(picked, sourceId: sourceId, dir: dir, conflict: conflict);
+  try {
+    final conflict = await conflictFor(
+      context,
+      files,
+      sourceId,
+      dir,
+      picked.map((p) => p.name),
+    );
+    if (conflict == null || !context.mounted) return;
+    await files.enqueue(
+      picked,
+      sourceId: sourceId,
+      dir: dir,
+      conflict: conflict,
+    );
+  } finally {
+    await files.dropUnused(picked);
+  }
   // Without a place it is the folder on screen: the queue below shows the
   // same, and a snack bar would lie on its progress (BUG-182).
   if (!context.mounted || placeName == null) return;

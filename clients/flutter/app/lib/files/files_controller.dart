@@ -418,6 +418,18 @@ class FilesController extends ChangeNotifier {
     return added;
   }
 
+  /// Deletes the app's own copies of [picked] that no upload took: nowhere
+  /// to put them, «Пропустить», an error. Nobody would delete a film left in
+  /// the cache (BUG-465).
+  Future<void> dropUnused(List<UploadRequest> picked) async {
+    final used = {for (final j in _jobs) j.localPath};
+    for (final r in picked) {
+      if (r.ownedCopy && !used.contains(r.localPath)) {
+        await _deleteLocal(r.localPath);
+      }
+    }
+  }
+
   /// Stops [job] and forgets it (its partial file on the source goes too).
   Future<void> cancelUpload(UploadJob job) async {
     _retryTimers.remove(job.id)?.cancel();
@@ -656,7 +668,9 @@ class FilesController extends ChangeNotifier {
       if (id == null || !writableTypes.contains(s.type) || !s.enabled) {
         continue;
       }
-      if (await writable(id)) out.add(s);
+      // A «no» is asked again: the folder may have been opened for writing
+      // since (BUG-465).
+      if (await writable(id, fresh: _writable[id] != true)) out.add(s);
     }
     return out;
   }

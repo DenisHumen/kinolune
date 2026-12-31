@@ -652,6 +652,23 @@ Future<List<UploadJob>> addToLibrary(
   List<UploadRequest> picked, {
   VoidCallback? onOpenDownloads,
 }) async {
+  final files = Services.read(context).filesControl;
+  try {
+    return await _addToLibrary(
+      context,
+      picked,
+      onOpenDownloads: onOpenDownloads,
+    );
+  } finally {
+    await files?.dropUnused(picked);
+  }
+}
+
+Future<List<UploadJob>> _addToLibrary(
+  BuildContext context,
+  List<UploadRequest> picked, {
+  VoidCallback? onOpenDownloads,
+}) async {
   if (picked.isEmpty) return const [];
   final s = Services.read(context);
   final files = s.filesControl;

@@ -13,6 +13,7 @@
 //     flutter test test/library_upload_test.dart
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -331,6 +332,7 @@ void main() {
     }) async {
       setSurface(t, size);
       files = FakeSourceFiles(
+        readOnly: {},
         now: () => DateTime(2026, 11, 24, 12),
         sizeOf: (_) => 1200 * 1000 * 1000,
       );
@@ -541,6 +543,38 @@ void main() {
       await settle(t, 6);
       expect(_key('library-uploads'), findsOneWidget);
       await capture(t, 'phone-downloads-shared');
+    });
+
+    testWidgets('a shared copy nobody took does not stay (BUG-465)', (t) async {
+      await open(t, formFactor: FormFactor.phone, size: const Size(412, 900));
+      final dir = Directory.systemTemp.createTempSync('pa-share');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File copy(String name) =>
+          File('${dir.path}/$name')..writeAsStringSync('x');
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+
+      // Nowhere to write.
+      files.readOnly.add(nas);
+      final film = copy('Dune.2021.mkv');
+      unawaited(shell.handleShared([film.path]));
+      await settle(t, 20);
+      expect(find.text(ru.libUploadNowhere), findsOneWidget);
+      expect(film.existsSync(), isFalse);
+
+      // Not for the library, beside a film that is: the film waits in the
+      // queue with its copy.
+      files.readOnly.clear();
+      final hold = files.holdUploads = Completer<void>();
+      final next = copy('Arrival.2016.mkv');
+      final other = copy('notes.xyz');
+      unawaited(shell.handleShared([next.path, other.path]));
+      await settle(t, 20);
+      expect(s.filesControl!.libraryUploads, hasLength(1));
+      expect(next.existsSync(), isTrue);
+      expect(other.existsSync(), isFalse);
+      hold.complete();
+      await settle(t, 20);
+      expect(next.existsSync(), isFalse);
     });
 
     testWidgets('«Добавить в медиатеку» on «Загрузки» picks a folder', (

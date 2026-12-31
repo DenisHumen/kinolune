@@ -90,6 +90,17 @@
                 <action android:name="com.google.android.gms.actions.SEARCH_ACTION"/>
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
+        </activity>
+        <!-- BUG-464: shares come through a screen that shows nothing and brings the open window forward; sent to
+             MainActivity they opened one more window each time. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:documentLaunchMode="never"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
             <!-- UI-035, LIB-027: «Поделиться → Kinolune» — movies, shows, music and disc images go to the library,
                  photos and camera videos to «Личное» (ShareBridge, lib/files/library_upload.dart). -->
             <intent-filter>
