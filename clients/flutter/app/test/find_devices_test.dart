@@ -766,8 +766,12 @@ void main() {
     expect(told, isEmpty);
     adult = true;
     await ask();
-    await ask();
+    pc.emitJoinRequests();
+    await pumpEventQueue();
     expect(told, ['ask MacBook Air']);
+    // It ran out, the device asks anew (BUG-652).
+    await ask();
+    expect(told, ['ask MacBook Air', 'ask MacBook Air']);
   });
 
   // ------------------------------------------- languages, large text

@@ -143,6 +143,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// first stop of the remote in the page (DSN-028 №1; TV starts in the
   /// menu, 01 §4.2, and Down lands here).
   final _mainAction = FocusNode(debugLabel: 'home-main-action');
+
+  /// An empty Home shows the card of the devices nearby.
+  final _joinOffered = ValueNotifier(false);
   StreamSubscription<List<ContinueEntry>>? _continueSub;
   StreamSubscription<List<UpNextEntry>>? _nextSub;
   StreamSubscription<List<HomeShelf>>? _recentSub, _shelvesSub;
@@ -213,6 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _shelves.dispose();
     _starred.dispose();
     _mainAction.dispose();
+    _joinOffered.dispose();
     super.dispose();
   }
 
@@ -308,6 +312,8 @@ class _HomeScreenState extends State<HomeScreen> {
         // DSN-054: the glass moon is the lamp of a Home without films.
         empty: MoonPage(
           key: const ValueKey('home-empty'),
+          // Three buttons, one under the other on a phone (BUG-650).
+          wordsRoom: d.isPhone ? 370 : 290,
           title: l.homeEmptyTitle,
           // BUG-337: the sources are the parent's to choose.
           message: restricted ? l.profilesKidEmptyHint : l.homeEmptyMessage,
@@ -367,20 +373,33 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: EdgeInsets.only(
                       top: d.safeTop(context) + (d.isPhone ? 40 : 0),
                     ),
-                    child: const Column(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        HomeLiveShelf(key: ValueKey('home-live')),
+                        const HomeLiveShelf(key: ValueKey('home-live')),
                         // BUG-072: another device of the user's is on the LAN.
-                        GrownUpsOnly(child: HomeFamilyBanner()),
+                        GrownUpsOnly(
+                          child: HomeFamilyBanner(
+                            onOffer: (offered) => _joinOffered.value = offered,
+                          ),
+                        ),
                         // SUB-043: a source the other devices removed, cloud sync
                         // on.
-                        GrownUpsOnly(child: HomeOwnDevices()),
+                        const GrownUpsOnly(child: HomeOwnDevices()),
                         // SUB-030: what is counted, said before the first count.
-                        GrownUpsOnly(child: InstallCountNoticeBanner()),
+                        // BUG-650: after the answer to the card above, two of
+                        // them push «Добавить фильмы» off a phone's screen.
+                        ValueListenableBuilder<bool>(
+                          valueListenable: _joinOffered,
+                          builder: (context, offered, notice) =>
+                              offered ? const SizedBox.shrink() : notice!,
+                          child: const GrownUpsOnly(
+                            child: InstallCountNoticeBanner(),
+                          ),
+                        ),
                         // SUB-028: free Kinolune+ is ending.
-                        GrownUpsOnly(child: PlusFreeEndBanner()),
+                        const GrownUpsOnly(child: PlusFreeEndBanner()),
                       ],
                     ),
                   ),

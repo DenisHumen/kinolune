@@ -465,13 +465,14 @@ class SyncChannelsModel extends ChangeNotifier {
 
   /// The channels sync through which is paused. A folder the app found by
   /// itself and no other device uses yet has nobody to wait for (BUG-473).
+  /// Another device or an own server that is switched off is an ordinary
+  /// evening, not a trouble, until something waits for it (BUG-655).
   List<SyncChannelState> get paused => [
     for (final c in channels)
       if (c.paused &&
-          !(c.target.sourceId == _folder.sourceId &&
-              _folder.enabled &&
-              _folder.mode == FolderSyncMode.auto &&
-              _folder.devices == 0))
+          (_folder.enabled && c.target.sourceId == _folder.sourceId
+              ? _folder.mode != FolderSyncMode.auto || _folder.devices != 0
+              : c.pending > 0))
         c,
   ];
 
