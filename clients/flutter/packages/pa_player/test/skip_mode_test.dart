@@ -167,6 +167,39 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('instant: opened inside the credits, they are not skipped '
+      '(BUG-480)', (t) async {
+    final h = _Harness(SkipMode.instant)..loadNext = _episode2;
+    await h.open(t, startMs: 29 * 60000);
+    await h.advance(t, const Duration(seconds: 2));
+    expect(h.seeks, isEmpty);
+    expect(h.opens, 1);
+    expect(find.byKey(const ValueKey('up-next')), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('instant: the next episode waits for «Still watching?» '
+      '(BUG-480)', (t) async {
+    final h = _Harness(SkipMode.instant)..loadNext = _episode2;
+    await h.open(t, startMs: 27 * 60000);
+    final sleep = t
+        .state<PlayerScreenState>(find.byType(PlayerScreen))
+        .sleepTimer;
+    sleep
+      ..stillWatchingAfter = 1
+      ..autoAdvanced();
+    await h.engine.seek(const Duration(minutes: 27, seconds: 59));
+    await h.advance(t, const Duration(seconds: 2));
+    await h.advance(t, const Duration(seconds: 2));
+    expect(sleep.asking, isTrue);
+    expect(h.opens, 1);
+    sleep.stillWatching();
+    await h.advance(t, const Duration(seconds: 1));
+    expect(h.opens, 2);
+    expect(h.engine.uris, ['/m/e2.mkv']);
+    await _close(t);
+  });
+
   testWidgets('the media Next key during the credits: the old countdown does '
       'not start the episode again (BUG-233)', (t) async {
     final h = _Harness(SkipMode.button)..loadNext = _episode2;

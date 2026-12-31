@@ -280,7 +280,8 @@ void main() {
     await t.tap(find.byKey(const ValueKey('up-next-play')));
     await t.pump();
     expect(h.engine.uris.last, '/a/e4.mkv');
-    expect(h.reported, contains(_length.inMilliseconds));
+    // The last word: a place in the ending would be where it opens next time.
+    expect(h.reported.last, _length.inMilliseconds);
     await _close(t);
   });
 

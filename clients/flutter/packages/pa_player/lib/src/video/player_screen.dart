@@ -1757,29 +1757,36 @@ class PlayerScreenState extends State<PlayerScreen>
       _autoSegment = seg;
       _autoEntry = s.position;
     }
+    // Opened inside the credits: the viewer wants to see them. Skipped at
+    // once, the item would only flash up and be over (BUG-480).
+    final start = Duration(milliseconds: request.startPositionMs);
+    if (seg.kind == SkipKind.credits && start >= seg.start && start < seg.end) {
+      return;
+    }
     if (!s.playing) return;
     // Standing on the place asked for, the file may still be opening or the
     // jump before this one be under way: a seek now is lost (BUG-480).
-    if (s.position == _autoJump ||
-        s.position == Duration(milliseconds: request.startPositionMs)) {
-      return;
-    }
+    if (s.position == _autoJump || s.position == start) return;
     if (mode == SkipMode.auto &&
         s.position - _autoEntry < widget.autoSkipDelay) {
       return;
     }
-    _autoSkipped.add(seg);
-    _autoSegment = null;
     // Credits up to the end: on to the next item if there is one.
     final next = _next;
     final toEnd =
         s.duration > Duration.zero &&
         s.duration - seg.end <= const Duration(seconds: 5);
-    if (seg.kind == SkipKind.credits &&
+    final goesOn =
+        seg.kind == SkipKind.credits &&
         toEnd &&
         next != null &&
         !next.franchise &&
-        !sleepTimer.holdsUpNext) {
+        !sleepTimer.holdsUpNext;
+    // A question is open: the next item waits for the answer, as its card.
+    if (goesOn && _cardWaits) return;
+    _autoSkipped.add(seg);
+    _autoSegment = null;
+    if (goesOn) {
       playNext(next, auto: true);
       return;
     }
@@ -1804,7 +1811,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _retryAt = null;
     if (auto) sleepTimer.autoAdvanced();
     _markWatchedFromCredits();
-    _progress?.close();
+    _progress?.close(atEnd: _watchedFromCredits);
     _progress = null;
     next.onStart?.call();
     final old = request.trickplay;
