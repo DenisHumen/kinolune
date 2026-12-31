@@ -8,6 +8,8 @@ import '../l10n/l10n.dart';
 
 String formatRuntime(AppLocalizations l, int? ms) {
   if (ms == null || ms <= 0) return '';
+  // A clip of a phone is often shorter than a minute (BUG-516).
+  if (ms < 60000) return l.formatSeconds((ms / 1000).ceil());
   final m = (ms / 60000).round();
   if (m < 60) return l.formatMinutes(m);
   return l.formatHoursMinutes(m ~/ 60, m % 60);

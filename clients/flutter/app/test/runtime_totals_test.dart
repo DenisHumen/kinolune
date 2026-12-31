@@ -171,6 +171,11 @@ void main() {
       expect(formatSpan(ru, (130 * 60 + 25) * _min), '130 ч');
       expect(formatSpan(en, 30 * 1000), '1 min');
       expect(formatSpan(ru, 45 * _min, approx: true), '≈45 мин');
+      // BUG-516: a clip shorter than a minute is not «0 min».
+      expect(formatRuntime(ru, 9400), '10 с');
+      expect(formatRuntime(en, 59000), '59 sec');
+      expect(formatRuntime(en, 61000), '1 min');
+      expect(formatRuntime(en, 0), '');
     });
 
     test('show line: total, left, watched, nothing started', () {

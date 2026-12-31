@@ -3828,6 +3828,14 @@
       }
     }
   },
+  "formatSeconds": "{seconds} sec",
+  "@formatSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "formatTotal": "{time} total",
   "@formatTotal": {
     "description": "UI-056: total runtime of a show, a season or a movie, e.g. «21 h 40 min total».",

@@ -879,6 +879,7 @@
   "formatLeft": "осталось {time}",
   "formatMinutes": "{minutes} мин",
   "formatMinutesLeft": "осталось {minutes} мин",
+  "formatSeconds": "{seconds} с",
   "formatTotal": "всего {time}",
   "formatUnderMinuteLeft": "осталось меньше минуты",
   "frameSearchNoticeBody": "Чтобы узнать аниме, которое не нашлось по названию, Kinolune отправит несколько кадров из файла (до 10 на серию) на сторонний сервис trace.moe. Имя файла и другие данные не передаются, trace.moe кадры не хранит.",
