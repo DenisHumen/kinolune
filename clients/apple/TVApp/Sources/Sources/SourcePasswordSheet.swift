@@ -25,7 +25,7 @@ struct SourcePasswordSheet: View {
                 PaIcon.networkShare.image()
                     .resizable()
                     .frame(width: 48, height: 48)
-                    .foregroundStyle(palette.accent)
+                    .foregroundStyle(palette.text)
                 Text("Enter the password for «\(sourceName)»")
                     .font(.system(size: 38, weight: .bold))
                     .foregroundStyle(palette.text)
@@ -35,7 +35,7 @@ struct SourcePasswordSheet: View {
                 ? "The source did not accept this password. Try again."
                 : "This library came from another device. Its passwords stay there, so Apple TV asks once and keeps the password in its Keychain.")
                 .font(.system(size: 26))
-                .foregroundStyle(refused ? palette.accent : palette.textMuted)
+                .foregroundStyle(refused ? palette.danger : palette.accent2)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier(refused ? "source-password-refused" : "source-password-note")
             if let username, !username.isEmpty {
@@ -60,7 +60,7 @@ struct SourcePasswordSheet: View {
         }
         .padding(56)
         .frame(width: 1200, alignment: .leading)
-        .glass(.thick, cornerRadius: 48)
+        .glass(.thick)
         .onAppear { field = true }
         .onExitCommand(perform: onCancel)
         .accessibilityElement(children: .contain)

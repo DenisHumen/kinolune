@@ -352,7 +352,7 @@ void main() {
     await settle(t, 2);
   });
 
-  testWidgets('TV: the menu key opens it, no Share, focus walks the row', (
+  testWidgets('TV: the menu key opens it, no Share, the card stays lit', (
     t,
   ) async {
     final (s, _) = await _services();
@@ -370,19 +370,25 @@ void main() {
     await settle(t, 2);
     await t.sendKeyEvent(LogicalKeyboardKey.contextMenu);
     await settle(t, 6);
-    expect(_menuOpen(), isTrue);
     expect(_key('item-menu-share'), findsNothing);
-    // The focus starts on Watch and the arrows walk the quick row.
+    // Beside the card, which is lit: no second picture of it.
+    expect(_key('long-press-menu-lit'), findsOneWidget);
+    expect(_key('long-press-menu-preview'), findsNothing);
+    expect(
+      t.getRect(_key('item-menu-play')).overlaps(t.getRect(_card('m-alpha'))),
+      isFalse,
+    );
+    // The focus starts on Watch and the arrows walk the rows.
     expect(_focusedEntry(), 'item-menu-play');
-    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await settle(t, 2);
     expect(_focusedEntry(), 'item-menu-trailer');
-    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await settle(t, 2);
     expect(_focusedEntry(), 'item-menu-favorite');
     await t.binding.handlePopRoute();
     await settle(t, 6);
-    expect(_menuOpen(), isFalse);
+    expect(_key('long-press-menu-lit'), findsNothing);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

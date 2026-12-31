@@ -1009,6 +1009,8 @@ impl Client {
                     duration_ms: None,
                     subtitle_stream: None,
                     drawn_subtitle_stream: None,
+                    audio_streams: None,
+                    subtitle_streams: None,
                 })
             }
             other => other,

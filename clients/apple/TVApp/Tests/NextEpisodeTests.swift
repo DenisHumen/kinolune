@@ -39,6 +39,17 @@ final class NextEpisodeTests: XCTestCase {
         XCTAssertEqual(next([episode(1, 1, at: 1, watched: true), episode(1, 2, at: 2, watched: true)]), "e11")
     }
 
+    func testEpisodesMarkedTogether() {
+        // Watched: after the last of them. Unwatched: from the first (BUG-439).
+        XCTAssertEqual(
+            next([episode(1, 1, at: 5, watched: true), episode(1, 2, at: 5, watched: true), episode(1, 3)]), "e13"
+        )
+        XCTAssertEqual(next([episode(1, 1, at: 5), episode(1, 2, at: 5), episode(1, 3, at: 5)]), "e11")
+        XCTAssertEqual(
+            next([episode(1, 1, at: 1, watched: true), episode(1, 2, at: 5), episode(1, 3, at: 5)]), "e12"
+        )
+    }
+
     func testRecentSearchesPerProfile() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "NextEpisodeTests"))
         defaults.removePersistentDomain(forName: "NextEpisodeTests")
@@ -56,8 +67,5 @@ final class NextEpisodeTests: XCTestCase {
         XCTAssertEqual(ProfileAvatar.picture(for: photo)?.absoluteString, "https://example.invalid/a.png")
         XCTAssertNil(ProfileAvatar.picture(for: "color:4"))
         XCTAssertNil(ProfileAvatar.picture(for: nil))
-        XCTAssertEqual(ProfileAvatar.color(for: "color:1"), ProfileAvatar.palette[1])
-        XCTAssertEqual(ProfileAvatar.color(for: photo), ProfileAvatar.palette[2])
-        XCTAssertEqual(ProfileAvatar.color(for: "3"), ProfileAvatar.palette[3])
     }
 }

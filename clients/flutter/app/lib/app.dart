@@ -51,6 +51,7 @@ import 'platform/system_index.dart';
 import 'platform/system_shortcuts.dart';
 import 'platform/title_handoff.dart';
 import 'platform/window_controls.dart';
+import 'profiles/ask_on_wake.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
@@ -217,6 +218,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     // Before the one of the navigator: what lies over the pages goes first.
     WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
+    if (!AppConfig.demo) widget.services.openDemo = _useDemo;
     registerAppLicenses();
     usePlayerCovers();
     _lifecycle;
@@ -572,51 +574,56 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   }
 
   Widget _noticesInner(Widget child, Widget? standing) => PersonalPrivacy(
-    child: RemoteInputHost(
-      sync: _services.sync,
-      notices: _services.notices,
-      navigatorKey: _navigatorKey,
-      tv: _formFactor == FormFactor.tv,
-      phone: _formFactor == FormFactor.phone,
-      // SUB-005: the TV's card and the phone's notice (UI-027).
-      appNotifier: _services.notifier,
-      // UI-050: a phone controls the player here.
-      child: RemoteTargetHost(
-        services: _services,
+    // DSN-073: a TV that wakes up asks who is watching.
+    child: AskOnWake(
+      enabled: _formFactor == FormFactor.tv,
+      child: RemoteInputHost(
+        sync: _services.sync,
+        notices: _services.notices,
         navigatorKey: _navigatorKey,
-        enabled: _formFactor != FormFactor.phone,
-        goHome: _goHome,
-        // SYNC-015: «“TV” wants to join» on every trusted device.
-        child: TwitchWatchHost(
-          controller: _services.twitchWatch,
-          notifier: _services.notifier,
+        tv: _formFactor == FormFactor.tv,
+        phone: _formFactor == FormFactor.phone,
+        // SUB-005: the TV's card and the phone's notice (UI-027).
+        appNotifier: _services.notifier,
+        // UI-050: a phone controls the player here.
+        child: RemoteTargetHost(
+          services: _services,
           navigatorKey: _navigatorKey,
-          phone: _formFactor == FormFactor.phone,
-          tv: _formFactor == FormFactor.tv,
-          child: FamilyJoinHost(
-            sync: _services.sync,
-            canShareSources: () => hasShareableSources(_services.sourceManager),
-            profiles: _services.profileControl,
-            account: accountOffered
-                ? () => sharedAccountController(_services.secureStore)
-                : null,
-            held: PlayerScreen.anyOpen,
+          enabled: _formFactor != FormFactor.phone,
+          goHome: _goHome,
+          // SYNC-015: «“TV” wants to join» on every trusted device.
+          child: TwitchWatchHost(
+            controller: _services.twitchWatch,
+            notifier: _services.notifier,
             navigatorKey: _navigatorKey,
-            child: InAppNoticeHost(
-              notices: _services.notices,
-              navigatorKey: _navigatorKey,
-              // BUG-016: cards wait while a video plays.
+            phone: _formFactor == FormFactor.phone,
+            tv: _formFactor == FormFactor.tv,
+            child: FamilyJoinHost(
+              sync: _services.sync,
+              canShareSources: () =>
+                  hasShareableSources(_services.sourceManager),
+              profiles: _services.profileControl,
+              account: accountOffered
+                  ? () => sharedAccountController(_services.secureStore)
+                  : null,
               held: PlayerScreen.anyOpen,
-              // BUG-177: and while a dialog or a menu is open.
-              popups: PopupRouteWatch.open,
-              // DSN-053: under the floating bar of the sections.
-              top: AppShell.chromeTop,
-              standing: standing,
-              // SUB-023: unlocked achievements, over a playing video too.
-              child: AchievementWindowHost(
-                controller: _services.achievements,
-                held: ForeignPlayer.open,
-                child: child,
+              navigatorKey: _navigatorKey,
+              child: InAppNoticeHost(
+                notices: _services.notices,
+                navigatorKey: _navigatorKey,
+                // BUG-016: cards wait while a video plays.
+                held: PlayerScreen.anyOpen,
+                // BUG-177: and while a dialog or a menu is open.
+                popups: PopupRouteWatch.open,
+                // DSN-053: under the floating bar of the sections.
+                top: AppShell.chromeTop,
+                standing: standing,
+                // SUB-023: unlocked achievements, over a playing video too.
+                child: AchievementWindowHost(
+                  controller: _services.achievements,
+                  held: ForeignPlayer.open,
+                  child: child,
+                ),
               ),
             ),
           ),

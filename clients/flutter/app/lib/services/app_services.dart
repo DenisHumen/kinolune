@@ -252,7 +252,11 @@ class AppServices extends ChangeNotifier {
   void _followLinks() {
     // NET-016: what the music player plays reaches Subsonic servers.
     if (subsonic case final link?) {
-      scrobbler ??= MusicScrobbler(player: music, link: link)..start();
+      scrobbler ??= MusicScrobbler(
+        player: music,
+        link: link,
+        quiet: () => watchesAsGuest,
+      )..start();
     }
     // SYNC-011: watched marks and ratings with Trakt, now and every 6 h.
     if (trakt case final link?) traktSync ??= TraktAutoSync(link)..start();
@@ -674,6 +678,7 @@ class AppServices extends ChangeNotifier {
     player: music,
     secureStore: secureStore,
     profileId: _activeSyncId,
+    quiet: () => watchesAsGuest,
   );
 
   /// The poster and backdrop cache (LIB-013) for Settings → Storage; null
@@ -693,6 +698,10 @@ class AppServices extends ChangeNotifier {
   /// start (LIB-015): the app kept SMB passwords under the v0 id.
   final Map<String, String> v0SourceIds;
   final Preferences preferences;
+
+  /// Opens the built-in sample library (PKG-013), set by the app; null: there
+  /// is none to open, or this is it.
+  Future<void> Function()? openDemo;
   late final MusicPlayerController music;
 
   /// Audiobooks and their player (MUS-018), made on first use.
@@ -701,6 +710,7 @@ class AppServices extends ChangeNotifier {
     music: music,
     preferences: preferences,
     engineFactory: playerEngineFactory,
+    quiet: () => watchesAsGuest,
   );
   AudiobookService? _audiobooks;
 
@@ -1347,6 +1357,14 @@ class AppServices extends ChangeNotifier {
   /// Profiles other than the library's own (the demo, tests).
   final LibraryProfiles? profileStore;
 
+  /// Nothing that is played is written down ([ProfileController.guest]).
+  bool get watchesAsGuest => profileControl.guest;
+
+  /// Where a player that opens now keeps the place of what it plays: nowhere
+  /// for a guest, to its end.
+  Future<void> Function(Progress) get keepsPlace =>
+      watchesAsGuest ? (_) async {} : library.saveProgress;
+
   /// Profiles and parental control in the app (UI-015): the picker, PINs,
   /// App Lock, Search Lock, sections hidden for restricted profiles.
   late final ProfileController profileControl = ProfileController(
@@ -1970,7 +1988,21 @@ class AppServices extends ChangeNotifier {
         if (any) notifyListeners();
       }),
       currentAccountController?.cameToFront() ?? Future.value(),
+      _readTraktAgain(),
     ]);
+  }
+
+  /// The same for Trakt, whose sign-in the core keeps: what was watched
+  /// since goes there at once, not with the sync hours later.
+  Future<void> _readTraktAgain() async {
+    try {
+      if (!(await trakt?.readAgain() ?? false)) return;
+    } catch (e) {
+      debugPrint('Trakt sign-in not read again: $e');
+      return;
+    }
+    notifyListeners();
+    unawaited(traktSync?.run() ?? Future.value());
   }
 
   /// Starts the sync service if devices are paired; [initFirst] listens to

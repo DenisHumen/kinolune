@@ -75,6 +75,7 @@
 "Go to Show" = "До серіалу";
 "%lld%% watched" = "Переглянуто %lld %%";
 "%lld min" = "%lld хв";
+"%lld min left" = "Залишилося %lld хв";
 "S%lld · E%lld" = "С%1$lld · Е%2$lld";
 "Season %lld" = "Сезон %lld";
 "Specials" = "Спецвипуски";

@@ -67,7 +67,9 @@ Future<bool> castItem(
   final playbackUri = await playbackUriOf(library, item);
   if (!context.mounted) return false;
 
-  final reporter = JellyfinReporter(services.jellyfin);
+  final reporter = JellyfinReporter(
+    services.watchesAsGuest ? null : services.jellyfin,
+  );
   final journal = services.forYou.recorder();
   final request = CastRequest(
     itemId: item.id,

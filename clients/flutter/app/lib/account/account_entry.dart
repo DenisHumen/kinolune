@@ -143,19 +143,21 @@ class AccountCard extends StatelessWidget {
             final ink = plaque ? KColors.focusLabel : null;
             return AnimatedContainer(
               duration: PaMotion.of(context).duration(KMotion.focus),
-              margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
+              margin: d.isTv ? tvRowMargin : EdgeInsets.zero,
               constraints: BoxConstraints(minHeight: d.isTv ? 56 : 64),
               padding: EdgeInsets.symmetric(
-                horizontal: d.isTv ? 14 - tvPlaqueGap : 12,
+                horizontal: d.isTv ? 16 : 12,
                 vertical: d.isTv ? 6 : 10,
               ),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(d.controlRadius),
+                borderRadius: BorderRadius.circular(
+                  d.isTv ? tvRowRadius : d.controlRadius,
+                ),
                 color: plaque
                     ? KColors.focusFill
                     : focused
                     ? KColors.overlay(.09)
-                    : KColors.overlay(0),
+                    : settingsRowColour(context),
               ),
               child: Row(
                 children: [

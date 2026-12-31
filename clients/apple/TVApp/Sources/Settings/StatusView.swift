@@ -59,7 +59,6 @@ struct StatusView: View {
         }
         .navigationTitle("Status")
         .accessibilityIdentifier("screen-status")
-        .padding(.horizontal, Theme.safeHorizontal)
         .v2Background()
         .task {
             status = await profiles.status()

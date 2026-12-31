@@ -143,6 +143,9 @@ final class PlayerModel: ObservableObject {
     /// Called when the player should close (Menu at the top level, the end
     /// of the last episode).
     var onClose: (() -> Void)?
+    /// DSN-055: nothing leaves or starts by itself while VoiceOver reads the
+    /// screen; the end of the file still goes on to the next episode.
+    var autoAdvance: @MainActor () -> Bool = { !UIAccessibility.isVoiceOverRunning }
     /// UI-050: the phones of the family that show and control this player.
     private let remote: RemoteLink
 
@@ -359,7 +362,7 @@ final class PlayerModel: ObservableObject {
             lastTickMs = target.startPositionMs
             waitingForLoad = reused
             try backend.open(OpenRequest(
-                items: [MediaSource(uri: Self.mediaURI(target.uris), title: target.title)],
+                items: [MediaSource(uri: Self.mediaURI(target, for: backend), title: target.title)],
                 index: 0, startPositionMs: target.startPositionMs, play: !inBackground
             ))
             if inBackground { backend.setVideoSuspended(true) }
@@ -412,6 +415,13 @@ final class PlayerModel: ObservableObject {
     /// of the core in-process (`pa-core://`, `MPVEngine.path`).
     static func mediaURI(_ uris: [String]) -> String {
         MPVEDL.uri(parts: uris)
+    }
+
+    /// The system player opens HLS of the own server where there is one; the
+    /// engine that takes over plays the file itself (PLAY-APL-002).
+    private static func mediaURI(_ target: PlayTarget, for backend: PlayerBackend) -> String {
+        if backend.engines.first == .avFoundation, let hls = target.systemUri { return hls }
+        return mediaURI(target.uris)
     }
 
     /// Saves the position and closes the engine. Safe to call twice, and
@@ -610,7 +620,7 @@ final class PlayerModel: ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                guard let self, self.playing, self.panel == nil, self.scrubMs == nil else { return }
+                guard let self, self.playing, self.panel == nil, self.scrubMs == nil, self.autoAdvance() else { return }
                 self.hideOSD()
             }
         }
@@ -860,7 +870,7 @@ final class PlayerModel: ObservableObject {
                 guard !Task.isCancelled else { return }
                 let done: Bool = await MainActor.run {
                     guard let self, self.upNextVisible else { return true }
-                    if self.playing { self.upNextSeconds -= 1 }
+                    if self.playing, self.autoAdvance() { self.upNextSeconds -= 1 }
                     if self.upNextSeconds <= 0 {
                         self.playNext()
                         return true
