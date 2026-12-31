@@ -5,15 +5,24 @@
 // iPhone, an iPad and a Mac (BUG-458). Windows and Linux have none: the
 // caller copies the text instead (TWI-040 clips, UI-063 card menu).
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// The share channel of the shell.
 const _shareChannel = MethodChannel('app.kinolune/share');
 
-/// Hands [text] to the system share menu; false where there is none.
-Future<bool> shareText(String text) async {
+/// Hands [text] to the system share menu; false where there is none. [title]
+/// says what it is at the top of the menu of an iPhone and an iPad.
+Future<bool> shareText(String text, {String? title}) async {
+  final apple =
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
   try {
-    return await _shareChannel.invokeMethod<bool>('shareText', text) ?? false;
+    return await _shareChannel.invokeMethod<bool>(
+          'shareText',
+          apple ? {'text': text, 'title': ?title} : text,
+        ) ??
+        false;
   } on MissingPluginException {
     return false;
   } on PlatformException {

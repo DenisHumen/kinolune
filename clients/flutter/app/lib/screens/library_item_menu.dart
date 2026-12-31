@@ -418,7 +418,7 @@ Future<void> showLibraryItemMenu(
       await _playTrailer(context, services, item, language);
     case LibraryItemAction.share:
       final link = AppLink.item(item.id);
-      if (await shareText(link)) {
+      if (await shareText(link, title: item.title)) {
         Haptics.play(HapticEvent.success);
       } else if (context.mounted) {
         await _copyLink(context, link);
