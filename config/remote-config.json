@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 5,
-  "issued_at": "2026-12-09T12:00:00Z",
+  "serial": 6,
+  "issued_at": "2026-12-31T00:00:00Z",
   "refresh": {
     "interval_secs": 21600,
     "retry_secs": 1800
@@ -12,7 +12,8 @@
     "twitch.chat_replay": false,
     "twitch.archive": false,
     "twitch.panels_gql": true,
-    "plus.enabled": false
+    "plus.enabled": true,
+    "plus.relay": true
   },
   "kill_switches": [
     {
@@ -20,6 +21,17 @@
       "min_app_version": "0.1.0",
       "max_app_version": "0.1.0",
       "reason": "builds before TWI-030 (alpha.7-19 report 0.1.0): native player not tested there"
+    },
+    {
+      "feature": "plus.enabled",
+      "platforms": [
+        "android",
+        "linux",
+        "macos",
+        "tvos",
+        "windows"
+      ],
+      "reason": "sold only in the App Store for iPhone and iPad so far"
     }
   ],
   "twitch": {
