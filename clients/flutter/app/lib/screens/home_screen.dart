@@ -353,33 +353,49 @@ class _HomeScreenState extends State<HomeScreen> {
       // TWI-046: live streams above an empty library too (a Streams-only
       // user); the row takes no room when there is nothing live.
       return BelowBar(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Clear of the status bar and of the round profile button of a
-            // phone, once, and only when there is a card (BUG-436).
-            PadUnlessEmpty(
-              padding: EdgeInsets.only(
-                top: d.safeTop(context) + (d.isPhone ? 40 : 0),
-              ),
-              child: const Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  HomeLiveShelf(key: ValueKey('home-live')),
-                  // BUG-072: another device of the user's is on the LAN.
-                  GrownUpsOnly(child: HomeFamilyBanner()),
-                  // SUB-043: a source the other devices removed, cloud sync
-                  // on.
-                  GrownUpsOnly(child: HomeOwnDevices()),
-                  // SUB-030: what is counted, said before the first count.
-                  GrownUpsOnly(child: InstallCountNoticeBanner()),
-                  // SUB-028: free Kinolune+ is ending.
-                  GrownUpsOnly(child: PlusFreeEndBanner()),
-                ],
-              ),
+        // One page: a card opened with «Подробнее» on the smallest phone is
+        // taller than the room (BUG-456). Without cards nothing scrolls here.
+        child: CustomScrollView(
+          primary: false,
+          slivers: [
+            SliverToBoxAdapter(
+              child:
+                  // Clear of the status bar and of the round profile button of a
+                  // phone, once, and only when there is a card (BUG-436).
+                  PadUnlessEmpty(
+                    padding: EdgeInsets.only(
+                      top: d.safeTop(context) + (d.isPhone ? 40 : 0),
+                    ),
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        HomeLiveShelf(key: ValueKey('home-live')),
+                        // BUG-072: another device of the user's is on the LAN.
+                        GrownUpsOnly(child: HomeFamilyBanner()),
+                        // SUB-043: a source the other devices removed, cloud sync
+                        // on.
+                        GrownUpsOnly(child: HomeOwnDevices()),
+                        // SUB-030: what is counted, said before the first count.
+                        GrownUpsOnly(child: InstallCountNoticeBanner()),
+                        // SUB-028: free Kinolune+ is ending.
+                        GrownUpsOnly(child: PlusFreeEndBanner()),
+                      ],
+                    ),
+                  ),
             ),
-            Expanded(child: empty),
+            SliverLayoutBuilder(
+              builder: (context, box) {
+                final cards = box.precedingScrollExtent;
+                final room = box.viewportMainAxisExtent - cards;
+                return SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: cards > 0 ? math.max(room, 420) : room,
+                    child: empty,
+                  ),
+                );
+              },
+            ),
           ],
         ),
       );
