@@ -234,7 +234,7 @@ void main() {
     await close(t);
   });
 
-  testWidgets('without a network no server is blamed (BUG-458)', (t) async {
+  testWidgets('without a network no server is blamed (BUG-627)', (t) async {
     await open(t, device: FormFactor.phone);
     server.online = false;
     monitor.targets = [target(Availability.noNetwork, server.sourceId)];

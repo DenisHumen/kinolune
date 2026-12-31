@@ -1320,7 +1320,7 @@ class _DownloadsEntry extends StatelessWidget {
         key: const ValueKey('nav-downloads'),
         tooltip: '$title · $subtitle',
         onPressed: shell.openDownloads,
-        // BUG-459: the number on the sign is not the name of the button.
+        // BUG-628: the number on the sign is not the name of the button.
         icon: ExcludeSemantics(child: icon),
       );
     }

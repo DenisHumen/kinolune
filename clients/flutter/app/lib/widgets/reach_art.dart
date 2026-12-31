@@ -256,7 +256,7 @@ class ServerOffNotice extends StatelessWidget {
             : null;
         final off = silent.isEmpty ? all : silent;
         final shown = reach.value.isNotEmpty && off.isNotEmpty;
-        // BUG-458: a phone in flight mode blames no server.
+        // BUG-627: a phone in flight mode blames no server.
         final noNetwork = _noNetwork(services, off);
         final here =
             services.offline?.downloads.any(

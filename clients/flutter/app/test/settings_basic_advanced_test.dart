@@ -483,7 +483,7 @@ void main() {
     // The own app is still there for whoever opens the rare rows.
     await _tapSwitch(t, 'devices');
     expect(_section('trakt'), findsOneWidget);
-    // BUG-457: only the user's own app, no word of what the build lacks.
+    // BUG-626: only the user's own app, no word of what the build lacks.
     expect(find.text(_en.traktOwnClientTitle), findsOneWidget);
     expect(find.text(_en.traktNotConfigured), findsNothing);
     s.traktSync?.dispose();

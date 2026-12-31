@@ -71,7 +71,7 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
       title: 'Trakt', // l10n-ignore
       subtitle: l.traktNotEndorsed,
       children: [
-        // BUG-457: without a key there is only the user's own app below.
+        // BUG-626: without a key there is only the user's own app below.
         if (trakt.configured)
           ValueListenableBuilder<String?>(
             valueListenable: trakt.account,

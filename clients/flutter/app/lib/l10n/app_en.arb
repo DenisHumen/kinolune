@@ -6690,11 +6690,11 @@
   },
   "outOfReachNoNetworkHere": "What is downloaded plays now. The grey cards come back to life together with the network.",
   "@outOfReachNoNetworkHere": {
-    "description": "BUG-458: second line of the notice over the films when the device itself has no network and something is downloaded."
+    "description": "BUG-627: second line of the notice over the films when the device itself has no network and something is downloaded."
   },
   "outOfReachNoNetworkWait": "The grey cards come back to life together with the network.",
   "@outOfReachNoNetworkWait": {
-    "description": "BUG-458: second line of that notice when nothing is downloaded."
+    "description": "BUG-627: second line of that notice when nothing is downloaded."
   },
   "outOfReachOpenDownloads": "Downloads",
   "@outOfReachOpenDownloads": {

@@ -2534,7 +2534,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   /// «Back» of the system, a gesture or a button that is no key (Android 16):
-  /// it puts away what the Back key puts away first (BUG-456).
+  /// it puts away what the Back key puts away first (BUG-625).
   void _systemBack() {
     if (sleepTimer.asking) return sleepTimer.stillWatching();
     if (thread case final t? when t.open) return t.cancel();

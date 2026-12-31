@@ -2,7 +2,7 @@
 package app.kinolune
 
 /**
- * Whether a release of «Back» is the system's to act on (BUG-456).
+ * Whether a release of «Back» is the system's to act on (BUG-625).
  *
  * Flutter gives a key back to the activity when no page took it, and does so for the press and for the release
  * apart. A page that closes on the press (the player) is gone by the release, nobody takes that, and Android goes
