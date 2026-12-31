@@ -936,9 +936,9 @@ String _label(
   LibraryItemAction.lessLikeThis => l.forYouLessLikeThis,
 };
 
-/// Plays a movie from its saved position; a show from its episode in
-/// progress, else its first unwatched episode, else the first one.
-/// [wanted] and [clear]: as in [playVideo].
+/// Plays a movie from its saved position; a show from the episode its page
+/// goes on with ([showContinueTarget], BUG-629: a special is never the
+/// first). [wanted] and [clear]: as in [playVideo].
 Future<void> playLibraryItem(
   BuildContext context,
   LibraryItem item, {
@@ -946,48 +946,26 @@ Future<void> playLibraryItem(
   Future<bool> Function()? clear,
 }) async {
   final library = Services.read(context).library;
-  if (item.kind != ItemKind.show) {
-    final start = resumePositionMs(await library.progress(item.id));
-    if (context.mounted) {
-      await playVideo(
-        context,
-        item,
-        startPositionMs: start,
-        wanted: wanted,
-        clear: clear,
-      );
-    }
-    return;
-  }
-  final episodes = await library.episodes(item.id).first;
-  if (episodes.isEmpty) return;
-  LibraryItem? next;
+  var plays = item;
   var start = 0;
-  for (final (i, p) in await library.continueWatching().first) {
-    if (i.showId == item.id) {
-      next = i;
-      start = resumePositionMs(p);
-      break;
-    }
-  }
-  if (next == null) {
-    for (final e in episodes) {
-      if ((await library.progress(e.id))?.watched != true) {
-        next = e;
-        break;
-      }
-    }
-  }
-  next ??= episodes.first;
-  if (context.mounted) {
-    await playVideo(
-      context,
-      next,
-      startPositionMs: start,
-      wanted: wanted,
-      clear: clear,
+  if (item.kind == ItemKind.show) {
+    final next = showContinueTarget(
+      (await episodesOf(library, item.id)).episodes,
     );
+    if (next == null) return;
+    plays = next.episode.item;
+    if (next.resume) start = resumePositionMs(next.episode.progress);
+  } else {
+    start = resumePositionMs(await library.progress(item.id));
   }
+  if (!context.mounted) return;
+  await playVideo(
+    context,
+    plays,
+    startPositionMs: start,
+    wanted: wanted,
+    clear: clear,
+  );
 }
 
 /// Marks a movie (or every episode of a show) as watched, on the servers of

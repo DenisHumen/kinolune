@@ -620,3 +620,13 @@ List<AlphabetEntry> alphabetOf(List<LibraryItem> byTitle) {
   }
   return out;
 }
+
+/// The episodes of [show] in its order, with progress.
+Future<ShowEpisodes> episodesOf(Library library, String show) async {
+  if (library case final LibraryEpisodes l) return l.showEpisodes(show).first;
+  final items = await library.episodes(show).first;
+  return orderEpisodes(
+    items,
+    progress: {for (final i in items) i.id: ?await library.progress(i.id)},
+  );
+}

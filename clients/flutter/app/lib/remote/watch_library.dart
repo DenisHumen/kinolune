@@ -405,17 +405,7 @@ class WatchLibrary {
   };
 
   /// The episodes of [show] in its order, with progress.
-  Future<ShowEpisodes> showEpisodes(String show) async {
-    final library = _library;
-    if (library is LibraryEpisodes) {
-      return (library as LibraryEpisodes).showEpisodes(show).first;
-    }
-    final items = await library.episodes(show).first;
-    return orderEpisodes(
-      items,
-      progress: {for (final i in items) i.id: ?await library.progress(i.id)},
-    );
-  }
+  Future<ShowEpisodes> showEpisodes(String show) => episodesOf(_library, show);
 
   Future<LibraryItem?> _showOf(LibraryItem item) async => switch (item.showId) {
     final show? when item.kind == ItemKind.episode => _library.item(show),
