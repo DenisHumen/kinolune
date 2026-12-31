@@ -278,6 +278,32 @@ void main() {
       expect(fix, findsNothing);
     });
 
+    testWidgets('a playlist with nothing to play is no folder (BUG-512)', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 900));
+      final library = _HoldingLibrary();
+      final s = await demoServices(library: library);
+      final source = await s.createSource(
+        const SourceDraft(
+          type: SourceType.playlist,
+          name: 'films.m3u',
+          address: 'https://cdn.example/films.m3u',
+        ),
+      );
+      library.empty = source.id;
+      unawaited(s.scan(sourceId: source.id));
+      await settle(t, 6);
+      await s.checkSource(source.id);
+      await open(t, s);
+
+      expect(find.text(en.sourcesHoldsNothingPlaylistHint), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('source-other-folder-${source.id}')),
+        findsNothing,
+      );
+    });
+
     testWidgets('a folder with nothing to play says so and offers another one '
         '(BUG-476)', (t) async {
       setSurface(t, const Size(1280, 900));

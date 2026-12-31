@@ -5,10 +5,14 @@
 // address rules of both kinds.
 
 import 'dart:async';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:file_picker_linux/file_picker_linux.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/picked_playlist.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/core_discovery.dart';
 import 'package:kinolune/sources/discovery.dart';
@@ -28,6 +32,28 @@ const _nas = DiscoveredSource(
   url: 'http://192.168.1.20:8200/rootDesc.xml',
   secure: false,
 );
+
+/// The window of the system: the file at [path] is chosen in it.
+class _Window extends FilePickerPlatform {
+  _Window(this.path);
+
+  final String path;
+
+  @override
+  Future<List<PlatformFile>> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async => [LinuxPlatformFile.fromPath(path)];
+}
 
 class _FakeCore implements DiscoveryCore {
   final _lists = StreamController<List<CoreDiscoveredService>>.broadcast();
@@ -201,5 +227,69 @@ void main() {
     expect(d.address, 'https://cdn.example/lists/films.m3u8');
     expect(d.name, 'films.m3u8');
     expect(d.password, isNull);
+  });
+
+  // BUG-511: Android and iOS give a copy in the cache.
+  group('a playlist file picked on a phone', () {
+    late Directory dir;
+    late File picked;
+    late PickedPlaylists before;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('pa-playlist-');
+      picked = File('${dir.path}/cache/file_picker/1/family.m3u')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('#EXTM3U');
+      before = PickedPlaylists.instance;
+      PickedPlaylists.instance = PickedPlaylists(
+        home: () async => Directory('${dir.path}/files'),
+        copies: true,
+      );
+    });
+    tearDown(() {
+      PickedPlaylists.instance = before;
+      dir.deleteSync(recursive: true);
+    });
+
+    test(
+      'is kept when the cache is cleared, and goes with its source',
+      () async {
+        final lists = PickedPlaylists.instance;
+        final one = await lists.keep(picked.path);
+        final two = await lists.keep(picked.path);
+        expect(one, isNot(two), reason: 'two files of one name');
+        expect(await lists.keep(one), one);
+        Directory('${dir.path}/cache').deleteSync(recursive: true);
+        expect(File(one).readAsStringSync(), '#EXTM3U');
+        expect(lists.shown(one), 'family.m3u');
+        expect(lists.shown('/sdcard/films.m3u'), '/sdcard/films.m3u');
+        await lists.forget(one);
+        expect(File(one).existsSync(), isFalse);
+        expect(File(two).existsSync(), isTrue);
+        // Never a file that is not a copy of ours.
+        final own = File('${dir.path}/films.m3u')..writeAsStringSync('');
+        await lists.forget(own.path);
+        expect(own.existsSync(), isTrue);
+      },
+    );
+
+    testWidgets('shows its name in the form, not a folder of the app', (
+      tester,
+    ) async {
+      FilePickerPlatform.instance = _Window(picked.path);
+      final manager = await _open(tester);
+      await pickSourceKind(tester, SourceType.playlist);
+      await settle(tester, 4);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('source-playlist-pick')));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await settle(tester, 4);
+      expect(find.text('family.m3u'), findsOneWidget);
+      await _submit(tester);
+      final d = manager.drafts.single;
+      expect(d.address, startsWith('${dir.path}/files/playlists/list-'));
+      expect(d.name, 'family.m3u');
+    });
   });
 }

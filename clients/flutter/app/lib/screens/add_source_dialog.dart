@@ -16,11 +16,13 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import '../errors/error_view.dart';
 import '../errors/friendly_errors.dart';
 import '../integration/library.dart';
 import '../platform/local_path.dart';
+import '../platform/picked_playlist.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
@@ -810,6 +812,9 @@ class _SourceFormState extends State<SourceForm> {
   final _share = TextEditingController();
   final _subfolder = TextEditingController();
   final _url = TextEditingController();
+
+  /// BUG-511: the playlist file picked on a phone; the field shows its name.
+  String? _pickedPlaylist;
   final _user = TextEditingController();
   final _password = TextEditingController();
   final _domain = TextEditingController();
@@ -881,7 +886,9 @@ class _SourceFormState extends State<SourceForm> {
         case SourceType.dlna:
           _url.text = s.address;
         case SourceType.playlist:
-          _url.text = playlistDisplay(s.address);
+          final file = playlistDisplay(s.address);
+          _url.text = PickedPlaylists.instance.shown(file);
+          if (_url.text != file) _pickedPlaylist = file;
         default:
           _folder.text = _localPath(s.address);
       }
@@ -946,6 +953,12 @@ class _SourceFormState extends State<SourceForm> {
     super.dispose();
   }
 
+  /// The picked file, while the field still shows it.
+  String? get _playlistFile {
+    final file = _pickedPlaylist;
+    return file != null && _url.text.trim() == p.basename(file) ? file : null;
+  }
+
   AddressResult _address() => switch (widget.type) {
     SourceType.smb => smbAddress(
       host: _host.text,
@@ -958,7 +971,7 @@ class _SourceFormState extends State<SourceForm> {
     SourceType.nfs => nfsAddress(_url.text),
     SourceType.subsonic => subsonicAddress(_url.text),
     SourceType.dlna => dlnaAddress(_url.text),
-    SourceType.playlist => playlistAddress(_url.text),
+    SourceType.playlist => playlistAddress(_playlistFile ?? _url.text),
     _ => localAddress(_folder.text),
   };
 
@@ -1010,7 +1023,13 @@ class _SourceFormState extends State<SourceForm> {
         allowedExtensions: const ['m3u', 'm3u8'],
       );
       final path = picked.firstOrNull?.path;
-      if (path != null && mounted) setState(() => _url.text = path);
+      if (path == null) return;
+      final kept = await PickedPlaylists.instance.keep(path);
+      if (!mounted) return;
+      setState(() {
+        _pickedPlaylist = kept;
+        _url.text = PickedPlaylists.instance.shown(kept);
+      });
     } catch (e) {
       if (mounted) {
         setState(() => _pickerError = l.addSourcePickerUnavailable('$e'));

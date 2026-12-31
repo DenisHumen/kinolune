@@ -898,7 +898,18 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
     try {
       await widget.onPick(at);
     } on SourceException catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (!mounted) return;
+      setState(() {
+        // BUG-510: nothing failed, another folder is to be picked: the
+        // folders stay in sight.
+        if (e.code == SourceErrorCode.alreadyAdded ||
+            e.code == SourceErrorCode.holdsAdded) {
+          _note = sourceErrorText(context.l10n, e.code);
+          _noteIsWarning = true;
+        } else {
+          _error = e;
+        }
+      });
     } catch (e) {
       // Never leave the button spinning (CORE-007): show any failure.
       if (mounted) {

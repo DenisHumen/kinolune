@@ -69,7 +69,10 @@ import '../sources/nextcloud_link.dart';
 import '../sources/plex_link.dart';
 import '../sources/subsonic_link.dart';
 import '../sources/library_source_manager.dart';
+import '../platform/picked_playlist.dart';
+import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
+import '../sources/source_overlap.dart';
 import '../start/late_sources.dart';
 import '../start/running_time.dart';
 import '../start/start_trace.dart';
@@ -2228,8 +2231,27 @@ class AppServices extends ChangeNotifier {
   }
 
   /// Throws when a library source other than [except] (the one being
-  /// edited) holds the local folder of [draft] or lies in it.
+  /// edited) holds the folder of [draft] or lies in it, or is the very
+  /// server of it (BUG-510).
   void _refuseOverlap(SourceDraft draft, {String? except}) {
+    for (final m in _managed) {
+      if (m.id == except || !m.scanIntoLibrary) continue;
+      final how = networkOverlap(
+        m,
+        type: draft.type,
+        address: draft.address,
+        username: draft.username,
+        lanName: draft.lanName,
+        altAddresses: draft.altAddresses,
+      );
+      if (how == null) continue;
+      throw SourceException(
+        how == SourceOverlap.within
+            ? SourceErrorCode.alreadyAdded
+            : SourceErrorCode.holdsAdded,
+        m.name,
+      );
+    }
     if (_sourceHolding(draft, except: except).$1 != null) {
       throw SourceException(SourceErrorCode.alreadyAdded, draft.address);
     }
@@ -2377,8 +2399,30 @@ class AppServices extends ChangeNotifier {
   /// A Jellyfin or Emby server was signed in to and added by [jellyfin]
   /// (NET-014, NET-015), a Plex server by [plex] (NET-012) or a Nextcloud
   /// by [nextcloud] (NET-025):
-  /// shows it like [createSource] does.
+  /// shows it like [createSource] does. One that is there already, with the
+  /// same account, is not kept twice (BUG-510).
   Future<ManagedSource> addedMediaServer(ManagedSource added) async {
+    final isNew = managedSource(added.id) == null;
+    final twin = isNew && added.scanIntoLibrary
+        ? _managed
+              .where(
+                (m) =>
+                    m.scanIntoLibrary &&
+                    networkOverlap(
+                          m,
+                          type: added.type,
+                          address: added.address,
+                          username: added.username,
+                          altAddresses: added.altAddresses,
+                        ) ==
+                        SourceOverlap.within,
+              )
+              .firstOrNull
+        : null;
+    if (twin != null) {
+      await deleteSource(added.id);
+      throw SourceException(SourceErrorCode.alreadyAdded, twin.name);
+    }
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
     return added;
@@ -2510,6 +2554,9 @@ class AppServices extends ChangeNotifier {
       if (!await _folderInUse(path, gone: id)) {
         await FolderAccess.instance.forget(path);
       }
+    }
+    if (gone != null && gone.type == SourceType.playlist) {
+      await PickedPlaylists.instance.forget(playlistDisplay(gone.address));
     }
     await removeSource(id);
     try {

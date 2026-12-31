@@ -11024,7 +11024,7 @@
     "description": "Under the Emby sign-in form. Emby Connect is Emby's online account service; keep the name."
   },
   "sourcesEmpty": "No sources yet. Add a folder on this device or a network share.",
-  "sourcesErrorAlreadyAdded": "This folder is already in the library.",
+  "sourcesErrorAlreadyAdded": "This is already in the library.",
   "sourcesErrorAuth": "Wrong user name or password, or this user has no access.",
   "sourcesErrorCertificateChanged": "The server has a new certificate: it looks like it was set up again. If this is your server, connect to it once more. Nothing was sent to it.",
   "sourcesErrorCertificateUnknown": "The server made its certificate itself, as most NAS do. Check that it is yours, then connect.",
@@ -11222,6 +11222,8 @@
   },
   "sourcesHoldsNothing": "No video or music found",
   "sourcesHoldsNothingHint": "The connection works, but this folder has nothing to play. The films may be in another folder.",
+  "sourcesHoldsNothingPlaylistHint": "The playlist opens, but no film in it could be read. TV channels are left out, and links may be out of date.",
+  "sourcesHoldsNothingServerHint": "The server answers, but it has nothing to play yet. What you add there shows up here after the next scan.",
   "sourcesHostKeyAgainText": "Kinolune will remember the server's new key and sign in with your password. If nobody touched the server, do not connect: someone may be posing as it.",
   "sourcesHostKeyAgainTitle": "Was the server set up anew?",
   "sourcesHoldsShows": "{count, plural, one{{count} show} other{{count} shows}}",

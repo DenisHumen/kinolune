@@ -5,6 +5,7 @@
 // of what lies in it, the ring while it is looked through. A press opens its
 // files; rescan, check, speed test, details, edit and remove are in its menu.
 
+import '../platform/picked_playlist.dart';
 import '../widgets/local_pictures.dart';
 
 import 'dart:async';
@@ -723,26 +724,36 @@ class _SourceCard extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 3, bottom: 10),
           child: Text(
-            l.sourcesHoldsNothingHint,
+            // BUG-512: neither a list nor a server is a folder.
+            source.type == SourceType.playlist
+                ? l.sourcesHoldsNothingPlaylistHint
+                : _serverOfItsOwn
+                ? l.sourcesHoldsNothingServerHint
+                : l.sourcesHoldsNothingHint,
             style: rowDetailStyle(context),
           ),
         ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: KButton(
-              key: ValueKey('source-other-folder-${source.id}'),
-              icon: Icons.folder_open_rounded,
-              label: l.sourcesSmbSetupChooseFolder,
-              onPressed: () => unawaited(
-                source.type == SourceType.smb && manager.canBrowseSmb
-                    ? _fixFolder(context)
-                    : runErrorFix(context, ErrorFix.editSource, source: source),
+        if (source.type != SourceType.playlist && !_serverOfItsOwn)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: KButton(
+                key: ValueKey('source-other-folder-${source.id}'),
+                icon: Icons.folder_open_rounded,
+                label: l.sourcesSmbSetupChooseFolder,
+                onPressed: () => unawaited(
+                  source.type == SourceType.smb && manager.canBrowseSmb
+                      ? _fixFolder(context)
+                      : runErrorFix(
+                          context,
+                          ErrorFix.editSource,
+                          source: source,
+                        ),
+                ),
               ),
             ),
           ),
-        ),
       ] else if (rawError == null)
         ListenableBuilder(
           listenable: services.availability,
@@ -1021,6 +1032,14 @@ class _SourceCard extends StatelessWidget {
     }
   }
 
+  /// A server with a library of its own: there is no folder to pick on it.
+  bool get _serverOfItsOwn =>
+      source.type.mediaServer ||
+      source.type.plexServer ||
+      source.type.ownServer ||
+      source.type.musicServer ||
+      source.type == SourceType.dlna;
+
   Future<void> _fixFolder(BuildContext context) async {
     final services = Services.read(context);
     final parts = splitSmb(source.address);
@@ -1230,7 +1249,9 @@ class _SourceFacts extends StatelessWidget {
         l.sourcesFactWhere,
         source.type == SourceType.local
             ? displayFilePath(l, displayLocalPath(source.address))
-            : playlistDisplay(sourceDisplayAddress(source)),
+            : PickedPlaylists.instance.shown(
+                playlistDisplay(sourceDisplayAddress(source)),
+              ),
       ),
       if (source.username case final u?) (l.sourcesFactUser, u),
       (

@@ -30,6 +30,7 @@ import 'package:pa_player/pa_player.dart'
 
 import '../achievements/achievements_controller.dart';
 import '../achievements/achievements_ui.dart';
+import '../platform/picked_playlist.dart';
 import '../review/review_inbox_screen.dart';
 import '../branding.dart';
 import '../build_info.dart';
@@ -1901,7 +1902,10 @@ class _SourceTile extends StatelessWidget {
       icon: smb ? Icons.lan_outlined : Icons.folder_outlined,
       title: smb ? '${source.name}  ${l.settingsSourceSmbSuffix}' : source.name,
       subtitle: [
-        displayFilePath(l, playlistDisplay(source.path)),
+        displayFilePath(
+          l,
+          PickedPlaylists.instance.shown(playlistDisplay(source.path)),
+        ),
         if (source.username != null) l.settingsSourceUser(source.username!),
       ].join('  ·  '),
       trailing: Row(
