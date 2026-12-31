@@ -1335,6 +1335,15 @@ void main() {
       await _tap(tester, 'server-library-rescan-1');
       await _tap(tester, 'server-manage-rescan-all');
       expect(session.calls, containsAll(['rescan 1', 'rescan all']));
+      // Over in no time, but the press is seen.
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text(l.serverManageStatusScanning), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('server-manage-rescan-all')));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(l.serverManageStatusScanning), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+      expect(find.text(l.serverManageStatusScanning), findsNothing);
 
       await _tap(tester, 'server-library-more-1');
       await _tap(tester, 'server-library-remove-1');
