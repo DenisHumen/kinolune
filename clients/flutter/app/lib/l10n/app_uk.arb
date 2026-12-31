@@ -2392,7 +2392,7 @@
   "settingsAutoCheckMinutesAgo": "{count, plural, one{{count} хвилину тому} few{{count} хвилини тому} many{{count} хвилин тому} other{{count} хвилини тому}}",
   "settingsAutoCheckNotYet": "Автоматична перевірка — під час запуску, після повернення в застосунок і кожні 15 хвилин",
   "settingsContinuousPlayback": "Безперервний перегляд",
-  "settingsContinuousPlaybackSubtitle": "Наприкінці серії пропонує наступну",
+  "settingsContinuousPlaybackSubtitle": "Наступна серія починається сама",
   "settingsDevicesCount": "{count, plural, =0{Немає з'єднаних пристроїв} one{{count} з'єднаний пристрій} few{{count} з'єднані пристрої} many{{count} з'єднаних пристроїв} other{{count} з'єднаного пристрою}}",
   "settingsDevicesSubtitle": "Продовжуйте перегляд на будь-якому екрані",
   "settingsDevicesTitle": "Пристрої",

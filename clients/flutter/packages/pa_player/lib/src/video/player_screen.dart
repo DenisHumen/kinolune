@@ -2186,9 +2186,18 @@ class PlayerScreenState extends State<PlayerScreen>
       osd.show();
       return;
     }
-    engine.seek(target);
+    // The end stopped it, not the viewer: back from there it plays on.
+    final back = _endHandled && !engine.state.value.playing;
+    final sought = engine.seek(target);
+    if (back) sought.then((_) => _playOn());
     _progress?.onSeek(target);
     osd.show();
+  }
+
+  void _playOn() {
+    if (!mounted || _closing || _engineUnavailable) return;
+    final s = engine.state.value;
+    if (!s.playing && !s.completed) engine.play();
   }
 
   /// Seeks past the skip segment at the playhead (Skip Intro).

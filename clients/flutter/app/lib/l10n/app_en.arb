@@ -9547,7 +9547,7 @@
   },
   "settingsAutoCheckNotYet": "Automatic check: at start, when you come back to the app and every 15 minutes",
   "settingsContinuousPlayback": "Continuous playback",
-  "settingsContinuousPlaybackSubtitle": "Offers the next episode when one ends",
+  "settingsContinuousPlaybackSubtitle": "The next episode starts by itself",
   "settingsDevicesCount": "{count, plural, =0{No paired devices} =1{1 paired device} other{{count} paired devices}}",
   "@settingsDevicesCount": {
     "placeholders": {

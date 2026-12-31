@@ -187,7 +187,8 @@ class FakePlayerEngine
   @override
   Future<void> seek(Duration position) async {
     calls.add('seek:${position.inMilliseconds}');
-    emit((s) => s.copyWith(position: position));
+    // As the real one: a seek takes an ended file up again.
+    emit((s) => s.copyWith(position: position, completed: false));
   }
 
   @override
