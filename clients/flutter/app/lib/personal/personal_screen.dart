@@ -321,7 +321,7 @@ class _LibraryCoverState extends State<_LibraryCover> {
             autofocus: widget.autofocus,
             onActivate: open,
             radius: d.cardRadius,
-            semanticLabel: '${library.name}, $state',
+            semanticLabel: '${l.placeName(library.name)}, $state',
             builder: (context, active) => ExcludeSemantics(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(d.cardRadius),
@@ -373,7 +373,7 @@ class _LibraryCoverState extends State<_LibraryCover> {
               children: [
                 const SizedBox(height: 10),
                 Text(
-                  library.name,
+                  l.placeName(library.name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.titleMedium,
@@ -489,7 +489,7 @@ Future<bool> unlockPersonalLibrary(
     case PersonalLock.pin:
       return showPinDialog(
         context,
-        title: l.personalUnlockTitle(library.name),
+        title: l.personalUnlockTitle(l.placeName(library.name)),
         // BUG-331: too many wrong PINs: the pad says how long to wait.
         limiter: profiles.limiter,
         check: (pin) =>
@@ -556,7 +556,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     return FormWindow(
-      title: l.personalUnlockTitle(widget.library.name),
+      title: l.personalUnlockTitle(l.placeName(widget.library.name)),
       onCancel: () => Navigator.pop(context, false),
       main: FormAction(
         key: const ValueKey('personal-password-ok'),
@@ -918,7 +918,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
           context,
           title: l.personalRename,
           label: l.personalName,
-          initial: _library.name,
+          initial: l.placeName(_library.name),
         );
         if (name != null && name.trim().isNotEmpty) {
           await personal.renameLibrary(_library.id, name.trim());
@@ -940,7 +940,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         final ok = await confirmDestructive(
           context,
           title: l.personalDelete,
-          message: l.personalDeleteConfirm(_library.name),
+          message: l.personalDeleteConfirm(l.placeName(_library.name)),
           confirmLabel: l.personalDelete,
           confirmKey: const ValueKey('personal-delete-ok'),
         );
@@ -995,7 +995,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     );
     final action = await showLongPressMenu<String>(
       context,
-      label: _library.name,
+      label: l.placeName(_library.name),
       anchor: globalBoxOf(at),
       sections: [
         [
@@ -1335,7 +1335,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                             : Semantics(
                                 header: true,
                                 child: Text(
-                                  _library.name,
+                                  l.placeName(_library.name),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context)
@@ -1388,7 +1388,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                     child: Semantics(
                       header: true,
                       child: WholeWords(
-                        _library.name,
+                        l.placeName(_library.name),
                         style: Theme.of(context).textTheme.headlineLarge,
                       ),
                     ),
@@ -2209,7 +2209,9 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
       padded: false,
       title: source == null
           ? l.personalAddFolder
-          : (_dir.isEmpty ? source.name : '${source.name} / $_dir'),
+          : (_dir.isEmpty
+                ? l.placeName(source.name)
+                : '${l.placeName(source.name)} / $_dir'),
       lead: source == null
           ? l.personalFolderPickSource
           : (_dir.isEmpty
@@ -2259,7 +2261,7 @@ Future<PersonalLibrary?> pickPersonalLibrary(BuildContext context) async {
                 ThingRow(
                   key: ValueKey('personal-target-${lib.id}'),
                   picture: ThingPicture(icon: _lockIcon(lib), size: 40),
-                  title: lib.name,
+                  title: l.placeName(lib.name),
                   onTap: () => Navigator.pop(c, lib),
                 ),
             ],

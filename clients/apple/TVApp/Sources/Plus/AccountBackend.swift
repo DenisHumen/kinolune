@@ -49,6 +49,8 @@ struct PlusStatus: Codable, Equatable, Sendable {
     var until: Date?
     /// Ended a short while ago: the cloud can still be read.
     var cloudReadOnly = false
+    /// SUB-028: when a gift ends, or ended, with nothing bought behind it.
+    var freeUntil: Date?
 }
 
 struct ServiceToken: Equatable, Sendable {
@@ -261,7 +263,7 @@ struct HTTPAccountBackend: AccountBackend {
         let plus = j["plan"] as? String == "plus"
         return PlusStatus(
             plus: plus, until: plus ? Self.date(j["until_ms"]) : nil,
-            cloudReadOnly: !plus && j["read_only"] as? Bool == true
+            cloudReadOnly: !plus && j["read_only"] as? Bool == true, freeUntil: Self.date(j["free_until_ms"])
         )
     }
 

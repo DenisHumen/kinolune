@@ -295,6 +295,10 @@ jobs:
         run: |
           xcodebuild -version
           flutter pub get --enforce-lockfile
+          # SUB-016: Kinolune+ is sold by the App Store itself; its SDK is not in
+          # the lock file of the app.
+          "$GITHUB_WORKSPACE/tools/release/store_billing.sh" native
+          flutter pub get
           # GitHub release downloads in build hooks can fail with 618: retry.
           for try in 1 2 3; do
             flutter build ipa --release --no-codesign --build-name "$STORE_VERSION" --build-number "$BUILD_NUMBER" \
@@ -313,6 +317,8 @@ jobs:
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$STORE_VERSION"
           test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$BUILD_NUMBER"
           test -f "$app/Frameworks/Mpv.framework/Mpv" && test -f "$app/Frameworks/smb2.framework/smb2"
+          # The billing is linked in: a build without it could sell nothing.
+          grep -q "app.kinolune.plus.monthly" "$app/Frameworks/App.framework/App"
           tools/flavor/check-artifacts.sh store "$app"
           clients/apple/AlphaPlayerKit/scripts/check-license.sh binary --store "$app"
           # tar: zip of upload-artifact loses links and file modes.

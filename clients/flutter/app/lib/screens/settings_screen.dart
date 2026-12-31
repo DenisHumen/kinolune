@@ -1277,7 +1277,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.sourcesManage,
         l.addSourceTitle,
         l.settingsScanNow,
-        for (final s in services.sources) s.name,
+        for (final s in services.sources) l.placeName(s.name),
         if (services.reviewInbox != null) l.reviewInboxTitle,
       ],
     ),
@@ -1900,12 +1900,15 @@ class _SourceTile extends StatelessWidget {
     final where = displayFilePath(l, playlistDisplay(source.path));
     final about = [
       // The app's own folder, or one named by its place, says it already.
-      if (where != l.devicesThisDeviceTag && where != source.name) where,
+      if (where != l.devicesThisDeviceTag && where != l.placeName(source.name))
+        where,
       if (source.username != null) l.settingsSourceUser(source.username!),
     ].join('  ·  ');
     return SettingsTile(
       icon: smb ? Icons.lan_outlined : Icons.folder_outlined,
-      title: smb ? '${source.name}  ${l.settingsSourceSmbSuffix}' : source.name,
+      title: smb
+          ? '${l.placeName(source.name)}  ${l.settingsSourceSmbSuffix}'
+          : l.placeName(source.name),
       subtitle: about.isEmpty ? null : about,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1930,7 +1933,7 @@ class _SourceTile extends StatelessWidget {
                 builder: (c) => KWindow(
                   title: l.settingsRemoveSourceTitle,
                   message: [
-                    l.settingsRemoveSourceBody(source.name),
+                    l.settingsRemoveSourceBody(l.placeName(source.name)),
                     // BUG-234: only network sources have downloads.
                     if (source.kind != SourceKind.localFolder)
                       l.sourcesRemoveDownloads,
@@ -2916,7 +2919,7 @@ class _PrivacySection extends StatelessWidget {
         SettingsLinkTile(
           icon: Icons.policy_outlined,
           title: l.settingsPrivacyPolicy,
-          url: kPrivacyPolicyUrl,
+          url: privacyPolicyUrl(context.l10n.localeName).toString(),
         ),
       ],
     );

@@ -46,6 +46,11 @@ abstract class CoreTrakt implements RustOpaqueInterface {
   /// `None` while waiting. `expired` and `denied` end it.
   Future<String?> pollLogin();
 
+  /// Reads the kept sign-in again if the secret store refused before (the
+  /// app was started on a locked phone). `true` once it is read; `false`
+  /// when there was nothing to read again or the store still refuses.
+  Future<bool> readAgain();
+
   /// A scrobble of the player for library item `item_id`: `action` is
   /// `start`, `pause` or `stop`, `progress` 0–100. `false` when signed
   /// out or the item is not a known movie or episode.

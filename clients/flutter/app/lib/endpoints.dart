@@ -42,7 +42,7 @@ abstract final class KinoluneEndpoints {
   /// Switch to [plannedSite] once `kinolune.com` serves the site.
   static const site = pages;
 
-  /// The site on our domain (`www` redirects here); not live yet.
+  /// The site on our domain (`www` redirects here), live since 2026-12.
   static const plannedSite = 'https://kinolune.com';
 
   /// Documentation and guides; not live yet.

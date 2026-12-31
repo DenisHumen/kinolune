@@ -196,6 +196,47 @@ final class NoticeTests: XCTestCase {
         await task.value
         XCTAssertEqual(time.ended, 1, "given back once")
     }
+
+    // MARK: SUB-047
+
+    private func date(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour, minute: minute))!
+    }
+
+    func testAGiftIsToldAWeekBeforeOnTheLastDayAndAfter() {
+        let end = date(20, 15)
+        func at(_ now: Date) -> FreeEnd.Stage? { FreeEnd.stage(until: end, now: now) }
+        XCTAssertNil(at(date(13, 14, 59)))
+        XCTAssertEqual(at(date(13, 15)), .soon)
+        XCTAssertEqual(at(date(19, 23, 59)), .soon)
+        XCTAssertEqual(at(date(20, 0)), .today)
+        XCTAssertEqual(at(date(20, 14, 59)), .today)
+        XCTAssertEqual(at(end), .over)
+        XCTAssertEqual(at(date(27, 14, 59)), .over)
+        XCTAssertNil(at(date(27, 15)))
+    }
+
+    func testAGiftIsToldOnceAndNotUnderTheGate() throws {
+        let suite = "app.kinolune.tests.free-end"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let end = date(20, 15)
+        func told(_ until: Date?, _ now: Date, muted: Bool = false) -> String? {
+            let feeds = NoticeFeeds(center: center())
+            feeds.center.muted = muted
+            feeds.freeEnds(until, now: now, defaults: defaults)
+            return feeds.center.current?.title
+        }
+        XCTAssertNil(told(nil, date(14, 12)), "a subscriber has no such date")
+        XCTAssertNil(told(end, date(14, 12), muted: true))
+        XCTAssertNotNil(told(end, date(14, 12)), "what the gate hid is told later")
+        XCTAssertNil(told(end, date(15, 12)))
+        XCTAssertEqual(told(end, date(20, 12)), "Last day of free Kinolune+")
+        XCTAssertNil(told(end, date(21, 12)), "the last day and the end are one occasion")
+        // Another gift is another end.
+        XCTAssertNotNil(told(date(25, 15), date(21, 12)))
+    }
 }
 
 @MainActor

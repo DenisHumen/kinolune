@@ -11,7 +11,9 @@ import 'package:flutter/foundation.dart';
 import 'package:pa_purchases/pa_purchases.dart';
 import 'package:pa_store_billing/pa_store_billing.dart' as billing;
 
+import '../account/account_controller.dart';
 import '../flavor.dart';
+import 'account_bound_billing.dart';
 import 'plus_entitlements.dart';
 import 'plus_purchase_controller.dart';
 import 'plus_token.dart';
@@ -49,6 +51,7 @@ PlusAccount? Function()? debugPlusAccount;
 PurchaseBackend? _billing;
 bool _billingMade = false;
 StreamSubscription<PlusStatus>? _storeSync;
+VoidCallback? _claims;
 
 /// The store billing of this build, or null: full builds, desktops without
 /// a store, a store build without RevenueCat keys.
@@ -79,10 +82,11 @@ PlusPurchaseController plusController(PurchaseBackend backend) =>
 /// expiry, refunds and Ask to Buy approvals. Does nothing without store
 /// billing (full builds, no keys). Called once after the launch (main.dart);
 /// before it, the store SDK is never touched.
-Future<void> startPlusStoreSync() async {
+Future<void> startPlusStoreSync({AccountController? account}) async {
   if (_storeSync != null) return;
   final billing = plusBilling();
   if (billing == null) return;
+  if (account != null) _claims = claimOnSignIn(account, billing);
   _storeSync = billing.statusChanges.listen(plusEntitlements.applyStore);
   try {
     plusEntitlements.applyStore(await billing.status());
@@ -94,6 +98,8 @@ Future<void> startPlusStoreSync() async {
 /// Forgets the billing and the sync (tests).
 @visibleForTesting
 Future<void> debugResetPlusStore() async {
+  _claims?.call();
+  _claims = null;
   await _storeSync?.cancel();
   _storeSync = null;
   _billing = null;
