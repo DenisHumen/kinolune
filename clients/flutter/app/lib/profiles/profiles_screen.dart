@@ -609,8 +609,8 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
         services.sources.where((s) => s.id == f.sourceId).firstOrNull?.name ??
         f.sourceId;
     return f.relPath.isEmpty
-        ? l.profilesFolderWholeSource(source)
-        : '$source / ${f.relPath}';
+        ? l.profilesFolderWholeSource(l.placeName(source))
+        : '${l.placeName(source)} / ${f.relPath}';
   }
 
   @override
@@ -1049,7 +1049,7 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
               size: 24,
               color: KColors.textSecondary,
             ),
-            title: s.name,
+            title: l.placeName(s.name),
             onTap: () => _open(s, ''),
           ),
       ];
@@ -1091,9 +1091,11 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
       maxWidth: 520,
       title: source == null
           ? l.profilesFolderAdd
-          : (_dir.isEmpty ? source.name : _dir.split('/').last),
+          : (_dir.isEmpty ? l.placeName(source.name) : _dir.split('/').last),
       // Where this folder lies.
-      message: source == null || _dir.isEmpty ? null : '${source.name} / $_dir',
+      message: source == null || _dir.isEmpty
+          ? null
+          : '${l.placeName(source.name)} / $_dir',
       actions: [
         KButton(label: l.commonCancel, onPressed: () => Navigator.pop(context)),
         if (source != null)

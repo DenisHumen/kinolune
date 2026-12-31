@@ -45,11 +45,11 @@ class _PersonalStorageSettingsSectionState
   String _nameOf(StoragePlace p) {
     final l = context.l10n;
     if (p.onDevice) return l.filesStorageDevice;
-    return Services.read(context).managedSources
-            .where((s) => s.id == '${p.sourceId}')
-            .firstOrNull
-            ?.name ??
-        l.filesStorageDevice;
+    final name = Services.read(context).managedSources
+        .where((s) => s.id == '${p.sourceId}')
+        .firstOrNull
+        ?.name;
+    return name == null ? l.filesStorageDevice : l.placeName(name);
   }
 
   Future<void> _read() async {
@@ -178,7 +178,7 @@ class _StorageDialogState extends State<_StorageDialog> {
             )
           else
             for (final s in sources)
-              option(SourceStorage(int.parse(s.id)), s.name),
+              option(SourceStorage(int.parse(s.id)), l.placeName(s.name)),
           option(const DeviceStorage(), l.filesStorageDevice),
         ],
       ),

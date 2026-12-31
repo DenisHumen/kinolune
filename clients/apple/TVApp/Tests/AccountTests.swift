@@ -144,6 +144,17 @@ final class AccountTests: XCTestCase {
         return account
     }
 
+    /// SUB-047: the end of a gift, also after it; a saved state of an older
+    /// build has none.
+    func testTheEndOfAGiftIsRead() async throws {
+        plus(#"{"plan":"free","free_until_ms":1800000000000}"#)
+        let account = try await signedIn()
+        XCTAssertEqual(account.plus.freeUntil, Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertFalse(account.plus.plus)
+        let old = try JSONDecoder().decode(PlusStatus.self, from: Data(#"{"plus":true,"cloudReadOnly":false}"#.utf8))
+        XCTAssertNil(old.freeUntil)
+    }
+
     func testASignInOnThePhoneBringsKinolunePlus() async throws {
         plus()
         let account = model()

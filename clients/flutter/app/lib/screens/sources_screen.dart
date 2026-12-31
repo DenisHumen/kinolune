@@ -481,13 +481,13 @@ class _SourceCard extends StatelessWidget {
         return ThingRow(
           key: ValueKey('source-browse-${source.id}'),
           autofocus: d.isTv && first,
-          semanticLabel: '${source.name}, ${l.browserBrowse}',
+          semanticLabel: '${l.placeName(source.name)}, ${l.browserBrowse}',
           picture: ThingPicture(
             sign: SourceTypeIcon(source.type),
             busy: scanning || checking,
             progress: p == null ? null : scanFraction(p),
           ),
-          title: source.name,
+          title: l.placeName(source.name),
           below: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -623,10 +623,10 @@ class _SourceCard extends StatelessWidget {
     final l = context.l10n;
     final chosen = await showLongPressMenu<_SourceAction>(
       context,
-      label: source.name,
+      label: l.placeName(source.name),
       origin: origin,
       anchor: anchor ?? (origin == null ? null : origin & Size.zero),
-      sectionTitles: [source.name],
+      sectionTitles: [l.placeName(source.name)],
       sections: [
         [
           if (source.type.indexable)
@@ -741,7 +741,7 @@ class _SourceCard extends StatelessWidget {
       context,
       title: l.settingsRemoveSourceTitle,
       message: [
-        l.settingsRemoveSourceBody(source.name),
+        l.settingsRemoveSourceBody(l.placeName(source.name)),
         // BUG-234: only network sources have downloads.
         if (source.type != SourceType.local) l.sourcesRemoveDownloads,
         // A synced source goes from every device of the family.
@@ -929,7 +929,7 @@ class _SourceFacts extends StatelessWidget {
     ];
     return KWindow(
       key: const ValueKey('source-details'),
-      title: source.name,
+      title: l.placeName(source.name),
       maxWidth: 520,
       actions: [
         KButton(
@@ -1045,7 +1045,7 @@ class _SpeedTestDialogState extends State<SpeedTestDialog> {
       );
     }
     return KWindow(
-      title: l.sourcesSpeedResultTitle(widget.source.name),
+      title: l.sourcesSpeedResultTitle(l.placeName(widget.source.name)),
       actions: [
         KButton(
           autofocus: KDensity.of(context).isTv,

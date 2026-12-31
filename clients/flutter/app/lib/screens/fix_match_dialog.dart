@@ -7,6 +7,7 @@ import '../review/review_inbox_screen.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../widgets/form_window.dart';
+import '../widgets/format.dart';
 
 typedef _FixMatch = ({String? title, int? year, int? tmdbId});
 
@@ -67,7 +68,7 @@ class _FixMatchDialogState extends State<_FixMatchDialog> {
     return FormWindow(
       key: const ValueKey('fix-match'),
       title: l.commonFixMatch,
-      lead: widget.item.filePath,
+      lead: displayFilePath(l, widget.item.filePath),
       main: FormAction(
         key: const ValueKey('fix-match-save'),
         icon: Icons.check_rounded,

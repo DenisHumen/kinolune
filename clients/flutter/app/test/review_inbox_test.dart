@@ -368,6 +368,34 @@ void main() {
     expect(_key('review-not-media'), findsOneWidget);
   });
 
+  testWidgets('BUG-440: a folder of the app is «This device»', (t) async {
+    setSurface(t, const Size(390, 844));
+    final movie = (await (await demoServices()).library.movies().first).first;
+    final inbox = FakeReviewInbox(
+      entries: [
+        ReviewEntry(
+          workId: 7,
+          itemId: movie.id,
+          state: ReviewState.manual,
+          title: movie.title,
+          samplePath:
+              '/var/mobile/Containers/Data/Application/'
+              '4291B51B-D6B4-4BD4-810A-7AB209AF4819/Documents/Shows/A (1949)',
+        ),
+      ],
+    );
+    final services = await demoServices(reviewInbox: inbox);
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    unawaited(
+      showFixMatchDialog(t.element(find.byType(Scaffold).first), movie),
+    );
+    await settle(t, 6);
+    final shown = t.widget<Text>(_key('review-sample-path')).data!;
+    expect(shown, endsWith(' / Shows / A (1949)'));
+    expect(shown, isNot(contains('Containers')));
+  });
+
   testWidgets('without an inbox the plain fix dialog stays', (t) async {
     setSurface(t, const Size(1280, 900));
     final plain = await demoServices();

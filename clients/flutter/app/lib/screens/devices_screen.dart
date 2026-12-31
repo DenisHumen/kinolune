@@ -1029,7 +1029,12 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
         l.devicesFolderAutoHint,
       ),
       for (final s in _sources)
-        ('source:${s.id}', Icons.folder_shared_outlined, s.name, null),
+        (
+          'source:${s.id}',
+          Icons.folder_shared_outlined,
+          l.placeName(s.name),
+          null,
+        ),
       ('off', Icons.block_rounded, l.devicesFolderOff, null),
     ];
     final picked = await showKForm<String>(

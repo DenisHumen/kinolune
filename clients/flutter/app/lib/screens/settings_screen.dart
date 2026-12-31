@@ -1279,7 +1279,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.sourcesManage,
         l.addSourceTitle,
         l.settingsScanNow,
-        for (final s in services.sources) s.name,
+        for (final s in services.sources) l.placeName(s.name),
         if (services.reviewInbox != null) l.reviewInboxTitle,
       ],
     ),
@@ -1904,7 +1904,9 @@ class _SourceTile extends StatelessWidget {
     final l = context.l10n;
     return SettingsTile(
       icon: smb ? Icons.lan_outlined : Icons.folder_outlined,
-      title: smb ? '${source.name}  ${l.settingsSourceSmbSuffix}' : source.name,
+      title: smb
+          ? '${l.placeName(source.name)}  ${l.settingsSourceSmbSuffix}'
+          : l.placeName(source.name),
       subtitle: [
         displayFilePath(l, playlistDisplay(source.path)),
         if (source.username != null) l.settingsSourceUser(source.username!),
@@ -1931,7 +1933,7 @@ class _SourceTile extends StatelessWidget {
                 builder: (c) => KWindow(
                   title: l.settingsRemoveSourceTitle,
                   message: [
-                    l.settingsRemoveSourceBody(source.name),
+                    l.settingsRemoveSourceBody(l.placeName(source.name)),
                     // BUG-234: only network sources have downloads.
                     if (source.kind != SourceKind.localFolder)
                       l.sourcesRemoveDownloads,
