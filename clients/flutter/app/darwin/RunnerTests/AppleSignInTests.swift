@@ -29,6 +29,16 @@ struct AppleSignInTests {
     #expect(AppleSignInBridge.answer(to: NSError(domain: "x", code: 1001)).isEmpty)
   }
 
+  @Test("SUB-050: the window gives the link; only a closed one is a cancel")
+  func window() {
+    let link = URL(string: "kinolune-signin://done?ticket=t")
+    #expect(AppleSignInBridge.answer(link: link, error: nil)["link"] as? String == link?.absoluteString)
+    let closed = ASWebAuthenticationSessionError(.canceledLogin)
+    #expect(AppleSignInBridge.answer(link: nil, error: closed)["cancelled"] as? Bool == true)
+    let broken = ASWebAuthenticationSessionError(.presentationContextInvalid)
+    #expect(AppleSignInBridge.answer(link: nil, error: broken).isEmpty)
+  }
+
   @Test("BUG-447: the button of the system is as round as the page asks")
   @MainActor func button() {
     #expect(AppleSignInButtonFactory.button(["radius": 26.0]).cornerRadius == 26)

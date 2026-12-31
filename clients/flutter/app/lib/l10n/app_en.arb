@@ -193,7 +193,7 @@
   "accountCloudSyncNeedsPlus": "Needs Kinolune+",
   "accountCloudSyncReadOnly": "The subscription ended: the cloud copy is read-only",
   "accountCloudSyncUnpaired": "Link your devices in Devices first: there is no key to encrypt with yet",
-  "accountCopyCodeOpen": "Copy the code and open the page",
+  "accountCopyCodeOpen": "Copy and open the page",
   "@accountCopyCodeOpen": {
     "description": "BUG-157: button on a phone: copies the code, then opens the sign-in page."
   },

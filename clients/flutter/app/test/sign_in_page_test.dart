@@ -424,7 +424,7 @@ void main() {
     await _press(t, 'account-sign-in-google');
     expect(opened, isEmpty);
     expect(find.byType(QrCodeView), findsNothing);
-    expect(find.text('Copy the code and open the page'), findsOne);
+    expect(find.text('Copy and open the page'), findsOne);
     await _press(t, 'account-open-browser');
     expect(copied, 'BCDF-GHJK');
     expect(opened, hasLength(1));

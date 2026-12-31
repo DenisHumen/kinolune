@@ -19,6 +19,7 @@
 // sources; the library (empty home and grids, Sources) and Settings →
 // About open it again.
 
+import '../account/account_controller.dart';
 import '../account/account_entry.dart';
 import '../account/start_sign_in.dart';
 import '../widgets/back_icon.dart';
@@ -692,13 +693,32 @@ class _WelcomeStep extends StatelessWidget {
         ? null
         : onTryDemo;
     final setUp = services.sync.available && !services.sync.paired;
+    // BUG-493: an iPhone keeps the sign-in when the app is removed. Then the
+    // first button leads to the person's devices and says whose they are.
+    final account = setUp && accountOffered && !signIn && !d.isTv
+        ? sharedAccountController(services.secureStore)
+        : null;
+    final known = account?.phase == AccountPhase.signedIn
+        ? account?.account?.label ?? l.accountSignedIn
+        : null;
+    KButton mine({required bool expand}) => KButton(
+      key: const ValueKey('onboarding-my-devices'),
+      autofocus: !d.isPhone,
+      lens: true,
+      expand: expand,
+      icon: Icons.devices_rounded,
+      label: l.findDevicesAction,
+      detail: known,
+      onPressed: () => openOwnDevices(context, onWatch: onSetupDone),
+    );
+    final second = signIn || known != null;
     KButton start({required bool expand}) => KButton(
       key: const ValueKey('onboarding-next'),
-      autofocus: !d.isPhone && !signIn,
-      lens: !signIn,
-      tall: signIn && !d.isPhone,
+      autofocus: !d.isPhone && !second,
+      lens: !second,
+      tall: second && !d.isPhone,
       expand: expand,
-      icon: signIn ? null : Icons.arrow_forward_rounded,
+      icon: second ? null : Icons.arrow_forward_rounded,
       label: signIn ? l.accountPageSkip : l.onboardingStart,
       onPressed: onStart,
     );
@@ -711,7 +731,7 @@ class _WelcomeStep extends StatelessWidget {
     );
     // SUB-043: whoever has Kinolune elsewhere signs in, and everything comes
     // from there: nothing is set up a second time.
-    final have = !setUp || !accountOffered || signIn
+    final have = !setUp || !accountOffered || second
         ? null
         : FilterPill(
             key: const ValueKey('onboarding-have-devices'),
@@ -765,6 +785,10 @@ class _WelcomeStep extends StatelessWidget {
                         ),
                         const SizedBox(height: 14),
                         family,
+                      ],
+                      if (known != null) ...[
+                        mine(expand: true),
+                        const SizedBox(height: 12),
                       ],
                       start(expand: true),
                       const SizedBox(height: 14),
@@ -843,6 +867,7 @@ class _WelcomeStep extends StatelessWidget {
                         spacing: d.isTv ? 20 : 12,
                         runSpacing: 12,
                         children: [
+                          if (known != null) mine(expand: false),
                           start(expand: false),
                           if (have != null)
                             KButton(
