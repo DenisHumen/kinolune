@@ -277,13 +277,13 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
             ),
           KField(
             fieldKey: const ValueKey('kinolune-user'),
-            label: l.addSourceUsername,
+            label: l.sourcesSmbSetupUser,
             controller: _user,
             enabled: !_busy,
           ),
           KField(
             fieldKey: const ValueKey('kinolune-password'),
-            label: l.addSourcePassword,
+            label: l.sourcesSmbSetupPassword,
             controller: _password,
             enabled: !_busy,
             secret: true,

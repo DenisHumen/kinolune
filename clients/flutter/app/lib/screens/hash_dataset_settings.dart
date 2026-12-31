@@ -16,6 +16,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
 import '../widgets/settings_tiles.dart';
 
 /// Lets the user choose a dataset; `null` — changed their mind.
@@ -206,27 +207,13 @@ class HashVotesDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final body = Theme.of(context).textTheme.bodyMedium;
-    return AlertDialog(
-      title: Text(l.settingsHashVotesMake),
-      scrollable: true,
-      content: SizedBox(
-        width: 480,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [
-            Text(l.settingsHashVotesInside(votes.files), style: body),
-            Text(l.settingsHashVotesRisk, style: body),
-            if (votes.open > 0)
-              Text(l.settingsHashVotesOpen(votes.open), style: body),
-            Text(l.settingsHashVotesNotSent, style: body),
-          ],
-        ),
-      ),
+    return KWindow(
+      title: l.settingsHashVotesMake,
+      maxWidth: 480,
       actions: [
-        TextButton(
+        KButton(
+          label: l.commonCancel,
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l.commonCancel),
         ),
         KButton(
           key: const ValueKey('hash-votes-save'),
@@ -235,6 +222,17 @@ class HashVotesDialog extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(true),
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Text(l.settingsHashVotesInside(votes.files), style: body),
+          Text(l.settingsHashVotesRisk, style: body),
+          if (votes.open > 0)
+            Text(l.settingsHashVotesOpen(votes.open), style: body),
+          Text(l.settingsHashVotesNotSent, style: body),
+        ],
+      ),
     );
   }
 }

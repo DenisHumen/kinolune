@@ -55,7 +55,10 @@ import '../trailers/trailer_settings.dart';
 import '../trakt/trakt_link.dart';
 import '../widgets/artwork.dart';
 import '../widgets/format.dart' show episodeCode;
+import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart' show KButton;
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/undo_snack.dart';
@@ -415,7 +418,7 @@ Future<void> showLibraryItemMenu(
       await _playTrailer(context, services, item, language);
     case LibraryItemAction.share:
       final link = AppLink.item(item.id);
-      if (await shareText(link)) {
+      if (await shareText(link, title: item.title)) {
         Haptics.play(HapticEvent.success);
       } else if (context.mounted) {
         await _copyLink(context, link);
@@ -570,11 +573,24 @@ class RateDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final accent = Theme.of(context).colorScheme.primary;
-    return AlertDialog(
+    return KWindow(
       key: const ValueKey('rate-dialog'),
-      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      content: Row(
-        mainAxisSize: MainAxisSize.min,
+      title: title,
+      actions: [
+        KButton(
+          key: const ValueKey('rate-cancel'),
+          label: l.commonCancel,
+          onPressed: () => Navigator.pop(context),
+        ),
+        if (current != null)
+          KButton(
+            key: const ValueKey('rate-clear'),
+            label: l.libraryRateClear,
+            onPressed: () => Navigator.pop(context, 0),
+          ),
+      ],
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           for (var n = 1; n <= 5; n++)
             IconButton(
@@ -594,19 +610,6 @@ class RateDialog extends StatelessWidget {
             ),
         ],
       ),
-      actions: [
-        if (current != null)
-          TextButton(
-            key: const ValueKey('rate-clear'),
-            onPressed: () => Navigator.pop(context, 0),
-            child: Text(l.libraryRateClear),
-          ),
-        TextButton(
-          key: const ValueKey('rate-cancel'),
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-      ],
     );
   }
 }
@@ -631,14 +634,21 @@ Future<void> _showFileInfo(
     builder: (context) => SafeArea(
       child: SingleChildScrollView(
         key: const ValueKey('item-file-info'),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        // The section stands on the page's insets itself.
+        padding: const EdgeInsets.only(top: 8, bottom: 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              context.l10n.libraryMenuFileInfo,
-              style: Theme.of(context).textTheme.titleLarge,
+            Padding(
+              padding: EdgeInsets.only(
+                left: KDensity.of(context).pageInsets.left,
+                right: KDensity.of(context).pageInsets.right,
+              ),
+              child: Text(
+                context.l10n.libraryMenuFileInfo,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
             const SizedBox(height: 12),
             TechInfoSection(

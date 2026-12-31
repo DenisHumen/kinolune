@@ -128,6 +128,34 @@ void main() {
     return c;
   }
 
+  // iPhone SE under the bar of the app: the button was behind the bar
+  // (BUG-456). What the subscription gives is under it, whole.
+  testWidgets('the smallest phone: the price and the button come first', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(375, 571);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      _app(
+        PlusPaywall(
+          controller: PlusPurchaseController(
+            backend: store,
+            entitlements: ents,
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final buy = t.getRect(_key('plus-paywall-buy'));
+    expect(buy.bottom, lessThanOrEqualTo(571));
+    expect(
+      t.getRect(find.text(ru.plusPaywallFeatureRemote)).top,
+      greaterThan(buy.bottom),
+    );
+    expect(find.text(ru.plusPaywallFeaturePushHow), findsOneWidget);
+  });
+
   // Everything it gives lives on our servers: bought without an account, it
   // must say what is still to do (PKG-013).
   testWidgets('bought without an account: one step left, to sign in', (

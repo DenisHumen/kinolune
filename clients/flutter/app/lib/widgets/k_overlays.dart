@@ -381,6 +381,8 @@ Future<T?> showKSheet<T>({
     showDragHandle: false,
     constraints: constraints,
     barrierColor: barrierColor,
+    // Flutter names it «Scrim» to a screen reader.
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     routeSettings: routeSettings,
     anchorPoint: _inTheHand,
     // BUG-134: the sheet appears in place instead of sliding up.
@@ -446,12 +448,20 @@ class KChoiceTile extends StatefulWidget {
     required this.onTap,
     this.subtitle,
     this.leading,
+    this.trailing,
+    this.plate = false,
     this.autofocus = false,
   });
 
   final Widget title;
   final Widget? subtitle;
   final Widget? leading;
+
+  /// An action of the row, instead of the check mark.
+  final Widget? trailing;
+
+  /// On a plate of its own, as wide as the words of a [KWindow].
+  final bool plate;
   final bool selected;
   final VoidCallback? onTap;
   final bool autofocus;
@@ -471,7 +481,9 @@ class _KChoiceTileState extends State<KChoiceTile> {
     final lit = d.isTv && _focused && KFocusLook.of(context);
     final label = lit ? KColors.focusLabel : KColors.textPrimary;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      padding: widget.plate
+          ? const EdgeInsets.only(bottom: 8)
+          : const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: ListTile(
         autofocus: widget.autofocus,
         onFocusChange: (v) => setState(() => _focused = v),
@@ -479,7 +491,11 @@ class _KChoiceTileState extends State<KChoiceTile> {
         textColor: lit ? label : null,
         iconColor: lit ? label : null,
         selectedColor: label,
-        tileColor: lit ? KColors.focusFill : null,
+        tileColor: lit
+            ? KColors.focusFill
+            : widget.plate
+            ? KColors.overlay(.06)
+            : null,
         focusColor: lit ? Colors.transparent : null,
         selectedTileColor: lit ? KColors.focusFill : KColors.overlay(.08),
         shape: RoundedRectangleBorder(
@@ -488,9 +504,14 @@ class _KChoiceTileState extends State<KChoiceTile> {
         leading: widget.leading,
         title: widget.title,
         subtitle: widget.subtitle,
-        trailing: selected
-            ? Icon(Icons.check_rounded, color: lit ? label : KColors.accentSoft)
-            : null,
+        trailing:
+            widget.trailing ??
+            (selected
+                ? Icon(
+                    Icons.check_rounded,
+                    color: lit ? label : KColors.accentSoft,
+                  )
+                : null),
         onTap: widget.onTap,
       ),
     );

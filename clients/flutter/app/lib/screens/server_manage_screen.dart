@@ -60,17 +60,6 @@ class ServerSettingsSection extends StatelessWidget {
       title: l.settingsServerTitle,
       subtitle: servers.isEmpty ? null : l.settingsServerSubtitle,
       children: [
-        if (servers.isEmpty)
-          Padding(
-            // In the column of the rows' titles.
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Text(
-              l.settingsServerNone,
-              key: const ValueKey('settings-server-none'),
-              // The same size as the other notes in the section cards.
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
         for (final s in servers)
           SettingsTile(
             key: ValueKey('settings-server-${s.id}'),
@@ -97,7 +86,20 @@ class ServerSettingsSection extends StatelessWidget {
             ),
           ),
         // Servers on the network that wait for a setup or are not added.
-        const FoundKinoluneServers(),
+        FoundKinoluneServers(
+          none: servers.isNotEmpty
+              ? null
+              : Padding(
+                  // In the column of the rows' titles.
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: Text(
+                    l.settingsServerNone,
+                    key: const ValueKey('settings-server-none'),
+                    // The same size as the other notes in the section cards.
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+        ),
         // SRV-023: tell about new servers while the app is closed.
         if (services.serverNotices case final notices?
             when notices.backgroundSupported)

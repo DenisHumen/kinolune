@@ -430,6 +430,10 @@ impl SubsonicFs {
 }
 
 impl Vfs for SubsonicFs {
+    fn look_again(&self) {
+        self.refresh();
+    }
+
     fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
         let tree = self.tree()?;
         let Some(node) = tree.nodes.get(dir.as_str()) else {

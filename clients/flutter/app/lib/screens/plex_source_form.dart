@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../services/external_links.dart';
 import '../sources/discovery.dart';
 import 'jellyfin_source_form.dart' show jellyfinDeviceName;
 import '../sources/plex_link.dart';
@@ -304,6 +305,10 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
     ];
   }
 
+  Future<void> _openLink(String url) async {
+    if (Uri.tryParse(url) case final link?) await openExternalLink(link);
+  }
+
   /// `plex.tv/link` without the scheme: shorter to read off a TV.
   static String _linkLabel(String url) =>
       url.replaceFirst(RegExp('^https?://'), '');
@@ -408,6 +413,14 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
                 busy: _busy,
                 onPressed: _start,
                 label: l.sourcesPlexNewCode,
+              ),
+            // The page that asks for the code opens on this device too.
+            _Step.code when _ticket != null && !KDensity.of(context).isTv =>
+              FormAction(
+                key: const ValueKey('plex-open'),
+                icon: Icons.open_in_new_rounded,
+                onPressed: () => _openLink(_ticket!.linkUrl),
+                label: l.sourcesPlexOpen(_linkLabel(_ticket!.linkUrl)),
               ),
             _Step.users when _pinFor != null => FormAction(
               key: const ValueKey('plex-pin-continue'),

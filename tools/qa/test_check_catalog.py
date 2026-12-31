@@ -135,6 +135,15 @@ class CheckTest(unittest.TestCase):
         report = self.run_check(HEADER + row("A-01", "(`play`) (`menu:delete`)"), "page-*\n")
         self.assertTrue(any("no `# reason`" in e for e in report.errors))
 
+    def test_row_outside_a_table(self):
+        cat = (
+            HEADER
+            + row("A-01", "(`play`) (`menu:delete`)")
+            + "Words end the table.\n"
+            + row("A-02", "lost")
+        )
+        self.assertTrue(any("`A-02` stands outside" in e for e in self.run_check(cat).errors))
+
     def test_table_format(self):
         cat = (
             HEADER

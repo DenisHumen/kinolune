@@ -28,6 +28,8 @@ import '../services/app_services.dart';
 import '../shell/breakpoints.dart';
 import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
+import '../sources/source_manager.dart' show SourceType;
+import '../sources/source_text.dart' show sourcePlaceIcon;
 import '../start/first_frame.dart';
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
@@ -48,6 +50,7 @@ import '../widgets/format.dart';
 import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/local_pictures.dart';
+import '../widgets/pad_unless_empty.dart';
 import '../widgets/reach_art.dart';
 import '../widgets/moon.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
@@ -350,21 +353,49 @@ class _HomeScreenState extends State<HomeScreen> {
       // TWI-046: live streams above an empty library too (a Streams-only
       // user); the row takes no room when there is nothing live.
       return BelowBar(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Each of these keeps clear of the status bar and of the round
-            // profile button of a phone by itself (BUG-436).
-            const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
-            // BUG-072: another device of the user's is on the LAN.
-            const GrownUpsOnly(child: HomeFamilyBanner(padTop: true)),
-            // SUB-043: a source the other devices removed, cloud sync on.
-            const GrownUpsOnly(child: HomeOwnDevices(padTop: true)),
-            // SUB-030: what is counted, said before the first count.
-            const GrownUpsOnly(child: InstallCountNoticeBanner(padTop: true)),
-            // SUB-028: free Kinolune+ is ending.
-            const GrownUpsOnly(child: PlusFreeEndBanner(padTop: true)),
-            Expanded(child: empty),
+        // One page: a card opened with «Подробнее» on the smallest phone is
+        // taller than the room (BUG-456). Without cards nothing scrolls here.
+        child: CustomScrollView(
+          primary: false,
+          slivers: [
+            SliverToBoxAdapter(
+              child:
+                  // Clear of the status bar and of the round profile button of a
+                  // phone, once, and only when there is a card (BUG-436).
+                  PadUnlessEmpty(
+                    padding: EdgeInsets.only(
+                      top: d.safeTop(context) + (d.isPhone ? 40 : 0),
+                    ),
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        HomeLiveShelf(key: ValueKey('home-live')),
+                        // BUG-072: another device of the user's is on the LAN.
+                        GrownUpsOnly(child: HomeFamilyBanner()),
+                        // SUB-043: a source the other devices removed, cloud sync
+                        // on.
+                        GrownUpsOnly(child: HomeOwnDevices()),
+                        // SUB-030: what is counted, said before the first count.
+                        GrownUpsOnly(child: InstallCountNoticeBanner()),
+                        // SUB-028: free Kinolune+ is ending.
+                        GrownUpsOnly(child: PlusFreeEndBanner()),
+                      ],
+                    ),
+                  ),
+            ),
+            SliverLayoutBuilder(
+              builder: (context, box) {
+                final cards = box.precedingScrollExtent;
+                final room = box.viewportMainAxisExtent - cards;
+                return SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: cards > 0 ? math.max(room, 420) : room,
+                    child: empty,
+                  ),
+                );
+              },
+            ),
           ],
         ),
       );
@@ -1174,7 +1205,7 @@ class _SourceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
-    final smb = source.kind == SourceKind.smb;
+    final type = Services.of(context).managedSource(source.id)?.type;
     return SizedBox(
       width: width,
       height: height(d),
@@ -1193,7 +1224,7 @@ class _SourceCard extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  smb ? Icons.lan_outlined : Icons.folder_outlined,
+                  sourcePlaceIcon(type ?? SourceType.local),
                   color: KColors.textSecondary,
                 ),
                 const SizedBox(width: 12),
@@ -1299,7 +1330,8 @@ class _Hero extends StatelessWidget {
     } else {
       label = l.commonPlay;
       icon = Icons.play_arrow_rounded;
-      play = () => playVideo(context, item);
+      // From its saved place, if it has one: a film watched again (BUG-442).
+      play = () => playLibraryItem(context, item);
     }
     final compact = d.isCompact(context);
     // At least [heightOf]; taller when large text (QA-009) needs more room,

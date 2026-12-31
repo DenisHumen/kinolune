@@ -134,6 +134,11 @@ void main() {
         classifySourceMessage('no local path for this source'),
         SourceErrorCode.notIndexable,
       );
+      // BUG-453: the server went away in the middle of an answer.
+      expect(
+        classifySourceMessage('connection closed before the response'),
+        SourceErrorCode.unreachable,
+      );
       // The earliest kind wins over words in the path.
       expect(
         classifySourceMessage('timed out: /not found/x'),
@@ -152,7 +157,7 @@ void main() {
       expect(
         sourceErrorText(ru, SourceErrorCode.authFailed),
         'Неверное имя пользователя или пароль, либо у пользователя нет '
-        'доступа к папке.',
+        'доступа.',
       );
       for (final e in SourceFormError.values) {
         expect(sourceFormErrorText(ru, e), isNotEmpty);
@@ -523,6 +528,54 @@ void main() {
       await settle(tester, 4);
     });
 
+    testWidgets('a wrong password is told in the form, nothing is added', (
+      tester,
+    ) async {
+      final services = await _openAdd(tester);
+      final fake = _fake(services)
+        ..checkError = const SourceException(
+          SourceErrorCode.authFailed,
+          'authentication failed: /: no',
+        );
+      final had = services.sources.length;
+      await pickSourceKind(tester, SourceType.webdav);
+      await _enter(tester, 'source-url', 'nas.local/dav');
+      await _submit(tester);
+      expect(find.text(en.sourcesErrorAuth), findsOneWidget);
+      expect(find.text(en.addSourceSubmit), findsOneWidget);
+      expect(services.sources, hasLength(had));
+      expect(await fake.list(), hasLength(had));
+      fake.checkError = null;
+      await _submit(tester);
+      expect(find.text(en.sourcesErrorAuth), findsNothing);
+      expect(services.sources, hasLength(had + 1));
+      await settle(tester, 4);
+    });
+
+    testWidgets('a server that is off may be added all the same', (
+      tester,
+    ) async {
+      final services = await _openAdd(tester);
+      _fake(services).checkError = const SourceException(
+        SourceErrorCode.unreachable,
+        'source unavailable: nas.local',
+      );
+      final had = services.sources.length;
+      await pickSourceKind(tester, SourceType.webdav);
+      await _enter(tester, 'source-url', 'nas.local/dav');
+      await _submit(tester);
+      expect(find.text(en.sourcesErrorUnreachable), findsOneWidget);
+      expect(services.sources, hasLength(had));
+      // Another address is a new question.
+      await _enter(tester, 'source-url', 'nas2.local/dav');
+      expect(find.text(en.sourcesFormAddAnyway), findsNothing);
+      await _enter(tester, 'source-url', 'nas.local/dav');
+      expect(find.text(en.sourcesFormAddAnyway), findsOneWidget);
+      await _submit(tester);
+      expect(services.sources, hasLength(had + 1));
+      await settle(tester, 4);
+    });
+
     testWidgets('SFTP form: address, key login, host key (NET-006)', (
       tester,
     ) async {
@@ -726,7 +779,7 @@ void main() {
       await _openSourcesScreen(tester);
       expect(find.text(en.sourcesTitle), findsOneWidget);
       expect(find.text('Demo library'), findsOneWidget);
-      expect(find.textContaining(en.sourcesStatusOnline), findsOneWidget);
+      expect(find.textContaining(en.sourcesStatusHere), findsOneWidget);
       // What is in it, in place of dates and addresses (DSN-054).
       expect(find.textContaining(en.sourcesHoldsFilms(14)), findsOneWidget);
 
@@ -735,7 +788,7 @@ void main() {
       await settle(tester, 20);
       expect(services.scanProgress?.isDone, isTrue);
       // What the scan brought is in the row, when it was in the details.
-      expect(find.textContaining(en.sourcesStatusOnline), findsOneWidget);
+      expect(find.textContaining(en.sourcesStatusHere), findsOneWidget);
       await openSourceMenu(tester);
       await tester.tap(find.byKey(const ValueKey('source-menu-details')));
       await settle(tester, 6);

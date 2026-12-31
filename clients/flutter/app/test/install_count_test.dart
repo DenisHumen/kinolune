@@ -224,6 +224,7 @@ void main() {
   for (final (name, ff, size, empty) in [
     ('desktop', FormFactor.desktop, const Size(1280, 800), false),
     ('phone, empty library', FormFactor.phone, const Size(390, 844), true),
+    ('small phone, empty', FormFactor.phone, const Size(375, 667), true),
   ]) {
     testWidgets('the Home card: «Понятно» counts ($name)', (t) async {
       setSurface(t, size, dpr: ff == FormFactor.phone ? 2 : 1);
@@ -246,7 +247,7 @@ void main() {
         final under = profile.evaluate().isEmpty
             ? 0.0
             : t.getBottomLeft(profile).dy;
-        expect(t.getTopLeft(card).dy, lessThan(under + 100));
+        expect(t.getTopLeft(card).dy, lessThan(under + 80));
       }
       final more = find.byKey(const ValueKey('install-count-notice-more'));
       if (Scrollable.maybeOf(t.element(more)) != null) {

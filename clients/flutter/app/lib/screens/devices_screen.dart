@@ -1133,7 +1133,11 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
             _ => null,
           },
           actions: [
-            if (!off && !unpaired)
+            // Without a network source there is nothing to look in.
+            if (!off &&
+                !unpaired &&
+                (state.sourceId != null ||
+                    _sources.any((s) => s.type != SourceType.local)))
               RowButton(
                 key: const ValueKey('devices-folder-now'),
                 icon: Icons.sync_rounded,

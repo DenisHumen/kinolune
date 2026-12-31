@@ -67,7 +67,12 @@ class MusicPlayerController extends ChangeNotifier {
   /// left on the way.
   final Set<int> _staleIndexes = {};
   PlayRequest? _lastRecorded;
+  PlayRequest? _restored;
   bool _interrupted = false;
+
+  /// The current track is the one [restore] put back, not a new play.
+  bool get continued =>
+      _restored != null && identical(queue.current, _restored);
 
   /// The user's audio settings ([ReplayGainMode.auto] unresolved).
   AudioProfile get audioProfile => _profile;
@@ -508,8 +513,12 @@ class MusicPlayerController extends ChangeNotifier {
     PlayRequest? Function(PlayRequest)? resolve,
   }) async {
     if (!queue.restore(snapshot, resolve: resolve)) return false;
-    if (_loaded) await _engine?.pause();
+    _restored = queue.current;
+    // First on its own: the engine tells of its pause with the index of the
+    // queue it had, and would move the one put back (BUG-454).
+    final plays = _loaded;
     _loaded = false;
+    if (plays) await _engine?.pause();
     _interrupted = false;
     final ms = snapshot['positionMs'];
     // The saved playhead belongs to the saved current track, which

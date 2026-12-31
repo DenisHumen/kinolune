@@ -423,6 +423,8 @@ class FilesController extends ChangeNotifier {
     _retryTimers.remove(job.id)?.cancel();
     files.cancel(job.id);
     _jobs.remove(job);
+    // At once: a source that is away answers much later.
+    notifyListeners();
     if (job.started) {
       final part = '${_join(job.dir, job.name)}.part';
       try {
@@ -448,10 +450,23 @@ class FilesController extends ChangeNotifier {
     _pump();
   }
 
-  /// Drops finished uploads from the list.
-  void clearFinished() {
-    _jobs.removeWhere((j) => j.state == UploadState.done);
-    notifyListeners();
+  /// Drops the finished ones of [shown] from the list. With none of them left
+  /// it drops those that failed, together with what they left behind
+  /// (BUG-454).
+  Future<void> clearFinished(List<UploadJob> shown) async {
+    final done = [
+      for (final j in shown)
+        if (j.state == UploadState.done) j,
+    ];
+    if (done.isNotEmpty) {
+      _jobs.removeWhere(done.contains);
+      notifyListeners();
+      return;
+    }
+    await Future.wait([
+      for (final j in shown)
+        if (j.state == UploadState.failed) cancelUpload(j),
+    ]);
   }
 
   void _pump() {

@@ -17,6 +17,7 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart' show KButton;
 import 'playback.dart' show discChapters, playVideo;
 import 'video_opening.dart';
@@ -656,7 +657,7 @@ class _DiscMenuScreenState extends State<DiscMenuScreen>
                                   color: KColors.onArt,
                                   tooltip: MaterialLocalizations.of(context)
                                       .backButtonTooltip,
-                                  icon: const Icon(Icons.arrow_back_rounded),
+                                  icon: Icon(paBackIcon),
                                   onPressed: () => _leave(null),
                                 ),
                                 KButton(

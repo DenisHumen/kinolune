@@ -5,6 +5,7 @@
 //   flutter test test/apple_sheet_test.dart
 
 import 'dart:async';
+import 'dart:ui' show Locale;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/apple_sheet.dart';
+import 'package:kinolune/platform/apple_language.dart';
 import 'package:kinolune/services/secure_store.dart';
 
 import 'support/fake_account_backend.dart';
@@ -166,6 +168,43 @@ void main() {
       expect(await askAppleSheet('n'), isA<AppleSheetUnavailable>());
       answer(null);
       expect(await askAppleSheet('n'), isA<AppleSheetUnavailable>());
+    });
+
+    test('the language chosen in Settings is told, and that of the system '
+        'when it is chosen again (BUG-447)', () async {
+      final calls = <(String, Object?)>[];
+      answer((c) async {
+        calls.add((c.method, c.arguments));
+        return null;
+      });
+      final locale = ValueNotifier<Locale?>(null);
+      addTearDown(locale.dispose);
+      for (final p in [TargetPlatform.android, TargetPlatform.iOS]) {
+        debugDefaultTargetPlatformOverride = p;
+        final l = AppleLanguage(locale)..start();
+        locale.value = const Locale('uk');
+        locale.value = null;
+        l.dispose();
+        locale.value = const Locale('ru');
+        locale.value = null;
+        await pumpEventQueue();
+      }
+      debugDefaultTargetPlatformOverride = null;
+      expect(calls, [
+        ('language', null),
+        ('language', 'uk'),
+        ('language', null),
+      ]);
+    });
+
+    test('Apple draws the button where the native part says so', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(await appleDrawsButton(), isFalse);
+      answer((c) async => c.method == 'button');
+      expect(await appleDrawsButton(), isTrue);
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      expect(await appleDrawsButton(), isFalse);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     test('only an iPhone, an iPad and a Mac have it', () {

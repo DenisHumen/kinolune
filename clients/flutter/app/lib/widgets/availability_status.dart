@@ -260,9 +260,16 @@ class AvailabilityDot extends StatelessWidget {
 /// The dot of source [sourceId], following the monitor; nothing while the
 /// source is not watched.
 class SourceAvailabilityDot extends StatelessWidget {
-  const SourceAvailabilityDot({super.key, required this.sourceId});
+  const SourceAvailabilityDot({
+    super.key,
+    required this.sourceId,
+    this.local = false,
+  });
 
   final String sourceId;
+
+  /// A folder of this device.
+  final bool local;
 
   @override
   Widget build(BuildContext context) {
@@ -272,6 +279,12 @@ class SourceAvailabilityDot extends StatelessWidget {
       builder: (context, _) {
         final t = availability.ofSource(sourceId);
         if (t == null) return const SizedBox.shrink();
+        // A folder of this device is not «online»: only trouble is told.
+        if (local &&
+            (t.status == Availability.available ||
+                t.status == Availability.unknown)) {
+          return const SizedBox.shrink();
+        }
         return AvailabilityDot(
           t.status,
           key: ValueKey('availability-dot-${t.id}'),

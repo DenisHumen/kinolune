@@ -24,6 +24,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/k_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_library/pa_library.dart' show LibraryLabels;
 
@@ -235,6 +236,10 @@ void main() {
     await t.tap(_key('item-menu-fileInfo'));
     await settle(t, 8);
     expect(_key('item-file-info'), findsOneWidget);
+    expect(
+      t.getTopLeft(find.byType(KPanel).last).dx,
+      t.getTopLeft(find.text(l.libraryMenuFileInfo)).dx,
+    );
     expect(find.text(l.libraryMenuFileInfo), findsOneWidget);
     expect(find.text('MKV'), findsOneWidget);
     expect(

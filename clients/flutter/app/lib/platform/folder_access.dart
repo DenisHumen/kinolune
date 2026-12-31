@@ -24,6 +24,9 @@ class FolderAccess {
   final MethodChannel _channel;
   final bool _onIos;
 
+  /// A path typed by hand opens nothing here: only the picker lets in.
+  bool get byPickerOnly => _onIos;
+
   /// The folder the user chooses; null if they close the picker.
   Future<String?> pick({String? title}) => _onIos
       ? _channel.invokeMethod<String>('pick')
