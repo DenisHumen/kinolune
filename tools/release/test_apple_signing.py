@@ -77,6 +77,8 @@ def store_app(folder: pathlib.Path, platform: str) -> pathlib.Path:
         info = {"CFBundleExecutable": bundle.stem, "CFBundleIdentifier": code.bundle_id}
         if platform == "tvos":
             info["UIRequiredDeviceCapabilities"] = ["arm64"]
+        elif not code.path:
+            info |= dict.fromkeys(signing.IOS_PURPOSES, "why")
         write(bundle / "Info.plist", plistlib.dumps(info))
         write(bundle / bundle.stem, MACHO)
     write(app / "Frameworks/Mpv.framework/Mpv", MACHO)
@@ -306,6 +308,21 @@ class Store(unittest.TestCase):
             write(app / extension.path / "Info.plist", plistlib.dumps({"CFBundleIdentifier": extension.bundle_id}))
             with self.assertRaisesRegex(signing.SigningError, "topshelf.*arm64"):
                 signing.check_store_code("tvos", app)
+
+    def test_iphone_app_says_why_it_needs_the_photos(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app = store_app(pathlib.Path(tmp), "ios")
+            info = signing.bundle_info(app)
+            del info["NSPhotoLibraryUsageDescription"]
+            write(app / "Info.plist", plistlib.dumps(info))
+            with self.assertRaisesRegex(signing.SigningError, "NSPhotoLibraryUsageDescription"):
+                signing.check_store_code("ios", app)
+        source = REPO / "clients/flutter/app"
+        for key in signing.IOS_PURPOSES:
+            self.assertIn(key, (source / "ios/Runner/Info.plist").read_text(encoding="utf-8"))
+            for language in ("ru", "uk"):
+                strings = source / f"darwin/SystemIndex/{language}.lproj/InfoPlist.strings"
+                self.assertIn(key, strings.read_text(encoding="utf-8"))
 
     def test_exported_rights(self) -> None:
         bundle = "app.kinolune.tv"

@@ -87,8 +87,9 @@ class _SourcesScreenState extends State<SourcesScreen> {
       if (quiet || !mounted) return;
       final s = services.managedSource(id);
       if (s != null && s.status.online == true) {
+        final l = context.l10n;
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(context.l10n.sourcesCheckOk(s.name))),
+          SnackBar(content: Text(l.sourcesCheckOk(l.placeName(s.name)))),
         );
       }
     } on SourceException catch (e) {

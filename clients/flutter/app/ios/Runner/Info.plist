@@ -303,6 +303,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Kinolune scans a QR code to pair this device with your server or sign in.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Kinolune takes only the photos and videos you choose: to upload them to your own storage or to set your account photo.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
