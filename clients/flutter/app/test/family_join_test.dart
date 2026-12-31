@@ -206,6 +206,33 @@ void main() {
     expect(pc.paired || phone.paired, isFalse);
   });
 
+  testWidgets('BUG-652: a request that ran out can be made again', (t) async {
+    final (:tv, :phone) = _lan();
+    final services = await _services(phone);
+    setSurface(t, const Size(390, 844));
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t);
+    for (var i = 0; i < 2; i++) {
+      await tv.joinAsk(phone.offeredFamilyId);
+      await settle(t);
+      expect(_dialog, findsOneWidget);
+      // Nobody answered in time.
+      await tv.joinAskCancel();
+      await settle(t);
+      expect(_dialog, findsNothing);
+    }
+    // Asked anew while the question is up: the new pictures are shown.
+    await tv.joinAsk(phone.offeredFamilyId);
+    await settle(t);
+    final again = await tv.joinAsk(phone.offeredFamilyId);
+    await settle(t);
+    expect(_dialog, findsOneWidget);
+    expect(find.text(again.shortCode!), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('family-join-allow')));
+    await settle(t);
+    expect(tv.paired && phone.paired, isTrue);
+  });
+
   testWidgets('a page opened over the dialog stays when the request ends', (
     t,
   ) async {
@@ -328,6 +355,27 @@ void main() {
       expect(find.byKey(const ValueKey('family-join-done')), findsOneWidget);
     });
   }
+
+  testWidgets('BUG-651: «Ask again» asks at once', (t) async {
+    final (:tv, :phone) = _lan();
+    final services = await _services(tv);
+    setSurface(t, const Size(390, 844));
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t);
+    await t.tap(find.byKey(ValueKey('family-join-${phone.offeredFamilyId}')));
+    await settle(t);
+    tv.asking = null;
+    phone.requests.clear();
+    await settle(t, 50);
+    await t.tap(find.byKey(const ValueKey('family-join-retry')));
+    await settle(t);
+    expect(tv.asking, isNotNull);
+    expect(phone.requests, hasLength(1));
+    expect(find.text(en.familyJoinWaitingTitle), findsOneWidget);
+    await phone.joinAllow(phone.requests.single.id);
+    await settle(t, 50);
+    expect(tv.paired, isTrue);
+  });
 
   testWidgets('BUG-650: a new person sees «Add movies»: the card of the '
       'install count waits for the answer to this one', (t) async {

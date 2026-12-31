@@ -186,7 +186,7 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
     final kid = _restricted;
     final next = list
         .where(
-          (r) => !_seen.contains(r.id) && !(kid && _seenByKid.contains(r.id)),
+          (r) => !_seen.contains(r.ask) && !(kid && _seenByKid.contains(r.ask)),
         )
         .firstOrNull;
     if (next != null) return _show(next);
@@ -250,7 +250,7 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
 
   Future<void> _show(FamilyJoinRequest request) async {
     if (widget.navigatorKey.currentContext == null) return;
-    _shown = request.id;
+    _shown = request.ask;
     var answered = false, refused = false;
     final share = await widget.canShareSources();
     final ctx = widget.navigatorKey.currentContext;
@@ -285,7 +285,7 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
           },
         ),
       ).whenComplete(() async {
-        (!answered && _restricted ? _seenByKid : _seen).add(request.id);
+        (!answered && _restricted ? _seenByKid : _seen).add(request.ask);
         if (refused && mounted) await _keptOut(request);
         _shown = null;
         if (mounted) unawaited(_refresh());
@@ -352,7 +352,7 @@ class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
 
   void _onRequests() {
     if (_busy) return;
-    if (!widget.requests.value.any((r) => r.id == widget.request.id)) {
+    if (!widget.requests.value.any((r) => r.ask == widget.request.ask)) {
       _close();
     }
   }
@@ -688,6 +688,9 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   List<NearbyFamily> _families = const [];
   FamilyJoinAsk? _ask;
 
+  /// Who was asked last.
+  NearbyFamily? _askedOf;
+
   /// The short code once a trusted device answered (BUG-043).
   String? _code;
   List<int>? _pictures;
@@ -772,6 +775,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   Future<void> _join(NearbyFamily family) async {
     final sync = _sync!;
     if (family.own && _ownAccount() != null) return _find();
+    _askedOf = family;
     try {
       final ask = await sync.joinAsk(family.familyId);
       if (_disposed) return;
@@ -818,6 +822,14 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         return;
       }
     }
+  }
+
+  /// «Запросить снова»: the same devices are asked at once, no second press.
+  Future<void> _askAgain() async {
+    final family = _askedOf;
+    await _cancel();
+    if (_disposed || family == null || _sync!.paired) return;
+    await _join(family);
   }
 
   Future<void> _cancel() async {
@@ -1075,7 +1087,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         KButton(
           key: const ValueKey('family-join-retry'),
           label: l.familyJoinRetry,
-          onPressed: _cancel,
+          onPressed: _askAgain,
         ),
       ],
     );
