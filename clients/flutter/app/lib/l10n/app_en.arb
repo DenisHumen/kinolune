@@ -3956,7 +3956,7 @@
   "@healthSettingsTile": {
     "description": "Settings → Diagnostics: row that opens the health screen (UI-044)."
   },
-  "healthSettingsTileSubtitle": "Sources, space, sync, updates",
+  "healthSettingsTileSubtitle": "Sources, space, sync",
   "@healthSettingsTileSubtitle": {
     "description": "Subtitle of the health row in Settings."
   },
@@ -10353,7 +10353,7 @@
   },
   "settingsSourcesTitle": "Sources",
   "settingsSshRsaKeys": "RSA keys for SFTP",
-  "settingsSshRsaKeysSubtitle": "Accept RSA server and login keys. The RSA library has a known unfixed weakness (RUSTSEC-2023-0071, Marvin attack): turn this off if you do not need RSA.",
+  "settingsSshRsaKeysSubtitle": "Older servers and keys need RSA. It has a known weakness (RUSTSEC-2023-0071): if everything works without it, leave it off.",
   "@settingsSshRsaKeysSubtitle": {
     "description": "Keep RUSTSEC-2023-0071 as is."
   },
