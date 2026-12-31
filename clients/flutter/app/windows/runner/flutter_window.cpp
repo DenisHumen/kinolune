@@ -282,6 +282,49 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  // DSN-063: the monitors, and the window on the one of the TV mode.
+  displays_ = std::make_unique<Displays>(GetHandle());
+  displays_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "app.kinolune/displays",
+          &flutter::StandardMethodCodec::GetInstance());
+  displays_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const std::string& method = call.method_name();
+        if (method == "list") {
+          flutter::EncodableList list;
+          for (const Displays::Display& d : displays_->List()) {
+            list.push_back(flutter::EncodableValue(flutter::EncodableMap{
+                {flutter::EncodableValue("id"), flutter::EncodableValue(d.id)},
+                {flutter::EncodableValue("name"),
+                 flutter::EncodableValue(d.name)},
+                {flutter::EncodableValue("width"),
+                 flutter::EncodableValue(
+                     static_cast<int>(d.frame.right - d.frame.left))},
+                {flutter::EncodableValue("height"),
+                 flutter::EncodableValue(
+                     static_cast<int>(d.frame.bottom - d.frame.top))},
+                {flutter::EncodableValue("primary"),
+                 flutter::EncodableValue(d.primary)},
+                {flutter::EncodableValue("current"),
+                 flutter::EncodableValue(d.current)},
+            }));
+          }
+          result->Success(flutter::EncodableValue(list));
+        } else if (method == "move") {
+          const auto* id = std::get_if<std::string>(call.arguments());
+          result->Success(flutter::EncodableValue(id != nullptr &&
+                                                  displays_->MoveTo(*id)));
+        } else if (method == "back") {
+          displays_->Back();
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -367,6 +410,8 @@ void FlutterWindow::OnDestroy() {
   passthrough_channel_ = nullptr;
   display_mode_ = nullptr;
   display_channel_ = nullptr;
+  displays_ = nullptr;
+  displays_channel_ = nullptr;
   system_media_ = nullptr;
   media_channel_ = nullptr;
   links_channel_ = nullptr;
@@ -390,6 +435,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // before Flutter, which may answer the message itself.
   if (message == WM_SETTINGCHANGE) {
     CheckTransparency();
+  }
+
+  // A television was switched off or on.
+  if (message == WM_DISPLAYCHANGE && displays_channel_) {
+    displays_channel_->InvokeMethod("changed", nullptr);
   }
 
   if (message == kMediaCommandMessage) {

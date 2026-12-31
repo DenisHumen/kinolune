@@ -15,13 +15,64 @@ import 'package:flutter/widgets.dart';
 
 import '../platform/form_factor.dart';
 import '../services/preferences.dart';
+import 'entry/tv_displays.dart';
 
 /// `kinolune --tv` starts in the TV mode.
 const kTvModeArgument = '--tv'; // l10n-ignore
 
 class TvMode extends ChangeNotifier {
-  TvMode({required this.preferences, bool? supported, this._fullscreen})
-    : supported = supported ?? _desktop;
+  TvMode({
+    required this.preferences,
+    bool? supported,
+    this._fullscreen,
+    this.displays,
+  }) : supported = supported ?? _desktop {
+    displays?.onChanged = () => unawaited(_displaysChanged());
+  }
+
+  /// The monitors; null where the system does not tell of them.
+  final TvDisplays? displays;
+
+  /// The monitor chosen for the mode, by its id; null: nobody chose yet.
+  String? get display => _display;
+  String? _display;
+
+  /// Where the window is now because of the mode.
+  String? _shownOn;
+
+  Future<void> setDisplay(String id) {
+    if (id != _display) {
+      _display = id;
+      notifyListeners();
+    }
+    return preferences.write(Preferences.tvDisplay, id);
+  }
+
+  /// Asks where to show, the first time there is a choice; null: the person
+  /// changed their mind.
+  Future<String?> Function(List<TvDisplay> displays)? askDisplay;
+
+  /// The television of the mode was switched off: the film waits.
+  VoidCallback? onDisplayGone;
+
+  Future<void> _displaysChanged() async {
+    final shown = _shownOn;
+    if (!_on || shown == null) return;
+    final now = await displays!.list();
+    // An empty answer is no news of a television.
+    if (now.isEmpty || now.any((d) => d.id == shown)) return;
+    if (!_on || _shownOn != shown) return;
+    onDisplayGone?.call();
+    set(false);
+  }
+
+  Future<void> _moveWindow() async {
+    _shownOn = null;
+    final wanted = _display;
+    if (displays == null || wanted == null) return;
+    // Not there today (a television without power): where the window is.
+    if (await displays!.moveTo(wanted)) _shownOn = wanted;
+  }
 
   static bool get _desktop =>
       !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
@@ -140,6 +191,7 @@ class TvMode extends ChangeNotifier {
       await preferences.read(Preferences.tvAmbientAfter) ?? '',
     );
     if (ambientChoices.contains(ambient)) _ambientMinutes = ambient!;
+    _display = await preferences.read(Preferences.tvDisplay);
     onStart.value = await preferences.read(Preferences.tvModeOnStart) == 'true';
     if (onStart.value || arguments.contains(kTvModeArgument)) set(true);
   }
@@ -164,7 +216,15 @@ class TvMode extends ChangeNotifier {
         : FocusHighlightStrategy.automatic;
     notifyListeners();
     try {
+      if (on && displays != null) {
+        await _moveWindow();
+        if (!_on) return;
+      }
       await _fullscreen?.call(on);
+      if (!on) {
+        _shownOn = null;
+        await displays?.back();
+      }
     } catch (e) {
       debugPrint('TV mode: window: $e');
       if (on && _on) onNoFullscreen?.call();
@@ -178,7 +238,26 @@ class TvMode extends ChangeNotifier {
     if (_changing || !supported) return;
     _changing = true;
     final to = !_on;
-    unawaited(hide(() => _set(to)).whenComplete(() => _changing = false));
+    unawaited(
+      _askFirst(to)
+          .then((go) => go ? hide(() => _set(to)) : null)
+          .whenComplete(() => _changing = false),
+    );
+  }
+
+  /// Whether to go on: false when the question was closed without an answer.
+  Future<bool> _askFirst(bool entering) {
+    final ask = askDisplay;
+    if (!entering || ask == null || displays == null || _display != null) {
+      return SynchronousFuture(true);
+    }
+    return displays!.list().then((all) async {
+      if (all.length < 2) return true;
+      final id = await ask(all);
+      if (id == null) return false;
+      await setDisplay(id);
+      return true;
+    });
   }
 
   Future<void> setOnStart(bool value) {

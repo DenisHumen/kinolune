@@ -3234,6 +3234,8 @@
   "tvAskOnWake": "Питати, хто дивиться, після пробудження",
   "tvBackToWindow": "Повернутися у вікно",
   "tvCaptionsAfterSkip": "Субтитри після стрибка назад",
+  "tvDisplay": "Екран",
+  "tvDisplayGone": "Телевізор вимкнено: режим ТВ закрито",
   "tvEmptyTitle": "Покажіть, де ваші фільми",
   "tvEndsAt": "Завершиться о {time}",
   "tvExitApp": "Вийти з Kinolune",

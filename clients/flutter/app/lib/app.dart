@@ -28,7 +28,7 @@ import 'features/updates/update_controller.dart' show UpdateController;
 import 'features/updates/update_section.dart';
 import 'flavor.dart';
 import 'integration/library.dart' show LibraryItem, UntitledEpisode;
-import 'integration/player.dart' show PlayerScreen;
+import 'integration/player.dart' show PlayerScreen, SystemMediaSession;
 import 'l10n/l10n.dart';
 import 'licenses.dart';
 import 'achievements/achievement_window.dart';
@@ -86,6 +86,8 @@ import 'widgets/popup_route_watch.dart';
 import 'widgets/semantics_restart.dart';
 import 'tv_mode/ambient/tv_ambient.dart';
 import 'tv_mode/entry/tv_curtain.dart';
+import 'tv_mode/entry/tv_display_picker.dart';
+import 'tv_mode/entry/tv_displays.dart';
 import 'tv_mode/gamepad_input.dart';
 import 'tv_mode/pad_actions.dart';
 import 'tv_mode/tv_mode.dart';
@@ -209,6 +211,25 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     showTvWords(root, 'no-fullscreen', (l) => l.tvNoFullscreen);
   });
 
+  /// DSN-063: the television was switched off. The film waits, and the window
+  /// is back on the desk with a word why.
+  void _displayGone() {
+    if (SystemMediaSession.instance.active?.info?.playing ?? false) {
+      SystemMediaSession.instance.togglePlay();
+    }
+    Future<void>.delayed(const Duration(milliseconds: 600), () {
+      final context = _navigatorKey.currentContext;
+      if (!mounted || context == null || !context.mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(context.l10n.tvDisplayGone)));
+    });
+  }
+
+  Future<String?> _askDisplay(List<TvDisplay> displays) async {
+    final context = _navigatorKey.currentContext;
+    return context == null ? null : askTvDisplay(context, displays);
+  }
+
   FormFactor get _formFactor => _services.tvMode.formFactor(widget.formFactor);
 
   late final GamepadInput? _gamepad = _services.tvMode.supported
@@ -228,7 +249,10 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     // Before the one of the navigator: what lies over the pages goes first.
     WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
-    _services.tvMode.onNoFullscreen = _noFullscreen;
+    _services.tvMode
+      ..onNoFullscreen = _noFullscreen
+      ..onDisplayGone = _displayGone
+      ..askDisplay = _askDisplay;
     if (!AppConfig.demo) widget.services.openDemo = _useDemo;
     registerAppLicenses();
     usePlayerCovers();

@@ -26,6 +26,7 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import 'package:pa_player/pa_player.dart' show PlayerLoudness;
 
 import '../diagnostics/install_count.dart';
+import '../tv_mode/entry/tv_displays.dart';
 import '../tv_mode/tv_mode.dart';
 import '../build_info.dart';
 import '../errors/friendly_errors.dart' show errorDetailOf;
@@ -1398,7 +1399,11 @@ class AppServices extends ChangeNotifier {
   /// «Режим ТВ» of a computer (TV-005).
   late final TvMode tvMode =
       _tvModeOverride ??
-      TvMode(preferences: preferences, fullscreen: setWindowFullscreen);
+      TvMode(
+        preferences: preferences,
+        fullscreen: setWindowFullscreen,
+        displays: SystemTvDisplays.orNull(),
+      );
 
   /// Achievements (SUB-023): the unlock window and the page.
   late final AchievementsController achievements = AchievementsController(

@@ -11,6 +11,8 @@ import '../l10n/l10n.dart';
 import '../platform/system_transparency.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/entry/tv_display_picker.dart' show tvDisplayName;
+import '../tv_mode/entry/tv_displays.dart';
 import '../tv_mode/tv_mode.dart';
 import '../widgets/settings_tiles.dart';
 
@@ -45,6 +47,8 @@ class TvModeSettingsSection extends StatelessWidget {
             ),
           // BUG-257: for a television far away.
           const InterfaceSizeTile(),
+          if (tv.displays case final displays?)
+            _DisplayTile(tv: tv, displays: displays),
           // DSN-074.
           SettingsChoiceTile<int>(
             key: const ValueKey('settings-tv-ambient'),
@@ -132,6 +136,52 @@ class InterfaceSizeTile extends StatelessWidget {
         label: (size) => l.tvModeSizeValue((size * 100).round()),
         onChanged: tv.setInterfaceSize,
       ),
+    );
+  }
+}
+
+/// DSN-063: the monitor of the TV mode; nothing with one monitor.
+class _DisplayTile extends StatefulWidget {
+  const _DisplayTile({required this.tv, required this.displays});
+
+  final TvMode tv;
+  final TvDisplays displays;
+
+  @override
+  State<_DisplayTile> createState() => _DisplayTileState();
+}
+
+class _DisplayTileState extends State<_DisplayTile> {
+  List<TvDisplay> _all = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      widget.displays.list().then((all) {
+        if (mounted) setState(() => _all = all);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_all.length < 2) return const SizedBox.shrink();
+    final l = context.l10n;
+    final chosen = widget.tv.display;
+    return SettingsChoiceTile<String>(
+      key: const ValueKey('settings-tv-display'),
+      icon: Icons.monitor_outlined,
+      title: l.tvDisplay,
+      // Not chosen yet, or not there today: the one the window is on.
+      value:
+          (_all.where((d) => d.id == chosen).firstOrNull ??
+                  _all.where((d) => d.current).firstOrNull ??
+                  _all.first)
+              .id,
+      options: [for (final d in _all) d.id],
+      label: (id) => tvDisplayName(_all.firstWhere((d) => d.id == id)),
+      onChanged: widget.tv.setDisplay,
     );
   }
 }

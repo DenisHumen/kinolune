@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "audio_formats.cpp"
   "display_mode.cpp"
   "display_wake.cpp"
+  "displays.cpp"
   "flutter_window.cpp"
   "main.cpp"
   "mini_window.cpp"

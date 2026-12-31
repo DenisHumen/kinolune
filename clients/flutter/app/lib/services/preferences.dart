@@ -212,6 +212,9 @@ abstract class Preferences {
   /// («Оживающие кадры»); absent = it comes alive.
   static const tvLivingStills = 'tv_living_stills';
 
+  /// DSN-063: the monitor of the TV mode, by its own id; absent = never asked.
+  static const tvDisplay = 'tv_display';
+
   /// DSN-075: 'true': subtitles for the part heard again after a skip back.
   static const tvCaptionsAfterSkip = 'tv_captions_after_skip';
 
