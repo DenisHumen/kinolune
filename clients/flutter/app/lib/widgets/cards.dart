@@ -324,8 +324,9 @@ class LandscapeCard extends StatelessWidget {
   final bool autofocus;
 
   @override
-  Widget build(BuildContext context) =>
-      ReachBuilder(id: itemId, builder: _card);
+  Widget build(BuildContext context) => TvDenseCard(
+    child: ReachBuilder(id: itemId, builder: _card),
+  );
 
   Widget _card(BuildContext context, bool away) {
     final d = KDensity.of(context);
@@ -436,24 +437,29 @@ class LandscapeCard extends StatelessWidget {
               ),
             ),
             SizedBox(height: d.isTv ? 10 : 8),
-            _Caption(
-              onTap: onTap,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
-                ),
-                if (subtitle != null)
+            if (TvDense.of(context))
+              TvIdleCaption(
+                child: TvDenseCaption(name: title, fact: subtitle ?? ''),
+              )
+            else
+              _Caption(
+                onTap: onTap,
+                children: [
                   Text(
-                    subtitle!,
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall,
+                    style: theme.textTheme.titleSmall,
                   ),
-              ],
-            ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall,
+                    ),
+                ],
+              ),
           ],
         ),
       ),
@@ -637,62 +643,69 @@ class AlbumCard extends StatelessWidget {
             );
             this.onTap!();
           };
-    return SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          KFocusable(
-            haptic: HapticEvent.cardTap,
-            onActivate: onTap,
-            onContextMenu: onContextMenu,
-            onHighlightChange: onHighlight,
-            focusScale: d.focusScalePoster,
-            lift: true,
-            semanticLabel: title,
-            builder: (context, _) {
-              picture = context;
-              return AspectRatio(
-                aspectRatio: 1,
-                child: mark == null
-                    ? art()
-                    : Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          art(),
-                          Positioned(
-                            left: 10,
-                            top: 10,
-                            child: Icon(
-                              mark,
-                              size: 20,
-                              color: KColors.onArt.withValues(alpha: .9),
+    return TvDenseCard(
+      child: SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            KFocusable(
+              haptic: HapticEvent.cardTap,
+              onActivate: onTap,
+              onContextMenu: onContextMenu,
+              onHighlightChange: onHighlight,
+              focusScale: d.focusScalePoster,
+              lift: true,
+              semanticLabel: title,
+              builder: (context, _) {
+                picture = context;
+                return AspectRatio(
+                  aspectRatio: 1,
+                  child: mark == null
+                      ? art()
+                      : Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            art(),
+                            Positioned(
+                              left: 10,
+                              top: 10,
+                              child: Icon(
+                                mark,
+                                size: 20,
+                                color: KColors.onArt.withValues(alpha: .9),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-              );
-            },
-          ),
-          SizedBox(height: d.isTv ? 10 : 8),
-          _Caption(
-            onTap: onTap,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
+                          ],
+                        ),
+                );
+              },
+            ),
+            SizedBox(height: d.isTv ? 10 : 8),
+            if (TvDense.of(context))
+              TvIdleCaption(
+                child: TvDenseCaption(name: title, fact: subtitle),
+              )
+            else
+              _Caption(
+                onTap: onTap,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall,
+                  ),
+                ],
               ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall,
-              ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

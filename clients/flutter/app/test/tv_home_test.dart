@@ -10,10 +10,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_feed.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/home/tv_dense.dart';
 import 'package:kinolune/tv_mode/home/tv_first_cards.dart';
 import 'package:kinolune/tv_mode/home/tv_first_row.dart';
 import 'package:kinolune/widgets/cards.dart';
@@ -158,6 +160,70 @@ void main() {
       await settle(t, 2);
     });
   }
+
+  testWidgets('more shelves: every kind of card has the one large name', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540));
+    final s = await demoServices();
+    Widget row(List<Widget> cards) => SizedBox(
+      height: 200,
+      child: ListView(scrollDirection: Axis.horizontal, children: cards),
+    );
+    await t.pumpWidget(
+      Services(
+        services: s,
+        child: FormFactorScope(
+          formFactor: FormFactor.tv,
+          child: MaterialApp(
+            localizationsDelegates: kLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: TvDense(
+                child: Column(
+                  children: [
+                    row([
+                      for (final n in ['A summer by the sea', 'Snow'])
+                        LandscapeCard(
+                          seed: n,
+                          title: n,
+                          subtitle: '12 min',
+                          width: 205,
+                          autofocus: n == 'Snow',
+                          onTap: () {},
+                        ),
+                    ]),
+                    row([
+                      for (final n in ['Night songs', 'Rain'])
+                        AlbumCard(
+                          seed: n,
+                          title: n,
+                          subtitle: 'Somebody',
+                          width: 130,
+                          onTap: () {},
+                        ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(t, 6);
+    final name = find.byKey(const ValueKey('tv-dense-name'));
+    expect(t.widget<Text>(name).data, 'Snow');
+    await _press(t, LogicalKeyboardKey.arrowLeft);
+    await settle(t, 6);
+    expect(t.widget<Text>(name).data, 'A summer by the sea');
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 6);
+    // One name on the page, of the album now.
+    expect(t.widget<Text>(name).data, anyOf('Night songs', 'Rain'));
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
 
   testWidgets('«Up» is the capsule, then the menu; «Down» is the same card', (
     t,
