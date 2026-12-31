@@ -2,11 +2,14 @@
 //
 // BUG-449: what the walk through profiles and devices of an iPhone found.
 
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/build_info.dart';
+import 'package:kinolune/diagnostics/health_screen.dart';
 import 'package:kinolune/l10n/app_localizations.dart';
 import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -77,5 +80,73 @@ void main() {
     );
     expect(find.byIcon(Icons.open_in_new_rounded), findsOneWidget);
     expect(find.byIcon(Icons.copy_rounded), findsNothing);
+  });
+
+  test('a store build does not call itself an alpha', () {
+    expect(storeVersionText('0.1.0-alpha.32+50'), '0.1.0 (50)');
+    expect(storeVersionText('0.1.0-alpha.32'), '0.1.0');
+    expect(storeVersionText('1.0.0'), '1.0.0');
+    const store = BuildInfo(appVersion: '1.2.0-beta.1+7', flavor: 'store');
+    expect(store.shownVersion, '1.2.0 (7)');
+    const full = BuildInfo(appVersion: '1.2.0-beta.1+7', flavor: 'full');
+    expect(full.shownVersion, '1.2.0-beta.1+7');
+  });
+
+  test('one phone of its own is in order', () {
+    HealthItem of(FolderSyncMode mode) => syncHealth(
+      en,
+      available: true,
+      paired: false,
+      folder: FolderSyncState(
+        mode: mode,
+        sourceId: '1',
+        error: FolderSyncError.unpaired,
+      ),
+      now: DateTime(2026, 12, 31),
+    );
+    expect(of(FolderSyncMode.auto).level, HealthLevel.off);
+    // The folder was chosen by hand: somebody waits for the sync.
+    expect(of(FolderSyncMode.manual).level, HealthLevel.warning);
+  });
+
+  testWidgets('Twitch is off: one switch; on: the rest and whole tab words', (
+    t,
+  ) async {
+    t.view
+      ..physicalSize = const Size(393, 852)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final services = await demoServices();
+    services.setShowTwitch(false);
+    await services.twitch.signOut();
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    final row = find.byKey(const ValueKey('settings-group-twitch'));
+    await t.scrollUntilVisible(
+      row,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.tap(row);
+    await settle(t, 6);
+    final more = find.byKey(
+      const ValueKey('settings-twitch-live-notifications'),
+      skipOffstage: false,
+    );
+    expect(find.byKey(const ValueKey('settings-show-twitch')), findsOneWidget);
+    expect(more, findsNothing);
+    services.setShowTwitch(true);
+    await settle(t, 6);
+    expect(more, findsOneWidget);
+    // Six tabs: every word is whole.
+    for (final word in t.renderObjectList<RenderParagraph>(
+      find.descendant(
+        of: find.byKey(const ValueKey('nav-tab-1')),
+        matching: find.byType(RichText),
+      ),
+    )) {
+      expect(word.didExceedMaxLines, isFalse);
+    }
+    expect(t.takeException(), isNull);
   });
 }

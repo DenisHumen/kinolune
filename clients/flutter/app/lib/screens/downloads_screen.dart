@@ -371,8 +371,9 @@ class DownloadsSpaceLine extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 8),
+        // Only when it is near: with room for all it explains nothing.
         if (volume)
-          if (s.reserveBytes case final kept?)
+          if (s.reserveBytes case final kept? when free < kept * 2)
             Text(
               l.downloadsSpaceKept(size(kept)),
               key: const ValueKey('downloads-space-kept'),
@@ -693,19 +694,17 @@ class _DownloadTileState extends State<_DownloadTile> {
     final done = item.state == OfflineState.done;
     final failed = item.state == OfflineState.failed;
     final share = item.preparing ?? item.progress;
+    final bytes = !done && total != null && total > 0;
     final details = [
-      offlineStateText(
-        l,
-        Localizations.localeOf(context),
-        item,
-        widget.settings,
-      ),
+      // «18 MB of 71 MB · 25%» says itself that it goes on.
+      if (!(bytes && running && item.preparing == null && !item.stalled))
+        offlineStateText(l, locale, item, widget.settings),
       ?item.version,
       if (item.optimizeKbps case final kbps?)
         l.offlineOptimizedLabel((kbps / 1000).toStringAsFixed(0)),
       if (done)
         size(item.bytesDone)
-      else if (total != null && total > 0)
+      else if (bytes)
         l.offlineProgressBytes(size(item.bytesDone), size(total)),
       if (running && share != null && share > 0)
         formatOfflinePercent(locale, share),

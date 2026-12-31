@@ -44,7 +44,7 @@ class AboutScreen extends StatelessWidget {
     final apart =
         KDensity.of(context).isTv &&
         MediaQuery.textScalerOf(context).scale(10) > 11;
-    final head = _Masthead(version: info.appVersion, words: !apart);
+    final head = _Masthead(version: info.shownVersion, words: !apart);
     return SettingsPage(
       scrollKey: const ValueKey('about-page'),
       title: l.settingsAboutTitle,
@@ -57,7 +57,10 @@ class AboutScreen extends StatelessWidget {
             child: SettingsNote(l.aboutDescription(kAppName)),
           ),
         // SUB-002: the account place, hidden until M13.
-        const KinolunePlusAccountSlot(),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 20),
+          child: KinolunePlusAccountSlot(),
+        ),
         // PKG-018: check and install (full), or the store (store).
         if (AppFlavor.selfUpdate)
           UpdatesSection(controller: Services.of(context).updates)
@@ -198,7 +201,7 @@ class _BuildSection extends StatelessWidget {
           SettingsTile(
             icon: Icons.tag,
             title: l.aboutInfoVersion,
-            value: info.appVersion,
+            value: info.shownVersion,
           ),
           SettingsTile(
             key: const ValueKey('about-flavor'),

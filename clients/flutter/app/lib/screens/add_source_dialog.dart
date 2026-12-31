@@ -1371,6 +1371,7 @@ class _SourceFormState extends State<SourceForm> {
                 : l.addSourceUsername,
             controller: _user,
             enabled: !_busy,
+            textInputAction: secret ? TextInputAction.next : null,
             help: type == SourceType.nfs ? l.sourcesFormNfsUserHelper : null,
             error: type == SourceType.nfs
                 ? _fieldError(_badNfsUser ? SourceFormError.nfsUser : null, {

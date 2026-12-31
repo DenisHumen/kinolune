@@ -1423,7 +1423,10 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.healthSettingsTile,
       ],
       hints: [l.healthSettingsTileSubtitle],
-      words: [l.settingsAboutTitle, l.settingsAboutSubtitle(kBuildVersion)],
+      words: [
+        l.settingsAboutTitle,
+        l.settingsAboutSubtitle(const BuildInfo().shownVersion),
+      ],
     ),
     // ------------------------------------------------------- advanced
     _Entry(
@@ -2558,6 +2561,26 @@ class _TwitchSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([services.showTwitch, services.twitch]),
+      builder: (context, _) => _section(
+        context,
+        services,
+        // Switched off and signed out, the rest changes nothing; the search
+        // finds it all the same.
+        used:
+            services.showTwitch.value ||
+            services.twitch.account != null ||
+            SettingsFound.of(context) != null,
+      ),
+    );
+  }
+
+  Widget _section(
+    BuildContext context,
+    AppServices services, {
+    required bool used,
+  }) {
     final l = context.l10n;
     return SettingsSection(
       key: const ValueKey('settings-section-twitch'),
@@ -2577,50 +2600,52 @@ class _TwitchSection extends StatelessWidget {
             onChanged: services.setShowTwitch,
           ),
         ),
-        // TWI-046: how often «Сейчас в эфире» on Home asks Twitch.
-        ValueListenableBuilder<Duration>(
-          valueListenable: HomeLiveRefresh.of(services.preferences),
-          builder: (context, period, _) => SettingsChoiceTile<Duration>(
-            key: const ValueKey('settings-home-live-refresh'),
-            icon: Icons.update_rounded,
-            title: l.settingsHomeLiveRefresh,
-            hint: l.settingsHomeLiveRefreshHint,
-            value: period,
-            options: homeLiveRefreshOptions,
-            label: (d) => switch (d.inSeconds) {
-              < 60 => l.settingsHomeLiveEverySeconds(d.inSeconds),
-              60 => l.settingsHomeLiveEveryMinute,
-              _ => l.settingsHomeLiveEveryMinutes(d.inMinutes),
-            },
-            onChanged: HomeLiveRefresh.of(services.preferences).set,
+        if (used) ...[
+          // TWI-046: how often «Сейчас в эфире» on Home asks Twitch.
+          ValueListenableBuilder<Duration>(
+            valueListenable: HomeLiveRefresh.of(services.preferences),
+            builder: (context, period, _) => SettingsChoiceTile<Duration>(
+              key: const ValueKey('settings-home-live-refresh'),
+              icon: Icons.update_rounded,
+              title: l.settingsHomeLiveRefresh,
+              hint: l.settingsHomeLiveRefreshHint,
+              value: period,
+              options: homeLiveRefreshOptions,
+              label: (d) => switch (d.inSeconds) {
+                < 60 => l.settingsHomeLiveEverySeconds(d.inSeconds),
+                60 => l.settingsHomeLiveEveryMinute,
+                _ => l.settingsHomeLiveEveryMinutes(d.inMinutes),
+              },
+              onChanged: HomeLiveRefresh.of(services.preferences).set,
+            ),
           ),
-        ),
-        // TWI-009: "X is live" for favourites, with what the platform can
-        // honestly promise.
-        ListenableBuilder(
-          listenable: services.liveNotifications,
-          builder: (context, _) {
-            final live = services.liveNotifications;
-            final signedIn = services.twitch.account != null || live.running;
-            return SettingsSwitchTile(
-              key: const ValueKey('settings-twitch-live-notifications'),
-              icon: Icons.notifications_active_outlined,
-              title: l.settingsTwitchLiveNotifications,
-              subtitle: !signedIn
-                  ? l.settingsTwitchLiveSignIn
-                  : switch (defaultTargetPlatform) {
-                      TargetPlatform.android => l.settingsTwitchLiveAndroid,
-                      TargetPlatform.iOS => l.settingsTwitchLiveIos,
-                      _ => l.settingsTwitchLiveDesktop,
-                    },
-              subtitleLines: wholeSubtitle,
-              value: live.enabled,
-              onChanged: live.setEnabled,
-            );
-          },
-        ),
-        // TWI-050: quiet hours, while live notifications are on.
-        LiveQuietHoursTiles(live: services.liveNotifications),
+          // TWI-009: "X is live" for favourites, with what the platform can
+          // honestly promise.
+          ListenableBuilder(
+            listenable: services.liveNotifications,
+            builder: (context, _) {
+              final live = services.liveNotifications;
+              final signedIn = services.twitch.account != null || live.running;
+              return SettingsSwitchTile(
+                key: const ValueKey('settings-twitch-live-notifications'),
+                icon: Icons.notifications_active_outlined,
+                title: l.settingsTwitchLiveNotifications,
+                subtitle: !signedIn
+                    ? l.settingsTwitchLiveSignIn
+                    : switch (defaultTargetPlatform) {
+                        TargetPlatform.android => l.settingsTwitchLiveAndroid,
+                        TargetPlatform.iOS => l.settingsTwitchLiveIos,
+                        _ => l.settingsTwitchLiveDesktop,
+                      },
+                subtitleLines: wholeSubtitle,
+                value: live.enabled,
+                onChanged: live.setEnabled,
+              );
+            },
+          ),
+          // TWI-050: quiet hours, while live notifications are on.
+          LiveQuietHoursTiles(live: services.liveNotifications),
+        ],
         // TWI-019: folders, quotas, file names and import of downloads and
         // recordings (full builds; never for a profile without Streams).
         if (_twitchArchive(services))
@@ -2635,17 +2660,18 @@ class _TwitchSection extends StatelessWidget {
               ),
             ),
           ),
-        ValueListenableBuilder<bool>(
-          valueListenable: services.twitchChatPauseAnimations,
-          builder: (context, pause, _) => SettingsSwitchTile(
-            key: const ValueKey('settings-twitch-chat-pause-animations'),
-            icon: Icons.motion_photos_paused_outlined,
-            title: l.twitchChatPauseAnimations,
-            subtitle: l.settingsTwitchChatPauseAnimationsSubtitle,
-            value: pause,
-            onChanged: services.setTwitchChatPauseAnimations,
+        if (used)
+          ValueListenableBuilder<bool>(
+            valueListenable: services.twitchChatPauseAnimations,
+            builder: (context, pause, _) => SettingsSwitchTile(
+              key: const ValueKey('settings-twitch-chat-pause-animations'),
+              icon: Icons.motion_photos_paused_outlined,
+              title: l.twitchChatPauseAnimations,
+              subtitle: l.settingsTwitchChatPauseAnimationsSubtitle,
+              value: pause,
+              onChanged: services.setTwitchChatPauseAnimations,
+            ),
           ),
-        ),
         // TWI-053: what is kept of the chats, its size, deleting it.
         if (services.visibleHistory != null)
           SettingsTile(
@@ -2934,7 +2960,9 @@ class _AboutSection extends StatelessWidget {
     return SettingsSection(
       key: const ValueKey('settings-section-about'),
       icon: Icons.info_outline,
-      title: l.settingsUpdatesAboutTitle,
+      title: AppFlavor.selfUpdate
+          ? l.settingsUpdatesAboutTitle
+          : l.settingsAboutTitle,
       children: [
         // UI-044: «Всё ли в порядке» — basic, so everybody finds it.
         SettingsTile(
@@ -2947,7 +2975,7 @@ class _AboutSection extends StatelessWidget {
         SettingsTile(
           icon: Icons.info_outline,
           title: l.settingsAboutApp(kAppName),
-          value: kBuildVersion,
+          value: Services.of(context).buildInfo.shownVersion,
           onTap: () => _push(context, const AboutScreen()),
         ),
         // UI-004: the first-run setup, again.

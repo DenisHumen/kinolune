@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../platform/form_factor.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
 import 'chat_settings.dart';
@@ -93,14 +94,15 @@ class _TwitchChatSettingsPageState extends State<TwitchChatSettingsPage> {
               value: _s.showTimestamps,
               onChanged: (v) => _set(_s.copyWith(showTimestamps: v)),
             ),
-            SettingsSwitchTile(
-              key: const ValueKey('chat-pause-on-hover'),
-              icon: Icons.pause_circle_outline_rounded,
-              title: l.twitchChatUxPauseOnHover,
-              subtitle: l.twitchChatUxPauseOnHoverHint,
-              value: _s.pauseOnHover,
-              onChanged: (v) => _set(_s.copyWith(pauseOnHover: v)),
-            ),
+            if (FormFactorScope.of(context) != FormFactor.phone)
+              SettingsSwitchTile(
+                key: const ValueKey('chat-pause-on-hover'),
+                icon: Icons.pause_circle_outline_rounded,
+                title: l.twitchChatUxPauseOnHover,
+                subtitle: l.twitchChatUxPauseOnHoverHint,
+                value: _s.pauseOnHover,
+                onChanged: (v) => _set(_s.copyWith(pauseOnHover: v)),
+              ),
             if (widget.onHistory case final open?)
               SettingsTile(
                 key: const ValueKey('chat-history'),

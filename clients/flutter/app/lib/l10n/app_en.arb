@@ -23,7 +23,7 @@
     }
   },
   "aboutCoreMissing": "Not loaded",
-  "aboutDescription": "{appName} is a free, open-source media player for your own library: movies, shows and music from local folders and network shares. Your library and playback run on your devices, and no account is needed for that. We do not see what you watch. Licensed under the Mozilla Public License 2.0.",
+  "aboutDescription": "{appName} is a free, open-source player for your own library; no account is needed. We do not see what you watch.",
   "@aboutDescription": {
     "placeholders": {
       "appName": {
@@ -2210,7 +2210,7 @@
   "@downloadsCleanupOff": {
     "description": "Downloads screen: auto-cleanup is set to Never."
   },
-  "downloadsCleanupRule": "{days, plural, =0{Auto-cleanup: watched copies are deleted right away, favourites stay} one{Auto-cleanup: watched copies are deleted {days} day after watching, favourites stay} other{Auto-cleanup: watched copies are deleted {days} days after watching, favourites stay}}",
+  "downloadsCleanupRule": "{days, plural, =0{Watched copies are deleted right away, except favourites} one{Watched copies are deleted after {days} day, except favourites} other{Watched copies are deleted after {days} days, except favourites}}",
   "@downloadsCleanupRule": {
     "description": "Downloads screen: the current auto-cleanup rule.",
     "placeholders": {
@@ -4037,6 +4037,10 @@
   "healthSummaryWarning": "Almost everything is OK — something is worth a look",
   "@healthSummaryWarning": {
     "description": "Health screen: summary with a yellow line."
+  },
+  "healthSyncAlone": "This device is not linked to others",
+  "@healthSyncAlone": {
+    "description": "Status page, sync: no other device is paired and no folder was chosen; not a problem."
   },
   "healthSyncAuto": "Starts by itself once a network folder is added",
   "@healthSyncAuto": {
@@ -9651,7 +9655,7 @@
   "settingsGroupAbout": "About",
   "settingsGroupAboutSubtitle": "Version, updates, health check, storage and diagnostics",
   "settingsGroupDevices": "Devices & sync",
-  "settingsGroupDevicesSubtitle": "Other screens, downloads, Trakt",
+  "settingsGroupDevicesSubtitle": "Other screens, downloads",
   "settingsGroupInterface": "Language & interface",
   "settingsGroupInterfaceSubtitle": "App language, audio and subtitle languages",
   "settingsGroupLibrary": "Library & sources",
