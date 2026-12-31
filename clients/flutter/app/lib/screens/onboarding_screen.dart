@@ -755,7 +755,8 @@ class _WelcomeStep extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      family,
+                      // The sign-in stays in sight when a device shows up.
+                      if (!signIn) family,
                       if (signIn) ...[
                         StartSignIn(
                           key: const ValueKey('onboarding-sign-in'),
@@ -763,6 +764,7 @@ class _WelcomeStep extends StatelessWidget {
                           onWatch: onSetupDone,
                         ),
                         const SizedBox(height: 14),
+                        family,
                       ],
                       start(expand: true),
                       const SizedBox(height: 14),
