@@ -56,6 +56,10 @@ class PlusPaywall extends StatefulWidget {
 class _PlusPaywallState extends State<PlusPaywall> {
   PlusPurchaseController get c => widget.controller;
 
+  late final AppLifecycleListener _resumed;
+  Timer? _end;
+  DateTime? _until;
+
   bool get _unsigned =>
       widget.onSignIn != null &&
       widget.account != null &&
@@ -64,11 +68,28 @@ class _PlusPaywallState extends State<PlusPaywall> {
   @override
   void initState() {
     super.initState();
+    _resumed = AppLifecycleListener(onResume: () => unawaited(c.refresh()));
+    c.addListener(_watchEnd);
     unawaited(c.start());
+  }
+
+  /// The page can stay open when the period ends.
+  void _watchEnd() {
+    final until = c.status.active ? c.status.expiresAt : null;
+    if (until == _until) return;
+    _until = until;
+    _end?.cancel();
+    if (until == null) return;
+    // A second later: the store's clock decides, not this one.
+    final left = until.difference(DateTime.now()) + const Duration(seconds: 1);
+    if (left.isNegative) return;
+    _end = Timer(left, () => unawaited(c.refresh()));
   }
 
   @override
   void dispose() {
+    _end?.cancel();
+    _resumed.dispose();
     c.dispose();
     super.dispose();
   }

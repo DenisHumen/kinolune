@@ -290,6 +290,35 @@ void main() {
     await t.pumpAndSettle();
     expect(_key('plus-paywall-status'), findsOneWidget);
     expect(ents.allows('cloud_sync'), isTrue);
+    expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallPurchased);
+  });
+
+  testWidgets('after the end the free month is not promised again', (t) async {
+    await open(t);
+    await t.tap(_key('plus-paywall-buy'));
+    await t.pumpAndSettle();
+    store.setPlans([
+      for (final p in kFakePlans)
+        PlusPlan(id: p.id, period: p.period, price: p.price),
+    ]);
+    store.emit(PlusStatus.none);
+    await t.pumpAndSettle();
+    expect(_key('plus-paywall-notice'), findsNothing);
+    expect(find.text(ru.plusPaywallStartTrial), findsNothing);
+  });
+
+  testWidgets('the end is seen after coming back to the app', (t) async {
+    await open(t);
+    await t.tap(_key('plus-paywall-buy'));
+    await t.pumpAndSettle();
+    expect(_key('plus-paywall-status'), findsOneWidget);
+    // The store says nothing by itself when a period is over.
+    store.expire();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(_key('plus-paywall-status'), findsNothing);
+    expect(_key('plus-paywall-buy'), findsOneWidget);
   });
 
   testWidgets('store errors are explained', (t) async {
