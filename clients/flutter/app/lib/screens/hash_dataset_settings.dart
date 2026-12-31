@@ -166,32 +166,30 @@ class _HashDatasetSettingsState extends State<HashDatasetSettings> {
           subtitleLines: 4,
           trailing: const SizedBox.shrink(),
         ),
-        Padding(
-          padding: const EdgeInsetsDirectional.only(start: 50),
-          child: Wrap(
-            spacing: 8,
-            children: [
+        // The section shows no signs: the buttons start under the words.
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton.icon(
+              key: const ValueKey('settings-hash-dataset-load'),
+              onPressed: _busy ? null : () => _run(_load),
+              icon: const Icon(Icons.file_open_outlined),
+              label: Text(l.settingsHashDatasetLoad),
+            ),
+            if (pairs != null && pairs > 0)
               TextButton.icon(
-                key: const ValueKey('settings-hash-dataset-load'),
-                onPressed: _busy ? null : () => _run(_load),
-                icon: const Icon(Icons.file_open_outlined),
-                label: Text(l.settingsHashDatasetLoad),
+                key: const ValueKey('settings-hash-dataset-forget'),
+                onPressed: _busy ? null : () => _run(_forget),
+                icon: const Icon(Icons.delete_outline),
+                label: Text(l.settingsHashDatasetForget),
               ),
-              if (pairs != null && pairs > 0)
-                TextButton.icon(
-                  key: const ValueKey('settings-hash-dataset-forget'),
-                  onPressed: _busy ? null : () => _run(_forget),
-                  icon: const Icon(Icons.delete_outline),
-                  label: Text(l.settingsHashDatasetForget),
-                ),
-              TextButton.icon(
-                key: const ValueKey('settings-hash-votes'),
-                onPressed: _busy ? null : () => _run(_export),
-                icon: const Icon(Icons.how_to_vote_outlined),
-                label: Text(l.settingsHashVotesMake),
-              ),
-            ],
-          ),
+            TextButton.icon(
+              key: const ValueKey('settings-hash-votes'),
+              onPressed: _busy ? null : () => _run(_export),
+              icon: const Icon(Icons.how_to_vote_outlined),
+              label: Text(l.settingsHashVotesMake),
+            ),
+          ],
         ),
       ],
     );

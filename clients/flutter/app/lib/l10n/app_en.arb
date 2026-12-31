@@ -1300,10 +1300,6 @@
       }
     }
   },
-  "availabilityScreenIntro": "Sources, servers and sync channels: what works now, what waits to be sent and what changed.",
-  "@availabilityScreenIntro": {
-    "description": "UI-053: intro of the connection status screen."
-  },
   "availabilityScreenTitle": "Connection status",
   "@availabilityScreenTitle": {
     "description": "UI-053: title of the screen in advanced settings."
@@ -7528,7 +7524,7 @@
   "@reviewIdRenameNothing": {
     "description": "Fix recognition: snackbar when the new name was taken."
   },
-  "reviewInboxEmpty": "Nothing to review. Titles the app is not sure about will appear here.",
+  "reviewInboxEmpty": "Titles the app is not sure about will appear here.",
   "reviewInboxSubtitle": "To check: {check}, without a match: {manual}",
   "@reviewInboxSubtitle": {
     "placeholders": {

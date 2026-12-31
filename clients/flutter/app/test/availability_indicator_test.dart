@@ -410,6 +410,42 @@ void main() {
     },
   );
 
+  testWidgets('a device without a family is not told of a queue', (t) async {
+    setSurface(t, const Size(1280, 900));
+    final monitor = FakeAvailability();
+    final sync = FakeDeviceSync(id: 'phone', name: 'Phone');
+    final s = await demoServices(availability: monitor, sync: sync);
+    final id = s.managedSources.first.id;
+    sync
+      ..folder = FolderSyncState(
+        sourceId: id,
+        error: FolderSyncError.unpaired,
+        pending: 330,
+      )
+      ..outbox = 28;
+    monitor.targets = [
+      _t(
+        'source:$id',
+        Availability.unavailable,
+        // The name the app gave in another language follows this one.
+        name: lookupAppLocalizations(const Locale('ru')).filesStorageDevice,
+        syncChannel: true,
+      ),
+    ];
+    await t.pumpWidget(testApp(s));
+    await settle(t, 4);
+    await _push(t, const ConnectionStatusScreen());
+
+    expect(
+      find.byKey(const ValueKey('connection-status-targets')),
+      findsOneWidget,
+    );
+    expect(find.text(_en.filesStorageDevice), findsWidgets);
+    expect(find.byKey(const ValueKey('connection-status-sync')), findsNothing);
+    expect(find.byKey(const ValueKey('availability-sync-plate')), findsNothing);
+    expect(find.textContaining('330'), findsNothing);
+  });
+
   testWidgets('the plate takes the remote focus on a TV', (t) async {
     setSurface(t, const Size(1920, 1080));
     final monitor = FakeAvailability();

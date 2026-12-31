@@ -77,7 +77,6 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
           scrollKey: const ValueKey('connection-status-list'),
           icon: Icons.network_check,
           title: l.availabilityScreenTitle,
-          about: l.availabilityScreenIntro,
           children: [
             const SyncPausedPlate(openOnActivate: false),
             SettingsSection(
@@ -90,28 +89,31 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
                 for (final t in targets) _TargetTile(target: t),
               ],
             ),
-            SettingsSection(
-              key: const ValueKey('connection-status-sync'),
-              icon: Icons.sync,
-              title: l.availabilitySectionSync,
-              rowIcons: true,
-              children: [
-                SettingsTile(
-                  key: const ValueKey('connection-status-outbox'),
-                  icon: Icons.outbox_outlined,
-                  title: l.availabilityOutbox,
-                  value: '${channels.outbox}',
-                ),
-                if (channels.folder.enabled)
+            // With no other device there is nobody to send to: a count of
+            // changes that wait would only look like a fault.
+            if (services.sync.paired)
+              SettingsSection(
+                key: const ValueKey('connection-status-sync'),
+                icon: Icons.sync,
+                title: l.availabilitySectionSync,
+                rowIcons: true,
+                children: [
                   SettingsTile(
-                    key: const ValueKey('connection-status-folder-outbox'),
-                    icon: Icons.drive_folder_upload_outlined,
-                    title: l.availabilityFolderOutbox,
-                    value: '${channels.folder.pending}',
+                    key: const ValueKey('connection-status-outbox'),
+                    icon: Icons.outbox_outlined,
+                    title: l.availabilityOutbox,
+                    value: '${channels.outbox}',
                   ),
-                for (final c in channels.channels) _ChannelTile(channel: c),
-              ],
-            ),
+                  if (channels.folder.enabled)
+                    SettingsTile(
+                      key: const ValueKey('connection-status-folder-outbox'),
+                      icon: Icons.drive_folder_upload_outlined,
+                      title: l.availabilityFolderOutbox,
+                      value: '${channels.folder.pending}',
+                    ),
+                  for (final c in channels.channels) _ChannelTile(channel: c),
+                ],
+              ),
             SettingsSection(
               key: const ValueKey('connection-status-history'),
               icon: Icons.history,
@@ -180,15 +182,16 @@ class _TargetTile extends StatelessWidget {
       availabilityKindText(context, t),
       if (t.origin == 'synced') l.availabilityOriginSynced, // l10n-ignore
       if (t.origin == 'auto') l.availabilityOriginAuto, // l10n-ignore
-      if (t.syncChannel) l.availabilityChannelMark,
-      if (t.rttMs != null && t.status.isUp) l.availabilityRtt(t.rttMs!),
+      if (t.syncChannel && services.sync.paired) l.availabilityChannelMark,
+      // A folder of this device answers in no time: nothing to tell.
+      if ((t.rttMs ?? 0) > 0 && t.status.isUp) l.availabilityRtt(t.rttMs!),
       l.availabilityLastOk(availabilityWhen(context, t.lastOk, now)),
     ].join(' · ');
     final row = SettingsTile(
       key: ValueKey('connection-status-target-${t.id}'),
       icon: Icons.dns_outlined,
       leading: _dot(t.status),
-      title: t.name,
+      title: l.placeName(t.name),
       value: availabilityWord(l, t.status),
       subtitle: [
         if (reason != null) availabilityReasonText(l, reason),
@@ -242,7 +245,7 @@ class _ChannelTile extends StatelessWidget {
       key: ValueKey('connection-status-channel-${c.target.id}'),
       icon: Icons.sync,
       leading: _dot(c.target.status),
-      title: c.target.name,
+      title: l.placeName(c.target.name),
       value: availabilityWhen(
         context,
         c.lastSync,
@@ -267,7 +270,7 @@ class _HistoryTile extends StatelessWidget {
     return SettingsTile(
       icon: Icons.history,
       leading: _dot(h.to),
-      title: h.name,
+      title: l.placeName(h.name),
       value: availabilityTime(context, h.at, Services.of(context).clock()),
       subtitle: [
         l.availabilityHistoryLine(
@@ -305,7 +308,7 @@ class ConnectionSettingsSection extends StatelessWidget {
           children: [
             for (final t in servers)
               SettingsExtra(
-                words: [t.name],
+                words: [l.placeName(t.name)],
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: AvailabilityStatusRow(target: t),

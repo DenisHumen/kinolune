@@ -74,21 +74,22 @@ String availabilityLine(
   DateTime now,
 ) {
   final l = context.l10n;
+  final name = l.placeName(t.name);
   final since = t.since;
   final at = since == null ? null : availabilityTime(context, since, now);
   return switch (t.status) {
-    Availability.available => l.availabilityLineAvailable(t.name),
-    Availability.slow => l.availabilityLineSlow(t.name),
+    Availability.available => l.availabilityLineAvailable(name),
+    Availability.slow => l.availabilityLineSlow(name),
     Availability.noAccess =>
       at == null
-          ? l.availabilityLineNoAccess(t.name)
-          : l.availabilityLineNoAccessSince(t.name, at),
+          ? l.availabilityLineNoAccess(name)
+          : l.availabilityLineNoAccessSince(name, at),
     Availability.unavailable =>
       at == null
-          ? l.availabilityLineUnavailable(t.name)
-          : l.availabilityLineUnavailableSince(t.name, at),
+          ? l.availabilityLineUnavailable(name)
+          : l.availabilityLineUnavailableSince(name, at),
     Availability.noNetwork => l.availabilityLineNoNetwork,
-    Availability.unknown => l.availabilityLineUnknown(t.name),
+    Availability.unknown => l.availabilityLineUnknown(name),
   };
 }
 
@@ -436,8 +437,11 @@ class SyncChannelsModel extends ChangeNotifier {
   bool _disposed = false;
   int _seq = 0;
 
-  List<SyncChannelState> get channels =>
-      syncChannels(availability.targets, folder: _folder, outbox: _outbox);
+  /// None while this device has no family: nothing goes through a channel
+  /// then, so nothing can stand still in it.
+  List<SyncChannelState> get channels => sync.paired
+      ? syncChannels(availability.targets, folder: _folder, outbox: _outbox)
+      : const [];
 
   /// The channels sync through which is paused.
   List<SyncChannelState> get paused => [
@@ -544,7 +548,10 @@ class _SyncPausedPlateState extends State<SyncPausedPlate> {
               Padding(
                 padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
                 child: Text(
-                  l.availabilitySyncPaused(c.target.name, c.pending),
+                  l.availabilitySyncPaused(
+                    l.placeName(c.target.name),
+                    c.pending,
+                  ),
                   key: ValueKey('availability-sync-paused-${c.target.id}'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
@@ -553,7 +560,7 @@ class _SyncPausedPlateState extends State<SyncPausedPlate> {
             for (final c in model.channels)
               Text(
                 l.availabilitySyncLast(
-                  c.target.name,
+                  l.placeName(c.target.name),
                   availabilityWhen(context, c.lastSync, now),
                 ),
                 style: rowDetailStyle(context),
