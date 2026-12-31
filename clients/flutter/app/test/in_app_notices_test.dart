@@ -434,6 +434,25 @@ void main() {
       expect(_card, findsNothing);
     });
 
+    testWidgets('BUG-480: a quick flick up closes it too', (t) async {
+      final s = await _app(
+        t,
+        ff: FormFactor.phone,
+        size: const Size(390, 844),
+        dpr: 2,
+      );
+      s.notices.post(_n('Dune', body: 'New movie in the library'));
+      await settle(t, 4);
+      // A flick may come as two events at once: no speed to go by, and most
+      // of its way is behind when it is recognised.
+      final g = await t.startGesture(t.getCenter(_card));
+      await g.moveBy(const Offset(0, -30));
+      await g.moveBy(const Offset(0, -14));
+      await g.up();
+      await settle(t, 4);
+      expect(_card, findsNothing);
+    });
+
     // BUG-480: a page of «New in the library» turned by a finger, and the
     // card went away a moment later.
     testWidgets('phone: a touch gives the card its time again', (t) async {

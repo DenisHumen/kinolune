@@ -21,6 +21,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -938,6 +939,9 @@ class _NoticeCardState extends State<_NoticeCard> {
       // Swipe up to close, like a system notification; down where the card
       // stands at the bottom.
       out = GestureDetector(
+        // The whole way of the finger counts: a quick flick is over soon
+        // after it is recognised (BUG-480).
+        dragStartBehavior: DragStartBehavior.down,
         onVerticalDragUpdate: (d) => _drag += d.delta.dy,
         onVerticalDragEnd: (d) {
           final out = NoticeRoom.bottom.value == null ? -1 : 1;
