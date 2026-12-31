@@ -333,6 +333,42 @@ void main() {
   });
 
   testWidgets(
+    'a folder found by itself worries nobody while there is one device '
+    '(BUG-473)',
+    (t) async {
+      setSurface(t, const Size(1280, 900));
+      final monitor = FakeAvailability();
+      final sync = FakeDeviceSync.demo();
+      final s = await demoServices(availability: monitor, sync: sync);
+      final id = s.managedSources.first.id;
+      monitor.targets = [
+        _t(
+          'source:$id',
+          Availability.unavailable,
+          name: 'NAS',
+          since: demoNow,
+          syncChannel: true,
+        ),
+      ];
+      const plate = ValueKey('availability-sync-plate');
+
+      sync.folder = FolderSyncState(sourceId: id, pending: 96);
+      await t.pumpWidget(testApp(s));
+      await settle(t, 4);
+      await _push(t, const DevicesScreen());
+      expect(find.byKey(plate), findsNothing);
+      await t.pumpWidget(const SizedBox());
+
+      // A second device waits for the same folder.
+      sync.folder = FolderSyncState(sourceId: id, pending: 96, devices: 1);
+      await t.pumpWidget(testApp(s));
+      await settle(t, 4);
+      await _push(t, const DevicesScreen());
+      expect(find.byKey(plate), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'a stopped sync folder shows the waiting changes until it is back',
     (t) async {
       setSurface(t, const Size(1280, 900));
