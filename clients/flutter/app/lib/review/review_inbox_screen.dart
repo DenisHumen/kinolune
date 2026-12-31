@@ -38,6 +38,7 @@ import 'knowledge_section.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/k_panel.dart';
 import '../widgets/form_window.dart';
+import '../widgets/format.dart';
 import '../widgets/thing_row.dart';
 import '../widgets/undo_snack.dart' show kUndoSnackDuration;
 import '../widgets/work_page.dart';
@@ -534,7 +535,7 @@ class _EntryRow extends StatelessWidget {
                 builder: (context) => Text(
                   entry.samplePath.isEmpty
                       ? entry.localTitle
-                      : entry.samplePath,
+                      : displayFilePath(context.l10n, entry.samplePath),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: rowDetailStyle(context)?.copyWith(
@@ -1244,7 +1245,7 @@ class _ReviewQuestionState extends State<ReviewQuestion> {
       children: [
         if (_e.samplePath.isNotEmpty)
           Text(
-            _e.samplePath,
+            displayFilePath(l, _e.samplePath),
             key: const ValueKey('review-sample-path'),
             textAlign: align,
             maxLines: 3,

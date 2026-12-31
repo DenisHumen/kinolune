@@ -191,12 +191,15 @@ struct SeasonGroup: Identifiable, Hashable, Sendable {
     /// (`showContinueTarget`). The last played one decides: not finished —
     /// that one; finished — the next regular episode; nothing played, or
     /// everything finished — the first regular episode.
+    /// Of episodes marked together the last one decides, and of episodes
+    /// marked unwatched together the first (BUG-439).
     static func next(in seasons: [SeasonGroup]) -> TVItem? {
         let regular = seasons.filter { $0.number != 0 }.flatMap(\.episodes)
         let all = seasons.flatMap(\.episodes)
         let first = regular.first ?? all.first
-        guard let last = all.filter({ $0.playedAtMs != nil })
-            .max(by: { ($0.playedAtMs ?? 0) < ($1.playedAtMs ?? 0) })
+        guard let latest = all.compactMap(\.playedAtMs).max() else { return first }
+        let together = all.filter { $0.playedAtMs == latest }
+        guard let last = together.last(where: { $0.watched || ($0.progress ?? 0) > 0 }) ?? together.first
         else { return first }
         let finished = last.watched || (last.progress ?? 0) > 0.95
         if !finished { return last }
