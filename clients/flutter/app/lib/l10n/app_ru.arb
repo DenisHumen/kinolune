@@ -496,7 +496,7 @@
   "devicesFolderAt": "в {time}",
   "devicesFolderAuto": "Автоматически (рекомендуется)",
   "devicesFolderAutoHint": "Подключится к папке других ваших устройств или создаст её на первом сетевом источнике.",
-  "devicesFolderBody": "Устройства сами находят общую папку на NAS (SMB, WebDAV…) и ведут там прогресс и отметки — даже если не включены одновременно и не связаны. Пароли туда не попадают.",
+  "devicesFolderBody": "Связанные устройства находят и общую папку на NAS: прогресс и отметки дойдут, даже если устройства не включены одновременно. Пароли туда не попадают.",
   "devicesFolderChange": "Изменить",
   "devicesFolderChangeTitle": "Папка для синхронизации",
   "devicesFolderDeviceCount": "{count, plural, one{{count} устройство} few{{count} устройства} many{{count} устройств} other{{count} устройства}}",

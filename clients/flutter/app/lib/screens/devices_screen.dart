@@ -1001,9 +1001,12 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
     if (state.mode == FolderSyncMode.off) return l.devicesFolderOffStatus;
     final id = state.sourceId;
     if (id == null) return l.devicesFolderSearching;
-    final name = _sources.where((s) => s.id == id).firstOrNull?.name;
+    final found = _sources.where((s) => s.id == id).firstOrNull?.name;
+    final name = found == null ? l.devicesFolderUnnamed : l.placeName(found);
+    // Nothing goes through it yet: no devices to count, no last time.
+    if (state.error == FolderSyncError.unpaired) return name;
     return l.devicesFolderVia(
-      name ?? l.devicesFolderUnnamed,
+      name,
       state.devices == 0
           ? l.devicesFolderOnlyThisDevice
           : l.devicesFolderDeviceCount(state.devices + 1),
@@ -1122,11 +1125,11 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
           ),
           // UI-053: the folder's source as the monitor sees it.
           trailing: switch (state.sourceId) {
-            final id? => SourceAvailabilityDot(sourceId: id),
-            null => null,
+            final id? when !unpaired => SourceAvailabilityDot(sourceId: id),
+            _ => null,
           },
           actions: [
-            if (!off)
+            if (!off && !unpaired)
               RowButton(
                 key: const ValueKey('devices-folder-now'),
                 icon: Icons.sync_rounded,
@@ -1147,7 +1150,6 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
             icon: Icons.group_off_outlined,
             text: l.ui064FolderUnpaired,
             textKey: const ValueKey('devices-folder-unpaired'),
-            detail: l.ui064FolderUnpairedHint,
             margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
             child: Align(
               alignment: AlignmentDirectional.centerStart,

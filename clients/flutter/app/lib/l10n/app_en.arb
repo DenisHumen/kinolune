@@ -1998,7 +1998,7 @@
   },
   "devicesFolderAuto": "Automatically (recommended)",
   "devicesFolderAutoHint": "Joins the folder of your other devices or creates one on the first network source.",
-  "devicesFolderBody": "Your devices find a shared folder on your NAS (SMB, WebDAV…) by themselves and keep their progress and marks there — even if they are never on at the same time, and without pairing. Passwords never go there.",
+  "devicesFolderBody": "Paired devices also find a shared folder on the NAS and keep progress and marks there, even when they are never on at the same time. Passwords never go there.",
   "devicesFolderChange": "Change",
   "devicesFolderChangeTitle": "Sync folder",
   "devicesFolderDeviceCount": "{count, plural, one{{count} device} other{{count} devices}}",
