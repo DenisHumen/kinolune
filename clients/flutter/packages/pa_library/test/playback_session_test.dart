@@ -20,10 +20,11 @@ LibraryItem ep(String id, int? season, int? episode, {String? file}) =>
       episode: episode,
     );
 
-Progress pr(int pos, int dur) => Progress(
+Progress pr(int pos, int dur, {bool watched = false}) => Progress(
   itemId: 'a',
   positionMs: pos,
   durationMs: dur,
+  watched: watched,
   updatedAt: DateTime(2026),
 );
 
@@ -186,6 +187,10 @@ void main() {
     expect(resumePositionMs(pr(96000, 100000)), 0);
     expect(resumePositionMs(pr(7000, 0)), 7000, reason: 'unknown duration');
     expect(resumePositionMs(pr(0, 0)), 0);
+    // Watched and left in the credits: from the beginning (BUG-480).
+    expect(resumePositionMs(pr(93000, 100000, watched: true)), 0);
+    expect(resumePositionMs(pr(93000, 100000)), 93000);
+    expect(resumePositionMs(pr(50000, 100000, watched: true)), 50000);
   });
 
   test('nextEpisodeIn: next regular episode across seasons', () {

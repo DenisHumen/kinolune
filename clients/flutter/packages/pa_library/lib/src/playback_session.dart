@@ -11,14 +11,18 @@ import 'models.dart';
 /// Where "Resume" opens an item: the saved position while the item is in
 /// progress (2 %..95 % of a known duration), else the beginning. With an
 /// unknown duration a saved position is trusted. "Start over" always passes 0.
+///
+/// Something already watched and left near its end (90 %) was left in the
+/// credits: it starts again, and does not jump to the next episode (BUG-480).
 int resumePositionMs(Progress? p) {
   if (p == null || p.positionMs <= 0) return 0;
   if (p.durationMs <= 0) return p.positionMs;
   final f = p.positionMs / p.durationMs;
-  return f >= continueWatchingMin && f <= continueWatchingMax
-      ? p.positionMs
-      : 0;
+  final max = p.watched ? _rewatchMax : continueWatchingMax;
+  return f >= continueWatchingMin && f <= max ? p.positionMs : 0;
 }
+
+const double _rewatchMax = 0.9;
 
 const int _noNumber = 1 << 30;
 

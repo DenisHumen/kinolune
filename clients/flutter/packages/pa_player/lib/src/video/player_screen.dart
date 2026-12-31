@@ -705,6 +705,10 @@ class PlayerScreenState extends State<PlayerScreen>
   /// one is open the prompts are away and the next episode waits (BUG-480).
   bool get _promptsWait => !_tvPanel && osd.panel != OsdPanel.none;
 
+  /// The Up Next card also waits for the answer to «Вы ещё смотрите?»: one
+  /// question at a time, and no next episode behind it.
+  bool get _cardWaits => _promptsWait || sleepTimer.asking;
+
   /// The page of choices that was open last, while this film plays.
   OsdPanel _tvLast = OsdPanel.subtitles;
 
@@ -1642,7 +1646,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _checkCredits(s, ended);
     // BUG-233: a pause during the credits is a pause of the countdown too.
     if (!ended) {
-      s.playing && !_promptsWait
+      s.playing && !_cardWaits
           ? upNext.resumeCountdown()
           : upNext.pauseCountdown();
     }
@@ -1656,6 +1660,7 @@ class PlayerScreenState extends State<PlayerScreen>
       if (next != null && !_closing && !_sleepHeldEnd) {
         if (_promptsWait) closePanel();
         upNext.show(next);
+        if (sleepTimer.asking) upNext.pauseCountdown();
       }
     } else if (!ended && _endHandled) {
       // Played again or seeking back: the card is no longer relevant.
@@ -1854,11 +1859,7 @@ class PlayerScreenState extends State<PlayerScreen>
   void _onOsd() {
     if (!mounted) return;
     _timeSkipOffer();
-    if (_promptsWait) {
-      upNext.pauseCountdown();
-    } else if (_endHandled || engine.state.value.playing) {
-      upNext.resumeCountdown();
-    }
+    _countOrWait();
     final primary = FocusManager.instance.primaryFocus;
     // BUG-066: the OSD showing or hiding moves focus only inside the player.
     // Focus elsewhere on the screen (the Twitch chat input beside the video)
@@ -1878,9 +1879,20 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  void _countOrWait() {
+    if (_cardWaits) {
+      upNext.pauseCountdown();
+    } else if (_endHandled || engine.state.value.playing) {
+      upNext.resumeCountdown();
+    }
+  }
+
   /// A remote stands on the Up Next card while it is there.
   bool _focusCard() {
-    if (!widget.tvLayout || !upNext.visible || osd.panel != OsdPanel.none) {
+    if (!widget.tvLayout ||
+        !upNext.visible ||
+        sleepTimer.asking ||
+        osd.panel != OsdPanel.none) {
       return false;
     }
     final first = _upNextFocus.traversalDescendants.firstOrNull;
@@ -1893,6 +1905,8 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void _onAsking() {
+    if (!mounted) return;
+    _countOrWait();
     if (!sleepTimer.asking && _askFocus.hasFocus) _focusAfterFrame();
   }
 
@@ -3163,6 +3177,7 @@ class PlayerScreenState extends State<PlayerScreen>
                                       upNext,
                                       barHeight,
                                       osd,
+                                      sleepTimer,
                                     ]),
                                     builder: (context, _) => upNext.visible
                                         ? _UpNextCard(state: this)
@@ -3585,7 +3600,7 @@ class _UpNextCard extends StatelessWidget {
               controller.remaining.inMilliseconds /
                   controller.countdown.inMilliseconds
         : null;
-    if (state._promptsWait) return const SizedBox.shrink();
+    if (state._cardWaits) return const SizedBox.shrink();
     if (state._tvPanel) {
       // One layer at a time (DSN-068): the panel covers its place.
       if (state.osd.panel != OsdPanel.none) return const SizedBox.shrink();
