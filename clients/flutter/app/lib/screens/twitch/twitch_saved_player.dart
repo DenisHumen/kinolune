@@ -264,6 +264,19 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
     ];
   }
 
+  List<Widget> _tvActions(BuildContext context, TvChoose choose) => [
+    if (_chat != null)
+      choose(
+        const ValueKey('twitch-saved-chat-toggle'),
+        (_chatOn ?? true)
+            ? Icons.chat_bubble_rounded
+            : Icons.chat_bubble_outline_rounded,
+        context.l10n.twitchChatUxTabChat,
+        toggleChat,
+        active: (_chatOn ?? true),
+      ),
+  ];
+
   Widget _player(BuildContext context) {
     final services = _services;
     final tv = FormFactorScope.of(context) == FormFactor.tv;
@@ -279,7 +292,10 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
       subtitleLanguages: services.subtitleLanguages,
       seekStep: Duration(seconds: services.skipSeconds.value),
       speeds: const [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3],
-      osdActions: _osdActions,
+      osdActions: tv ? null : _osdActions,
+      // DSN-072: the panel of a film.
+      tvLayout: tv,
+      tvActions: tv ? _tvActions : null,
       sleepTimer: services.sleepTimer,
       arrowChapters: tv && _file.chapterList.length > 1,
       timelineHeader: _file.chapterList.length < 2
@@ -295,8 +311,13 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
     );
   }
 
+  /// The page of a route of its own: without it the words of the chat had the
+  /// yellow lines of a text that belongs nowhere.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      Scaffold(backgroundColor: KColors.sunken, body: _page(context));
+
+  Widget _page(BuildContext context) {
     // The cover of the saved stream lights its chat.
     final video = KeyedSubtree(
       key: _videoKey,

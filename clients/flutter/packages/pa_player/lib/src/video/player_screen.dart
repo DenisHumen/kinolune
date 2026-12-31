@@ -4539,7 +4539,14 @@ class _BottomBar extends StatelessWidget {
     final chapter = chapterIndexAt(chapters, s.position);
     final liveBar = state.widget.liveBar;
     final own = state.widget.tvActions;
-    var first = true;
+    // The arrow goes from the ring to the first of them.
+    var first = own != null;
+    FocusNode? firstNode() {
+      if (!first) return null;
+      first = false;
+      return state._tvActions;
+    }
+
     TvPanelAction choose(
       Key key,
       IconData icon,
@@ -4573,9 +4580,8 @@ class _BottomBar extends StatelessWidget {
         word,
         onPressed,
         active: active,
-        node: first ? state._tvActions : null,
+        node: firstNode(),
       );
-      first = false;
       return badge == null
           ? choice
           : Stack(
@@ -4650,6 +4656,7 @@ class _BottomBar extends StatelessWidget {
               Icons.video_library_outlined,
               l.chapters,
               () => open(OsdPanel.chapters),
+              node: firstNode(),
             ),
           if (next != null)
             choose(
@@ -4657,12 +4664,14 @@ class _BottomBar extends StatelessWidget {
               Icons.skip_next_rounded,
               next.tooltip,
               next.run,
+              node: firstNode(),
             ),
           choose(
             const ValueKey('osd-settings'),
             Icons.more_horiz_rounded,
             bar.more,
             () => open(OsdPanel.settings),
+            node: firstNode(),
             active:
                 s.rate != 1.0 ||
                 state.zoom.value != VideoZoom.fit ||
