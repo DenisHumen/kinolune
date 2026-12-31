@@ -16,6 +16,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
+import '../flavor.dart';
 import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
@@ -505,7 +506,11 @@ class _AccountScreenState extends State<AccountScreen> {
   Widget _signedIn(AppLocalizations l) {
     final account = _c.account;
     final sub = _c.subscription;
-    final features = _c.allowedFeatures;
+    // A store brings its own updates only: no beta ones to promise there.
+    final features = [
+      for (final f in _c.allowedFeatures)
+        if (AppFlavor.selfUpdate || f != 'beta_channel') f,
+    ];
     final ban = account?.ban;
     // The remote starts at the first row that does something.
     final tv = KDensity.of(context).isTv;
