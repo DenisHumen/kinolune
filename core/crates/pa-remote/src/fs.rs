@@ -486,6 +486,10 @@ fn metadata(node: &Node) -> Metadata {
 }
 
 impl Vfs for ServerFs {
+    fn look_again(&self) {
+        self.refresh();
+    }
+
     fn as_media_deleter(&self) -> Option<&dyn pa_vfs::MediaDeleter> {
         Some(self)
     }

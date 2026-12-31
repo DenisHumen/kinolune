@@ -164,6 +164,11 @@ pub trait Vfs: Send + Sync + fmt::Debug {
         None
     }
 
+    /// Forgets the listings kept of the source, so that the next call sees
+    /// it as it is now: a scan starts with this (BUG-451). Sources that
+    /// remember nothing do nothing.
+    fn look_again(&self) {}
+
     /// Whether this source keeps the hashes of its files and hands them over
     /// ([`known_oshash`](Self::known_oshash)): the user's own server
     /// (LIB-034).
@@ -182,10 +187,6 @@ pub trait Vfs: Send + Sync + fmt::Debug {
 
 /// Deletes media at the source itself (SRV-030, [`Vfs::as_media_deleter`]).
 pub trait MediaDeleter: Send + Sync {
-    /// Forgets what is remembered of the source, so that the next call sees
-    /// it as it is now.
-    fn look_again(&self);
-
     /// What deleting the media files `files` takes, with their satellites
     /// and the folders they leave empty; `None` when the source keeps its
     /// files. Changes nothing.
@@ -226,6 +227,9 @@ impl<T: Vfs + ?Sized> Vfs for Box<T> {
     fn link_kbps(&self) -> Option<u32> {
         (**self).link_kbps()
     }
+    fn look_again(&self) {
+        (**self).look_again();
+    }
     fn knows_hashes(&self) -> bool {
         (**self).knows_hashes()
     }
@@ -258,6 +262,9 @@ impl<T: Vfs + ?Sized> Vfs for std::sync::Arc<T> {
     }
     fn link_kbps(&self) -> Option<u32> {
         (**self).link_kbps()
+    }
+    fn look_again(&self) {
+        (**self).look_again();
     }
     fn knows_hashes(&self) -> bool {
         (**self).knows_hashes()
