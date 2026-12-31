@@ -159,7 +159,8 @@ Future<void> showLibraryItemMenu(
   final l = context.l10n;
   final services = Services.read(context);
   final tv = FormFactorScope.of(context) == FormFactor.tv;
-  final language = Localizations.localeOf(context).toLanguageTag();
+  final locale = Localizations.localeOf(context);
+  final language = locale.toLanguageTag();
   final episode = item.kind == ItemKind.episode;
   final watched = badge?.state == WatchState.watched;
   final lists = libraryListsOf(context);
@@ -177,13 +178,26 @@ Future<void> showLibraryItemMenu(
   final offline = services.offline;
   final downloaded = offline?.stateOf(item.id)?.state == OfflineState.done;
   // BUG-334: a show has no file of its own, its network episodes have.
-  final toDownload = offline == null || item.kind != ItemKind.show
-      ? const <String>[]
+  final (
+    toDownload,
+    activeEpisode,
+  ) = offline == null || item.kind != ItemKind.show
+      ? (const <String>[], null)
       : await _episodesToDownload(services.library, offline, item);
   if (!context.mounted) return;
-  final downloadable = item.kind == ItemKind.show
-      ? toDownload.isNotEmpty
-      : offlineCapable(item);
+  // BUG-486: on its way already: the entry says so instead of queueing it
+  // again.
+  final downloading = item.kind == ItemKind.show
+      ? (toDownload.isEmpty ? activeEpisode : null)
+      : switch (offline?.stateOf(item.id)) {
+          final d? when d.state.isActive => d,
+          _ => null,
+        };
+  final downloadable =
+      downloading == null &&
+      (item.kind == ItemKind.show
+          ? toDownload.isNotEmpty
+          : offlineCapable(item));
   final marks = watchMarksOf(services.library);
   final missing = {
     if (marks == null) LibraryItemAction.markUnwatched,
@@ -256,6 +270,8 @@ Future<void> showLibraryItemMenu(
     enabled: !missing.contains(a),
     note: !missing.contains(a)
         ? null
+        : a == LibraryItemAction.download && downloading != null
+        ? offlineStateText(l, locale, downloading, offline!.settings)
         // BUG-334: nothing to wait for, the file is here already.
         : a == LibraryItemAction.download
         ? l.libraryMenuOnDevice
@@ -771,22 +787,28 @@ Future<void> _openShow(
 typedef _Peek = ({double? progress, LibraryItem? resume});
 
 /// The network episodes of [show] that are not on this device yet.
-Future<List<String>> _episodesToDownload(
+Future<(List<String>, OfflineDownload?)> _episodesToDownload(
   Library library,
   OfflineController offline,
   LibraryItem show,
 ) async {
+  final ids = <String>[];
+  OfflineDownload? active;
   try {
-    return [
-      for (final e in await library.episodes(show.id).first)
-        if (offlineCapable(e) &&
-            offline.stateOf(e.id)?.state != OfflineState.done)
-          e.id,
-    ];
+    for (final e in await library.episodes(show.id).first) {
+      if (!offlineCapable(e)) continue;
+      final d = offline.stateOf(e.id);
+      if (d != null && d.state.isActive) {
+        active ??= d;
+      } else if (d?.state != OfflineState.done) {
+        ids.add(e.id);
+      }
+    }
   } catch (e) {
     debugPrint('Episodes of ${show.id} not read: $e');
-    return const [];
+    return (const <String>[], null);
   }
+  return (ids, active);
 }
 
 Future<_Peek> _peek(Library library, LibraryItem item, ItemBadge? badge) async {
