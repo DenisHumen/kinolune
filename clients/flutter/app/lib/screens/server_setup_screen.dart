@@ -1852,7 +1852,10 @@ class _ServerScan extends ChangeNotifier {
 /// «Добавить этот сервер» for one that is set up and not added yet.
 /// Nothing when the build has no server client or nothing is found.
 class FoundKinoluneServers extends StatefulWidget {
-  const FoundKinoluneServers({super.key, this.onSetUp});
+  const FoundKinoluneServers({super.key, this.onSetUp, this.none});
+
+  /// Shown while there is none.
+  final Widget? none;
 
   /// After a setup that ended in «Открыть медиатеку».
   final VoidCallback? onSetUp;
@@ -1868,7 +1871,7 @@ class _FoundKinoluneServersState extends State<FoundKinoluneServers> {
   Widget build(BuildContext context) {
     final services = Services.of(context);
     if (services.serverSetup == null || services.kinolune == null) {
-      return const SizedBox.shrink();
+      return widget.none ?? const SizedBox.shrink();
     }
     final servers = _servers ??= services.discovery.watchServers();
     return StreamBuilder<List<DiscoveredServer>>(
@@ -1878,7 +1881,7 @@ class _FoundKinoluneServersState extends State<FoundKinoluneServers> {
           for (final s in snap.data ?? const <DiscoveredServer>[])
             if (s.needsSetup || !_added(services, s)) s,
         ];
-        if (list.isEmpty) return const SizedBox.shrink();
+        if (list.isEmpty) return widget.none ?? const SizedBox.shrink();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

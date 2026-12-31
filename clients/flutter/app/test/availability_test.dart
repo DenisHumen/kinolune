@@ -74,6 +74,7 @@ void main() {
     ];
     await settle(t, 2);
     expect(find.textContaining(_en.sourcesStatusOffline), findsNothing);
-    expect(find.textContaining(_en.sourcesStatusOnline), findsWidgets);
+    // Folders of this device: they are there, not «online» (BUG-448).
+    expect(find.textContaining(_en.sourcesStatusHere), findsWidgets);
   });
 }

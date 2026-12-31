@@ -136,7 +136,8 @@ String sourceFormErrorText(AppLocalizations l, SourceFormError e) =>
 String formatSpeed(AppLocalizations l, int bytesPerSec) {
   final f = NumberFormat.decimalPatternDigits(
     locale: l.localeName,
-    decimalDigits: 1,
+    // Tenths of hundreds tell nothing.
+    decimalDigits: bytesPerSec >= 100 * 1000 * 1000 ? 0 : 1,
   );
   if (bytesPerSec >= 1000 * 1000) {
     return l.sourcesSpeedMBps(f.format(bytesPerSec / 1e6));

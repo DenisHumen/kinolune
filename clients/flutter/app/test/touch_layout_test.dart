@@ -170,7 +170,7 @@ void main() {
         '/private/var/mobile/Containers/Shared/AppGroup/$id/'
         'File Provider Storage/Films/',
       ),
-      'File Provider Storage / Films',
+      'Films',
     );
     expect(
       displayFilePath(

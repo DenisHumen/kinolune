@@ -11783,6 +11783,10 @@
   "@sourcesStatusChecking": {
     "description": "Source status chip."
   },
+  "sourcesStatusHere": "Available",
+  "@sourcesStatusHere": {
+    "description": "State of a folder on this device: it can be read"
+  },
   "sourcesStatusNoAccess": "No access",
   "@sourcesStatusNoAccess": {
     "description": "UI-053: source status chip when the server refuses the password or rights."

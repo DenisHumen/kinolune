@@ -38,6 +38,9 @@ class BrandPlaceholder extends StatelessWidget {
   final String? title;
   final String? subtitle;
 
+  /// Whether the title is drawn: a small picture stands in a row beside it.
+  bool _named(double w) => title != null && w >= 60;
+
   /// Music has its note, everything else the mark, both of one weight.
   Widget _sign(double size) => style == ArtStyle.album
       ? Icon(Icons.music_note_rounded, size: size, color: KColors.overlay(.16))
@@ -60,7 +63,7 @@ class BrandPlaceholder extends StatelessWidget {
       child: ExcludeSemantics(
         child: LayoutBuilder(
           builder: (context, c) => Align(
-            alignment: style == ArtStyle.poster && title != null
+            alignment: style == ArtStyle.poster && _named(c.maxWidth)
                 ? const Alignment(0, -.35)
                 : Alignment.center,
             // A hero has words over it: nothing to draw behind them. On a
@@ -83,37 +86,43 @@ class BrandPlaceholder extends StatelessWidget {
         // The title drawn on the art is decoration too (QA-009).
         ExcludeSemantics(
           child: LayoutBuilder(
-            builder: (context, c) => Padding(
-              padding: EdgeInsets.all(c.maxWidth * .08),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    t,
-                    // Drawn on the art, in its size (BUG-218).
-                    textScaler: TextScaler.noScaling,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: KColors.onArt.withValues(alpha: .9),
-                      fontSize: (c.maxWidth * .1).clamp(8.0, 28.0),
-                      fontWeight: FontWeight.w600,
-                      height: 1.15,
+            builder: (context, c) => !_named(c.maxWidth)
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: EdgeInsets.all(c.maxWidth * .08),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t,
+                          // Drawn on the art, in its size (BUG-218).
+                          textScaler: TextScaler.noScaling,
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: KColors.onArt.withValues(alpha: .9),
+                            // No word of it is broken while it can be read.
+                            fontSize: math.min(
+                              _wholeWords(t, c.maxWidth),
+                              (c.maxWidth * .1).clamp(8.0, 28.0),
+                            ),
+                            fontWeight: FontWeight.w600,
+                            height: 1.15,
+                          ),
+                        ),
+                        if (subtitle != null)
+                          Text(
+                            subtitle!,
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              color: KColors.onArt.withValues(alpha: .6),
+                              fontSize: (c.maxWidth * .07).clamp(6.0, 18.0),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  if (subtitle != null)
-                    Text(
-                      subtitle!,
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(
-                        color: KColors.onArt.withValues(alpha: .6),
-                        fontSize: (c.maxWidth * .07).clamp(6.0, 18.0),
-                      ),
-                    ),
-                ],
-              ),
-            ),
           ),
         ),
       ],

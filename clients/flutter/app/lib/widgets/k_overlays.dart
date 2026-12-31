@@ -381,6 +381,8 @@ Future<T?> showKSheet<T>({
     showDragHandle: false,
     constraints: constraints,
     barrierColor: barrierColor,
+    // Flutter names it «Scrim» to a screen reader.
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     routeSettings: routeSettings,
     anchorPoint: _inTheHand,
     // BUG-134: the sheet appears in place instead of sliding up.

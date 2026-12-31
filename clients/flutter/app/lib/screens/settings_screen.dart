@@ -1903,20 +1903,27 @@ class _SourceTile extends StatelessWidget {
     final services = Services.of(context);
     final smb = source.kind == SourceKind.smb;
     final l = context.l10n;
+    final where = displayFilePath(l, playlistDisplay(source.path));
+    final about = [
+      // The app's own folder, or one named by its place, says it already.
+      if (where != l.devicesThisDeviceTag && where != l.placeName(source.name))
+        where,
+      if (source.username != null) l.settingsSourceUser(source.username!),
+    ].join('  ·  ');
     return SettingsTile(
       icon: smb ? Icons.lan_outlined : Icons.folder_outlined,
       title: smb
           ? '${l.placeName(source.name)}  ${l.settingsSourceSmbSuffix}'
           : l.placeName(source.name),
-      subtitle: [
-        displayFilePath(l, playlistDisplay(source.path)),
-        if (source.username != null) l.settingsSourceUser(source.username!),
-      ].join('  ·  '),
+      subtitle: about.isEmpty ? null : about,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           // UI-053: the monitor's status of the source.
-          SourceAvailabilityDot(sourceId: source.id),
+          SourceAvailabilityDot(
+            sourceId: source.id,
+            local: source.kind == SourceKind.localFolder,
+          ),
           IconButton(
             tooltip: l.settingsScanSource,
             onPressed: services.scanning
