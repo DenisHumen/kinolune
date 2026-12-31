@@ -186,20 +186,15 @@ class _PlusPaywallState extends State<PlusPaywall> {
       case PlusLoad.failed:
         return [
           Text(
-            '${l.plusPaywallLoadError} ${_errorText(l, c.error)}',
+            switch (c.error) {
+              // Nothing was bought here: no words of a purchase.
+              null || PurchaseErrorKind.unknown => l.plusPaywallLoadError,
+              final e => '${l.plusPaywallLoadError} ${_errorText(l, e)}',
+            },
             key: const ValueKey('plus-paywall-load-error'),
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          const SizedBox(height: 18),
-          KButton(
-            key: const ValueKey('plus-paywall-retry'),
-            autofocus: KDensity.of(context).isTv,
-            lens: true,
-            expand: true,
-            icon: Icons.refresh_rounded,
-            onPressed: () => unawaited(c.start()),
-            label: l.plusPaywallRetry,
-          ),
+          ..._retry(context),
           ..._footer(context, purchasable: false),
         ];
       case PlusLoad.ready:
@@ -208,12 +203,15 @@ class _PlusPaywallState extends State<PlusPaywall> {
     final active = c.status.active;
     return [
       if (active) _status(context),
-      if (!active && c.plans.isEmpty)
+      // The App Store gives an empty list for a region and for a fault alike.
+      if (!active && c.plans.isEmpty) ...[
         Text(
           l.plusPaywallNoPlans,
           key: const ValueKey('plus-paywall-no-plans'),
           style: Theme.of(context).textTheme.titleMedium,
         ),
+        ..._retry(context),
+      ],
       if (!active && c.plans.isNotEmpty) _PlanSwitch(controller: c),
       if (!active && c.selected != null) ...[
         const SizedBox(height: 16),
@@ -241,6 +239,19 @@ class _PlusPaywallState extends State<PlusPaywall> {
       ..._footer(context, purchasable: !active && c.selected != null),
     ];
   }
+
+  List<Widget> _retry(BuildContext context) => [
+    const SizedBox(height: 18),
+    KButton(
+      key: const ValueKey('plus-paywall-retry'),
+      autofocus: KDensity.of(context).isTv,
+      lens: true,
+      expand: true,
+      icon: Icons.refresh_rounded,
+      onPressed: () => unawaited(c.start()),
+      label: context.l10n.plusPaywallRetry,
+    ),
+  ];
 
   Widget _status(BuildContext context) {
     final l = context.l10n;

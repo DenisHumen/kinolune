@@ -6860,7 +6860,7 @@
   "plusPaywallLegalTrial": "Cancel during the free trial and you won't be charged.",
   "plusPaywallLoadError": "Couldn't load the plans from the store.",
   "plusPaywallMonthly": "Monthly",
-  "plusPaywallNoPlans": "Kinolune+ isn't sold in your store's region yet.",
+  "plusPaywallNoPlans": "The store sent no prices. Try again in a minute. If nothing changes, Kinolune+ may not be sold in your region.",
   "plusPaywallNothingToRestore": "No purchases to restore for this store account.",
   "plusPaywallPending": "Waiting for the purchase to be approved. Kinolune+ turns on by itself when it is.",
   "plusPaywallPerMonth": "{price} / month",

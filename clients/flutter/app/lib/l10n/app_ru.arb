@@ -1726,7 +1726,7 @@
   "plusPaywallLegalTrial": "Если отменить подписку во время бесплатного периода, деньги не спишутся.",
   "plusPaywallLoadError": "Не удалось загрузить планы из магазина.",
   "plusPaywallMonthly": "На месяц",
-  "plusPaywallNoPlans": "В регионе вашего магазина Kinolune+ пока не продаётся.",
+  "plusPaywallNoPlans": "Магазин не прислал цены. Попробуйте ещё раз через минуту. Если не поможет, возможно, в вашем регионе Kinolune+ не продаётся.",
   "plusPaywallNothingToRestore": "Для этой учётной записи магазина нет покупок, которые можно восстановить.",
   "plusPaywallPending": "Покупка ждёт подтверждения. Kinolune+ включится сама, когда её одобрят.",
   "plusPaywallPerMonth": "{price} в месяц",

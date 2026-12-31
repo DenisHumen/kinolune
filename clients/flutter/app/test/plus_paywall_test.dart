@@ -292,6 +292,35 @@ void main() {
     expect(ents.allows('push'), isTrue);
   });
 
+  testWidgets('an empty list of the store can be asked for again', (t) async {
+    store.setPlans(const []);
+    await open(t);
+    expect(_key('plus-paywall-no-plans'), findsOneWidget);
+    store.setPlans(kFakePlans);
+    await t.tap(_key('plus-paywall-retry'));
+    await t.pumpAndSettle();
+    expect(_key('plus-paywall-no-plans'), findsNothing);
+    expect(_key('plus-paywall-buy'), findsOneWidget);
+  });
+
+  testWidgets('without a network a subscriber sees the subscription', (
+    t,
+  ) async {
+    store.emit(
+      PlusStatus(active: true, expiresAt: DateTime(2027, 6), willRenew: true),
+    );
+    store.plansError = const PurchaseException(PurchaseErrorKind.network);
+    await open(t);
+    expect(_key('plus-paywall-load-error'), findsNothing);
+    expect(_key('plus-paywall-status'), findsOneWidget);
+  });
+
+  testWidgets('a fault while loading says nothing of a purchase', (t) async {
+    store.plansError = const PurchaseException(PurchaseErrorKind.unknown);
+    await open(t);
+    expect(_text(t, 'plus-paywall-load-error'), ru.plusPaywallLoadError);
+  });
+
   testWidgets('plans that fail to load: error, retry; none on sale', (t) async {
     store.plansError = const PurchaseException(PurchaseErrorKind.network);
     await open(t);

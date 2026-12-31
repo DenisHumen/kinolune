@@ -68,8 +68,18 @@ class PlusPurchaseController extends ChangeNotifier {
     error = null;
     _notify();
     try {
-      final p = await backend.plans();
+      // First: who has the subscription sees it without a network too.
       final s = await backend.status();
+      final List<PlusPlan> p;
+      try {
+        p = await backend.plans();
+      } on PurchaseException {
+        if (!s.active) rethrow;
+        await _apply(s);
+        load = PlusLoad.ready;
+        _notify();
+        return;
+      }
       plans = p;
       // Annual first when there is one: it is the cheaper choice.
       selected =
