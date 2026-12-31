@@ -30,6 +30,29 @@ fn setup() -> (tempfile::TempDir, Catalog) {
     (dir, cat)
 }
 
+/// BUG-622: SQLite alone put small letters after all capital ones and `І`
+/// after `Я`.
+#[test]
+fn artists_go_by_the_alphabet() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    let order = ["The Abba", "Zebra", "Ірій", "океан", "Яма"];
+    for (n, artist) in order.iter().enumerate() {
+        let rel = format!("Music/{artist}/Album/01 - Song {n}.flac");
+        media(&root, &rel, n as u8);
+    }
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let tracks = cat.music_tracks().unwrap();
+    let artists: Vec<_> = tracks
+        .iter()
+        .map(|t| t.item.artist.as_deref().unwrap_or_default())
+        .collect();
+    assert_eq!(artists, order);
+}
+
 #[test]
 fn tracks_carry_format_album_and_plays() {
     let (dir, cat) = setup();

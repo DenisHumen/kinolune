@@ -573,18 +573,24 @@ final _digits = RegExp('[0-9]+');
 /// (BUG-621): no case, `ё` as `е`, no leading punctuation and English
 /// article, numbers by value, Ukrainian letters in their places.
 String titleSortKey(String title) {
-  final lower = title
-      .replaceFirst(_lead, '')
-      .toLowerCase()
-      .replaceAll('ё', 'е'); // l10n-ignore
+  final lower = title.replaceFirst(_lead, '').toLowerCase();
   final bare = lower.replaceFirst(_article, '').replaceFirst(_lead, '');
-  return (bare.isEmpty || !_article.hasMatch(lower) ? lower : bare)
-      .replaceAllMapped(
-        _digits,
-        (m) => m[0]!.replaceFirst(RegExp('^0+'), '').padLeft(10, '0'),
-      )
-      .replaceAllMapped(_late, (m) => _lateLetters[m[0]]!);
+  return nameSortKey(bare.isEmpty || !_article.hasMatch(lower) ? lower : bare);
 }
+
+/// [titleSortKey] for the names of files and folders: nothing is skipped.
+String nameSortKey(String name) => name
+    .toLowerCase()
+    .replaceAll('ё', 'е') // l10n-ignore
+    .replaceAllMapped(
+      _digits,
+      (m) => m[0]!.replaceFirst(RegExp('^0+'), '').padLeft(10, '0'),
+    )
+    .replaceAllMapped(_late, (m) => _lateLetters[m[0]]!);
+
+/// Orders two names of files or folders by their [nameSortKey].
+int compareNames(String a, String b) =>
+    nameSortKey(a).compareTo(nameSortKey(b));
 
 /// Index letter of a title: the first letter of its [titleSortKey]
 /// upper-cased, `#` for digits and symbols.

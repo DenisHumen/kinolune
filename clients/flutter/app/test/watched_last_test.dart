@@ -134,6 +134,13 @@ void main() {
     expect(titleSortKey('A'), 'a');
   });
 
+  test('files and folders keep their articles (BUG-622)', () {
+    // l10n-ignore-start
+    const order = ['Episode 2', 'Episode 10', 'The Birds', 'Кіно', 'океан'];
+    // l10n-ignore-end
+    expect([...order.reversed]..sort(compareNames), order);
+  });
+
   test('in memory: watched last under every sort, groups keep the order', () {
     final badges = {
       'm-alpha': const ItemBadge(WatchState.watched),

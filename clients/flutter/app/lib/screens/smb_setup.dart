@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../library/library_queries.dart' show compareNames;
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
 import '../sources/source_address.dart';
@@ -852,7 +853,7 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
               if (!(e.isFolder && e.name.startsWith('.kinolune'))) e,
           ]..sort((a, b) {
             if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
-            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+            return compareNames(a.name, b.name);
           });
       setState(() {
         if (typed) _note = null;

@@ -20,6 +20,7 @@ import 'package:pa_library/pa_library.dart'
     show FileEntry, FileOutcome, FilesError, FilesException, NameConflict;
 
 import '../l10n/l10n.dart';
+import '../library/library_queries.dart' show compareNames;
 import '../notices/notice_room.dart';
 import '../personal/personal_screen.dart' show PersonalLockGuard;
 import '../platform/form_factor.dart';
@@ -153,7 +154,7 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
       final entries = await f.files.list(widget.sourceId, dir);
       entries.sort((a, b) {
         if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
-        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return compareNames(a.name, b.name);
       });
       if (mounted && dir == _dir) {
         setState(() {
