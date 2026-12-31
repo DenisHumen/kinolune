@@ -319,6 +319,22 @@ void main() {
     await t.tap(_key('status-crash-copy'));
     await settle(t, 3);
     expect(copied, _crashText);
+    // BUG-497: said on the button, not on the page under the window.
+    expect(
+      find.descendant(
+        of: _key('status-crash-dialog'),
+        matching: find.text(en.statusCopied),
+      ),
+      findsOneWidget,
+    );
+    await t.pump(const Duration(seconds: 3));
+    expect(
+      find.descendant(
+        of: _key('status-crash-dialog'),
+        matching: find.text(en.statusCopy),
+      ),
+      findsOneWidget,
+    );
     await t.tap(_key('status-crash-report'));
     await settle(t, 6);
     expect(backend.exports, 1);

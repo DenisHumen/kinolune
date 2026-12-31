@@ -529,7 +529,9 @@ class _AccountScreenState extends State<AccountScreen> {
     final ban = account?.ban;
     // The remote starts at the first row that does something.
     final tv = KDensity.of(context).isTv;
-    final offer = widget.subscribe != null && !sub.status.entitles;
+    // BUG-498: nothing is sold to a blocked account, it could not use it.
+    final offer =
+        ban == null && widget.subscribe != null && !sub.status.entitles;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -651,9 +653,10 @@ class _AccountScreenState extends State<AccountScreen> {
           // SUB-040: no switch that only answers "Kinolune+ needed" while
           // Kinolune+ cannot be bought.
           if (widget.cloudSync case final cloud?
-              when kinolunePlusLaunched ||
-                  _c.cloudAllowed ||
-                  cloud.state.enabled)
+              when ban == null &&
+                  (kinolunePlusLaunched ||
+                      _c.cloudAllowed ||
+                      cloud.state.enabled))
             ListenableBuilder(
               listenable: cloud,
               builder: (context, _) => Column(
@@ -739,11 +742,14 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          l.accountDeleteHint,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: KColors.textSecondary),
+        Semantics(
+          container: true,
+          child: Text(
+            l.accountDeleteHint,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: KColors.textSecondary),
+          ),
         ),
       ],
     );
@@ -814,6 +820,8 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               const SizedBox(height: 16),
               Semantics(
+                // BUG-496: read on its own, not with the last line of the page.
+                container: true,
                 header: true,
                 child: WholeWords(
                   title,
@@ -823,11 +831,14 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               if (note != null) ...[
                 const SizedBox(height: 4),
-                Text(
-                  note,
-                  textAlign: TextAlign.center,
-                  style: theme.bodyMedium?.copyWith(
-                    color: KColors.textSecondary,
+                Semantics(
+                  container: true,
+                  child: Text(
+                    note,
+                    textAlign: TextAlign.center,
+                    style: theme.bodyMedium?.copyWith(
+                      color: KColors.textSecondary,
+                    ),
                   ),
                 ),
               ],

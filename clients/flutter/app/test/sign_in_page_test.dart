@@ -6,6 +6,7 @@
 //   flutter test test/sign_in_page_test.dart
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -16,6 +17,7 @@ import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/account_entry.dart';
 import 'package:kinolune/account/account_screen.dart';
+import 'package:kinolune/account/apple_sheet.dart' show appleSheetChannel;
 import 'package:kinolune/account/sign_in_button.dart';
 import 'package:kinolune/account/sign_in_ways.dart';
 import 'package:kinolune/flavor.dart';
@@ -28,6 +30,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/sign_in_backend.dart';
 import 'support/test_app.dart';
+
+/// A PNG of one clear point.
+final _dot = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+);
 
 Finder _key(String k) => find.byKey(ValueKey(k));
 
@@ -182,6 +189,45 @@ void main() {
       await _end(t, c);
     });
   }
+
+  testWidgets('a window over the page meets a picture of the button Apple '
+      'draws, not the view itself (BUG-499)', (t) async {
+    final asked = <Object?>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(appleSheetChannel, (call) async {
+      if (call.method != 'draw') return null;
+      asked.add(call.arguments);
+      return _dot;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(appleSheetChannel, null),
+    );
+    SignInMarks.debugDraw = box;
+    SignInMarks.debugAppleOwn = (_) =>
+        const ColoredBox(key: ValueKey('own'), color: Color(0xFFFFFFFF));
+    final c = signInController(
+      SignInBackend(offered: AccountProvider.values.toSet()),
+    );
+    await _open(t, c);
+    final apple = t.getSize(_key('account-sign-in-apple'));
+    expect(asked, hasLength(1));
+    expect(asked.single, containsPair('width', apple.width));
+    expect(asked.single, containsPair('height', apple.height));
+    expect(_key('own'), findsOne);
+    final page = t.element(_key('account-sign-in-apple'));
+    unawaited(
+      showDialog<void>(context: page, builder: (_) => const SizedBox()),
+    );
+    await settle(t, 6);
+    expect(_key('own'), findsNothing);
+    expect(t.getSize(_key('apple-button-picture')), apple);
+    Navigator.of(page, rootNavigator: true).pop();
+    await settle(t, 6);
+    expect(_key('own'), findsOne);
+    expect(asked, hasLength(1), reason: 'the picture is kept');
+    await _end(t, c);
+  });
 
   testWidgets('a store build shows no button without use', (t) async {
     final c = signInController(SignInBackend());

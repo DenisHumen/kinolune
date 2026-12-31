@@ -699,6 +699,12 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   var _stage = _Stage.offer;
   bool _disposed = false;
 
+  /// The card has just pushed the page aside: a finger on its way to a button
+  /// that stood here would ask a device to let this one in (BUG-499).
+  bool _fresh = false;
+  Timer? _settle;
+  static const _settling = Duration(milliseconds: 600);
+
   /// One wait for «Разрешить» before it starts again.
   static const _round = Duration(seconds: 4);
 
@@ -719,6 +725,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _settle?.cancel();
     if (_stage == _Stage.waiting) unawaited(_sync?.joinAskCancel());
     super.dispose();
   }
@@ -748,7 +755,14 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         .map((f) => '${f.familyId}:${f.devices.join(',')}:${f.sharedSources}')
         .join(';');
     if (key(list) == key(_families)) return;
-    setState(() => _families = list);
+    setState(() {
+      _fresh = _families.isEmpty && list.isNotEmpty;
+      _families = list;
+    });
+    if (_fresh) {
+      _settle?.cancel();
+      _settle = Timer(_settling, () => setState(() => _fresh = false));
+    }
     widget.onOffer?.call(list.isNotEmpty);
   }
 
@@ -986,7 +1000,9 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
     label: context.l10n.familyJoinOfferAction,
     icon: Icons.group_add,
     primary: widget.main && _families.length == 1,
-    onPressed: () => unawaited(_join(f)),
+    onPressed: () {
+      if (!_fresh) unawaited(_join(f));
+    },
   );
 
   Widget? _laterButton(BuildContext context) => widget.onLater == null
