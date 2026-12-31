@@ -234,6 +234,8 @@ void main() {
     expect(SubtitleOverlay.frameHeight(const Size(1024, 768)), 576);
     expect(SubtitleOverlay.fontSizeFor(1080, 1), closeTo(57.56, 0.01));
     expect(SubtitleOverlay.fontSizeFor(100, 0.5), 10, reason: 'minimum');
+    expect(SubtitleOverlay.fontSizeFor(203, 1), 14, reason: 'upright phone');
+    expect(SubtitleOverlay.fontSizeFor(203, 1.5), 21);
   });
 
   group('languages', () {

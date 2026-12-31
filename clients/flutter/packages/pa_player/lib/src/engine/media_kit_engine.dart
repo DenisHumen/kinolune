@@ -11,6 +11,7 @@ import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import 'package:pa_haptics/pa_haptics.dart' show FilmSoundSource;
 
+import '../l10n/track_names.dart';
 import '../music/audio_format.dart' show BitPerfectEngine;
 import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
@@ -1709,10 +1710,13 @@ class MediaKitEngine
     final file = await copies.readable(uri, title: title);
     // Another film was opened meanwhile.
     if (_disposed || !identical(copies, _copies)) return;
+    final name = title ?? uri.split(RegExp(r'[/\\]')).last;
     await _player.setSubtitleTrack(
       mk.SubtitleTrack.uri(
         _normalise(file),
-        title: title ?? uri.split(RegExp(r'[/\\]')).last,
+        title: name,
+        // Without one media_kit writes «auto» there.
+        language: subtitleFileLanguage(name) ?? 'und',
       ),
     );
   }

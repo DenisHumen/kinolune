@@ -68,10 +68,13 @@ class SubtitleOverlay extends StatelessWidget {
   static double frameHeight(Size size) =>
       math.min(size.height, size.width * 9 / 16);
 
-  /// Font size in logical pixels for a frame [height] tall.
+  /// Font size in logical pixels for a frame [height] tall. The normal size
+  /// is never under 14: the picture on an upright phone is only 200 high
+  /// (BUG-480).
   static double fontSizeFor(double height, double scale) => math.max(
     10,
-    height * SubtitleAppearance.textSizeFraction * scale.clamp(0.25, 4.0),
+    math.max(14.0, height * SubtitleAppearance.textSizeFraction) *
+        scale.clamp(0.25, 4.0),
   );
 
   @override
