@@ -338,6 +338,9 @@ class _FocusListRowState extends State<FocusListRow> {
         ),
       },
       child: Semantics(
+        // Its own element: else it took in the captions of the panel around
+        // it (BUG-442).
+        container: true,
         button: true,
         selected: widget.selected ? true : null,
         child: GestureDetector(

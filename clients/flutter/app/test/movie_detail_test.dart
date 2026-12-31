@@ -381,6 +381,24 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('BUG-442: a film watched again goes on from its place', (
+    t,
+  ) async {
+    final s = await _services(
+      progress: [
+        Progress(
+          itemId: 'm-arrival',
+          positionMs: 5025000,
+          durationMs: 116 * 60000,
+          updatedAt: _now.subtract(const Duration(minutes: 5)),
+          watched: true,
+        ),
+      ],
+    );
+    await _open(t, s, 'Arrival');
+    expect(find.text('Resume 1:23:45'), findsOneWidget);
+  });
+
   testWidgets('without details the extra rows are hidden', (t) async {
     final s = await _services();
     await _open(t, s, 'Plain Film');

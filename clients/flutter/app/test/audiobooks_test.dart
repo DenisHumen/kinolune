@@ -225,7 +225,7 @@ void main() {
       await _tapKey(t, 'book-speed-1.5');
       expect(player.speed, 1.5);
       expect(e.state.value.rate, 1.5);
-      expect(find.text(ru.audiobookSpeedValue('1.5')), findsOneWidget);
+      expect(find.text('1,5×'), findsOneWidget);
 
       await _tapKey(t, 'book-sleep');
       await _tapKey(t, 'book-sleep-end-of-chapter');

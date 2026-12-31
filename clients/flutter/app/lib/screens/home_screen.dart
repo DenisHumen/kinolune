@@ -1301,7 +1301,8 @@ class _Hero extends StatelessWidget {
     } else {
       label = l.commonPlay;
       icon = Icons.play_arrow_rounded;
-      play = () => playVideo(context, item);
+      // From its saved place, if it has one: a film watched again (BUG-442).
+      play = () => playLibraryItem(context, item);
     }
     final compact = d.isCompact(context);
     // At least [heightOf]; taller when large text (QA-009) needs more room,
