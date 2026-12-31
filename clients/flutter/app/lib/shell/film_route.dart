@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaGlassStill, PaMotion;
 
 import '../theme/kinolune_theme.dart';
+import '../theme/page_change.dart' show KPageWords;
 
 /// The poster a page grows out of.
 @immutable
@@ -557,7 +558,10 @@ class FilmWords extends StatefulWidget {
 }
 
 class _FilmWordsState extends State<FilmWords> {
-  CurvedAnimation? _words;
+  Animation<double>? _words;
+
+  /// [_words] of a [FilmRoute], made here.
+  CurvedAnimation? _own;
   FilmRoute<Object?>? _route;
 
   @override
@@ -566,16 +570,20 @@ class _FilmWordsState extends State<FilmWords> {
     if (_words != null) return;
     if (ModalRoute.of(context) case final FilmRoute<Object?> r) {
       _route = r;
-      _words = CurvedAnimation(
+      _words = _own = CurvedAnimation(
         parent: r.animation!,
         // Under words that travel with a landing picture the rows wait
         // until those are nearly in place.
         curve: widget._sliver
             ? const Interval(.8, 1, curve: Curves.easeOut)
             : const Interval(.5, .92, curve: Curves.easeOut),
-      )..addListener(_faded);
-      _fading = _words!.value < 1;
+      );
+    } else {
+      // A page that came in place of another one on a TV.
+      _words = KPageWords.take(context);
     }
+    _words?.addListener(_faded);
+    _fading = (_words?.value ?? 1) < 1;
   }
 
   /// While the words fade in, glass among them has no page to bend.
@@ -588,9 +596,8 @@ class _FilmWordsState extends State<FilmWords> {
 
   @override
   void dispose() {
-    _words
-      ?..removeListener(_faded)
-      ..dispose();
+    _words?.removeListener(_faded);
+    _own?.dispose();
     super.dispose();
   }
 

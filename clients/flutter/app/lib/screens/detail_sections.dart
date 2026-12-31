@@ -612,7 +612,9 @@ class _DetailHeroState extends State<DetailHero> {
           top: 0,
           start: -ShellBleed.startOf(context),
           end: 0,
-          height: heroHeight,
+          // DSN-061: on a TV it stands exactly where Home had it, and does
+          // not move between the two; its end goes under the next shelf.
+          height: d.isTv ? screen.height : heroHeight,
           // DSN-053: the picture is the lamp of the page.
           child: ArtRoomSource(
             backdropUrl:
