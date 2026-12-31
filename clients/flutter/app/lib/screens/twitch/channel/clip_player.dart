@@ -24,13 +24,13 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show paBackIcon;
 
 import '../../../integration/player.dart' show SystemPip;
 import '../../../l10n/l10n.dart';
 import '../../../platform/form_factor.dart';
 import '../../../services/app_services.dart';
 import '../../../services/external_links.dart';
+import '../../../widgets/back_icon.dart';
 import '../../../widgets/focusable.dart';
 import '../../../widgets/k_waiting.dart';
 import '../../../widgets/thing_row.dart' show RowButton;

@@ -10,11 +10,11 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart'
-    show PaAnimatedSize, PaMotion, paBackIcon;
+import 'package:pa_design/pa_design.dart' show PaAnimatedSize, PaMotion;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'back_icon.dart';
 import 'form_window.dart' show FormFrame, FormOutset;
 import 'soft_end.dart';
 import 'thing_row.dart';

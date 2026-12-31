@@ -11,8 +11,7 @@ import 'package:pa_design/pa_design.dart'
         PaGlass,
         PaGlassLevel,
         PaMotion,
-        PaSpectralEdge,
-        paBackIcon;
+        PaSpectralEdge;
 
 import '../engine/audio_processing.dart';
 import '../engine/player_engine.dart';
@@ -22,6 +21,7 @@ import '../play_request.dart';
 import '../subtitles/subtitle_search.dart';
 import '../subtitles/subtitle_style.dart';
 import '../trickplay.dart';
+import '../ui/back_icon.dart';
 import '../ui/focus_button.dart';
 import '../ui/focus_look.dart';
 import '../ui/min_tap_target.dart';

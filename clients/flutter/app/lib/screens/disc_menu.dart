@@ -11,13 +11,13 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show paBackIcon;
 
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart' show KButton;
 import 'playback.dart' show discChapters, playVideo;
 import 'video_opening.dart';

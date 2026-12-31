@@ -19,7 +19,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion, paBackIcon;
+import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../errors/friendly_errors.dart';
@@ -30,6 +30,7 @@ import '../services/app_services.dart';
 import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/art_room.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'field_sources.dart';

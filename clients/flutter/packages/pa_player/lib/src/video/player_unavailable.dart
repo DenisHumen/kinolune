@@ -4,8 +4,8 @@
 // (libmpv could not be loaded, e.g. an iOS build without Mpv.framework):
 // a plain message and a way back instead of Flutter's red error screen.
 import 'package:flutter/material.dart';
-import 'package:pa_design/pa_design.dart' show paBackIcon;
 
+import '../ui/back_icon.dart';
 import '../ui/focus_button.dart';
 import '../ui/tokens.dart';
 import '../l10n/pa_player_strings.dart';

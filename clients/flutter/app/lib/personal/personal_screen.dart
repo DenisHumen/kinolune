@@ -34,7 +34,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaEdgeLight, PaMotion, PaSpectralEdge, paBackIcon;
+    show PaEdgeLight, PaMotion, PaSpectralEdge;
 
 import '../branding.dart';
 import '../files/personal_files.dart';
@@ -52,6 +52,7 @@ import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../theme/kinolune_theme.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
 import '../widgets/k_waiting.dart';

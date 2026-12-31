@@ -6,13 +6,14 @@
 // as the banner of the page, whose picture lights it, as in the lists of
 // titles. When nothing is found: the titles that are spelled nearly so.
 
+import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaWaiting, paBackIcon;
+import 'package:pa_design/pa_design.dart' show PaWaiting;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';

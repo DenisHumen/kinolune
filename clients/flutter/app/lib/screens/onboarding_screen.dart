@@ -20,6 +20,7 @@
 // About open it again.
 
 import '../account/account_entry.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
 import 'dart:async';
@@ -27,7 +28,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion, paBackIcon;
+import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
 
 import '../branding.dart';
 import '../integration/library.dart';

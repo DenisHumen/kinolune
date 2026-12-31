@@ -16,8 +16,7 @@ import 'package:pa_design/pa_design.dart'
         PaGlassSettings,
         PaMoonRing,
         PaMotion,
-        PaPerformanceProfile,
-        paBackIcon;
+        PaPerformanceProfile;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../engine/audio_processing.dart';
@@ -37,6 +36,7 @@ import '../system/media_session.dart';
 import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
 import '../tracks/track_policy.dart';
+import '../ui/back_icon.dart';
 import '../ui/focus_button.dart';
 import '../ui/focus_look.dart';
 import '../ui/player_glyphs.dart';

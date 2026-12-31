@@ -29,7 +29,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaEdgeLight, PaMotion, PaSpectralDecoration, paBackIcon;
+    show PaEdgeLight, PaMotion, PaSpectralDecoration;
 import 'package:pa_player/pa_player.dart';
 
 import '../../achievements/foreign_player.dart';
