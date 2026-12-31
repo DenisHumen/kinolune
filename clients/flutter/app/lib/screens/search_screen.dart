@@ -10,14 +10,17 @@
 // voice button (the system recognizer, voice_input.dart) and «Ввести с
 // телефона» (UI-027) sit next to the field.
 
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaCrescent;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../library/library_queries.dart' show ItemBadge, WatchState;
 import '../personal/personal_screen.dart' show PersonalLibraryScreen;
 import '../platform/voice_input.dart';
 import '../services/app_services.dart';
@@ -37,6 +40,7 @@ import '../widgets/glass_pill.dart';
 import '../widgets/named_field.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/waiting.dart';
+import 'library_item_menu.dart' show showLibraryItemMenu;
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
@@ -228,6 +232,14 @@ class _SearchScreenState extends State<SearchScreen> {
   void _fromHistory(String q) {
     _setText(q);
     _submit(q);
+  }
+
+  /// What is shown may have changed: the same query once more.
+  void _again() {
+    final search = _search;
+    if (mounted && search != null && search.query.isNotEmpty && !search.busy) {
+      unawaited(search.submit(search.query));
+    }
   }
 
   /// Opens a result and remembers the query that found it.
@@ -741,6 +753,44 @@ Future<void> _openEpisode(BuildContext context, LibraryItem e) async {
   openItem(context, e, show: show);
 }
 
+/// The menu of a found film, show or episode, as in the library (BUG-649).
+Future<void> _menu(
+  BuildContext context,
+  LibraryItem item,
+  Offset at, {
+  ItemBadge? badge,
+}) async {
+  final services = Services.read(context);
+  final show = item.showId;
+  LibraryItem? of;
+  try {
+    if (item.kind != ItemKind.episode) {
+      badge = (await services.queries
+          .badges(item.kind)
+          .first
+          .timeout(const Duration(milliseconds: 300)))[item.id];
+    } else if (show != null) {
+      of = await services.library.item(show);
+    }
+  } catch (_) {
+    // The menu opens without it.
+  }
+  if (!context.mounted) return;
+  // The menu may take the item away (deleted, moved to «Личное»), and its
+  // card with [context].
+  final screen = context.findAncestorStateOfType<_SearchScreenState>();
+  final all = context.findAncestorStateOfType<_SearchAllScreenState>();
+  await showLibraryItemMenu(
+    context,
+    item,
+    position: at,
+    badge: badge,
+    show: of,
+  );
+  screen?._again();
+  all?._again();
+}
+
 /// The card of result [i] of [h] (sections that are rows of cards).
 Widget _card(
   BuildContext context,
@@ -769,6 +819,7 @@ Widget _card(
         item: it,
         width: width ?? d.posterWidth,
         onTap: () => remember(() => openItem(context, it)),
+        onContextMenu: (p) => _menu(context, it, p),
       );
     case SearchSection.episodes:
       final e = item as LibraryItem;
@@ -784,6 +835,12 @@ Widget _card(
           subtitle: episodeCode(l, e),
           watched: watched,
           onTap: () => remember(() => _openEpisode(context, e)),
+          onContextMenu: (p) => _menu(
+            context,
+            e,
+            p,
+            badge: watched ? const ItemBadge(WatchState.watched) : null,
+          ),
         ),
       );
     case SearchSection.artists:
@@ -1062,7 +1119,13 @@ class SearchAllScreen extends StatefulWidget {
 }
 
 class _SearchAllScreenState extends State<SearchAllScreen> {
-  late final Future<SearchHits?> _hits = widget.load();
+  late Future<SearchHits?> _hits = widget.load();
+
+  /// The same results once more; the old ones stay on screen meanwhile.
+  Future<void> _again() async {
+    final hits = await widget.load();
+    if (mounted) setState(() => _hits = SynchronousFuture(hits));
+  }
 
   @override
   Widget build(BuildContext context) {
