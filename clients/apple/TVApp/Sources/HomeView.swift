@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-001: Home skeleton. TV-007: real rows from the core's library
-// (Continue Watching with Up Next, recently added movies and shows) under a
-// hero with the backdrop of the first item, darkened toward the rows.
-// DSN-030 (v2): ambient background, a glass plaque about the focused card
-// over its backdrop (poster wall + plaque), neighbours dim after 3 s.
+// TV-007: rows of the core's library (Continue Watching with Up Next,
+// recently added movies and shows).
+// DSN-055: the picture of the film in focus is the upper half of the page,
+// one low row over its edge, the name under the card in focus; the shelves
+// below stand in an even room.
 import SwiftUI
 
 struct HomeView: View {
@@ -12,30 +12,42 @@ struct HomeView: View {
     @EnvironmentObject private var profiles: ProfileModel
     @StateObject private var dwell = FocusDwell()
 
-    /// The item of the plaque and the backdrop: the focused card, else the
-    /// hero; none where a note takes the place of the rows.
-    private var shown: TVItem? { isEmpty ? nil : browse.home.shown(focused: dwell.shown) }
+    @State private var top: CGFloat = 158
+    @State private var topIsRead = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var leadRow: HomeContent.Row? { browse.home.rows.first }
+
+    /// The film of the first row the page is about: the one in focus there,
+    /// or the last that was.
+    private var lead: TVItem? {
+        guard !isEmpty else { return nil }
+        let items = browse.home.lead
+        return items.first { $0.id == leadRow.flatMap { dwell.lastInRow[$0.rawValue] } } ?? items.first
+    }
+
+    /// The focus is on a shelf below the first row.
+    private var below: Bool { dwell.litRow != nil && dwell.litRow != leadRow?.rawValue }
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 36) {
+            VStack(alignment: .leading, spacing: 28) {
                 header
                 content
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.bottom, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .pageTop($top, read: $topIsRead)
+        .scrollClipDisabled()
         .scrollTargetBehavior(TopOfPageBehavior())
-        .background(alignment: .top) {
-            ZStack {
-                HeroBackdrop(item: shown)
-                    .id(shown?.backdropURL)
-                    .transition(.opacity)
-            }
-            .animation(.easeInOut(duration: 0.6), value: shown?.backdropURL)
+        .background(LampBackground(
+            item: below ? dwell.shown : lead, art: lead.flatMap(browse.light), page: .home, picture: !below
+        ))
+        .task(id: browse.home.lead.map(\.id)) {
+            await LightStore.shared.warm(browse.home.lead.prefix(12).compactMap(browse.light))
         }
-        .background(ItemAmbientBackground(item: shown))
     }
 
     /// Locked settings (a kid's profile) show their PIN pad first.
@@ -85,24 +97,51 @@ struct HomeView: View {
 
     @ViewBuilder
     private var rows: some View {
-        let home = browse.home
-        let focus = CardFocus.from(dwell)
-        if !home.continueWatching.isEmpty {
-            CardRow(title: String(localized: "Continue Watching"), id: "row-continue", items: home.continueWatching) { item in
-                WideCard(item: item, focus: focus) { open(item) }
-            }
-        }
-        if !home.recentMovies.isEmpty {
-            CardRow(title: String(localized: "Recently Added Movies"), id: "row-recent-movies", items: home.recentMovies) { item in
-                PosterCard(item: item, focus: focus) { open(item) }
-            }
-        }
-        if !home.recentShows.isEmpty {
-            CardRow(title: String(localized: "Recently Added Shows"), id: "row-recent-shows", items: home.recentShows) { item in
-                PosterCard(item: item, focus: focus) { open(item) }
-            }
+        ForEach(browse.home.rows, id: \.self) { row in
+            if row == leadRow { leadCards(row) } else { shelf(row) }
         }
         if browse.demo != nil { demoLine }
+    }
+
+    private static func title(_ row: HomeContent.Row) -> String {
+        switch row {
+        case .continueWatching: String(localized: "Continue Watching")
+        case .movies: String(localized: "Recently Added Movies")
+        case .shows: String(localized: "Recently Added Shows")
+        }
+    }
+
+    /// The first row, over the lower edge of the picture. It has no title on
+    /// the screen: the pictures say what it is.
+    private func leadCards(_ row: HomeContent.Row) -> some View {
+        let items = browse.home.items(row)
+        return CardRow(under: 0, items: items) { item in
+            LeadCard(
+                item: item, show: item.showID.flatMap(browse.known), isWide: item.id == items.first?.id,
+                named: item.id == lead?.id && !below,
+                focus: .from(dwell, row: row.rawValue, around: leadDark(item))
+            ) { open(item) }
+        }
+        .overlay(alignment: .topLeading) { SpokenHeading(text: Self.title(row), id: row.rawValue) }
+    }
+
+    /// How dark a card of the first row is without the focus. With the focus
+    /// on the tabs the film of the page stays bright: its picture and its
+    /// name are on the screen.
+    private func leadDark(_ item: TVItem) -> Double {
+        if below { return CardLight.far }
+        if dwell.litRow == nil, item.id == lead?.id { return 0 }
+        return dwell.resting && !voiceOver && contrast != .increased ? CardLight.far : CardLight.neighbour
+    }
+
+    private func shelf(_ row: HomeContent.Row) -> some View {
+        CardRow(
+            title: Self.title(row), id: row.rawValue, lit: dwell.litRow == row.rawValue, items: browse.home.items(row)
+        ) { item in
+            PosterCard(item: item, words: .shelf, focus: .from(dwell, row: row.rawValue, around: CardLight.neighbour)) {
+                open(item)
+            }
+        }
     }
 
     /// PKG-013: these are not the user's films, and the way back.
@@ -127,74 +166,15 @@ struct HomeView: View {
         router.open(.item(id: item.id))
     }
 
-    /// The wordmark and, under it, the plaque of the focused item (or of
-    /// what the user watches now). Not focusable: Down from the tab bar
-    /// goes straight to the first card. No service lines here (BUG-101):
-    /// the core version lives in Settings → About and Settings → Status.
+    /// Nothing but the picture stands above the first row, whose cards begin
+    /// 512 points from the top of the screen. Not focusable: Down from the
+    /// tab bar goes straight to the first card. No service lines here
+    /// (BUG-101).
     private var header: some View {
-        ZStack(alignment: .topLeading) {
-            Text("Kinolune")
-                .font(.system(size: 44, weight: .bold))
-                .foregroundStyle(V2.palette.text)
-                .accessibilityIdentifier(AppTab.home.screenID)
-            ZStack(alignment: .bottomLeading) {
-                if let item = shown {
-                    SelectionPlaque(item: item)
-                        .id(item.id)
-                        .transition(.opacity)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .animation(.easeInOut(duration: 0.25), value: shown?.id)
-        }
-        .padding(.top, Theme.safeVertical)
         // An empty library has no picture to make room for (DSN-045).
-        .frame(height: (isEmpty ? 70 : 420) + Theme.safeVertical, alignment: .topLeading)
-    }
-}
-
-/// Full-width backdrop behind the top of a screen, darkened toward the
-/// content so text and focused cards stay readable.
-struct HeroBackdrop: View {
-    let item: TVItem?
-    var height: CGFloat = 760
-
-    var body: some View {
-        if let url = item?.backdropURL {
-            ArtworkImage(url: url, placeholderIcon: item?.placeholderIcon ?? .movie)
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: Theme.Color.bgBase.opacity(0.35), location: 0),
-                            .init(color: Theme.Color.bgBase.opacity(0.75), location: 0.55),
-                            .init(color: Theme.Color.bgBase.opacity(0.85), location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-                .overlay {
-                    LinearGradient(
-                        colors: [Theme.Color.bgBase.opacity(0.8), .clear],
-                        startPoint: .leading, endPoint: .center
-                    )
-                }
-                // BUG-133: the picture itself fades out into whatever is
-                // behind it (the wash of the poster's colour): no seam.
-                .mask {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.5),
-                            .init(color: .clear, location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
-        }
+        Color.clear
+            .frame(height: isEmpty ? 20 : max(0, 512 - top - 36 - 28))
+            .overlay(alignment: .topLeading) { SpokenHeading(text: "Kinolune", id: AppTab.home.screenID) }
     }
 }
 
@@ -215,12 +195,12 @@ struct EmptyLibraryNote: View {
             // TV-008: files may be on their way.
             if openSources != nil { FillCard() }
             Text(title)
-                .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(Theme.Color.textPrimary)
+                .font(.system(size: 48, weight: .semibold))
+                .foregroundStyle(V2.palette.text)
                 .accessibilityIdentifier(id)
             Text(detail)
-                .font(.body)
-                .foregroundStyle(Theme.Color.textSecondary)
+                .font(.system(size: 29))
+                .foregroundStyle(V2.palette.accent2)
                 .frame(maxWidth: 1000, alignment: .leading)
             HStack(spacing: 24) {
                 if let openSources {
@@ -242,7 +222,7 @@ struct EmptyLibraryNote: View {
         }
         .focusScope(focusScope)
         .padding(48)
-        .glass(.regular, cornerRadius: V2.panelRadius)
+        .matte()
         .padding(.top, 40)
     }
 }

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-007: cards of the TV screens on the system focus engine. `.card`
-// button style gives the focus lift, shadow and the parallax tilt of the
-// Siri Remote touch surface; posters 2:3, Continue Watching cards 16:9 with
-// a progress bar.
+// TV-007: cards of the TV screens on the system focus engine: posters 2:3,
+// Continue Watching cards 16:9 with a progress bar.
 // DSN-030 (v2): placeholder art in the palette instead of an icon, captions
-// that light up with the focus, cards report their focus (the selection
-// plaque) and lose some colour while a neighbour keeps the focus (FocusDwell).
+// that light up with the focus, cards report their focus.
+// DSN-055: the look with and without the focus is LampCardStyle (Lamp.swift).
 // TV-020: watched cards are dimmed until focused (ViewSettings.swift).
 import SwiftUI
 
@@ -16,12 +14,11 @@ struct ArtworkImage: View {
     let placeholderIcon: PaIcon
     /// Title set on the placeholder art (cards); nil shows the icon.
     var title: String?
-    var tint: Color = V2.palette.accent
 
     var body: some View {
         // The placeholder takes the size it is given; the image only fills
         // it (as an overlay a filled image cannot grow the frame).
-        PlaceholderArt(title: title, tint: tint, icon: placeholderIcon)
+        PlaceholderArt(title: title, icon: placeholderIcon)
             .overlay {
                 if let url { CachedImage(url: url) }
             }
@@ -46,64 +43,101 @@ extension TVItem {
     }
 }
 
-/// What a row or a grid tells its cards: focus reports and the dim state.
-struct CardFocus {
-    var changed: @MainActor (TVItem, Bool) -> Void = { _, _ in }
-    var dimmed: @MainActor (String) -> Bool = { _ in false }
-
-    @MainActor
-    static func from(_ dwell: FocusDwell) -> CardFocus {
-        CardFocus(changed: { dwell.changed($0, focused: $1) }, dimmed: { dwell.isDimmed($0) })
-    }
-}
-
 /// Keeps the top of a page and the tab bar on screen while the focus is on
 /// the first line, so Up goes to the tabs (BUG-120, BUG-240). The focus
 /// engine asks for the place it scrolls to; a scroll of our own beside its
 /// own is lost while it still moves (BUG-298).
 struct TopOfPageBehavior: ScrollTargetBehavior {
-    /// To show a card of the first line the engine goes 72 points down in the
-    /// grids and up to 212 on Home; to anything below it, 385 and more.
-    static let reach: CGFloat = 300
+    /// Measured in the simulator (DSN-055): to show a card of the first line
+    /// the engine goes at most 84 points down; to the second line of Home 536
+    /// and more, to the second row of a grid 240.
+    var reach: CGFloat = 300
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        if context.axes.contains(.vertical), target.rect.minY < Self.reach { target.rect.origin.y = 0 }
+        if context.axes.contains(.vertical), target.rect.minY < reach { target.rect.origin.y = 0 }
     }
 }
 
-/// A 2:3 poster card with the title under it.
+/// A 2:3 poster card with its words under it.
 struct PosterCard: View {
-    static let width: CGFloat = 240
+    static let width: CGFloat = 260
+
+    enum Words {
+        /// Always there, two lines.
+        case always
+        /// A wall of posters: only under the one in focus, in its width.
+        case wall
+        /// A shelf of Home: only under the one in focus, in one large line.
+        case shelf
+    }
 
     let item: TVItem
+    var words = Words.always
     var focus = CardFocus()
     let action: () -> Void
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// Words that come with the focus are always there for who needs them.
+    private var spelled: Bool { words == .always || voiceOver || contrast == .increased }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 0) {
             Button(action: action) {
                 ArtworkImage(url: item.posterURL, placeholderIcon: item.placeholderIcon,
-                             title: item.cardTitle, tint: item.paletteTint)
+                             title: item.cardTitle)
                     .frame(width: Self.width, height: Self.width * 1.5)
-                    .watchedArtwork(item.watched, focused: focused)
                     .overlay(alignment: .bottom) { LiveProgressBar(item: item) }
+                    .watchedArtwork(item.watched, focused: focused, around: focus.around)
             }
-            .buttonStyle(.card)
+            .buttonStyle(LampCardStyle.poster)
             .focused($focused)
             .accessibilityIdentifier("card-" + item.id)
             .accessibilityLabel(item.spokenTitle)
-            CardCaption(title: item.cardTitle, subtitle: item.cardSubtitle, focused: focused)
+            if spelled {
+                CardCaption(title: item.cardTitle, subtitle: item.cardSubtitle, focused: focused)
+                    .padding(.top, 22)
+            } else if words == .shelf {
+                LampName(title: item.cardTitle, place: CGSize(width: Self.width, height: 46), shown: focused)
+                    .padding(.top, 34)
+            } else {
+                WallCaption(title: item.cardTitle, subtitle: item.cardSubtitle)
+                    .padding(.top, 28)
+                    .opacity(focused ? 1 : 0)
+                    .animation(.easeOut(duration: 0.16), value: focused)
+            }
         }
         .frame(width: Self.width)
-        .dimmed(focus.dimmed(item.id))
         .onChange(of: focused) { _, now in focus.changed(item, now) }
     }
 }
 
-/// A 16:9 card for Continue Watching (episode still or backdrop).
+/// Two lines in the width of a poster: a long name takes both, a short one
+/// leaves the second for the year.
+private struct WallCaption: View {
+    let title: String
+    let subtitle: String?
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            VStack(alignment: .leading, spacing: 0) {
+                name.fixedSize(horizontal: false, vertical: true)
+                if let subtitle { Text(subtitle).foregroundStyle(V2.palette.accent2).lineLimit(1) }
+            }
+            name.lineLimit(2)
+        }
+        .font(.system(size: 25, weight: .medium))
+        .frame(width: PosterCard.width, height: 64, alignment: .topLeading)
+        .accessibilityHidden(true)
+    }
+
+    private var name: some View { Text(title).foregroundStyle(V2.palette.text) }
+}
+
+/// A 16:9 card of an episode: its still, else a backdrop.
 struct WideCard: View {
-    static let width: CGFloat = 420
+    static let width: CGFloat = 410
 
     let item: TVItem
     /// Inside a show's Detail the show is known: the caption is the
@@ -121,11 +155,10 @@ struct WideCard: View {
             CardCaption(
                 title: inShow ? item.title : item.cardTitle,
                 subtitle: inShow ? item.episodeLabel : item.cardSubtitle,
-                focused: focused
+                focused: focused, size: 29
             )
         }
         .frame(width: Self.width)
-        .dimmed(focus.dimmed(item.id))
         .onChange(of: focused) { _, now in focus.changed(item, now) }
         .onChange(of: refocus, initial: true) { _, now in
             guard now else { return }
@@ -137,23 +170,12 @@ struct WideCard: View {
     private var wide: some View {
         Button(action: action) {
             ArtworkImage(url: item.backdropURL ?? item.posterURL, placeholderIcon: item.placeholderIcon,
-                         title: inShow ? item.episodeLabel : item.cardTitle, tint: item.paletteTint)
+                         title: inShow ? item.episodeLabel : item.cardTitle)
                 .frame(width: Self.width, height: Self.width * 9 / 16)
-                .watchedArtwork(item.watched, focused: focused)
                 .overlay(alignment: .bottom) { LiveProgressBar(item: item) }
-                .overlay(alignment: .topLeading) {
-                    if item.upNext {
-                        Text("Up Next")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(V2.palette.text)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
-                            .glass(.thin, cornerRadius: 999)
-                            .padding(14)
-                    }
-                }
+                .watchedArtwork(item.watched, focused: focused, around: focus.around)
         }
-        .buttonStyle(.card)
+        .buttonStyle(LampCardStyle())
         .focused($focused)
         .accessibilityIdentifier("card-" + item.id)
         .accessibilityLabel(item.spokenTitle)
@@ -164,22 +186,24 @@ struct CardCaption: View {
     let title: String
     let subtitle: String?
     var focused = false
+    var size: CGFloat = 25
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.callout.weight(.medium))
-                .foregroundStyle(focused ? V2.palette.text : V2.palette.text.opacity(0.78))
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(focused ? V2.palette.text : V2.palette.accent2)
                 .lineLimit(1)
             if let subtitle {
                 Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(focused ? V2.palette.accent2 : V2.palette.textMuted)
+                    .font(.system(size: 25))
+                    .foregroundStyle(V2.palette.accent2)
                     .lineLimit(1)
             }
         }
         // The focused card grows: its caption follows it down a little.
-        .offset(y: focused ? 12 : 0)
+        .offset(y: focused && !reduceMotion ? 12 : 0)
         .animation(.easeOut(duration: 0.2), value: focused)
         .accessibilityHidden(true)
     }
@@ -195,7 +219,7 @@ struct ProgressBar: View {
                 ZStack(alignment: .leading) {
                     Rectangle().fill(V2.palette.progressTrack)
                     Rectangle()
-                        .fill(V2.palette.accent)
+                        .fill(V2.palette.text)
                         .frame(width: geo.size.width * min(1, progress))
                 }
             }
@@ -218,17 +242,22 @@ struct LiveProgressBar: View {
 struct CardRow<Card: View>: View {
     var title: String?
     var id = ""
+    /// The focus is in this row: its title is as bright as the text.
+    var lit = false
+    /// The room under the cards: none where they bring their own.
+    var under: CGFloat = 26
     let items: [TVItem]
     /// The item the row opens on (BUG-133: the next episode).
     var start: String?
     let card: (TVItem) -> Card
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             if let title {
                 Text(title)
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(V2.palette.text.opacity(0.9))
+                    .font(.system(size: 31, weight: .semibold))
+                    .foregroundStyle(lit ? V2.palette.text : V2.palette.accent2)
+                    .animation(.easeOut(duration: 0.2), value: lit)
                     .accessibilityIdentifier(id)
             }
             ScrollViewReader { row in
@@ -236,12 +265,11 @@ struct CardRow<Card: View>: View {
                     LazyHStack(alignment: .top, spacing: Theme.rowSpacing) {
                         ForEach(items) { card($0).id($0.id) }
                     }
-                    // Room for the focus lift and shadow of the card style.
-                    .padding(.vertical, 30)
-                    .padding(.horizontal, Theme.safeHorizontal)
+                    // Room for the picture in focus and its rim.
+                    .padding(.top, 36)
+                    .padding(.bottom, under)
                 }
                 .scrollClipDisabled()
-                .padding(.horizontal, -Theme.safeHorizontal)
                 .onChange(of: start, initial: true) { _, id in
                     if let id { row.scrollTo(id, anchor: .center) }
                 }

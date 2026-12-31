@@ -25,16 +25,6 @@ final class BrowseTests: XCTestCase {
         XCTAssertEqual(groups[1].episodes.map(\.id), ["e4", "e1"])
     }
 
-    func testHeroPrefersAnItemWithABackdrop() {
-        let plain = TVItem(id: "m1", kind: .movie, title: "A")
-        var art = TVItem(id: "m2", kind: .movie, title: "B")
-        art.backdropURL = URL(string: "https://example.com/b.jpg")
-        XCTAssertEqual(HomeContent(continueWatching: [plain], recentMovies: [art]).hero?.id, "m2")
-        XCTAssertEqual(HomeContent(recentShows: [plain]).hero?.id, "m1")
-        XCTAssertNil(HomeContent().hero)
-        XCTAssertTrue(HomeContent().isEmpty)
-    }
-
     // BUG-261: a card that keeps the focus shows what the last load read.
     func testTheFocusedItemIsTheOneOfTheRowsNow() {
         let raw = TVItem(id: "m1", kind: .movie, title: "a.file.name")
@@ -44,13 +34,6 @@ final class BrowseTests: XCTestCase {
         known.backdropURL = URL(string: "https://example.com/a.jpg")
         known.progress = 0.6
         let other = TVItem(id: "m2", kind: .movie, title: "B")
-        let home = HomeContent(recentMovies: [other, known])
-        XCTAssertEqual(home.shown(focused: raw), known)
-        // Gone, or nothing had the focus yet: the hero.
-        XCTAssertEqual(home.shown(focused: TVItem(id: "m9", kind: .movie, title: "C")), home.hero)
-        XCTAssertEqual(home.shown(focused: nil), home.hero)
-        XCTAssertNil(HomeContent().shown(focused: raw))
-        // The grids look it up in their list.
         XCTAssertEqual([other, known].current(raw), known)
         XCTAssertNil([other].current(raw))
     }

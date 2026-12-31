@@ -76,7 +76,6 @@ struct NowPlayingView: View {
         .task(id: player.current?.artwork) {
             let track = player.current
             tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(track?.artwork))?.color
-                ?? musicTint(track?.albumKey ?? "")
         }
         .defaultFocus($focus, .play)
         .onAppear { keepAwake(player.playing) }
@@ -122,7 +121,7 @@ struct NowPlayingView: View {
     private func main(_ track: MusicTrackInfo) -> some View {
         let size: CGFloat = idle && !showsSide ? 680 : 540
         return VStack(spacing: 0) {
-            CoverArt(reference: track.artwork, seed: track.albumKey)
+            CoverArt(reference: track.artwork)
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .shadow(color: .black.opacity(0.45), radius: 50, y: 24)
@@ -253,35 +252,6 @@ struct InvisibleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
-/// A round button of the player: `on` shows a mode that is turned on.
-struct RoundControlStyle: ButtonStyle {
-    let size: CGFloat
-    let on: Bool
-
-    func makeBody(configuration: Configuration) -> some View { Circle_(configuration: configuration, size: size, on: on) }
-
-    private struct Circle_: View {
-        let configuration: ButtonStyleConfiguration
-        let size: CGFloat
-        let on: Bool
-        @Environment(\.isFocused) private var focused
-        @Environment(\.isEnabled) private var enabled
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        var body: some View {
-            let p = V2.palette
-            configuration.label
-                .foregroundStyle(focused ? p.focusLabel : on ? p.text : p.textMuted)
-                .frame(width: size, height: size)
-                .background(Circle().fill(focused ? p.focusFill : p.text.opacity(on ? 0.16 : 0)))
-                .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.95 : focused ? 1.12 : 1)
-                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 18, y: 10)
-                .opacity(enabled ? 1 : 0.3)
-                .animation(.spring(response: 0.28, dampingFraction: 0.75), value: focused)
-        }
-    }
-}
-
 /// The time bar. Focused, left and right move by 10 seconds.
 private struct MusicScrubber: View {
     @ObservedObject var clock: MusicClock
@@ -296,7 +266,7 @@ private struct MusicScrubber: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(p.progressTrack)
-                        Capsule().fill(focused ? p.focusFill : p.accent)
+                        Capsule().fill(p.text)
                             .frame(width: max(8, geo.size.width * clock.progress))
                     }
                 }
@@ -499,7 +469,7 @@ private struct QueueLine: View {
     var body: some View {
         let p = V2.palette
         HStack(spacing: 22) {
-            CoverArt(reference: track.artwork, seed: track.albumKey)
+            CoverArt(reference: track.artwork)
                 .frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
