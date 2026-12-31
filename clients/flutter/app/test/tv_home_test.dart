@@ -12,6 +12,7 @@ import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_sections.dart' show DetailHero;
 import 'package:kinolune/screens/home_feed.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -109,7 +110,6 @@ void main() {
       await _press(t, LogicalKeyboardKey.arrowDown);
       await settle(t, 6);
       expect(t.takeException(), isNull);
-      expect(find.byKey(const ValueKey('tv-first-details')), findsNothing);
       await capture(t, 'dsn-073-dense-$percent');
       final cards = t.widget<TvFirstRow>(_key('tv-home-first')).cards;
       Rect card(int i) => t.getRect(_key('tv-first-${cards[i].id}'));
@@ -160,6 +160,59 @@ void main() {
       await settle(t, 2);
     });
   }
+
+  testWidgets('more shelves: «Up» lights «Details» in the line of facts', (
+    t,
+  ) async {
+    final s = await open(t);
+    await s.tvMode.setDenseHome(true);
+    await settle(t, 10);
+    bool onWord() =>
+        _focus.context!.findAncestorWidgetOfExactType<KFocusable>()?.key ==
+        const ValueKey('tv-first-details');
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    final card = _card();
+    final facts = t.getRect(_key('tv-first-facts'));
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    expect(onWord(), isTrue);
+    await capture(t, 'dsn-065-dense-details');
+    // Beside the facts, and they stand where they were.
+    expect(t.getRect(_key('tv-first-facts')), facts);
+    final word = t.getRect(_key('tv-first-details'));
+    expect(word.left, greaterThan(facts.right));
+    expect(word.center.dy, closeTo(facts.center.dy, 3));
+    // Down is the card, to the side its neighbour.
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    expect(_card(), card);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    expect(_card(), isNot(card));
+    await _press(t, LogicalKeyboardKey.arrowLeft);
+    expect(_card(), card);
+    // Up twice is the menu, from there the card, past the word.
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    final AppShellState shell = t.state(find.byType(AppShell));
+    expect(shell.menuFocus[Section.home]!.hasFocus, isTrue);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    expect(_card(), card);
+    // The next shelf is one «Down» away, and one «Up» back.
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    expect(_card(), isNull);
+    expect(onWord(), isFalse);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    expect(_card(), isNotNull);
+    // «OK» on the word opens the page.
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    expect(onWord(), isTrue);
+    await _press(t, LogicalKeyboardKey.select);
+    await settle(t, 10);
+    expect(find.byType(DetailHero), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
 
   testWidgets('more shelves: every kind of card has the one large name', (
     t,

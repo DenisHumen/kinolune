@@ -594,15 +594,20 @@ abstract final class TvFocus {
       for (final n in there)
         if (identical(n.nearestScope, scope)) n,
     ];
-    if (candidates.isEmpty) return null;
-    var near = nearest(candidates);
-    if (down) {
-      final inner = [
+    final inner = [
+      if (down)
         for (final n in there)
           if (!identical(n.nearestScope, scope) &&
               (ModalRoute.isCurrentOf(n.context!) ?? true))
             n,
-      ];
+    ];
+    if (candidates.isEmpty) {
+      // From the menu to the page: a row keeps its place there too. Where
+      // nothing is kept Flutter looks under the word.
+      return inner.isEmpty ? null : _kept(inner, nearest(inner));
+    }
+    var near = nearest(candidates);
+    if (down) {
       if (inner.isNotEmpty) {
         final first = nearest(inner);
         if (first.rect.top < near.rect.top) {
@@ -640,6 +645,16 @@ abstract final class TvFocus {
       );
     });
     return line.first;
+  }
+
+  /// The element a row beside [near] remembers, one of [nodes].
+  static FocusNode? _kept(List<FocusNode> nodes, FocusNode near) {
+    for (final n in nodes) {
+      if (n.rect.top >= near.rect.center.dy) continue;
+      final row = rowOf(n.context!);
+      if (row != null && identical(_lastInRow[row], n)) return n;
+    }
+    return null;
   }
 
   /// Whether [to] is in a list that lies in the page scrolling round
