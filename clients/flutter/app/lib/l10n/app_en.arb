@@ -189,7 +189,7 @@
   },
   "accountCloudSyncDoneAlone": "Synced",
   "accountCloudSyncFailed": "Could not reach the cloud; we will try again",
-  "accountCloudSyncHint": "Progress, marks and settings on all your devices, also away from home. Encrypted with your device family's key: we only see ciphertext.",
+  "accountCloudSyncHint": "Progress, marks and settings on all your devices, also away from home. We cannot read them.",
   "accountCloudSyncNeedsPlus": "Needs Kinolune+",
   "accountCloudSyncReadOnly": "The subscription ended: the cloud copy is read-only",
   "accountCloudSyncUnpaired": "Link your devices in Devices first: there is no key to encrypt with yet",

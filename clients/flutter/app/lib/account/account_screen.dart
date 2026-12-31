@@ -811,11 +811,14 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               if (note != null) ...[
                 const SizedBox(height: 4),
-                Text(
-                  note,
-                  textAlign: TextAlign.center,
-                  style: theme.bodyMedium?.copyWith(
-                    color: KColors.textSecondary,
+                Semantics(
+                  container: true,
+                  child: Text(
+                    note,
+                    textAlign: TextAlign.center,
+                    style: theme.bodyMedium?.copyWith(
+                      color: KColors.textSecondary,
+                    ),
                   ),
                 ),
               ],
