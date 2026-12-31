@@ -437,3 +437,46 @@ fn personal_libraries_never_sync() {
     );
     assert!(tv.labels().categories.is_empty());
 }
+
+/// BUG-656: favorites go to the other devices, whichever id each knows the
+/// item by; the newest write wins and a removal stays removed.
+#[test]
+fn favorites_converge() {
+    let favorites = |d: &Device| -> Vec<String> {
+        let mut t: Vec<String> = d
+            .cat
+            .favorites(false)
+            .unwrap()
+            .into_iter()
+            .map(|i| i.title)
+            .collect();
+        t.sort();
+        t
+    };
+    let phone = Device::new("phone", true);
+    let tv = Device::new("tv", false);
+    phone.cat.set_favorite(phone.movie("Dune"), true).unwrap();
+    phone.cat.set_favorite(phone.show("Bluey"), true).unwrap();
+    tv.cat.set_favorite(tv.movie("Arrival"), true).unwrap();
+    exchange(&phone, &tv);
+    assert_eq!(favorites(&phone), names(&["Arrival", "Bluey", "Dune"]));
+    assert_eq!(favorites(&tv), favorites(&phone));
+
+    // Nothing is sent back under another key of the same item.
+    assert_eq!(phone.cat.sync_labels().unwrap(), 0);
+    assert_eq!(tv.cat.sync_labels().unwrap(), 0);
+
+    tv.cat.set_favorite(tv.movie("Dune"), false).unwrap();
+    exchange(&phone, &tv);
+    assert_eq!(favorites(&phone), names(&["Arrival", "Bluey"]));
+    assert_eq!(favorites(&tv), favorites(&phone));
+
+    // Hidden from Home here only.
+    phone
+        .cat
+        .set_favorite_pinned(phone.movie("Arrival"), false)
+        .unwrap();
+    exchange(&phone, &tv);
+    assert_eq!(tv.cat.favorites(true).unwrap().len(), 2);
+    assert_eq!(phone.cat.favorites(true).unwrap().len(), 1);
+}

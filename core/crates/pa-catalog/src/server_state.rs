@@ -89,10 +89,15 @@ impl Catalog {
             if s.favorite
                 && !matches!(item, ItemRef::Track(_))
                 && !self.is_favorite(item).unwrap_or(true)
-                && self.set_favorite(item, true).unwrap_or(false)
+                && self.write_favorite(item, true).unwrap_or(false)
             {
                 report.favorites += 1;
             }
+        }
+        if report.favorites > 0
+            && let Err(e) = self.sync_labels()
+        {
+            tracing::warn!("favorite sync: {e}");
         }
         Ok(report)
     }

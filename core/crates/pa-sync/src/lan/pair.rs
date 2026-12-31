@@ -151,10 +151,9 @@ async fn serve(
         }
         // One attempt at a time: SPAKE2 gives an attacker one guess per
         // attempt, and the invitation counts them.
-        let event = match attempt(&acceptor, tcp, &invitation, &admit).await {
-            Ok((device_id, name)) => {
+        let event = match attempt(&acceptor, tcp, &invitation, &admit, &events).await {
+            Ok(()) => {
                 *lock(&invitation) = None;
-                let _ = events.send(HostEvent::Paired { device_id, name });
                 return;
             }
             Err(reason) => HostEvent::Failed { reason },
@@ -182,7 +181,8 @@ async fn attempt(
     tcp: TcpStream,
     invitation: &Mutex<Option<Invitation>>,
     admit: &Admit,
-) -> Result<(String, String), String> {
+    events: &mpsc::UnboundedSender<HostEvent>,
+) -> Result<(), String> {
     let mut ws = timeout(STEP_TIMEOUT, async {
         tcp.set_nodelay(true)?;
         let stream = acceptor.accept(tcp).await?;
@@ -193,16 +193,35 @@ async fn attempt(
     .await
     .map_err(|_| "handshake timed out".to_owned())?
     .map_err(|e| e.to_string())?;
-    let result = invite(&mut ws, invitation, admit).await;
+    let paired = invite(&mut ws, invitation, admit, events).await;
     let _ = ws.send(Ws::Close(None)).await;
-    result
+    paired.map(drop)
 }
 
-async fn invite<S>(
+/// Says that a device joined once dropped. The family holds the device from
+/// the moment it is admitted, so the news must not be lost when the host is
+/// dropped before the last frames are out (BUG-657).
+struct Joining<'a> {
+    events: &'a mpsc::UnboundedSender<HostEvent>,
+    device_id: String,
+    name: String,
+}
+
+impl Drop for Joining<'_> {
+    fn drop(&mut self) {
+        let _ = self.events.send(HostEvent::Paired {
+            device_id: std::mem::take(&mut self.device_id),
+            name: std::mem::take(&mut self.name),
+        });
+    }
+}
+
+async fn invite<'a, S>(
     ws: &mut WebSocketStream<S>,
     invitation: &Mutex<Option<Invitation>>,
     admit: &Admit,
-) -> Result<(String, String), String>
+    events: &'a mpsc::UnboundedSender<HostEvent>,
+) -> Result<Joining<'a>, String>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
@@ -241,13 +260,18 @@ where
             return Err(format!("refused: {e}"));
         }
     };
+    let joining = Joining {
+        events,
+        device_id: request.device_id,
+        name: request.name,
+    };
     send(ws, &welcome).await;
     if let Some(extra) = extra {
         // The joiner is in the family now; a lost frame only means the new
         // device sets itself up by hand.
         let _ = ws.send(Ws::Text(extra.into())).await;
     }
-    Ok((request.device_id, request.name))
+    Ok(joining)
 }
 
 /// One attempt of `invitation` over a WebSocket this device opened

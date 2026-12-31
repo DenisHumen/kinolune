@@ -1795,3 +1795,31 @@ fn a_stopped_device_forgets_who_was_visible() {
     std::thread::sleep(Duration::from_millis(500));
     assert!(!tv_online(), "it left while the phone slept");
 }
+
+/// BUG-657: a code shown right after a device joined stays open, and the
+/// device that joined is synced with all the same.
+#[test]
+fn the_next_code_outlives_the_pairing_before_it() {
+    for round in 0..15 {
+        let pc = app("PC", DeviceClass::Desktop, None);
+        let phone = app("Phone", DeviceClass::Mobile, None);
+        let tv = app("TV", DeviceClass::Tv, None);
+        phone
+            .service
+            .join(&pc.service.invite().unwrap().qr)
+            .unwrap();
+        // At once, or while the PC restarts its node.
+        std::thread::sleep(Duration::from_millis(round % 5));
+        let next = pc.service.invite().unwrap();
+        wait("the PC syncs", Duration::from_secs(10), || {
+            pc.service.is_running() && phone.service.is_running()
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(
+            pc.service.invite_addr(),
+            Some(next.addr),
+            "round {round}: the second code was closed"
+        );
+        tv.service.join(&next.qr).unwrap();
+    }
+}

@@ -189,6 +189,28 @@ fn builtin_copy_and_repo_example_are_valid() {
 }
 
 #[test]
+fn plus_is_sold_on_iphone_and_ipad_only() {
+    // SUB-035: the built-in copy and the version to sign say the same, or the
+    // sale would come and go in the first seconds after an install.
+    let next = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../tools/remote-config/remote-config.next.json");
+    let next = RemoteConfig::parse(&std::fs::read(next).unwrap()).unwrap();
+    for (name, config) in [("builtin", builtin()), ("next", next)] {
+        for platform in ["ios", "android", "linux", "macos", "tvos", "windows"] {
+            let ctx = ClientContext {
+                app_version: "0.1.0-alpha.32".into(),
+                platform: platform.into(),
+            };
+            assert_eq!(
+                config.is_enabled("plus.enabled", &ctx),
+                platform == "ios",
+                "{name} on {platform}"
+            );
+        }
+    }
+}
+
+#[test]
 fn prepared_next_version_is_valid_and_one_serial_ahead() {
     // TWI-030: tools/remote-config/remote-config.next.json is the unsigned
     // next version for the owner to sign (docs/dev/remote-config.md). Once

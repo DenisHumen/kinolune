@@ -1990,7 +1990,11 @@ impl CoreLibrary {
     /// Adds an item to the favorites or removes it; whether anything
     /// changed.
     pub fn set_favorite(&self, item_id: String, favorite: bool) -> Result<bool> {
-        Ok(self.catalog.set_favorite(item_ref(&item_id)?, favorite)?)
+        let changed = self.catalog.set_favorite(item_ref(&item_id)?, favorite)?;
+        if changed {
+            self.flush_sync();
+        }
+        Ok(changed)
     }
 
     /// Shows a favorite in the Favorites row of Home or hides it there.
