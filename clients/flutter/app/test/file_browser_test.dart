@@ -237,6 +237,19 @@ void main() {
     expect(merged[2].isDiscImage, isTrue);
   });
 
+  test('a .strm link to a film is listed as a film (BUG-479)', () {
+    final entries = mergeListing(const [
+      SourceFolderEntry(
+        name: 'The Stranger (1946).STRM',
+        relPath: 'The Stranger (1946)/The Stranger (1946).STRM',
+        isFolder: false,
+      ),
+      SourceFolderEntry(name: 'a.nfo', relPath: 'a.nfo', isFolder: false),
+    ], const {});
+    expect(entries.single.name, 'The Stranger (1946).STRM');
+    expect(entries.single.mediaType, MediaType.video);
+  });
+
   test('tree listing of library paths counts files in folders', () {
     final e = treeListing('/media', 'Shows', [
       '/media/Shows/A/Season 01/a1.mkv',
@@ -516,6 +529,36 @@ void main() {
       await settle(t);
       expect(find.byType(FileBrowserScreen), findsNothing);
     });
+
+    for (final form in [FormFactor.phone, FormFactor.tv]) {
+      testWidgets('BUG-461: Back of the system goes a folder up, $form', (
+        t,
+      ) async {
+        setSurface(
+          t,
+          form == FormFactor.tv ? const Size(960, 540) : const Size(390, 844),
+          dpr: 2,
+        );
+        final services = await demoServices();
+        await t.pumpWidget(
+          testApp(services, formFactor: form, section: Section.settings),
+        );
+        await settle(t);
+        // The page lives in the shell, whose Back this is about.
+        final settings = t.element(find.byType(Scaffold).last);
+        unawaited(openFileBrowser(settings, services.managedSources.first));
+        await settle(t);
+        await t.tap(_entry('Shows'));
+        await settle(t);
+        expect(_entry('Shows/Moonlit Bureau'), findsOneWidget);
+        await t.binding.handlePopRoute();
+        await settle(t);
+        expect(_entry('Shows'), findsOneWidget);
+        await t.binding.handlePopRoute();
+        await settle(t);
+        expect(find.byType(FileBrowserScreen), findsNothing);
+      });
+    }
 
     testWidgets('sort and folders first are saved per source', (t) async {
       setSurface(t, const Size(1280, 800));

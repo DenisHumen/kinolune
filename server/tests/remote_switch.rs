@@ -707,5 +707,28 @@ fn the_server_is_on_the_other_devices_without_a_password() {
     // The TV leaves the family: its session ends.
     home.pairing.revoke(tv.service.device_id()).unwrap();
     assert_eq!(tv.read(), Err(ErrorKind::AuthenticationFailed));
+
+    // BUG-638: so do those that came from a password typed before the
+    // device was in the family. The phone was bound when it let the family
+    // in, the tablet when its app was opened again.
+    let kid = tablet.only();
+    let mut options = kid.options;
+    options.timeout_secs = Some(20);
+    tablet
+        .sources
+        .update(
+            kid.id,
+            pa_sources::SourceUpdate {
+                options: Some(options),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(tablet.read(), Ok(()));
+    for lost in [&phone, &tablet] {
+        assert_eq!(lost.read(), Ok(()));
+        home.pairing.revoke(lost.service.device_id()).unwrap();
+        assert_eq!(lost.read(), Err(ErrorKind::AuthenticationFailed));
+    }
     home.stop();
 }

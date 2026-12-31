@@ -94,7 +94,7 @@ class FriendlyErrorView extends StatelessWidget {
   /// Instead of the common words of [fix].
   final String? fixLabel;
 
-  /// Its sign.
+  /// The icon of [fixLabel]; a folder without it.
   final IconData? fixIcon;
 
   /// The error of the core by its code: the common text and action.
@@ -183,11 +183,11 @@ class FriendlyErrorView extends StatelessWidget {
                 child: KButton(
                   key: fixKey,
                   label: fixLabel ?? errorFixLabel(l, fix),
-                  icon:
-                      fixIcon ??
-                      (fix == ErrorFix.retry
-                          ? Icons.refresh_rounded
-                          : Icons.build_outlined),
+                  icon: fixLabel != null
+                      ? fixIcon ?? Icons.folder_open_rounded
+                      : fix == ErrorFix.retry
+                      ? Icons.refresh_rounded
+                      : Icons.build_outlined,
                   // Inside a list the page has its own main action (DSN-054).
                   primary: !compact,
                   onPressed: onFix,

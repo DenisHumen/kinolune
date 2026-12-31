@@ -767,6 +767,16 @@ void main() {
     expect(find.byType(SearchScreen), findsOneWidget);
   });
 
+  testWidgets('Search Lock holds once Settings are left (BUG-506)', (t) async {
+    final s = await _services();
+    await _open(t, s);
+    await _select(t, Section.settings);
+    await s.profileControl.setSearchLock(true);
+    await _select(t, Section.search);
+    expect(find.byKey(const ValueKey('profiles-gate-search')), findsOneWidget);
+    expect(find.byType(SearchScreen), findsNothing);
+  });
+
   testWidgets('a parent adds a kid profile in Settings', (t) async {
     final store = FakeProfiles.demo();
     final s = await _services(profiles: store);
@@ -911,6 +921,9 @@ void main() {
     await settle(t, 6);
     await t.tap(find.byKey(const ValueKey('profiles-item-1')));
     await settle(t, 6);
+    // BUG-630: the colour the list shows, not the one for new profiles.
+    final own = find.byKey(const ValueKey('profile-avatar-color-0'));
+    expect(t.widget<KFocusable>(own).selected, isTrue);
     final colour = find.byKey(const ValueKey('profile-avatar-color-3'));
     await t.tap(colour);
     await settle(t, 2);

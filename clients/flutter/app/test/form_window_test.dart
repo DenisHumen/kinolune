@@ -224,6 +224,30 @@ void main() {
     });
   });
 
+  testWidgets('BUG-501: another row in the same place starts closed', (
+    t,
+  ) async {
+    Widget page(String key, {required bool open}) => MaterialApp(
+      home: Material(
+        child: ListView(
+          children: [
+            FormMore(
+              rowKey: ValueKey(key),
+              title: key,
+              open: open,
+              children: [Text('inside $key')],
+            ),
+          ],
+        ),
+      ),
+    );
+    await t.pumpWidget(page('help', open: true));
+    expect(find.text('inside help'), findsOneWidget);
+    await t.pumpWidget(page('advanced', open: false));
+    await t.pumpAndSettle();
+    expect(find.text('inside advanced'), findsNothing);
+  });
+
   group('what takes away for good', () {
     double contrast(Color a, Color b) {
       final (x, y) = (a.computeLuminance(), b.computeLuminance());
@@ -331,28 +355,18 @@ void main() {
       );
     });
 
-    testWidgets('a film that two sources have is counted in both', (t) async {
-      final library = _InTwoSources();
-      final s = await demoServices(library: library);
-      library.ids = [for (final m in s.managedSources) m.id];
-      SourceHolds? last;
-      setSurface(t, const Size(800, 600));
-      await t.pumpWidget(
-        Services(
-          services: s,
-          child: SourceHoldings(
-            sources: s.managedSources,
-            builder: (context, holds) {
-              last = holds(s.managedSources.last);
-              return const SizedBox();
-            },
-          ),
-        ),
+    test('a copy counts in every source that has one (BUG-476)', () {
+      final s = SourceShare(
+        [item(1, '/media/films/a.mkv'), item(2, '/media/films/b.mkv')],
+        {'1': '/media/films', '2': 'ftp://nas/films', '3': '/empty'},
+        held: {
+          '1': (files: 2, titles: {'1', '2'}),
+          // 7 is hidden from this profile: not in the list, not counted.
+          '2': (files: 3, titles: {'2', '7'}),
+        },
       );
-      await settle(t, 4);
-      expect(last!.films, _InTwoSources.films);
-      expect(last!.shows, 0);
-      await _done(t);
+      expect([s.count('1'), s.count('2'), s.count('3')], [2, 1, 0]);
+      expect([for (final i in s.newest('2')) i.id], ['2']);
     });
 
     testWidgets('once per change of the library, not per rebuild', (t) async {
@@ -391,37 +405,4 @@ void main() {
       await _done(t);
     });
   });
-}
-
-/// The library says that every source holds [films] films, whatever file the
-/// list shows for each.
-class _InTwoSources extends FakeLibrary {
-  _InTwoSources() : super.items(const []);
-
-  static const films = 1234;
-  List<String> ids = const [];
-
-  @override
-  // ignore: overridden_fields
-  late final LibraryQueries queries = _CountedQueries(this);
-}
-
-class _CountedQueries extends MemoryLibraryQueries {
-  _CountedQueries(_InTwoSources super.library);
-
-  @override
-  Future<LibraryFacets?> facets(ItemKind kind) async => LibraryFacets(
-    genres: const [],
-    yearMin: null,
-    yearMax: null,
-    resolutions: const [],
-    hdr: const [],
-    audioFormats: const [],
-    audioLanguages: const [],
-    sources: [
-      if (kind == ItemKind.movie)
-        for (final id in (library as _InTwoSources).ids)
-          FacetCount(id, _InTwoSources.films),
-    ],
-  );
 }

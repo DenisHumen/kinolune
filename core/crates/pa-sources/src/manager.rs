@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use pa_library::nested_sources::owe_outer_scans;
+use pa_library::nested_sources::{leave_library, owe_outer_scans};
 use pa_library::rusqlite::{Connection, OptionalExtension, Row, params};
 use pa_secrets::{SecretKey, SecretStore, SecretString};
 
@@ -404,7 +404,8 @@ impl SourceManager {
     pub fn update(&self, id: i64, update: SourceUpdate) -> Result<Source> {
         let stored = self.stored(id)?;
         let old_uri = stored.source.uri.clone();
-        let in_library = stored.source.enabled && stored.source.scan_into_library;
+        let was_scanned = stored.source.scan_into_library;
+        let in_library = stored.source.enabled && was_scanned;
         let s = Self::changed(stored.source, &update)?;
         let kind = s.kind;
         let options = options_json(&s.options)?;
@@ -447,6 +448,9 @@ impl SourceManager {
         }
         if kind == SourceKind::Kinolune {
             crate::sync::settle_id(&tx, id)?;
+        }
+        if was_scanned && !s.scan_into_library {
+            leave_library(&tx, id, now_ms())?;
         }
         if kind == SourceKind::Local
             && (s.uri != old_uri || in_library != (s.enabled && s.scan_into_library))

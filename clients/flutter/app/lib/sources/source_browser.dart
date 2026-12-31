@@ -55,7 +55,11 @@ class BrowseEntry {
   final int? durationMs;
 
   /// Video or audio by extension; null for folders and disc images.
-  MediaType? get mediaType => isFolder ? null : mediaTypeOf(name);
+  MediaType? get mediaType => isFolder
+      ? null
+      : _linkFile.hasMatch(name)
+      ? MediaType.video
+      : mediaTypeOf(name);
 
   /// A disc image (LIB-020): the player cannot open it.
   bool get isDiscImage => !isFolder && _discImage.hasMatch(name);
@@ -65,6 +69,9 @@ class BrowseEntry {
 }
 
 final _discImage = RegExp(r'\.(iso|img)$', caseSensitive: false);
+
+/// A link to a film (NET-018): the core reads it and plays what it points to.
+final _linkFile = RegExp(r'\.strm$', caseSensitive: false);
 
 /// One folder of a source.
 class BrowseListing {
@@ -145,9 +152,12 @@ bool isHiddenName(String name) =>
     name == 'System Volume Information' || // l10n-ignore
     name == 'lost+found'; // l10n-ignore
 
-/// Whether the browser lists [name] as a file: media or a disc image.
+/// Whether the browser lists [name] as a file: media, a link to a film or a
+/// disc image.
 bool isBrowsableFile(String name) =>
-    mediaTypeOf(name) != null || _discImage.hasMatch(name);
+    mediaTypeOf(name) != null ||
+    _linkFile.hasMatch(name) ||
+    _discImage.hasMatch(name);
 
 /// The folder of a local source: a plain path (v0) or a `file://` URI
 /// (the Rust source manager); null for network sources.

@@ -17,6 +17,8 @@ errors (exit 1)
     (ru/uk/be/pl: one, few, many; cs/sk: one, few; en, de, …: one), or with
     both `=1` and `one` (gen-l10n silently keeps one of them, QA-009);
   - a select without `other`;
+  - a straight apostrophe inside a Ukrainian word (з'єднати): the app writes
+    it as ’ everywhere (BUG-620);
   - a key missing in a locale listed in --require-complete (ru and uk by
     default: the languages the project ships and keeps complete).
 
@@ -90,6 +92,10 @@ PLURAL_FORMS: dict[str, tuple[str, ...]] = {
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _FILE = re.compile(r"^app_([A-Za-z]{2,3}(?:_[A-Za-z0-9]+)*)\.arb$")
 _CHOICE = {"plural", "select", "selectordinal"}
+
+
+# з'єднати with the straight sign; the typographic one is right.
+_STRAIGHT = re.compile(r"[^\W\d_]'[^\W\d_]")
 
 
 class IcuError(ValueError):
@@ -273,6 +279,8 @@ def check_locale(
         if not value.strip():
             err(key, "empty translation (leave it untranslated instead)")
             continue
+        if locale == "uk" and (found := _STRAIGHT.search(value)):
+            err(key, f"write ’ in '{found.group()}'")
         try:
             args = parse_icu(value)
         except IcuError as e:

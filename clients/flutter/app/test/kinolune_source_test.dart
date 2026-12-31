@@ -11,6 +11,7 @@ import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/screens/add_source_dialog.dart';
 import 'package:kinolune/screens/kinolune_source_form.dart';
+import 'package:kinolune/screens/server_setup_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/core_source_manager.dart';
 import 'package:kinolune/sources/kinolune_link.dart';
@@ -27,6 +28,7 @@ const _fp =
 class FakeKinoluneLink implements KinoluneLink {
   final calls = <String>[];
   bool plainHttp = false;
+  bool setupRequired = false;
 
   ManagedSource _source(String id, String? name) => ManagedSource(
     id: id,
@@ -47,6 +49,7 @@ class FakeKinoluneLink implements KinoluneLink {
       address: 'https://$address:8487',
       version: '0.2.0',
       fingerprint: plainHttp ? null : _fp,
+      setupRequired: setupRequired,
     );
   }
 
@@ -202,6 +205,27 @@ void main() {
     expect(find.byKey(const ValueKey('kinolune-fingerprint')), findsNothing);
   });
 
+  testWidgets('a server without an owner is set up, not signed in to '
+      '(BUG-639)', (tester) async {
+    final link = FakeKinoluneLink()..setupRequired = true;
+    await _openForm(tester, link);
+    await _enter(tester, 'kinolune-address', 'nas.local');
+    await _submit(tester);
+    expect(find.byKey(const ValueKey('kinolune-no-owner')), findsOneWidget);
+    expect(find.text(_fp), findsOneWidget);
+    expect(find.byKey(const ValueKey('kinolune-password')), findsNothing);
+    expect(find.text(en.serverSetupFoundAction), findsOneWidget);
+
+    await _submit(tester);
+    expect(find.byType(KinoluneSourceForm), findsNothing);
+    final setup = tester.widget<ServerSetupScreen>(
+      find.byType(ServerSetupScreen),
+    );
+    expect(setup.server.host, 'nas.local');
+    expect(setup.server.fingerprint, _fp);
+    expect(link.calls, ['probe nas.local']);
+  });
+
   testWidgets('without the core client the kind is marked unavailable', (
     tester,
   ) async {
@@ -212,6 +236,25 @@ void main() {
     );
     final withLink = await demoServices(kinolune: FakeKinoluneLink());
     expect(sourceKindBadge(en, withLink, SourceType.kinolune), isNull);
+  });
+
+  testWidgets('signed in again: the old error goes at once (BUG-640)', (
+    tester,
+  ) async {
+    final services = await demoServices(kinolune: FakeKinoluneLink());
+    final manager = services.sourceManager as FakeSourceManager;
+    final id = services.managedSources.first.id;
+    manager.nextError = const SourceException(
+      SourceErrorCode.authFailed,
+      'not signed in',
+    );
+    await services.checkSource(id);
+    expect(services.managedSource(id)!.status.currentError, isNotNull);
+
+    await services.addedMediaServer(services.managedSource(id)!);
+    await settle(tester, 2);
+    expect(services.managedSource(id)!.status.currentError, isNull);
+    expect(services.managedSource(id)!.status.online, isTrue);
   });
 
   test('the core kind maps both ways', () {

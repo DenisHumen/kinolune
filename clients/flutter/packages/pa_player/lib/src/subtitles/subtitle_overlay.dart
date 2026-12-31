@@ -34,14 +34,21 @@ class SubtitleOverlay extends StatelessWidget {
         SubtitleFont.casual => ('casual', const []),
         SubtitleFont.cursive => ('cursive', const []),
         SubtitleFont.condensed => ('sans-serif-condensed', const []),
-        SubtitleFont.smallCaps => (null, const [FontFeature.enable('smcp')]),
+        // Android has a font of its own for them (BUG-518); the feature
+        // makes them in the fonts of the other systems and for the letters
+        // that font does not have.
+        SubtitleFont.smallCaps => (
+          'sans-serif-smallcaps',
+          const [FontFeature.enable('smcp')],
+        ),
       };
 
   /// Families to try when the system has no font under the name of [family]:
   /// iPhone, iPad and Mac (the ones of `SubtitleStyle` in AlphaPlayerKit where
   /// they have Cyrillic letters), then Windows.
   static List<String> fallback(SubtitleFont font) => switch (font) {
-    SubtitleFont.sansSerif || SubtitleFont.smallCaps => const [],
+    SubtitleFont.sansSerif => const [],
+    SubtitleFont.smallCaps => const ['sans-serif'],
     SubtitleFont.serif => const ['Georgia', 'sans-serif'],
     SubtitleFont.monospace => const ['Menlo', 'Consolas', 'sans-serif'],
     SubtitleFont.casual => const [

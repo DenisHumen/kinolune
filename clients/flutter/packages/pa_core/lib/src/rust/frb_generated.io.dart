@@ -2068,6 +2068,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreSourceFacet dco_decode_core_source_facet(dynamic raw);
 
   @protected
+  CoreSourceHoldings dco_decode_core_source_holdings(dynamic raw);
+
+  @protected
   CoreSourceInput dco_decode_core_source_input(dynamic raw);
 
   @protected
@@ -2734,6 +2737,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSourceFacet> dco_decode_list_core_source_facet(dynamic raw);
+
+  @protected
+  List<CoreSourceHoldings> dco_decode_list_core_source_holdings(dynamic raw);
 
   @protected
   List<CoreSourceReach> dco_decode_list_core_source_reach(dynamic raw);
@@ -5477,6 +5483,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreSourceFacet sse_decode_core_source_facet(SseDeserializer deserializer);
 
   @protected
+  CoreSourceHoldings sse_decode_core_source_holdings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreSourceInput sse_decode_core_source_input(SseDeserializer deserializer);
 
   @protected
@@ -6431,6 +6442,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSourceFacet> sse_decode_list_core_source_facet(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreSourceHoldings> sse_decode_list_core_source_holdings(
     SseDeserializer deserializer,
   );
 
@@ -10031,6 +10047,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_source_holdings(
+    CoreSourceHoldings self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_source_input(
     CoreSourceInput self,
     SseSerializer serializer,
@@ -11254,6 +11276,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_source_facet(
     List<CoreSourceFacet> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_source_holdings(
+    List<CoreSourceHoldings> self,
     SseSerializer serializer,
   );
 

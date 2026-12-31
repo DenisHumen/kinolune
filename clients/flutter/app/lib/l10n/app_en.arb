@@ -727,9 +727,17 @@
   "addSourceBrowse": "Browse…",
   "addSourceDisplayName": "Display name (optional)",
   "addSourceErrorNoFolder": "Choose a folder.",
-  "addSourceErrorPermission": "Storage permission is needed to read media files.",
+  "addSourceErrorPermission": "Kinolune needs access to videos and music to read this folder.",
   "addSourceErrorSmbForm": "Use the form smb://host/share/folder",
+  "addSourceErrorSomeFiles": "Only some videos are allowed, so this folder looks empty. Allow all videos.",
+  "@addSourceErrorSomeFiles": {
+    "description": "BUG-470: under the folder field when Android 14 gives access only to the videos the user picked"
+  },
   "addSourceFolder": "Folder",
+  "addSourceOpenSettings": "Open system settings",
+  "@addSourceOpenSettings": {
+    "description": "BUG-469: button under the folder field when Android no longer asks for access to files; opens the app page in the system settings"
+  },
   "addSourcePassword": "Password (optional)",
   "addSourcePasswordHelper": "Kept in the system keychain",
   "addSourcePickerTitle": "Choose a media folder",
@@ -1247,9 +1255,9 @@
   "@availabilityOriginAuto": {
     "description": "UI-053: picked automatically (sync folder)."
   },
-  "availabilityOriginSynced": "from another device",
+  "availabilityOriginSynced": "shared with your devices",
   "@availabilityOriginSynced": {
-    "description": "UI-053: the source arrived by sync."
+    "description": "UI-053: the source is synced: every device of the family has it. Which one added it is not known (BUG-635)."
   },
   "availabilityOutbox": "Waiting for the other devices",
   "@availabilityOutbox": {
@@ -1351,6 +1359,10 @@
   "availabilityStatusUnknown": "Not checked",
   "@availabilityStatusUnknown": {
     "description": "UI-053: status word: not checked yet."
+  },
+  "availabilitySyncAlone": "This is the only device so far. Changes go to the second one by themselves once you add it in “Devices”.",
+  "@availabilitySyncAlone": {
+    "description": "BUG-614: connection status, section Sync, on a device without a family."
   },
   "availabilitySyncLast": "Last sync via {name}: {when}",
   "@availabilitySyncLast": {
@@ -1760,6 +1772,11 @@
   },
   "demoBanner": "Demo library",
   "demoLeave": "Leave the demo",
+  "demoOwnText": "You add your own folders and servers in your library",
+  "@demoOwnText": {
+    "description": "BUG-603: in the sample library, in place of the sources and of the window that adds one."
+  },
+  "demoOwnTitle": "This is a sample",
   "detailActionFailed": "That didn't work. Try again.",
   "@detailActionFailed": {
     "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
@@ -3081,7 +3098,7 @@
   "@filesErrCancelled": {
     "description": "Error."
   },
-  "filesErrDenied": "The server does not allow this.",
+  "filesErrDenied": "No permission: the system or the server does not allow changing this file.",
   "@filesErrDenied": {
     "description": "Error."
   },
@@ -3214,6 +3231,15 @@
   "filesRetry": "Try again",
   "@filesRetry": {
     "description": "Retry."
+  },
+  "filesShareFailed": "{count, plural, one{A shared file could not be added. Check the free space on this device and share it again.} other{{count} shared files could not be added. Check the free space on this device and share them again.}}",
+  "@filesShareFailed": {
+    "description": "Android: files another app shared to Kinolune could not be read or copied.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "filesSizeKb": "{size} KB",
   "@filesSizeKb": {
@@ -3835,6 +3861,14 @@
   "@formatMinutesLeft": {
     "placeholders": {
       "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "formatSeconds": "{seconds} sec",
+  "@formatSeconds": {
+    "placeholders": {
+      "seconds": {
         "type": "int"
       }
     }
@@ -6668,13 +6702,21 @@
       }
     }
   },
-  "outOfReachMark": "server is off",
+  "outOfReachMark": "not available right now",
   "@outOfReachMark": {
     "description": "UI-085: said after the title of a grey card."
   },
   "outOfReachNoNetwork": "This device has no network. Everything opens again as soon as it is back.",
   "@outOfReachNoNetwork": {
     "description": "UI-085: the page of a film without a network."
+  },
+  "outOfReachNoNetworkHere": "What is downloaded plays now. The grey cards come back to life together with the network.",
+  "@outOfReachNoNetworkHere": {
+    "description": "BUG-627: second line of the notice over the films when the device itself has no network and something is downloaded."
+  },
+  "outOfReachNoNetworkWait": "The grey cards come back to life together with the network.",
+  "@outOfReachNoNetworkWait": {
+    "description": "BUG-627: second line of that notice when nothing is downloaded."
   },
   "outOfReachOpenDownloads": "Downloads",
   "@outOfReachOpenDownloads": {
@@ -9683,7 +9725,7 @@
   "@settingsExperimentalTitle": {
     "description": "Experimental features (SUB-023)"
   },
-  "settingsExtraProvidersHint": "Daily shows by air date, logos and clear art work by themselves. The keys below are optional.",
+  "settingsExtraProvidersHint": "Daily shows by air date, logos and clear art work by themselves. These keys are optional.",
   "@settingsExtraProvidersHint": {
     "description": "Settings, metadata: what the extra sources do without setup."
   },
@@ -10061,7 +10103,7 @@
   "@settingsProviderProxyTitle": {
     "description": "Settings switch: posters, descriptions and subtitles through the paid service."
   },
-  "settingsRecognitionDone": "Everything is recognised",
+  "settingsRecognitionDone": "Recognition is finished",
   "settingsRecognitionRetry": "{count, plural, one{{count} title could not be loaded, will try again} other{{count} titles could not be loaded, will try again}}",
   "@settingsRecognitionRetry": {
     "placeholders": {
@@ -10922,6 +10964,7 @@
   "sourcesAutoScanOn": "Rescanned automatically",
   "sourcesBrowseOnly": "Not added to the library",
   "sourcesCheck": "Check connection",
+  "sourcesCheckCertificate": "Check the certificate",
   "sourcesCheckFailed": "The source did not answer",
   "@sourcesCheckFailed": {
     "description": "Title of the window that tells why a source did not answer."
@@ -11063,6 +11106,7 @@
     "description": "A press on the code of a sign-in copied it."
   },
   "sourcesConnectAgain": "Connect again",
+  "sourcesConnectPlain": "Connect without encryption",
   "sourcesDetails": "Details",
   "@sourcesDetails": {
     "description": "An entry of the menu of a source: where it is, who signs in, when it was looked through."
@@ -11079,18 +11123,21 @@
     "description": "Under the Emby sign-in form. Emby Connect is Emby's online account service; keep the name."
   },
   "sourcesEmpty": "No sources yet. Add a folder on this device or a network share.",
-  "sourcesErrorAlreadyAdded": "This folder is already in the library.",
+  "sourcesErrorAlreadyAdded": "This is already in the library.",
   "sourcesErrorAuth": "Wrong user name or password, or this user has no access.",
   "sourcesErrorCertificateChanged": "The server has a new certificate: it looks like it was set up again. If this is your server, connect to it once more. Nothing was sent to it.",
+  "sourcesErrorCertificateUnknown": "The server made its certificate itself, as most NAS do. Check that it is yours, then connect.",
   "sourcesErrorDetails": "Details",
   "@sourcesErrorDetails": {
     "description": "Expands the technical error message."
   },
   "sourcesErrorHoldsAdded": "A folder inside this one is already in the library as a separate source. Remove that source first, then add this folder.",
-  "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was reinstalled, clear the server key in the source settings; otherwise someone may be intercepting the connection.",
+  "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was set up anew, connect again. If not, someone may be intercepting the connection.",
   "sourcesErrorInvalid": "The source settings were not accepted. Check the address and the options.",
   "sourcesErrorInvalidPath": "The path contains characters this source does not allow.",
+  "sourcesErrorNoSuchAddress": "The server answers, but there is nothing at this address. Check the address and the folder in it.",
   "sourcesErrorNotADirectory": "The address points to a file, not to a folder.",
+  "sourcesErrorNotEncrypted": "The server answers, but without encryption (http, not https).",
   "sourcesErrorNotIndexable": "Files from this kind of source cannot be added to the library yet.",
   "sourcesErrorOther": "Something went wrong. Try again.",
   "sourcesErrorPathNotFound": "The folder was not found. It may have been moved or renamed, or the drive is disconnected.",
@@ -11276,6 +11323,10 @@
       }
     }
   },
+  "sourcesHoldsNothing": "No video or music found",
+  "sourcesHoldsNothingHint": "The connection works, but this folder has nothing to play. The films may be in another folder.",
+  "sourcesHoldsNothingPlaylistHint": "The playlist opens, but no film in it could be read. TV channels are left out, and links may be out of date.",
+  "sourcesHoldsNothingServerHint": "The server answers, but it has nothing to play yet. What you add there shows up here after the next scan.",
   "sourcesHoldsShows": "{count, plural, one{{count} show} other{{count} shows}}",
   "@sourcesHoldsShows": {
     "description": "How many shows a source holds, in its row.",
@@ -11285,6 +11336,8 @@
       }
     }
   },
+  "sourcesHostKeyAgainText": "Kinolune will remember the server's new key and sign in with your password. If nobody touched the server, do not connect: someone may be posing as it.",
+  "sourcesHostKeyAgainTitle": "Was the server set up anew?",
   "sourcesJellyfinAddressHint": "http://192.168.1.10:8096",
   "@sourcesJellyfinAddressHint": {
     "description": "Example Jellyfin server address in the empty field."
@@ -11377,6 +11430,10 @@
         "type": "String"
       }
     }
+  },
+  "sourcesKinoluneNoOwner": "This server has no owner yet: it is new or was installed again. Set it up, and your films from it come back.",
+  "@sourcesKinoluneNoOwner": {
+    "description": "The own server answered, but nobody owns it yet; the button sets it up (BUG-639)"
   },
   "sourcesKinolunePlainHttp": "The server works without encryption (HTTP). Use it only at home.",
   "@sourcesKinolunePlainHttp": {
@@ -12185,10 +12242,6 @@
   },
   "traktNotConfigured": "Trakt is not available in this build",
   "@traktNotConfigured": {
-    "description": "Trakt (SYNC-011)."
-  },
-  "traktNotConfiguredHint": "Turn on advanced settings to enter the client ID of your own Trakt app.",
-  "@traktNotConfiguredHint": {
     "description": "Trakt (SYNC-011)."
   },
   "traktNotEndorsed": "Uses the Trakt API but is not endorsed or certified by Trakt.",

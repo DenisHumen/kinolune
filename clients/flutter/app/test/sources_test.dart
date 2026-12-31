@@ -14,6 +14,9 @@ import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
+import 'package:kinolune/platform/folder_access.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/storage_access.dart';
 import 'package:kinolune/screens/add_source_dialog.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -83,6 +86,34 @@ Future<void> _openSourcesScreen(WidgetTester tester) async {
   await settle(tester, 2);
   await tester.tap(find.text(en.sourcesManage));
   await settle(tester, 8);
+}
+
+class _Folders extends FolderAccess {
+  String? answer;
+  int asked = 0;
+
+  @override
+  Future<String?> pick({String? title}) async {
+    asked++;
+    return answer;
+  }
+}
+
+class _Access extends StorageAccess {
+  StorageAnswer answer = StorageAnswer.denied;
+  int opened = 0;
+
+  @override
+  Future<StorageAnswer> ask() async => answer;
+
+  @override
+  Future<StorageAnswer> check() async => answer;
+
+  @override
+  bool needs(String path) => path.startsWith('/srv/');
+
+  @override
+  Future<void> openSettings() async => opened++;
 }
 
 void main() {
@@ -397,6 +428,99 @@ void main() {
       expect(host.controller!.text, 'nas.local');
     });
 
+    testWidgets('BUG-616: sources of one name show their servers', (t) async {
+      setSurface(t, const Size(412, 892), dpr: 2);
+      final s = await demoServices();
+      for (final (type, address) in [
+        (SourceType.sftp, 'sftp://anna@nas.local:2222/media'),
+        (SourceType.ftp, 'ftp://box.local/media'),
+      ]) {
+        await s.createSource(
+          SourceDraft(type: type, name: 'media', address: address),
+        );
+      }
+      await s.createSource(
+        const SourceDraft(
+          type: SourceType.webdav,
+          name: 'dav',
+          address: 'https://dav.local/dav',
+        ),
+      );
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+      await settle(t, 4);
+      unawaited(
+        t
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .push(
+              MaterialPageRoute<void>(builder: (_) => const SourcesScreen()),
+            ),
+      );
+      await settle(t, 6);
+      expect(find.textContaining('sftp://nas.local:2222'), findsOneWidget);
+      expect(find.textContaining('ftp://box.local'), findsOneWidget);
+      expect(find.textContaining('anna'), findsNothing);
+      expect(find.textContaining('https://dav.local'), findsNothing);
+      // BUG-623: the same words where one of them is picked.
+      final l = lookupAppLocalizations(const Locale('en'));
+      final places = {
+        for (final m in s.managedSources)
+          m.name: sourceTwinPlace(l, m, s.managedSources),
+      };
+      expect(places['dav'], isNull);
+      expect([
+        for (final m in s.managedSources)
+          if (m.name == 'media') sourceTwinPlace(l, m, s.managedSources),
+      ], containsAll(['sftp://nas.local:2222', 'ftp://box.local']));
+    });
+
+    test('BUG-615: a whole server found again is known', () {
+      const dlna = DiscoveredSource(
+        type: SourceType.dlna,
+        name: 'TV box',
+        host: '192.168.1.40',
+        url: 'http://192.168.1.40:8200/rootDesc.xml',
+        stableName: 'uuid:1',
+      );
+      const jellyfin = DiscoveredSource(
+        type: SourceType.jellyfin,
+        name: 'Home',
+        host: '192.168.1.41',
+        url: 'http://192.168.1.41:8096',
+      );
+      const smb = DiscoveredSource(
+        type: SourceType.smb,
+        name: 'NAS',
+        host: '192.168.1.42',
+        url: 'smb://192.168.1.42/',
+      );
+      const known = [
+        ManagedSource(
+          id: '1',
+          name: 'TV box',
+          type: SourceType.dlna,
+          address: 'http://192.168.1.40:8200/rootDesc.xml',
+        ),
+        ManagedSource(
+          id: '2',
+          name: 'Home',
+          type: SourceType.jellyfin,
+          address: 'http://192.168.1.41:8096',
+          username: 'anna',
+        ),
+        ManagedSource(
+          id: '3',
+          name: 'Films',
+          type: SourceType.smb,
+          address: 'smb://192.168.1.42/films',
+        ),
+      ];
+      expect(foundAlready(known, dlna), isTrue);
+      expect(foundAlready(known, jellyfin), isTrue);
+      // The computer may share more folders.
+      expect(foundAlready(known, smb), isFalse);
+      expect(foundAlready(known.skip(2), dlna), isFalse);
+    });
+
     testWidgets('discovered shares prefill the address the core built', (
       tester,
     ) async {
@@ -461,6 +585,83 @@ void main() {
       expect(draft.name, 'films');
       expect(draft.password, isNull);
       expect(services.sources.any((s) => s.path == '/srv/films/'), isTrue);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('a phone chooses the folder, no path to type (BUG-602)', (
+      tester,
+    ) async {
+      final folders = _Folders();
+      FolderAccess.instance = folders;
+      addTearDown(() => FolderAccess.instance = FolderAccess());
+      final services = await _openAdd(tester);
+      await pickSourceKind(tester, SourceType.local);
+      expect(find.text(en.addSourcePickerTitle), findsOneWidget);
+      // Closed without a choice: the field says what is missing.
+      await _submit(tester);
+      expect(folders.asked, 1);
+      expect(find.text(en.addSourceErrorNoFolder), findsOneWidget);
+
+      folders.answer = '/storage/emulated/0/Movies';
+      await tester.tap(find.byKey(const ValueKey('source-folder')));
+      await settle(tester, 4);
+      expect(find.text('${en.devicesThisDeviceTag} / Movies'), findsOneWidget);
+      expect(find.text(en.addSourceErrorNoFolder), findsNothing);
+      await _submit(tester);
+      expect(_fake(services).drafts.single.address, folders.answer);
+      expect(folders.asked, 2);
+    });
+
+    testWidgets('Android no longer asks for access: a way into its settings '
+        '(BUG-469)', (tester) async {
+      final access = _Access();
+      StorageAccess.instance = access;
+      addTearDown(() => StorageAccess.instance = const StorageAccess());
+      final services = await _openAdd(tester);
+      await pickSourceKind(tester, SourceType.local);
+      FolderAccess.instance = _Folders()..answer = '/srv/films';
+      addTearDown(() => FolderAccess.instance = FolderAccess());
+      await tester.tap(find.byKey(const ValueKey('source-folder')));
+      await settle(tester, 4);
+      const settings = ValueKey('source-open-settings');
+
+      // Refused once: the next press asks again.
+      await _submit(tester);
+      expect(find.text(en.addSourceErrorPermission), findsOneWidget);
+      expect(find.byKey(settings), findsNothing);
+
+      access.answer = StorageAnswer.onlyInSettings;
+      await _submit(tester);
+      await tester.tap(find.byKey(settings));
+      expect(access.opened, 1);
+      expect(_fake(services).drafts, isEmpty);
+
+      // Android 14 «only some videos» (BUG-470).
+      access.answer = StorageAnswer.someFiles;
+      await _submit(tester);
+      expect(find.text(en.addSourceErrorSomeFiles), findsOneWidget);
+      expect(find.byKey(settings), findsOneWidget);
+      expect(_fake(services).drafts, isEmpty);
+
+      access.answer = StorageAnswer.allowed;
+      await _submit(tester);
+      expect(_fake(services).drafts.single.address, '/srv/films');
+
+      // The right is taken away later: the source says it itself (BUG-471).
+      access.answer = StorageAnswer.denied;
+      await _openSourcesScreen(tester);
+      expect(find.text(en.addSourceErrorPermission), findsOneWidget);
+      final open = find.text(en.addSourceOpenSettings);
+      await tester.ensureVisible(open);
+      await settle(tester, 2);
+      await tester.tap(open);
+      expect(access.opened, 2);
+
+      // Back from the settings with the right given.
+      access.answer = StorageAnswer.allowed;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester, 4);
+      expect(open, findsNothing);
     });
 
     testWidgets('SMB form: address, login, options, password in keystore', (
@@ -807,6 +1008,34 @@ void main() {
       await settle(tester, 6);
       expect(find.textContaining(en.sourcesStatusOffline), findsOneWidget);
       expect(find.text(en.sourcesErrorTimedOut), findsOneWidget);
+    });
+
+    testWidgets('a check says the name in the language of the app (BUG-484)', (
+      tester,
+    ) async {
+      setSurface(tester, const Size(1280, 900));
+      final services = await demoServices();
+      final uk = lookupAppLocalizations(const Locale('uk'));
+      final m = services.managedSource('src-demo')!;
+      await services.updateSource(
+        m.id,
+        SourceDraft(
+          type: m.type,
+          name: uk.filesStorageDevice,
+          address: m.address,
+        ),
+      );
+      await tester.pumpWidget(testApp(services, section: Section.settings));
+      await settle(tester);
+      await _openSourcesScreen(tester);
+      await openSourceMenu(tester);
+      await tester.tap(find.text(en.sourcesCheck));
+      await settle(tester, 6);
+      expect(
+        find.text(en.sourcesCheckOk(en.filesStorageDevice)),
+        findsOneWidget,
+      );
+      expect(find.textContaining(uk.filesStorageDevice), findsNothing);
     });
 
     testWidgets('speed test shows the speed in plain words', (tester) async {

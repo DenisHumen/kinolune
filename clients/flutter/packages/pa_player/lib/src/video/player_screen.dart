@@ -1662,7 +1662,9 @@ class PlayerScreenState extends State<PlayerScreen>
       final next = _next;
       if (next != null && !_closing && !_sleepHeldEnd) {
         if (_promptsWait) closePanel();
-        upNext.show(next);
+        // BUG-503: a countdown the credits started goes on (some engines
+        // report a pause just before the end).
+        upNext.counts(next) ? upNext.resumeCountdown() : upNext.show(next);
         if (sleepTimer.asking) upNext.pauseCountdown();
       }
     } else if (!ended && _endHandled) {
@@ -1731,7 +1733,8 @@ class PlayerScreenState extends State<PlayerScreen>
     if (credits == null) {
       if (_creditsOffered != null) {
         _creditsOffered = null;
-        if (upNext.visible && !_endHandled) upNext.hide();
+        // Its last moment may come before «completed» (BUG-503).
+        if (upNext.visible && !_endHandled && !s.nearEnd) upNext.hide();
       }
       return;
     }
@@ -2589,6 +2592,17 @@ class PlayerScreenState extends State<PlayerScreen>
     exit();
   }
 
+  /// «Back» of the system, a gesture or a button that is no key (Android 16):
+  /// it puts away what the Back key puts away first (BUG-625).
+  void _systemBack() {
+    if (sleepTimer.asking) return sleepTimer.stillWatching();
+    if (thread case final t? when t.open) return t.cancel();
+    if (upNext.visible) return upNext.hide();
+    if (playbackError != null) return exit();
+    if (!osd.visible && skipOffer.value != null) return _dropSkipOffer();
+    handleBack();
+  }
+
   /// Where [retry] opens the item: kept while it does not open.
   Duration? _retryAt;
 
@@ -3055,7 +3069,7 @@ class PlayerScreenState extends State<PlayerScreen>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) handleBack();
+        if (!didPop) _systemBack();
       },
       child: PaGlassSettings(
         scheme: PaTokens.glassScheme,
@@ -4652,22 +4666,22 @@ Duration remainingOf(EngineState s) {
 }
 
 /// When the video ends at the current speed, from [now].
-DateTime endsAtTime(DateTime now, EngineState s) {
+DateTime endsAt(DateTime now, EngineState s) {
   final rate = s.rate <= 0 ? 1.0 : s.rate;
   return now.add(
     Duration(milliseconds: (remainingOf(s).inMilliseconds / rate).round()),
   );
 }
 
-/// [endsAtTime] as the clock of this device shows it: "21:40", or "9:40 PM"
-/// where it counts by twelve hours. Without MaterialLocalizations: the app has
-/// none of Flutter's own.
+/// "21:40", or "9:40 PM" in English where the device shows the time so
+/// (BUG-606). Written here: the app has the material_ui package, so its
+/// MaterialLocalizations are not those of `flutter/material.dart` and the
+/// player would find none.
 String endsAtLabel(BuildContext context, DateTime now, EngineState s) {
-  final at = endsAtTime(now, s);
+  final at = endsAt(now, s);
   final minute = at.minute.toString().padLeft(2, '0');
-  // Russian and Ukrainian count by twenty-four anyway.
-  if (MediaQuery.alwaysUse24HourFormatOf(context) ||
-      Localizations.maybeLocaleOf(context)?.languageCode != 'en') {
+  final language = Localizations.maybeLocaleOf(context)?.languageCode ?? 'en';
+  if (language != 'en' || MediaQuery.alwaysUse24HourFormatOf(context)) {
     return '${at.hour.toString().padLeft(2, '0')}:$minute';
   }
   final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;

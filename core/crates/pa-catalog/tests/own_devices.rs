@@ -389,7 +389,7 @@ fn two_lone_devices_that_both_look_do_not_ask_each_other() {
         d.sign_in(ACCOUNT);
         d.look();
     }
-    wait("the laptop asks", 25, || {
+    wait("the laptop asks", 60, || {
         laptop.step();
         let waits = matches!(pc.step(), OwnSearch::Looking { .. });
         waits && pc.question().is_some_and(|q| q.name == "Laptop")

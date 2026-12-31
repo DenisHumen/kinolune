@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show Equalizer, EqualizerPreset;
 
@@ -39,6 +40,15 @@ String equalizerPresetName(AppLocalizations l, EqualizerPreset p) =>
 
 String _band(AppLocalizations l, int hz) =>
     hz >= 1000 ? l.eqBandKhz('${hz ~/ 1000}') : l.eqBandHz('$hz');
+
+/// «+6,0 дБ», «−4,0 дБ», in the numbers of the language (BUG-618).
+String decibelsLabel(AppLocalizations l, double v) => l.eqDecibels(
+  '${v > 0
+      ? '+'
+      : v < 0
+      ? '−'
+      : ''}${NumberFormat('0.0', l.localeName).format(v.abs())}',
+);
 
 /// «Эквалайзер» in the music settings: on/off and the preset; opens
 /// [EqualizerScreen].
@@ -152,14 +162,6 @@ class _GainRow extends StatelessWidget {
 
   static const _step = .5;
 
-  static String _db(AppLocalizations l, double v) => l.eqDecibels(
-    '${v > 0
-        ? '+'
-        : v < 0
-        ? '−'
-        : ''}${v.abs().toStringAsFixed(1)}',
-  );
-
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -167,10 +169,10 @@ class _GainRow extends StatelessWidget {
     double at(double step) => Equalizer.minGainDb + step * _step;
     return SettingsSliderTile(
       title: label,
-      value: _db(l, v),
+      value: decibelsLabel(l, v),
       position: (v - Equalizer.minGainDb) / _step,
       steps: ((Equalizer.maxGainDb - Equalizer.minGainDb) / _step).round(),
-      say: (step) => _db(l, at(step)),
+      say: (step) => decibelsLabel(l, at(step)),
       onChanged: (step) => onChanged(at(step)),
     );
   }

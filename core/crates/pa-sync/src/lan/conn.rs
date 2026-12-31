@@ -322,7 +322,7 @@ where
         }
         let _ = sink.close().await;
     });
-    let _writer = super::AbortOnDrop(writer);
+    let mut writer = super::AbortOnDrop(writer);
     let send = |msg: &Message| {
         if let Ok(text) = proto::encode(msg) {
             let _ = tx.send(Some(text));
@@ -393,6 +393,7 @@ where
     };
     // What a peer said before the roster that names it.
     let mut early: Vec<(String, Message)> = Vec::new();
+    let mut told = false;
     let mut authorized = match first().await? {
         (_, Message::Auth(a)) => {
             let known = shared.lock().verify(&proof, &a.sig);
@@ -419,7 +420,14 @@ where
                         }
                     }
                 }
-                Err(_) => false,
+                Err(_) => {
+                    let notice = shared.lock().removal_notice(&proof, &a.sig);
+                    if let Some(notice) = notice {
+                        send(&notice);
+                        told = true;
+                    }
+                    false
+                }
             }
         }
         _ => false,
@@ -429,6 +437,10 @@ where
     }
     if !authorized {
         fail(code::UNAUTHORIZED);
+        if told {
+            // Out before the connection goes down with this function.
+            let _ = tokio::time::timeout(limit, &mut writer.0).await;
+        }
         return Err(reject("peer is not a family member"));
     }
 

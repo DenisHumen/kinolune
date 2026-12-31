@@ -102,3 +102,45 @@ fn a_child_is_not_told_of_a_server_it_does_not_see() {
     // Its own disk is another matter.
     assert_eq!(cat.unreachable(&[disk_id]).unwrap().len(), 1);
 }
+
+/// BUG-476: a copy counts in every source that has one, and a source with
+/// nothing to play says so.
+#[test]
+fn each_source_knows_what_it_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = |name: &str| dir.path().join(name);
+    media(&root("nas"), "Dune (2021)/Dune.2021.2160p.mkv", 1);
+    media(&root("nas"), "Heat (1995)/Heat.1995.1080p.mkv", 2);
+    media(&root("disk"), "Heat (1995)/Heat.1995.720p.mkv", 3);
+    media(&root("disk"), "Dark/Season 1/Dark.S01E01.mkv", 4);
+    std::fs::create_dir_all(root("empty").join("cdrom")).unwrap();
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    for name in ["nas", "disk", "empty"] {
+        cat.add_source(None, "local", name, root(name).to_str().unwrap(), None)
+            .unwrap();
+    }
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+
+    let held: Vec<(u64, Vec<String>)> = cat
+        .source_holdings()
+        .unwrap()
+        .into_iter()
+        .map(|h| {
+            let mut titles: Vec<String> = h
+                .titles
+                .into_iter()
+                .map(|id| cat.item(id).unwrap().unwrap().title)
+                .collect();
+            titles.sort();
+            (h.files, titles)
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [
+            (2, vec!["Dune".to_owned(), "Heat".to_owned()]),
+            (2, vec!["Dark".to_owned(), "Heat".to_owned()]),
+            (0, vec![]),
+        ]
+    );
+}

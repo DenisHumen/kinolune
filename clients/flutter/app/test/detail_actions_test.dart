@@ -15,11 +15,13 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/detail_actions.dart';
+import 'package:kinolune/screens/library_item_menu.dart' show playLibraryItem;
 import 'package:kinolune/screens/media_delete_ui.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
@@ -30,7 +32,8 @@ import 'package:kinolune/theme/kinolune_theme.dart' show KColors;
 import 'package:kinolune/trailers/trailer_controller.dart';
 import 'package:kinolune/trailers/trailer_platform.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show PlayerEngineFactory;
+import 'package:pa_player/pa_player.dart'
+    show PlayerEngineFactory, PlayerScreen, PlayerScreenState;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
@@ -81,7 +84,7 @@ enum _Device {
 }
 
 /// A started movie and a started show of two seasons.
-Future<(AppServices, FakeLibrary)> _services() async {
+Future<(AppServices, FakeLibrary)> _services({bool kid = false}) async {
   final lib = FakeLibrary.items(
     [_movie, _show, _episode(1, 1), _episode(1, 2), _episode(2, 1)],
     progress: [
@@ -104,6 +107,13 @@ Future<(AppServices, FakeLibrary)> _services() async {
     secureStore: MemorySecureStore(),
     playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
     clock: () => _now,
+    profileStore: kid
+        ? FakeProfiles(
+            profiles: const [
+              LibraryProfile(id: 1, syncId: 'p-mia', name: 'Mia', isKid: true),
+            ],
+          )
+        : null,
   );
   await s.init();
   s.locale.value = const Locale('en');
@@ -401,6 +411,55 @@ void main() {
     await settle(t, 6);
     expect(await lib.isFavorite(_show.id), isTrue);
     await _close(t);
+  });
+
+  testWidgets('BUG-629: a show starts with an episode, not a special', (
+    t,
+  ) async {
+    for (final (started, uri) in [(null, 'S01E01'), (2, 'S01E02')]) {
+      final s = AppServices(
+        library: FakeLibrary.items(
+          [_show, _episode(0, 1), _episode(1, 1), _episode(1, 2)],
+          progress: [
+            if (started != null)
+              Progress(
+                itemId: 'e-cosmos-1-$started',
+                positionMs: 10 * 60000,
+                durationMs: 40 * 60000,
+                updatedAt: _now,
+              ),
+          ],
+        ),
+        secureStore: MemorySecureStore(),
+        playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+        clock: () => _now,
+      );
+      await s.init();
+      await _open(t, s, _Device.phone, const SizedBox());
+      final shell = find.byType(AppShell, skipOffstage: false);
+      unawaited(playLibraryItem(t.element(shell), _show));
+      await settle(t, 30);
+      final player = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      expect(player.request.uri, contains(uri));
+      Navigator.of(t.element(find.byType(PlayerScreen))).pop();
+      await settle(t);
+      await _close(t);
+    }
+  });
+
+  testWidgets('BUG-624: a kid cannot fix a match from «•••»', (t) async {
+    final (s, _) = await _services(kid: true);
+    expect(s.profileControl.restricted, isTrue);
+    for (final page in [
+      MovieDetailScreen(item: _movie),
+      ShowDetailScreen(show: _show, initialSeason: 1),
+    ]) {
+      await _open(t, s, _Device.phone, page);
+      await _openMore(t);
+      expect(find.byKey(detailFixMatchKey), findsNothing);
+      expect(find.byKey(detailDeleteKey), findsNothing);
+      await _close(t);
+    }
   });
 
   testWidgets('«Исправить распознавание» from «•••» opens its page', (t) async {

@@ -2,7 +2,8 @@
 //! What cannot be played while some sources do not answer (UI-085): the
 //! films, shows and episodes all of whose files are there. One with a copy
 //! anywhere else is left out, and so is what the active profile does not
-//! see: a child is not told of a server it knows nothing of (BUG-480).
+//! see: a child is not told of a server it knows nothing of (BUG-480). And
+//! what each source holds (BUG-476), copies of what another one has included.
 
 use pa_library::rusqlite::Connection;
 
@@ -59,7 +60,62 @@ fn unreachable(conn: &Connection, down: &[i64]) -> Result<Vec<ItemRef>, Error> {
     Ok(out)
 }
 
+/// What of the library lies in one source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceHoldings {
+    pub source_id: i64,
+    /// Media files the last scan saw there, recognized or not.
+    pub files: u64,
+    /// Its films and shows, those with copies elsewhere too.
+    pub titles: Vec<ItemRef>,
+}
+
+fn holdings(conn: &Connection) -> Result<Vec<SourceHoldings>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT s.id, (SELECT count(*) FROM files f
+             WHERE f.source_id = s.id AND f.missing_since_ms IS NULL)
+         FROM sources s ORDER BY s.id",
+    )?;
+    let mut out = stmt
+        .query_map([], |r| {
+            Ok(SourceHoldings {
+                source_id: r.get(0)?,
+                files: u64::try_from(r.get::<_, i64>(1)?).unwrap_or(0),
+                titles: Vec::new(),
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT f.source_id, w.kind, w.id
+         FROM matches m
+         JOIN files f ON f.id = m.file_id AND f.missing_since_ms IS NULL
+         JOIN works w ON w.id = m.work_id
+         WHERE m.state <> 'rejected'
+         ORDER BY f.source_id, w.id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        let id = r.get(2)?;
+        let title = match r.get::<_, String>(1)?.as_str() {
+            "movie" => ItemRef::Movie(id),
+            _ => ItemRef::Show(id),
+        };
+        Ok((r.get::<_, i64>(0)?, title))
+    })?;
+    for row in rows {
+        let (source, title) = row?;
+        if let Ok(i) = out.binary_search_by_key(&source, |h| h.source_id) {
+            out[i].titles.push(title);
+        }
+    }
+    Ok(out)
+}
+
 impl Catalog {
+    /// What each source holds, in the order of their ids.
+    pub fn source_holdings(&self) -> Result<Vec<SourceHoldings>, Error> {
+        holdings(&self.lock())
+    }
+
     /// The films, shows and episodes that only the sources `down` have,
     /// of those the active profile sees.
     pub fn unreachable(&self, down: &[i64]) -> Result<Vec<ItemRef>, Error> {

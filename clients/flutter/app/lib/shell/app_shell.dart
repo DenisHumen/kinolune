@@ -605,7 +605,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     _share?.dispose();
     _share = null;
     if (kIsWeb || !Platform.isAndroid || services.filesControl == null) return;
-    _share = ShareIntake(onShared: handleShared);
+    _share = ShareIntake(onShared: handleShared, onFailed: _shareFailed);
     _share!.start().ignore();
   }
 
@@ -620,6 +620,18 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       select(Section.personal);
     }
     await addToLibrary(context, shared, onOpenDownloads: openDownloads);
+  }
+
+  void _shareFailed(int count) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const ValueKey('share-failed'),
+          content: Text(context.l10n.filesShareFailed(count)),
+        ),
+      );
   }
 
   @override
@@ -911,8 +923,9 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     }
     final nav = _navKeys[_section]!.currentState;
     if (nav != null && nav.canPop()) {
-      // BUG-336: a page with unsaved changes asks first.
-      UnsavedChangesScope.holds(nav) ? nav.maybePop().ignore() : nav.pop();
+      // The page has its say: one with unsaved changes asks first
+      // (BUG-336), one with folders goes a folder up (BUG-461).
+      nav.maybePop().ignore();
       return;
     }
     if (d.isTv && !(menuFocus[_section]!.hasFocus)) {
@@ -1318,7 +1331,8 @@ class _DownloadsEntry extends StatelessWidget {
         key: const ValueKey('nav-downloads'),
         tooltip: '$title · $subtitle',
         onPressed: shell.openDownloads,
-        icon: icon,
+        // BUG-628: the number on the sign is not the name of the button.
+        icon: ExcludeSemantics(child: icon),
       );
     }
     if (compact) {

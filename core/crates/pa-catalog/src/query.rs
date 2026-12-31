@@ -348,9 +348,24 @@ pub struct FolderEntry {
 // ---------------------------------------------------------------------------
 // sort key
 
+/// Letters whose code point is after `я`, with the letter they follow in
+/// the alphabet. In a key they are that letter and one of two characters
+/// above all others: `і` is after `и` and before `й` (BUG-621).
+const LATE_LETTERS: [(char, char, char); 5] = [
+    ('ґ', 'г', LATE_1),
+    ('є', 'е', LATE_1),
+    ('і', 'и', LATE_1),
+    ('ї', 'и', LATE_2),
+    ('ў', 'у', LATE_1),
+];
+const LATE_1: char = '\u{10FFFE}';
+const LATE_2: char = '\u{10FFFF}';
+
 /// Sort key of a title: lower case in every script, `ё` → `е`, leading
 /// punctuation and English articles (`the`, `a`, `an`) skipped, digit runs
-/// zero-padded to 10 digits so numbers sort naturally.
+/// zero-padded to 10 digits so numbers sort naturally. Ukrainian and
+/// Belarusian letters take their places in the alphabet. The app has the
+/// same rules in `titleSortKey`.
 pub fn sort_key(title: &str) -> String {
     let lower: String = title
         .trim_start_matches(|c: char| !c.is_alphanumeric())
@@ -385,7 +400,10 @@ pub fn sort_key(title: &str) -> String {
             digits.push(c);
         } else {
             flush(&mut digits, &mut out);
-            out.push(c);
+            match LATE_LETTERS.iter().find(|l| l.0 == c) {
+                Some(&(_, after, mark)) => out.extend([after, mark]),
+                None => out.push(c),
+            }
         }
     }
     flush(&mut digits, &mut out);
@@ -394,7 +412,13 @@ pub fn sort_key(title: &str) -> String {
 
 /// Letter of the alphabet index for a [`sort_key`].
 fn index_letter(key: &str) -> String {
-    match key.chars().next() {
+    let mut chars = key.chars();
+    let (first, second) = (chars.next(), chars.next());
+    let late = LATE_LETTERS
+        .iter()
+        .find(|l| Some(l.1) == first && Some(l.2) == second)
+        .map(|l| l.0);
+    match late.or(first) {
         Some(c) if c.is_alphabetic() => c.to_uppercase().collect(),
         _ => "#".to_owned(),
     }
@@ -817,6 +841,35 @@ mod tests {
         assert_eq!(index_letter(&sort_key("ёлки")), "Е");
         assert_eq!(index_letter(&sort_key("12 стульев")), "#");
         assert_eq!(index_letter(&sort_key("the office")), "O");
+    }
+
+    #[test]
+    fn ukrainian_letters_stand_in_their_places() {
+        let order = [
+            "Гурт",
+            "Ґанок",
+            "Дім",
+            "Етап",
+            "Ємність",
+            "Жага",
+            "Ирій",
+            "Ігри",
+            "Їжак",
+            "Йод",
+            "Кіт",
+            "Умова",
+            "Ўзор",
+            "Фото",
+            "Яблуко",
+        ];
+        let mut sorted = order;
+        sorted.sort_by_key(|t| sort_key(t));
+        assert_eq!(sorted, order);
+        let letters: Vec<_> = order.iter().map(|t| index_letter(&sort_key(t))).collect();
+        assert_eq!(letters.concat(), "ГҐДЕЄЖИІЇЙКУЎФЯ");
+        // Inside a word too.
+        assert!(sort_key("Білий") < sort_key("Бор"));
+        assert!(sort_key("Вій") < sort_key("Вода"));
     }
 
     #[test]

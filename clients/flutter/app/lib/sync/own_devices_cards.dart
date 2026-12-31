@@ -127,7 +127,7 @@ class _HomeOwnDevicesState extends State<HomeOwnDevices> {
     return _Card(
       key: const ValueKey('home-left-source'),
       icon: Icons.folder_off_outlined,
-      title: l.familyLeftSource(source.name),
+      title: l.familyLeftSource(l.placeName(source.name)),
       body: l.familyLeftSourceBody,
       actions: [
         KButton(

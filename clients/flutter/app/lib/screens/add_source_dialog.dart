@@ -13,28 +13,32 @@
 // forms. Other kinds are listed as "soon".
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:path/path.dart' as p;
 
 import '../errors/error_view.dart';
 import '../errors/friendly_errors.dart';
 import '../flavor.dart';
 import '../integration/library.dart';
 import '../platform/local_path.dart';
+import '../platform/picked_playlist.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
 import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
+import '../sources/source_overlap.dart';
 import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
 import '../widgets/format.dart';
+import '../widgets/k_overlays.dart';
 import '../widgets/k_waiting.dart';
+import '../widgets/k_window.dart';
 import '../widgets/thing_row.dart';
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
@@ -45,6 +49,7 @@ import 'smb_setup.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/shift_guard.dart';
 import '../platform/folder_access.dart';
+import '../platform/storage_access.dart';
 
 /// Opens the add flow. With [type] the kind chooser is skipped; with
 /// [discovered] (a share from [SourceKindList]) the form is prefilled.
@@ -57,6 +62,29 @@ Future<MediaSource?> showAddSourceDialog(
   DiscoveredSource? discovered,
 }) async {
   final services = Services.read(context);
+  if (services.leaveDemo case final leave?) {
+    await showKDialog<void>(
+      context: context,
+      builder: (c) => KWindow(
+        title: c.l10n.demoOwnTitle,
+        message: c.l10n.demoOwnText,
+        actions: [
+          KButton(
+            label: c.l10n.commonCancel,
+            onPressed: () => Navigator.pop(c),
+          ),
+          KButton(
+            key: const ValueKey('add-source-leave-demo'),
+            autofocus: KDensity.of(c).isTv,
+            primary: true,
+            label: c.l10n.demoLeave,
+            onPressed: leave,
+          ),
+        ],
+      ),
+    );
+    return null;
+  }
   final added = await showKForm<ManagedSource>(
     context: context,
     builder: (_) => AddSourceDialog(
@@ -152,6 +180,29 @@ Future<SourceDraft?> quickSourceDraft(
     default:
       return null;
   }
+}
+
+/// Whether [found], a whole server, is a source already (BUG-615): the list
+/// said «Добавить» about it, and the tap opened a form that refused it. A
+/// Windows share is only a computer, which may hold more folders.
+@visibleForTesting
+bool foundAlready(Iterable<ManagedSource> known, DiscoveredSource found) {
+  final url = found.url;
+  if (url == null ||
+      !(found.type == SourceType.dlna || found.type.mediaServer)) {
+    return false;
+  }
+  return known.any(
+    (m) =>
+        networkOverlap(
+          m,
+          type: found.type,
+          address: url,
+          username: m.username,
+          lanName: found.stableName,
+        ) !=
+        null,
+  );
 }
 
 Future<void> _checkQuietly(AppServices services, String id) async {
@@ -543,6 +594,10 @@ class _PlaceChooserState extends State<_PlaceChooser> {
     final local = sourceKindBadge(l, services, SourceType.local) == null;
     final playlist = sourceKindBadge(l, services, SourceType.playlist) == null;
     final any = found?.isNotEmpty ?? false;
+    final added = {
+      for (final f in found ?? const <DiscoveredSource>[])
+        if (foundAlready(services.managedSources, f)) f,
+    };
     if (any) _meet();
     // BUG-157: found servers push the rows down under the finger.
     return ShiftGuard(
@@ -563,12 +618,20 @@ class _PlaceChooserState extends State<_PlaceChooser> {
                     busy: widget.adding == foundSourceId(f),
                   ),
                   title: f.name,
-                  detail: '${_shortFound(l, f.type)} · ${f.host}',
+                  detail: [
+                    _shortFound(l, f.type),
+                    f.host,
+                    if (added.contains(f)) l.onboardingFindAdded,
+                  ].join(' · '),
+                  // A media server may be added again for another user.
                   enabled:
-                      widget.adding == null ||
-                      widget.adding == foundSourceId(f),
+                      !(added.contains(f) && f.type == SourceType.dlna) &&
+                      (widget.adding == null ||
+                          widget.adding == foundSourceId(f)),
                   onTap: () => widget.onFound(f),
-                  trailing: _oneTap(f)
+                  trailing: added.contains(f) && f.type == SourceType.dlna
+                      ? const Icon(Icons.check_rounded)
+                      : _oneTap(f)
                       ? _AddMark(l.sourcesFoundAdd)
                       : const RowChevron(),
                 ),
@@ -757,9 +820,13 @@ class SourceErrorView extends StatelessWidget {
     this.fixKey,
     this.fixLabel,
     this.fixIcon,
+    this.text,
   });
 
-  /// The words and the sign of the action when it is a special one.
+  /// Instead of the common words of [code].
+  final String? text;
+
+  /// The words and the icon of the action when it is a special one.
   final String? fixLabel;
   final IconData? fixIcon;
 
@@ -775,7 +842,7 @@ class SourceErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FriendlyErrorView(
-    text: sourceErrorText(context.l10n, code),
+    text: text ?? sourceErrorText(context.l10n, code),
     fix: fix ?? sourceErrorFix(code),
     onFix: onFix,
     fixKey: fixKey,
@@ -808,10 +875,16 @@ class SourceForm extends StatefulWidget {
 class _SourceFormState extends State<SourceForm> {
   final _name = TextEditingController();
   final _folder = TextEditingController();
+
+  /// BUG-602: what the field shows on a phone («This device / Movies»).
+  final _folderShown = TextEditingController();
   final _host = TextEditingController();
   final _share = TextEditingController();
   final _subfolder = TextEditingController();
   final _url = TextEditingController();
+
+  /// BUG-511: the playlist file picked on a phone; the field shows its name.
+  String? _pickedPlaylist;
   final _user = TextEditingController();
   final _password = TextEditingController();
   final _domain = TextEditingController();
@@ -845,6 +918,11 @@ class _SourceFormState extends State<SourceForm> {
   /// the same (the server may be off now).
   String? _silent;
   String? _pickerError;
+  bool _pickerBroken = false;
+
+  /// The right to read files can be given in the system settings (BUG-469,
+  /// BUG-470).
+  bool _offerSettings = false;
 
   bool get _editing => widget.initial != null;
 
@@ -883,7 +961,9 @@ class _SourceFormState extends State<SourceForm> {
         case SourceType.dlna:
           _url.text = s.address;
         case SourceType.playlist:
-          _url.text = playlistDisplay(s.address);
+          final file = playlistDisplay(s.address);
+          _url.text = PickedPlaylists.instance.shown(file);
+          if (_url.text != file) _pickedPlaylist = file;
         default:
           _folder.text = _localPath(s.address);
       }
@@ -913,6 +993,24 @@ class _SourceFormState extends State<SourceForm> {
 
   void _changed() => setState(() {});
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _showFolder();
+  }
+
+  void _showFolder() => _folderShown.text = _folder.text.isEmpty
+      ? ''
+      : displayFilePath(context.l10n, _folder.text);
+
+  /// BUG-602: nobody types a path on a phone; the system's window is the way
+  /// to a folder there. Where that window does not open, the path is typed.
+  bool get _picksFolder =>
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) &&
+      !KDensity.of(context).isTv &&
+      !_pickerBroken;
+
   /// The stable name of the server picked in «В этой сети» (BUG-004),
   /// while the address still points at the host it was found at.
   String? _lanNameFor(String address) {
@@ -932,6 +1030,7 @@ class _SourceFormState extends State<SourceForm> {
     for (final c in [
       _name,
       _folder,
+      _folderShown,
       _host,
       _share,
       _subfolder,
@@ -948,6 +1047,12 @@ class _SourceFormState extends State<SourceForm> {
     super.dispose();
   }
 
+  /// The picked file, while the field still shows it.
+  String? get _playlistFile {
+    final file = _pickedPlaylist;
+    return file != null && _url.text.trim() == p.basename(file) ? file : null;
+  }
+
   AddressResult _address() => switch (widget.type) {
     SourceType.smb => smbAddress(
       host: _host.text,
@@ -960,7 +1065,7 @@ class _SourceFormState extends State<SourceForm> {
     SourceType.nfs => nfsAddress(_url.text),
     SourceType.subsonic => subsonicAddress(_url.text),
     SourceType.dlna => dlnaAddress(_url.text),
-    SourceType.playlist => playlistAddress(_url.text),
+    SourceType.playlist => playlistAddress(_playlistFile ?? _url.text),
     _ => localAddress(_folder.text),
   };
 
@@ -996,14 +1101,18 @@ class _SourceFormState extends State<SourceForm> {
       final dir = await FolderAccess.instance.pick(
         title: l.addSourcePickerTitle,
       );
-      if (dir != null && mounted) {
-        setState(() {
-          _folder.text = dir;
-          _pickerError = null;
-        });
-      }
+      if (dir == null || !mounted) return;
+      setState(() {
+        _pickerError = null;
+        _folder.text = dir;
+        _showFolder();
+      });
     } catch (e) {
-      setState(() => _pickerError = l.addSourcePickerUnavailable('$e'));
+      if (!mounted) return;
+      setState(() {
+        _pickerBroken = true;
+        _pickerError = l.addSourcePickerUnavailable('$e');
+      });
     }
   }
 
@@ -1017,7 +1126,13 @@ class _SourceFormState extends State<SourceForm> {
         allowedExtensions: const ['m3u', 'm3u8'],
       );
       final path = picked.firstOrNull?.path;
-      if (path != null && mounted) setState(() => _url.text = path);
+      if (path == null) return;
+      final kept = await PickedPlaylists.instance.keep(path);
+      if (!mounted) return;
+      setState(() {
+        _pickedPlaylist = kept;
+        _url.text = PickedPlaylists.instance.shown(kept);
+      });
     } catch (e) {
       if (mounted) {
         setState(() => _pickerError = l.addSourcePickerUnavailable('$e'));
@@ -1070,33 +1185,37 @@ class _SourceFormState extends State<SourceForm> {
     });
   }
 
-  Future<bool> _ensureStoragePermission() async {
-    if (!Platform.isAndroid) return true;
-    final statuses = await [
-      Permission.videos,
-      Permission.audio,
-      Permission.storage,
-    ].request();
-    return statuses.values.any((s) => s.isGranted || s.isLimited);
-  }
-
   Future<void> _submit() async {
     setState(() {
       _submitted = true;
       _error = null;
     });
     final address = _address();
+    if (address.error == SourceFormError.folderEmpty && _picksFolder) {
+      return _browse();
+    }
     final pin = _pinResult();
     if (address.error != null || pin?.error != null || _badNfsUser) return;
     final services = Services.read(context);
     final permissionError = context.l10n.addSourceErrorPermission;
+    final someFilesError = context.l10n.addSourceErrorSomeFiles;
     setState(() => _busy = true);
-    if (widget.type == SourceType.local && !await _ensureStoragePermission()) {
-      setState(() {
-        _busy = false;
-        _pickerError = permissionError;
-      });
-      return;
+    if (widget.type == SourceType.local) {
+      final answer = await StorageAccess.instance.ask();
+      if (!mounted) return;
+      _offerSettings =
+          answer == StorageAnswer.onlyInSettings ||
+          answer == StorageAnswer.someFiles;
+      if (answer != StorageAnswer.allowed) {
+        setState(() {
+          _busy = false;
+          _pickerError = answer == StorageAnswer.someFiles
+              ? someFilesError
+              : permissionError;
+        });
+        return;
+      }
+      _pickerError = null;
     }
     final user = widget.type == SourceType.subsonic && _apiKey
         ? ''
@@ -1310,9 +1429,10 @@ class _SourceFormState extends State<SourceForm> {
           KField(
             fieldKey: const ValueKey('source-folder'),
             label: l.addSourceFolder,
-            controller: _folder,
+            controller: _picksFolder ? _folderShown : _folder,
             enabled: !_busy,
-            hint: folderExample(),
+            hint: _picksFolder ? l.addSourcePickerTitle : folderExample(),
+            onTap: _picksFolder ? _browse : null,
             error:
                 _pickerError ??
                 _fieldError(addrError, {
@@ -1324,6 +1444,21 @@ class _SourceFormState extends State<SourceForm> {
               const ValueKey('source-folder-pick'),
               l.addSourceBrowse,
               _browse,
+            ),
+          ),
+        if (type == SourceType.local && _offerSettings)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: KButton(
+                key: const ValueKey('source-open-settings'),
+                icon: Icons.settings_rounded,
+                label: l.addSourceOpenSettings,
+                onPressed: _busy
+                    ? null
+                    : () => unawaited(StorageAccess.instance.openSettings()),
+              ),
             ),
           ),
         if (type == SourceType.smb) ...[

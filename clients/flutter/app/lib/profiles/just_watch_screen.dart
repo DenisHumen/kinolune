@@ -25,6 +25,7 @@ import '../platform/app_links.dart';
 import '../platform/outside_start.dart';
 import '../remote/watch_library.dart';
 import '../screens/home_feed.dart';
+import '../screens/library_item_menu.dart' show playLibraryItem;
 import '../screens/playback.dart';
 import '../screens/video_opening.dart';
 import '../services/app_services.dart';
@@ -157,7 +158,7 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
       if (!mounted || !start.takeToAsk(context)) return;
       if (await playsHere(services, item)) return playOn(services);
       if (!mounted) return;
-      await playJustWatch(
+      await playLibraryItem(
         context,
         item,
         wanted: () => start.wanted && !services.profileControl.locked,
@@ -362,7 +363,7 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                                 subtitle: item.year == null
                                     ? null
                                     : '${item.year}',
-                                onTap: () => playJustWatch(context, item),
+                                onTap: () => playLibraryItem(context, item),
                               ),
                           ],
                         ),
@@ -389,49 +390,6 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
       ),
     );
   }
-}
-
-/// Plays a favourite at once: a movie or episode from its position, a show
-/// from the episode to watch next (the started one, else the first not
-/// watched, else the first). [wanted] and [clear]: as in [playVideo].
-Future<void> playJustWatch(
-  BuildContext context,
-  LibraryItem item, {
-  bool Function()? wanted,
-  Future<bool> Function()? clear,
-}) async {
-  if (item.kind != ItemKind.show) {
-    final p = await Services.read(context).library.progress(item.id);
-    if (!context.mounted) return;
-    return playVideo(
-      context,
-      item,
-      startPositionMs: resumePositionMs(p),
-      wanted: wanted,
-      clear: clear,
-    );
-  }
-  final lib = Services.read(context).library;
-  final episodes = await lib.episodes(item.id).first;
-  if (episodes.isEmpty || !context.mounted) return;
-  LibraryItem? target;
-  var start = 0;
-  for (final e in episodes) {
-    final p = await lib.progress(e.id);
-    if (p == null || !p.watched) {
-      target = e;
-      start = resumePositionMs(p);
-      break;
-    }
-  }
-  if (!context.mounted) return;
-  return playVideo(
-    context,
-    target ?? episodes.first,
-    startPositionMs: start,
-    wanted: wanted,
-    clear: clear,
-  );
 }
 
 /// A titled horizontal row of [_BigCard]s.

@@ -242,6 +242,24 @@ void main() {
     });
   }
 
+  testWidgets('the countdown of the credits goes on past the end (BUG-503)', (
+    t,
+  ) async {
+    final h = _Harness(SkipMode.button)..loadNext = _episode2;
+    await h.open(t);
+    await h.engine.seek(const Duration(minutes: 28, seconds: 5));
+    await t.pump();
+    await h.wait(t, 4);
+    await h.engine.seek(h.engine.state.value.duration);
+    await t.pump();
+    h.engine.finish();
+    await t.pump();
+    expect(h.engine.uris, ['/m/e1.mkv']);
+    await h.wait(t, 7);
+    expect(h.engine.uris, ['/m/e2.mkv'], reason: '10 s in all, not 4 + 10');
+    await _close(t);
+  });
+
   testWidgets('off: no button, no skip', (t) async {
     final h = _Harness(SkipMode.off);
     await h.open(t, startMs: 31000);

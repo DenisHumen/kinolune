@@ -44,6 +44,16 @@ use pa_twitch::{
     AccessToken, ClientId, HelixClient, HelixConfig, ReqwestTransport, Video, parse_rfc3339_ms,
 };
 
+/// A client over the TLS setup of the app: reqwest here has no default one
+/// (BUG-478).
+fn http_client() -> reqwest::Client {
+    use pa_discovery::system_tls::{HTTP2, system_client_config};
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(system_client_config(HTTP2).unwrap())
+        .build()
+        .unwrap()
+}
+
 fn enabled() -> bool {
     let on = std::env::var("PA_TWITCH_LIVE_TEST").as_deref() == Ok("1");
     if !on {
@@ -202,7 +212,7 @@ async fn real_vod_through_the_proxy() {
         LiveMode::Stable,
     )
     .unwrap();
-    let client = reqwest::Client::new();
+    let client = http_client();
     let url = proxy.playlist_url();
     let bytes = client
         .get(&url)
@@ -278,7 +288,7 @@ async fn video_from_metadata() -> Video {
         "variables": { "channelLogin": "", "videoID": id },
         "extensions": { "persistedQuery": { "version": 1, "sha256Hash": hash } },
     });
-    let bytes = reqwest::Client::new()
+    let bytes = http_client()
         .post("https://gql.twitch.tv/gql")
         .header("Client-ID", env("PA_TWITCH_GQL_CLIENT_ID"))
         .header("Content-Type", "application/json")

@@ -338,6 +338,21 @@ class BrowserSignIn {
   final String? userCode;
   final Duration interval;
   final Duration expiresIn;
+
+  /// The page speaks [language] (`uk`), the one of the app: the browser may
+  /// have another. A backend that does not know it goes by the browser.
+  BrowserSignIn speaking(String? language) => language == null
+      ? this
+      : BrowserSignIn(
+          requestId: requestId,
+          url: url.replace(
+            queryParameters: {...url.queryParameters, 'hl': language},
+          ),
+          provider: provider,
+          interval: interval,
+          expiresIn: expiresIn,
+          userCode: userCode,
+        );
 }
 
 /// A signed-in session: the bearer token and the account.

@@ -221,7 +221,7 @@ fn row_by_sync_id(conn: &Connection, sync_id: &str) -> Result<Option<Row>> {
 /// What a sent (or applied) op carried, as this device compares it: mode,
 /// settings, the local key of the password and, when the password syncs,
 /// the epoch it was sealed with. No secret in it.
-fn seen_of(row: &Row, seal: Option<&SealKey>) -> String {
+fn seen_of(row: &Row, key: Option<&SealKey>) -> String {
     let config = serde_json::to_string(&row.config).unwrap_or_default();
     // The session of the own server stays here: a new one is no news.
     let cred = row
@@ -229,8 +229,10 @@ fn seen_of(row: &Row, seal: Option<&SealKey>) -> String {
         .as_deref()
         .filter(|_| !row.is_kinolune())
         .unwrap_or("");
-    let epoch = match (row.mode, row.credential_ref.is_some(), seal) {
-        (SourceSync::WithPassword, true, Some(k)) => k.epoch().to_string(),
+    let epoch = match (row.mode, row.credential_ref.is_some(), key) {
+        // BUG-482: a newer form of the seal goes out once more, for the
+        // devices that cannot open the older one.
+        (SourceSync::WithPassword, true, Some(k)) => format!("{}/{}", k.epoch(), seal::FORM),
         _ => String::new(),
     };
     format!(
@@ -735,6 +737,9 @@ fn upsert(
                     now,
                 ],
             )?;
+            if r.config.scan_into_library && !c.scan_into_library {
+                pa_library::nested_sources::leave_library(conn, r.id, now)?;
+            }
             r.id
         }
         None => {

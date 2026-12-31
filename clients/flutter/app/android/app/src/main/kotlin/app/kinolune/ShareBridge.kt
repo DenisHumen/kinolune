@@ -22,9 +22,11 @@ import java.util.concurrent.Executors
  *
  * Channel `app.kinolune/share`:
  * * `take()` — the paths of a share that arrived before Dart was listening (a cold start), or an empty list;
+ * * `takeFailed()` — how many files of such a share could not be read or copied;
  * * `shareText(text)` — the system share menu with a link (TWI-040 «Поделиться» of a clip); `true` if shown;
  * * `shared(paths)` — Dart is told of a share that arrives while it runs. Dart answers `true` once it took them;
- *   otherwise they wait for `take`.
+ *   otherwise they wait for `take`;
+ * * `failed(count)` — files that could not be read or copied (a full device); same answer, then `takeFailed`.
  *
  * Copies run on a background thread: a video from the gallery can take a while.
  */
@@ -37,6 +39,7 @@ object ShareBridge {
     private lateinit var app: Context
     private var channel: MethodChannel? = null
     private val pending = mutableListOf<String>()
+    private var pendingFailed = 0
 
     fun attach(context: Context, engine: FlutterEngine) {
         app = context.applicationContext
@@ -47,6 +50,10 @@ object ShareBridge {
                 "take" -> {
                     result.success(ArrayList(pending))
                     pending.clear()
+                }
+                "takeFailed" -> {
+                    result.success(pendingFailed)
+                    pendingFailed = 0
                 }
                 "shareText" -> result.success(shareText(call.arguments as? String))
                 else -> result.notImplemented()
@@ -79,7 +86,10 @@ object ShareBridge {
             val dir = File(app.cacheDir, "shared/${System.currentTimeMillis()}").apply { mkdirs() }
             val paths = uris.mapNotNull { copy(resolver, it, dir) }
             Log.i(TAG, "${paths.size} of ${uris.size} shared files copied")
-            if (paths.isNotEmpty()) main.post { deliver(paths) }
+            main.post {
+                if (paths.isNotEmpty()) deliver(paths)
+                if (paths.size < uris.size) deliverFailed(uris.size - paths.size)
+            }
         }
         return true
     }
@@ -93,6 +103,22 @@ object ShareBridge {
             object : MethodChannel.Result {
                 override fun success(result: Any?) {
                     if (result == true) pending.removeAll(paths.toSet())
+                }
+
+                override fun error(code: String, message: String?, details: Any?) {}
+                override fun notImplemented() {}
+            },
+        )
+    }
+
+    private fun deliverFailed(count: Int) {
+        pendingFailed += count
+        channel?.invokeMethod(
+            "failed",
+            count,
+            object : MethodChannel.Result {
+                override fun success(result: Any?) {
+                    if (result == true) pendingFailed = maxOf(0, pendingFailed - count)
                 }
 
                 override fun error(code: String, message: String?, details: Any?) {}
@@ -120,15 +146,20 @@ object ShareBridge {
         else -> emptyList()
     }
 
-    private fun copy(resolver: ContentResolver, uri: Uri, dir: File): String? = try {
-        val name = ShareNames.safe(displayName(resolver, uri) ?: uri.lastPathSegment)
-        val out = ShareNames.free(dir, name)
-        resolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it, 1 shl 16) } }
-            ?: return null
-        out.absolutePath
-    } catch (e: Exception) {
-        Log.w(TAG, "cannot read a shared file: ${e.javaClass.simpleName}")
-        null
+    private fun copy(resolver: ContentResolver, uri: Uri, dir: File): String? {
+        var out: File? = null
+        return try {
+            val name = ShareNames.safe(displayName(resolver, uri) ?: uri.lastPathSegment)
+            val to = ShareNames.free(dir, name).also { out = it }
+            resolver.openInputStream(uri)?.use { input -> to.outputStream().use { input.copyTo(it, 1 shl 16) } }
+                ?: return null
+            to.absolutePath
+        } catch (e: Exception) {
+            Log.w(TAG, "cannot read a shared file: ${e.javaClass.simpleName}")
+            // Half a film would only keep a full device full.
+            out?.delete()
+            null
+        }
     }
 
     private fun displayName(resolver: ContentResolver, uri: Uri): String? =

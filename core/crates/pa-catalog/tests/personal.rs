@@ -253,6 +253,8 @@ fn personal_files_are_not_recognized_and_never_reach_tmdb() {
             .len(),
         1
     );
+    // BUG-601: personal media is not waiting for recognition.
+    assert!(cat.sources_to_finish().unwrap().is_empty());
 
     // The metadata run looks up the main works only.
     let rec = Arc::new(Recorder::default());

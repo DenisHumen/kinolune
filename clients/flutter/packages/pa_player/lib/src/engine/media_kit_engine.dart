@@ -758,6 +758,8 @@ class MediaKitEngine
     _publishTracks(t);
     _refreshInfo();
     _readTrackFlags();
+    // mpv may have chosen a track before it was listed here (BUG-633).
+    unawaited(_applySubtitleRendering());
     _recode = _recode.then((_) => _recodeFound());
   }
 
@@ -815,6 +817,9 @@ class MediaKitEngine
             : null,
       ),
     );
+    // BUG-633: «auto» says nothing about what mpv shows, and it comes again
+    // with every other track media_kit is told to take: ask mpv.
+    if (t.subtitle.id == 'auto') unawaited(_applySubtitleRendering());
     _refreshInfo();
   }
 

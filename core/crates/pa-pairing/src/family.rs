@@ -364,6 +364,16 @@ impl Family {
         })
     }
 
+    /// The update that tells the removed `device_id` so, without a key
+    /// ([`Roster::removal_notice`]).
+    #[must_use]
+    pub fn removal_notice(&self, device_id: &str) -> Option<FamilyUpdate> {
+        Some(FamilyUpdate {
+            roster: self.roster.removal_notice(device_id)?,
+            key: None,
+        })
+    }
+
     /// Takes over an update from another member: merges the roster and
     /// adopts a newer family key. Fails with [`Error::Revoked`] when this
     /// device was revoked: the app then forgets the family.

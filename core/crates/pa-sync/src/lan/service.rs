@@ -230,6 +230,11 @@ impl ServiceConfig {
         self.dir.join(ALONE_FILE)
     }
 
+    /// Exists once keys left over from a family of before BUG-641 are gone.
+    fn own_keys_path(&self) -> PathBuf {
+        self.dir.join("own-keys")
+    }
+
     fn servers_path(&self) -> PathBuf {
         self.dir.join("servers.json")
     }
@@ -794,11 +799,48 @@ struct Mdns {
     advertiser: Advertiser,
 }
 
+/// The id of this device, which never changes, and its keys, which do when
+/// it leaves its family: that one never takes the removed keys again, and
+/// the device must be able to come back (BUG-641).
+struct OwnKeys {
+    device_id: String,
+    keys: Mutex<Arc<DeviceIdentity>>,
+}
+
+impl OwnKeys {
+    fn new(identity: DeviceIdentity) -> Self {
+        Self {
+            device_id: identity.device_id().to_owned(),
+            keys: Mutex::new(Arc::new(identity)),
+        }
+    }
+
+    fn device_id(&self) -> &str {
+        &self.device_id
+    }
+
+    fn get(&self) -> Arc<DeviceIdentity> {
+        lock(&self.keys).clone()
+    }
+
+    fn public(&self) -> pa_pairing::PublicKeys {
+        self.get().public()
+    }
+
+    /// New keys, saved first.
+    fn renew(&self, store: &dyn SecretStore) -> pa_pairing::Result<()> {
+        let identity = DeviceIdentity::generate(self.device_id.clone())?;
+        identity.save(store)?;
+        *lock(&self.keys) = Arc::new(identity);
+        Ok(())
+    }
+}
+
 struct Inner {
     config: ServiceConfig,
     store: Arc<dyn SecretStore>,
     library: Arc<dyn SyncLibrary>,
-    identity: DeviceIdentity,
+    identity: OwnKeys,
     /// Never held during a call to `store` (BUG-155): on iOS and Android the
     /// store answers through the app's main thread, and that thread asks
     /// for [`SyncService::devices`] and the like, which wait for this lock.
@@ -924,7 +966,19 @@ impl SyncService {
         library: Arc<dyn SyncLibrary>,
     ) -> Result<Self> {
         std::fs::create_dir_all(&config.dir)?;
+        // A store that does not answer now is no proof of "no family".
+        let family = Family::load(store.as_ref(), &config.roster_path());
+        let no_family = matches!(family, Ok(None)) && !config.roster_path().exists();
+        let checked = config.own_keys_path().exists();
         let identity = match DeviceIdentity::load(store.as_ref())? {
+            // Apps before BUG-641 kept the keys after leaving a family, and
+            // it never takes them again. Whether that happened is not
+            // known, so a device alone gets new ones, once.
+            Some(old) if no_family && !checked => {
+                let identity = DeviceIdentity::generate(old.device_id())?;
+                identity.save(store.as_ref())?;
+                identity
+            }
             Some(identity) => identity,
             None => {
                 let id = format!("k{}", uuid::Uuid::now_v7().simple());
@@ -934,7 +988,13 @@ impl SyncService {
             }
         };
         // Another family's key or a broken roster: start without one.
-        let family = Family::load(store.as_ref(), &config.roster_path()).unwrap_or_default();
+        let family = family.unwrap_or_default();
+        if no_family
+            && !checked
+            && let Err(e) = std::fs::write(config.own_keys_path(), "1")
+        {
+            tracing::warn!(error = %e, "sync: own-keys not written");
+        }
         let clock = HlcClock::new(identity.device_id())
             .map_err(|e| ServiceError::new("pairing", e.to_string()))?;
         let mut join_secret = Zeroizing::new([0u8; 32]);
@@ -950,7 +1010,7 @@ impl SyncService {
                 config,
                 store,
                 library,
-                identity,
+                identity: OwnKeys::new(identity),
                 alone_file: Mutex::new(()),
                 known_file: Mutex::new(()),
                 state: Mutex::new(State {
@@ -1054,7 +1114,7 @@ impl SyncService {
             family.roster().to_json()
         };
         let nonce = pa_pairing::auth::nonce().ok()?;
-        let identity = &self.inner.identity;
+        let identity = self.inner.identity.get();
         Some(ServerProof {
             device_id: identity.device_id().to_owned(),
             sig: pa_pairing::auth::AccountSignIn {
@@ -1065,7 +1125,7 @@ impl SyncService {
                 fingerprint,
                 user,
             }
-            .sign(identity),
+            .sign(&identity),
             nonce,
             family: roster,
         })
@@ -3460,7 +3520,7 @@ impl Inner {
         }
         let old = state.asking.take();
         let ask = JoinAsk::new(
-            &self.identity,
+            &self.identity.get(),
             &self.config.name,
             kind_of(self.config.class),
             family_id,
@@ -3974,6 +4034,13 @@ impl Inner {
         Ok(changed)
     }
 
+    /// This device is out of its family: forgets it and takes new keys.
+    fn forget_family(&self) -> Result<()> {
+        let _io = lock(&self.family_io);
+        Family::forget(self.store.as_ref(), &self.config.roster_path())?;
+        Ok(self.identity.renew(self.store.as_ref())?)
+    }
+
     async fn unpair(self: &Arc<Self>, device_id: &str) -> Result<()> {
         if device_id == self.identity.device_id() {
             {
@@ -3982,7 +4049,7 @@ impl Inner {
                 state.host = None;
                 state.family = None;
             }
-            Family::forget(self.store.as_ref(), &self.config.roster_path())?;
+            self.forget_family()?;
             self.library.set_seal_key(None);
             self.library
                 .leave(Left::Removed)
@@ -4111,7 +4178,9 @@ async fn event_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedR
                 inner.emit(&ServiceEvent::DevicesChanged);
             }
             LanEvent::Revoked => {
-                let _ = Family::forget(inner.store.as_ref(), &inner.config.roster_path());
+                if let Err(e) = inner.forget_family() {
+                    tracing::warn!(error = %e, "sync: family not forgotten");
+                }
                 inner.library.set_seal_key(None);
                 let _ = inner.library.leave(Left::Removed);
                 let running = {

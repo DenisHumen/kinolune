@@ -89,15 +89,17 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
                 for (final t in targets) _TargetTile(target: t),
               ],
             ),
-            // With no other device there is nobody to send to: a count of
-            // changes that wait would only look like a fault.
-            if (services.sync.paired)
-              SettingsSection(
-                key: const ValueKey('connection-status-sync'),
-                icon: Icons.sync,
-                title: l.availabilitySectionSync,
-                rowIcons: true,
-                children: [
+            SettingsSection(
+              key: const ValueKey('connection-status-sync'),
+              icon: Icons.sync,
+              title: l.availabilitySectionSync,
+              rowIcons: true,
+              children: [
+                // BUG-614: a device alone keeps its changes for the one that
+                // joins later; hundreds "waiting" looked like a fault.
+                if (!services.sync.paired)
+                  SettingsNote(l.availabilitySyncAlone)
+                else ...[
                   SettingsTile(
                     key: const ValueKey('connection-status-outbox'),
                     icon: Icons.outbox_outlined,
@@ -113,7 +115,8 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
                     ),
                   for (final c in channels.channels) _ChannelTile(channel: c),
                 ],
-              ),
+              ],
+            ),
             SettingsSection(
               key: const ValueKey('connection-status-history'),
               icon: Icons.history,

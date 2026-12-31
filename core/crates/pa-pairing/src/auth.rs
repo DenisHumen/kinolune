@@ -100,6 +100,32 @@ pub fn verify<'a>(
         .ok_or(Error::BadSignature("auth"))
 }
 
+/// Whether `prover_id` was removed from the family and signed as in
+/// [`verify`] with the keys it had there: it may be told so (BUG-641).
+#[must_use]
+pub fn verify_removed(
+    roster: &Roster,
+    prover_id: &str,
+    verifier_id: &str,
+    prover_nonce: &str,
+    verifier_nonce: &str,
+    sig: &str,
+) -> bool {
+    if !matches!(roster.authorize(prover_id), Err(Error::Revoked(_)))
+        || prover_nonce.len() != NONCE_LEN
+        || verifier_nonce.len() != NONCE_LEN
+    {
+        return false;
+    }
+    let Ok(sig) = codec::from_hex_array::<64>(sig) else {
+        return false;
+    };
+    let t = transcript(prover_id, verifier_id, prover_nonce, verifier_nonce);
+    roster
+        .records_of(prover_id)
+        .any(|m| m.keys.verify(t.bytes(), &sig, "auth").is_ok())
+}
+
 /// What a server signs with its challenge (SRV-029): this challenge was
 /// made by it, behind the certificate with `fingerprint`.
 fn challenge_transcript(server_id: &str, challenge: &str, fingerprint: &str) -> Transcript {

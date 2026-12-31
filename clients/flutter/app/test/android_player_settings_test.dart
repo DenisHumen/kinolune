@@ -206,6 +206,23 @@ void main() {
   );
 
   testWidgets(
+    'BUG-611: the tile waits behind «Дополнительно»',
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+    (t) async {
+      final s = await _services(MemoryPreferences());
+      await s.setShowAdvancedSettings(false);
+      setSurface(t, const Size(412, 915));
+      await t.pumpWidget(testApp(s, section: Section.settings));
+      await settle(t, 8);
+      expect(await _shows(t, _tile), isFalse);
+      // The switch at the bottom names what it opens.
+      expect(find.textContaining('Player'), findsWidgets);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    },
+  );
+
+  testWidgets(
     'not on a desktop',
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
     (t) async {

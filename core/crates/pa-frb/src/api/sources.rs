@@ -669,6 +669,7 @@ impl CoreSources {
             version: p.health.version,
             api_major: p.health.api.major,
             fingerprint: p.fingerprint.map(|f| f.to_string()),
+            setup_required: p.health.setup_required,
         })
     }
 
@@ -741,6 +742,8 @@ pub struct CoreKinoluneServer {
     pub api_major: u32,
     /// `sha256:…` of its certificate; `None` over plain HTTP.
     pub fingerprint: Option<String>,
+    /// It has no owner yet: there is nobody to sign in as (BUG-639).
+    pub setup_required: bool,
 }
 
 #[cfg(test)]

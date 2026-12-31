@@ -136,6 +136,26 @@ pub struct DeviceLoginRequest {
     pub user: Option<String>,
 }
 
+/// The device a session belongs to, signed as for the sign-in with `user`.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BindDeviceRequest {
+    /// Device id in the family.
+    pub device_id: String,
+    /// The device's own fresh nonce (64 hex characters).
+    pub nonce: String,
+    /// The challenge from `/api/v1/auth/challenge`.
+    pub challenge: String,
+    /// `pa_pairing::auth::AccountSignIn`: Ed25519 signature, hex.
+    pub sig: String,
+    /// The signed device list of the family, when the server may not know
+    /// this device yet.
+    #[serde(default)]
+    pub family: Option<String>,
+    /// The account of the session, as it was signed.
+    pub user: String,
+}
+
 /// A refresh token.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -394,6 +414,44 @@ pub(crate) async fn login_device(
     )
     .await
     .map(Json)
+}
+
+/// Binds the caller's session to its paired device (API 1.29).
+///
+/// For a session opened with the password before the device was in the
+/// family. What it may do stays the same; revoking the device ends it.
+#[utoipa::path(
+    put,
+    path = "/api/v1/auth/session/device",
+    tag = "auth",
+    operation_id = "bindSessionDevice",
+    request_body = BindDeviceRequest,
+    security(("bearer" = [])),
+    responses(
+        (status = 204, description = "Bound"),
+        (status = 400, description = "Invalid body, or an unknown or expired challenge", body = ApiError),
+        (status = 401, description = "No valid access token", body = ApiError),
+        (status = 403, description = "Not a device of the family, another account, or a session of another device", body = ApiError),
+    )
+)]
+pub(crate) async fn bind_session_device(
+    State(auth): State<Auth>,
+    caller: Who,
+    body: Bytes,
+) -> Result<StatusCode, AuthError> {
+    let caller = signed_in(caller)?;
+    let req: BindDeviceRequest = parse(&body)?;
+    auth.bind_device(
+        caller,
+        req.device_id,
+        req.nonce,
+        req.challenge,
+        req.sig,
+        req.family,
+        req.user,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Lets the devices of the device family sign in as the caller without the
