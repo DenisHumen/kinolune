@@ -161,7 +161,7 @@ class _SearchScreenState extends State<SearchScreen> {
     )..load();
     if (widget.initialQuery.trim().isNotEmpty) {
       _search!.submit(widget.initialQuery);
-      if (KDensity.of(context).isTv) _search!.addListener(_toFirstResults);
+      _whenFound();
     }
     if (KDensity.of(context).isTv) {
       VoiceInput.instance.available().then((v) {
@@ -225,6 +225,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _submit(String q) {
+    if (q.trim().isNotEmpty) _whenFound();
     _search!.submit(q);
     _history!.add(q);
   }
@@ -303,22 +304,48 @@ class _SearchScreenState extends State<SearchScreen> {
   void _toResults() {
     if (_bestPlay.context?.mounted ?? false) {
       _bestPlay.requestFocus();
-    } else {
+    } else if (_field.hasFocus) {
       _field.focusInDirection(TraversalDirection.down);
+    } else {
+      (_firstUnderField() ?? _field).requestFocus();
     }
   }
 
-  /// BUG-670: opened with a query (the search of the system, a voice): the
-  /// remote had no place until a press, and then it was «Clear».
+  FocusNode? _firstUnderField() {
+    final under = [
+      ...?_field.enclosingScope?.traversalDescendants.where(
+        (n) =>
+            n is! FocusScopeNode &&
+            (n.context?.mounted ?? false) &&
+            !n.rect.isEmpty &&
+            n.rect.top >= _field.rect.bottom,
+      ),
+    ];
+    if (under.isEmpty) return null;
+    return under.reduce((a, b) {
+      final dy = a.rect.top - b.rect.top;
+      if (dy.abs() > 1) return dy < 0 ? a : b;
+      return a.rect.left <= b.rect.left ? a : b;
+    });
+  }
+
+  /// BUG-670, BUG-673: a TV takes the remote to what is found: a query from
+  /// the system, the search key of the keyboard, a recent query and a voice
+  /// left it on nothing, and the first press led to «Clear».
+  void _whenFound() {
+    if (!KDensity.of(context).isTv) return;
+    _search!
+      ..removeListener(_toFirstResults)
+      ..addListener(_toFirstResults);
+  }
+
   void _toFirstResults() {
     final search = _search!;
     if (search.groups.isEmpty && search.busy) return;
     search.removeListener(_toFirstResults);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
-      final now = FocusManager.instance.primaryFocus;
-      if (now != null && now is! FocusScopeNode) return;
-      _toResults();
+      if (SectionActive.of(context)) _toResults();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
