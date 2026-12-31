@@ -55,6 +55,7 @@ import 'twitch/twitch_followed_rail.dart';
 import 'twitch/twitch_multiview_screen.dart';
 import 'twitch/twitch_play.dart';
 import 'twitch/twitch_widgets.dart';
+import '../widgets/format.dart';
 
 enum TwitchTab { home, browse, channels, search }
 
@@ -1754,5 +1755,5 @@ class _SearchTabState extends State<_SearchTab> {
 /// `Sun 15 Nov, 16:00` in the UI language.
 String formatScheduleTime(BuildContext context, DateTime t) {
   final tag = Localizations.localeOf(context).toLanguageTag();
-  return DateFormat.MMMEd(tag).add_Hm().format(t);
+  return '${DateFormat.MMMEd(tag).format(t)}, ${clockTime(tag, t)}';
 }

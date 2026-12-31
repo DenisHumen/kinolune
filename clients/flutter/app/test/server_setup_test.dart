@@ -38,6 +38,7 @@ import 'package:kinolune/sources/remote_access.dart';
 import 'package:kinolune/sources/server_admin.dart';
 import 'package:kinolune/sources/server_notice.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/closed_folder_help.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/twitch/twitch_archive.dart' show TwitchRecordRule;
@@ -711,6 +712,15 @@ void main() {
     await _tap(tester, 'onboarding-next');
     final en = lookupAppLocalizations(const Locale('en'));
     expect(find.text(en.serverSetupAddServerBody('NAS')), findsOneWidget);
+    // BUG-488: found, so nothing says «nothing found», and it is the one
+    // white action.
+    expect(find.byKey(const ValueKey('onboarding-searching')), findsNothing);
+    expect(
+      tester
+          .widget<KButton>(find.byKey(const ValueKey('found-server-add-srv-2')))
+          .primary,
+      isTrue,
+    );
     await _tap(tester, 'found-server-add-srv-2');
     expect(env.link.calls, ['probe 192.168.1.50:8487']);
     await _enter(tester, 'kinolune-user', 'Denys');
@@ -736,7 +746,9 @@ void main() {
     testWidgets('a person $what is not asked for folders after the sign-in', (
       tester,
     ) async {
+      final phone = FakeDeviceSync(id: 'phone', name: 'Phone');
       final env = await _services(
+        sync: phone,
         servers: const [
           DiscoveredServer(
             name: 'NAS',
@@ -765,6 +777,9 @@ void main() {
       );
       // A session that may not manage the server is not kept.
       expect(env.setup.session!.calls, owner ? isEmpty : ['signOut']);
+      // BUG-488: the history and the profiles come with the films.
+      expect(phone.servers.map((s) => s.id), owner ? ['srv-1'] : isEmpty);
+      expect(phone.paired, owner);
     });
   }
 
@@ -783,7 +798,9 @@ void main() {
       <DiscoveredServer>[],
     ]) {
       final env = await _services(onboarded: true, servers: servers);
-      env.setup.hasFolders = true;
+      env.setup
+        ..hasFolders = true
+        ..setUp = true;
       setSurface(tester, const Size(1280, 900));
       await tester.pumpWidget(testApp(env.services));
       await settle(tester);
@@ -830,6 +847,7 @@ void main() {
         kid: true,
         servers: setUp ? const [] : const [_newServer],
       );
+      env.setup.setUp = setUp;
       setSurface(tester, const Size(1280, 900));
       await tester.pumpWidget(testApp(env.services));
       await settle(tester);
@@ -1226,6 +1244,11 @@ void main() {
       await settle(tester, 8);
       await press(LogicalKeyboardKey.select);
       expect(find.byType(ServerSetupScreen), findsNothing);
+      // «Open the library» opens it, whatever section the setup began in.
+      expect(
+        tester.state<AppShellState>(find.byType(AppShell)).section,
+        Section.movies,
+      );
     });
 
     testWidgets('a TV shows the password on request', (tester) async {
@@ -1329,6 +1352,17 @@ void main() {
       await _tap(tester, 'server-library-rescan-1');
       await _tap(tester, 'server-manage-rescan-all');
       expect(session.calls, containsAll(['rescan 1', 'rescan all']));
+      // Over in no time, but the press is seen.
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text(l.serverManageStatusScanning), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('server-manage-rescan-all')));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(l.serverManageStatusScanning), findsOneWidget);
+      // Not «No files yet» about a server that has some.
+      expect(find.text(l.serverSetupScanFiles(0)), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+      expect(find.text(l.serverManageStatusScanning), findsNothing);
 
       await _tap(tester, 'server-library-more-1');
       await _tap(tester, 'server-library-remove-1');

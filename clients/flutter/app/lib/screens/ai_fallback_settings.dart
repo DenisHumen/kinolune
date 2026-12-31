@@ -9,6 +9,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
@@ -126,9 +127,14 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
           SettingsField(
             fieldKey: const ValueKey('settings-ai-endpoint'),
             label: l.settingsAiEndpointLabel,
-            hint: _mode == AiFallbackMode.local
-                ? l.settingsAiEndpointLocalHint
-                : l.settingsAiEndpointKeyHint,
+            // «localhost» of a phone is the phone, not the computer.
+            hint: _mode != AiFallbackMode.local
+                ? l.settingsAiEndpointKeyHint
+                : switch (defaultTargetPlatform) {
+                    TargetPlatform.iOS ||
+                    TargetPlatform.android => l.settingsAiEndpointPhoneHint,
+                    _ => l.settingsAiEndpointLocalHint,
+                  },
             controller: _endpoint,
             keyboardType: TextInputType.url,
             onSave: _keep,

@@ -23,7 +23,7 @@
     }
   },
   "aboutCoreMissing": "Not loaded",
-  "aboutDescription": "{appName} is a free, open-source player for your own library; no account is needed. We do not see what you watch.",
+  "aboutDescription": "{appName} is a free, open-source player for your own library. We do not see what you watch.",
   "@aboutDescription": {
     "placeholders": {
       "appName": {
@@ -193,7 +193,7 @@
   "accountCloudSyncNeedsPlus": "Needs Kinolune+",
   "accountCloudSyncReadOnly": "The subscription ended: the cloud copy is read-only",
   "accountCloudSyncUnpaired": "Link your devices in Devices first: there is no key to encrypt with yet",
-  "accountCopyCodeOpen": "Copy the code and open the page",
+  "accountCopyCodeOpen": "Copy and open the page",
   "@accountCopyCodeOpen": {
     "description": "BUG-157: button on a phone: copies the code, then opens the sign-in page."
   },
@@ -612,6 +612,7 @@
   "@accountWaitingBrowser": {
     "description": "While the sign-in page is open in the browser."
   },
+  "accountWithout": "Without an account",
   "achievementLevelCommon": "Common",
   "@achievementLevelCommon": {
     "description": "SUB-023: achievements"
@@ -754,7 +755,6 @@
   "@addSourceShareHint": {
     "description": "Example SMB address in the empty field."
   },
-  "addSourceSmbBeta": "SMB share (beta)",
   "addSourceSmbSoon": "SMB (coming soon)",
   "addSourceSubmit": "Add and scan",
   "addSourceTitle": "Add source",
@@ -1091,7 +1091,7 @@
   "@availabilityActionPassword": {
     "description": "UI-053: the one action: open the source form to type the password."
   },
-  "availabilityActionRetry": "Retry",
+  "availabilityActionRetry": "Try again",
   "@availabilityActionRetry": {
     "description": "UI-053: the one action: probe again."
   },
@@ -1309,10 +1309,6 @@
       }
     }
   },
-  "availabilityScreenIntro": "Sources, servers and sync channels: what works now, what waits to be sent and what changed.",
-  "@availabilityScreenIntro": {
-    "description": "UI-053: intro of the connection status screen."
-  },
   "availabilityScreenTitle": "Connection status",
   "@availabilityScreenTitle": {
     "description": "UI-053: title of the screen in advanced settings."
@@ -1381,7 +1377,7 @@
       }
     }
   },
-  "availabilitySyncPaused": "{count, plural, =0{Sync via {name} is paused. Nothing waits on this device.} =1{Sync via {name} is paused: 1 change waits on this device and will go by itself when the connection is back.} other{Sync via {name} is paused: {count} changes wait on this device and will go by themselves when the connection is back.}}",
+  "availabilitySyncPaused": "{count, plural, =0{Sync via {name} is paused} =1{Sync via {name} is paused · 1 change waits} other{Sync via {name} is paused · {count} changes wait}}",
   "@availabilitySyncPaused": {
     "description": "UI-053: the plate while a sync channel (folder, hub, server, device) is down.",
     "placeholders": {
@@ -2020,7 +2016,7 @@
   },
   "devicesFolderAuto": "Automatically (recommended)",
   "devicesFolderAutoHint": "Joins the folder of your other devices or creates one on the first network source.",
-  "devicesFolderBody": "Your devices find a shared folder on your NAS (SMB, WebDAV…) by themselves and keep their progress and marks there — even if they are never on at the same time, and without pairing. Passwords never go there.",
+  "devicesFolderBody": "Paired devices also find a shared folder on the NAS and keep progress and marks there, even when they are never on at the same time. Passwords never go there.",
   "devicesFolderChange": "Change",
   "devicesFolderChangeTitle": "Sync folder",
   "devicesFolderDeviceCount": "{count, plural, one{{count} device} other{{count} devices}}",
@@ -2159,6 +2155,8 @@
   "devicesPairingFailed": "A wrong code was entered on another device.",
   "devicesScanHint": "Point the camera at the code on the other device.",
   "devicesScanQr": "Scan QR code",
+  "devicesScanRefused": "No access to the camera",
+  "devicesScanRefusedHint": "Allow it in the phone's settings, or type the 6 digits.",
   "devicesScanTitle": "Scan the QR code",
   "devicesShowCode": "Show code",
   "devicesSyncNote": "Paired devices share playback progress, Continue watching and watched marks over your home network. Nothing leaves it.",
@@ -2547,7 +2545,7 @@
   "@errorProvider": {
     "description": "UI-044: error code provider (metadata)."
   },
-  "errorSecrets": "The system's password store is locked — unlock it and press «Try again».",
+  "errorSecrets": "The system's password store is locked — unlock it and press “Try again”.",
   "@errorSecrets": {
     "description": "UI-044: error code secrets (keychain)."
   },
@@ -2631,7 +2629,7 @@
   "@familyJoinDoneBody": {
     "description": "SYNC-015: success."
   },
-  "familyJoinDoneTitle": "Joined: «{device}» let this device in",
+  "familyJoinDoneTitle": "Joined: “{device}” let this device in",
   "@familyJoinDoneTitle": {
     "description": "SYNC-015: success.",
     "placeholders": {
@@ -3231,7 +3229,7 @@
   "@filesRestore": {
     "description": "Restore from the trash."
   },
-  "filesRetry": "Retry",
+  "filesRetry": "Try again",
   "@filesRetry": {
     "description": "Retry."
   },
@@ -3464,7 +3462,7 @@
   "@findDevicesNobodyHome": {
     "description": "SUB-043: under findDevicesNobody without Kinolune+."
   },
-  "findDevicesNobodyPlus": "It can be anywhere.",
+  "findDevicesNobodyPlus": "It can be anywhere, but needs the latest Kinolune.",
   "@findDevicesNobodyPlus": {
     "description": "SUB-043: under findDevicesNobody with Kinolune+."
   },
@@ -3907,7 +3905,7 @@
   "@frameSearchNoticeTurnOff": {
     "description": "Home card button: turn frame recognition off (META-042)."
   },
-  "frameSearchNoticeWhere": "You can turn it off at any time: Settings → Library & sources → Metadata → «Recognise anime by its frames».",
+  "frameSearchNoticeWhere": "You can turn it off at any time: Settings → Library & sources → Metadata → “Recognise anime by its frames”.",
   "@frameSearchNoticeWhere": {
     "description": "Home card: where the switch is in Settings (META-042)."
   },
@@ -4016,7 +4014,7 @@
   "@healthSettingsTileSubtitle": {
     "description": "Subtitle of the health row in Settings."
   },
-  "healthSourceError": "«{name}»: {error}",
+  "healthSourceError": "“{name}”: {error}",
   "@healthSourceError": {
     "description": "Health screen: the first failing source and its error in words.",
     "placeholders": {
@@ -4196,6 +4194,7 @@
   "homeContinueWatching": "Continue Watching",
   "homeDetails": "Details",
   "homeEmptyMessage": "Show the folder or the server they are on",
+  "homeEmptySignIn": "Sign in to bring everything over from your other devices",
   "homeEmptyTitle": "This is where your movies will be",
   "homeEpisodes": "Episodes",
   "homeFavorites": "Favorites",
@@ -4306,7 +4305,7 @@
   "@installCountNoticeTitle": {
     "description": "SUB-030: title of the one-time home card"
   },
-  "installCountNoticeWhere": "You can turn it off at any time: Settings → Profile → Privacy → «Count this install».",
+  "installCountNoticeWhere": "You can turn it off at any time: Settings → Profile → Privacy → “Count this install”.",
   "@installCountNoticeWhere": {
     "description": "SUB-030: where the switch is"
   },
@@ -4485,7 +4484,7 @@
   "@libraryDeleteFailed": {
     "description": "LIB-029: the delete failed."
   },
-  "libraryDeleteFolders": "Folders left empty",
+  "libraryDeleteFolders": "Whole folders",
   "@libraryDeleteFolders": {
     "description": "LIB-029: group of the folders deleted because they are left empty."
   },
@@ -4846,7 +4845,7 @@
   "libraryUnplayableDiscImage": "Disc images play from the library: add the folder with this image as a source, and the film opens with all its tracks.",
   "libraryUnplayableOk": "OK",
   "libraryUnplayableOther": "Kinolune can't play this file yet.",
-  "libraryUnplayableProtectedDisc": "This disc is copy-protected (AACS, BD+ or CSS). Kinolune doesn't remove protection, so it can't play it. Discs and images without protection play by themselves.",
+  "libraryUnplayableProtectedDisc": "This disc is copy-protected, so Kinolune can't play it.",
   "libraryUnplayableTitle": "This file can't be played",
   "libraryVersionCount": "{count, plural, one{{count} version} other{{count} versions}}",
   "@libraryVersionCount": {
@@ -5959,7 +5958,7 @@
       }
     }
   },
-  "newDeviceDoneTitle": "Settings from «{device}» are here",
+  "newDeviceDoneTitle": "Settings from “{device}” are here",
   "@newDeviceDoneTitle": {
     "description": "New device (UI-046): the phone's data arrived.",
     "placeholders": {
@@ -6014,7 +6013,7 @@
   "@newDeviceSendCodeHint": {
     "description": "Transfer screen (UI-046): how to find the code."
   },
-  "newDeviceSendDone": "«{device}» is set up: sources, profiles and settings are there.",
+  "newDeviceSendDone": "“{device}” is set up: sources, profiles and settings are there.",
   "@newDeviceSendDone": {
     "description": "Transfer screen (UI-046): the new device joined.",
     "placeholders": {
@@ -6036,7 +6035,7 @@
       }
     }
   },
-  "newDeviceSendTarget": "Transfer to «{device}»?",
+  "newDeviceSendTarget": "Transfer to “{device}”?",
   "@newDeviceSendTarget": {
     "description": "Transfer screen (UI-046): the new device's name from its QR code.",
     "placeholders": {
@@ -6053,7 +6052,7 @@
   "@newDeviceSendTitle": {
     "description": "Transfer screen on the phone (UI-046): title."
   },
-  "newDeviceSendWaiting": "Waiting for «{device}»… Keep this screen open.",
+  "newDeviceSendWaiting": "Waiting for “{device}”… Keep this screen open.",
   "@newDeviceSendWaiting": {
     "description": "Transfer screen (UI-046): the invitation is open.",
     "placeholders": {
@@ -6076,7 +6075,7 @@
   "nextcloudAddressHint": "cloud.example.com",
   "nextcloudAppPassword": "App password",
   "nextcloudAppPasswordHow": "Create an app password in your Nextcloud (Settings → Security → Devices & sessions) or ownCloud (Settings → Security → App passwords) and enter it here.",
-  "nextcloudBrowserHow": "The login page has opened in the browser. Sign in there and press «Grant access». Then come back here.",
+  "nextcloudBrowserHow": "The login page has opened in the browser. Sign in there and press “Grant access”. Then come back here.",
   "nextcloudBrowserOff": "This server does not offer the sign-in in the browser.",
   "nextcloudContinue": "Sign in in the browser",
   "nextcloudFinding": "Looking for the server…",
@@ -6105,10 +6104,10 @@
       }
     }
   },
-  "nextcloudIntro": "Enter the address of your Nextcloud. Its login page opens in the browser: sign in there and allow access. You do not type your Nextcloud password into Kinolune.",
+  "nextcloudIntro": "You sign in on its own page, in the browser.",
   "nextcloudLogin": "User name",
   "nextcloudNotNextcloud": "There is no Nextcloud at this address. Check the address, or add the server as WebDAV.",
-  "nextcloudNote": "Kinolune keeps only an app password for this device. You can revoke it at any time in Nextcloud: Settings → Security → Devices & sessions.",
+  "nextcloudNote": "Access can be revoked in Nextcloud: Settings → Security.",
   "nextcloudOpenAgain": "Open the login page again",
   "nextcloudRelink": "Sign in again",
   "nextcloudSignIn": "Sign in",
@@ -6299,7 +6298,7 @@
   "offlineActionPause": "Pause",
   "offlineActionRemove": "Remove from list",
   "offlineActionResume": "Resume",
-  "offlineActionRetry": "Retry",
+  "offlineActionRetry": "Try again",
   "offlineCancelDialog": "Keep",
   "offlineChooseVersion": "Which version to download?",
   "offlineDeleteBody": "“{title}” will be removed from this device. It stays in the library and plays from the source.",
@@ -6532,7 +6531,6 @@
       }
     }
   },
-  "onboardingModeServerBody": "The alpha-media server at home keeps one library and your progress for every device.",
   "onboardingModeTitle": "How will you watch?",
   "onboardingNext": "Next",
   "onboardingOpenHome": "Open home",
@@ -6550,6 +6548,7 @@
   "onboardingProfileNameHint": "For example, Alex",
   "onboardingProfileTitle": "Who is watching?",
   "onboardingServerFound": "Found on this network",
+  "onboardingServerLetsIn": "Your server is letting this device in. The films appear by themselves in a minute.",
   "onboardingServerNone": "No server found on this network.",
   "onboardingServerSearching": "Looking for servers on this network…",
   "onboardingServerSoonNote": "Connecting to a server comes in a later version. Until then, add folders and shares directly in the next step.",
@@ -6697,6 +6696,15 @@
       }
     }
   },
+  "outOfReachMany": "{count, plural, other{{count} sources are not answering}}",
+  "@outOfReachMany": {
+    "description": "That notice when three or more servers or disks are off.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "outOfReachMark": "not available right now",
   "@outOfReachMark": {
     "description": "UI-085: said after the title of a grey card."
@@ -6717,7 +6725,7 @@
   "@outOfReachOpenDownloads": {
     "description": "Button of that notice: opens the page of what is downloaded."
   },
-  "outOfReachPlaysHere": "What is downloaded plays now. The grey cards come back to life when it is on.",
+  "outOfReachPlaysHere": "What is downloaded plays now. The rest comes back by itself.",
   "@outOfReachPlaysHere": {
     "description": "Second line of that notice when something is downloaded on this device."
   },
@@ -6752,7 +6760,7 @@
       }
     }
   },
-  "outOfReachWait": "Turn it on and the grey cards come back to life by themselves.",
+  "outOfReachWait": "The grey cards come back to life once it answers again.",
   "@outOfReachWait": {
     "description": "Second line of that notice."
   },
@@ -6814,7 +6822,6 @@
   "personalNewCategory": "New category",
   "personalNoMatches": "No videos match the filter",
   "personalNoOpenLibrary": "Open or create a personal library first.",
-  "personalNoSources": "Add a source in Settings first.",
   "personalParentPin": "Personal libraries are set up by a grown-up",
   "@personalParentPin": {
     "description": "Under the parent PIN title: why a restricted profile is asked before a personal library is created or changed"
@@ -6925,7 +6932,7 @@
   "@plusPaywallElsewhere": {
     "description": "Page of the subscription, in place of the prices: the signed-in account has it from another store."
   },
-  "plusPaywallErrorAlreadyOwned": "You already have Kinolune+. Tap «Restore purchases».",
+  "plusPaywallErrorAlreadyOwned": "You already have Kinolune+. Tap “Restore purchases”.",
   "plusPaywallErrorNetwork": "No connection to the store. Check the internet and try again.",
   "plusPaywallErrorNotAllowed": "Purchases are turned off on this device.",
   "plusPaywallErrorStore": "The store isn't available right now. Try again later.",
@@ -7159,7 +7166,7 @@
   "profilesManage": "Manage profiles",
   "profilesManageSubtitle": "Add profiles, kid profiles, PINs and limits",
   "profilesMoreLimits": "More limits",
-  "profilesMoreLimitsNone": "Unrated videos, pictures, streams, folders",
+  "profilesMoreLimitsNone": "Unrated videos, pictures, streams",
   "profilesName": "Name",
   "profilesNameRequired": "Enter a name for the profile",
   "profilesNeedsParentPin": "Set a PIN on a profile without limits first: parental controls need a parent PIN.",
@@ -7443,7 +7450,7 @@
     }
   },
   "reviewConfirm": "Correct",
-  "reviewDoneChosen": "Saved: «{title}», details are loading",
+  "reviewDoneChosen": "Saved: “{title}”, details are loading",
   "@reviewDoneChosen": {
     "placeholders": {
       "title": {
@@ -7461,7 +7468,7 @@
     }
   },
   "reviewDoneNotMedia": "Saved: the files are in My videos now",
-  "reviewDoneRule": "New files in «{folder}» will be recognized the same way",
+  "reviewDoneRule": "New files in “{folder}” will be recognized the same way",
   "@reviewDoneRule": {
     "placeholders": {
       "folder": {
@@ -7501,7 +7508,7 @@
   "@reviewFolderSection": {
     "description": "META-035: heading of the type/numbering section of the fix recognition page."
   },
-  "reviewHashNoticeBody": "The name said «{oldTitle}», the hash says «{newTitle}»",
+  "reviewHashNoticeBody": "The name said “{oldTitle}”, the hash says “{newTitle}”",
   "@reviewHashNoticeBody": {
     "description": "One corrected file: the work from the name and the work from the hash.",
     "placeholders": {
@@ -7565,7 +7572,7 @@
   "@reviewIdRenameDone": {
     "description": "Fix recognition: snackbar after the rename."
   },
-  "reviewIdRenameHint": "The folder becomes «{name}»",
+  "reviewIdRenameHint": "The folder becomes “{name}”",
   "@reviewIdRenameHint": {
     "description": "Fix recognition: the new folder name before renaming.",
     "placeholders": {
@@ -7578,7 +7585,7 @@
   "@reviewIdRenameNothing": {
     "description": "Fix recognition: snackbar when the new name was taken."
   },
-  "reviewInboxEmpty": "Nothing to review. Titles the app is not sure about will appear here.",
+  "reviewInboxEmpty": "Titles the app is not sure about will appear here.",
   "reviewInboxSubtitle": "To check: {check}, without a match: {manual}",
   "@reviewInboxSubtitle": {
     "placeholders": {
@@ -7590,7 +7597,7 @@
       }
     }
   },
-  "reviewInboxSubtitleEmpty": "Nothing to check: every title is recognised or decided",
+  "reviewInboxSubtitleEmpty": "Nothing to check",
   "reviewInboxTitle": "To review",
   "reviewIsItThis": "Is it this?",
   "@reviewIsItThis": {
@@ -7786,7 +7793,7 @@
     }
   },
   "reviewPasteTitle": "Paste an ID or link",
-  "reviewPasteUnknown": "We can't read this. Paste a page link (themoviedb.org, thetvdb.com, anidb.net, myanimelist.net, shikimori.one) or an ID like «tvdb 81189».",
+  "reviewPasteUnknown": "We can't read this. Paste a page link (themoviedb.org, thetvdb.com, anidb.net, myanimelist.net, shikimori.one) or an ID like “tvdb 81189”.",
   "reviewRunChosen": "Now it is “{title}”",
   "@reviewRunChosen": {
     "description": "Going through the list: what was answered, beside «Undo». Nothing is saved yet.",
@@ -7846,7 +7853,7 @@
   "reviewStateCheck": "Check",
   "reviewStateManual": "No match",
   "reviewStripCheck": "This may be the wrong title: pick the right one or confirm",
-  "reviewStripChoose": "Choose «{title}»",
+  "reviewStripChoose": "Choose “{title}”",
   "@reviewStripChoose": {
     "placeholders": {
       "title": {
@@ -9432,9 +9439,10 @@
   "settingsAiEndpointKeyHint": "https only, for example https://api.example.com/v1",
   "settingsAiEndpointLabel": "OpenAI-compatible address",
   "settingsAiEndpointLocalHint": "For example http://localhost:11434/v1 (Ollama) or http://localhost:8080/v1 (llama.cpp)",
-  "settingsAiHint": "When no database recognises a title, your own model picks one of the works the search found. Its answer is only a hint: such matches are always marked «Check». Off by default.",
+  "settingsAiEndpointPhoneHint": "For example http://192.168.1.10:11434/v1: your computer with Ollama",
+  "settingsAiHint": "Suggests a title when no database knows it. Its matches are marked “Check”.",
   "settingsAiIncomplete": "Enter the address and the model name",
-  "settingsAiKeyHint": "Kept in the secure storage; sent only over https or to this computer. A local model usually needs none.",
+  "settingsAiKeyHint": "Kept in the secure storage; sent only over https or within this device. A local model usually needs none.",
   "settingsAiKeyLabel": "API key",
   "settingsAiMode": "Model",
   "settingsAiModeLocal": "Local model (llama.cpp, Ollama, LM Studio)",
@@ -9583,7 +9591,7 @@
   },
   "settingsAutoCheckNotYet": "Automatic check: at start, when you come back to the app and every 15 minutes",
   "settingsContinuousPlayback": "Continuous playback",
-  "settingsContinuousPlaybackSubtitle": "Offers the next episode when one ends",
+  "settingsContinuousPlaybackSubtitle": "The next episode starts by itself",
   "settingsDevicesCount": "{count, plural, =0{No paired devices} =1{1 paired device} other{{count} paired devices}}",
   "@settingsDevicesCount": {
     "placeholders": {
@@ -9727,7 +9735,7 @@
   "@settingsExtraProvidersTitle": {
     "description": "Settings, metadata: heading of the optional TheTVDB and Fanart.tv keys (META-012)."
   },
-  "settingsFanartHint": "A personal key from your fanart.tv profile brings new logos and clear art sooner, and turns them on in builds without the project key.",
+  "settingsFanartHint": "The personal key from your fanart.tv profile: new logos appear sooner.",
   "@settingsFanartHint": {
     "description": "Settings: hint under the Fanart.tv personal key field."
   },
@@ -9966,7 +9974,7 @@
   "settingsMusicGapless": "Gapless playback",
   "settingsMusicGaplessSubtitle": "The next track starts without a pause, as on the album.",
   "settingsMusicLyricsOnline": "Look up lyrics online",
-  "settingsMusicLyricsOnlineSubtitle": "Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent.",
+  "settingsMusicLyricsOnlineSubtitle": "On LRCLIB, by the artist, title, album and length of the track.",
   "settingsMusicReplayGain": "Volume levelling (ReplayGain)",
   "settingsMusicTitle": "Music",
   "settingsNavSidebar": "Sidebar",
@@ -10247,7 +10255,7 @@
   },
   "settingsRemoveSourceTitle": "Remove source?",
   "settingsReplayGainAlbum": "By album",
-  "settingsReplayGainAuto": "Automatic: by album when an album plays in order, else by track",
+  "settingsReplayGainAuto": "Automatic (album or track)",
   "settingsReplayGainOff": "Off",
   "settingsReplayGainTrack": "By track",
   "settingsResolutionMatch": "Match resolution",
@@ -10398,7 +10406,7 @@
     }
   },
   "settingsScanning": "Scanning…",
-  "settingsSearchEmpty": "No setting matches «{query}»",
+  "settingsSearchEmpty": "No setting matches “{query}”",
   "@settingsSearchEmpty": {
     "placeholders": {
       "query": {
@@ -10428,7 +10436,7 @@
     "description": "Settings section of the own Kinolune server."
   },
   "settingsShowTwitch": "Show Twitch",
-  "settingsShowTwitchSubtitle": "Adds the Twitch section to the tab bar and the sidebar.",
+  "settingsShowTwitchSubtitle": "A tab with live channels and chat",
   "settingsShowsTitle": "Shows",
   "settingsSkipInterval": "Skip interval",
   "settingsSkipIntervalSubtitle": "How far the skip buttons, arrow keys and a double tap on the video jump.",
@@ -10448,7 +10456,7 @@
   "@settingsSkipSegments": {
     "description": "Settings → Playback: what the player does in intros and credits (PLAY-011)."
   },
-  "settingsSkipSegmentsHint": "Intros and credits are found by comparing the episodes of a season while you watch; chapters named Opening or Credits count too.",
+  "settingsSkipSegmentsHint": "Intros and credits are found while you watch a season.",
   "settingsSourceUser": "as {username}",
   "@settingsSourceUser": {
     "placeholders": {
@@ -10475,16 +10483,16 @@
   },
   "settingsSourcesTitle": "Sources",
   "settingsSshRsaKeys": "RSA keys for SFTP",
-  "settingsSshRsaKeysSubtitle": "Older servers and keys need RSA. It has a known weakness (RUSTSEC-2023-0071): if everything works without it, leave it off.",
+  "settingsSshRsaKeysSubtitle": "Less secure. Only older servers need them.",
   "@settingsSshRsaKeysSubtitle": {
-    "description": "Keep RUSTSEC-2023-0071 as is."
+    "description": "RSA keys of SFTP sources; the library has a known weakness."
   },
   "settingsStorageSubtitle": "Posters and backdrops are kept on this device so they open fast and work offline.",
   "settingsStorageTitle": "Storage",
   "settingsSubtitlesSubtitle": "How subtitles look in the player",
   "settingsSubtitlesTitle": "Subtitles",
   "settingsTakeoverPause": "Pause when another device takes over",
-  "settingsTakeoverPauseSubtitle": "Starting the same title on another device of the family pauses it here.",
+  "settingsTakeoverPauseSubtitle": "When the same video starts on another device of the family.",
   "settingsTitleModelsDelete": "Delete translation models",
   "@settingsTitleModelsDelete": {
     "description": "Button (META-041) that deletes the downloaded title translation models."
@@ -10516,14 +10524,11 @@
   },
   "settingsTmdbHint": "Get a free key at themoviedb.org: Settings > API.",
   "settingsTmdbKeyLabel": "TMDB API key (v3) or read access token",
-  "settingsTmdbSubtitle": "Posters, backdrops and descriptions come from The Movie Database. Without a key {appName} still works with titles recognised from file names.",
-  "@settingsTmdbSubtitle": {
-    "placeholders": {
-      "appName": {
-        "type": "String"
-      }
-    }
+  "settingsTmdbKeyOdd": "This does not look like a TMDB key: it has 32 characters.",
+  "@settingsTmdbKeyOdd": {
+    "description": "Under the TMDB key field when what was typed cannot be a key"
   },
+  "settingsTmdbSubtitle": "Posters, backdrops and descriptions come from The Movie Database.",
   "settingsTmdbTitle": "Metadata (TMDB)",
   "settingsTrailersAlways": "Always",
   "@settingsTrailersAlways": {
@@ -10541,7 +10546,7 @@
   "@settingsTrailersInternet": {
     "description": "Switch: TMDB videos on YouTube and Vimeo."
   },
-  "settingsTrailersInternetSubtitle": "YouTube and Vimeo videos found through TMDB, in their official players. Off: only your own trailer files and your media server's.",
+  "settingsTrailersInternetSubtitle": "From YouTube and Vimeo. Off: only trailers you have yourself.",
   "@settingsTrailersInternetSubtitle": {
     "description": "Subtitle of the internet trailers switch."
   },
@@ -10558,8 +10563,8 @@
     "description": "Autoplay option: not over mobile data."
   },
   "settingsTrickplay": "Make seek previews",
-  "settingsTrickplaySubtitle": "Shows frames while you scrub. Videos without previews from Plex, Emby or Jellyfin get them made in the background while they play.",
-  "settingsTvdbHint": "TheTVDB is used only with your own key from your thetvdb.com account. Without it episodes are looked up in TMDB and TVmaze.",
+  "settingsTrickplaySubtitle": "Frames while seeking. If a video has none, they are made as you watch.",
+  "settingsTvdbHint": "The key of your thetvdb.com account.",
   "@settingsTvdbHint": {
     "description": "Settings: hint under the TheTVDB key field."
   },
@@ -10587,7 +10592,7 @@
   "@settingsTwitchAccountSignedOutHint": {
     "description": "TWI-032: under the signed-out account card."
   },
-  "settingsTwitchChatPauseAnimationsSubtitle": "Animated emotes in the chat stand still. Saves battery in a busy chat.",
+  "settingsTwitchChatPauseAnimationsSubtitle": "Saves battery in a busy chat",
   "@settingsTwitchChatPauseAnimationsSubtitle": {
     "description": "Subtitle of the Twitch chat setting that stops animated emotes."
   },
@@ -10607,6 +10612,7 @@
   "@settingsTwitchLiveNotifications": {
     "description": "Settings switch: \"X is live\" notifications for favourites."
   },
+  "settingsTwitchLiveQuietEndTitle": "Quiet hours end",
   "settingsTwitchLiveQuietFrom": "From",
   "@settingsTwitchLiveQuietFrom": {
     "description": "Quiet-hours dialog: start time row (TWI-050)."
@@ -10615,11 +10621,11 @@
   "@settingsTwitchLiveQuietHours": {
     "description": "Settings tile: hours during which live notifications arrive silently (TWI-050)."
   },
-  "settingsTwitchLiveQuietHoursOff": "Off: alerts with sound at any time",
+  "settingsTwitchLiveQuietHoursOff": "Notifications without sound at night",
   "@settingsTwitchLiveQuietHoursOff": {
     "description": "Subtitle of the quiet-hours tile while they are off (TWI-050)."
   },
-  "settingsTwitchLiveQuietHoursOn": "{from}–{to}: alerts arrive silently",
+  "settingsTwitchLiveQuietHoursOn": "{from}–{to}, without sound",
   "@settingsTwitchLiveQuietHoursOn": {
     "description": "Subtitle of the quiet-hours tile while they are on: the span, local time (TWI-050).",
     "placeholders": {
@@ -10633,11 +10639,12 @@
       }
     }
   },
+  "settingsTwitchLiveQuietStartTitle": "Quiet hours start",
   "settingsTwitchLiveQuietTo": "Until",
   "@settingsTwitchLiveQuietTo": {
     "description": "Quiet-hours dialog: end time row (TWI-050)."
   },
-  "settingsTwitchLiveSignIn": "Sign in to Twitch in the Streams section to get notifications.",
+  "settingsTwitchLiveSignIn": "Sign in to Twitch first",
   "@settingsTwitchLiveSignIn": {
     "description": "Subtitle of the live notifications switch when not signed in."
   },
@@ -10997,7 +11004,7 @@
   "@sourcesCloudFolderHelper": {
     "description": "Helper under the cloud folder field."
   },
-  "sourcesCloudIntro": "Your browser will open: sign in to {cloud} there and allow Kinolune to read your files. No password is typed into the app.",
+  "sourcesCloudIntro": "You sign in to {cloud} in the browser.",
   "@sourcesCloudIntro": {
     "description": "Cloud sign-in, first step. {cloud} is Google Drive, OneDrive or Dropbox.",
     "placeholders": {
@@ -11042,7 +11049,7 @@
   "@sourcesCloudMegaMfaHelper": {
     "description": "Helper under the MEGA 2FA code field."
   },
-  "sourcesCloudMegaNote": "The password is used only to sign in and is not saved: Kinolune keeps the session in the system's secure storage. MEGA files are decrypted on this device.",
+  "sourcesCloudMegaNote": "The password is not saved. Files are decrypted on this device.",
   "@sourcesCloudMegaNote": {
     "description": "Note under the MEGA sign-in."
   },
@@ -11106,14 +11113,14 @@
   "@sourcesDetails": {
     "description": "An entry of the menu of a source: where it is, who signs in, when it was looked through."
   },
-  "sourcesDlnaNote": "DLNA servers usually show up by themselves under “On this network”. By hand, enter the address of the device description (often rootDesc.xml or description.xml). No sign-in: DLNA is open to the whole home network.",
+  "sourcesDlnaNote": "DLNA servers usually show up by themselves. The address is only for one that did not.",
   "sourcesDlnaUrlHint": "http://192.168.1.10:8200/rootDesc.xml",
   "@sourcesDlnaUrlHint": {
     "description": "Example address of a DLNA server's device description in the empty field."
   },
   "sourcesEdit": "Edit",
   "sourcesEditTitle": "Edit source",
-  "sourcesEmbyLocalUserNote": "Sign in with a user of this server. Emby Connect accounts are not supported: give the user a password in the server's settings.",
+  "sourcesEmbyLocalUserNote": "A user of this server. Emby Connect does not work.",
   "@sourcesEmbyLocalUserNote": {
     "description": "Under the Emby sign-in form. Emby Connect is Emby's online account service; keep the name."
   },
@@ -11248,13 +11255,13 @@
   "@sourcesFormHostHint": {
     "description": "Example server name in the empty field."
   },
-  "sourcesFormNfsUrlHelper": "The folder is the path on the server, starting with the export: /volume1/Video. No folder shows all exports (NFSv4). The source is read-only.",
+  "sourcesFormNfsUrlHelper": "The path on the server: /volume1/Video. Read-only.",
   "sourcesFormNfsUrlHint": "nfs://nas.local/volume1/Video",
   "@sourcesFormNfsUrlHint": {
     "description": "Example NFS address in the empty field."
   },
   "sourcesFormNfsUser": "User number (optional)",
-  "sourcesFormNfsUserHelper": "NFS has no passwords: the server decides by your device's address. If it still denies access, enter the number of a user who may read the folder: 1000, or with the group 1000:100 (“id” on the server shows them).",
+  "sourcesFormNfsUserHelper": "If the server denies access: the number of a user who may read the folder, 1000 or 1000:100.",
   "@sourcesFormNfsUserHelper": {
     "description": "Keep the numbers and the command name id as they are."
   },
@@ -11276,9 +11283,9 @@
   "sourcesFormSmbVersionSmb2": "SMB 2 or newer",
   "sourcesFormSmbVersionSmb3": "SMB 3 only",
   "sourcesFormSshHostKey": "Server key",
-  "sourcesFormSshHostKeyHelper": "Saved on the first connection; a server with another key is refused. Clear it only if the server was reinstalled.",
+  "sourcesFormSshHostKeyHelper": "Clear it only if the server was reinstalled.",
   "sourcesFormSshKey": "Private key (optional)",
-  "sourcesFormSshKeyHelper": "Paste the key file (OpenSSH, PEM or PuTTY) to sign in with it; the password field is then its passphrase. Kept in the system keystore.",
+  "sourcesFormSshKeyHelper": "Paste the key file. The password field is then its passphrase.",
   "sourcesFormSubfolder": "Folder inside the share (optional)",
   "sourcesFormSubfolderHint": "Movies",
   "@sourcesFormSubfolderHint": {
@@ -11338,7 +11345,7 @@
     "description": "Example Jellyfin server address in the empty field."
   },
   "sourcesJellyfinAltAddresses": "Other addresses",
-  "sourcesJellyfinAltAddressesHelper": "One per line. Tried when the main address does not answer, for example a public address for when you are away.",
+  "sourcesJellyfinAltAddressesHelper": "One per line. Used when the main one does not answer.",
   "sourcesJellyfinGetCode": "Get a code",
   "sourcesJellyfinModePassword": "Password",
   "@sourcesJellyfinModePassword": {
@@ -11519,7 +11526,7 @@
   "@sourcesPlaceCloud": {
     "description": "Add a source: the place «cloud»."
   },
-  "sourcesPlaceDeviceHint": "The disk of this device or one plugged into it",
+  "sourcesPlaceDeviceHint": "In its storage or on a drive plugged into it",
   "@sourcesPlaceDeviceHint": {
     "description": "What the place «a folder on this device» covers."
   },
@@ -11557,7 +11564,7 @@
   "sourcesPlexCodeExpired": "The code has expired. Get a new one.",
   "sourcesPlexConnecting": "Looking for the best connection to the server…",
   "sourcesPlexContinue": "Continue",
-  "sourcesPlexIntro": "Sign in with your Plex account: a code appears here, and you enter it at plex.tv/link on your phone or computer. You do not type your Plex password into Kinolune.",
+  "sourcesPlexIntro": "A code appears here: enter it at plex.tv/link on your phone or computer.",
   "sourcesPlexLinkHow": "Open {url} on a phone or computer where you are signed in to Plex and enter this code.",
   "@sourcesPlexLinkHow": {
     "description": "Under the sign-in code. {url} is plex.tv/link.",
@@ -11791,7 +11798,7 @@
       }
     }
   },
-  "sourcesSpeedLine": "Speed {speed} · response {latency}",
+  "sourcesSpeedLine": "{speed} · response {latency}",
   "@sourcesSpeedLine": {
     "placeholders": {
       "speed": {
@@ -12095,7 +12102,7 @@
   "subtitlesFontSerif": "Serif",
   "subtitlesFontSmallCaps": "Small caps",
   "subtitlesHdrBrightness": "Brightness over HDR video",
-  "subtitlesHdrBrightnessHint": "How bright white subtitles are when the picture is shown in HDR. 203 nits is the reference white.",
+  "subtitlesHdrBrightnessHint": "How bright white subtitles are over an HDR picture.",
   "subtitlesHdrBrightnessValue": "{nits} nits",
   "@subtitlesHdrBrightnessValue": {
     "placeholders": {
@@ -12109,7 +12116,7 @@
   "subtitlesLookLarge": "Large",
   "subtitlesLookPlate": "On a plate",
   "subtitlesLookSystem": "System",
-  "subtitlesOnlineAccountHint": "Without signing in, OpenSubtitles allows a few downloads a day per network address; a free account gets more. The password stays in the device's secure storage and is sent only to OpenSubtitles.",
+  "subtitlesOnlineAccountHint": "With a free account there are more downloads a day.",
   "subtitlesOnlineApiKey": "Your own API key (optional)",
   "subtitlesOnlineApiKeyRequired": "OpenSubtitles API key",
   "subtitlesOnlineCheck": "Check",
@@ -12121,7 +12128,7 @@
   "subtitlesOnlineKeyHint": "The app's key is built in: your own key is only needed if you want to use it instead.",
   "subtitlesOnlineLogin": "OpenSubtitles login",
   "subtitlesOnlineNoAccount": "Not signed in: the download limit is per network address",
-  "subtitlesOnlineNoKeyHint": "This build has no OpenSubtitles key. Get a free key at opensubtitles.com (Profile → API consumers) and paste it here.",
+  "subtitlesOnlineNoKeyHint": "A free key: opensubtitles.com, Profile → API consumers.",
   "subtitlesOnlinePassword": "Password",
   "subtitlesOnlinePlusKeyHint": "Subtitles come through Kinolune+: your own key is only needed if you want to use it instead.",
   "subtitlesOnlineQuota": "Signed in. Downloads left today: {left} of {allowed}",
@@ -12142,7 +12149,7 @@
   "@subtitlesOnlineSubdlKey": {
     "description": "Settings, subtitles from the internet: the user's own key for SubDL, the second subtitle source (PLAY-016); shown only when the build has no SubDL key."
   },
-  "subtitlesOnlineSubdlKeyHint": "SubDL is a second source of subtitles. Get a free key at subdl.com (sign in → API) and paste it here; without it only OpenSubtitles is searched.",
+  "subtitlesOnlineSubdlKeyHint": "A second source of subtitles. A free key: subdl.com, sign in → API.",
   "@subtitlesOnlineSubdlKeyHint": {
     "description": "Settings, subtitles from the internet: hint under the SubDL key field (PLAY-016)."
   },
@@ -12153,7 +12160,7 @@
   "subtitlesOnlineSubtitle": "In the player: Subtitles → Find subtitles. The source is OpenSubtitles.com.",
   "subtitlesOnlineTitle": "Subtitles from the internet",
   "subtitlesOverrideAss": "Override ASS styles",
-  "subtitlesOverrideAssOff": "ASS subtitles (often anime) keep their own fonts, colors, positions and karaoke. The style above applies to plain text.",
+  "subtitlesOverrideAssOff": "ASS subtitles, common in anime, keep their own look.",
   "subtitlesOverrideAssOn": "ASS subtitles are shown as plain text in the style above.",
   "subtitlesPercent": "{percent} %",
   "@subtitlesPercent": {
@@ -13713,7 +13720,7 @@
     "description": "Snack bar after removing a finished download or recording from the list, with Undo."
   },
   "twitchDownloadResume": "Resume",
-  "twitchDownloadRetry": "Retry",
+  "twitchDownloadRetry": "Try again",
   "twitchDownloadRetrying": "Will retry",
   "twitchDownloadRunning": "Downloading",
   "twitchDownloadWaiting": "Waiting",
@@ -13786,7 +13793,7 @@
   },
   "twitchFilterOffline": "Offline",
   "twitchFollow": "Follow",
-  "twitchFollowOpened": "{name} is in your Kinolune favorites. Press «Follow» on Twitch and come back — the button will update.",
+  "twitchFollowOpened": "{name} is in your Kinolune favorites. Press “Follow” on Twitch and come back — the button will update.",
   "@twitchFollowOpened": {
     "placeholders": {
       "name": {
@@ -13794,7 +13801,7 @@
       }
     }
   },
-  "twitchFollowQrHint": "The channel is in your Kinolune favorites. To follow it on Twitch, scan the code with your phone and press «Follow».",
+  "twitchFollowQrHint": "The channel is in your Kinolune favorites. To follow it on Twitch, scan the code with your phone and press “Follow”.",
   "twitchFollowing": "Following",
   "twitchFollowingOnTwitch": "Following on Twitch ✓",
   "twitchFollowingSignIn": "Sign in with Twitch to see the channels you follow.",
@@ -13814,6 +13821,7 @@
   "@twitchHistoryDeleteAllAsk": {
     "description": "Question before deleting the whole history."
   },
+  "twitchHistoryDeleteAllNone": "The conversations of this profile and the recent chat go.",
   "twitchHistoryDeleteAllWhat": "All conversations of this profile go ({count}), and the recent chat with them.",
   "@twitchHistoryDeleteAllWhat": {
     "description": "What is deleted with the whole history; {count} is twitchHistoryLines.",
@@ -14086,7 +14094,7 @@
   "@twitchHistorySettings": {
     "description": "Settings page of the Twitch chat history."
   },
-  "twitchHistorySettingsHint": "What is kept, how much space it takes, deleting it",
+  "twitchHistorySettingsHint": "Keeping, syncing and deleting",
   "@twitchHistorySettingsHint": {
     "description": "Under the entry of the chat history settings."
   },
@@ -14122,7 +14130,7 @@
   "@twitchHistorySyncAsk": {
     "description": "Asked once in the history."
   },
-  "twitchHistorySyncHint": "Over your home network, your sync folder and, with Kinolune+, the cloud. Always encrypted: only the devices of your family can read it.",
+  "twitchHistorySyncHint": "Encrypted, only for the devices of your family; with Kinolune+ also through the cloud",
   "@twitchHistorySyncHint": {
     "description": "How conversations are synced."
   },
@@ -15274,9 +15282,9 @@
     "description": "TV panel button: a card on the phone plays this stream there."
   },
   "twitchUnfollow": "Unfollow",
-  "twitchUnfollowMessage": "The channel leaves your Kinolune favorites. Twitch lets apps only read follows, so the channel page opens on Twitch: press «Unfollow» there.",
-  "twitchUnfollowOpened": "Press «Unfollow» on Twitch and come back — the button will update.",
-  "twitchUnfollowQrHint": "The channel left your Kinolune favorites. To unfollow it on Twitch, scan the code with your phone and press «Unfollow».",
+  "twitchUnfollowMessage": "The channel leaves your Kinolune favorites. Twitch lets apps only read follows, so the channel page opens on Twitch: press “Unfollow” there.",
+  "twitchUnfollowOpened": "Press “Unfollow” on Twitch and come back — the button will update.",
+  "twitchUnfollowQrHint": "The channel left your Kinolune favorites. To unfollow it on Twitch, scan the code with your phone and press “Unfollow”.",
   "twitchUnfollowTitle": "Unfollow {name}?",
   "@twitchUnfollowTitle": {
     "placeholders": {

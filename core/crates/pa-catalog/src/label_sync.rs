@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Sync of the user's categories, tags and ratings (SYNC-013, ADR-0111)
-//! between paired devices.
+//! Sync of the user's categories, tags, ratings (SYNC-013, ADR-0111) and
+//! favorites (BUG-656) between paired devices.
 //!
 //! The labels of LIB-022 travel as ops of `pa-sync`, one last-writer-wins
 //! register each ([`OpBody::register`]):
@@ -9,7 +9,9 @@
 //!   `user_categories.sync_id`, with its name;
 //! - `category.item`: an item in a category or not;
 //! - `tag.set`: a tag on an item or not, the tag known by its `name_key`;
-//! - `rating.set`: the existing op, stars × 2 (`0..=10`).
+//! - `rating.set`: the existing op, stars × 2 (`0..=10`);
+//! - `favorite.set`: an item in the favorites or not. Whether it is shown
+//!   on Home stays a choice of each device.
 //!
 //! Items are named by stable refs, never by local row ids (ADR-0079): the
 //! media key of an item (`tmdb:movie:…`, `tmdb:episode:…`, `file:…`, the
@@ -40,7 +42,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use pa_library::labels::{self, MAIN_SPACE, Scope};
-use pa_library::lists::Entry;
+use pa_library::lists::{self, Entry};
 use pa_library::rusqlite::{Connection, OptionalExtension, params};
 use pa_model::MediaKey;
 use pa_sync::matching::{MAX_ALIASES, parse_aliases};
@@ -63,6 +65,7 @@ pub(crate) fn is_label_op(body: &OpBody) -> bool {
             | OpBody::CategoryItem { .. }
             | OpBody::TagSet { .. }
             | OpBody::Rating { .. }
+            | OpBody::Favorite { .. }
     )
 }
 
@@ -207,7 +210,8 @@ fn profile_of(body: &OpBody) -> &str {
         | OpBody::CategoryDelete { profile, .. }
         | OpBody::CategoryItem { profile, .. }
         | OpBody::TagSet { profile, .. }
-        | OpBody::Rating { profile, .. } => profile,
+        | OpBody::Rating { profile, .. }
+        | OpBody::Favorite { profile, .. } => profile,
         _ => "",
     }
 }
@@ -404,6 +408,7 @@ enum Value {
     Tagged(bool),
     /// Stars 1–5.
     Rating(Option<u8>),
+    Favorite(bool),
 }
 
 /// Stars of a `rating.set` value (`0..=10`; 0 clears).
@@ -418,6 +423,7 @@ fn value_of(body: &OpBody) -> Option<Value> {
         OpBody::CategoryItem { member, .. } => Value::Member(*member),
         OpBody::TagSet { tagged, .. } => Value::Tagged(*tagged),
         OpBody::Rating { rating, .. } => Value::Rating(stars_of(*rating)),
+        OpBody::Favorite { favorite, .. } => Value::Favorite(*favorite),
         _ => return None,
     })
 }
@@ -479,6 +485,16 @@ fn body_with(body: &OpBody, value: Value) -> Option<OpBody> {
             profile: profile.clone(),
             target: target.clone(),
             rating: stars.map(|s| s * 2),
+        },
+        (
+            OpBody::Favorite {
+                profile, target, ..
+            },
+            Value::Favorite(favorite),
+        ) => OpBody::Favorite {
+            profile: profile.clone(),
+            target: target.clone(),
+            favorite,
         },
         _ => return None,
     })
@@ -566,6 +582,12 @@ fn local_value(
             };
             Some(Value::Rating(labels::rating(conn, profile_id, &e)?))
         }
+        OpBody::Favorite { target, .. } => {
+            let Some(e) = entry(target)? else {
+                return Ok(None);
+            };
+            Some(Value::Favorite(lists::is_favorite(conn, profile_id, &e)?))
+        }
         _ => None,
     })
 }
@@ -645,6 +667,18 @@ fn local_labels(
                 );
             }
         }
+        for f in lists::favorites(conn, profile_id, false)? {
+            if let Some((t, aliases)) = target(&f.entry)? {
+                put(
+                    OpBody::Favorite {
+                        profile: profile.clone(),
+                        target: t,
+                        favorite: true,
+                    },
+                    aliases,
+                );
+            }
+        }
     }
     Ok(out)
 }
@@ -657,7 +691,7 @@ pub(crate) type Record<'a> = dyn FnMut(&Connection, OpBody, Vec<String>) -> Resu
 
 /// Records ops for every label change of the main library not sent yet:
 /// new and renamed categories, deleted ones, items put in or taken out,
-/// tags, ratings. Parked ops of other devices are retried first. `record`
+/// tags, ratings, favorites. Parked ops of other devices are retried first. `record`
 /// stamps an op with its aliases and queues it in the outbox of `conn`.
 /// Returns the number of ops recorded. Call it inside a transaction.
 pub(crate) fn reconcile(conn: &Connection, record: &mut Record<'_>) -> Result<usize, Error> {
@@ -869,6 +903,18 @@ fn write(conn: &Connection, op: &Op, now: i64) -> Result<Outcome, Error> {
                 now,
             )?)
         }
+        OpBody::Favorite {
+            target, favorite, ..
+        } => {
+            let Some(e) = entry(target)? else {
+                return Ok(Outcome::Parked);
+            };
+            Outcome::Applied(if *favorite {
+                lists::add_favorite(conn, profile_id, &e, now)?
+            } else {
+                lists::remove_favorite(conn, profile_id, &e)?
+            })
+        }
         _ => Outcome::Applied(false),
     })
 }
@@ -1009,6 +1055,18 @@ fn local_form(conn: &Connection, op: &Op) -> Result<Option<OpBody>, Error> {
                 profile: profile.to_owned(),
                 target: t,
                 rating: *rating,
+            }
+        }
+        OpBody::Favorite {
+            target, favorite, ..
+        } => {
+            let Some(t) = local_target(target)? else {
+                return Ok(None);
+            };
+            OpBody::Favorite {
+                profile: profile.to_owned(),
+                target: t,
+                favorite: *favorite,
             }
         }
         _ => return Ok(None),

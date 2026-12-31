@@ -1182,8 +1182,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           ),
         if (_found case final found?)
           found.isEmpty
-              ? SliverFillRemaining(
-                  hasScrollBody: false,
+              ? EmptySliver(
                   child: EmptyState(
                     icon: Icons.search_off,
                     art: EmptyArt.search,
@@ -1226,8 +1225,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                   .isNotEmpty)
             const SliverToBoxAdapter(child: SizedBox.shrink())
           else if (total == 0)
-            SliverFillRemaining(
-              hasScrollBody: false,
+            EmptySliver(
               child: EmptyState(
                 icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
                 art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
@@ -1461,11 +1459,7 @@ class _Toolbar extends StatelessWidget {
   /// The filters by kind, each with its heading in the phone's sheet.
   List<(String, List<Widget>)> groups(AppLocalizations l) {
     final f = facets;
-    final decades = <int>[
-      if (f != null && f.yearMin != null && f.yearMax != null)
-        for (var y = f.yearMax! ~/ 10 * 10; y >= f.yearMin! ~/ 10 * 10; y -= 10)
-          y,
-    ];
+    final decades = f?.decades ?? const <int>[];
     return [
       (
         l.libraryFilterState,
@@ -2124,95 +2118,103 @@ class _ListRow extends StatelessWidget {
     ].where((s) => s.isNotEmpty).join('  ·  ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: KFocusable(
-        onActivate: onTap,
-        onContextMenu: onContextMenu,
-        onHighlightChange: onHighlight,
-        focusScale: d.focusScaleButton,
-        light: false,
-        semanticLabel: item.title,
-        builder: (context, focused) => AnimatedContainer(
-          duration: KMotion.focus,
-          decoration: BoxDecoration(
-            color: focused ? KColors.hover : Colors.transparent,
-            borderRadius: BorderRadius.circular(d.controlRadius),
-          ),
-          padding: const EdgeInsets.all(6),
-          child: Row(
-            children: [
-              AspectRatio(
-                aspectRatio: 2 / 3,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(d.cardRadius / 2),
-                  // UI-068: a watched title's poster is muted.
-                  // UI-085: and has no colour while its server is off.
-                  child: ReachBuilder(
-                    id: item.id,
-                    builder: (context, away) => TvShade(
-                      focused: focused,
-                      child: ReachArt(
-                        away: away,
-                        child: WatchedDim(
-                          watched: b?.state == WatchState.watched,
-                          highlighted: focused,
-                          child: PosterArt(item: item),
+      child: ReachBuilder(
+        id: item.id,
+        builder: (context, off) => KFocusable(
+          onActivate: onTap,
+          onContextMenu: onContextMenu,
+          onHighlightChange: onHighlight,
+          focusScale: d.focusScaleButton,
+          light: false,
+          // What the poster of the grid says too.
+          semanticLabel: [
+            item.title,
+            if (off) l.outOfReachMark,
+            if (b?.progress case final p?) l.watchedPercent((p * 100).round()),
+          ].join(', '),
+          builder: (context, focused) => AnimatedContainer(
+            duration: KMotion.focus,
+            decoration: BoxDecoration(
+              color: focused ? KColors.hover : Colors.transparent,
+              borderRadius: BorderRadius.circular(d.controlRadius),
+            ),
+            padding: const EdgeInsets.all(6),
+            child: Row(
+              children: [
+                AspectRatio(
+                  aspectRatio: 2 / 3,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(d.cardRadius / 2),
+                    // UI-068: a watched title's poster is muted.
+                    // UI-085: and has no colour while its server is off.
+                    child: ReachBuilder(
+                      id: item.id,
+                      builder: (context, away) => TvShade(
+                        focused: focused,
+                        child: ReachArt(
+                          away: away,
+                          child: WatchedDim(
+                            watched: b?.state == WatchState.watched,
+                            highlighted: focused,
+                            child: PosterArt(item: item),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ExcludeSemantics(
-                      child: Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                    ),
-                    if (meta.isNotEmpty)
-                      Text(
-                        meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall,
-                      ),
-                    if (b?.progress case final p?) ...[
-                      const SizedBox(height: 6),
-                      SizedBox(
-                        width: 120,
-                        child: LiveProgress(
-                          itemId: item.id,
-                          builder: (context, live) => KProgressBar(
-                            key: ValueKey('badge-progress-${item.id}'),
-                            value: live?.fraction ?? p,
-                            height: 3,
-                          ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
                         ),
                       ),
+                      if (meta.isNotEmpty)
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall,
+                        ),
+                      if (b?.progress case final p?) ...[
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          width: 120,
+                          child: LiveProgress(
+                            itemId: item.id,
+                            builder: (context, live) => KProgressBar(
+                              key: ValueKey('badge-progress-${item.id}'),
+                              value: live?.fraction ?? p,
+                              height: 3,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              if (isNew) ...[
+                if (isNew) ...[
+                  const SizedBox(width: 8),
+                  _NewLabel(key: ValueKey('badge-new-${item.id}')),
+                ],
+                if (b != null && b.progress == null) ...[
+                  const SizedBox(width: 8),
+                  _StateMark(
+                    key: ValueKey('badge-${b.state.name}-${item.id}'),
+                    state: b.state,
+                  ),
+                ],
                 const SizedBox(width: 8),
-                _NewLabel(key: ValueKey('badge-new-${item.id}')),
               ],
-              if (b != null && b.progress == null) ...[
-                const SizedBox(width: 8),
-                _StateMark(
-                  key: ValueKey('badge-${b.state.name}-${item.id}'),
-                  state: b.state,
-                ),
-              ],
-              const SizedBox(width: 8),
-            ],
+            ),
           ),
         ),
       ),

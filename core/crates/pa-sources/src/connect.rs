@@ -18,8 +18,9 @@ use crate::manager::Stored;
 use crate::model::SpeedSample;
 use crate::relocate;
 use crate::{
-    Error, Result, ServerAddress, SmbAddress, SmbEncryption, SmbVersion, SourceKind, SourceManager,
-    SourceStatus, file_uri_to_path, now_ms, scrub, ssh_auth,
+    Error, PasswordChange, Result, ServerAddress, SmbAddress, SmbEncryption, SmbVersion,
+    SourceKind, SourceManager, SourceStatus, SourceUpdate, file_uri_to_path, now_ms, scrub,
+    ssh_auth,
 };
 
 /// Limits of [`SourceManager::speed_test`].
@@ -441,6 +442,34 @@ impl SourceManager {
             self.learn_lan_name(id);
         }
         Ok(self.get(id)?.status)
+    }
+
+    /// Whether the source would open after `update`: its root is listed with
+    /// the new settings and nothing is saved, so that a mistyped password
+    /// does not replace the one that works (nor go to the other devices).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Source`] when it would not, with the password masked;
+    /// [`Error::Invalid`] as [`update`](Self::update).
+    pub fn try_update(&self, id: i64, update: &SourceUpdate) -> Result<()> {
+        let mut stored = self.stored(id)?;
+        let password = match &update.password {
+            PasswordChange::Keep => self.password_of(&stored)?,
+            PasswordChange::Clear => None,
+            PasswordChange::Set(p) => {
+                crate::manager::password(stored.source.kind, Some(p))?.cloned()
+            }
+        };
+        stored.source = Self::changed(stored.source, update)?;
+        if stored.source.kind == SourceKind::Sftp {
+            // The key of the tried server is learned when it is saved.
+            stored.source.id = 0;
+        }
+        let masked = password.clone();
+        backend(self, &stored, password)
+            .and_then(|vfs| vfs.list(&VfsPath::root()).map(|_| ()))
+            .map_err(|e| source_error(id, &e, masked.as_ref()))
     }
 
     /// Lists folder `dir` of the source (`""` or `/` = its root), live

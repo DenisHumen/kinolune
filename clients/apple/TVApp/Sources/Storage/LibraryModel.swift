@@ -40,7 +40,7 @@ final class LibraryModel: ObservableObject {
             do {
                 storage = try LibraryStorage(layout: layout())
             } catch {
-                status = .unavailable(String(describing: error))
+                status = .unavailable(BrowseModel.describe(error))
                 return
             }
         }
@@ -63,7 +63,7 @@ final class LibraryModel: ObservableObject {
             try storage.purgeCache()
             CachedImageLoader.shared.forget()
         } catch {
-            status = .unavailable(String(describing: error))
+            status = .unavailable(BrowseModel.describe(error))
             return
         }
         await recover(force: true)
@@ -79,7 +79,7 @@ final class LibraryModel: ObservableObject {
             if report.cacheWasMissing { lastRecovery = report }
             status = .ready
         } catch {
-            status = .unavailable(String(describing: error))
+            status = .unavailable(BrowseModel.describe(error))
         }
         await refreshNumbers()
     }

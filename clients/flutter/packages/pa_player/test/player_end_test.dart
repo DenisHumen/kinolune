@@ -139,7 +139,10 @@ void main() {
       await t.pump();
       await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await t.pump();
-      expect(h.engine.calls.last, startsWith('seek:71'));
+      final calls = h.engine.calls;
+      expect(calls.where((c) => c.startsWith('seek:')).last, 'seek:7190000');
+      expect(h.engine.state.value.playing, isTrue);
+      expect(_key('up-next'), findsNothing);
       await _close(t);
     });
   });
@@ -220,7 +223,10 @@ void main() {
       await t.pump();
       await t.sendKeyEvent(LogicalKeyboardKey.mediaTrackPrevious);
       await t.pump();
-      expect(h.engine.calls.last, 'seek:0');
+      expect(h.engine.calls.sublist(h.engine.calls.length - 2), [
+        'seek:0',
+        'play',
+      ]);
       expect(h.engine.uris, ['/m/e1.mkv']);
       await _close(t);
     });

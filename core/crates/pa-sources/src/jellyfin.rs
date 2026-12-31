@@ -291,14 +291,7 @@ impl SourceManager {
         libraries: Vec<String>,
     ) -> Result<Source> {
         let name = name.map(str::trim).filter(|n| !n.is_empty()).map_or_else(
-            || {
-                let s = account.server.server_name.trim();
-                if s.is_empty() {
-                    account.kind.name().to_owned()
-                } else {
-                    s.to_owned()
-                }
-            },
+            || server_title(account.kind, &account.server.server_name),
             str::to_owned,
         );
         let (main, alt) = account
@@ -558,6 +551,19 @@ impl SourceManager {
     }
 }
 
+/// What a server without a name of the user's is called: as it calls
+/// itself, unless that is nothing or the id of its container (a server in
+/// Docker takes the host name, `f571e3615aed`), which says nothing to anyone.
+fn server_title(kind: ServerKind, own: &str) -> String {
+    let own = own.trim();
+    let container = own.len() == 12 && own.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    if own.is_empty() || container {
+        kind.name().to_owned()
+    } else {
+        own.to_owned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -583,6 +589,16 @@ mod tests {
             SourceKind::Emby
         );
         assert!(SourceKind::Emby.is_media_server() && !SourceKind::Smb.is_media_server());
+    }
+
+    #[test]
+    fn a_server_is_not_called_by_the_id_of_its_container() {
+        let title = |own| server_title(ServerKind::Jellyfin, own);
+        assert_eq!(title("f571e3615aed"), "Jellyfin");
+        assert_eq!(title("  "), "Jellyfin");
+        assert_eq!(title("Living room"), "Living room");
+        assert_eq!(title("cafe"), "cafe");
+        assert_eq!(server_title(ServerKind::Emby, "0123456789ab"), "Emby");
     }
 
     #[test]

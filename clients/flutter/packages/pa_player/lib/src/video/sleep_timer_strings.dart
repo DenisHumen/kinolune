@@ -69,7 +69,7 @@ class SleepTimerStrings {
 
   /// The section of the panel.
   String get askSection => _t(
-    '«Are you still watching?»',
+    '“Are you still watching?”',
     '«Вы ещё смотрите?»',
     '«Ви ще дивитеся?»',
   );

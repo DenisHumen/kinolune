@@ -13,12 +13,17 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/widgets/artwork.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
 import 'package:kinolune/notices/new_media_banner.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/notices/notice_feeds.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -575,6 +580,49 @@ void main() {
         expect(m.episodeCount, isNotNull);
       }
       expect(_action, findsOneWidget);
+    });
+
+    testWidgets('BUG-654: what came with a source of another device is not '
+        'news, the next film is', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final s = await demoServices(empty: true, sync: FakeDeviceSync.demo());
+      await s.completeOnboarding();
+      await t.pumpWidget(testApp(s));
+      await settle(t);
+      await s.sourceManager.create(
+        const SourceDraft(
+          type: SourceType.smb,
+          name: 'NAS',
+          address: 'smb://nas/media',
+          sync: SourceSyncMode.settings,
+        ),
+      );
+      await s.arrivedForTest();
+      for (var i = 0; i < 20; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await settle(t, 2);
+      }
+      final library = s.library as FakeLibrary;
+      final came = await library.recentlyAdded(kind: ItemKind.movie).first;
+      expect(came, isNotEmpty);
+      expect(s.notices.current, isNull);
+      library.addItems([
+        LibraryItem(
+          id: 'm-new',
+          kind: ItemKind.movie,
+          title: 'Metropolis',
+          year: 1927,
+          filePath: '/media/Metropolis (1927).mkv',
+          posterUrl: '${kDemoArtScheme}metropolis',
+          addedAt: DateTime.now().add(const Duration(seconds: 1)),
+        ),
+      ]);
+      await settle(t, 6);
+      await t.pump(NoticeFeeds.artWait);
+      await settle(t, 6);
+      expect(s.notices.current?.itemId, 'm-new');
     });
   });
 

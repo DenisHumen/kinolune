@@ -42,7 +42,8 @@ AskAppleSheet? appleSheetHere() =>
     ? askAppleSheet
     : null;
 
-@visibleForTesting
+/// The system sign-in windows of this device: Apple's own and the one for a
+/// page (sign_in_window.dart).
 const appleSheetChannel = MethodChannel('app.kinolune/apple_sign_in');
 
 /// Whether the system draws the button «Sign in with Apple» itself

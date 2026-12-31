@@ -141,6 +141,7 @@ api_key() {
   printf %s "$id" | put "$env" "$id_secret"
   printf %s "$ISSUER" | put "$env" "$issuer_secret"
   mv "$found" "$DIR/$name-$id.p8"
+  chmod 600 "$DIR/$name-$id.p8"
   say '✓ готово'
 }
 

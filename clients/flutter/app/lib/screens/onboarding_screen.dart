@@ -19,7 +19,9 @@
 // sources; the library (empty home and grids, Sources) and Settings →
 // About open it again.
 
+import '../account/account_controller.dart';
 import '../account/account_entry.dart';
+import '../account/start_sign_in.dart';
 import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
@@ -122,6 +124,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool get _only => widget.initialStep == OnboardingStep.sources;
 
   void _go(int by) {
+    // The first step shares no button with the others, so the pressed one goes
+    // away. The scope would hand the remote back to where it was before, the
+    // language or «Skip» in the corner, and one more OK left the setup
+    // (BUG-665). Without that memory the new step's own action takes it.
+    if (_step == OnboardingStep.welcome ||
+        _step.index + by == OnboardingStep.welcome.index) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
     _landed?.cancel();
     _landed = Timer(MoonFlight.duration, () {
       if (mounted) setState(() => _flying = false);
@@ -228,6 +238,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       onSetupDone: widget.onFinish,
                                     ),
                                     OnboardingStep.sources => _SourcesStep(
+                                      only: _only,
                                       fit: fit,
                                       height: room.maxHeight - top - bottom,
                                       moon: _moon,
@@ -353,6 +364,21 @@ class _TopRow extends StatelessWidget {
                     label: l.onboardingSkip,
                     selected: false,
                     onTap: onSkip,
+                  )
+                else
+                  // Its height stays, so the step's number does not jump.
+                  Visibility(
+                    visible: false,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    maintainSize: true,
+                    child: ExcludeFocus(
+                      child: FilterPill(
+                        label: l.onboardingSkip,
+                        selected: false,
+                        onTap: () {},
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -410,7 +436,7 @@ class _LanguageChoice extends StatelessWidget {
                       icon: locale == current
                           ? Icons.check_rounded
                           : (locale == null
-                                ? Icons.settings_suggest_outlined
+                                ? Icons.settings_outlined
                                 : Icons.language),
                       label: name,
                     ),
@@ -661,19 +687,47 @@ class _WelcomeStep extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SignInFirst(builder: _page);
+
+  /// [signIn]: Apple and Google first, the way without an account below
+  /// (BUG-488).
+  Widget _page(BuildContext context, bool signIn) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final services = Services.of(context);
-    final demo = onTryDemo;
+    // Let into the family on this very step: the films are on their way, and
+    // nobody needs others to look at (BUG-700).
+    final demo = services.sync.paired || services.sources.isNotEmpty
+        ? null
+        : onTryDemo;
     final setUp = services.sync.available && !services.sync.paired;
-    KButton start({required bool expand}) => KButton(
-      key: const ValueKey('onboarding-next'),
+    // BUG-493: an iPhone keeps the sign-in when the app is removed. Then the
+    // first button leads to the person's devices and says whose they are.
+    final account = setUp && accountOffered && !signIn && !d.isTv
+        ? sharedAccountController(services.secureStore)
+        : null;
+    final known = account?.phase == AccountPhase.signedIn
+        ? account?.account?.label ?? l.accountSignedIn
+        : null;
+    KButton mine({required bool expand}) => KButton(
+      key: const ValueKey('onboarding-my-devices'),
       autofocus: !d.isPhone,
       lens: true,
       expand: expand,
-      icon: Icons.arrow_forward_rounded,
-      label: l.onboardingStart,
+      icon: Icons.devices_rounded,
+      label: l.findDevicesAction,
+      detail: known,
+      onPressed: () => openOwnDevices(context, onWatch: onSetupDone),
+    );
+    final second = signIn || known != null;
+    KButton start({required bool expand}) => KButton(
+      key: const ValueKey('onboarding-next'),
+      autofocus: !d.isPhone && !second,
+      lens: !second,
+      tall: second && !d.isPhone,
+      expand: expand,
+      icon: second ? null : Icons.arrow_forward_rounded,
+      label: signIn ? l.accountPageSkip : l.onboardingStart,
       onPressed: onStart,
     );
     // SYNC-015: the user's devices in the LAN let this one in with one tap;
@@ -685,7 +739,7 @@ class _WelcomeStep extends StatelessWidget {
     );
     // SUB-043: whoever has Kinolune elsewhere signs in, and everything comes
     // from there: nothing is set up a second time.
-    final have = !setUp || !accountOffered
+    final have = !setUp || !accountOffered || second
         ? null
         : FilterPill(
             key: const ValueKey('onboarding-have-devices'),
@@ -696,7 +750,11 @@ class _WelcomeStep extends StatelessWidget {
           );
     if (!fit.wide) {
       final side = math
-          .min(height * (fit.large ? .22 : .41), fit.size.width * .74)
+          .min(
+            // The two ways to sign in take what the moon gives up.
+            height * (fit.large ? .22 : (signIn ? .3 : .41)),
+            fit.size.width * .74,
+          )
           .clamp(84.0, 440.0);
       return Center(
         child: ConstrainedBox(
@@ -725,7 +783,21 @@ class _WelcomeStep extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      family,
+                      // The sign-in stays in sight when a device shows up.
+                      if (!signIn) family,
+                      if (signIn) ...[
+                        StartSignIn(
+                          key: const ValueKey('onboarding-sign-in'),
+                          maxWidth: double.infinity,
+                          onWatch: onSetupDone,
+                        ),
+                        const SizedBox(height: 14),
+                        family,
+                      ],
+                      if (known != null) ...[
+                        mine(expand: true),
+                        const SizedBox(height: 12),
+                      ],
                       start(expand: true),
                       const SizedBox(height: 14),
                       Wrap(
@@ -791,11 +863,19 @@ class _WelcomeStep extends StatelessWidget {
                         large: true,
                       ),
                       SizedBox(height: d.isTv ? 20 : 32),
+                      if (signIn) ...[
+                        StartSignIn(
+                          key: const ValueKey('onboarding-sign-in'),
+                          onWatch: onSetupDone,
+                        ),
+                        const SizedBox(height: 20),
+                      ],
                       Wrap(
                         // The line of the focus stands clear of its neighbour.
                         spacing: d.isTv ? 20 : 12,
                         runSpacing: 12,
                         children: [
+                          if (known != null) mine(expand: false),
                           start(expand: false),
                           if (have != null)
                             KButton(
@@ -858,6 +938,7 @@ ManagedSource? _sourceOf(List<ManagedSource> sources, DiscoveredSource found) {
 /// Whether the last scan of source [id] failed and no other is on its way.
 bool _failedSource(AppServices services, String id) =>
     services.sessionScans[id]?.error != null &&
+    !services.waitsToBeLetIn(id) &&
     !services.scanningSources.contains(id);
 
 /// What was found on the network with a one-tap «Добавить», the two other
@@ -869,8 +950,13 @@ class _SourcesStep extends StatefulWidget {
     required this.height,
     required this.moon,
     required this.onward,
+    this.only = false,
     this.onServerReady,
   });
+
+  /// Opened by «Найти в сети» and not as a step of the setup: the page
+  /// answers with the network first, what is there already comes last.
+  final bool only;
 
   final _Fit fit;
 
@@ -900,6 +986,10 @@ class _SourcesStepState extends State<_SourcesStep> {
   /// After a while without results "searching" becomes "nothing yet".
   Timer? _quiet;
   bool _searchedAWhile = false;
+
+  /// BUG-488: an own server is in this network. «Nothing found» over it was
+  /// a lie, and the white button offered a folder instead.
+  bool _server = false;
 
   /// The first «Добавить». It takes the focus once, when the first result
   /// shows up and the focus is still where the page put it ([_start]): one
@@ -1038,7 +1128,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     final supported = services.discovery.supported;
     final localBadge = sourceKindBadge(l, services, SourceType.local);
     // The one white action: the first that can be added while nothing is.
-    final main = services.sources.isNotEmpty
+    final main = services.sources.isNotEmpty || _server
         ? null
         : found
               .where((d) => _sourceOf(services.managedSources, d) == null)
@@ -1046,7 +1136,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     // Sources that are not among the found ones: a folder, an address.
     // With neither found nor added sources the page still has its one main
     // action: a folder here, or an address where folders cannot be read.
-    final alone = found.isEmpty && services.sources.isEmpty;
+    final alone = found.isEmpty && !_server && services.sources.isEmpty;
     final byAddress = localBadge != null;
     final start = !alone || d.isPhone ? null : (byAddress ? _address : _folder);
     if (start != null) _start = start;
@@ -1065,8 +1155,8 @@ class _SourcesStepState extends State<_SourcesStep> {
     final headline = <Widget>[
       _ComeIn(child: _StepTitle(l.onboardingFindTitle, centred: !wide)),
       // Not once a source is there: «nothing found» over it reads as a
-      // failure (PKG-013).
-      if (supported && alone) ...[
+      // failure (PKG-013), unless the search is what was asked for.
+      if (supported && (alone || widget.only && found.isEmpty)) ...[
         const SizedBox(height: 10),
         _ComeIn(
           order: 1,
@@ -1081,13 +1171,26 @@ class _SourcesStepState extends State<_SourcesStep> {
         ),
       ],
     ];
+    final added = [
+      if (others.isNotEmpty) ...[
+        _ListTitle(l.onboardingSourceAdded),
+        _Panel(
+          children: [for (final s in others) _AddedRow(id: s.id, onFix: _fix)],
+        ),
+        const SizedBox(height: 20),
+      ],
+    ];
     final lists = _ComeIn(
       order: 1,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // SRV-021: «Найден сервер Kinolune — настроить?» first.
-          FoundKinoluneServers(onSetUp: widget.onServerReady),
+          FoundKinoluneServers(
+            onSetUp: widget.onServerReady,
+            main: services.sources.isEmpty,
+            onFound: (there) => setState(() => _server = there),
+          ),
           if (found.isNotEmpty) ...[
             _ListTitle(l.onboardingFindFound),
             _Panel(
@@ -1112,22 +1215,14 @@ class _SourcesStepState extends State<_SourcesStep> {
             ),
             const SizedBox(height: 20),
           ],
-          if (others.isNotEmpty) ...[
-            _ListTitle(l.onboardingSourceAdded),
-            _Panel(
-              children: [
-                for (final s in others) _AddedRow(id: s.id, onFix: _fix),
-              ],
-            ),
-            const SizedBox(height: 20),
-          ],
+          if (!widget.only) ...added,
           // Beside what was added, so that a failure is in sight on a TV too.
           if (services.sources.isNotEmpty && services.scanProgress != null)
             const Padding(
               padding: EdgeInsets.only(bottom: 20),
               child: _ScanLine(inset: 4, gap: 0),
             ),
-          if (found.isNotEmpty) _ListTitle(l.onboardingFindOther),
+          if (found.isNotEmpty || _server) _ListTitle(l.onboardingFindOther),
           if (alone) ...[
             KButton(
               key: ValueKey(
@@ -1170,6 +1265,10 @@ class _SourcesStepState extends State<_SourcesStep> {
                 ),
             ],
           ),
+          if (widget.only && added.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            ...added,
+          ],
         ],
       ),
     );
@@ -1577,8 +1676,27 @@ class _ScanLine extends StatelessWidget {
     } else if (services.scanning) {
       text = scanStatusText(l, p);
     } else if (p.error != null) {
-      // What to do about it, not the core's own words (BUG-230).
-      text = sourceErrorText(l, classifySourceMessage(p.error!));
+      final failed = services.sources.where(
+        (s) => services.sessionScans[s.id]?.error != null,
+      );
+      final wrong = failed.where((s) => !services.waitsToBeLetIn(s.id));
+      if (failed.isNotEmpty && wrong.isEmpty) {
+        // The own server lets a new device in a minute later (BUG-700).
+        text = l.onboardingServerLetsIn;
+      } else {
+        final one = wrong.firstOrNull;
+        // What to do about it, not the core's own words (BUG-230).
+        final why = sourceErrorText(
+          l,
+          classifySourceMessage(
+            one == null ? p.error! : services.sessionScans[one.id]!.error!,
+          ),
+        );
+        // The step before marks it in its list.
+        text = one == null || !done || services.sources.length < 2
+            ? why
+            : '${l.placeName(one.name)}: $why';
+      }
     } else {
       text = done
           ? l.onboardingDoneFound(p.filesFound)
@@ -1652,12 +1770,13 @@ class _DoneStep extends StatelessWidget {
               SettingsTile(
                 key: const ValueKey('onboarding-pair'),
                 icon: Icons.devices,
-                title: l.onboardingDevicesTitle(kAppName),
+                title: paired > 0
+                    ? l.devicesTitle
+                    : l.onboardingDevicesTitle(kAppName),
                 subtitle: !sync.available
                     ? l.devicesUnavailable
                     : paired > 0
-                    ? '${l.onboardingDevicesPair} · '
-                          '${l.settingsDevicesCount(paired)}'
+                    ? l.settingsDevicesCount(paired)
                     : l.onboardingDevicesPair,
                 subtitleLines: 2,
                 onTap: !sync.available

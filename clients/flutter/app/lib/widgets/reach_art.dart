@@ -293,9 +293,9 @@ class ServerOffNotice extends StatelessWidget {
                         ? l.availabilityLineNoNetwork
                         : off.length == 1
                         ? l.outOfReachTitle(off.single.name)
-                        : l.outOfReachSeveral(
-                            off.map((m) => m.name).join(', '),
-                          ),
+                        : off.length == 2
+                        ? l.outOfReachSeveral(off.map((m) => m.name).join(', '))
+                        : l.outOfReachMany(off.length),
                     detail: refused != null
                         ? _refusedWhy(l, refused)
                         : switch ((noNetwork, here)) {

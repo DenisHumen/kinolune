@@ -1168,6 +1168,23 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// [child] in the middle of what a page has left, above the glass bar and the
+/// mini player of a phone, which float over the end of the page.
+class EmptySliver extends StatelessWidget {
+  const EmptySliver({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SliverFillRemaining(
+    hasScrollBody: false,
+    child: Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      child: child,
+    ),
+  );
+}
+
 /// Height of the caption under a card ([titleLines] of the title and one
 /// more line), grown with the system text
 /// size ([scaler], `MediaQuery.textScalerOf`) so large text (QA-009) makes

@@ -246,10 +246,11 @@ SearchHits cutHits(
   List<Object> items,
   int limit, {
   MusicIndex? music,
+  bool more = false,
 }) => SearchHits(
   section,
   items.length > limit ? items.sublist(0, limit) : items,
-  more: items.length > limit,
+  more: more || items.length > limit,
   music: music,
 );
 

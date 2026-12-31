@@ -307,6 +307,8 @@ pub struct CoreFacets {
     pub genres: Vec<CoreTextFacet>,
     pub year_min: Option<i32>,
     pub year_max: Option<i32>,
+    /// First years of the decades that have an item, newest first.
+    pub decades: Vec<i32>,
     pub resolutions: Vec<CoreResolutionFacet>,
     pub hdr: Vec<CoreHdrFacet>,
     pub audio_formats: Vec<CoreTextFacet>,
@@ -332,6 +334,11 @@ impl From<c::Facets> for CoreFacets {
             genres: text(f.genres),
             year_min: small(f.year_min),
             year_max: small(f.year_max),
+            decades: f
+                .decades
+                .into_iter()
+                .filter_map(|y| small(Some(y)))
+                .collect(),
             resolutions: f
                 .resolutions
                 .into_iter()

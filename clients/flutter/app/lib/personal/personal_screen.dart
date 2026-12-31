@@ -48,6 +48,7 @@ import '../profiles/pin_pad.dart';
 import '../profiles/profile_flows.dart';
 import '../shell/above_tab_bar.dart';
 import '../shell/section_active.dart';
+import '../screens/add_source_dialog.dart' show showAddSourceDialog;
 import '../screens/outside_library.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
@@ -2056,30 +2057,38 @@ Future<String?> _askText(
 }
 
 /// Adds a folder of one of the sources to [library]: the user browses the
-/// source's folders (UI-034) instead of typing a path.
+/// source's folders (UI-034) instead of typing a path. Without a source it
+/// asks for one first.
 Future<void> showAddPersonalFolderDialog(
   BuildContext context,
   PersonalMedia personal,
   PersonalLibrary library,
 ) async {
   final services = Services.read(context);
-  final l = context.l10n;
-  final sources = [
+  List<ManagedSource> sources() => [
     for (final s in services.managedSources)
       if (int.tryParse(s.id) != null) s,
   ];
-  if (sources.isEmpty) {
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(l.personalNoSources)));
-    return;
+  MediaSource? added;
+  if (sources().isEmpty) {
+    // Nothing to choose from yet: first where the files are (BUG-659). Not
+    // scanned before the folder is chosen: a personal one is not looked up
+    // on the internet.
+    added = await showAddSourceDialog(context, scanAfter: false);
+    if (added == null) return;
   }
-  final result = await showKForm<(int, String)>(
-    context: context,
-    maxWidth: 520,
-    builder: (_) => PersonalFolderPicker(sources: sources),
-  );
-  if (result == null) return;
-  await personal.addFolder(library.id, result.$1, result.$2);
+  try {
+    if (!context.mounted || sources().isEmpty) return;
+    final result = await showKForm<(int, String)>(
+      context: context,
+      maxWidth: 520,
+      builder: (_) => PersonalFolderPicker(sources: sources()),
+    );
+    if (result == null) return;
+    await personal.addFolder(library.id, result.$1, result.$2);
+  } finally {
+    if (added != null) unawaited(services.scan(sourceId: added.id));
+  }
 }
 
 /// Picks a source, then a folder in it, by browsing (UI-034): the source's

@@ -6,14 +6,19 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/build_info.dart';
 import 'package:kinolune/diagnostics/health_screen.dart';
+import 'package:kinolune/diagnostics/status_screen.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/app_localizations.dart';
+import 'package:kinolune/library/library_queries.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/shell/phone_tab_bar.dart';
+import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,7 +36,9 @@ void main() {
       ..physicalSize = const Size(393, 852)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final services = await demoServices();
+    final services = await demoServices(
+      discovery: const StaticSourceDiscovery([]),
+    );
     await t.pumpWidget(
       testApp(services, section: Section.settings, formFactor: form),
     );
@@ -100,6 +107,84 @@ void main() {
     expect(store.shownVersion, '1.2.0 (7)');
     const full = BuildInfo(appVersion: '1.2.0-beta.1+7', flavor: 'full');
     expect(full.shownVersion, '1.2.0-beta.1+7');
+  });
+
+  testWidgets('«Состояние» of a store build shows no pre-release either', (
+    t,
+  ) async {
+    final services = await demoServices();
+    final row = statusVersionRows(en, services, const {}).first;
+    expect(
+      row.$3,
+      '${services.buildInfo.shownVersion} (${services.buildInfo.flavor})',
+    );
+    if (services.buildInfo.flavor == 'store') {
+      expect(row.$3, isNot(contains('alpha')));
+    }
+  });
+
+  testWidgets('an empty page keeps its words above the bars of a phone', (
+    t,
+  ) async {
+    await open(
+      t,
+      const MediaQuery(
+        data: MediaQueryData(
+          size: Size(393, 852),
+          padding: EdgeInsets.only(bottom: 170),
+        ),
+        child: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: SizedBox(height: 320)),
+              EmptySliver(
+                child: EmptyState(
+                  icon: Icons.search_off,
+                  art: EmptyArt.search,
+                  title: 'Nothing matches',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(
+      t.getRect(find.text('Nothing matches')).bottom,
+      lessThanOrEqualTo(852 - 170),
+    );
+  });
+
+  // The same answers as `sort_keys` of pa-catalog.
+  test('titles go in the order of the core', () {
+    expect(titleSortKey('The Matrix'), 'matrix');
+    expect(titleSortKey('A'), 'a');
+    expect(titleSortKey('The'), 'the');
+    expect(titleSortKey('«Ёлки»'), 'елки»');
+    int order(String a, String b) => titleSortKey(a).compareTo(titleSortKey(b));
+    expect(order('Part 2', 'Part 10'), isNegative);
+    expect(order('Ёлки', 'Жара'), isNegative);
+    expect(indexLetter('ёлки'), 'Е');
+    expect(indexLetter('12 стульев'), '#');
+    expect(indexLetter('the office'), 'O');
+    LibraryItem film(String title) => LibraryItem(
+      id: title,
+      kind: ItemKind.movie,
+      title: title,
+      filePath: '/$title.mkv',
+    );
+    final sorted = applyQuery(const LibraryQuery(ItemKind.movie), [
+      for (final t in ['The Stranger', 'Metropolis', 'The General', 'D.O.A.'])
+        film(t),
+    ], const {});
+    expect(
+      [for (final i in sorted) i.title],
+      ['D.O.A.', 'The General', 'Metropolis', 'The Stranger'],
+    );
+    expect(
+      [for (final e in alphabetOf(sorted)) e.letter],
+      ['D', 'G', 'M', 'S'],
+    );
   });
 
   test('one phone of its own is in order', () {
@@ -188,6 +273,13 @@ void main() {
     expect(find.byKey(const ValueKey('onboarding-step')), findsNothing);
     expect(find.byKey(const ValueKey('onboarding-skip')), findsNothing);
     expect(find.byKey(const ValueKey('onboarding-back')), findsNothing);
+    // It answers with the network, what is there already comes after the
+    // other ways to add (BUG-480).
+    expect(find.byKey(const ValueKey('onboarding-searching')), findsOneWidget);
+    expect(
+      t.getTopLeft(find.text(en.onboardingSourceAdded)).dy,
+      greaterThan(t.getTopLeft(find.text(en.onboardingFindAddress)).dy),
+    );
     await t.tap(find.text(en.commonDone));
     await settle(t, 8);
     expect(find.byType(SourcesScreen), findsOneWidget);

@@ -33,6 +33,7 @@ import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'diagnostics_section.dart' show showDiagnosticsSaved;
 import '../widgets/k_overlays.dart';
+import '../widgets/format.dart';
 
 /// Log lines the screen shows (the report carries all of them).
 const statusLogLines = 300;
@@ -91,6 +92,7 @@ class _StatusScreenState extends State<StatusScreen> {
     final log = await _d.recentLog(maxLines: statusLogLines);
     final crashes = _d.crashes();
     if (!mounted) return;
+    _d.refresh();
     setState(() {
       _log = log;
       _crashes = crashes;
@@ -229,7 +231,8 @@ List<(String, String, String)> statusVersionRows(
 ) {
   final b = services.buildInfo;
   return [
-    ('app', l.statusVersionApp, '${b.appVersion} (${b.flavor})'),
+    // The full one is in the report: a store shows no pre-release.
+    ('app', l.statusVersionApp, '${b.shownVersion} (${b.flavor})'),
     (
       'core',
       l.statusVersionCore,
@@ -361,8 +364,10 @@ class _CrashSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    String when(DateTime? t) =>
-        t == null ? '' : DateFormat.yMMMd(locale).add_Hm().format(t.toLocal());
+    String when(DateTime? t) => t == null
+        ? ''
+        : '${DateFormat.yMMMd(locale).format(t.toLocal())}, '
+              '${clockTime(locale, t.toLocal())}';
     return SettingsSection(
       key: const ValueKey('status-crashes'),
       icon: Icons.report_problem_outlined,
@@ -500,7 +505,7 @@ class _LogSection extends StatelessWidget {
             key: const ValueKey('status-log-open'),
             icon: Icons.receipt_long_outlined,
             title: l.statusLogOpen,
-            value: l.statusLogLines(lines),
+            value: lines == 0 ? l.statusLogEmpty : l.statusLogLines(lines),
             onTap: onOpen,
           ),
         if (enabled && diagnostics.state.hasData)

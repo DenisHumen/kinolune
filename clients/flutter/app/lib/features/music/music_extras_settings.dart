@@ -253,7 +253,8 @@ class ScrobbleSettingsSection extends StatelessWidget {
                     : a.listenbrainzConnected
                     ? l.scrobbleConnectedAs(a.listenbrainzUser ?? '') +
                           pending(st.listenbrainzPending)
-                    : l.scrobbleListenbrainzHint,
+                    // How to connect is said in its window.
+                    : null,
                 subtitleLines: 2,
                 trailing: KButton(
                   label: a.listenbrainzConnected && !st.listenbrainzNeedsAuth

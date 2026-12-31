@@ -12,6 +12,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/diagnostics/install_count.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
@@ -205,6 +206,33 @@ void main() {
     expect(pc.paired || phone.paired, isFalse);
   });
 
+  testWidgets('BUG-652: a request that ran out can be made again', (t) async {
+    final (:tv, :phone) = _lan();
+    final services = await _services(phone);
+    setSurface(t, const Size(390, 844));
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t);
+    for (var i = 0; i < 2; i++) {
+      await tv.joinAsk(phone.offeredFamilyId);
+      await settle(t);
+      expect(_dialog, findsOneWidget);
+      // Nobody answered in time.
+      await tv.joinAskCancel();
+      await settle(t);
+      expect(_dialog, findsNothing);
+    }
+    // Asked anew while the question is up: the new pictures are shown.
+    await tv.joinAsk(phone.offeredFamilyId);
+    await settle(t);
+    final again = await tv.joinAsk(phone.offeredFamilyId);
+    await settle(t);
+    expect(_dialog, findsOneWidget);
+    expect(find.text(again.shortCode!), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('family-join-allow')));
+    await settle(t);
+    expect(tv.paired && phone.paired, isTrue);
+  });
+
   testWidgets('a page opened over the dialog stays when the request ends', (
     t,
   ) async {
@@ -327,6 +355,66 @@ void main() {
       expect(find.byKey(const ValueKey('family-join-done')), findsOneWidget);
     });
   }
+
+  testWidgets('BUG-651: «Ask again» asks at once', (t) async {
+    final (:tv, :phone) = _lan();
+    final services = await _services(tv);
+    setSurface(t, const Size(390, 844));
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t);
+    await t.tap(find.byKey(ValueKey('family-join-${phone.offeredFamilyId}')));
+    await settle(t);
+    tv.asking = null;
+    phone.requests.clear();
+    await settle(t, 50);
+    await t.tap(find.byKey(const ValueKey('family-join-retry')));
+    await settle(t);
+    expect(tv.asking, isNotNull);
+    expect(phone.requests, hasLength(1));
+    expect(find.text(en.familyJoinWaitingTitle), findsOneWidget);
+    await phone.joinAllow(phone.requests.single.id);
+    await settle(t, 50);
+    expect(tv.paired, isTrue);
+  });
+
+  testWidgets('BUG-650: a new person sees «Add movies»: the card of the '
+      'install count waits for the answer to this one', (t) async {
+    final (:tv, phone: _) = _lan();
+    final prefs = MemoryPreferences();
+    final count = InstallCount(
+      preferences: prefs,
+      platform: 'android',
+      version: '1.0.0',
+      post: (_) async => true,
+      clock: () => demoNow,
+    );
+    addTearDown(count.dispose);
+    final services = await demoServices(
+      empty: true,
+      sync: tv,
+      installCount: count,
+    );
+    await services.completeOnboarding();
+    await count.start();
+    setSurface(t, const Size(390, 844));
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t);
+    final notice = find.byKey(const ValueKey('home-install-count-notice'));
+    expect(find.byKey(const ValueKey('home-family-banner')), findsOneWidget);
+    expect(notice, findsNothing);
+    // Above the bar of the tabs.
+    expect(
+      t.getBottomLeft(find.byKey(const ValueKey('home-add-source'))).dy,
+      lessThan(844 - 90),
+    );
+    await capture(t, 'bug-650-new-person');
+    await t.tap(find.byKey(const ValueKey('family-join-later')));
+    await settle(t);
+    expect(notice, findsOneWidget);
+    await capture(t, 'bug-650-notice');
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
 
   // BUG-072 (2): the same media source on two devices not joined.
   testWidgets('Home says when the device nearby has the same source', (

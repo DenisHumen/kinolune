@@ -103,6 +103,20 @@ minisign -Vm config/remote-config.json -p config/minisign.pub
 
 Сырой файл на `raw.githubusercontent.com` обновляется с задержкой CDN (до ~5 мин), причём JSON и `.minisig` — независимо. В это окно приложение может увидеть новую пару «файл + старая подпись» и отвергнуть её; оно просто повторит позже. Ничего страшного, но срочные kill-switch'и лучше публиковать заранее проверенными.
 
+## SUB-035: начать продажу Kinolune+ в App Store
+
+Следующая версия (`serial` 6) подготовлена неподписанной в `tools/remote-config/remote-config.next.json`: `plus.enabled` и `plus.relay` включены, а kill-switch оставляет продажу только на iPhone и iPad. Подписывать, когда бэкенд принимает покупки App Store. Для других магазинов убрать их платформу из kill-switch.
+
+Одна команда из корня репозитория (нужен `minisign`; пароль ключа спросит он сам):
+
+```bash
+bash tools/remote-config/sign-next.sh /путь/к/kinolune-config.key
+```
+
+Она подписывает черновик, проверяет подпись открытым ключом приложения и кладёт файл в `config/`. Если ключ не тот, ничего не меняется. Коммит и отправка — отдельно.
+
+**Подписать до сборки, которая уйдёт на проверку.** Первые секунды после установки приложение живёт со вшитой копией (`core/crates/pa-remote-config/builtin/`), поэтому продажа для iPhone и iPad включена и в ней: иначе проверяющий может не найти Kinolune+. Копировать туда весь подписанный файл не нужно: функции Twitch во вшитой копии выключены намеренно ([ADR-0148](../adr/0148-twitch-native-config-rollout.md)). Пока опубликован `serial` 5, он через несколько секунд снова выключит продажу, поэтому вшитая копия и подпись вливаются вместе.
+
 ## TWI-030: включить нативный плеер Twitch
 
 Следующая версия (`serial` 3, [ADR-0148](../adr/0148-twitch-native-config-rollout.md)) подготовлена неподписанной в `tools/remote-config/remote-config.next.json`: `twitch.gql_playback` и `twitch.chapters_gql` включены, `player: "native"`, публичный client id сайта twitch.tv и хэши `PlaybackAccessToken`, `VideoPlayer_ChapterSelectButtonVideo` и `VideoMetadata`; TWI-016 добавил хэш `VideoCommentsByOffsetOrCursor` (из TwitchDownloader), флаг `twitch.chat_replay` в ней пока выключен — включает владелец после живой проверки (`real_twitch_chat_replay`). Источники значений — открытые клиенты (streamlink, yt-dlp, TwitchDownloader, twitch-dl); каждый хэш есть минимум в двух из них. `config/remote-config.json` пока не тронут: он подписан, и клиенты скачивают его с `main`.

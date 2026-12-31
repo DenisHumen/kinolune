@@ -362,11 +362,29 @@ class ServerFamily extends ChangeNotifier {
   Timer? _timer;
   bool _disposed = false;
 
+  /// The active profile is limited (a child, an age, a list of folders).
+  /// The core checks that for the files it knows; a title only a server
+  /// names has neither a folder nor an age here, so it is not shown
+  /// (BUG-487). A scan of the server brings it with both.
+  bool Function() limited = () => false;
+  bool _wasLimited = false;
+
+  /// The profile changed: the screens are told when [limited] did.
+  void profileChanged() {
+    final now = limited();
+    if (now == _wasLimited || _disposed) return;
+    _wasLimited = now;
+    notifyListeners();
+  }
+
   /// The user's servers as last seen.
   List<FamilyServer> get servers => _servers;
 
-  /// Titles of [kind] as last read; starts a first read.
-  List<FamilyTitle> titles(ItemKind kind) {
+  /// Titles of [kind] as last read; starts a first read. None for a
+  /// [limited] profile.
+  List<FamilyTitle> titles(ItemKind kind) => limited() ? const [] : _read(kind);
+
+  List<FamilyTitle> _read(ItemKind kind) {
     final c = _catalogs[kind];
     if (c == null) unawaited(refresh(kind));
     return c?.titles ?? const [];
@@ -526,6 +544,7 @@ class ServerFamily extends ChangeNotifier {
 
   /// The title of card [itemId], if it is one of the united catalog.
   FamilyTitle? titleOf(String itemId) {
+    if (limited()) return null;
     if (_found[itemId] case final t?) return t;
     for (final c in _catalogs.values) {
       for (final t in c.titles) {
@@ -571,7 +590,7 @@ class ServerFamily extends ChangeNotifier {
   /// has (BUG-415).
   List<LibraryItem> withPosters(ItemKind kind, List<LibraryItem> items) {
     final posters = {
-      for (final t in titles(kind))
+      for (final t in _read(kind))
         if ((t.tmdbId, t.posterPath) case (final int id, final String path))
           id: path,
     };
@@ -592,7 +611,8 @@ class ServerFamily extends ChangeNotifier {
   /// Everything else of a server that is off stays.
   List<LibraryItem> visible(List<LibraryItem> items) {
     final off = offlineAddresses;
-    if (off.isEmpty) return items;
+    // A limited profile does not get the card that would take the place.
+    if (off.isEmpty || limited()) return items;
     final answers = {
       for (final s in _servers)
         if (s.state == FamilyServerState.online) s.sourceId,
@@ -620,10 +640,20 @@ class ServerFamily extends ChangeNotifier {
       items.any((i) => _same(i, t));
 
   /// An item of the app's library is the same work as [t]: same TMDB id,
-  /// or (one of them has no id) the same file of the same server.
+  /// or (one of them has no id) the same title and year, or the same file of
+  /// the same server.
   bool _same(LibraryItem i, FamilyTitle t) {
     if (i.kind != t.kind) return false;
     if (t.tmdbId != null && i.tmdbId != null) return i.tmdbId == t.tmdbId;
+    // The card may play a copy from elsewhere: its path tells nothing then.
+    if (i.year != null && i.year == t.year) {
+      final title = _plainTitle(i.title);
+      if (title.isNotEmpty &&
+          (title == _plainTitle(t.title) ||
+              title == _plainTitle(t.originalTitle ?? ''))) {
+        return true;
+      }
+    }
     return t.sources.any((s) {
       final server = _servers.where((x) => x.serverId == s.serverId);
       return server.any(
@@ -874,3 +904,10 @@ class FamilyHomeCatalog implements HomeCatalog {
   Future<List<LibraryItem>> recentlyWatchedShows(int limit) async =>
       family.visible(await base.recentlyWatchedShows(limit));
 }
+
+/// [title] without case, spaces and punctuation: «Safety Last!» of one
+/// source is «Safety Last» of another.
+String _plainTitle(String title) => title.toLowerCase().replaceAll(
+  RegExp(r'[^\p{L}\p{N}]+', unicode: true),
+  '',
+);

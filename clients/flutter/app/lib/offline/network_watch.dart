@@ -58,6 +58,8 @@ void watchNetwork(OfflineController offline) {
 /// signal stream throws outside the returned futures; the guarded zone
 /// keeps those errors from surfacing as uncaught. BUG-070: on Linux a
 /// "none" (or no answer) is checked against the routing table first.
+/// BUG-480: elsewhere a "none" is asked again until it is over
+/// ([OfflineRecheck]).
 void listenConnectivity(
   void Function(List<ConnectivityResult>) report, {
   required String what,
@@ -69,7 +71,9 @@ void listenConnectivity(
   runZonedGuarded(
     () {
       final connectivity = Connectivity();
-      final onResult = confirm?.plugin ?? report;
+      final onResult =
+          confirm?.plugin ??
+          OfflineRecheck(report, ask: connectivity.checkConnectivity).plugin;
       unawaited(
         connectivity.checkConnectivity().then(
           onResult,
@@ -185,3 +189,45 @@ Future<String> offlineFolder(String dataDir) async {
 @visibleForTesting
 String offlineFolderIn(String base, {p.Context? context}) =>
     (context ?? p.context).join(base, 'downloads', 'offline');
+
+/// Asks again while the platform says "none": iOS does not always tell that
+/// the network is back, and the app stayed offline until its next start.
+class OfflineRecheck {
+  OfflineRecheck(
+    this.report, {
+    required this.ask,
+    this.every = const Duration(seconds: 15),
+  });
+
+  final void Function(List<ConnectivityResult>) report;
+  final Future<List<ConnectivityResult>> Function() ask;
+  final Duration every;
+  Timer? _timer;
+
+  static bool _none(List<ConnectivityResult> r) =>
+      offlineNetworkOf(r) == OfflineNetwork.offline;
+
+  /// What the platform says.
+  void plugin(List<ConnectivityResult> r) {
+    _timer?.cancel();
+    _timer = _none(r) ? Timer(every, _again) : null;
+    report(r);
+  }
+
+  Future<void> _again() async {
+    final mine = _timer;
+    List<ConnectivityResult> r;
+    try {
+      r = await ask();
+    } catch (_) {
+      r = const [];
+    }
+    // The platform spoke meanwhile.
+    if (!identical(mine, _timer)) return;
+    if (_none(r)) {
+      _timer = Timer(every, _again);
+    } else {
+      plugin(r);
+    }
+  }
+}

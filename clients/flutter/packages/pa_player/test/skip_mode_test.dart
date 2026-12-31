@@ -25,6 +25,7 @@ class _Harness {
   final SkipMode mode;
   final engine = FakePlayerEngine(loadedDuration: const Duration(minutes: 30));
   Future<UpNextItem?> Function()? loadNext;
+  List<SkipSegment> segments = const [_intro, _credits];
 
   Future<void> open(WidgetTester t, {int startMs = 0}) async {
     await t.pumpWidget(
@@ -34,7 +35,7 @@ class _Harness {
             uri: '/m/e1.mkv',
             title: 'E1',
             startPositionMs: startMs,
-            skipSegments: const [_intro, _credits],
+            skipSegments: segments,
           ),
           onProgress: (_, _) {},
           engineFactory: ({bool video = true}) => engine,
@@ -126,6 +127,33 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('instant: a recap and an intro at the start, one jump at a time '
+      '(BUG-480)', (t) async {
+    final h = _Harness(SkipMode.instant)
+      ..segments = const [
+        SkipSegment(
+          kind: SkipKind.recap,
+          start: Duration.zero,
+          end: Duration(seconds: 8),
+        ),
+        SkipSegment(
+          kind: SkipKind.intro,
+          start: Duration(seconds: 8),
+          end: Duration(seconds: 26),
+        ),
+      ];
+    await h.open(t);
+    expect(h.seeks, isEmpty, reason: 'the file is still opening');
+    const tick = Duration(milliseconds: 100);
+    await h.advance(t, tick);
+    expect(h.seeks, ['seek:8000'], reason: 'the second waits for the first');
+    await h.advance(t, tick);
+    expect(h.seeks, ['seek:8000', 'seek:26000']);
+    await h.advance(t, tick);
+    expect(h.seeks, hasLength(2));
+    await _close(t);
+  });
+
   testWidgets('instant: the next episode is opened once, without the card '
       '(BUG-233)', (t) async {
     final h = _Harness(SkipMode.instant)..loadNext = _episode2;
@@ -136,6 +164,39 @@ void main() {
     expect(find.byKey(const ValueKey('up-next')), findsNothing);
     await h.wait(t, 12);
     expect(h.opens, 2, reason: 'each episode once');
+    await _close(t);
+  });
+
+  testWidgets('instant: opened inside the credits, they are not skipped '
+      '(BUG-480)', (t) async {
+    final h = _Harness(SkipMode.instant)..loadNext = _episode2;
+    await h.open(t, startMs: 29 * 60000);
+    await h.advance(t, const Duration(seconds: 2));
+    expect(h.seeks, isEmpty);
+    expect(h.opens, 1);
+    expect(find.byKey(const ValueKey('up-next')), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('instant: the next episode waits for «Still watching?» '
+      '(BUG-480)', (t) async {
+    final h = _Harness(SkipMode.instant)..loadNext = _episode2;
+    await h.open(t, startMs: 27 * 60000);
+    final sleep = t
+        .state<PlayerScreenState>(find.byType(PlayerScreen))
+        .sleepTimer;
+    sleep
+      ..stillWatchingAfter = 1
+      ..autoAdvanced();
+    await h.engine.seek(const Duration(minutes: 27, seconds: 59));
+    await h.advance(t, const Duration(seconds: 2));
+    await h.advance(t, const Duration(seconds: 2));
+    expect(sleep.asking, isTrue);
+    expect(h.opens, 1);
+    sleep.stillWatching();
+    await h.advance(t, const Duration(seconds: 1));
+    expect(h.opens, 2);
+    expect(h.engine.uris, ['/m/e2.mkv']);
     await _close(t);
   });
 

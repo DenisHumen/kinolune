@@ -25,6 +25,7 @@ import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../tv_mode/parts/tv_parts.dart' show TvColours, tvPx;
 import '../widgets/focusable.dart';
+import '../widgets/format.dart';
 
 /// Key of the airing line on the show page.
 const showAiringKey = ValueKey('show-airing');
@@ -54,7 +55,7 @@ String airingWhen(
   final today = _day(now);
   final days = day.difference(today).inDays;
   final at = next.at?.toLocal();
-  final time = at == null ? '' : DateFormat.Hm(locale).format(at);
+  final time = at == null ? '' : clockTime(locale, at);
   final String date;
   if (days == 0) {
     date = l.airingToday;

@@ -56,14 +56,14 @@ void main() {
     expect(find.text('Corrected by AniDB hash'), findsOneWidget);
     expect(
       find.text(
-        'The name said «Dungeon Meshi», the hash says «Sousou no Frieren»',
+        'The name said “Dungeon Meshi”, the hash says “Sousou no Frieren”',
       ),
       findsOneWidget,
     );
     // Without a title from the name, the file name stands in.
     expect(
       find.text(
-        'The name said «unnamed.mkv», the hash says «Sousou no Frieren»',
+        'The name said “unnamed.mkv”, the hash says “Sousou no Frieren”',
       ),
       findsOneWidget,
     );

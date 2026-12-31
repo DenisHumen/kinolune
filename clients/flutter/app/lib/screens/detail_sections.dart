@@ -1299,6 +1299,35 @@ String extraKindLabel(AppLocalizations l, MediaExtraKind k) => switch (k) {
   MediaExtraKind.other => l.detailExtraOther,
 };
 
+/// How a file next to the film says what it is: `Film (2019)-trailer`.
+final _extraSuffix = RegExp(
+  r'[\s._-]*\b(trailer|teaser|featurette|behindthescenes|deleted|'
+  r'deletedscene|interview|short|scene|clip|other)\s*\d*$',
+  caseSensitive: false,
+);
+final _yearInBrackets = RegExp(r'[\s._]*[(\[](19|20)\d\d[)\]].*$');
+final _notWord = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+
+/// The name of [extra] of [item]: its file name, unless that only repeats
+/// the title (BUG-480): the page names the film already, so such a file is
+/// called by its kind.
+String extraTitle(AppLocalizations l, LibraryItem item, MediaExtra extra) {
+  final file = extra.title;
+  final suffix = _extraSuffix.firstMatch(file);
+  if (suffix == null) return file;
+  final cut = file.substring(0, suffix.start);
+  final name = cut.replaceFirst(_yearInBrackets, '');
+  String plain(String s) => s.toLowerCase().replaceAll(_notWord, '');
+  // A year in brackets is part of a film's name, in whatever language.
+  final repeats =
+      name != cut ||
+      plain(name).isEmpty ||
+      [item.title, ?item.originalTitle].any((t) => plain(t) == plain(name));
+  if (repeats) return extraKindLabel(l, extra.kind);
+  // `-featurette` marks the kind; the same word in a name belongs to it.
+  return suffix[0]!.startsWith('-') ? cut : file;
+}
+
 /// Extras as 16:9 cards; they play without saving progress.
 class ExtrasRow extends StatelessWidget {
   const ExtrasRow({super.key, required this.item, required this.extras});
@@ -1324,12 +1353,15 @@ class ExtrasRow extends StatelessWidget {
         ),
         gap: d.gap,
         children: [
-          for (final e in extras)
+          for (final (e, title) in [
+            for (final e in extras) (e, extraTitle(l, item, e)),
+          ])
             LandscapeCard(
               seed: '${item.id}/${e.title}',
-              title: e.title,
+              title: title,
               subtitle: [
-                extraKindLabel(l, e.kind),
+                if (title != extraKindLabel(l, e.kind))
+                  extraKindLabel(l, e.kind),
                 formatRuntime(l, e.durationMs),
               ].where((s) => s.isNotEmpty).join('  ·  '),
               imageUrl: item.backdropUrl,
@@ -1358,7 +1390,7 @@ Future<void> playExtra(
         filmHaptics: true,
         request: PlayRequest(
           uri: extra.playbackUri,
-          title: '${item.title}  ${extra.title}',
+          title: '${item.title}  ${extraTitle(context.l10n, item, extra)}',
           artworkUri: item.backdropUrl,
           artworkLater: () => item.posterUrl,
           durationMs: extra.durationMs,

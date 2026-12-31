@@ -402,6 +402,38 @@ fn two_lone_devices_that_both_look_do_not_ask_each_other() {
     wait("the source", 25, || laptop.names() == ["NAS"]);
 }
 
+/// BUG-492: the PC looked first and asked the laptop before the laptop looked,
+/// too. Two questions with different pictures were open then; now the one that
+/// should be asked takes its own back.
+#[test]
+fn the_first_to_look_takes_its_question_back() {
+    let net = home();
+    let pc = device("PC", DeviceClass::Desktop, net.clone(), false);
+    pc.add_nas();
+    let laptop = device("Laptop", DeviceClass::Desktop, net, false);
+    for d in [&pc, &laptop] {
+        d.sign_in(ACCOUNT);
+    }
+    pc.look();
+    wait("the PC asks", 60, || {
+        pc.step();
+        laptop.question().is_some_and(|q| q.name == "PC")
+    });
+
+    laptop.look();
+    wait("only the laptop asks", 60, || {
+        laptop.step();
+        let waits = matches!(pc.step(), OwnSearch::Looking { .. });
+        waits && laptop.question().is_none() && pc.question().is_some_and(|q| q.name == "Laptop")
+    });
+    same_pictures(&laptop, &[&pc]);
+    pc.service
+        .join_allow(&pc.question().unwrap().request_id)
+        .unwrap();
+    assert_eq!(joined(&laptop), "PC");
+    wait("the source", 25, || laptop.names() == ["NAS"]);
+}
+
 /// Somebody else's device in the same network finds nobody by itself.
 #[test]
 fn another_account_at_home_finds_nobody() {

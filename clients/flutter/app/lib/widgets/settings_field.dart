@@ -15,7 +15,6 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 import '../l10n/l10n.dart';
 import '../services/secure_store.dart';
 import '../theme/kinolune_theme.dart';
-import 'named_field.dart';
 import 'settings_tiles.dart';
 
 class SettingsField extends StatefulWidget {
@@ -235,44 +234,40 @@ class _SettingsFieldState extends State<SettingsField>
             d,
             Semantics(
               label: widget.label,
-              child: NamedField(
-                name: widget.label,
+              child: TextField(
+                key: widget.fieldKey,
                 controller: widget.controller,
-                child: TextField(
-                  key: widget.fieldKey,
-                  controller: widget.controller,
-                  focusNode: _focus,
-                  obscureText: _hidden,
-                  autocorrect: false,
-                  enableSuggestions: !widget.secret,
-                  keyboardType: widget.keyboardType,
-                  // BUG-613: Flutter leaves the field in focus here on a
-                  // touch screen, and nothing was kept or said.
-                  onTapOutside: (_) => _focus.unfocus(),
-                  onSubmitted: (_) {
-                    unawaited(_keep());
-                    if (d.isTv) _row.requestFocus();
-                  },
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 13,
-                    ),
-                    suffixIcon: widget.secret
-                        ? IconButton(
-                            focusNode: _eye,
-                            tooltip: _hidden ? l.commonShow : l.commonHide,
-                            onPressed: () => setState(() => _hidden = !_hidden),
-                            icon: Icon(
-                              _hidden
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                              size: 20,
-                            ),
-                          )
-                        : null,
+                focusNode: _focus,
+                obscureText: _hidden,
+                autocorrect: false,
+                enableSuggestions: !widget.secret,
+                keyboardType: widget.keyboardType,
+                // BUG-613: Flutter leaves the field in focus here on a
+                // touch screen, and nothing was kept or said.
+                onTapOutside: (_) => _focus.unfocus(),
+                onSubmitted: (_) {
+                  unawaited(_keep());
+                  if (d.isTv) _row.requestFocus();
+                },
+                decoration: InputDecoration(
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
                   ),
+                  suffixIcon: widget.secret
+                      ? IconButton(
+                          focusNode: _eye,
+                          tooltip: _hidden ? l.commonShow : l.commonHide,
+                          onPressed: () => setState(() => _hidden = !_hidden),
+                          icon: Icon(
+                            _hidden
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            size: 20,
+                          ),
+                        )
+                      : null,
                 ),
               ),
             ),

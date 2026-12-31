@@ -23,7 +23,7 @@
 ## Рассмотренные варианты
 
 1. `mdns-sd` в ядре везде, на Apple — тоже.
-2. `mdns-sd` в ядре на Linux, Windows, macOS и Android; на iOS и tvOS — `NWBrowser` через колбэк в ядро.
+2. `mdns-sd` в ядре на Linux, Windows, macOS и Android; на iOS и tvOS — `NWBrowser` через колбэк в ядро. С BUG-491 на iOS — системный Bonjour прямо из ядра (`SystemBonjour` поверх `dns_sd.h`): Flutter-приложению не нужен код на Swift.
 3. Только платформенные API (Avahi D-Bus, Bonjour, `NsdManager`, DNS-SD Windows).
 
 ## Решение

@@ -186,7 +186,7 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
     final kid = _restricted;
     final next = list
         .where(
-          (r) => !_seen.contains(r.id) && !(kid && _seenByKid.contains(r.id)),
+          (r) => !_seen.contains(r.ask) && !(kid && _seenByKid.contains(r.ask)),
         )
         .firstOrNull;
     if (next != null) return _show(next);
@@ -250,7 +250,7 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
 
   Future<void> _show(FamilyJoinRequest request) async {
     if (widget.navigatorKey.currentContext == null) return;
-    _shown = request.id;
+    _shown = request.ask;
     var answered = false, refused = false;
     final share = await widget.canShareSources();
     final ctx = widget.navigatorKey.currentContext;
@@ -285,7 +285,7 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
           },
         ),
       ).whenComplete(() async {
-        (!answered && _restricted ? _seenByKid : _seen).add(request.id);
+        (!answered && _restricted ? _seenByKid : _seen).add(request.ask);
         if (refused && mounted) await _keptOut(request);
         _shown = null;
         if (mounted) unawaited(_refresh());
@@ -352,7 +352,7 @@ class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
 
   void _onRequests() {
     if (_busy) return;
-    if (!widget.requests.value.any((r) => r.id == widget.request.id)) {
+    if (!widget.requests.value.any((r) => r.ask == widget.request.ask)) {
       _close();
     }
   }
@@ -645,6 +645,7 @@ class FamilyJoinOffer extends StatefulWidget {
     this.onJoined,
     this.onWatch,
     this.onLater,
+    this.onOffer,
     this.main = false,
     this.art = true,
     this.poll = const Duration(seconds: 3),
@@ -671,6 +672,9 @@ class FamilyJoinOffer extends StatefulWidget {
   /// button without it.
   final VoidCallback? onLater;
 
+  /// Told whether there is somebody to join, each time that changes.
+  final ValueChanged<bool>? onOffer;
+
   /// How often it looks for families.
   final Duration poll;
 
@@ -683,6 +687,9 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   Timer? _timer;
   List<NearbyFamily> _families = const [];
   FamilyJoinAsk? _ask;
+
+  /// Who was asked last.
+  NearbyFamily? _askedOf;
 
   /// The short code once a trusted device answered (BUG-043).
   String? _code;
@@ -741,6 +748,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         .join(';');
     if (key(list) == key(_families)) return;
     setState(() => _families = list);
+    widget.onOffer?.call(list.isNotEmpty);
   }
 
   /// The same account on both sides: the page of the search does the rest.
@@ -767,6 +775,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   Future<void> _join(NearbyFamily family) async {
     final sync = _sync!;
     if (family.own && _ownAccount() != null) return _find();
+    _askedOf = family;
     try {
       final ask = await sync.joinAsk(family.familyId);
       if (_disposed) return;
@@ -813,6 +822,14 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         return;
       }
     }
+  }
+
+  /// «Запросить снова»: the same devices are asked at once, no second press.
+  Future<void> _askAgain() async {
+    final family = _askedOf;
+    await _cancel();
+    if (_disposed || family == null || _sync!.paired) return;
+    await _join(family);
   }
 
   Future<void> _cancel() async {
@@ -1070,7 +1087,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         KButton(
           key: const ValueKey('family-join-retry'),
           label: l.familyJoinRetry,
-          onPressed: _cancel,
+          onPressed: _askAgain,
         ),
       ],
     );
@@ -1105,7 +1122,10 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
 /// is not something to look for in the settings. Shows while this device is
 /// not in a family and sees one on the LAN; «Не сейчас» hides it for a week.
 class HomeFamilyBanner extends StatefulWidget {
-  const HomeFamilyBanner({super.key});
+  const HomeFamilyBanner({super.key, this.onOffer});
+
+  /// Told when the card comes and goes ([FamilyJoinOffer.onOffer]).
+  final ValueChanged<bool>? onOffer;
 
   /// How long «Не сейчас» keeps it hidden.
   static const snooze = Duration(days: 7);
@@ -1147,6 +1167,7 @@ class _HomeFamilyBannerState extends State<HomeFamilyBanner> {
       ),
     );
     setState(() => _hidden = true);
+    widget.onOffer?.call(false);
   }
 
   @override
@@ -1156,7 +1177,7 @@ class _HomeFamilyBannerState extends State<HomeFamilyBanner> {
     return PadUnlessEmpty(
       key: const ValueKey('home-family-banner'),
       padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
-      child: FamilyJoinOffer(onLater: _later),
+      child: FamilyJoinOffer(onLater: _later, onOffer: widget.onOffer),
     );
   }
 }

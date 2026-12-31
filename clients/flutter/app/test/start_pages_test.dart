@@ -331,9 +331,12 @@ void main() {
     await t.tap(_key('onboarding-next'));
     await settle(t);
     expect(_key('onboarding-skip'), findsOneWidget);
+    // BUG-480: the number of the step stays where it was.
+    final number = t.getCenter(_key('onboarding-step')).dy;
     await t.tap(_key('onboarding-next'));
     await settle(t);
     expect(_key('onboarding-skip'), findsNothing);
+    expect(t.getCenter(_key('onboarding-step')).dy, number);
   });
 
   testWidgets('the system «back» goes a step back, not out of the setup', (
@@ -627,6 +630,17 @@ void main() {
       ]) {
         expect(_key(k), findsOneWidget, reason: k);
       }
+      // A country of its own is named in the row too (BUG-480).
+      t
+          .widget<SettingsChoiceTile<String>>(_key('profile-country'))
+          .onChanged('DE');
+      await settle(t, 3);
+      expect(
+        find.textContaining(
+          '${_en.profilesRatingCountry}: ${_en.profilesRatingCountryDe}',
+        ),
+        findsOneWidget,
+      );
       await t.ensureVisible(_key('profile-max-age-2'));
       await settle(t, 3);
       await t.tap(_key('profile-max-age-2'));

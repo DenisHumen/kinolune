@@ -1826,6 +1826,13 @@ class AppServices extends ChangeNotifier {
       ..onSwitched = _onProfileSwitched
       ..addListener(notifyListeners)
       ..addListener(_updateTwitchShown);
+    // BUG-487: titles only a server names are not for a limited profile.
+    if (serverFamily case final family?) {
+      family
+        ..limited = (() => profileControl.restricted)
+        ..profileChanged();
+      profileControl.addListener(family.profileChanged);
+    }
     showTwitch.addListener(_updateTwitchShown);
     _updateTwitchShown();
     // BUG-260: the full size of a backdrop is megabytes: not over mobile data,
@@ -2154,11 +2161,35 @@ class AppServices extends ChangeNotifier {
       unawaited(startWatching(scanOnStart: false));
     }
     _arrived[next.id] = next.hasPassword;
+    if (next.type == SourceType.kinolune) _strangers.add(next.id);
     unawaited(
-      scan(sourceId: next.id).then((_) {
+      _scanAsArrived(next.id).then((_) {
         if (next.type == SourceType.kinolune) _lookAgain(next.id);
       }),
     );
+  }
+
+  /// First scans of sources of the other devices that run now, and when the
+  /// last one ended.
+  int _arriving = 0;
+  DateTime? _arrivedUntil;
+
+  Future<void> _scanAsArrived(String id) async {
+    _arriving++;
+    try {
+      await scan(sourceId: id);
+    } finally {
+      _arriving--;
+      _arrivedUntil = DateTime.now();
+    }
+  }
+
+  /// BUG-654: a title [addedAt] then came with a source the person has had
+  /// on another device: it is not new to them.
+  bool cameWithSource(DateTime? addedAt) {
+    final until = _arrivedUntil;
+    return _arriving > 0 ||
+        addedAt != null && until != null && !addedAt.isAfter(until);
   }
 
   /// Waits before the next look at an own server that came with sync.
@@ -2170,10 +2201,12 @@ class AppServices extends ChangeNotifier {
   /// until the films are there and no more come; then the usual rounds do.
   void _lookAgain(String id, [int round = 0]) {
     if (round >= arrivedLooks.length || _looks.containsKey(id)) return;
+    // Refused twice more: now it is an error like any other.
+    if (round >= 2 && _strangers.remove(id)) notifyListeners();
     final before = _filesOf(id);
     _looks[id] = Timer(arrivedLooks[round], () async {
       final m = managedSource(id);
-      if (m != null && m.enabled) await scan(sourceId: id);
+      if (m != null && m.enabled) await _scanAsArrived(id);
       _looks.remove(id);
       final now = _filesOf(id);
       if (m != null && (now == 0 || now != before)) _lookAgain(id, round + 1);
@@ -2545,7 +2578,15 @@ class AppServices extends ChangeNotifier {
   /// A new folder, or one that goes into the library now, must not overlap
   /// another source (BUG-234); sources that overlap since before can still
   /// be edited.
-  Future<ManagedSource> updateSource(String id, SourceDraft draft) async {
+  ///
+  /// [check]: another password or address is tried first. One that does not
+  /// open is thrown and what was there stays: a mistyped password used to
+  /// replace the good one, here and on the other devices (BUG-480).
+  Future<ManagedSource> updateSource(
+    String id,
+    SourceDraft draft, {
+    bool check = false,
+  }) async {
     final before = managedSource(id);
     if (draft.scanIntoLibrary &&
         (before == null ||
@@ -2556,9 +2597,18 @@ class AppServices extends ChangeNotifier {
             ))) {
       _refuseOverlap(draft, except: id);
     }
+    final otherWayIn = before != null && _otherWayIn(before, draft);
+    if (check && otherWayIn) {
+      try {
+        await sourceManager
+            .tryUpdate(id, draft)
+            .timeout(const Duration(seconds: 12));
+      } on TimeoutException {
+        throw const SourceException(SourceErrorCode.timedOut);
+      }
+    }
     final saved = await sourceManager.update(id, draft);
-    final corrected =
-        before != null && saved.scanIntoLibrary && _otherWayIn(before, draft);
+    final corrected = otherWayIn && saved.scanIntoLibrary;
     // Before anything is awaited: a scan of it may end meanwhile.
     if (corrected) _forgetOldWayIn(id);
     await refreshSources();
@@ -2716,7 +2766,7 @@ class AppServices extends ChangeNotifier {
   String? scanErrorOf(String id) {
     final scan = sessionScans[id];
     final error = scan?.error;
-    if (scan == null || error == null) return null;
+    if (scan == null || error == null || waitsToBeLetIn(id)) return null;
     if (!const {
       SourceErrorCode.unreachable,
       SourceErrorCode.timedOut,
@@ -2731,6 +2781,20 @@ class AppServices extends ChangeNotifier {
     ].any((at) => at != null && at.isAfter(scan.at));
     return back ? null : error;
   }
+
+  /// BUG-700: the own server [id] came from another device and has not let
+  /// this one in yet. It refuses as if the password were wrong, and asks to be
+  /// asked again in a minute, which happens by itself: nothing is to be done.
+  bool waitsToBeLetIn(String id) {
+    final error = sessionScans[id]?.error;
+    return error != null &&
+        _strangers.contains(id) &&
+        classifySourceMessage(error) == SourceErrorCode.authFailed;
+  }
+
+  /// Own servers that have just come and may not know this device; until it
+  /// was asked twice again.
+  final _strangers = <String>{};
 
   /// Forgets how the last scan of source [id] ended: it was corrected, and
   /// the old failure says nothing about it any more (BUG-405).
@@ -3654,6 +3718,7 @@ class AppServices extends ChangeNotifier {
   /// avatar, and the sources it sees (a folder white list hides others).
   Future<void> _onProfileSwitched(LibraryProfile active) async {
     profile.value = LocalProfile.fromCore(active);
+    serverFamily?.profileChanged();
     // UI-076: first what is going on for the old profile ends, then the new
     // one's things are read, which may take long: nothing the new person
     // plays goes to the old one's accounts or queue.
@@ -3724,6 +3789,9 @@ class AppServices extends ChangeNotifier {
   @override
   void dispose() {
     tvMode.dispose();
+    for (final look in _looks.values) {
+      look.cancel();
+    }
     achievements.dispose();
     serverFamily?.dispose();
     unawaited(_syncSub?.cancel());

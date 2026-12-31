@@ -480,11 +480,12 @@ class PlayerScreenState extends State<PlayerScreen>
           select: (track) => unawaited(engine.setSubtitleTrack(track)),
         );
 
-  void _seekEngine(Duration target) {
+  Future<void> _seekEngine(Duration target) {
     // Subtitles drawn into the picture are there already.
     if (drawnSubtitle == null) _captions?.skip(engine.state.value, target);
-    engine.seek(target);
+    final sought = engine.seek(target);
     _progress?.onSeek(target);
+    return sought;
   }
 
   /// [seekTo] without the controls coming up.
@@ -605,6 +606,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// skipped again (the user went back into them).
   SkipSegment? _autoSegment;
   Duration _autoEntry = Duration.zero;
+
+  /// Where the last automatic skip went.
+  Duration? _autoJump;
   final Set<SkipSegment> _autoSkipped = {};
 
   final FocusNode _skipFocus = FocusNode(debugLabel: 'player-skip');
@@ -756,6 +760,14 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The low panel of a TV instead of the bar (DSN-068). A broadcast has its
   /// own line of time and keeps the bar.
   bool get _tvPanel => widget.tvLayout;
+
+  /// A phone's sheet and a window's panel stand where the prompts do: while
+  /// one is open the prompts are away and the next episode waits (BUG-480).
+  bool get _promptsWait => !_tvPanel && osd.panel != OsdPanel.none;
+
+  /// The Up Next card also waits for the answer to «Вы ещё смотрите?»: one
+  /// question at a time, and no next episode behind it.
+  bool get _cardWaits => _promptsWait || sleepTimer.asking;
 
   /// The page of choices that was open last, while this film plays.
   late OsdPanel _tvLast = widget.tvActions == null
@@ -1698,7 +1710,11 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     _checkCredits(s, ended);
     // BUG-233: a pause during the credits is a pause of the countdown too.
-    if (!ended) s.playing ? upNext.resumeCountdown() : upNext.pauseCountdown();
+    if (!ended) {
+      s.playing && !_cardWaits
+          ? upNext.resumeCountdown()
+          : upNext.pauseCountdown();
+    }
     _checkSkipOffer(s);
     if (!ended) _checkAutoSkip(s);
     if (ended && !_endHandled) {
@@ -1707,9 +1723,11 @@ class PlayerScreenState extends State<PlayerScreen>
       _sleepHeldEnd = !_closing && sleepTimer.itemEnded();
       final next = _next;
       if (next != null && !_closing && !_sleepHeldEnd) {
+        if (_promptsWait) closePanel();
         // BUG-503: a countdown the credits started goes on (some engines
         // report a pause just before the end).
         upNext.counts(next) ? upNext.resumeCountdown() : upNext.show(next);
+        if (sleepTimer.asking) upNext.pauseCountdown();
       }
     } else if (!ended && _endHandled) {
       // Played again or seeking back: the card is no longer relevant.
@@ -1804,27 +1822,41 @@ class PlayerScreenState extends State<PlayerScreen>
       _autoSegment = seg;
       _autoEntry = s.position;
     }
+    // Opened inside the credits: the viewer wants to see them. Skipped at
+    // once, the item would only flash up and be over (BUG-480).
+    final start = Duration(milliseconds: request.startPositionMs);
+    if (seg.kind == SkipKind.credits && start >= seg.start && start < seg.end) {
+      return;
+    }
     if (!s.playing) return;
+    // Standing on the place asked for, the file may still be opening or the
+    // jump before this one be under way: a seek now is lost (BUG-480).
+    if (s.position == _autoJump || s.position == start) return;
     if (mode == SkipMode.auto &&
         s.position - _autoEntry < widget.autoSkipDelay) {
       return;
     }
-    _autoSkipped.add(seg);
-    _autoSegment = null;
     // Credits up to the end: on to the next item if there is one.
     final next = _next;
     final toEnd =
         s.duration > Duration.zero &&
         s.duration - seg.end <= const Duration(seconds: 5);
-    if (seg.kind == SkipKind.credits &&
+    final goesOn =
+        seg.kind == SkipKind.credits &&
         toEnd &&
         next != null &&
         !next.franchise &&
-        !sleepTimer.holdsUpNext) {
+        !sleepTimer.holdsUpNext;
+    // A question is open: the next item waits for the answer, as its card.
+    if (goesOn && _cardWaits) return;
+    _autoSkipped.add(seg);
+    _autoSegment = null;
+    if (goesOn) {
       playNext(next, auto: true);
       return;
     }
     if (widget.canSeek?.call() == false) return;
+    _autoJump = seg.end;
     engine.seek(seg.end);
     _progress?.onSeek(seg.end);
   }
@@ -1844,7 +1876,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _retryAt = null;
     if (auto) sleepTimer.autoAdvanced();
     _markWatchedFromCredits();
-    _progress?.close();
+    _progress?.close(atEnd: _watchedFromCredits);
     _progress = null;
     next.onStart?.call();
     final old = request.trickplay;
@@ -1859,6 +1891,7 @@ class PlayerScreenState extends State<PlayerScreen>
       _sleepHeldEnd = false;
       _creditsOffered = null;
       _autoSegment = null;
+      _autoJump = null;
       _autoSkipped.clear();
     });
     _watchSkipSegments();
@@ -1909,6 +1942,7 @@ class PlayerScreenState extends State<PlayerScreen>
   void _onOsd() {
     if (!mounted) return;
     _timeSkipOffer();
+    _countOrWait();
     final primary = FocusManager.instance.primaryFocus;
     // BUG-066: the OSD showing or hiding moves focus only inside the player.
     // Focus elsewhere on the screen (the Twitch chat input beside the video)
@@ -1928,9 +1962,20 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  void _countOrWait() {
+    if (_cardWaits) {
+      upNext.pauseCountdown();
+    } else if (_endHandled || engine.state.value.playing) {
+      upNext.resumeCountdown();
+    }
+  }
+
   /// A remote stands on the Up Next card while it is there.
   bool _focusCard() {
-    if (!widget.tvLayout || !upNext.visible || osd.panel != OsdPanel.none) {
+    if (!widget.tvLayout ||
+        !upNext.visible ||
+        sleepTimer.asking ||
+        osd.panel != OsdPanel.none) {
       return false;
     }
     final first = _upNextFocus.traversalDescendants.firstOrNull;
@@ -1943,6 +1988,8 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void _onAsking() {
+    if (!mounted) return;
+    _countOrWait();
     if (!sleepTimer.asking && _askFocus.hasFocus) _focusAfterFrame();
   }
 
@@ -2205,8 +2252,17 @@ class PlayerScreenState extends State<PlayerScreen>
       osd.show();
       return;
     }
-    _seekEngine(target);
+    // The end stopped it, not the viewer: back from there it plays on.
+    final back = _endHandled && !engine.state.value.playing;
+    final sought = _seekEngine(target);
+    if (back) sought.then((_) => _playOn());
     osd.show();
+  }
+
+  void _playOn() {
+    if (!mounted || _closing || _engineUnavailable) return;
+    final s = engine.state.value;
+    if (!s.playing && !s.completed) engine.play();
   }
 
   /// Seeks past the skip segment at the playhead (Skip Intro).
@@ -3247,6 +3303,7 @@ class PlayerScreenState extends State<PlayerScreen>
                                       upNext,
                                       barHeight,
                                       osd,
+                                      sleepTimer,
                                     ]),
                                     builder: (context, _) => upNext.visible
                                         ? _UpNextCard(state: this)
@@ -3524,6 +3581,7 @@ class _SkipButtonLayer extends StatelessWidget {
         if (seg == null ||
             state.upNext.visible ||
             state.sleepTimer.asking ||
+            state._promptsWait ||
             // «OK» puts the sleep off first.
             (tv && state.sleepTimer.warning) ||
             state.playbackError != null) {
@@ -3670,6 +3728,7 @@ class _UpNextCard extends StatelessWidget {
               controller.remaining.inMilliseconds /
                   controller.countdown.inMilliseconds
         : null;
+    if (state._cardWaits) return const SizedBox.shrink();
     if (state._tvPanel) {
       // One layer at a time (DSN-068): the panel covers its place.
       if (state.osd.panel != OsdPanel.none) return const SizedBox.shrink();

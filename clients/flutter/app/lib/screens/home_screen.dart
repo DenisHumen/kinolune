@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
+import '../account/start_sign_in.dart';
 import '../diagnostics/install_count_notice.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -145,6 +146,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// first stop of the remote in the page (DSN-028 №1; TV starts in the
   /// menu, 01 §4.2, and Down lands here).
   final _mainAction = FocusNode(debugLabel: 'home-main-action');
+
+  /// An empty Home shows the card of the devices nearby.
+  final _joinOffered = ValueNotifier(false);
   StreamSubscription<List<ContinueEntry>>? _continueSub;
   StreamSubscription<List<UpNextEntry>>? _nextSub;
   StreamSubscription<List<HomeShelf>>? _recentSub, _shelvesSub;
@@ -224,6 +228,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _shelves.dispose();
     _starred.dispose();
     _mainAction.dispose();
+    _joinOffered.dispose();
     super.dispose();
   }
 
@@ -314,76 +319,107 @@ class _HomeScreenState extends State<HomeScreen> {
     final albums = groupAlbums(l, tracks);
     if (movies.isEmpty && shows.isEmpty && albums.isEmpty) {
       final restricted = Services.of(context).profileControl.restricted;
-      // LIB-025: only the user's own clips — show them, not "empty".
-      final empty = HomeOwnVideosOrEmpty(
-        // DSN-054: the glass moon is the lamp of a Home without films.
-        empty: MoonPage(
-          key: const ValueKey('home-empty'),
-          title: d.isTv && !restricted ? l.tvEmptyTitle : l.homeEmptyTitle,
-          // BUG-337: the sources are the parent's to choose.
-          // The phrase of a TV says it already.
-          message: restricted
-              ? l.profilesKidEmptyHint
-              : d.isTv
-              ? null
-              : l.homeEmptyMessage,
-          // DSN-028 №4: one clear way to fix it — add a source; or what is
-          // on the network already (UI-042). SRV-021: a Kinolune server
-          // without an owner, to set up.
-          action: restricted
-              ? null
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: d.isTv
-                      ? CrossAxisAlignment.start
-                      : CrossAxisAlignment.center,
-                  children: [
-                    const ServerFoundBanner(),
-                    if (d.isTv) const TvFoundSources(),
-                    Wrap(
-                      alignment: d.isTv
-                          ? WrapAlignment.start
-                          : WrapAlignment.center,
-                      spacing: d.isTv ? 20 : 12,
-                      runSpacing: 10,
-                      children: [
-                        KButton(
-                          key: const ValueKey('home-add-source'),
-                          label: l.homeAddSource,
-                          icon: Icons.add_rounded,
-                          lens: true,
-                          focusNode: _mainAction,
-                          onPressed: () => showAddSourceDialog(context),
-                        ),
-                        if (!d.isTv)
-                          const FoundNearbyButton(
-                            key: ValueKey('home-find-sources'),
-                          )
-                        // The code for a phone of the user, which brings its
-                        // sources with their passwords (UI-046).
-                        else if (Services.of(context).sync.available &&
-                            !Services.of(context).sync.paired)
-                          KButton(
-                            key: const ValueKey('home-from-phone'),
-                            label: l.tvAddFromPhone,
-                            icon: Icons.smartphone_rounded,
-                            tall: true,
-                            onPressed: () => unawaited(openOnboarding(context)),
-                          ),
-                        // PKG-013: who skipped the setup and has no films
-                        // at hand still sees what the app does.
-                        if (Services.read(context).openDemo case final demo?)
-                          KButton(
-                            key: const ValueKey('home-try-demo'),
-                            label: l.homeTryDemo,
-                            icon: Icons.auto_awesome_outlined,
-                            onPressed: () => unawaited(demo()),
-                          ),
-                      ],
+      // DSN-028 №4: one clear way to fix it — add a source; or what is
+      // on the network already (UI-042). SRV-021: a Kinolune server
+      // without an owner, to set up. [signIn]: Apple and Google first, the
+      // ways without an account below (BUG-488).
+      Widget? action(bool signIn) => restricted
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: d.isTv
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [
+                if (signIn) ...[
+                  const StartSignIn(key: ValueKey('home-sign-in')),
+                  const SizedBox(height: 20),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l.accountWithout,
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(color: KColors.textSecondary),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                const ServerFoundBanner(),
+                if (d.isTv) const TvFoundSources(),
+                Wrap(
+                  alignment: d.isTv
+                      ? WrapAlignment.start
+                      : WrapAlignment.center,
+                  spacing: d.isTv ? 20 : 12,
+                  runSpacing: 10,
+                  children: [
+                    KButton(
+                      key: const ValueKey('home-add-source'),
+                      label: l.homeAddSource,
+                      icon: Icons.add_rounded,
+                      lens: !signIn,
+                      tall: signIn,
+                      focusNode: _mainAction,
+                      onPressed: () => showAddSourceDialog(context),
+                    ),
+                    if (!d.isTv)
+                      const FoundNearbyButton(
+                        key: ValueKey('home-find-sources'),
+                      )
+                    // The code for a phone of the user, which brings its
+                    // sources with their passwords (UI-046).
+                    else if (Services.of(context).sync.available &&
+                        !Services.of(context).sync.paired)
+                      KButton(
+                        key: const ValueKey('home-from-phone'),
+                        label: l.tvAddFromPhone,
+                        icon: Icons.smartphone_rounded,
+                        tall: true,
+                        onPressed: () => unawaited(openOnboarding(context)),
+                      ),
+                    // PKG-013: who skipped the setup and has no films
+                    // at hand still sees what the app does.
+                    if (Services.read(context).openDemo case final demo?)
+                      KButton(
+                        key: const ValueKey('home-try-demo'),
+                        label: l.homeTryDemo,
+                        icon: Icons.auto_awesome_outlined,
+                        onPressed: () => unawaited(demo()),
+                      ),
                   ],
                 ),
-        ),
+              ],
+            );
+      // LIB-025: only the user's own clips — show them, not "empty".
+      final empty = SignInFirst(
+        builder: (context, offered) {
+          final signIn = offered && !restricted;
+          final actions = action(signIn);
+          return HomeOwnVideosOrEmpty(
+            below: actions,
+            // DSN-054: the glass moon is the lamp of a Home without films.
+            empty: MoonPage(
+              key: const ValueKey('home-empty'),
+              // Three buttons, one under the other on a phone (BUG-650).
+              wordsRoom: signIn
+                  ? (d.isPhone ? 500 : 420)
+                  : d.isPhone
+                  ? 370
+                  : 290,
+              title: d.isTv && !restricted ? l.tvEmptyTitle : l.homeEmptyTitle,
+              // BUG-337: the sources are the parent's to choose.
+              message: restricted
+                  ? l.profilesKidEmptyHint
+                  // The phrase of a TV says it already.
+                  : d.isTv
+                  ? null
+                  : signIn
+                  ? l.homeEmptySignIn
+                  : l.homeEmptyMessage,
+              action: actions,
+            ),
+          );
+        },
       );
       // TWI-046: live streams above an empty library too (a Streams-only
       // user); the row takes no room when there is nothing live.
@@ -401,20 +437,33 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: EdgeInsets.only(
                       top: d.safeTop(context) + (d.isPhone ? 40 : 0),
                     ),
-                    child: const Column(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        HomeLiveShelf(key: ValueKey('home-live')),
+                        const HomeLiveShelf(key: ValueKey('home-live')),
                         // BUG-072: another device of the user's is on the LAN.
-                        GrownUpsOnly(child: HomeFamilyBanner()),
+                        GrownUpsOnly(
+                          child: HomeFamilyBanner(
+                            onOffer: (offered) => _joinOffered.value = offered,
+                          ),
+                        ),
                         // SUB-043: a source the other devices removed, cloud sync
                         // on.
-                        GrownUpsOnly(child: HomeOwnDevices()),
+                        const GrownUpsOnly(child: HomeOwnDevices()),
                         // SUB-030: what is counted, said before the first count.
-                        GrownUpsOnly(child: InstallCountNoticeBanner()),
+                        // BUG-650: after the answer to the card above, two of
+                        // them push «Добавить фильмы» off a phone's screen.
+                        ValueListenableBuilder<bool>(
+                          valueListenable: _joinOffered,
+                          builder: (context, offered, notice) =>
+                              offered ? const SizedBox.shrink() : notice!,
+                          child: const GrownUpsOnly(
+                            child: InstallCountNoticeBanner(),
+                          ),
+                        ),
                         // SUB-028: free Kinolune+ is ending.
-                        GrownUpsOnly(child: PlusFreeEndBanner()),
+                        const GrownUpsOnly(child: PlusFreeEndBanner()),
                       ],
                     ),
                   ),

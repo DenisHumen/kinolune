@@ -2014,8 +2014,7 @@ class _ScanTile extends StatelessWidget {
           ? l.settingsAutoCheckJustNow
           : ago < const Duration(hours: 1)
           ? l.settingsAutoCheckMinutesAgo(ago.inMinutes)
-          : MaterialLocalizations.of(context)
-                .formatTimeOfDay(TimeOfDay.fromDateTime(at)),
+          : clockTimeOf(context, at),
     );
   }
 

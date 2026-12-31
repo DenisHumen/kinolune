@@ -77,6 +77,7 @@ struct RootView: View {
         .environment(\.videoStarted) { [musicPlayer] in musicPlayer.videoStarted() }
         // TV-013: the music of the open library, read again with it.
         .task(id: browse.phase) {
+            if case let .failed(text) = browse.phase { music.unavailable(text) }
             guard browse.phase == .ready, music.library == nil else { return }
             musicPlayer.use(browse.music)
             await music.load(browse.music)

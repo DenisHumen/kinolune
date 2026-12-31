@@ -10,9 +10,23 @@
     "twitch.gql_playback": false,
     "twitch.chapters_gql": false,
     "twitch.chat_replay": false,
-    "twitch.archive": false
+    "twitch.archive": false,
+    "plus.enabled": true,
+    "plus.relay": true
   },
-  "kill_switches": [],
+  "kill_switches": [
+    {
+      "feature": "plus.enabled",
+      "platforms": [
+        "android",
+        "linux",
+        "macos",
+        "tvos",
+        "windows"
+      ],
+      "reason": "sold only in the App Store for iPhone and iPad so far"
+    }
+  ],
   "twitch": {
     "persisted_queries": {},
     "player": "embed"

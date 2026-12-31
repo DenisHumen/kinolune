@@ -77,6 +77,7 @@ class AccountScreen extends StatefulWidget {
     this.pickPhoto = pickPhotoFile,
     this.subscribe,
     this.onWatch,
+    this.start,
     this.giftCodes = StorePayments.giftCodes,
   });
 
@@ -85,6 +86,9 @@ class AccountScreen extends StatefulWidget {
 
   /// SUB-043: «Смотреть» once the other devices let this one in.
   final VoidCallback? onWatch;
+
+  /// BUG-488: pressed on a page before this one: the sign-in begins at once.
+  final AccountProvider? start;
 
   final AccountController controller;
 
@@ -129,6 +133,11 @@ class _AccountScreenState extends State<AccountScreen> {
     unawaited(_c.loadSignInWays());
     // A refresh that is running brings the photo itself.
     if (!_c.busy) _c.avatar.lookNow();
+    if (widget.start case final way? when _c.phase == AccountPhase.signedOut) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_c.busy) unawaited(_signIn(way));
+      });
+    }
   }
 
   Future<bool> _browse(Uri url) => (widget.openUrl ?? openExternalLink)(url);

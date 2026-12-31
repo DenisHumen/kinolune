@@ -267,6 +267,9 @@ class LibraryFacets {
   final List<FacetCount<String>> genres;
   final int? yearMin;
   final int? yearMax;
+
+  /// First years of the decades that have an item, newest first.
+  final List<int> decades;
   final List<FacetCount<VideoResolution>> resolutions;
   final List<FacetCount<HdrFilter>> hdr;
 
@@ -292,6 +295,7 @@ class LibraryFacets {
     required this.genres,
     required this.yearMin,
     required this.yearMax,
+    this.decades = const [],
     required this.resolutions,
     required this.hdr,
     required this.audioFormats,

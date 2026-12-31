@@ -412,6 +412,33 @@ void main() {
       expect(library.contentCallsAtScan.length, greaterThan(scans));
     });
 
+    testWidgets('BUG-659: no sources yet: asks where the files are, then '
+        'which folder, and only then scans', (t) async {
+      final (s, personal, library) = await _open(t, section: Section.personal);
+      await t.tap(_key('personal-library-2'));
+      await settle(t, 6);
+      await _tapKey(t, 'personal-menu');
+      await t.tap(find.text(en.personalAddFolder).last);
+      await settle(t, 6);
+      expect(_key('source-place-local'), findsOneWidget);
+
+      // The source is added: its folders are next, nothing is scanned yet.
+      final scans = library.contentCallsAtScan.length;
+      final source = await _addLocal(s);
+      Navigator.of(t.element(_key('source-place-local'))).pop(source);
+      await settle(t, 8);
+      expect(_key('personal-folder-entry-Отпуск'), findsOneWidget);
+      expect(library.contentCallsAtScan.length, scans);
+      await _tapKey(t, 'personal-folder-entry-Отпуск');
+      await _tapKey(t, 'personal-folder-ok');
+      final lib = (await personal.libraries()).firstWhere((l) => l.id == 2);
+      expect(
+        lib.folders,
+        contains(PersonalFolder(int.parse(source.id), '/Отпуск')),
+      );
+      expect(library.contentCallsAtScan.length, greaterThan(scans));
+    });
+
     testWidgets('a folder joins a library by browsing the source', (t) async {
       final (s, personal, _) = await _open(t, section: Section.personal);
       final source = await _addLocal(s);

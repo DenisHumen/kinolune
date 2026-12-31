@@ -104,17 +104,16 @@ void main() {
   });
 
   test('«About» does not promise a program without accounts or a cloud', () {
-    for (final (lang, never, needed) in [
-      ('ru', ['без аккаунтов', 'облака', 'слежки'], 'аккаунт для этого не'),
-      ('en', ['no accounts', 'no cloud', 'no tracking'], 'no account is need'),
-      ('uk', ['без облікових', 'хмари', 'стеження'], 'запис для цього не'),
+    for (final (lang, never) in [
+      ('ru', ['без аккаунтов', 'облака', 'слежки']),
+      ('en', ['no accounts', 'no cloud', 'no tracking']),
+      ('uk', ['без облікових', 'хмари', 'стеження']),
     ]) {
       final text = lookupAppLocalizations(Locale(lang))
           .aboutDescription('Kinolune');
       for (final claim in never) {
         expect(text.toLowerCase(), isNot(contains(claim)), reason: lang);
       }
-      expect(text, contains(needed), reason: lang);
     }
   });
 
