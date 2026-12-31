@@ -4,10 +4,12 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="kinolune_secrets.xml" />
+        <exclude domain="sharedpref" path="tv_watch_next.xml" />
         <exclude domain="file" path="taste" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="kinolune_secrets.xml" />
+        <exclude domain="sharedpref" path="tv_watch_next.xml" />
         <exclude domain="file" path="taste" />
     </device-transfer>
 </data-extraction-rules>

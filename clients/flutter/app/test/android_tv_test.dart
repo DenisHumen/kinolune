@@ -250,6 +250,20 @@ void main() {
     final keys = [for (final m in published.last) (m! as Map)['key']];
     expect(keys, contains('movie-the-quiet-orbit'));
 
+    // Taken off the row of the app (UI-063): off the launcher too.
+    final orbit = (await t.runAsync(
+      () async => (await HomeFeed(library).continueRow().first).firstWhere(
+        (e) => e.item?.id == 'movie-the-quiet-orbit',
+      ),
+    ))!;
+    await t.runAsync(() async {
+      await services.continueHidden.hide(orbit.item!, orbit.progress.updatedAt);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    expect([
+      for (final m in published.last) (m! as Map)['key'],
+    ], isNot(contains('movie-the-quiet-orbit')));
+
     // A new position: the row follows.
     await t.runAsync(() async {
       await library.saveProgress(

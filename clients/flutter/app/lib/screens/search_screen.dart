@@ -162,6 +162,7 @@ class _SearchScreenState extends State<SearchScreen> {
     )..load();
     if (widget.initialQuery.trim().isNotEmpty) {
       _search!.submit(widget.initialQuery);
+      if (KDensity.of(context).isTv) _search!.addListener(_toFirstResults);
     }
     if (KDensity.of(context).isTv) {
       VoiceInput.instance.available().then((v) {
@@ -306,6 +307,21 @@ class _SearchScreenState extends State<SearchScreen> {
     } else {
       _field.focusInDirection(TraversalDirection.down);
     }
+  }
+
+  /// BUG-670: opened with a query (the search of the system, a voice): the
+  /// remote had no place until a press, and then it was «Clear».
+  void _toFirstResults() {
+    final search = _search!;
+    if (search.groups.isEmpty && search.busy) return;
+    search.removeListener(_toFirstResults);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      final now = FocusManager.instance.primaryFocus;
+      if (now != null && now is! FocusScopeNode) return;
+      _toResults();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   KeyEventResult _fieldKey(FocusNode _, KeyEvent event) {

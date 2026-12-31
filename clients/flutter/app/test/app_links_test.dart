@@ -8,6 +8,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
     show
+        FocusManager,
         BuildContext,
         Locale,
         Navigator,
@@ -21,6 +22,7 @@ import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
@@ -347,6 +349,22 @@ void main() {
       final screen = t.widget<SearchScreen>(find.byType(SearchScreen).last);
       expect(screen.initialQuery, 'orbit');
       expect(find.text('The Quiet Orbit'), findsWidgets);
+    });
+
+    testWidgets('BUG-670: on a TV the remote stands on the first result', (
+      t,
+    ) async {
+      setSurface(t, const Size(960, 540), dpr: 2);
+      await t.pumpWidget(
+        testApp(await demoServices(), formFactor: FormFactor.tv),
+      );
+      await settle(t);
+      expect(await _open(t, ['kinolune://search?q=orbit']), isTrue);
+      await settle(t);
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'search-best-play',
+      );
     });
 
     testWidgets('links of the app icon open Search and Downloads (UI-078)', (
