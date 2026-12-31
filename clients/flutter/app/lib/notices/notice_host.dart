@@ -328,6 +328,13 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     _restartTimer();
   }
 
+  /// Who touches the card reads it: its time starts again, it does not go
+  /// away under the finger (BUG-480).
+  void _onTouch(PointerDownEvent _) {
+    _timed = null;
+    _restartTimer();
+  }
+
   /// Keys of the page under the card: Up at the top edge (and F6) move the
   /// focus onto the card.
   KeyEventResult _onPageKey(FocusNode _, KeyEvent e) {
@@ -445,7 +452,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
             ? CrossAxisAlignment.stretch
             : CrossAxisAlignment.end,
         children: [
-          switcher,
+          Listener(onPointerDown: _onTouch, child: switcher),
           if (widget.standing case final standing?)
             FocusScope(
               node: _standing,

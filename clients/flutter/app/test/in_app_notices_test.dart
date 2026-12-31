@@ -434,6 +434,31 @@ void main() {
       expect(_card, findsNothing);
     });
 
+    // BUG-480: a page of «New in the library» turned by a finger, and the
+    // card went away a moment later.
+    testWidgets('phone: a touch gives the card its time again', (t) async {
+      final s = await _app(
+        t,
+        ff: FormFactor.phone,
+        size: const Size(390, 844),
+        dpr: 2,
+      );
+      final n = _n('Dune', body: 'New movie in the library');
+      s.notices.post(n);
+      await settle(t, 4);
+      final most = n.duration * .8;
+      await t.pump(most);
+      final finger = await t.startGesture(
+        t.getTopLeft(_card) + const Offset(60, 20),
+      );
+      await finger.up();
+      await t.pump(most);
+      expect(_card, findsOneWidget);
+      await t.pump(n.duration * .4);
+      await settle(t, 4);
+      expect(_card, findsNothing);
+    });
+
     testWidgets('Reduce Motion: no slide, the card is there at once', (
       t,
     ) async {

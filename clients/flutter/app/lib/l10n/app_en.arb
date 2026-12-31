@@ -4448,7 +4448,7 @@
   "@libraryDeleteFailed": {
     "description": "LIB-029: the delete failed."
   },
-  "libraryDeleteFolders": "Folders left empty",
+  "libraryDeleteFolders": "Whole folders",
   "@libraryDeleteFolders": {
     "description": "LIB-029: group of the folders deleted because they are left empty."
   },
