@@ -221,7 +221,10 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
           ? const ProfileSettings.kid(name: '')
           : const ProfileSettings(name: ''));
   late AvatarRef _avatar = AvatarRef.parse(
-    widget.profile?.avatar ?? (widget.kid ? 'icon:0:3' : 'color:1'),
+    // BUG-630: a profile that never had a colour is shown with the first.
+    widget.profile != null
+        ? widget.profile!.avatar
+        : (widget.kid ? 'icon:0:3' : 'color:1'),
   );
   final _nameFocus = FocusNode(debugLabel: 'profile-name');
   final _scroll = ScrollController();

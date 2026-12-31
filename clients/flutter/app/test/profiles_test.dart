@@ -919,6 +919,9 @@ void main() {
     await settle(t, 6);
     await t.tap(find.byKey(const ValueKey('profiles-item-1')));
     await settle(t, 6);
+    // BUG-630: the colour the list shows, not the one for new profiles.
+    final own = find.byKey(const ValueKey('profile-avatar-color-0'));
+    expect(t.widget<KFocusable>(own).selected, isTrue);
     final colour = find.byKey(const ValueKey('profile-avatar-color-3'));
     await t.tap(colour);
     await settle(t, 2);
