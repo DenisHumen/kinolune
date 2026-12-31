@@ -2285,7 +2285,7 @@ Future<void> moveItemToPersonal(BuildContext context, LibraryItem item) async {
   if (target == null) return;
   await personal.moveToPersonal(item.id, target.id);
   messenger?.showSnackBar(
-    SnackBar(content: Text(l.personalMovedTo(target.name))),
+    SnackBar(content: Text(l.personalMovedTo(l.placeName(target.name)))),
   );
 }
 
@@ -2317,7 +2317,7 @@ Future<bool> moveFolderToPersonal(
     await personal.addFolder(target.id, id, folder);
   }
   messenger?.showSnackBar(
-    SnackBar(content: Text(l.personalMovedTo(target.name))),
+    SnackBar(content: Text(l.personalMovedTo(l.placeName(target.name)))),
   );
   return true;
 }

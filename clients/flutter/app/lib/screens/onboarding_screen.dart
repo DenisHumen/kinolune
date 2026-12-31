@@ -1410,7 +1410,7 @@ class _AddedRow extends StatelessWidget {
     final type = managed?.type ?? SourceType.local;
     final name = services.sources
         .where((s) => s.id == id)
-        .map((s) => s.name)
+        .map((s) => l.placeName(s.name))
         .firstOrNull;
     final done =
         !services.scanningSources.contains(id) &&
