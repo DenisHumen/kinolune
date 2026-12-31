@@ -1405,6 +1405,10 @@ class MusicSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 24, bottom: 8),
-    child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    child: Semantics(
+      container: true,
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    ),
   );
 }

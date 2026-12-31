@@ -1230,11 +1230,15 @@ class _HistoryListState extends State<_HistoryList> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              l.searchHistoryTitle,
-              style: Theme.of(context).textTheme.titleLarge,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            Semantics(
+              container: true,
+              header: true,
+              child: Text(
+                l.searchHistoryTitle,
+                style: Theme.of(context).textTheme.titleLarge,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             SizedBox(height: d.isTv ? 10 : 12),
             Wrap(

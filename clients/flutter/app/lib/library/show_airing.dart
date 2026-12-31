@@ -208,22 +208,30 @@ class AiringPosterLabel extends StatelessWidget {
           child: IgnorePointer(
             child: Align(
               alignment: Alignment.bottomLeft,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: ended
-                      ? KColors.sunken.withValues(alpha: .62)
-                      : KColors.accent,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  text,
-                  key: airingBadgeKey(item.id),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: ended ? KColors.onArt : KColors.onAccent,
-                    fontWeight: FontWeight.w700,
+              // BUG-486: a narrow poster (three in a row on a phone) makes it
+              // smaller, never cuts the day off.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.bottomLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ended
+                        ? KColors.sunken.withValues(alpha: .62)
+                        : KColors.accent,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    text,
+                    key: airingBadgeKey(item.id),
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: ended ? KColors.onArt : KColors.onAccent,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),

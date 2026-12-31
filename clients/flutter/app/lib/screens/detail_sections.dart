@@ -1128,11 +1128,15 @@ class DetailSection extends StatelessWidget {
                 right: d.pageInsets.right,
                 bottom: d.isTv ? 6 : 10,
               ),
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleLarge,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              child: Semantics(
+                container: true,
+                header: true,
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
             child,
