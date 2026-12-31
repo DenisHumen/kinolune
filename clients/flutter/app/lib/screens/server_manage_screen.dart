@@ -304,9 +304,15 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
       );
     }
     if (_scanning) {
+      // A rescan counts from zero: until it has found something, what the
+      // server already has.
+      final found = _scan?.filesFound ?? status.filesFound;
+      final files = found > 0
+          ? found
+          : status.libraries.fold(0, (sum, lib) => sum + lib.files);
       return (
         phrase: l.serverManageStatusScanning,
-        detail: l.serverSetupScanFiles(_scan?.filesFound ?? status.filesFound),
+        detail: l.serverSetupScanFiles(files),
         failed: false,
       );
     }

@@ -106,7 +106,11 @@ class ServerMore extends StatelessWidget {
       detail: l.serverMoreDetail,
       open: open,
       children: [
-        ServerRemoteSection(link: link, sourceId: sourceId),
+        // Its rows are inset for a card; here their text lines up with the
+        // rest of the page.
+        FormOutset(
+          child: ServerRemoteSection(link: link, sourceId: sourceId),
+        ),
         ServerFamilySwitch(link: link, sourceId: sourceId),
       ],
     );

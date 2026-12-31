@@ -1341,6 +1341,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('server-manage-rescan-all')));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text(l.serverManageStatusScanning), findsOneWidget);
+      // Not «No files yet» about a server that has some.
+      expect(find.text(l.serverSetupScanFiles(0)), findsNothing);
       await tester.pump(const Duration(seconds: 2));
       await settle(tester);
       expect(find.text(l.serverManageStatusScanning), findsNothing);
