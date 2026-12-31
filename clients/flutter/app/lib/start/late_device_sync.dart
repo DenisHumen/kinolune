@@ -101,6 +101,9 @@ class LateDeviceSync implements DeviceSync {
   String? openPush(String sealed) => _late.value?.openPush(sealed);
 
   @override
+  String? pushKey() => _late.value?.pushKey();
+
+  @override
   Future<CloudSyncState> cloudSync() async => (await _late.future).cloudSync();
 
   @override

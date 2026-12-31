@@ -2240,9 +2240,42 @@ class AppServices extends ChangeNotifier {
 
   /// Adds a source through [sourceManager]. Its password stays in the
   /// core's secret store only (LIB-018): the core reads the share itself.
-  Future<ManagedSource> createSource(SourceDraft draft) async {
+  /// With [check] one that cannot be opened is not added, the reason is
+  /// thrown.
+  Future<ManagedSource> createSource(
+    SourceDraft draft, {
+    bool check = false,
+  }) async {
     if (draft.scanIntoLibrary) _refuseOverlap(draft);
-    return _addSource(draft);
+    if (!check) return _addSource(draft);
+    final known = {for (final s in await sourceManager.list()) s.id};
+    final added = await sourceManager.create(draft);
+    if (await sourceTrouble(added.id) case final trouble?) {
+      if (!known.contains(added.id)) {
+        await sourceManager.delete(added.id);
+        await removeSource(added.id);
+      }
+      throw trouble;
+    }
+    return _added(added);
+  }
+
+  /// Why the source cannot be opened now, or null.
+  Future<SourceException?> sourceTrouble(String id) async {
+    try {
+      final status = await sourceManager
+          .check(id)
+          .timeout(const Duration(seconds: 12));
+      if (status.online != false) return null;
+      final why = status.currentError;
+      return why == null
+          ? const SourceException(SourceErrorCode.unreachable)
+          : SourceException(classifySourceMessage(why), why);
+    } on TimeoutException {
+      return const SourceException(SourceErrorCode.timedOut);
+    } on SourceException catch (e) {
+      return e;
+    }
   }
 
   /// Throws when a library source other than [except] (the one being
@@ -2259,8 +2292,10 @@ class AppServices extends ChangeNotifier {
     }
   }
 
-  Future<ManagedSource> _addSource(SourceDraft draft) async {
-    final added = await sourceManager.create(draft);
+  Future<ManagedSource> _addSource(SourceDraft draft) async =>
+      _added(await sourceManager.create(draft));
+
+  Future<ManagedSource> _added(ManagedSource added) async {
     await refreshSources();
     // The add dialog scans the new source itself.
     unawaited(startWatching(scanOnStart: false));
@@ -2577,6 +2612,29 @@ class AppServices extends ChangeNotifier {
   /// Sources asked for while another scan ran (BUG-228).
   final _scanQueue = <String>{};
 
+  /// Why the last scan of source [id] here failed, as long as it is so. A
+  /// server that was not there may be back: a check that went well after the
+  /// scan says so, or the monitor, which saw it come back. The monitor alone
+  /// is not enough: it asks for the port only (BUG-454).
+  String? scanErrorOf(String id) {
+    final scan = sessionScans[id];
+    final error = scan?.error;
+    if (scan == null || error == null) return null;
+    if (!const {
+      SourceErrorCode.unreachable,
+      SourceErrorCode.timedOut,
+    }.contains(classifySourceMessage(error))) {
+      return error;
+    }
+    final seen = availability.ofSource(id);
+    final status = managedSource(id)?.status;
+    final back = [
+      if (seen?.status.isUp ?? false) seen?.since,
+      if (status?.online ?? false) status?.checkedAt,
+    ].any((at) => at != null && at.isAfter(scan.at));
+    return back ? null : error;
+  }
+
   /// Forgets how the last scan of source [id] ended: it was corrected, and
   /// the old failure says nothing about it any more (BUG-405).
   void forgetScanResult(String id) {
@@ -2621,27 +2679,39 @@ class AppServices extends ChangeNotifier {
         // last update, which has no error of its own then.
         String? refused;
         String? failed;
-        await for (final p in library.scan(sourceId: s.id)) {
-          _scan = p;
-          sourceError ??= p.error;
-          if (p.phase == ScanPhase.connecting) refused ??= p.error;
-          if (p.isDone) {
-            found += p.filesFound;
-            _filesFound[s.id] = p.filesFound;
-            if (p.error != null) {
-              failed = '${s.name}: ${p.error}';
-            } else {
-              // The core has put the source's name in front.
-              failed = refused;
+        try {
+          await for (final p in library.scan(sourceId: s.id)) {
+            _scan = p;
+            sourceError ??= p.error;
+            if (p.phase == ScanPhase.connecting) refused ??= p.error;
+            if (p.isDone) {
+              found += p.filesFound;
+              _filesFound[s.id] = p.filesFound;
+              if (p.error != null) {
+                failed = '${s.name}: ${p.error}';
+              } else {
+                // The core has put the source's name in front.
+                failed = refused;
+              }
             }
+            notifyListeners();
           }
-          notifyListeners();
+        } catch (e) {
+          // One that cannot be opened does not stop the others (BUG-454).
+          sourceError ??= '$e';
+          failed = '${s.name}: $e';
         }
         scanningSources.remove(s.id);
         // Corrected meanwhile: its turn comes again, with the new way in.
         if (_correctedInScan.remove(s.id)) continue;
         if (failed != null) errors.add(failed);
         sessionScans[s.id] = (at: DateTime.now(), error: sourceError);
+        // The monitor's last look may be older than this scan: it looks again
+        // when the two say different things (BUG-454).
+        final seen = availability.ofSource(s.id)?.status;
+        if (seen != null && seen.isUp != (sourceError == null)) {
+          availability.retry('source:${s.id}');
+        }
         if (sourceError == null) await _importServerState(s.id);
       }
     } catch (e) {

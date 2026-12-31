@@ -20,10 +20,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/webui"
@@ -137,6 +139,9 @@ type Server struct {
 	ConfirmTTL time.Duration
 	Now        func() time.Time
 
+	// archives: the connected media archives (nil: of this system, DIST-023).
+	archives func() []archive.Archive
+
 	once    sync.Once
 	mux     *http.ServeMux
 	mu      sync.Mutex
@@ -223,6 +228,10 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/sharing", s.admin(s.sharing))
 	m.HandleFunc("PUT /api/v1/sharing", s.admin(s.setSharing))
+	m.HandleFunc("POST /api/v1/sharing/folders", s.admin(s.createFolder))
+	m.HandleFunc("PUT /api/v1/sharing/folders/{id}", s.admin(s.setFolder))
+	m.HandleFunc("POST /api/v1/sharing/folders/{id}/move", s.admin(s.moveFolder))
+	m.HandleFunc("DELETE /api/v1/sharing/folders/{id}", s.admin(s.deleteFolder))
 
 	m.HandleFunc("GET /api/v1/ssh", s.admin(s.sshStatus))
 	m.HandleFunc("PUT /api/v1/ssh", s.admin(s.setSSH))
@@ -237,6 +246,24 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/storage/plan", s.admin(s.storagePlan))
 	m.HandleFunc("POST /api/v1/storage/pools", s.admin(s.createPool))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/replace", s.admin(s.replaceDisk))
+	m.HandleFunc("PUT /api/v1/storage/pools/{name}", s.admin(s.renamePool))
+	m.HandleFunc("DELETE /api/v1/storage/pools/{name}", s.admin(s.erasePool))
+	m.HandleFunc("GET /api/v1/storage/pools/{name}/contents", s.admin(s.poolContents))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/plan", s.admin(s.planPoolChange))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/change", s.admin(s.changePool))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/change/cancel", s.admin(s.simplePoolOp(privhelper.OpPoolChangeCancel)))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/change/retry", s.admin(s.simplePoolOp(privhelper.OpPoolChangeRetry)))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/detach", s.admin(s.simplePoolOp(privhelper.OpPoolDetach)))
+	m.HandleFunc("GET /api/v1/storage/archives/found", s.admin(s.foundArchives))
+	m.HandleFunc("POST /api/v1/storage/archives/attach", s.admin(s.attachArchive))
+	m.HandleFunc("PUT /api/v1/storage/archives/{name}", s.admin(s.renameArchive))
+	m.HandleFunc("DELETE /api/v1/storage/archives/{name}", s.admin(s.eraseArchive))
+	m.HandleFunc("POST /api/v1/storage/archives/{name}/add", s.admin(s.archiveDisk(privhelper.OpArchiveAdd)))
+	m.HandleFunc("POST /api/v1/storage/archives/{name}/replace", s.admin(s.archiveDisk(privhelper.OpArchiveReplace)))
+	m.HandleFunc("POST /api/v1/storage/archives/{name}/sync", s.admin(s.syncArchive))
+	m.HandleFunc("POST /api/v1/storage/archives/{name}/detach", s.admin(s.detachArchive))
+	m.HandleFunc("GET /api/v1/storage/found", s.admin(s.foundPools))
+	m.HandleFunc("POST /api/v1/storage/attach", s.admin(s.attachPool))
 
 	m.HandleFunc("GET /api/v1/snapshots", s.admin(s.snapshots))
 	m.HandleFunc("POST /api/v1/snapshots", s.admin(s.createSnapshot))

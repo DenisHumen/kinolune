@@ -211,7 +211,7 @@ class SubtitleSettings {
   /// platform has one ([SystemCaptionStyle.read]).
   SubtitleAppearance resolve(SystemCaptionStyle? system) {
     if (useSystemStyle) {
-      final base = system != null && system.enabled
+      final base = system != null && system.applies
           ? system.appearance()
           : SubtitleAppearance.standard;
       return base.copyWith(bottomMargin: position);
@@ -302,6 +302,7 @@ class SubtitleSettings {
 class SystemCaptionStyle {
   const SystemCaptionStyle({
     required this.enabled,
+    bool? applies,
     this.fontScale = 1.0,
     this.foregroundColor,
     this.backgroundColor,
@@ -310,11 +311,14 @@ class SystemCaptionStyle {
     this.edgeColor,
     this.typeface,
     this.locale,
-  });
+  }) : applies = applies ?? enabled;
 
-  /// Captions are switched on in the system settings. Off: the system
-  /// style is not applied (as Android's own players do).
+  /// Captions are switched on in the system settings.
   final bool enabled;
+
+  /// The system style is the look of subtitles. Android's own players use it
+  /// only while captions are on; those of Apple always do.
+  final bool applies;
   final double fontScale;
   final int? foregroundColor;
   final int? backgroundColor;
@@ -366,6 +370,10 @@ class SystemCaptionStyle {
     final edge = m['edgeType'];
     return SystemCaptionStyle(
       enabled: m['enabled'] == true,
+      applies: switch (m['applies']) {
+        final bool b => b,
+        _ => null,
+      },
       fontScale: scale is num && scale > 0 ? scale.toDouble() : 1.0,
       foregroundColor: color('foregroundColor'),
       backgroundColor: color('backgroundColor'),
@@ -420,6 +428,7 @@ class SystemCaptionStyle {
   bool operator ==(Object other) =>
       other is SystemCaptionStyle &&
       other.enabled == enabled &&
+      other.applies == applies &&
       other.fontScale == fontScale &&
       other.foregroundColor == foregroundColor &&
       other.backgroundColor == backgroundColor &&
@@ -432,6 +441,7 @@ class SystemCaptionStyle {
   @override
   int get hashCode => Object.hash(
     enabled,
+    applies,
     fontScale,
     foregroundColor,
     backgroundColor,

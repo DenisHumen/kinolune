@@ -254,6 +254,10 @@ class CoreOsUpdate {
   /// Devices playing something of this server now.
   final int watching;
 
+  /// Data is being copied between the disks: a restart may make it begin
+  /// again.
+  final bool disksBusy;
+
   const CoreOsUpdate({
     required this.state,
     this.version,
@@ -268,6 +272,7 @@ class CoreOsUpdate {
     required this.auto,
     required this.window,
     required this.watching,
+    required this.disksBusy,
   });
 
   @override
@@ -284,7 +289,8 @@ class CoreOsUpdate {
       channel.hashCode ^
       auto.hashCode ^
       window.hashCode ^
-      watching.hashCode;
+      watching.hashCode ^
+      disksBusy.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -303,7 +309,8 @@ class CoreOsUpdate {
           channel == other.channel &&
           auto == other.auto &&
           window == other.window &&
-          watching == other.watching;
+          watching == other.watching &&
+          disksBusy == other.disksBusy;
 }
 
 /// What to do with the operating system of the server.

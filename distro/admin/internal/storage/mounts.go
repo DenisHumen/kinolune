@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -39,6 +41,9 @@ var (
 // made and every five minutes, always in the mount namespace of the system.
 // That also repairs pools made earlier.
 //
+// A pool that lacks one disk is mounted for reading only, and for writing again
+// when all its disks are there (reopen, BUG-421).
+//
 // up: a pool that systemd could not mount is mounted here (bringUp). Only after
 // a mount was tried, never by the timer: an administrator may have stopped the
 // pool on purpose, to check its disks.
@@ -53,6 +58,7 @@ func KeepMounted(ctx context.Context, run Runner, p Paths, up bool) error {
 			}
 			errs = append(errs, err)
 		}
+		errs = append(errs, reopen(ctx, run, p, x))
 		pool, media := filepath.Join(p.Pools, x.Name), filepath.Join(p.Media, x.Name)
 		targets = append(targets, pool, media, filepath.Join(media, ".snapshots"))
 		for _, dir := range []string{pool, media} {
@@ -128,10 +134,14 @@ func mountFolders(ctx context.Context, run Runner, p Paths, pool string) {
 	if src == "" {
 		src = "UUID=" + poolUUID(p, pool)
 	}
+	more := ""
+	if ReadOnly(mnt) {
+		more = "ro," // without it btrfs opens the whole pool for writing
+	}
 	media := filepath.Join(p.Media, pool)
 	for _, dir := range []string{media, filepath.Join(media, ".snapshots")} {
 		if _, _, mounted := Usage(dir); !mounted {
-			_ = mountAs(ctx, run, p, dir, src, "") // the state tells (FolderAway)
+			_ = mountAs(ctx, run, p, dir, src, more) // the state tells (FolderAway)
 		}
 	}
 }
@@ -144,7 +154,18 @@ func bringUp(ctx context.Context, run Runner, p Paths, x Pool) (bool, error) {
 	if _, _, mounted := Usage(mnt); mounted || x.UUID == "" || !layoutRE.MatchString(x.Layout) {
 		return false, nil
 	}
-	v := look(ctx, run, x.UUID)
+	v := look(ctx, run, p, x.UUID)
+	if v.Problem == ProblemMissing && v.One {
+		// The files are all there. Only for reading: what is written without the
+		// disk lies in one copy, and the disk may come back with older data.
+		if v.Write {
+			if err := p.markAlone(x.UUID, v.Gen); err != nil {
+				return false, fmt.Errorf("pool %s is not mounted, its check cannot be noted: %w", x.Name, err)
+			}
+		}
+		err := mountAs(ctx, run, p, mnt, v.Mount, "degraded,ro,")
+		return err == nil, err
+	}
 	if v.Problem != "" {
 		return false, nil
 	}
@@ -171,6 +192,67 @@ func bringUp(ctx context.Context, run Runner, p Paths, x Pool) (bool, error) {
 	return true, nil
 }
 
+// reopen mounts a pool that is open for reading only as it should be, when all
+// its disks are there: one that needed more time to start, or whose cable was
+// loose. It has to be taken down for that: btrfs would go on without the disk.
+// When somebody has a file open it stays as it is until the next run.
+func reopen(ctx context.Context, run Runner, p Paths, x Pool) error {
+	mnt, media := filepath.Join(p.Pools, x.Name), filepath.Join(p.Media, x.Name)
+	if x.UUID == "" || !layoutRE.MatchString(x.Layout) {
+		return nil
+	}
+	// An administrator may have made a whole pool read-only: that one stays.
+	if at := mountAt(mnt); !at.ro || !at.degraded || look(ctx, run, p, x.UUID).Problem != "" {
+		return nil
+	}
+	for _, dir := range []string{filepath.Join(media, ".snapshots"), media, mnt} {
+		// systemd and this program may have mounted the same folder at the same
+		// moment: it lies there twice then.
+		for range 8 {
+			if _, _, mounted := Usage(dir); !mounted {
+				break
+			}
+			if _, err := run.Run(ctx, "", "umount", dir); err != nil {
+				mountFolders(ctx, run, p, x.Name) // what was taken down already
+				return nil
+			}
+		}
+	}
+	_, err := bringUp(ctx, run, p, x)
+	mountFolders(ctx, run, p, x.Name)
+	return err
+}
+
+// makeWritable opens a pool that lacks a disk for writing, to put a new disk in
+// its place. From here on the missing one gets older, and this is noted first.
+func makeWritable(ctx context.Context, run Runner, p Paths, x Pool) error {
+	v := look(ctx, run, p, x.UUID)
+	if v.Problem != ProblemMissing || !v.One {
+		return fmt.Errorf("pool %s cannot be opened for writing: its disks have changed", x.Name)
+	}
+	if err := p.markAlone(x.UUID, v.Gen); err != nil {
+		return err
+	}
+	media := filepath.Join(p.Media, x.Name)
+	for _, dir := range []string{filepath.Join(p.Pools, x.Name), media} { // the previous versions stay read-only
+		if _, _, mounted := Usage(dir); !mounted {
+			continue
+		}
+		if out, err := (outside{run}).Run(ctx, "", "mount", "-o", "remount,rw", dir); err != nil {
+			return fmt.Errorf("mount -o remount,rw %s: %w: %s", dir, err, strings.TrimSpace(out))
+		}
+	}
+	return nil
+}
+
+// ReadOnly: what is mounted at dir is open for reading only.
+func ReadOnly(dir string) bool { return mountAt(dir).ro }
+
+func mountAt(dir string) mount {
+	info, _ := os.ReadFile(mountinfoFile)
+	return mountsAt(string(info), map[string]bool{dir: true})[dir]
+}
+
 // The mark of a pool that has to be checked: a disk with older data is in it.
 // It lies on the disk of the system and outlives restarts; the check takes it
 // away when both copies are the same (poolScript).
@@ -183,6 +265,26 @@ func (p Paths) markCheck(uuid string) error {
 	return os.WriteFile(p.checkMark(uuid), []byte("wanted\n"), 0o644)
 }
 
+// markAlone notes the generation from which on the pool is written without one of
+// its disks. If that disk comes back, this explains why it is older, and the
+// check makes both the same. The first note stays: the disk has not moved since.
+func (p Paths) markAlone(uuid string, gen uint64) error {
+	if p.alone(uuid) != 0 {
+		return nil
+	}
+	if err := os.MkdirAll(p.Checks, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(p.checkMark(uuid), fmt.Appendf(nil, "alone %d\n", gen), 0o644)
+}
+
+// alone is what markAlone noted, or 0.
+func (p Paths) alone(uuid string) uint64 {
+	data, _ := os.ReadFile(p.checkMark(uuid))
+	gen, _ := strconv.ParseUint(strings.TrimSpace(strings.TrimPrefix(string(data), "alone ")), 10, 64)
+	return gen
+}
+
 // startCheck compares both copies of a marked pool in a unit of its own. A
 // check that a restart cut off begins again.
 func startCheck(ctx context.Context, run Runner, p Paths, x Pool) error {
@@ -191,8 +293,11 @@ func startCheck(ctx context.Context, run Runner, p Paths, x Pool) error {
 		return nil
 	}
 	mnt := filepath.Join(p.Pools, x.Name)
-	if _, _, mounted := Usage(mnt); !mounted {
-		return nil
+	if _, _, mounted := Usage(mnt); !mounted || ReadOnly(mnt) {
+		return nil // for reading only there is one copy and nothing may be put right
+	}
+	if p.alone(x.UUID) != 0 && look(ctx, run, p, x.UUID).Problem != "" {
+		return nil // still without the disk: nothing to compare with
 	}
 	unit := "kinolune-check-" + x.Name + ".service"
 	if _, err := run.Run(ctx, "", "systemctl", "is-active", "--quiet", unit); err == nil {
@@ -207,8 +312,13 @@ func startCheck(ctx context.Context, run Runner, p Paths, x Pool) error {
 	return nil
 }
 
-// Checked takes the mark of a pool away after a scrub without errors.
-func Checked(p Paths, x Pool) { _ = os.Remove(p.checkMark(x.UUID)) }
+// Checked takes the mark of a pool away after a scrub without errors. Not the
+// note that it is without a disk: the scrub could not look at that one.
+func Checked(p Paths, x Pool) {
+	if p.alone(x.UUID) == 0 {
+		_ = os.Remove(p.checkMark(x.UUID))
+	}
+}
 
 // lockScript makes the folder under a mount unwritable: without the pool a
 // write fails instead of landing on the disk of the system. The folder is
@@ -223,7 +333,11 @@ chattr +i "$under/$2"`
 // unmangle undoes the octal escapes of mountinfo.
 var unmangle = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
 
-type mount struct{ src, root string }
+type mount struct {
+	src, root string
+	ro        bool
+	degraded  bool // mounted without one of its disks
+}
 
 // mountsAt reads what is mounted at the targets want from a mountinfo.
 func mountsAt(info string, want map[string]bool) map[string]mount {
@@ -231,10 +345,11 @@ func mountsAt(info string, want map[string]bool) map[string]mount {
 	for _, l := range strings.Split(info, "\n") {
 		left, right, ok := strings.Cut(l, " - ")
 		f, g := strings.Fields(left), strings.Fields(right)
-		if !ok || len(f) < 5 || len(g) < 2 || !want[unmangle.Replace(f[4])] {
+		if !ok || len(f) < 6 || len(g) < 2 || !want[unmangle.Replace(f[4])] {
 			continue
 		}
-		mounted[f[4]] = mount{src: g[1], root: f[3]} // the last one lies on top
+		mounted[f[4]] = mount{src: g[1], root: f[3], ro: f[5] == "ro" || strings.HasPrefix(f[5], "ro,"),
+			degraded: len(g) > 2 && slices.Contains(strings.Split(g[2], ","), "degraded")} // the last one lies on top
 	}
 	return mounted
 }

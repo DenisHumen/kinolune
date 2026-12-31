@@ -28,9 +28,9 @@ class PlayerBarStrings {
   String get settings =>
       _t('Playback settings', 'Настройки просмотра', 'Налаштування перегляду');
   String get previousChapter =>
-      _t('Previous chapter', 'Предыдущая глава', 'Попередня глава');
+      _t('Previous chapter', 'Предыдущая глава', 'Попередній розділ');
   String get nextChapter =>
-      _t('Next chapter', 'Следующая глава', 'Наступна глава');
+      _t('Next chapter', 'Следующая глава', 'Наступний розділ');
   String get fromStart => _t('From the start', 'С начала', 'З початку');
   String get waitingForNetwork =>
       _t('Waiting for the network', 'Ждём сеть', 'Чекаємо на мережу');

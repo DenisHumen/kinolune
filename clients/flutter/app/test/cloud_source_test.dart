@@ -7,6 +7,7 @@
 // code when the account has it; a MEGA link is added as it is.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/screens/cloud_source_form.dart';
@@ -87,15 +88,25 @@ void main() {
     expect(
       find.descendant(
         of: cloud,
-        matching: find.text('Google Drive, OneDrive, Dropbox, MEGA'),
+        // PKG-013: the fake build has no key for OneDrive; a store build
+        // leaves it out instead of asking for one.
+        matching: find.text(
+          AppFlavor.isFull
+              ? 'Google Drive, OneDrive, Dropbox, MEGA'
+              : 'Google Drive, Dropbox, MEGA',
+        ),
       ),
       findsOneWidget,
     );
     await tester.tap(cloud);
     await settle(tester, 6);
-    for (final name in ['MEGA', 'Google Drive', 'OneDrive', 'Dropbox']) {
+    for (final name in ['MEGA', 'Google Drive', 'Dropbox']) {
       expect(find.text(name), findsOneWidget, reason: name);
     }
+    expect(
+      find.text('OneDrive'),
+      AppFlavor.isFull ? findsOneWidget : findsNothing,
+    );
     await tester.tap(find.text('Google Drive'));
     await settle(tester, 4);
     expect(find.byType(CloudSourceForm), findsOneWidget);

@@ -46,14 +46,14 @@ class SignInWay {
 /// was not asked yet, did not answer or is too old to know the question —
 /// then Google, which every backend of ours has, and Apple soon.
 ///
-/// [appleStore]: a build for the App Store. App Review refuses buttons that
-/// do nothing yet (Guideline 2.1), so "Soon" is not shown there. The same
+/// [store]: a build for a store. App Review refuses buttons that do nothing
+/// yet (Guideline 2.1), so "Soon" is not shown in any of them. The same
 /// review wants Sign in with Apple beside Google (4.8): such a build goes to
 /// review only when the backend offers Apple (docs/dev/account-release.md).
 List<SignInWay> signInWaysFor(
   Set<AccountProvider>? offered, {
   required bool appleDevice,
-  required bool appleStore,
+  required bool store,
 }) {
   const ready = SignInWayState.ready;
   final apple = offered?.contains(AccountProvider.apple) ?? false;
@@ -64,7 +64,7 @@ List<SignInWay> signInWaysFor(
     if (apple && appleDevice) const SignInWay(AccountProvider.apple, ready),
     if (google) const SignInWay(AccountProvider.google, ready),
     if (apple && !appleDevice) const SignInWay(AccountProvider.apple, ready),
-    if (!apple && !appleStore)
+    if (!apple && !store)
       const SignInWay(AccountProvider.apple, SignInWayState.soon),
   ];
 }
@@ -78,7 +78,7 @@ List<SignInWay> signInWaysHere(Set<AccountProvider>? offered) {
   return signInWaysFor(
     offered,
     appleDevice: appleDevice,
-    appleStore: appleDevice && !AppFlavor.isFull,
+    store: !AppFlavor.isFull,
   );
 }
 

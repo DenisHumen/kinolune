@@ -62,10 +62,17 @@ class MusicPlayerController extends ChangeNotifier {
   int _loading = 0;
 
   /// That index, until the engine reports another one: the new index may
-  /// come after [PlayerEngine.open] has finished.
-  int? _staleIndex;
+  /// come after [PlayerEngine.open] or [PlayerEngine.jump] has finished
+  /// (BUG-444). More than one after quick presses of "next": every track
+  /// left on the way.
+  final Set<int> _staleIndexes = {};
   PlayRequest? _lastRecorded;
+  PlayRequest? _restored;
   bool _interrupted = false;
+
+  /// The current track is the one [restore] put back, not a new play.
+  bool get continued =>
+      _restored != null && identical(queue.current, _restored);
 
   /// The user's audio settings ([ReplayGainMode.auto] unresolved).
   AudioProfile get audioProfile => _profile;
@@ -158,13 +165,14 @@ class MusicPlayerController extends ChangeNotifier {
   void _onEngine() {
     final s = _s;
     if (_loading == 0 &&
-        (s.playlistIndex != _staleIndex || s.playlistIndex == queue.position)) {
-      _staleIndex = null;
+        (!_staleIndexes.contains(s.playlistIndex) ||
+            s.playlistIndex == queue.position)) {
+      _staleIndexes.clear();
     }
     if (_loaded &&
         _editing == 0 &&
         _loading == 0 &&
-        _staleIndex == null &&
+        _staleIndexes.isEmpty &&
         s.playlistIndex != queue.position &&
         s.playlistIndex >= 0 &&
         s.playlistIndex < queue.length) {
@@ -199,7 +207,11 @@ class MusicPlayerController extends ChangeNotifier {
   /// Runs [load], which hands a new queue to the engine: until the engine is
   /// there, its playlist index does not move [queue].
   Future<void> _whileLoading(Future<void> Function() load) async {
-    if (_loading == 0) _staleIndex = _s.playlistIndex;
+    if (_loading == 0) {
+      _staleIndexes
+        ..clear()
+        ..add(_s.playlistIndex);
+    }
     _loading++;
     try {
       await load();
@@ -298,8 +310,10 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   Future<void> _jumpTo(int p) async {
+    final from = queue.position;
     queue.moveTo(p);
     if (_loaded) {
+      _staleIndexes.addAll([_s.playlistIndex, from]);
       await _e.jump(p);
     } else {
       _pendingStart = Duration.zero;
@@ -499,8 +513,12 @@ class MusicPlayerController extends ChangeNotifier {
     PlayRequest? Function(PlayRequest)? resolve,
   }) async {
     if (!queue.restore(snapshot, resolve: resolve)) return false;
-    if (_loaded) await _engine?.pause();
+    _restored = queue.current;
+    // First on its own: the engine tells of its pause with the index of the
+    // queue it had, and would move the one put back (BUG-454).
+    final plays = _loaded;
     _loaded = false;
+    if (plays) await _engine?.pause();
     _interrupted = false;
     final ms = snapshot['positionMs'];
     // The saved playhead belongs to the saved current track, which

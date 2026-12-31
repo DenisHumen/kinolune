@@ -76,7 +76,7 @@ final class PlusStatus {
     required this.active,
     this.expiresAt,
     this.inTrial = false,
-    this.willRenew = false,
+    this.willRenew,
     this.productId,
   });
 
@@ -92,11 +92,20 @@ final class PlusStatus {
   /// Whether the current period is the free trial.
   final bool inTrial;
 
-  /// Whether the store renews it at [expiresAt] (false after a cancel).
-  final bool willRenew;
+  /// Whether the store renews it at [expiresAt]: false after a cancel, null
+  /// when the store does not say.
+  final bool? willRenew;
 
   /// The product that gives it, e.g. the monthly plan's id.
   final String? productId;
+
+  PlusStatus renewing(bool? willRenew) => PlusStatus(
+    active: active,
+    expiresAt: expiresAt,
+    inTrial: inTrial,
+    willRenew: willRenew,
+    productId: productId,
+  );
 
   @override
   bool operator ==(Object other) =>

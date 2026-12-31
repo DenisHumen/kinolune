@@ -84,6 +84,13 @@ class _SourcesScreenState extends State<SourcesScreen> {
     setState(() => _checking.add(id));
     try {
       await services.checkSource(id);
+      if (quiet || !mounted) return;
+      final s = services.managedSource(id);
+      if (s != null && s.status.online == true) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(context.l10n.sourcesCheckOk(s.name))),
+        );
+      }
     } on SourceException catch (e) {
       if (!quiet && mounted) _showError(e);
     } finally {
@@ -91,20 +98,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
-  void _showError(SourceException e) => showKDialog<void>(
-    context: context,
-    builder: (c) => KWindow(
-      title: c.l10n.sourcesCheckFailed,
-      actions: [
-        KButton(
-          autofocus: KDensity.of(c).isTv,
-          label: c.l10n.sourcesClose,
-          onPressed: () => Navigator.pop(c),
-        ),
-      ],
-      child: SourceErrorView(code: e.code, detail: e.detail),
-    ),
-  );
+  void _showError(SourceException e) => _showSourceError(context, e);
 
   @override
   Widget build(BuildContext context) {
@@ -432,7 +426,9 @@ class _SourceCard extends StatelessWidget {
     final lastScan = _lastScan(services, source);
     final rawError =
         source.status.currentError ??
-        (session != null && session.at == lastScan ? session.error : null);
+        (session != null && session.at == lastScan
+            ? services.scanErrorOf(source.id)
+            : null);
     final p = scanning ? services.scanProgress : null;
     bool pickFolder(String error) =>
         source.type == SourceType.smb &&
@@ -460,6 +456,8 @@ class _SourceCard extends StatelessWidget {
               sourceTypeLabel(l, source.type),
           ].join(' · ');
     final posters = holds.posters
+        // One looked for next to the file and not there leaves no hole.
+        .where((i) => (posterOf(context, i) ?? '').isNotEmpty)
         .take(d.isCompact(context) ? kSourcePosters : 5)
         .toList();
     final compact = d.isCompact(context);
@@ -474,13 +472,13 @@ class _SourceCard extends StatelessWidget {
         return ThingRow(
           key: ValueKey('source-browse-${source.id}'),
           autofocus: d.isTv && first,
-          semanticLabel: '${source.name}, ${l.browserBrowse}',
+          semanticLabel: '${l.placeName(source.name)}, ${l.browserBrowse}',
           picture: ThingPicture(
             sign: SourceTypeIcon(source.type),
             busy: scanning || checking,
             progress: p == null ? null : scanFraction(p),
           ),
-          title: source.name,
+          title: l.placeName(source.name),
           below: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -489,6 +487,7 @@ class _SourceCard extends StatelessWidget {
                 state: state,
                 about: about,
                 scanning: scanning,
+                local: source.type == SourceType.local,
                 since: switch (monitor?.since) {
                   final t?
                       when monitor!.status == Availability.noAccess ||
@@ -616,10 +615,10 @@ class _SourceCard extends StatelessWidget {
     final l = context.l10n;
     final chosen = await showLongPressMenu<_SourceAction>(
       context,
-      label: source.name,
+      label: l.placeName(source.name),
       origin: origin,
       anchor: anchor ?? (origin == null ? null : origin & Size.zero),
-      sectionTitles: [source.name],
+      sectionTitles: [l.placeName(source.name)],
       sections: [
         [
           if (source.type.indexable)
@@ -686,7 +685,7 @@ class _SourceCard extends StatelessWidget {
       case _SourceAction.edit:
         await showEditSourceDialog(context, source);
       case _SourceAction.remove:
-        await _remove(context);
+        await askRemoveSource(context, source);
     }
   }
 
@@ -727,30 +726,6 @@ class _SourceCard extends StatelessWidget {
     }
   }
 
-  Future<void> _remove(BuildContext context) async {
-    final l = context.l10n;
-    final services = Services.read(context);
-    final ok = await confirmDestructive(
-      context,
-      title: l.settingsRemoveSourceTitle,
-      message: [
-        l.settingsRemoveSourceBody(source.name),
-        // BUG-234: only network sources have downloads.
-        if (source.type != SourceType.local) l.sourcesRemoveDownloads,
-        // A synced source goes from every device of the family.
-        if (source.sync != SourceSyncMode.off && services.sync.paired)
-          l.sourcesRemoveEverywhere,
-      ].join('\n\n'),
-      confirmLabel: l.settingsRemove,
-    );
-    if (!ok) return;
-    try {
-      await services.deleteSource(source.id);
-    } on SourceException catch (e) {
-      onError(e);
-    }
-  }
-
   Future<void> _speedTest(BuildContext context) => showKDialog<void>(
     context: context,
     builder: (_) => SpeedTestDialog(source: source),
@@ -776,9 +751,12 @@ class _StateLine extends StatelessWidget {
     required this.state,
     required this.about,
     required this.scanning,
+    required this.local,
     this.since,
   });
 
+  /// A folder of this device: it is there, not «online».
+  final bool local;
   final _Online state;
   final String about;
   final bool scanning;
@@ -790,7 +768,10 @@ class _StateLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final (word, color) = switch (state) {
-      _Online.online => (l.sourcesStatusOnline, KColors.statusOk),
+      _Online.online => (
+        local ? l.sourcesStatusHere : l.sourcesStatusOnline,
+        KColors.statusOk,
+      ),
       _Online.offline => (l.sourcesStatusOffline, KColors.statusProblem),
       _Online.noAccess => (l.sourcesStatusNoAccess, KColors.statusProblem),
       _Online.unknown => (l.sourcesStatusUnknown, KColors.textTertiary),
@@ -922,7 +903,7 @@ class _SourceFacts extends StatelessWidget {
     ];
     return KWindow(
       key: const ValueKey('source-details'),
-      title: source.name,
+      title: l.placeName(source.name),
       maxWidth: 520,
       actions: [
         KButton(
@@ -1038,7 +1019,7 @@ class _SpeedTestDialogState extends State<SpeedTestDialog> {
       );
     }
     return KWindow(
-      title: l.sourcesSpeedResultTitle(widget.source.name),
+      title: l.sourcesSpeedResultTitle(l.placeName(widget.source.name)),
       actions: [
         KButton(
           autofocus: KDensity.of(context).isTv,
@@ -1052,5 +1033,46 @@ class _SpeedTestDialogState extends State<SpeedTestDialog> {
         child: body,
       ),
     );
+  }
+}
+
+void _showSourceError(BuildContext context, SourceException e) =>
+    showKDialog<void>(
+      context: context,
+      builder: (c) => KWindow(
+        title: c.l10n.sourcesCheckFailed,
+        actions: [
+          KButton(
+            autofocus: KDensity.of(c).isTv,
+            label: c.l10n.sourcesClose,
+            onPressed: () => Navigator.pop(c),
+          ),
+        ],
+        child: SourceErrorView(code: e.code, detail: e.detail),
+      ),
+    );
+
+/// Asks whether to remove [source] and removes it.
+Future<void> askRemoveSource(BuildContext context, ManagedSource source) async {
+  final l = context.l10n;
+  final services = Services.read(context);
+  final ok = await confirmDestructive(
+    context,
+    title: l.settingsRemoveSourceTitle,
+    message: [
+      l.settingsRemoveSourceBody(l.placeName(source.name)),
+      // BUG-234: only network sources have downloads.
+      if (source.type != SourceType.local) l.sourcesRemoveDownloads,
+      // A synced source goes from every device of the family.
+      if (source.sync != SourceSyncMode.off && services.sync.paired)
+        l.sourcesRemoveEverywhere,
+    ].join('\n\n'),
+    confirmLabel: l.settingsRemove,
+  );
+  if (!ok) return;
+  try {
+    await services.deleteSource(source.id);
+  } on SourceException catch (e) {
+    if (context.mounted) _showSourceError(context, e);
   }
 }

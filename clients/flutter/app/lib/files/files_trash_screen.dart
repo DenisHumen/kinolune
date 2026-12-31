@@ -237,7 +237,11 @@ class _FilesTrashScreenState extends State<FilesTrashScreen> {
               title: t.name,
               detail: [
                 if (t.original.contains('/'))
-                  t.original.substring(0, t.original.lastIndexOf('/')),
+                  t.original
+                      .substring(0, t.original.lastIndexOf('/'))
+                      .split('/')
+                      .map(l.placeName)
+                      .join('/'),
                 if (!t.isFolder && !columns) fileSize(l, locale, t.sizeBytes),
                 l.filesDeletedOn(
                   DateFormat.yMMMd(locale.toLanguageTag()).format(t.deletedAt),

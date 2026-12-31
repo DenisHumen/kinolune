@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9A1B2C3D4E5F600000480011 /* SealedPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000480001 /* SealedPush.swift */; };
+		9A1B2C3D4E5F600000480012 /* SealedPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000480001 /* SealedPush.swift */; };
+		9A1B2C3D4E5F600000480013 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000480002 /* NotificationService.swift */; };
+		9A1B2C3D4E5F600000480014 /* PushTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000480003 /* PushTextTests.swift */; };
+		9A1B2C3D4E5F600000480015 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000480006 /* PrivacyInfo.xcprivacy */; };
+		9A1B2C3D4E5F600000480016 /* PushText.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000480007 /* PushText.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0B18800FB8CB05968B0614AB /* RemoteIsland.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72B6DA94E367A91C19027436 /* RemoteIsland.swift */; };
 		E80200000000000000000001 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000002 /* WatchBridge.swift */; };
 		E80200000000000000000003 /* WatchWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000004 /* WatchWire.swift */; };
@@ -33,6 +39,7 @@
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		9A1B2C3D4E5F600000000001 /* KeychainSecrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000002 /* KeychainSecrets.swift */; };
+		B445C0A5711E000000000001 /* CaptionStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B445C0A5711E000000000002 /* CaptionStyle.swift */; };
 		9A1B2C3D4E5F6000000B2161 /* FolderAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000B2162 /* FolderAccess.swift */; };
 		9A1B2C3D4E5F608000000001 /* DeviceFold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F608000000002 /* DeviceFold.swift */; };
 		9A1B2C3D4E5F608000000003 /* FoldProbeView.m in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F608000000004 /* FoldProbeView.m */; };
@@ -61,9 +68,11 @@
 		9A1B2C3D4E5F600000077007 /* TitleIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077006 /* TitleIntents.swift */; };
 		9A1B2C3D4E5F600000077009 /* SystemIndexBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077008 /* SystemIndexBridge.swift */; };
 		9A1B2C3D4E5F600000082003 /* TitleHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000082002 /* TitleHandoff.swift */; };
+		9A1B2C3D4E5F600000458003 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000458002 /* ShareSheet.swift */; };
 		9A1B2C3D4E5F600000046003 /* AppleSignInBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000046002 /* AppleSignInBridge.swift */; };
 		9A1B2C3D4E5F60000007700E /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000007700D /* Localizable.strings */; };
 		9A1B2C3D4E5F600000077013 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077012 /* AppShortcuts.strings */; };
+		9A1B2C3D4E5F600000077023 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077022 /* InfoPlist.strings */; };
 		9A1B2C3D4E5F600000077015 /* SystemIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077014 /* SystemIndexTests.swift */; };
 		9A1B2C3D4E5F600000082015 /* TitleHandoffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000082014 /* TitleHandoffTests.swift */; };
 		9A1B2C3D4E5F600000046015 /* AppleSignInTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000046014 /* AppleSignInTests.swift */; };
@@ -89,6 +98,13 @@
 			remoteGlobalIDString = D3147E5554F4612DB77190DF;
 			remoteInfo = RemoteActivity;
 		};
+		9A1B2C3D4E5F600000480020 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9A1B2C3D4E5F600000480021;
+			remoteInfo = PushText;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -99,6 +115,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				3BB52225BD230F4C0821F1BD /* RemoteActivity.appex in Embed App Extensions */,
+				9A1B2C3D4E5F600000480016 /* PushText.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -157,6 +174,7 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000000002 /* KeychainSecrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainSecrets.swift; sourceTree = "<group>"; };
+		B445C0A5711E000000000002 /* CaptionStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptionStyle.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000B2162 /* FolderAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccess.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F608000000002 /* DeviceFold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFold.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F608000000005 /* FoldProbeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FoldProbeView.h; sourceTree = "<group>"; };
@@ -193,6 +211,7 @@
 		9A1B2C3D4E5F600000077006 /* TitleIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleIntents.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077008 /* SystemIndexBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemIndexBridge.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000082002 /* TitleHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleHandoff.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000458002 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000046002 /* AppleSignInBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSignInBridge.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F60000007700A /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F60000007700B /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -200,9 +219,18 @@
 		9A1B2C3D4E5F60000007700F /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077010 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077011 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000077020 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000077021 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077014 /* SystemIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemIndexTests.swift; path = ../darwin/RunnerTests/SystemIndexTests.swift; sourceTree = SOURCE_ROOT; };
 		9A1B2C3D4E5F600000082014 /* TitleHandoffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TitleHandoffTests.swift; path = ../darwin/RunnerTests/TitleHandoffTests.swift; sourceTree = SOURCE_ROOT; };
 		9A1B2C3D4E5F600000046014 /* AppleSignInTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleSignInTests.swift; path = ../darwin/RunnerTests/AppleSignInTests.swift; sourceTree = SOURCE_ROOT; };
+		9A1B2C3D4E5F600000480001 /* SealedPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SealedPush.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000480002 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000480003 /* PushTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushTextTests.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000480004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000480005 /* PushText.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = PushText.xcconfig; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000480006 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000480007 /* PushText.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PushText.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -228,6 +256,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				6A4074643921DA9C0845EEC7 /* Pods_RunnerTests.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9A1B2C3D4E5F600000480022 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -263,6 +298,7 @@
 				9A1B2C3D4E5F6000000B2816 /* AppMenuTests.swift */,
 				9A1B2C3D4E5F6000000B2542 /* KeychainServiceTests.swift */,
 				9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */,
+				9A1B2C3D4E5F600000480003 /* PushTextTests.swift */,
 				9A1B2C3D4E5F608000000007 /* DeviceFoldTests.swift */,
 				9A1B2C3D4E5F600000077014 /* SystemIndexTests.swift */,
 				9A1B2C3D4E5F600000082014 /* TitleHandoffTests.swift */,
@@ -308,8 +344,10 @@
 				941A6DE0277CAE16E9B36B0A /* Pods */,
 				2BEB3805746873A7D07FEAF5 /* Frameworks */,
 				BE2613E8B44CDB6550C41F87 /* RemoteActivity */,
+				9A1B2C3D4E5F600000480023 /* PushText */,
 				9A1B2C3D4E5F600000077001 /* SystemIndex */,
 				9A1B2C3D4E5F600000082001 /* Handoff */,
+				9A1B2C3D4E5F600000458001 /* Share */,
 				9A1B2C3D4E5F600000046001 /* AppleSignIn */,
 			);
 			sourceTree = "<group>";
@@ -320,6 +358,7 @@
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 				ABCB709408C0276E2C9D4E22 /* RemoteActivity.appex */,
+				9A1B2C3D4E5F600000480007 /* PushText.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -337,6 +376,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				9A1B2C3D4E5F600000000002 /* KeychainSecrets.swift */,
+				B445C0A5711E000000000002 /* CaptionStyle.swift */,
 				9A1B2C3D4E5F6000000B2162 /* FolderAccess.swift */,
 				9A1B2C3D4E5F608000000002 /* DeviceFold.swift */,
 				9A1B2C3D4E5F608000000005 /* FoldProbeView.h */,
@@ -391,6 +431,7 @@
 				9A1B2C3D4E5F600000077008 /* SystemIndexBridge.swift */,
 				9A1B2C3D4E5F60000007700D /* Localizable.strings */,
 				9A1B2C3D4E5F600000077012 /* AppShortcuts.strings */,
+				9A1B2C3D4E5F600000077022 /* InfoPlist.strings */,
 			);
 			name = SystemIndex;
 			path = ../darwin/SystemIndex;
@@ -405,6 +446,15 @@
 			path = ../darwin/Handoff;
 			sourceTree = SOURCE_ROOT;
 		};
+		9A1B2C3D4E5F600000458001 /* Share */ = {
+			isa = PBXGroup;
+			children = (
+				9A1B2C3D4E5F600000458002 /* ShareSheet.swift */,
+			);
+			name = Share;
+			path = ../darwin/Share;
+			sourceTree = SOURCE_ROOT;
+		};
 		9A1B2C3D4E5F600000046001 /* AppleSignIn */ = {
 			isa = PBXGroup;
 			children = (
@@ -413,6 +463,18 @@
 			name = AppleSignIn;
 			path = ../darwin/AppleSignIn;
 			sourceTree = SOURCE_ROOT;
+		};
+		9A1B2C3D4E5F600000480023 /* PushText */ = {
+			isa = PBXGroup;
+			children = (
+				9A1B2C3D4E5F600000480001 /* SealedPush.swift */,
+				9A1B2C3D4E5F600000480002 /* NotificationService.swift */,
+				9A1B2C3D4E5F600000480004 /* Info.plist */,
+				9A1B2C3D4E5F600000480005 /* PushText.xcconfig */,
+				9A1B2C3D4E5F600000480006 /* PrivacyInfo.xcprivacy */,
+			);
+			path = PushText;
+			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
@@ -454,6 +516,7 @@
 			);
 			dependencies = (
 				1BA798A095318F447B470E1A /* PBXTargetDependency */,
+				9A1B2C3D4E5F600000480027 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -478,6 +541,23 @@
 			name = RemoteActivity;
 			productName = RemoteActivity;
 			productReference = ABCB709408C0276E2C9D4E22 /* RemoteActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		9A1B2C3D4E5F600000480021 /* PushText */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9A1B2C3D4E5F600000480024 /* Build configuration list for PBXNativeTarget "PushText" */;
+			buildPhases = (
+				9A1B2C3D4E5F600000480025 /* Sources */,
+				9A1B2C3D4E5F600000480022 /* Frameworks */,
+				9A1B2C3D4E5F600000480026 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PushText;
+			productName = PushText;
+			productReference = 9A1B2C3D4E5F600000480007 /* PushText.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -521,6 +601,7 @@
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
 				D3147E5554F4612DB77190DF /* RemoteActivity */,
+				9A1B2C3D4E5F600000480021 /* PushText */,
 			);
 		};
 /* End PBXProject section */
@@ -544,6 +625,7 @@
 				9A1B2C3D4E5F600000001302 /* PrivacyInfo.xcprivacy in Resources */,
 				9A1B2C3D4E5F60000007700E /* Localizable.strings in Resources */,
 				9A1B2C3D4E5F600000077013 /* AppShortcuts.strings in Resources */,
+				9A1B2C3D4E5F600000077023 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -553,6 +635,14 @@
 			files = (
 				EA8826A844046644245FFF54 /* Localizable.strings in Resources */,
 				9A1B2C3D4E5F600000001304 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9A1B2C3D4E5F600000480026 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9A1B2C3D4E5F600000480015 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -666,6 +756,7 @@
 				9A1B2C3D4E5F6000000B2815 /* AppMenuTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2541 /* KeychainServiceTests.swift in Sources */,
 				9A1B2C3D4E5F6000000A4008 /* ContinueWidgetTests.swift in Sources */,
+				9A1B2C3D4E5F600000480014 /* PushTextTests.swift in Sources */,
 				9A1B2C3D4E5F608000000006 /* DeviceFoldTests.swift in Sources */,
 				9A1B2C3D4E5F600000077015 /* SystemIndexTests.swift in Sources */,
 				9A1B2C3D4E5F600000082015 /* TitleHandoffTests.swift in Sources */,
@@ -682,6 +773,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				9A1B2C3D4E5F600000000001 /* KeychainSecrets.swift in Sources */,
+				B445C0A5711E000000000001 /* CaptionStyle.swift in Sources */,
 				9A1B2C3D4E5F6000000B2161 /* FolderAccess.swift in Sources */,
 				9A1B2C3D4E5F608000000001 /* DeviceFold.swift in Sources */,
 				9A1B2C3D4E5F608000000003 /* FoldProbeView.m in Sources */,
@@ -701,12 +793,14 @@
 				E80200000000000000000007 /* WatchArt.swift in Sources */,
 				E8020000000000000000000B /* NoticeActions.swift in Sources */,
 				9A1B2C3D4E5F6000000A4001 /* ContinueShared.swift in Sources */,
+				9A1B2C3D4E5F600000480011 /* SealedPush.swift in Sources */,
 				9A1B2C3D4E5F6000000A4006 /* ContinueWidgetBridge.swift in Sources */,
 				9A1B2C3D4E5F600000077003 /* TitleCatalog.swift in Sources */,
 				9A1B2C3D4E5F600000077005 /* TitleSpotlight.swift in Sources */,
 				9A1B2C3D4E5F600000077007 /* TitleIntents.swift in Sources */,
 				9A1B2C3D4E5F600000077009 /* SystemIndexBridge.swift in Sources */,
 				9A1B2C3D4E5F600000082003 /* TitleHandoff.swift in Sources */,
+				9A1B2C3D4E5F600000458003 /* ShareSheet.swift in Sources */,
 				9A1B2C3D4E5F600000046003 /* AppleSignInBridge.swift in Sources */,
 				9A1B2C3D4E5F60000078B001 /* ContinueIntent.swift in Sources */,
 				9A1B2C3D4E5F60000078B006 /* QuickActions.swift in Sources */,
@@ -726,6 +820,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9A1B2C3D4E5F600000480025 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9A1B2C3D4E5F600000480012 /* SealedPush.swift in Sources */,
+				9A1B2C3D4E5F600000480013 /* NotificationService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -739,6 +842,12 @@
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
+		};
+		9A1B2C3D4E5F600000480027 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = PushText;
+			target = 9A1B2C3D4E5F600000480021 /* PushText */;
+			targetProxy = 9A1B2C3D4E5F600000480020 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -787,6 +896,15 @@
 				9A1B2C3D4E5F600000077011 /* uk */,
 			);
 			name = AppShortcuts.strings;
+			sourceTree = "<group>";
+		};
+		9A1B2C3D4E5F600000077022 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				9A1B2C3D4E5F600000077020 /* ru */,
+				9A1B2C3D4E5F600000077021 /* uk */,
+			);
+			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */
@@ -1153,6 +1271,84 @@
 			};
 			name = Debug;
 		};
+		9A1B2C3D4E5F600000480030 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9A1B2C3D4E5F600000480005 /* PushText.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_BITCODE = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PushText/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.kinolune.PushText;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		9A1B2C3D4E5F600000480031 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9A1B2C3D4E5F600000480005 /* PushText.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_BITCODE = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PushText/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.kinolune.PushText;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		9A1B2C3D4E5F600000480032 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9A1B2C3D4E5F600000480005 /* PushText.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_BITCODE = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PushText/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.kinolune.PushText;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Profile;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1192,6 +1388,16 @@
 				504314DF28B54275EBB50CBC /* Release */,
 				AE394ED3CE725AFDDAD09BC6 /* Debug */,
 				0C20735A35A1A01144554DD4 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9A1B2C3D4E5F600000480024 /* Build configuration list for PBXNativeTarget "PushText" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9A1B2C3D4E5F600000480030 /* Release */,
+				9A1B2C3D4E5F600000480031 /* Debug */,
+				9A1B2C3D4E5F600000480032 /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

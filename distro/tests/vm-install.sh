@@ -42,7 +42,9 @@
 #      VM_HDDS=N             N empty SATA disks beside the NVMe (DIST-008: 3), which the
 #                            installer must leave alone;
 #      ONLY_MIRROR=1         after the installation only step 11, without 6-10 (to repeat it often);
+#      ONLY_ARCHIVE=1        after the installation only step 13 (media archive), without 6-12;
 #      MIRROR_ROUNDS=N       replacements in a row in step 11 (5);
+#      LATE_DISKS=N          times a disk of the mirror comes after the pool was mounted, step 11 (3);
 #      LOST_STARTS=N         starts without a disk of the mirror in step 11 (1);
 #      VM_SMB_PORT, SMB_EXEC also log in to the installed system's Samba share
 #                            with the installer's password from outside the VM
@@ -138,16 +140,22 @@ vm_start() {
     log "Starting ${name} VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_PORT}"
     local extra=()
     if [[ "${VM_TPM:-0}" == 1 ]]; then
-        # One TPM state for both boots, as one machine has one TPM.
+        # One TPM state for both boots, as one machine has one TPM. Each start has its own socket: the swtpm
+        # of a machine that just lost its power takes the old one away a moment later.
+        TPM_STARTS=$(( ${TPM_STARTS:-0} + 1 ))
+        local _ sock="${W}/swtpm-${TPM_STARTS}.sock"
         "${QEMU_EXEC_ARR[@]}" mkdir -p "${W}/tpm"
-        "${QEMU_EXEC_ARR[@]}" swtpm socket --tpm2 --tpmstate "dir=${W}/tpm" \
-            --ctrl "type=unixio,path=${W}/swtpm.sock" --terminate --daemon
-        local _
         for _ in $(seq 1 20); do
-            "${QEMU_EXEC_ARR[@]}" test -S "${W}/swtpm.sock" && break
+            "${QEMU_EXEC_ARR[@]}" pgrep -f "[s]wtpm socket.*${W}/tpm" >/dev/null || break
             sleep 0.5
         done
-        extra+=(-chardev "socket,id=chrtpm,path=${W}/swtpm.sock"
+        "${QEMU_EXEC_ARR[@]}" swtpm socket --tpm2 --tpmstate "dir=${W}/tpm" \
+            --ctrl "type=unixio,path=${sock}" --terminate --daemon
+        for _ in $(seq 1 20); do
+            "${QEMU_EXEC_ARR[@]}" test -S "${sock}" && break
+            sleep 0.5
+        done
+        extra+=(-chardev "socket,id=chrtpm,path=${sock}"
                 -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0)
     fi
     if (( HDDS > 0 )); then
@@ -159,7 +167,7 @@ vm_start() {
                 extra+=(-device "ahci,id=${ctl}")
             fi
             [[ "${i}" != "${WITHOUT_HDD:-}" ]] || continue # taken out while the machine was off
-            extra+=(-drive "file=${W}/hdd${i}.raw,format=raw,if=none,id=hdd${i},cache=unsafe"
+            extra+=(-drive "file=${W}/hdd${i}.raw,format=raw,if=none,id=hdd${i},cache=unsafe,discard=unmap,detect-zeroes=unmap"
                     -device "ide-hd,drive=hdd${i},bus=${ctl}.$(( (i - 1) % 6 )),serial=kinolunehdd${i}")
         done
     fi
@@ -220,7 +228,7 @@ truncate -s "${TARGET_SIZE}" "${W}/target.raw"
 # The disks of the mirror (step 11) are larger than the system disk: btrfs would not refuse
 # by their size to replace that one (BUG-396).
 for i in $(seq 1 "${HDDS}"); do truncate -s "$( ((i < 5)) && echo 8G || echo 30G)" "${W}/hdd${i}.raw"; done
-"${QEMU_EXEC_ARR[@]}" rm -rf "${W}/tpm" "${W}/swtpm.sock"
+"${QEMU_EXEC_ARR[@]}" rm -rf "${W}/tpm" "${W}"/swtpm*.sock
 "${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"
 
 VM_MEM_MB="${VM_MEM_MB_INSTALL:-4096}"
@@ -484,6 +492,27 @@ except ValueError:
 print(max((n["last"] for n in listed if n["code"] == sys.argv[2]), default=""))' "$1" "$2"
 }
 
+FOLDER_ON=/var/srv/pools
+# folder_smb COMMANDS [USER%PASSWORD]: smbclient in the shared folder of step 5b. It ends
+# with 0 after some refused commands, so its words count too.
+folder_smb() {
+    local out
+    out="$("${smb_exec[@]}" -p "${VM_SMB_PORT}" -m SMB3 -U "${2:-admin%kinolune-test-pw}" '//127.0.0.1/Наші документи' -c "$1" 2>&1)" &&
+        [[ "${out}" != *NT_STATUS* ]] || { echo "${out}" >&2; return 1; }
+}
+
+folder_reader() { # olena may only read
+    folder_smb 'get a/one.txt /dev/null' 'olena%Olena-pass-1' || die "FAILED: olena cannot read the shared folder"
+    ! folder_smb 'put /etc/hostname evil.txt' 'olena%Olena-pass-1' 2>/dev/null || die "FAILED: olena wrote into the shared folder"
+    log "OK the second user reads the shared folder and cannot write"
+}
+# folder_id NAME
+folder_id() {
+    admin GET /api/v1/sharing | python3 -c '
+import json, sys
+print(next((x["folder"]["id"] for x in json.load(sys.stdin)["shares"] if x["name"] == sys.argv[1]), ""))' "$1"
+}
+
 # --- 5b. a data pool through the admin API (DIST-015) ---------------------------------------
 # RAID 5 from the three empty SATA disks ("balanced"), built by the storage
 # helper; it survives a restart, and the media server's library sees it.
@@ -520,14 +549,33 @@ POOL
     check "the pool reports RAID 5" grep -q 'mdadm raid5' "${W}/pool.txt"
     check "md array: RAID 5 on 3 disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Raid Level : //p;s/ *Raid Devices : //p' | tr '\n' ' '")" = "raid5 3 "
     check "pool mounted" test "$(vm findmnt -no FSTYPE /var/srv/pools/media)" = btrfs
-    check "pool subvolumes" test "$(vm "btrfs subvolume list /var/srv/pools/media | awk '{print \$NF}' | sort | tr '\n' ' '")" = "backups media photos "
+    check "pool subvolumes" test "$(vm "btrfs subvolume list /var/srv/pools/media | awk '{print \$NF}' | sort | tr '\n' ' '")" = "backups media photos shares "
     check "media subvolume in the media folder" grep -q 'subvol=/media' <<< "$(vm findmnt -no OPTIONS /var/srv/media/media)"
     vm "echo pool-ok > /var/srv/media/media/from-the-pool.txt"
+    # DIST-047: a folder on the pool. SELinux: smbd reads what the helper made, its trash and versions.
+    admin POST /api/v1/users '{"username":"olena","password":"Olena-pass-1","admin":false,"admin_password":"kinolune-test-pw"}' \
+        >> "${W}/admin.log" || die "FAILED: a second user (see ${W}/admin.log)"
+    admin POST /api/v1/sharing/folders \
+        '{"name":"Наші документи","pool":"media","everyone":"none","people":{"admin":"write","olena":"read"},"trash":true,"versions":true}' \
+        | tee -a "${W}/admin.log" || die "FAILED: a shared folder (see ${W}/admin.log)"
+    check "testparm takes the shared folder" vm "testparm -s /etc/samba/smb.conf >/dev/null 2>&1"
+    check "SELinux label of the shared folder" grep -q samba_share_t <<< "$(vm "ls -Zd '${FOLDER_ON}/media/shares/Наші документи'")"
+    if [[ -n "${VM_SMB_PORT:-}" ]]; then
+        folder_smb 'mkdir a; put /etc/hostname a/one.txt; put /etc/hostname two.txt; del two.txt; get .trash/admin/two.txt /dev/null' \
+            || die "FAILED: files in the shared folder"
+        version="$(vm "/usr/libexec/alpha/alpha-admin-priv snapshots >/dev/null 2>&1; ls ${FOLDER_ON}/media/snapshots/shares | tail -1")"
+        gmt="@GMT-${version:0:4}.${version:4:2}.${version:6:2}-${version:9:2}.${version:11:2}.${version:13:2}"
+        folder_smb "del a/one.txt; get ${gmt}/a/one.txt /dev/null; put /etc/hostname a/one.txt" \
+            || die "FAILED: the version ${version} of a file in the shared folder"
+        log "OK files, trash and previous versions of the shared folder"
+        folder_reader
+    fi
     vm systemctl reboot || true
     sleep 15
     wait_ssh
     vm systemctl is-system-running --wait >/dev/null || true
     check "pool mounted after a restart" test "$(vm findmnt -no FSTYPE /var/srv/media/media)" = btrfs
+    [[ -z "${VM_SMB_PORT:-}" ]] || check "the shared folder is there after a restart" folder_smb 'get a/one.txt /dev/null'
     check "file kept on the pool" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
     # The media server runs as a dynamic user in alpha-users: the same here.
     check "the media server's user reads the pool" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users cat /var/srv/media/media/from-the-pool.txt")" = pool-ok
@@ -552,7 +600,7 @@ POOL
     check "no failed units with the pool" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
 fi
 
-if [[ "${ONLY_MIRROR:-0}" != 1 ]]; then # steps 6-10, not indented
+if [[ "${ONLY_MIRROR:-0}" != 1 && "${ONLY_ARCHIVE:-0}" != 1 ]]; then # steps 6-10, not indented
 # --- 6. the installed system follows the registry -----------------------------------------
 vm "printf '[[registry]]\nlocation = \"10.0.2.2:${REGISTRY_PORT}\"\ninsecure = true\n' \
     > /etc/containers/registries.conf.d/50-alpha-local.conf"
@@ -726,6 +774,15 @@ if (( HDDS >= 7 )); then
     admin POST /api/v1/storage/pools/media/replace \
         '{"disk":"QEMU-HARDDISK-kinolunehdd4","admin_password":"kinolune-test-pw"}' | tee -a "${W}/admin.log" \
         || die "FAILED: replace in RAID 5 (see ${W}/admin.log)"
+    # BUG-397: slowed down, so that there is time to look. A person who restarts now is told,
+    # the update agent does not restart by itself, the media server sees it in /sys too.
+    vm "echo 1000 > /sys/block/\$(basename \$(readlink -f /dev/md/media))/md/sync_speed_max"
+    wait_pool media rebuilding 60
+    check "a restart by hand names the pool that is being rebuilt" sh -c \
+        "grep -q '\"why\":\"media: rebuilding\"'" < <(admin GET /api/v1/power)
+    check "the update agent would wait" test "$(vm /usr/libexec/alpha/alpha-notify busy)" = "pool media: rebuilding"
+    check "the media server can see it" test "$(vm "cat /sys/block/md*/md/sync_action")" = recover
+    vm "echo system > /sys/block/\$(basename \$(readlink -f /dev/md/media))/md/sync_speed_max"
     wait_pool media ok 600
     check "md array whole again: 3 working disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Working Devices : //p'")" = 3
     check "the file survived the rebuild" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
@@ -745,7 +802,7 @@ if (( HDDS >= 7 )); then
 fi
 fi # ONLY_MIRROR
 
-if (( HDDS >= 7 )); then
+if (( HDDS >= 7 )) && [[ "${ONLY_ARCHIVE:-0}" != 1 ]]; then
     log "Step 11: RAID 1 (btrfs) — a mirror loses a disk, the seventh takes its place"
     admin POST /api/v1/storage/pools \
         '{"name":"mirror","goal":"mirror","disks":["QEMU-HARDDISK-kinolunehdd5","QEMU-HARDDISK-kinolunehdd6"],"admin_password":"kinolune-test-pw"}' \
@@ -754,6 +811,23 @@ if (( HDDS >= 7 )); then
     admin GET /api/v1/storage > "${W}/storage-mirror.json"
     check "mirror is btrfs raid1" grep -q 'btrfs raid1/raid1' "${W}/storage-mirror.json"
     check "the mirror's disks are not offered for a new pool" sh -c "! grep -q 'kinolunehdd6' '${W}/storage-mirror.json'"
+    # DIST-047: the shared folder moves to the mirror and stays there through the rounds below.
+    moved="$(folder_id "Наші документи")"
+    admin POST "/api/v1/sharing/folders/${moved}/move" '{"pool":"mirror"}' | tee -a "${W}/admin.log" \
+        || die "FAILED: moving the shared folder (see ${W}/admin.log)"
+    check "the shared folder moved to the mirror" vm "for n in \$(seq 1 60); do test -e '${FOLDER_ON}/mirror/shares/Наші документи/a/one.txt' \
+        && ! systemctl is-active -q 'kinolune-folder-*' && exit 0; sleep 1; done; exit 1"
+    [[ -z "${VM_SMB_PORT:-}" ]] || { check "the moved folder opens and takes files" folder_smb 'get a/one.txt /dev/null; put /etc/hostname three.txt'
+        folder_reader; }
+    for erase in false true; do # removed with its files kept, then with them erased
+        admin POST /api/v1/sharing/folders '{"name":"Short","pool":"mirror","everyone":"read","adopt":true}' >> "${W}/admin.log" \
+            || die "FAILED: one more shared folder (see ${W}/admin.log)"
+        vm "echo kept > ${FOLDER_ON}/mirror/shares/Short/file.txt"
+        admin DELETE "/api/v1/sharing/folders/$(folder_id Short)" "{\"erase_files\":${erase},\"admin_password\":\"kinolune-test-pw\"}" \
+            >> "${W}/admin.log" || die "FAILED: removing a shared folder (see ${W}/admin.log)"
+        check "a folder is removed, files erased = ${erase}" vm "for n in \$(seq 1 20); do \
+            [ \"\$(cat ${FOLDER_ON}/mirror/shares/Short/file.txt 2>/dev/null)\" = '$([[ "${erase}" == true ]] || echo kept)' ] && exit 0; sleep 1; done; exit 1"
+    done
     vm "head -c 300M /dev/urandom > /var/srv/media/mirror/big.bin && sync && cd /var/srv/media/mirror && sha256sum big.bin > /root/mirror.sha"
     # BUG-396: five times in a row, each time files are written while a disk is missing. The
     # disk that is taken out comes back empty and is the new one two rounds later.
@@ -773,8 +847,15 @@ if (( HDDS >= 7 )); then
     vm "systemctl restart var-srv-media-mirror-.snapshots.mount && systemctl start kinolune-pool-mounts.service"
     check "not tied to a disk after a mount by hand" test -z "$(tied)"
     in_place() { vm "for d in pools/mirror media/mirror media/mirror/.snapshots; do mountpoint -q /var/srv/\$d || exit 1; done"; }
+    # BUG-420: a room of 2 GiB on every disk (30 GB) in which nobody can write.
+    room() { test "$(vm "btrfs filesystem show --raw /var/srv/pools/mirror | awk '/devid.*path \/dev/ {print \$4}' | sort -u")" = $((28 << 30)); }
+    vm "rm -f /run/kinolune-reserve-mirror; systemctl start alpha-pool-health.service"
+    check "the new mirror keeps room for replacing a disk" room
     for round in $(seq 1 "${MIRROR_ROUNDS:-5}"); do
-        out="${present[0]}"
+        out="${present[0]}" full=
+        # The last round: the mirror is full to the last megabyte (BUG-420).
+        ((round < ${MIRROR_ROUNDS:-5})) || full=1
+        [[ -z "${full}" ]] || vm "cd /var/srv/pools/mirror && n=0; for s in 1024 64 8 1; do while fallocate -l \${s}M fill-\$n 2>/dev/null; do n=\$((n+1)); done; done; sync; df -h .; btrfs filesystem usage ."
         victim="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'")"
         # What systemd does with the mounts then, and why, goes into the journal (BUG-398).
         vm "systemctl log-level debug; echo 1 > /sys/block/${victim}/device/delete; udevadm settle; sleep 3; systemctl log-level info"
@@ -784,17 +865,20 @@ if (( HDDS >= 7 )); then
             die "FAILED: round ${round}: systemd took the pool down with its disk (see ${W}/bug398-round${round}.log)"
         fi
         check "round ${round}: not tied to a disk after one was lost" test -z "$(tied)"
-        vm "cd /var/srv/media/mirror && head -c 60M /dev/urandom > without-${round}.bin && sync && sha256sum without-${round}.bin >> /root/mirror.sha"
+        [[ -n "${full}" ]] || vm "cd /var/srv/media/mirror && head -c 60M /dev/urandom > without-${round}.bin && sync && sha256sum without-${round}.bin >> /root/mirror.sha"
         if ((round == 2 || round == 3)); then
             vm "systemctl stop var-srv-media-mirror.mount var-srv-pools-mirror.mount && ! mountpoint -q /var/srv/pools/mirror"
             check "round ${round}: nothing can be written past the pool" \
                 vm "! touch /var/srv/media/mirror/past 2>/dev/null && ! touch /var/srv/pools/mirror/past 2>/dev/null"
             ((round == 2)) || vm "btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block; ! mountpoint -q /var/srv/pools/mirror"
         fi
+        # BUG-397: what btrfs says while it works; a small disk is done in seconds.
+        vm "systemd-run -q --unit=bug397-${round} sh -c 'for i in \$(seq 600); do cat /sys/fs/btrfs/*/exclusive_operation; sleep 0.1; done > /root/exclusive-${round}'"
         admin POST /api/v1/storage/pools/mirror/replace \
             "{\"disk\":\"QEMU-HARDDISK-kinolunehdd${spare}\",\"admin_password\":\"kinolune-test-pw\"}" | tee -a "${W}/admin.log" \
             || die "FAILED: replace in RAID 1, round ${round} (see ${W}/admin.log)"
-        wait_pool mirror ok 600
+        wait_pool mirror ok "$([[ -n "${full}" ]] && echo 1800 || echo 600)"
+        check "round ${round}: the media server could see the replacement" vm "grep -qE '^(device replace|balance)$' /root/exclusive-${round}"
         check "round ${round}: the system disk was not touched" test "${system_disk}" = \
             "$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
         check "round ${round}: the pool is mounted for everybody, with the media folder and its versions" in_place
@@ -806,6 +890,9 @@ if (( HDDS >= 7 )); then
         check "round ${round}: everything has its second copy" test -z \
             "$(vm "btrfs filesystem df /var/srv/pools/mirror 2>/dev/null | grep -v '^GlobalReserve' | grep -v ', RAID1: ' | grep -v 'total=0.00B' || true")"
         check "round ${round}: the files on the mirror are intact" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+        vm "for n in \$(seq 1 60); do systemctl is-active -q kinolune-replace-mirror.service || break; sleep 1; done"
+        check "round ${round}: the room for replacing a disk is there again" room
+        [[ -z "${full}" ]] || vm "rm -f /var/srv/pools/mirror/fill-*; sync"
         # btrfs reserves space for every replacement and gives it back later, by itself. Nobody
         # replaces a disk every few seconds; doing so uses the disk up with reservations (BUG-420).
         ((round == ${MIRROR_ROUNDS:-5})) || { vm sync; sleep 40; }
@@ -813,6 +900,36 @@ if (( HDDS >= 7 )); then
         vm "for h in /sys/class/scsi_host/host*/scan; do echo '- - -' > \$h; done; udevadm settle; \
             d=\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'); test -n \"\$d\" && wipefs -aq /dev/\$d"
         present=("${present[1]}" "${spare}") spare="${out}"
+    done
+
+    # BUG-421: one disk is not there when the pool is mounted, as at a start, and comes later.
+    for late in $(seq 1 "${LATE_DISKS:-3}"); do
+        out="${present[$((late % 2))]}"
+        # systemd learns of a mount made past it a moment later (it slows down reading many
+        # changes): until then "stop" does nothing, and the disk would leave an open pool. The
+        # service that runs after every mount would mount the pool again: it has to be through.
+        vm "disk=\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'); test -n \"\$disk\" || exit 1
+            quiet=0
+            for i in \$(seq 60); do
+                systemctl stop var-srv-media-mirror.mount var-srv-pools-mirror.mount
+                if mountpoint -q /var/srv/pools/mirror || [ \"\$(systemctl show -P ActiveState kinolune-pool-mounts.service)\" != inactive ]
+                then quiet=0; else quiet=\$((quiet + 1)); fi
+                [ \$quiet -lt 4 ] || break; sleep 1
+            done
+            [ \$quiet -ge 4 ] || exit 1
+            echo 1 > /sys/block/\$disk/device/delete
+            ! mountpoint -q /var/srv/pools/mirror" || die "FAILED: late disk ${late}: the pool stays mounted"
+        vm "btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block
+            systemctl start var-srv-pools-mirror.mount; systemctl start kinolune-pool-mounts.service" || true
+        check "late disk ${late}: open for reading without it" in_place
+        check "late disk ${late}: the files can be read" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+        vm "findmnt -rno TARGET,SOURCE,OPTIONS | grep mirror; journalctl -b --no-pager -n 150" > "${W}/late-${late}.log" || true
+        check "late disk ${late}: nothing can be written" vm "! touch /var/srv/media/mirror/new 2>/dev/null && ! touch /var/srv/pools/mirror/new 2>/dev/null"
+        vm "for h in /sys/class/scsi_host/host*/scan; do echo '- - -' > \$h; done; udevadm settle; systemctl start alpha-pool-health.service"
+        wait_pool mirror ok 120
+        check "late disk ${late}: whole again, with the media folder and its versions" in_place
+        check "late disk ${late}: files can be written" vm "touch /var/srv/media/mirror/new && rm /var/srv/media/mirror/new"
+        check "late disk ${late}: not tied to a disk" test -z "$(tied)"
     done
 
     for start in $(seq 1 "${LOST_STARTS:-1}"); do
@@ -832,8 +949,15 @@ if (( HDDS >= 7 )); then
     check "the disk is really not there" vm "! lsblk -dno SERIAL | grep -q kinolunehdd${out}"
     check "started without a disk: the other pool is not tied to a disk after the start" test -z "$(tied)"
     check "started without a disk: nothing can be written past the pool" vm "mountpoint -q /var/srv/media/mirror || ! touch /var/srv/media/mirror/past 2>/dev/null"
-    log "NOTE after the start without the disk: pool $(vm "mountpoint -q /var/srv/pools/mirror && echo mounted || echo not mounted"), system $(vm systemctl is-system-running || true)"
     wait_pool mirror degraded 180
+    # BUG-421: the files are there without the disk, and nothing changes them.
+    check "started without a disk: the pool is open with the media folder and its versions" in_place
+    check "started without a disk: every file can be read" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+    check "started without a disk: Samba and the media server read them" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users head -c 4 /var/srv/media/mirror/big.bin | wc -c")" = 4
+    check "started without a disk: nothing can be written" vm "! touch /var/srv/media/mirror/new 2>/dev/null && ! touch /var/srv/pools/mirror/new 2>/dev/null"
+    admin GET /api/v1/storage > "${W}/storage-lost.json"
+    check "started without a disk: the state says so" grep -q '"read_only":true' "${W}/storage-lost.json"
+    check "started without a disk: the hourly versions make no trouble" vm "systemctl start alpha-snapshots.service"
     admin POST /api/v1/storage/pools/mirror/replace \
         "{\"disk\":\"QEMU-HARDDISK-kinolunehdd${spare}\",\"admin_password\":\"kinolune-test-pw\"}" | tee -a "${W}/admin.log" \
         || die "FAILED: replace after a start without the disk (see ${W}/admin.log)"
@@ -846,6 +970,216 @@ if (( HDDS >= 7 )); then
     check "started without a disk: the files on the mirror are intact" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
     present=("${present[1]}" "${spare}") spare="${out}"
     done
+fi
+
+# --- 12. changing, moving and deleting a pool (DIST-046) ------------------------------------
+# It goes on with the disk that step 9 took out, so not after ONLY_MIRROR.
+if (( HDDS >= 7 )) && [[ "${ONLY_MIRROR:-0}" != 1 && "${ONLY_ARCHIVE:-0}" != 1 ]]; then
+    log "Step 12: a pool grows, shrinks, changes its protection, goes away, comes back and is deleted"
+    PW='"admin_password":"kinolune-test-pw"'
+    pools=/api/v1/storage/pools
+    # power_cut NAME: the machine loses its power this moment and is switched on again.
+    power_cut() {
+        "${QEMU_EXEC_ARR[@]}" sh -c "kill -9 \$(cat '${W}/qemu.pid')" || die "the VM was not running"
+        vm_stop
+        vm_start "$1" \
+            -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
+            -device "nvme,serial=${NVME_SERIAL},drive=nvm"
+        wait_ssh
+        vm systemctl is-system-running --wait >/dev/null || true
+    }
+    pool_ask() { # pool_ask WHAT METHOD PATH JSON
+        admin "$2" "${pools}/$3" "$4" >> "${W}/admin.log" || die "FAILED: $1 (see ${W}/admin.log)"
+    }
+    pool_refuses() { # pool_refuses WHAT METHOD PATH JSON
+        ! admin "$2" "${pools}/$3" "$4" >> "${W}/admin.log" 2>&1 || die "FAILED: allowed: $1"
+        log "OK refused: $1"
+    }
+    # plan_has POOL JSON EXPRESSION: the expression over the calculated plan is true.
+    plan_has() {
+        admin POST "${pools}/$1/plan" "$2" | tee -a "${W}/admin.log" | python3 -c '
+import json, sys
+p = json.load(sys.stdin)["plan"]
+sys.exit(0 if eval(sys.argv[1], {"p": p}) else 1)' "$3"
+    }
+    pool_size() { vm "df -B1 --output=size /var/srv/pools/$1 | tail -1 | tr -d ' '"; }
+    settled() { # settled POOL: nothing works on it
+        wait_pool "$1" ok 900
+        vm "for n in \$(seq 1 120); do systemctl is-active -q 'kinolune-*-$1.service' || exit 0; sleep 1; done; exit 1"
+    }
+    mirror_is() { # mirror_is DISKS PROFILE
+        test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = "$1" &&
+            test -z "$(vm "btrfs filesystem df /var/srv/pools/mirror 2>/dev/null | grep -v '^GlobalReserve' | grep -v ', $2: ' | grep -v 'total=0.00B' || true")"
+    }
+    mirror_files() { vm "cd /var/srv/media/$1 && sha256sum --quiet -c /root/mirror.sha"; }
+
+    # RAID 5: the disk that step 9 took out joins as the fourth. The power goes in the middle.
+    disk2="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd2/ {print \$1}'")"
+    [[ -n "${disk2}" ]] || die "the second SATA disk is not there"
+    vm "wipefs -aq /dev/${disk2}; udevadm settle; head -c 400M /dev/urandom > /var/srv/media/media/grow.bin && sync &&
+        cd /var/srv/media/media && sha256sum grow.bin from-the-pool.txt > /root/media.sha && sync"
+    before="$(pool_size media)"
+    grow='{"goal":"balanced","disks":["QEMU-HARDDISK-kinolunehdd2"],"remove":[]'
+    check "the plan of the fourth disk: more room, one disk may still fail" \
+        plan_has media "${grow}}" 'not p.get("refuse") and p["then"]["capacity"] > p["now"]["capacity"] and p["then"]["tolerates"] == 1'
+    check "the plan says that no disk leaves RAID 5" \
+        plan_has media '{"goal":"balanced","disks":[],"remove":[1]}' 'p.get("refuse") == "parity_remove"'
+    vm "echo 20000 > /sys/block/\$(basename \$(readlink -f /dev/md/media))/md/sync_speed_max"
+    pool_ask "a fourth disk for RAID 5" POST media/change "${grow},${PW}}"
+    wait_pool media changing 60
+    check "the array is being reshaped" vm "for n in \$(seq 1 60); do grep -q reshape /sys/block/md*/md/sync_action && exit 0; sleep 0.5; done; exit 1"
+    sleep 5
+    check "the array is still being reshaped when the power goes" vm "grep -q reshape /sys/block/md*/md/sync_action"
+    # The disk that was out of the mirror is put in again, empty, while the machine is off.
+    [[ -z "${WITHOUT_HDD:-}" ]] || "${QEMU_EXEC_ARR[@]}" sh -c "truncate -s 0 '${W}/hdd${WITHOUT_HDD}.raw' && truncate -s 30G '${W}/hdd${WITHOUT_HDD}.raw'"
+    WITHOUT_HDD=
+    power_cut grow-cut
+    check "after the power cut: the files of the growing pool are intact" vm "cd /var/srv/media/media && sha256sum --quiet -c /root/media.sha"
+    settled media
+    check "RAID 5 on four disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Raid Level : //p;s/ *Raid Devices : //p;s/ *Working Devices : //p' | tr '\n' ' '")" = "raid5 4 4 "
+    check "the pool has more room" test "$(pool_size media)" -gt "$((before + (6 << 30)))"
+    check "the files of the grown pool are intact" vm "cd /var/srv/media/media && sha256sum --quiet -c /root/media.sha"
+
+    # The mirror: a third disk, three copies, and back to two disks with the power cut.
+    settled mirror
+    third="QEMU-HARDDISK-kinolunehdd${spare}"
+    before="$(pool_size mirror)"
+    pool_ask "a third disk for the mirror" POST mirror/change "{\"goal\":\"mirror\",\"disks\":[\"${third}\"],\"remove\":[],${PW}}"
+    settled mirror
+    check "the mirror has three disks and two copies" mirror_is 3 RAID1
+    check "the mirror has more room" test "$(pool_size mirror)" -gt "$((before + (10 << 30)))"
+    pool_ask "three copies" POST mirror/change "{\"goal\":\"safe\",\"disks\":[],\"remove\":[],${PW}}"
+    settled mirror
+    check "the mirror has three copies" mirror_is 3 RAID1C3
+    check "the files are intact with three copies" mirror_files mirror
+    vm "cd /var/srv/media/mirror && head -c 3G /dev/urandom > shrink.bin && sync && sha256sum shrink.bin >> /root/mirror.sha && sync"
+    leaves="$(vm "btrfs filesystem show /var/srv/pools/mirror | awk '/devid/ {print \$2}' | sort -n | tail -1")"
+    out_node="$(vm "btrfs filesystem show /var/srv/pools/mirror | awk '/devid *${leaves} / {print \$NF}'")"
+    out_serial="$(vm "lsblk -dno SERIAL ${out_node}")"
+    vm "cat > /root/leaving.sh" <<'LEAVING'
+for n in $(seq 1 6000); do
+    grep -qs 'device remove' /sys/fs/btrfs/*/exclusive_operation && exit 0
+    sleep 0.05
+done
+exit 1
+LEAVING
+    pool_ask "back to two disks" POST mirror/change "{\"goal\":\"mirror\",\"disks\":[],\"remove\":[${leaves}],${PW}}"
+    check "the files leave the disk when the power goes" vm bash /root/leaving.sh
+    power_cut shrink-cut
+    check "after the power cut: the files of the shrinking pool are intact" mirror_files mirror
+    settled mirror
+    check "the mirror is back on two disks with two copies" mirror_is 2 RAID1
+    check "the files are intact after that" mirror_files mirror
+    check "the disk is free again" sh -c "grep -q '\"id\":\"QEMU-HARDDISK-${out_serial}\"'" < <(admin GET /api/v1/storage)
+    check "a scrub of the mirror finds no errors" grep -q 'no errors found' <<< "$(vm "btrfs scrub start -B /var/srv/pools/mirror")"
+
+    # A name of its own, then the pool leaves and comes back under another one.
+    pool_ask "a name" PUT mirror '{"title":"Кіно вдома"}'
+    pool_ask "disconnecting" POST mirror/detach "{${PW}}"
+    check "disconnected: nothing of the pool is mounted" vm "! grep -q '/mirror' /proc/mounts"
+    vm "btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block"
+    uuid="$(admin GET /api/v1/storage/found | tee -a "${W}/admin.log" | python3 -c '
+import json, sys
+f = [x for x in json.load(sys.stdin)["pools"] if not x.get("problem")]
+print(f[0]["uuid"] if len(f) == 1 else "")')"
+    check "the disconnected pool is found" test -n "${uuid}"
+    admin POST /api/v1/storage/attach "{\"uuid\":\"${uuid}\",\"name\":\"cinema\",${PW}}" >> "${W}/admin.log" \
+        || die "FAILED: connecting the pool (see ${W}/admin.log)"
+    wait_pool cinema ok 120
+    check "connected again: the files are intact" mirror_files cinema
+    [[ -z "${VM_SMB_PORT:-}" ]] || { check "connected again: the shared folder opens" folder_smb 'get a/one.txt /dev/null; put /etc/hostname four.txt'
+        folder_reader; }
+    check "SELinux label of the connected folder" grep -q samba_share_t <<< "$(vm "ls -Zd '${FOLDER_ON}/cinema/shares/Наші документи'")"
+
+    admin GET "${pools}/cinema/contents" > "${W}/contents.json"
+    check "before it is deleted: what will be lost" grep -q 'Наші документи' "${W}/contents.json"
+    pool_refuses "deleting without the name" DELETE cinema "{${PW}}"
+    # The pool brought its own name along, and that is the one people see.
+    pool_refuses "deleting with another name" DELETE cinema "{${PW},\"confirm\":\"cinema\"}"
+    check "the files are still there" mirror_files cinema
+    pool_ask "deleting" DELETE cinema "{${PW},\"confirm\":\"Кіно вдома\"}"
+    check "deleted: the pool is gone" test "$(pool_state cinema)" = none
+    check "deleted: three disks are free" test "$(admin GET /api/v1/storage | grep -o '"id":"QEMU-HARDDISK-kinolunehdd[567]"' | sort -u | wc -l)" = 3
+    check "the other pool is as it was" vm "cd /var/srv/media/media && sha256sum --quiet -c /root/media.sha"
+    vm systemctl reboot || true
+    sleep 15
+    wait_ssh
+    vm systemctl is-system-running --wait >/dev/null || true
+    wait_pool media ok 300
+    check "after a restart: the grown pool is mounted, its files are intact" vm "cd /var/srv/media/media && sha256sum --quiet -c /root/media.sha"
+    check "after a restart: no failed units" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
+fi
+
+# --- 13. a media archive (DIST-023) ----------------------------------------------------------
+# All its operations are in admin/tests/archive-container.sh; here is what only the installed
+# system has: SELinux, Samba, the timer, a start of the machine, a disk that really goes away.
+# The three disks are free after step 12.
+if (( HDDS >= 7 )) && [[ "${ONLY_MIRROR:-0}" != 1 ]]; then
+    log "Step 13: a media archive loses a disk and gets its files back"
+    PW='"admin_password":"kinolune-test-pw"'
+    archives=/api/v1/storage/archives
+    archive_state() { # what the only archive says: STATE JOB SLOT-OF-THE-MISSING-DISK
+        admin GET /api/v1/storage | python3 -c '
+import json, sys
+a = json.load(sys.stdin)["archives"]
+print(*([a[0]["state"], a[0].get("job") or "-"] + [d["slot"] for d in a[0]["disks"] if d["state"] == "missing"] if a else ["none"]))'
+    }
+    wait_archive() { # wait_archive EXPECTED SECONDS
+        local s="" start
+        start=$(date +%s)
+        while (( $(date +%s) - start < $2 )); do
+            s="$(archive_state 2>/dev/null || true)"
+            [[ "${s}" == "$1" ]] && return 0
+            sleep 3
+        done
+        vm "journalctl -b --no-pager -u 'kinolune-archive*' -n 60; cat /var/lib/kinolune-archive/*.json" > "${W}/archive.log" 2>&1 || true
+        die "the archive is '${s}', expected '$1' (see ${W}/archive.log)"
+    }
+    archive_files() { vm "echo 3 > /proc/sys/vm/drop_caches; cd /var/srv/media/films && sha256sum --quiet -c /root/films.sha"; }
+    archive_smb() { "${smb_exec[@]}" -p "${VM_SMB_PORT}" -m SMB3 -U 'admin%kinolune-test-pw' //127.0.0.1/Media -c "$1" 2>&1 | tee -a "${W}/archive-smb.log" | { ! grep NT_STATUS; }; }
+
+    check "the nightly protection is planned" vm "systemctl is-active -q kinolune-archives.timer && systemctl start kinolune-archives.service"
+    admin POST /api/v1/storage/pools \
+        "{\"name\":\"films\",\"goal\":\"archive\",\"disks\":[\"QEMU-HARDDISK-kinolunehdd5\",\"QEMU-HARDDISK-kinolunehdd6\"],${PW}}" \
+        >> "${W}/admin.log" || die "FAILED: making the archive (see ${W}/admin.log)"
+    wait_archive "ok -" 120
+    vm "cd /var/srv/media/films && mkdir -p 'Film one' Show && head -c 400M /dev/urandom > 'Film one/film.mkv' && \
+        for n in 1 2 3; do head -c 80M /dev/urandom > Show/e\$n.mkv; done && chown -R admin:alpha-users . && chmod -R g+rwX . && sync"
+    if [[ -n "${VM_SMB_PORT:-}" ]]; then
+        check "Samba: files are read, written, renamed and deleted in the archive" archive_smb \
+            'cd films; mkdir smb; put /etc/hostname smb/one.txt; rename smb/one.txt smb/two.txt; get smb/two.txt /dev/null; put /etc/hostname smb/gone.txt; del smb/gone.txt; get Show/e1.mkv /dev/null'
+    fi
+    vm "cd /var/srv/media/films && find . -type f -print0 | sort -z | xargs -0 sha256sum > /root/films.sha && sync"
+    check "the night protects the new files" vm "systemctl start kinolune-archives.service && for n in \$(seq 1 120); do \
+        grep -q last_sync /var/lib/kinolune-archive/films.json && ! systemctl is-active -q kinolune-archive-films.service && exit 0; sleep 1; done; exit 1"
+    wait_archive "ok -" 60
+    # The disk with the files, the other one only protects.
+    victim="$(vm "findmnt -nro SOURCE /var/srv/archive/films/d1 | sed 's|/dev/||; s|\[.*||'")"
+    check "the disk with the files is known" test -n "${victim}"
+    vm "echo 1 > /sys/block/${victim}/device/delete; udevadm settle"
+    wait_archive "degraded - d1" 120
+    vm systemctl reboot || true
+    sleep 15
+    wait_ssh
+    vm systemctl is-system-running --wait >/dev/null || true
+    # QEMU brings the disk back at a start: it is taken out again.
+    victim="$(vm "findmnt -nro SOURCE /var/srv/archive/films/d1 | sed 's|/dev/||; s|\[.*||'" || true)"
+    if [[ -n "${victim}" ]]; then
+        wait_archive "ok -" 60
+        check "after a restart: the files are the same" archive_files
+        vm "echo 1 > /sys/block/${victim}/device/delete; udevadm settle"
+    fi
+    wait_archive "degraded - d1" 120
+    admin POST "${archives}/films/replace" "{\"slot\":\"d1\",\"disk\":\"QEMU-HARDDISK-kinolunehdd7\",${PW}}" >> "${W}/admin.log" \
+        || die "FAILED: a new disk for the archive (see ${W}/admin.log)"
+    wait_archive "ok -" 900
+    check "the files of the lost disk are back, the same to the last byte" archive_files
+    [[ -z "${VM_SMB_PORT:-}" ]] || check "Samba opens and writes the archive after it" archive_smb 'cd films; get Show/e2.mkv /dev/null; put /etc/hostname smb/after.txt'
+    vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'mergerfs|snapraid|smbd|fusefs|archive'" > "${W}/archive-avc.log" || true
+    check "SELinux denied nothing around the archive" test ! -s "${W}/archive-avc.log"
+    check "no failed units with the archive" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
+    admin DELETE "${archives}/films" "{${PW},\"confirm\":\"films\"}" >> "${W}/admin.log" || die "FAILED: deleting the archive (see ${W}/admin.log)"
+    check "deleted: nothing of the archive is left" test "$(archive_state)" = none
 fi
 
 # --- the recovery mode (BUG-381), last: it makes users and passwords of its own -----------

@@ -552,6 +552,27 @@ void main() {
     expect(find.text(en.onboardingDoneLaterTitle), findsOneWidget);
   });
 
+  testWidgets('a source added by its address: nothing says «nothing found» '
+      'over it (PKG-013)', (tester) async {
+    final services = await _services(
+      discovery: const StaticSourceDiscovery([]),
+    );
+    await _start(tester, services);
+    await _next(tester);
+    expect(find.text(en.onboardingFindNone), findsOneWidget);
+    await services.addSource(
+      const MediaSource(
+        id: 'mine',
+        name: 'My films',
+        kind: SourceKind.localFolder,
+        path: '/films',
+      ),
+    );
+    await settle(tester, 6);
+    expect(find.text('My films'), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-searching')), findsNothing);
+  });
+
   testWidgets('pairing is offered on the last step', (tester) async {
     final services = await _services();
     await _start(tester, services);
@@ -635,10 +656,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('home-find-sources')));
     await settle(tester, 6);
     expect(find.byType(OnboardingScreen), findsOneWidget);
-    expect(find.text(en.onboardingStep(2, 3)), findsOneWidget);
+    // A page of its own, not a step of the setup (BUG-449).
+    expect(find.text(en.onboardingStep(2, 3)), findsNothing);
     expect(find.text('Living-room NAS'), findsOneWidget);
-    // No demo from here; Skip returns to the library.
-    await tester.tap(find.byKey(const ValueKey('onboarding-skip')));
+    // No demo from here; «Done» returns to the library.
+    await tester.tap(find.text(en.commonDone));
     await settle(tester, 6);
     expect(find.byType(OnboardingScreen), findsNothing);
     expect(find.byType(HomeScreen), findsOneWidget);

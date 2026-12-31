@@ -18,6 +18,7 @@ import 'package:kinolune/account/account_entry.dart';
 import 'package:kinolune/account/account_screen.dart';
 import 'package:kinolune/account/sign_in_button.dart';
 import 'package:kinolune/account/sign_in_ways.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
@@ -95,8 +96,16 @@ void main() {
   );
   tearDown(() {
     SignInMarks.debugDraw = null;
+    SignInMarks.debugAppleOwn = null;
     debugKinolunePlusLaunched = null;
   });
+
+  // The files of the brands are not here yet: a plain box as tall and wide
+  // as each of them stands in for it.
+  Widget box(String file) => SizedBox.fromSize(
+    size: file == SignInMarks.google ? const Size(20, 20) : const Size(56, 56),
+    child: const ColoredBox(color: Color(0xFF808080)),
+  );
 
   testWidgets('Google works, Apple is «Soon» and cannot be pressed', (t) async {
     final b = SignInBackend();
@@ -117,7 +126,7 @@ void main() {
     expect(b.calls, isEmpty);
     expect(c.phase, AccountPhase.signedOut);
     await _end(t, c);
-  });
+  }, skip: !AppFlavor.isFull);
 
   testWidgets('Apple becomes a button by itself, equal to Google', (t) async {
     final b = SignInBackend(offered: AccountProvider.values.toSet());
@@ -132,6 +141,50 @@ void main() {
     expect(b.calls, ['start apple']);
     await _end(t, c);
   });
+
+  for (final (name, size, scale) in const [
+    ('a phone', Size(390, 844), 1.0),
+    ('a narrow phone', Size(320, 640), 1.0),
+    ('large text', Size(390, 844), 1.6),
+    ('the largest text', Size(390, 844), 3.1),
+  ]) {
+    testWidgets('the button Apple draws is as wide, tall and pressed as the '
+        'other: $name (BUG-447)', (t) async {
+      final semantics = t.ensureSemantics();
+      SignInMarks.debugDraw = box;
+      SignInMarks.debugAppleOwn = (_) =>
+          const ColoredBox(key: ValueKey('own'), color: Color(0xFFFFFFFF));
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final b = SignInBackend(offered: AccountProvider.values.toSet());
+      final c = signInController(b);
+      await _open(t, c, size: size);
+      final google = t.getRect(_key('account-sign-in-google'));
+      final apple = t.getRect(_key('account-sign-in-apple'));
+      expect(t.getRect(_key('own')), apple);
+      expect(apple.width, google.width);
+      expect(apple.height, moreOrLessEquals(google.height, epsilon: 1));
+      // The words are Apple's; ours are only for a screen reader.
+      expect(find.text('Sign in with Apple'), findsNothing);
+      expect(
+        t.getSemantics(find.bySemanticsLabel('Sign in with Apple')),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+      semantics.dispose();
+      await _press(t, 'account-sign-in-apple');
+      expect(b.calls, ['start apple']);
+      await _end(t, c);
+    });
+  }
+
+  testWidgets('a store build shows no button without use', (t) async {
+    final c = signInController(SignInBackend());
+    await _open(t, c);
+    expect(_key('account-sign-in-google'), findsOne);
+    expect(_key('account-sign-in-apple'), findsNothing);
+    expect(find.text('Soon'), findsNothing);
+    await _end(t, c);
+  }, skip: AppFlavor.isFull);
 
   testWidgets('screen readers: two buttons, one of them dimmed', (t) async {
     final semantics = t.ensureSemantics();
@@ -154,7 +207,7 @@ void main() {
     );
     semantics.dispose();
     await _end(t, c);
-  });
+  }, skip: !AppFlavor.isFull);
 
   testWidgets('without a file of the brand there is no mark', (t) async {
     // Nothing that imitates one: the button has its words only.
@@ -202,13 +255,6 @@ void main() {
     );
   });
 
-  // The files of the brands are not here yet: a plain box as tall and wide
-  // as each of them stands in for it.
-  Widget box(String file) => SizedBox.fromSize(
-    size: file == SignInMarks.google ? const Size(20, 20) : const Size(56, 56),
-    child: const ColoredBox(color: Color(0xFF808080)),
-  );
-
   for (final (name, ff, size) in const [
     ('a phone', FormFactor.phone, Size(390, 844)),
     ('a narrow phone', FormFactor.phone, Size(320, 640)),
@@ -216,11 +262,20 @@ void main() {
   ]) {
     testWidgets('the marks keep the rules of the brands: $name', (t) async {
       SignInMarks.debugDraw = box;
-      final c = signInController(SignInBackend());
+      final c = signInController(
+        // A store build has no button without use (PKG-013).
+        AppFlavor.isFull
+            ? SignInBackend()
+            : SignInBackend(offered: AccountProvider.values.toSet()),
+      );
       await _open(t, c, ff: ff, size: size);
       // The button under the remote stands forward: measured at rest.
       if (ff == FormFactor.tv) {
         await pressKey(t, LogicalKeyboardKey.arrowDown);
+        // Both buttons work there: one step more.
+        if (!AppFlavor.isFull) {
+          await pressKey(t, LogicalKeyboardKey.arrowDown);
+        }
         await settle(t, 20);
       }
       Rect at(String k) => t.getRect(_key(k));
@@ -255,7 +310,10 @@ void main() {
   testWidgets('nothing is promised that cannot be had yet', (t) async {
     final c = signInController(SignInBackend());
     await _open(t, c);
-    expect(find.textContaining('subscription comes later'), findsOne);
+    expect(
+      find.textContaining('subscription comes later'),
+      AppFlavor.isFull ? findsOne : findsNothing,
+    );
     expect(_key('account-privacy'), findsOne);
     expect(_key('account-terms'), findsNothing);
     debugKinolunePlusLaunched = true;
@@ -271,6 +329,23 @@ void main() {
     await _press(t, 'account-skip');
     await settle(t, 12);
     expect(find.byType(AccountScreen), findsNothing);
+    await _end(t, c);
+  });
+
+  testWidgets('the whole page stands above the mini player (BUG-445)', (
+    t,
+  ) async {
+    // The tab bar and the mini player of an iPhone 17.
+    const bars = 174.0;
+    t.view.padding = const FakeViewPadding(top: 62, bottom: bars);
+    addTearDown(t.view.resetPadding);
+    final c = signInController(
+      SignInBackend(offered: AccountProvider.values.toSet()),
+    );
+    await _open(t, c, size: const Size(402, 874));
+    for (final key in ['account-skip', 'account-privacy']) {
+      expect(t.getBottomLeft(_key(key)).dy, lessThanOrEqualTo(874 - bars));
+    }
     await _end(t, c);
   });
 

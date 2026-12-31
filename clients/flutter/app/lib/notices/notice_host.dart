@@ -27,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 import '../l10n/l10n.dart';
+import '../profiles/profile_controller.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/focusable.dart' show KFocusLook;
@@ -46,9 +47,15 @@ class InAppNoticeHost extends StatefulWidget {
     required this.child,
     this.held,
     this.popups,
+    this.profiles,
     this.top,
     this.standing,
+    this.page,
   });
+
+  /// The section on the screen, if its pages are what the user sees: a title
+  /// opens in it, with the bars of the app around it (BUG-452).
+  final BuildContext? Function()? page;
 
   /// A capsule that stays: the update of the app. It hides itself.
   final Widget? standing;
@@ -67,6 +74,11 @@ class InAppNoticeHost extends StatefulWidget {
   /// it waits for them to close (BUG-177). «Typing from phone» does not: the
   /// field it is about is often in a dialog.
   final ValueListenable<int>? popups;
+
+  /// Nobody who may see the library is there under the App Lock pad or «Who
+  /// is watching?», and the "just watch" mode has none of the pages: a card
+  /// names a title and opens it past the PIN, so it waits (BUG-443).
+  final ProfileController? profiles;
 
   /// The app's navigator: button actions run in its context.
   final GlobalKey<NavigatorState> navigatorKey;
@@ -100,7 +112,13 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
 
   InAppNotices get _notices => widget.notices;
 
+  bool get _nobody {
+    final p = widget.profiles;
+    return p != null && (p.locked || p.pickerPending || p.justWatchActive);
+  }
+
   bool get _held =>
+      _nobody ||
       (widget.held?.value ?? false) ||
       ((widget.popups?.value ?? 0) > 0 && !_typingFromPhone);
 
@@ -118,6 +136,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     _notices.addListener(_onChange);
     widget.held?.addListener(_onChange);
     widget.popups?.addListener(_onChange);
+    widget.profiles?.addListener(_onChange);
     widget.top?.addListener(_onTop);
     NoticeRoom.bottom.addListener(_onRoom);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onChange());
@@ -132,13 +151,16 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     }
     if (old.notices != widget.notices ||
         old.held != widget.held ||
-        old.popups != widget.popups) {
+        old.popups != widget.popups ||
+        old.profiles != widget.profiles) {
       old.notices.removeListener(_onChange);
       old.held?.removeListener(_onChange);
       old.popups?.removeListener(_onChange);
+      old.profiles?.removeListener(_onChange);
       widget.notices.addListener(_onChange);
       widget.held?.addListener(_onChange);
       widget.popups?.addListener(_onChange);
+      widget.profiles?.addListener(_onChange);
       _onChange();
     }
   }
@@ -149,6 +171,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     _notices.removeListener(_onChange);
     widget.held?.removeListener(_onChange);
     widget.popups?.removeListener(_onChange);
+    widget.profiles?.removeListener(_onChange);
     widget.top?.removeListener(_onTop);
     NoticeRoom.bottom.removeListener(_onRoom);
     _standing.dispose();
@@ -350,7 +373,8 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
 
   void _activate([NoticeAction? action]) {
     if (_focused) _restoreFocus();
-    final ctx = widget.navigatorKey.currentContext ?? context;
+    final ctx =
+        widget.page?.call() ?? widget.navigatorKey.currentContext ?? context;
     unawaited(_notices.activate(ctx, action: action));
   }
 

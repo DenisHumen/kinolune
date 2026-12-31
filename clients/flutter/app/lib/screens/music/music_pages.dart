@@ -16,7 +16,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../features/music/playlist_actions.dart';
 import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
 import '../../offline/offline_ui.dart';
@@ -28,11 +27,13 @@ import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
 import '../detail_actions.dart';
+import '../../widgets/k_overlays.dart';
 import '../../widgets/local_pictures.dart';
 import 'album_menu.dart';
 import 'music_dialog.dart';
 import 'music_play.dart';
 import 'playlist_io.dart';
+import 'playlist_menu.dart';
 import 'music_widgets.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../widgets/undo_snack.dart';
@@ -159,7 +160,7 @@ Future<void> showTrackMenu(
       art: Builder(
         builder: (context) => Artwork(
           url: posterOf(context, track.item) ?? track.coverUrl,
-          seed: track.albumId ?? track.id,
+          seed: albumSeedFor(track.item),
           style: ArtStyle.album,
         ),
       ),
@@ -250,7 +251,6 @@ Future<void> showAddToMusicPlaylist(
   final playlists = await music.musicPlaylists().first;
   if (!context.mounted) return;
   final l = context.l10n;
-  final name = TextEditingController();
   final own = [
     for (final p in playlists)
       // MUS-012: a server's playlist is changed on the server.
@@ -258,45 +258,51 @@ Future<void> showAddToMusicPlaylist(
   ];
   final chosen = await showMusicDialog<Object>(
     context,
-    (context) => MusicDialog(
-      title: l.musicAddToPlaylist,
-      action: l.libraryPlaylistCreate,
-      onAction: () => Navigator.pop(context, name.text.trim()),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (own.isEmpty)
-            Text(
-              l.musicPlaylistsEmpty,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          for (final p in own)
-            TrackRow(
-              key: ValueKey('music-add-to-${p.id}'),
-              title: p.name,
-              subtitle: l.musicPlaylistTrackCount(p.trackCount),
-              art: PlaylistCovers(
-                music: music,
-                playlist: p,
-                builder: (covers) => PlaylistArt(name: p.name, covers: covers),
+    (context) => KDialogFields(
+      initial: const [null],
+      builder: (context, texts) {
+        final [name] = texts;
+        return MusicDialog(
+          title: l.musicAddToPlaylist,
+          action: l.libraryPlaylistCreate,
+          onAction: () => Navigator.pop(context, name.text.trim()),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (own.isEmpty)
+                Text(
+                  l.musicPlaylistsEmpty,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              for (final p in own)
+                TrackRow(
+                  key: ValueKey('music-add-to-${p.id}'),
+                  title: p.name,
+                  subtitle: l.musicPlaylistTrackCount(p.trackCount),
+                  art: PlaylistCovers(
+                    music: music,
+                    playlist: p,
+                    builder: (covers) =>
+                        PlaylistArt(name: p.name, covers: covers),
+                  ),
+                  onTap: () => Navigator.pop(context, p),
+                ),
+              const SizedBox(height: 14),
+              MusicField(
+                fieldKey: const ValueKey('track-playlist-name'),
+                name: l.libraryPlaylistNew,
+                controller: name,
+                // Nothing to pick: the name is the only way on.
+                autofocus: own.isEmpty,
+                onSubmitted: (v) => Navigator.pop(context, v.trim()),
               ),
-              onTap: () => Navigator.pop(context, p),
-            ),
-          const SizedBox(height: 14),
-          MusicField(
-            fieldKey: const ValueKey('track-playlist-name'),
-            name: l.libraryPlaylistNew,
-            controller: name,
-            // Nothing to pick: the name is the only way on.
-            autofocus: own.isEmpty,
-            onSubmitted: (v) => Navigator.pop(context, v.trim()),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     ),
   );
-  name.dispose();
   if (!context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
   final MusicPlaylist playlist;
@@ -772,38 +778,6 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
     });
   }
 
-  Future<void> _rename() async {
-    final l = context.l10n;
-    final name = await askPlaylistName(
-      context,
-      title: l.musicPlaylistRenameTitle,
-      initial: _playlist.name,
-      action: l.commonSave,
-    );
-    if (name == null || name == _playlist.name) return;
-    await _music.renameMusicPlaylist(_playlist.id, name);
-  }
-
-  /// At once, with «Отменить» (QA-015): the list comes back with its tracks.
-  Future<void> _delete() async {
-    final l = context.l10n;
-    final nav = Navigator.of(context);
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final music = _music;
-    final name = _playlist.name;
-    final ids = [
-      for (final i in await music.musicPlaylistItems(_playlist.id)) i.id,
-    ];
-    await music.deleteMusicPlaylist(_playlist.id);
-    unawaited(nav.maybePop());
-    final undone = await showUndoSnack(
-      messenger,
-      message: l.musicPlaylistDeleted(name),
-      undoLabel: l.commonUndo,
-    );
-    if (undone) await createPlaylistWith(music, name, ids);
-  }
-
   Future<void> _removeTrack(MusicTrack track) async {
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -869,7 +843,8 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
               key: const ValueKey('music-playlist-rename'),
               icon: Icons.edit_outlined,
               label: l.filesRename,
-              onPick: () => unawaited(_rename()),
+              onPick: () =>
+                  unawaited(renamePlaylist(context, _music, _playlist)),
             ),
           DetailMenuEntry(
             key: const ValueKey('music-playlist-export'),
@@ -886,7 +861,9 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
               icon: Icons.delete_outline_rounded,
               label: l.musicSmartDelete,
               destructive: true,
-              onPick: () => unawaited(_delete()),
+              onPick: () => unawaited(
+                deletePlaylist(context, _music, _playlist, close: true),
+              ),
             ),
           ]),
       ],

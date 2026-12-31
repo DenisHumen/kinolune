@@ -178,6 +178,9 @@ class FakeDeviceSync implements DeviceSync {
       paired ? 'sb1.fake.${base64Url.encode(utf8.encode(content))}' : null;
 
   @override
+  String? pushKey() => paired ? '1.${'07' * 32}' : null;
+
+  @override
   String? openPush(String sealed) {
     if (!paired || !sealed.startsWith('sb1.fake.')) return null;
     try {

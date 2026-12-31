@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: protect the new files of the media archives (DIST-023)
+After=time-sync.target local-fs.target
+
+[Service]
+Type=oneshot
+# It starts a job of its own for each archive (kinolune-archive-*.service) and does not wait.
+ExecStart=/usr/libexec/alpha/alpha-admin-priv archives

@@ -35,9 +35,17 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneKeychainSecrets") {
       KeychainSecrets.shared.attach(registrar.messenger())
     }
+    // BUG-445: subtitles look as the system settings say.
+    if let registrar = registry.registrar(forPlugin: "KinoluneCaptionStyle") {
+      CaptionStyleBridge.shared.attach(registrar.messenger())
+    }
     // BUG-216: folders outside the app.
     if let registrar = registry.registrar(forPlugin: "KinoluneFolderAccess") {
       FolderAccess.shared.attach(registrar.messenger())
+    }
+    // BUG-458: «Share» of a card and of a clip.
+    if let registrar = registry.registrar(forPlugin: "KinoluneShareSheet") {
+      ShareSheet.shared.attach(registrar.messenger())
     }
     // DSN-031: the system «Reduce Transparency» flag for the glass.
     if let registrar = registry.registrar(forPlugin: "KinoluneTransparency") {
@@ -78,7 +86,7 @@ import UserNotifications
     }
     // SUB-046: the system window of Sign in with Apple.
     if let registrar = registry.registrar(forPlugin: "KinoluneAppleSignIn") {
-      AppleSignInBridge.shared.attach(registrar.messenger())
+      AppleSignInBridge.shared.attach(registrar)
     }
     // SUB-013: APNs token and the pushes received while the app was closed.
     if let registrar = registry.registrar(forPlugin: "KinolunePush") {
@@ -138,8 +146,9 @@ import UserNotifications
     didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    if let k = PushBridge.sealed(response.notification.request.content.userInfo) {
-      PushBridge.shared.received(k)
+    let info = response.notification.request.content.userInfo
+    if let k = PushBridge.sealed(info) {
+      if !PushBridge.shown(info) { PushBridge.shared.received(k) }
       // The plugin says nothing about a notification that is not its own.
       completionHandler()
       return

@@ -4,6 +4,7 @@ import 'package:pa_design/pa_design.dart'
     show PaEdgeLight, PaMotion, PaSpectralEdge;
 import 'package:pa_haptics/pa_haptics.dart';
 
+import '../l10n/pa_player_strings.dart';
 import '../trickplay.dart';
 import '../video/osd_model.dart';
 import 'tokens.dart';
@@ -35,6 +36,7 @@ class Scrubber extends StatefulWidget {
     this.scale = 1,
     this.previewBottom,
     this.showFocus = true,
+    this.step = const Duration(seconds: 10),
   });
 
   final Duration position;
@@ -42,6 +44,9 @@ class Scrubber extends StatefulWidget {
   final Duration buffer;
   final ValueChanged<Duration> onSeek;
   final FocusNode? focusNode;
+
+  /// How far one swipe of a screen reader goes (BUG-442).
+  final Duration step;
 
   /// Whether the focus is drawn: not while the mouse or a finger leads
   /// (DSN-053), the line has the focus then only for the arrow keys.
@@ -136,6 +141,13 @@ class _ScrubberState extends State<Scrubber> {
   Duration _at(double f) => Duration(
     milliseconds: (widget.duration.inMilliseconds * f.clamp(0.0, 1.0)).round(),
   );
+
+  /// One [Scrubber.step] on or back, inside the video.
+  Duration _stepped(int by) {
+    final to = widget.position + widget.step * by;
+    if (to < Duration.zero) return Duration.zero;
+    return to > widget.duration ? widget.duration : to;
+  }
 
   void _update(Offset local, double width) {
     final from = _drag;
@@ -292,11 +304,12 @@ class _ScrubberState extends State<Scrubber> {
         final knobHeight = widget.inline ? 22.0 * widget.scale : round;
         final knobScale = widget.inline ? (active ? 1.0 : .56) : knob / round;
         final lens = widget.inline && active;
-        // The pill stays on the line; the round knob may stand half over.
-        final over = widget.inline ? 0.0 : knobWidth / 2;
-        final left = widget.inline
-            ? (w - knobWidth).clamp(0.0, double.infinity) * f
-            : (w * f - knobWidth / 2).clamp(-over, w - over);
+        // On the end of what was played (BUG-442). The pill stays on the
+        // line, as wide as it is drawn; the round knob may stand half over.
+        final inside = widget.inline ? knobWidth * knobScale / 2 : 0.0;
+        final left =
+            (w * f).clamp(inside, w > inside * 2 ? w - inside : inside) -
+            knobWidth / 2;
         // A box of the largest size stays centred on the playhead; only
         // the scale animates, so the knob grows from its centre.
         final knobbed = Stack(
@@ -372,40 +385,54 @@ class _ScrubberState extends State<Scrubber> {
         );
       },
     );
-    return Focus(
-      focusNode: widget.focusNode,
-      onFocusChange: (v) => setState(() => _hasFocus = v),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: widget.inline
-            ? _inlineRow(bar, shown, remaining)
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  bar,
-                  if (widget.showTimes)
-                    Row(
-                      children: [
-                        Text(
-                          formatDuration(shown),
-                          style: _timeStyle.copyWith(color: PaTokens.text),
+    final known = widget.duration > Duration.zero;
+    return Semantics(
+      container: true,
+      slider: true,
+      label: PaPlayerStrings.of(context).infoPosition,
+      value: '${formatDuration(shown)} / ${formatDuration(widget.duration)}',
+      increasedValue: known ? formatDuration(_stepped(1)) : null,
+      decreasedValue: known ? formatDuration(_stepped(-1)) : null,
+      onIncrease: known ? () => widget.onSeek(_stepped(1)) : null,
+      onDecrease: known ? () => widget.onSeek(_stepped(-1)) : null,
+      child: Focus(
+        focusNode: widget.focusNode,
+        onFocusChange: (v) => setState(() => _hasFocus = v),
+        child: ExcludeSemantics(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: widget.inline
+                ? _inlineRow(bar, shown, remaining)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      bar,
+                      if (widget.showTimes)
+                        Row(
+                          children: [
+                            Text(
+                              formatDuration(shown),
+                              style: _timeStyle.copyWith(color: PaTokens.text),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                widget.endLabel ??
+                                    '-${formatDuration(remaining)}',
+                                textAlign: TextAlign.end,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _timeStyle,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            widget.endLabel ?? '-${formatDuration(remaining)}',
-                            textAlign: TextAlign.end,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: _timeStyle,
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+          ),
+        ),
       ),
     );
   }

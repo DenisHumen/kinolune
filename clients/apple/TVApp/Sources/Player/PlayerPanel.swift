@@ -161,7 +161,7 @@ struct PlayerPanel: View {
     @ViewBuilder
     private var video: some View {
         ForEach(PlayerModel.rates, id: \.self) { r in
-            option("rate-\(r)", r == 1 ? String(localized: "Normal speed") : "\(String(format: "%g", r))×", selected: model.rate == r) {
+            option("rate-\(r)", r == 1 ? String(localized: "Normal speed") : "\(r.formatted())×", selected: model.rate == r) {
                 model.setRate(r)
             }
         }

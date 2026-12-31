@@ -213,6 +213,7 @@ function treeModel() {
   const sys = d('system') || {};
   const host = sys.hostname || state.info.hostname || 'Kinolune OS';
   const pools = (d('storage') && d('storage').pools) || [];
+  const archives = (d('storage') && d('storage').archives) || [];
   const drives = (d('disks') && d('disks').drives) || [];
   const svcs = (d('services') && d('services').services) || [];
   const net = d('network');
@@ -228,9 +229,10 @@ function treeModel() {
     return { route: `storage/drive/${enc(x.id)}`, label: driveName(x), level: levels.drive(x), meta: tc > 0 ? `${Math.round(tc)} °C` : '—' };
   });
   const driveLevel = drives.length ? worst(...drives.map(levels.drive).map((l) => (l === 'unknown' ? 'ok' : l))) : (store.get('disks').error ? 'unknown' : 'ok');
-  const poolItems = pools.map((p) => ({ route: `storage/pool/${enc(p.name)}`, label: p.name, level: levels.pool(p), meta: p.free ? fmtBytes(p.free) : '' }));
+  const poolItems = pools.map((p) => ({ route: `storage/pool/${enc(p.name)}`, label: p.title || p.name, level: levels.pool(p), meta: p.free ? fmtBytes(p.free) : '' }))
+    .concat(archives.map((a) => ({ route: `storage/archive/${enc(a.name)}`, label: a.title || a.name, level: levels.archive(a), meta: a.free ? fmtBytes(a.free) : '' })));
   items.push({
-    route: 'storage', label: t('tree.storage'), level: store.get('storage').data || store.get('disks').data ? worst(driveLevel, ...poolItems.map((x) => x.level)) : 'unknown', meta: String(pools.length),
+    route: 'storage', label: t('tree.storage'), level: store.get('storage').data || store.get('disks').data ? worst(driveLevel, ...poolItems.map((x) => x.level)) : 'unknown', meta: String(poolItems.length),
     children: [...poolItems, { route: 'storage/drives', label: t('tree.drives'), level: driveLevel, meta: String(drives.length), children: driveItems }],
   });
 
@@ -638,7 +640,20 @@ function syncSyntheticTasks() {
   const pools = (store.data('storage') && store.data('storage').pools) || [];
   for (const p of pools) {
     const r = p.health && p.health.rebuild;
-    tasks.upsert(`sys-rebuild-${p.name}`, r >= 0 ? { label: t('task.rebuild', { name: p.name }), progress: r } : null);
+    tasks.upsert(`sys-rebuild-${p.name}`, r >= 0 ? { label: t('task.rebuild', { name: p.title || p.name }), progress: r } : null);
+    const c = p.health && p.health.change;
+    tasks.upsert(`sys-change-${p.name}`, c && !c.error ? { label: t('poolact.task_change', { name: p.title || p.name }), progress: c.progress >= 0 ? c.progress : undefined } : null,
+      { error: c && c.error ? t(c.error === 'no_room' ? 'poolact.stopped_no_room' : 'poolact.stopped') : '' });
+  }
+  const archives = (store.data('storage') && store.data('storage').archives) || [];
+  for (const a of archives) {
+    const on = a.job && a.last && a.last.restore;
+    tasks.upsert(`sys-archive-${a.name}`, on ? { label: t('task.rebuild', { name: a.title || a.name }), progress: a.progress >= 0 ? a.progress : undefined } : null);
+  }
+  // Work on a pool that was deleted or disconnected meanwhile is over.
+  if (store.data('storage')) {
+    const gone = (id) => /^sys-(rebuild|change|archive)-/.test(id) && !archives.some((a) => id === `sys-archive-${a.name}`) && !pools.some((p) => id === `sys-rebuild-${p.name}` || id === `sys-change-${p.name}`);
+    for (const x of tasks.list().filter((y) => y.state === 'running' && gone(y.id))) tasks.upsert(x.id, null);
   }
 }
 

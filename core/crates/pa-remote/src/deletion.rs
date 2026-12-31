@@ -225,10 +225,6 @@ impl ServerFs {
 }
 
 impl MediaDeleter for ServerFs {
-    fn look_again(&self) {
-        self.refresh();
-    }
-
     fn plan(&self, files: &[VfsPath]) -> pa_vfs::Result<Option<DeletionPlan>> {
         let ids = self.ids(files)?;
         let plan = self

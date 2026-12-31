@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
@@ -100,7 +101,7 @@ class ProfilesScreen extends StatelessWidget {
     // add one as capsules, the usual one white.
     return Scaffold(
       key: const ValueKey('profiles-screen'),
-      appBar: kLargeTitleBar(context, l.profilesTitle, centerTitle: true),
+      appBar: kLargeTitleBar(context, l.profilesTitle),
       body: ListenableBuilder(
         listenable: ctl,
         builder: (context, _) => ListView(
@@ -180,10 +181,14 @@ class ProfilesScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    Text(
-                      l.profilesNote,
-                      style: Theme.of(context).textTheme.bodyMedium
-                          ?.copyWith(color: KColors.textSecondary),
+                    // Of its own: a screen reader read it before the profiles.
+                    Semantics(
+                      container: true,
+                      child: Text(
+                        l.profilesNote,
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: KColors.textSecondary),
+                      ),
                     ),
                   ],
                 ),
@@ -471,6 +476,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
     name: l.profilesName,
     controller: _name,
     child: TextField(
+      textCapitalization: TextCapitalization.words,
       key: const ValueKey('profile-name'),
       controller: _name,
       focusNode: _nameFocus,
@@ -604,8 +610,8 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
         services.sources.where((s) => s.id == f.sourceId).firstOrNull?.name ??
         f.sourceId;
     return f.relPath.isEmpty
-        ? l.profilesFolderWholeSource(source)
-        : '$source / ${f.relPath}';
+        ? l.profilesFolderWholeSource(l.placeName(source))
+        : '${l.placeName(source)} / ${f.relPath}';
   }
 
   @override
@@ -756,7 +762,6 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                       key: const ValueKey('profile-section-parental'),
                       icon: Icons.family_restroom,
                       title: l.profilesParentalTitle,
-                      subtitle: l.profilesParentalSubtitle,
                       children: [
                         SettingsSwitchTile(
                           key: const ValueKey('profile-kid'),
@@ -887,24 +892,32 @@ class _AgeLevels extends StatelessWidget {
             runSpacing: 8,
             children: [
               for (final (i, a) in kProfileAgeLimits.indexed)
-                FilterPill(
-                  key: ValueKey('profile-max-age-$i'),
-                  label: a == null
-                      ? l.profilesRatingNone
-                      : '$a+', // l10n-ignore
-                  semanticLabel: _ageLabel(l, a),
-                  selected: a == value,
-                  onTap: () => onChanged(a),
+                // The places to press of two lines overlap: without a key they
+                // are read across the lines.
+                Semantics(
+                  sortKey: OrdinalSortKey(i.toDouble()),
+                  child: FilterPill(
+                    key: ValueKey('profile-max-age-$i'),
+                    label: a == null
+                        ? l.profilesRatingNone
+                        : '$a+', // l10n-ignore
+                    semanticLabel: _ageLabel(l, a),
+                    selected: a == value,
+                    onTap: () => onChanged(a),
+                  ),
                 ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            l.profilesRatingLimitSubtitle,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: KColors.textSecondary,
+          // Without a limit nothing is hidden.
+          if (value != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              l.profilesRatingLimitSubtitle,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: KColors.textSecondary,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1037,7 +1050,7 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
               size: 24,
               color: KColors.textSecondary,
             ),
-            title: s.name,
+            title: l.placeName(s.name),
             onTap: () => _open(s, ''),
           ),
       ];
@@ -1079,9 +1092,11 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
       maxWidth: 520,
       title: source == null
           ? l.profilesFolderAdd
-          : (_dir.isEmpty ? source.name : _dir.split('/').last),
+          : (_dir.isEmpty ? l.placeName(source.name) : _dir.split('/').last),
       // Where this folder lies.
-      message: source == null || _dir.isEmpty ? null : '${source.name} / $_dir',
+      message: source == null || _dir.isEmpty
+          ? null
+          : '${l.placeName(source.name)} / $_dir',
       actions: [
         KButton(label: l.commonCancel, onPressed: () => Navigator.pop(context)),
         if (source != null)

@@ -819,6 +819,10 @@ abstract class DeviceSync {
   /// with this family's key.
   String? openPush(String sealed);
 
+  /// SUB-048: `<epoch>.<hex>`, the key that opens this family's pushes and
+  /// nothing else; null without a family.
+  String? pushKey();
+
   /// Sync through our cloud (SUB-012); [CloudSyncState.off] where it
   /// cannot run.
   Future<CloudSyncState> cloudSync();
@@ -1132,6 +1136,8 @@ class NoDeviceSync implements DeviceSync {
   String? sealPush(String content) => null;
   @override
   String? openPush(String sealed) => null;
+  @override
+  String? pushKey() => null;
   @override
   Future<CloudSyncState> cloudSync() async => CloudSyncState.off;
   @override
@@ -1545,6 +1551,9 @@ class CoreDeviceSync implements DeviceSync {
 
   @override
   String? openPush(String sealed) => _core.openPush(sealed: sealed);
+
+  @override
+  String? pushKey() => _core.pushKey();
 
   @override
   Future<CloudSyncState> cloudSync() =>

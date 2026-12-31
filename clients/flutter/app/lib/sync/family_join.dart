@@ -35,6 +35,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/kinolune_plus.dart'
     show kinolunePlusActive, kinolunePlusLaunched;
 import '../widgets/long_press_menu.dart' show confirmDestructive;
+import '../widgets/pad_unless_empty.dart';
 import '../widgets/shift_guard.dart';
 import '../widgets/stable_semantics_slot.dart';
 import 'cloud_sync_controller.dart';
@@ -1104,11 +1105,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
 /// is not something to look for in the settings. Shows while this device is
 /// not in a family and sees one on the LAN; «Не сейчас» hides it for a week.
 class HomeFamilyBanner extends StatefulWidget {
-  const HomeFamilyBanner({super.key, this.padTop = false});
-
-  /// The card is the top of the page (an empty library): clear of the
-  /// status bar and of the buttons that float over the phone's Home.
-  final bool padTop;
+  const HomeFamilyBanner({super.key});
 
   /// How long «Не сейчас» keeps it hidden.
   static const snooze = Duration(days: 7);
@@ -1156,14 +1153,9 @@ class _HomeFamilyBannerState extends State<HomeFamilyBanner> {
   Widget build(BuildContext context) {
     if (_hidden ?? true) return const SizedBox.shrink();
     final d = KDensity.of(context);
-    return Padding(
+    return PadUnlessEmpty(
       key: const ValueKey('home-family-banner'),
-      padding: EdgeInsets.fromLTRB(
-        d.pageInsets.left,
-        widget.padTop ? d.safeTop(context) + (d.isPhone ? 48 : 0) : 8,
-        d.pageInsets.right,
-        8,
-      ),
+      padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
       child: FamilyJoinOffer(onLater: _later),
     );
   }

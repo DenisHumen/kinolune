@@ -93,6 +93,44 @@ Future<T?> showKDialog<T>({
   );
 }
 
+/// The text controllers of a window opened by a function. They live as long as
+/// the window is on the screen: it closes over some frames and is laid out
+/// again meanwhile (the keyboard goes down), so disposing of them right after
+/// `await showKDialog` breaks the page (BUG-446). What was typed goes back
+/// with [Navigator.pop].
+class KDialogFields extends StatefulWidget {
+  const KDialogFields({
+    super.key,
+    required this.initial,
+    required this.builder,
+  });
+
+  /// The text each field starts with; one controller for each.
+  final List<String?> initial;
+  final Widget Function(BuildContext context, List<TextEditingController> texts)
+  builder;
+
+  @override
+  State<KDialogFields> createState() => _KDialogFieldsState();
+}
+
+class _KDialogFieldsState extends State<KDialogFields> {
+  late final _texts = [
+    for (final text in widget.initial) TextEditingController(text: text),
+  ];
+
+  @override
+  void dispose() {
+    for (final text in _texts) {
+      text.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _texts);
+}
+
 /// The box of [context] on the screen: a menu opens beside it.
 Rect? globalBoxOf(BuildContext context) {
   final box = context.findRenderObject();
@@ -343,6 +381,8 @@ Future<T?> showKSheet<T>({
     showDragHandle: false,
     constraints: constraints,
     barrierColor: barrierColor,
+    // Flutter names it «Scrim» to a screen reader.
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     routeSettings: routeSettings,
     anchorPoint: _inTheHand,
     // BUG-134: the sheet appears in place instead of sliding up.
@@ -408,12 +448,20 @@ class KChoiceTile extends StatefulWidget {
     required this.onTap,
     this.subtitle,
     this.leading,
+    this.trailing,
+    this.plate = false,
     this.autofocus = false,
   });
 
   final Widget title;
   final Widget? subtitle;
   final Widget? leading;
+
+  /// An action of the row, instead of the check mark.
+  final Widget? trailing;
+
+  /// On a plate of its own, as wide as the words of a [KWindow].
+  final bool plate;
   final bool selected;
   final VoidCallback? onTap;
   final bool autofocus;
@@ -433,7 +481,9 @@ class _KChoiceTileState extends State<KChoiceTile> {
     final lit = d.isTv && _focused && KFocusLook.of(context);
     final label = lit ? KColors.focusLabel : KColors.textPrimary;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      padding: widget.plate
+          ? const EdgeInsets.only(bottom: 8)
+          : const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: ListTile(
         autofocus: widget.autofocus,
         onFocusChange: (v) => setState(() => _focused = v),
@@ -441,7 +491,11 @@ class _KChoiceTileState extends State<KChoiceTile> {
         textColor: lit ? label : null,
         iconColor: lit ? label : null,
         selectedColor: label,
-        tileColor: lit ? KColors.focusFill : null,
+        tileColor: lit
+            ? KColors.focusFill
+            : widget.plate
+            ? KColors.overlay(.06)
+            : null,
         focusColor: lit ? Colors.transparent : null,
         selectedTileColor: lit ? KColors.focusFill : KColors.overlay(.08),
         shape: RoundedRectangleBorder(
@@ -450,9 +504,14 @@ class _KChoiceTileState extends State<KChoiceTile> {
         leading: widget.leading,
         title: widget.title,
         subtitle: widget.subtitle,
-        trailing: selected
-            ? Icon(Icons.check_rounded, color: lit ? label : KColors.accentSoft)
-            : null,
+        trailing:
+            widget.trailing ??
+            (selected
+                ? Icon(
+                    Icons.check_rounded,
+                    color: lit ? label : KColors.accentSoft,
+                  )
+                : null),
         onTap: widget.onTap,
       ),
     );

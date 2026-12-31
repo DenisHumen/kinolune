@@ -1121,7 +1121,7 @@ class _Toolbar extends StatelessWidget {
                 label: l.twitchClose,
                 filled: true,
                 onPressed: onClose,
-                icon: Icons.arrow_back_rounded,
+                icon: paBackIcon,
               ),
             const SizedBox(width: 2),
             Expanded(

@@ -10,6 +10,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -145,6 +146,47 @@ void main() {
       OpenSubtitlesKeys.username: 'viewer',
       OpenSubtitlesKeys.password: 'kept',
     });
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('without any key the check says so (BUG-445)', (t) async {
+    setSurface(t, const Size(412, 892), dpr: 2);
+    final services = await _services(FakePlayerEngine());
+    services.locale.value = const Locale('ru');
+    final library = services.library as FakeLibrary;
+    library.openSubtitlesHasProjectKey = false;
+    await t.pumpWidget(
+      testApp(
+        services,
+        formFactor: FormFactor.phone,
+        section: Section.settings,
+      ),
+    );
+    await settle(t);
+    await openSettingsGroup(t, 'playback');
+    final online = find.byKey(const ValueKey('settings-online-subtitles'));
+    await showClear(t, online);
+    await t.tap(online);
+    await settle(t);
+    final save = find.byKey(const ValueKey('opensubtitles-save'));
+    if (!AppFlavor.keylessServices) {
+      // A store build does not ask for a key of one's own (PKG-013).
+      expect(save, findsNothing);
+      expect(find.textContaining('ключ'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+      return;
+    }
+    await showClear(t, save);
+    await t.tap(save);
+    await settle(t);
+    expect(find.text('Нет ключа API: добавьте свой'), findsOneWidget);
+
+    library.openSubtitlesHasProjectKey = true;
+    await t.tap(save);
+    await settle(t);
+    expect(find.textContaining('Без входа: лимит'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

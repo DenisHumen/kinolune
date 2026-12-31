@@ -74,10 +74,7 @@ bool _answered(String? answer, int untilMs, PlusFreeEndStage stage) {
 
 /// The card on Home.
 class PlusFreeEndBanner extends StatefulWidget {
-  const PlusFreeEndBanner({super.key, this.padTop = false});
-
-  /// The card is the top of the page (an empty library).
-  final bool padTop;
+  const PlusFreeEndBanner({super.key});
 
   @override
   State<PlusFreeEndBanner> createState() => _PlusFreeEndBannerState();
@@ -165,12 +162,7 @@ class _PlusFreeEndBannerState extends State<PlusFreeEndBanner> {
     final date = DateFormat.MMMMd(Localizations.localeOf(context).toString())
         .format(until);
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        d.pageInsets.left,
-        widget.padTop ? d.safeTop(context) + (d.isPhone ? 48 : 0) : 8,
-        d.pageInsets.right,
-        8,
-      ),
+      padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
       child: Align(
         alignment: Alignment.centerLeft,
         child: ConstrainedBox(

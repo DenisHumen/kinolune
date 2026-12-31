@@ -724,9 +724,10 @@ class _ShowDetailState extends State<_ShowDetail> {
           ),
           // UI-049: the season of the tab or the whole show watched or not.
           if (canMark) ...[
-            if (inSeason.any((e) => !e.watched))
+            // The only season is the show: one entry for both.
+            if (seasons.length > 1 && inSeason.any((e) => !e.watched))
               mark(EpisodeMarkAction.seasonWatched, seasonItems),
-            if (inSeason.any((e) => !e.unseen))
+            if (seasons.length > 1 && inSeason.any((e) => !e.unseen))
               mark(EpisodeMarkAction.seasonUnwatched, seasonItems),
             if (eps.episodes.any((e) => !e.watched))
               mark(EpisodeMarkAction.showWatched, allItems),

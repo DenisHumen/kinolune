@@ -438,11 +438,13 @@ class AccountController extends ChangeNotifier {
 
   /// Opens the sign-in page of [provider] with [openUrl] and waits until
   /// the user finishes there. Apple on its own devices has a system window,
-  /// which comes first (SUB-046). Returns whether the user is now signed in.
+  /// which comes first (SUB-046). The page is in [language]. Returns whether
+  /// the user is now signed in.
   Future<bool> signIn(
     AccountProvider provider,
-    AccountUrlOpener openUrl,
-  ) async {
+    AccountUrlOpener openUrl, {
+    String? language,
+  }) async {
     final backend = _backend;
     if (backend == null || _phase == AccountPhase.signedIn) return false;
     final attempt = ++_attempt;
@@ -454,7 +456,8 @@ class AccountController extends ChangeNotifier {
         final done = await _signInWithSheet(backend, attempt);
         if (done != null) return done;
       }
-      final request = await backend.startBrowserSignIn(provider);
+      final request = (await backend.startBrowserSignIn(provider))
+          .speaking(language);
       if (attempt != _attempt) return false;
       _wait(request);
       final deadline = DateTime.now().add(request.expiresIn);

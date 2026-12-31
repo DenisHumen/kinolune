@@ -20,6 +20,7 @@
 // About open it again.
 
 import '../account/account_entry.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
 import 'dart:async';
@@ -49,6 +50,7 @@ import '../widgets/moon.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/k_panel.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/thing_row.dart' show RowButton;
 import 'add_source_dialog.dart';
 import 'detail_sections.dart' show heroTitleStyle;
 import 'devices_screen.dart';
@@ -115,6 +117,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   bool get _last => _step == OnboardingStep.values.last;
 
+  /// Opened at what is on the network («Найти в сети»): one page of its own,
+  /// not a step on the way to something.
+  bool get _only => widget.initialStep == OnboardingStep.sources;
+
   void _go(int by) {
     _landed?.cancel();
     _landed = Timer(MoonFlight.duration, () {
@@ -127,7 +133,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     });
   }
 
-  void _next() => _last ? widget.onFinish() : _go(1);
+  void _next() => _last || _only ? widget.onFinish() : _go(1);
 
   void _back() => _go(-1);
 
@@ -173,16 +179,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     // A screen reader hears the page first and the small
                     // choices of the corner after it (QA-009: the code for a
                     // phone comes before the language).
-                    Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      sortKey: const OrdinalSortKey(2),
-                      child: _TopRow(
-                        margin: fit.margin,
-                        step: _step,
-                        onSkip: widget.onFinish,
+                    if (!_only)
+                      Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        sortKey: const OrdinalSortKey(2),
+                        child: _TopRow(
+                          margin: fit.margin,
+                          step: _step,
+                          onSkip: widget.onFinish,
+                        ),
                       ),
-                    ),
                     Expanded(
                       child: Semantics(
                         container: true,
@@ -250,7 +257,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           margin: fit.margin,
                           step: _step,
                           nextFocus: _onward,
-                          onBack: _back,
+                          onBack: _only ? null : _back,
                           onNext: _next,
                         ),
                       ),
@@ -431,7 +438,10 @@ class _BottomRow extends StatelessWidget {
   final double margin;
   final OnboardingStep step;
   final FocusNode nextFocus;
-  final VoidCallback onBack, onNext;
+
+  /// Null: a page of its own, [onNext] is its «Done».
+  final VoidCallback? onBack;
+  final VoidCallback onNext;
 
   @override
   Widget build(BuildContext context) {
@@ -449,18 +459,31 @@ class _BottomRow extends StatelessWidget {
       // «Далее» goes above «Назад» when both do not fit in a line (large
       // text, QA-009).
       child: OverflowBar(
-        alignment: MainAxisAlignment.spaceBetween,
+        alignment: onBack == null
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.spaceBetween,
         overflowAlignment: OverflowBarAlignment.end,
         overflowDirection: VerticalDirection.up,
         overflowSpacing: 8,
         children: [
-          KButton(
-            key: const ValueKey('onboarding-back'),
-            icon: Icons.arrow_back,
-            label: l.onboardingBack,
-            tall: last,
-            onPressed: onBack,
-          ),
+          if (onBack case final back?)
+            // A small phone has no room for both words in a line (BUG-456).
+            if (d.isPhone)
+              RowButton(
+                key: const ValueKey('onboarding-back'),
+                icon: paBackIcon,
+                label: l.onboardingBack,
+                filled: true,
+                onPressed: back,
+              )
+            else
+              KButton(
+                key: const ValueKey('onboarding-back'),
+                icon: paBackIcon,
+                label: l.onboardingBack,
+                tall: last,
+                onPressed: back,
+              ),
           KButton(
             key: const ValueKey('onboarding-next'),
             focusNode: nextFocus,
@@ -471,8 +494,16 @@ class _BottomRow extends StatelessWidget {
             // that is «Добавить». A TV keeps white for the focus.
             primary: !d.isTv && services.sources.isNotEmpty,
             lens: last,
-            icon: last ? Icons.play_arrow_rounded : Icons.arrow_forward,
-            label: last ? l.onboardingOpenHome : l.onboardingNext,
+            icon: last
+                ? Icons.play_arrow_rounded
+                : onBack == null
+                ? Icons.check_rounded
+                : Icons.arrow_forward,
+            label: last
+                ? l.onboardingOpenHome
+                : onBack == null
+                ? l.commonDone
+                : l.onboardingNext,
             onPressed: onNext,
           ),
         ],
@@ -1033,7 +1064,9 @@ class _SourcesStepState extends State<_SourcesStep> {
     ];
     final headline = <Widget>[
       _ComeIn(child: _StepTitle(l.onboardingFindTitle, centred: !wide)),
-      if (supported && found.isEmpty) ...[
+      // Not once a source is there: «nothing found» over it reads as a
+      // failure (PKG-013).
+      if (supported && alone) ...[
         const SizedBox(height: 10),
         _ComeIn(
           order: 1,
@@ -1338,7 +1371,7 @@ class _FoundRow extends StatelessWidget {
         _failedSource(services, added.id);
     return _SourceRow(
       disc: _SourceDisc(type: source.type, busy: busy, id: added?.id),
-      name: source.name,
+      name: l.placeName(source.name),
       nameKey: added == null ? null : ValueKey('onboarding-added-${added.id}'),
       // The dot stays with the kind when the address goes on to a new line.
       note: host
@@ -1391,7 +1424,7 @@ class _AddedRow extends StatelessWidget {
     final type = managed?.type ?? SourceType.local;
     final name = services.sources
         .where((s) => s.id == id)
-        .map((s) => s.name)
+        .map((s) => l.placeName(s.name))
         .firstOrNull;
     final done =
         !services.scanningSources.contains(id) &&
