@@ -615,6 +615,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                 held: PlayerScreen.anyOpen,
                 // BUG-177: and while a dialog or a menu is open.
                 popups: PopupRouteWatch.open,
+                profiles: _services.profileControl,
                 // DSN-053: under the floating bar of the sections.
                 top: AppShell.chromeTop,
                 standing: standing,
