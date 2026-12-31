@@ -555,6 +555,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// skipped again (the user went back into them).
   SkipSegment? _autoSegment;
   Duration _autoEntry = Duration.zero;
+
+  /// Where the last automatic skip went.
+  Duration? _autoJump;
   final Set<SkipSegment> _autoSkipped = {};
 
   final FocusNode _skipFocus = FocusNode(debugLabel: 'player-skip');
@@ -1755,6 +1758,12 @@ class PlayerScreenState extends State<PlayerScreen>
       _autoEntry = s.position;
     }
     if (!s.playing) return;
+    // Standing on the place asked for, the file may still be opening or the
+    // jump before this one be under way: a seek now is lost (BUG-480).
+    if (s.position == _autoJump ||
+        s.position == Duration(milliseconds: request.startPositionMs)) {
+      return;
+    }
     if (mode == SkipMode.auto &&
         s.position - _autoEntry < widget.autoSkipDelay) {
       return;
@@ -1775,6 +1784,7 @@ class PlayerScreenState extends State<PlayerScreen>
       return;
     }
     if (widget.canSeek?.call() == false) return;
+    _autoJump = seg.end;
     engine.seek(seg.end);
     _progress?.onSeek(seg.end);
   }
@@ -1809,6 +1819,7 @@ class PlayerScreenState extends State<PlayerScreen>
       _sleepHeldEnd = false;
       _creditsOffered = null;
       _autoSegment = null;
+      _autoJump = null;
       _autoSkipped.clear();
     });
     _watchSkipSegments();
