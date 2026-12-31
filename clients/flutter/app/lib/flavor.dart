@@ -36,6 +36,11 @@ abstract final class AppFlavor {
   static const twitchArchive = isFull;
   static const donationLinks = isFull;
 
+  /// Services this build has no key for (Google Drive, Trakt, Last.fm):
+  /// offered to whoever brings a key of their own. A store build does not
+  /// name what does not work at once (PKG-013).
+  static const keylessServices = isFull;
+
   /// In-app updates from GitHub Releases (PKG-018). Store builds are
   /// updated by their store and only link to it.
   static const selfUpdate = isFull;

@@ -18,7 +18,7 @@ class FakeTrakt implements TraktLink {
   set signedIn(String? name) => _account.value = name;
 
   @override
-  bool get configured => true;
+  bool configured = true;
 
   @override
   bool ownClient = false;

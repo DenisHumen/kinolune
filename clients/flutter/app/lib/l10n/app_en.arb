@@ -8020,6 +8020,10 @@
   "@scrobbleSubtitle": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
   },
+  "scrobbleSubtitleListenbrainz": "ListenBrainz: what you listen to goes to your own account",
+  "@scrobbleSubtitleListenbrainz": {
+    "description": "The same as scrobbleSubtitle in a build that has no Last.fm key."
+  },
   "scrobbleTitle": "Scrobbling",
   "@scrobbleTitle": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
@@ -11256,7 +11260,7 @@
   "@sourcesKindNfsHint": {
     "description": "Under the NFS kind."
   },
-  "sourcesKindPlaylistHint": "A link or a file, TV channels too",
+  "sourcesKindPlaylistHint": "A link or a file",
   "@sourcesKindPlaylistHint": {
     "description": "Under the M3U playlist kind."
   },
@@ -11418,7 +11422,7 @@
   "@sourcesPlaylistHint": {
     "description": "Example playlist link in the empty field."
   },
-  "sourcesPlaylistNote": "Files from the playlist's links go to the library and play over the network. Live channels (IPTV) are not shown yet. Links of a playlist from the Internet are not opened when they lead into the home network or to this device.",
+  "sourcesPlaylistNote": "Files from the playlist's links go to the library and play over the network. Live TV channels are left out. Links of a playlist from the Internet are not opened when they lead into the home network or to this device.",
   "sourcesPlaylistPick": "Choose an .m3u file",
   "@sourcesPlaylistPick": {
     "description": "Button: pick a playlist file on this device."

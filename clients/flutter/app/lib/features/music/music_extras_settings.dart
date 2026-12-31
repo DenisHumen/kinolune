@@ -189,9 +189,13 @@ class ScrobbleSettingsSection extends StatelessWidget {
           key: const ValueKey('settings-section-scrobble'),
           icon: Icons.podcasts_outlined,
           title: l.scrobbleTitle,
-          subtitle: s.available ? l.scrobbleSubtitle : l.scrobbleUnavailable,
+          subtitle: !s.available
+              ? l.scrobbleUnavailable
+              : s.offersLastfm
+              ? l.scrobbleSubtitle
+              : l.scrobbleSubtitleListenbrainz,
           children: [
-            if (s.available) ...[
+            if (s.available && s.offersLastfm) ...[
               SettingsTile(
                 key: const ValueKey('scrobble-lastfm'),
                 icon: Icons.radio_outlined,
@@ -229,6 +233,8 @@ class ScrobbleSettingsSection extends StatelessWidget {
                     ? null
                     : () => unawaited(_editLastfmKey(context, s)),
               ),
+            ],
+            if (s.available) ...[
               SettingsTile(
                 key: const ValueKey('scrobble-listenbrainz'),
                 icon: Icons.headphones_outlined,

@@ -1506,10 +1506,12 @@ List<_Entry> _settingsEntries(BuildContext context) {
       terms: [
         l.scrobbleTitle,
         if (services.scrobbling.available) ...[
-          'Last.fm',
-          services.scrobbling.needsOwnLastfmKey
-              ? l.scrobbleLastfmKey
-              : l.scrobbleLastfmKeyOptional,
+          if (services.scrobbling.offersLastfm) ...[
+            'Last.fm',
+            services.scrobbling.needsOwnLastfmKey
+                ? l.scrobbleLastfmKey
+                : l.scrobbleLastfmKeyOptional,
+          ],
           'ListenBrainz',
         ],
       ],
@@ -1561,7 +1563,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
       hints: [l.availabilitySettingsTileSubtitle],
     ),
     // SYNC-011: Trakt sign-in, sync, the user's own Trakt app.
-    if (services.trakt != null)
+    if (services.trakt case final trakt?
+        when AppFlavor.keylessServices || trakt.configured)
       _Entry(
         SettingsGroup.devices,
         const TraktSettingsSection(),

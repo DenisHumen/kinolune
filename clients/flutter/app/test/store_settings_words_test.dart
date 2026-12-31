@@ -10,6 +10,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_trakt.dart';
 import 'support/test_app.dart';
 
 void main() {
@@ -43,5 +44,37 @@ void main() {
     }
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
+  });
+
+  testWidgets('a store build does not name Trakt without a key of its own', (
+    t,
+  ) async {
+    setSurface(t, const Size(402, 2600));
+    for (final configured in [false, true]) {
+      final services = await demoServices();
+      services.trakt = FakeTrakt()..configured = configured;
+      await t.pumpWidget(
+        testApp(
+          services,
+          formFactor: FormFactor.phone,
+          section: Section.settings,
+        ),
+      );
+      await settle(t, 10);
+      await openSettingsGroup(t, 'devices');
+      await settle(t, 10);
+      expect(
+        find.byKey(const ValueKey('settings-section-trakt')),
+        AppFlavor.isFull || configured ? findsOneWidget : findsNothing,
+      );
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    }
+  });
+
+  test('a store build does not name Last.fm without a key', () async {
+    final scrobbling = (await demoServices()).scrobbling;
+    expect(scrobbling.needsOwnLastfmKey, isTrue);
+    expect(scrobbling.offersLastfm, AppFlavor.isFull);
   });
 }
