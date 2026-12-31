@@ -13,7 +13,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaAnimatedSwap, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
@@ -22,6 +22,7 @@ import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
 import '../../widgets/hero_art.dart';
 import '../parts/tv_about.dart';
+import '../parts/tv_light.dart';
 import '../parts/tv_parts.dart';
 
 /// Room under the captions of the episodes when they stand in their place.
@@ -87,18 +88,15 @@ class TvEpisodeStage extends StatelessWidget {
     super.key,
     required this.show,
     required this.episode,
-    required this.picture,
     required this.hidden,
     required this.foot,
   });
 
   final LibraryItem show;
 
-  /// The words are about it at once.
+  /// The words are about it at once; how its picture comes is up to
+  /// [TvLargePicture].
   final ShowEpisode episode;
-
-  /// The one the picture is of: it waits for the remote to stop.
-  final ShowEpisode picture;
 
   /// «Do not reveal»: neither does the large picture.
   final bool Function(ShowEpisode) hidden;
@@ -122,9 +120,9 @@ class TvEpisodeStage extends StatelessWidget {
     final l = context.l10n;
     final size = MediaQuery.sizeOf(context);
     final margin = KDensity.of(context).pageInsets.left;
-    final own = picture.item.backdropUrl;
+    final own = episode.item.backdropUrl;
     final still = (own ?? '').isEmpty ? show.backdropUrl : own;
-    final blurred = hidden(picture) && still == own;
+    final blurred = hidden(episode) && still == own;
     // The seasons are read on a bright still too.
     final dark = (1 - foot / size.height).clamp(.2, .9);
     final facts = [
@@ -151,15 +149,17 @@ class TvEpisodeStage extends StatelessWidget {
                 ],
               ),
             ),
-            child: PaAnimatedSwap(
-              fit: StackFit.expand,
+            child: TvLargePicture(
+              id: '$still|${episode.item.id}|$blurred',
+              url: (still ?? '').isEmpty ? show.posterUrl : still,
+              seed: episode.item.id,
               child: TvBlur(
                 key: ValueKey('tv-episode-still-$still'),
                 on: blurred,
                 child: HeroArt(
                   backdropUrl: still,
                   posterUrl: show.posterUrl,
-                  seed: picture.item.id,
+                  seed: episode.item.id,
                 ),
               ),
             ),
@@ -235,26 +235,17 @@ class TvEpisodeStages extends StatefulWidget {
 }
 
 class _TvEpisodeStagesState extends State<TvEpisodeStages> {
-  final _swap = Debouncer(const Duration(milliseconds: 200));
-  late String? _picture = widget.at.value;
-
   @override
   void initState() {
     super.initState();
     widget.at.addListener(_moved);
   }
 
-  void _moved() {
-    setState(() {});
-    _swap(() {
-      if (mounted) setState(() => _picture = widget.at.value);
-    });
-  }
+  void _moved() => setState(() {});
 
   @override
   void dispose() {
     widget.at.removeListener(_moved);
-    _swap.dispose();
     super.dispose();
   }
 
@@ -269,7 +260,6 @@ class _TvEpisodeStagesState extends State<TvEpisodeStages> {
   Widget build(BuildContext context) => TvEpisodeStage(
     show: widget.show,
     episode: _of(widget.at.value),
-    picture: _of(_picture),
     hidden: widget.hidden,
     foot: widget.foot,
   );

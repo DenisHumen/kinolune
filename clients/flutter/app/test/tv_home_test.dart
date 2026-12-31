@@ -19,6 +19,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/home/tv_dense.dart';
 import 'package:kinolune/tv_mode/home/tv_first_cards.dart';
 import 'package:kinolune/tv_mode/home/tv_first_row.dart';
+import 'package:kinolune/tv_mode/parts/tv_light.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
@@ -355,6 +356,22 @@ void main() {
     });
   }
 
+  testWidgets('along the row there is one name in every frame', (t) async {
+    await open(t);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    final cards = t.widget<TvFirstRow>(_key('tv-home-first')).cards;
+    for (var i = 1; i < 4; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pump();
+      for (var f = 0; f < 12; f++) {
+        await t.pump(const Duration(milliseconds: 16));
+        expect(_text(t, 'tv-first-name'), cards[i].title);
+      }
+    }
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('far down the page and back: the same card', (t) async {
     await open(t);
     await _press(t, LogicalKeyboardKey.arrowDown);
@@ -499,7 +516,10 @@ void main() {
     await settle(t, 10);
     await capture(t, 'dsn-065-all-card');
     // The picture of a film stays behind it.
-    expect(_key('tv-first-picture-all-started'), findsNothing);
+    expect(
+      t.widget<TvLargePicture>(find.byType(TvLargePicture)).seed,
+      cards[cards.length - 2].seed,
+    );
 
     await _press(t, LogicalKeyboardKey.select);
     await settle(t, 20);

@@ -14,7 +14,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart'
     show KeyDownEvent, KeyEvent, KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaAnimatedSwap, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
@@ -27,6 +27,7 @@ import '../../widgets/hero_art.dart';
 import '../../widgets/tv_focus.dart' show TvFocus;
 import '../parts/tv_about.dart';
 import '../parts/tv_aside.dart';
+import '../parts/tv_light.dart';
 import '../parts/tv_parts.dart';
 import '../title/tv_raise.dart';
 import 'tv_alive.dart';
@@ -176,7 +177,6 @@ class _TvFirstRowState extends State<TvFirstRow>
   bool get wantKeepAlive => true;
 
   final _scroll = ScrollController();
-  final _swap = Debouncer(const Duration(milliseconds: 200));
 
   /// Of the cards by their ids: a film that was watched moves to the front of
   /// the row, and the focus with it.
@@ -188,7 +188,8 @@ class _TvFirstRowState extends State<TvFirstRow>
   /// The card the words are about, by its id: the row may change under it.
   late String _at = widget.cards.first.id;
 
-  /// The card the picture is of; it follows when the focus has stood.
+  /// The card the picture is of; how it follows a walk is up to
+  /// [TvLargePicture].
   late String _picture = _at;
   bool _inRow = false, _onDetails = false;
 
@@ -272,7 +273,6 @@ class _TvFirstRowState extends State<TvFirstRow>
   @override
   void dispose() {
     _scroll.dispose();
-    _swap.dispose();
     for (final n in [..._nodes.values, ..._words.values]) {
       n.dispose();
     }
@@ -288,10 +288,8 @@ class _TvFirstRowState extends State<TvFirstRow>
       _moved = _moved || _last != null;
       _inRow = true;
       _at = card.id;
+      if (card.words == null) _picture = card.id;
       _last = FocusManager.instance.primaryFocus;
-    });
-    _swap(() {
-      if (mounted && card.words == null) setState(() => _picture = _at);
     });
     _toTop();
     _reveal(_index(card.id));
@@ -581,10 +579,12 @@ class _Picture extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            PaAnimatedSwap(
-              fit: StackFit.expand,
+            TvLargePicture(
+              // Two episodes of a show have one picture, and it stands.
+              id: '${card.wideUrl}|${card.posterUrl}|${card.seed}',
+              url: (card.wideUrl ?? '').isEmpty ? card.posterUrl : card.wideUrl,
+              seed: card.seed,
               child: TvRaised(
-                key: ValueKey('tv-first-picture-${card.id}'),
                 id: card.seed,
                 child: HeroArt(
                   backdropUrl: card.wideUrl,
@@ -835,8 +835,8 @@ class _Caption extends StatelessWidget {
     return AnimatedSwitcher(
       duration: PaMotion.of(context)
           .duration(const Duration(milliseconds: 160)),
-      reverseDuration: PaMotion.of(context)
-          .duration(const Duration(milliseconds: 80)),
+      // The last name goes at once: it stood under another card.
+      reverseDuration: Duration.zero,
       layoutBuilder: (now, before) => Stack(
         alignment: AlignmentDirectional.topStart,
         children: [...before, ?now],
