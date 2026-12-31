@@ -89,7 +89,10 @@ class BrandPlaceholder extends StatelessWidget {
             builder: (context, c) => !_named(c.maxWidth)
                 ? const SizedBox.shrink()
                 : Padding(
-                    padding: EdgeInsets.all(c.maxWidth * .08),
+                    // The bar of a started film lies along the bottom edge
+                    // ([PosterWatchMarks]); the words stand above it.
+                    padding: EdgeInsets.all(c.maxWidth * .08)
+                        .copyWith(bottom: math.max(c.maxWidth * .08, 16)),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.end,
                       crossAxisAlignment: CrossAxisAlignment.start,
