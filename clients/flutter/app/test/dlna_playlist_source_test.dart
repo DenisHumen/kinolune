@@ -199,7 +199,7 @@ void main() {
     final d = manager.drafts.single;
     expect(d.type, SourceType.playlist);
     expect(d.address, 'https://cdn.example/lists/films.m3u8');
-    expect(d.name, 'films.m3u8');
+    expect(d.name, 'films');
     expect(d.password, isNull);
   });
 }

@@ -52,7 +52,12 @@ class InAppNoticeHost extends StatefulWidget {
     this.profiles,
     this.top,
     this.standing,
+    this.page,
   });
+
+  /// The section on the screen, if its pages are what the user sees: a title
+  /// opens in it, with the bars of the app around it (BUG-452).
+  final BuildContext? Function()? page;
 
   /// A capsule that stays: the update of the app. It hides itself.
   final Widget? standing;
@@ -379,7 +384,8 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
 
   void _activate([NoticeAction? action]) {
     if (_focused) _restoreFocus();
-    final ctx = widget.navigatorKey.currentContext ?? context;
+    final ctx =
+        widget.page?.call() ?? widget.navigatorKey.currentContext ?? context;
     unawaited(_notices.activate(ctx, action: action));
   }
 

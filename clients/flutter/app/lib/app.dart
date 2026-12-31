@@ -37,6 +37,7 @@ import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'notices/tv_message.dart' show showTvWords;
 import 'personal/personal_screen.dart' show PersonalPrivacy;
+import 'platform/apple_language.dart';
 import 'platform/app_links.dart'
     show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
 import 'platform/app_menu.dart';
@@ -173,6 +174,11 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   /// UI-077: the library for Siri, Shortcuts and Spotlight; never the demo.
   late final SystemIndex _systemIndex = SystemIndex(widget.services);
 
+  /// BUG-447: the language of the app for what the system writes in it.
+  late final AppleLanguage _appleLanguage = AppleLanguage(
+    widget.services.locale,
+  );
+
   /// UI-082: the title on screen for the user's other Apple devices; never
   /// the demo.
   late final TitleHandoff _titleHandoff = TitleHandoff(widget.services);
@@ -262,6 +268,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _continueWidget.start().ignore();
     if (!AppConfig.demo) {
       _systemIndex.start().ignore();
+      _appleLanguage.start();
       _titleHandoff.start();
     }
     // PKG-021: release smoke test, only with KINOLUNE_SMOKE_PLAY set.
@@ -418,6 +425,14 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     shell?.navigatorOf(Section.home)?.popUntil((r) => r.isFirst);
   }
 
+  /// The section on the screen; null while something covers the shell.
+  BuildContext? _sectionPage() {
+    final nav = _navigatorKey.currentState;
+    if (nav == null || nav.canPop()) return null;
+    final shell = _shellBelow(nav.context);
+    return shell?.navigatorOf(shell.section)?.context;
+  }
+
   /// The shell under [context] (the root navigator's), if any.
   static AppShellState? _shellBelow(BuildContext context) {
     AppShellState? found;
@@ -442,6 +457,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _sessionCover.dispose();
     _continueWidget.dispose();
     _systemIndex.dispose();
+    _appleLanguage.dispose();
     _titleHandoff.dispose();
     _gamepad?.stop();
     _lifecycle.dispose();
@@ -648,6 +664,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
               child: InAppNoticeHost(
                 notices: _services.notices,
                 navigatorKey: _navigatorKey,
+                page: _sectionPage,
                 // BUG-016: cards wait while a video plays.
                 held: PlayerScreen.anyOpen,
                 // BUG-177: and while a dialog or a menu is open.

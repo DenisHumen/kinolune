@@ -251,6 +251,7 @@ smb-location  # status text: current server path in the SMB browser
 smb-note  # info box (found / not found notes)
 smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
+source-folder-name  # status text: chosen SMB share/folder in the edit form
 source-form-waits  # spinner until the source's client is open (UI-076), cited as ONB-42
 source-poster-*  # DSN-054: posters of what a source holds (decoration), cited as SRC-04
 source-smb-folder  # status text: chosen SMB share/folder in the edit form

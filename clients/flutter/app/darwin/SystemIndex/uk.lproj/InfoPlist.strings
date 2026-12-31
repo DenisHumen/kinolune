@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* BUG-448: what the system asks the user, English is in Info.plist */
+"NSLocalNetworkUsageDescription" = "Kinolune шукає у вашій мережі медіасервери, спільні папки та інші ваші пристрої, щоб відтворювати й синхронізувати медіатеку.";
+"NSCameraUsageDescription" = "Kinolune зчитує QR-код, щоб зв’язати цей пристрій із вашим сервером або ввійти.";

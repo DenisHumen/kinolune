@@ -160,6 +160,25 @@ void main() {
     );
   });
 
+  // iPhone SE in Russian: «Открыть главную» and «Назад» stood one over the
+  // other (BUG-456).
+  testWidgets('a small phone: the two ways of the last step stand in a line', (
+    t,
+  ) async {
+    final s = await _fresh();
+    await s.setLocale(const Locale('ru'));
+    await _open(t, s, ff: FormFactor.phone, size: const Size(375, 667));
+    for (var i = 0; i < 2; i++) {
+      await t.tap(_key('onboarding-next'));
+      await settle(t);
+      final back = t.getRect(_key('onboarding-back'));
+      final on = t.getRect(_key('onboarding-next'));
+      expect(back.center.dy, closeTo(on.center.dy, 1), reason: 'step $i');
+      expect(back.right, lessThan(on.left));
+      expect(back.shortestSide, greaterThanOrEqualTo(44));
+    }
+  });
+
   // A page that invites has its one action, in the middle; the row of the
   // account in Settings stays a row.
   testWidgets('the locked achievements offer Kinolune+ with one button', (

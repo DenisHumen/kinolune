@@ -25,6 +25,7 @@ import '../sync/device_sync.dart' show SyncDeviceKind;
 import '../theme/kinolune_theme.dart';
 import '../widgets/art_room.dart';
 import '../widgets/artwork.dart';
+import '../widgets/back_icon.dart';
 import '../widgets/device_art.dart';
 import '../widgets/elsewhere_bar.dart';
 import '../widgets/focusable.dart';
@@ -606,7 +607,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
               children: [
                 RemoteKey(
                   key: const ValueKey('remote-back'),
-                  icon: Icons.arrow_back_rounded,
+                  icon: paBackIcon,
                   label: l.remoteBack,
                   size: h,
                   repeats: false,

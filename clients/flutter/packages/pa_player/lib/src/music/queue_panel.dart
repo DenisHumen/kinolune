@@ -211,6 +211,7 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
           ),
           child: FocusListRow(
             key: ValueKey('queue-${base + index}'),
+            inHolder: true,
             title: t.title,
             subtitle: t.artist,
             quiet: PaTokens.text.withValues(alpha: .76),

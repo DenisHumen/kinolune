@@ -178,6 +178,52 @@ void main() {
     },
   );
 
+  test('BUG-459: a show marked by hand is shown watched at once', () async {
+    final root = p.join(tmp.path, 'marks');
+    for (var i = 1; i <= 3; i++) {
+      File(p.join(root, 'Old Show (1949)', 'Old.Show.S01E0$i.mkv'))
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(List.generate(150000, (b) => (b * 31 + i) & 0xff));
+    }
+    final lib = await RustLibrary.open(':memory:');
+    await lib.addSource(
+      MediaSource(
+        id: '',
+        kind: SourceKind.localFolder,
+        name: 'Marks',
+        path: root,
+      ),
+    );
+    await lib.scan().drain<void>();
+    final show = (await lib.shows().first).single;
+    final episodes = await lib.episodes(show.id).first;
+    expect(episodes, hasLength(3));
+    final watched = lib
+        .watchQuery(
+          const LibraryQuery(
+            ItemKind.show,
+            filter: LibraryFilter(watched: {WatchState.watched}),
+          ),
+        )
+        .firstWhere((page) => page.items.isNotEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final since = Stopwatch()..start();
+    for (final e in episodes) {
+      await lib.saveProgress(
+        Progress(
+          itemId: e.id,
+          positionMs: 1000,
+          durationMs: 1000,
+          updatedAt: DateTime.now(),
+          watched: true,
+        ),
+      );
+    }
+    await watched;
+    expect(since.elapsed, lessThan(RustLibrary.progressNotifyGap ~/ 2));
+    await lib.close();
+  });
+
   test('imports the v0 database of the Dart library once', () async {
     final v0Path = p.join(tmp.path, 'kinolune.db');
     final v0 = await Library.open(v0Path);

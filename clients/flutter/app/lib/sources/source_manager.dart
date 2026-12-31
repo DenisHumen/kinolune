@@ -524,6 +524,15 @@ const _kindTexts = <(String, SourceErrorCode)>[
   ('not found', SourceErrorCode.pathNotFound), // l10n-ignore
 ];
 
+/// The connection broke, and the message names no kind (BUG-453): an FTP
+/// server that stopped in the middle of an answer.
+const _brokenTexts = <String>[
+  'connection closed', // l10n-ignore
+  'connection reset', // l10n-ignore
+  'connection refused', // l10n-ignore
+  'broken pipe', // l10n-ignore
+];
+
 const _specificTexts = <(String, SourceErrorCode)>[
   // Our relay's own codes in "source unavailable: …" (BUG-349).
   ('relay_limit_reached', SourceErrorCode.relayLimitReached), // l10n-ignore
@@ -572,7 +581,10 @@ SourceErrorCode classifySourceMessage(String message) {
       bestAt = at;
     }
   }
-  return best ?? SourceErrorCode.other;
+  if (best != null) return best;
+  return _brokenTexts.any(text.contains)
+      ? SourceErrorCode.unreachable
+      : SourceErrorCode.other;
 }
 
 /// An entry of a live folder listing ([SourceManager.listFolder]).

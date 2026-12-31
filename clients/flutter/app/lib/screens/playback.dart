@@ -26,7 +26,6 @@ import '../subtitles/online_subtitles.dart';
 import '../shell/film_route.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
-import '../widgets/dialog_option.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/format.dart';
 import 'away_offer.dart';
@@ -45,7 +44,9 @@ import '../tv_mode/gamepad_input.dart' show gamepadDrives;
 import '../tv_mode/quick_menu/quick_menu.dart' show quickMenuOverFilm;
 import '../tv_mode/tv_input_signal.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart' show KButton;
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
 import '../widgets/reach_art.dart';
 
 /// Opens the fullscreen player (pa_player) on the root navigator and saves
@@ -842,32 +843,32 @@ Future<void> playWithServerTranscode(
   final l = context.l10n;
   final choice = await showKDialog<ServerTranscode>(
     context: context,
-    builder: (context) => SimpleDialog(
+    builder: (context) => KWindow(
       key: const ValueKey('server-transcode-dialog'),
-      // The theme's text style: the dialog theme's title has no font family
-      // of its own.
-      title: Text(
-        l.detailTranscodeTitle,
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-          child: Text(l.detailTranscodeHint),
-        ),
-        for (final (i, bitrate) in serverTranscodeSteps.indexed)
-          DialogOption(
-            key: ValueKey('server-transcode-$i'),
-            onPressed: () =>
-                Navigator.pop(context, ServerTranscode(maxBitrate: bitrate)),
-            child: Text(switch (bitrate) {
-              null => l.detailTranscodeOriginal,
-              8000000 => l.detailTranscode1080,
-              4000000 => l.detailTranscode720,
-              _ => l.detailTranscode480,
-            }),
-          ),
+      title: l.detailTranscodeTitle,
+      message: l.detailTranscodeHint,
+      actions: [
+        KButton(label: l.commonCancel, onPressed: () => Navigator.pop(context)),
       ],
+      child: Column(
+        children: [
+          for (final (i, bitrate) in serverTranscodeSteps.indexed)
+            KChoiceTile(
+              key: ValueKey('server-transcode-$i'),
+              plate: true,
+              autofocus: i == 0,
+              selected: false,
+              onTap: () =>
+                  Navigator.pop(context, ServerTranscode(maxBitrate: bitrate)),
+              title: Text(switch (bitrate) {
+                null => l.detailTranscodeOriginal,
+                8000000 => l.detailTranscode1080,
+                4000000 => l.detailTranscode720,
+                _ => l.detailTranscode480,
+              }),
+            ),
+        ],
+      ),
     ),
   );
   if (choice == null || !context.mounted) return;
@@ -916,18 +917,18 @@ Future<void> showUnplayable(BuildContext context, Unplayable reason) {
   final l = context.l10n;
   return showKDialog<void>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => KWindow(
       key: const ValueKey('unplayable-dialog'),
-      title: Text(l.libraryUnplayableTitle),
-      content: Text(switch (reason) {
+      title: l.libraryUnplayableTitle,
+      message: switch (reason) {
         Unplayable.discImage => l.libraryUnplayableDiscImage,
         Unplayable.protectedDisc => l.libraryUnplayableProtectedDisc,
         Unplayable.other => l.libraryUnplayableOther,
-      }),
+      },
       actions: [
-        TextButton(
+        KButton(
+          label: l.libraryUnplayableOk,
           onPressed: () => Navigator.pop(context),
-          child: Text(l.libraryUnplayableOk),
         ),
       ],
     ),
@@ -1165,7 +1166,7 @@ Future<UpNextItem?> Function()? _openedLoader(
         onProgress: (_, _) {},
         // The other devices do not hear about this file.
         onStart: () {
-          reporter.close();
+          reporter.leave();
           unawaited(playing.journal?.leave());
           handoff.leave(player: playing.player);
         },

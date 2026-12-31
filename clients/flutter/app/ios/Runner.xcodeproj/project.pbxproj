@@ -68,9 +68,11 @@
 		9A1B2C3D4E5F600000077007 /* TitleIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077006 /* TitleIntents.swift */; };
 		9A1B2C3D4E5F600000077009 /* SystemIndexBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077008 /* SystemIndexBridge.swift */; };
 		9A1B2C3D4E5F600000082003 /* TitleHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000082002 /* TitleHandoff.swift */; };
+		9A1B2C3D4E5F600000458003 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000458002 /* ShareSheet.swift */; };
 		9A1B2C3D4E5F600000046003 /* AppleSignInBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000046002 /* AppleSignInBridge.swift */; };
 		9A1B2C3D4E5F60000007700E /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000007700D /* Localizable.strings */; };
 		9A1B2C3D4E5F600000077013 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077012 /* AppShortcuts.strings */; };
+		9A1B2C3D4E5F600000077023 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077022 /* InfoPlist.strings */; };
 		9A1B2C3D4E5F600000077015 /* SystemIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077014 /* SystemIndexTests.swift */; };
 		9A1B2C3D4E5F600000082015 /* TitleHandoffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000082014 /* TitleHandoffTests.swift */; };
 		9A1B2C3D4E5F600000046015 /* AppleSignInTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000046014 /* AppleSignInTests.swift */; };
@@ -209,6 +211,7 @@
 		9A1B2C3D4E5F600000077006 /* TitleIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleIntents.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077008 /* SystemIndexBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemIndexBridge.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000082002 /* TitleHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleHandoff.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000458002 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000046002 /* AppleSignInBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSignInBridge.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F60000007700A /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F60000007700B /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -216,6 +219,8 @@
 		9A1B2C3D4E5F60000007700F /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077010 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077011 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000077020 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000077021 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077014 /* SystemIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemIndexTests.swift; path = ../darwin/RunnerTests/SystemIndexTests.swift; sourceTree = SOURCE_ROOT; };
 		9A1B2C3D4E5F600000082014 /* TitleHandoffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TitleHandoffTests.swift; path = ../darwin/RunnerTests/TitleHandoffTests.swift; sourceTree = SOURCE_ROOT; };
 		9A1B2C3D4E5F600000046014 /* AppleSignInTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleSignInTests.swift; path = ../darwin/RunnerTests/AppleSignInTests.swift; sourceTree = SOURCE_ROOT; };
@@ -342,6 +347,7 @@
 				9A1B2C3D4E5F600000480023 /* PushText */,
 				9A1B2C3D4E5F600000077001 /* SystemIndex */,
 				9A1B2C3D4E5F600000082001 /* Handoff */,
+				9A1B2C3D4E5F600000458001 /* Share */,
 				9A1B2C3D4E5F600000046001 /* AppleSignIn */,
 			);
 			sourceTree = "<group>";
@@ -425,6 +431,7 @@
 				9A1B2C3D4E5F600000077008 /* SystemIndexBridge.swift */,
 				9A1B2C3D4E5F60000007700D /* Localizable.strings */,
 				9A1B2C3D4E5F600000077012 /* AppShortcuts.strings */,
+				9A1B2C3D4E5F600000077022 /* InfoPlist.strings */,
 			);
 			name = SystemIndex;
 			path = ../darwin/SystemIndex;
@@ -437,6 +444,15 @@
 			);
 			name = Handoff;
 			path = ../darwin/Handoff;
+			sourceTree = SOURCE_ROOT;
+		};
+		9A1B2C3D4E5F600000458001 /* Share */ = {
+			isa = PBXGroup;
+			children = (
+				9A1B2C3D4E5F600000458002 /* ShareSheet.swift */,
+			);
+			name = Share;
+			path = ../darwin/Share;
 			sourceTree = SOURCE_ROOT;
 		};
 		9A1B2C3D4E5F600000046001 /* AppleSignIn */ = {
@@ -609,6 +625,7 @@
 				9A1B2C3D4E5F600000001302 /* PrivacyInfo.xcprivacy in Resources */,
 				9A1B2C3D4E5F60000007700E /* Localizable.strings in Resources */,
 				9A1B2C3D4E5F600000077013 /* AppShortcuts.strings in Resources */,
+				9A1B2C3D4E5F600000077023 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -783,6 +800,7 @@
 				9A1B2C3D4E5F600000077007 /* TitleIntents.swift in Sources */,
 				9A1B2C3D4E5F600000077009 /* SystemIndexBridge.swift in Sources */,
 				9A1B2C3D4E5F600000082003 /* TitleHandoff.swift in Sources */,
+				9A1B2C3D4E5F600000458003 /* ShareSheet.swift in Sources */,
 				9A1B2C3D4E5F600000046003 /* AppleSignInBridge.swift in Sources */,
 				9A1B2C3D4E5F60000078B001 /* ContinueIntent.swift in Sources */,
 				9A1B2C3D4E5F60000078B006 /* QuickActions.swift in Sources */,
@@ -878,6 +896,15 @@
 				9A1B2C3D4E5F600000077011 /* uk */,
 			);
 			name = AppShortcuts.strings;
+			sourceTree = "<group>";
+		};
+		9A1B2C3D4E5F600000077022 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				9A1B2C3D4E5F600000077020 /* ru */,
+				9A1B2C3D4E5F600000077021 /* uk */,
+			);
+			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */

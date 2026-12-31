@@ -37,6 +37,7 @@ import '../system/media_session.dart';
 import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
 import '../tracks/track_policy.dart';
+import '../ui/back_icon.dart';
 import '../ui/focus_button.dart';
 import '../ui/focus_look.dart';
 import '../ui/player_glyphs.dart';
@@ -2358,7 +2359,10 @@ class PlayerScreenState extends State<PlayerScreen>
     final j = (i + direction).clamp(0, speeds.length - 1);
     engine.setRate(speeds[j]);
     showFeedback(
-      OsdFeedback(icon: Icons.speed_rounded, label: formatRate(speeds[j])),
+      OsdFeedback(
+        icon: Icons.speed_rounded,
+        label: PaPlayerStrings.of(context).times(speeds[j]),
+      ),
     );
   }
 
@@ -3301,7 +3305,9 @@ class PlayerScreenState extends State<PlayerScreen>
         showFeedback(
           OsdFeedback(
             icon: Icons.zoom_in_rounded,
-            label: '${pinchScale.value.toStringAsFixed(1)}×',
+            label: PaPlayerStrings.of(
+              context,
+            ).times((pinchScale.value * 10).round() / 10),
           ),
         );
         return;
@@ -4031,7 +4037,7 @@ class _Osd extends StatelessWidget {
                           visible: visible,
                           duration: fade,
                           child: FocusIconButton(
-                            icon: Icons.arrow_back_rounded,
+                            icon: paBackIcon,
                             tooltip: l.back,
                             onPressed: state.exit,
                           ),
@@ -4518,6 +4524,7 @@ class _BottomBar extends StatelessWidget {
                             duration: s.duration,
                             buffer: s.buffer,
                             onSeek: state.seekTo,
+                            step: state.widget.seekStep,
                             trickplay: state.request.trickplay,
                             chapters: chapters,
                             chapterName: (i) => chapterTitle(chapters, i, l),
@@ -4698,6 +4705,7 @@ class _BottomBar extends StatelessWidget {
               duration: s.duration,
               buffer: s.buffer,
               onSeek: state.seekTo,
+              step: state.widget.seekStep,
               // A mouse on a computer in the TV mode.
               trickplay: state.request.trickplay,
               previewBottom: state.barHeight.value == null

@@ -1267,6 +1267,10 @@ class _KButtonState extends State<KButton> {
                         ? 2
                         : 1,
                     overflow: TextOverflow.ellipsis,
+                    // Two lines stand in the middle too.
+                    textAlign: widget.icon == null
+                        ? TextAlign.center
+                        : TextAlign.start,
                     style: theme.textTheme.labelLarge?.copyWith(color: fg),
                   ),
                 ),

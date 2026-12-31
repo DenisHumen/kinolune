@@ -184,6 +184,32 @@ fn a_dropped_connection_is_unavailable() {
     assert_eq!(text.matches("film").count(), 1, "{text}");
 }
 
+/// BUG-454: the same in the middle of an upload.
+#[test]
+fn an_upload_cut_off_is_unavailable() {
+    use pa_vfs::VfsWrite as _;
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/dav/", l.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for c in l.incoming() {
+            // Takes a part of the body and hangs up.
+            let mut c = c.unwrap();
+            let wait = std::time::Duration::from_millis(300);
+            c.set_read_timeout(Some(wait)).unwrap();
+            let mut head = [0u8; 3];
+            let _ = std::io::Read::read_exact(&mut c, &mut head);
+            let want = if &head == b"PUT" { 1 << 20 } else { 64 };
+            let _ = std::io::Read::read_exact(&mut c, &mut vec![0u8; want]);
+        }
+    });
+    let fs = WebDavFs::new(WebDavConfig::new(&url)).unwrap();
+    let data = vec![7u8; 6 << 20];
+    let e = fs
+        .write_file(&p("/film.mkv"), 0, &mut data.as_slice(), data.len() as u64)
+        .unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::Unavailable, "{e}");
+}
+
 #[test]
 fn bad_urls_are_rejected() {
     for url in ["ftp://h/", "http://user:secret@h/", "nonsense"] {
