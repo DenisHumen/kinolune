@@ -1970,26 +1970,30 @@ class _PosterBadges extends StatelessWidget {
             )
           else
             marks(null),
-          Positioned(
-            left: 6,
-            top: 6,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (review != null)
-                  ValueListenableBuilder<Set<String>>(
-                    valueListenable: review,
-                    builder: (context, ids, _) => ids.contains(item.id)
-                        ? Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: ReviewMark(
-                              key: ValueKey('badge-review-${item.id}'),
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                if (isNew) _NewLabel(key: ValueKey('badge-new-${item.id}')),
-              ],
+          // Beside the sign of a server that is off, not over it.
+          ReachBuilder(
+            id: item.id,
+            builder: (context, away) => Positioned(
+              left: away ? ReachArt.badgesFrom(context) : 6,
+              top: away ? 12 : 6,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (review != null)
+                    ValueListenableBuilder<Set<String>>(
+                      valueListenable: review,
+                      builder: (context, ids, _) => ids.contains(item.id)
+                          ? Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: ReviewMark(
+                                key: ValueKey('badge-review-${item.id}'),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  if (isNew) _NewLabel(key: ValueKey('badge-new-${item.id}')),
+                ],
+              ),
             ),
           ),
         ],

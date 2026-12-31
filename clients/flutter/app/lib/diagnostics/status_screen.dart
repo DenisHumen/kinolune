@@ -231,7 +231,8 @@ List<(String, String, String)> statusVersionRows(
 ) {
   final b = services.buildInfo;
   return [
-    ('app', l.statusVersionApp, '${b.appVersion} (${b.flavor})'),
+    // The full one is in the report: a store shows no pre-release.
+    ('app', l.statusVersionApp, '${b.shownVersion} (${b.flavor})'),
     (
       'core',
       l.statusVersionCore,

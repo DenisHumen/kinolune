@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/build_info.dart';
 import 'package:kinolune/diagnostics/health_screen.dart';
+import 'package:kinolune/diagnostics/status_screen.dart';
 import 'package:kinolune/l10n/app_localizations.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/profiles_screen.dart';
@@ -103,6 +104,20 @@ void main() {
     expect(store.shownVersion, '1.2.0 (7)');
     const full = BuildInfo(appVersion: '1.2.0-beta.1+7', flavor: 'full');
     expect(full.shownVersion, '1.2.0-beta.1+7');
+  });
+
+  testWidgets('«Состояние» of a store build shows no pre-release either', (
+    t,
+  ) async {
+    final services = await demoServices();
+    final row = statusVersionRows(en, services, const {}).first;
+    expect(
+      row.$3,
+      '${services.buildInfo.shownVersion} (${services.buildInfo.flavor})',
+    );
+    if (services.buildInfo.flavor == 'store') {
+      expect(row.$3, isNot(contains('alpha')));
+    }
   });
 
   test('one phone of its own is in order', () {

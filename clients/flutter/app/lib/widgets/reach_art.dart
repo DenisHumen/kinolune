@@ -65,6 +65,10 @@ class ReachArt extends StatelessWidget {
   final bool away;
   final Widget child;
 
+  /// Where the next badge of the same corner starts beside the sign.
+  static double badgesFrom(BuildContext context) =>
+      8 + (KDensity.of(context).isTv ? 36 : 26) + 4;
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
