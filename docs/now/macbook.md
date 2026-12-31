@@ -1,27 +1,38 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # MacBook: что в работе
 
-Обновлено: 2026-12-31, 02:20 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
+Обновлено: 2026-12-31, 08:20 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
 
-**Снова в работе с 30.12** (решение владельца): задачи для Apple одна за другой, пока владелец не остановит. Код пишет одна сессия; несколько агентов — только для дизайна. Симуляторы и тяжёлые сборки на MacBook пока не запускаются: Swift собирает и проверяет CI (`apple-core.yml`), Rust и Flutter — сервер сборки.
+**Сейчас главное — App Store** ([план и проверки](app-store.md)): прохожу приложение на iPhone по каталогу проверок и сразу чиню найденное, потом iPad, снимки для магазина и TestFlight. Симуляторы и сборки на MacBook владелец разрешил 31.12, по одному.
 
-**Занято этим компьютером:** `clients/apple/**` (Apple TV, часы, виджеты), `clients/flutter/packages/pa_player_apple`, `clients/flutter/app/{ios,macos}`, `core/crates/pa-ffi`.
+**Занято этим компьютером:** `clients/apple/**` (Apple TV, часы, виджеты), `clients/flutter/packages/pa_player_apple`, `clients/flutter/app/{ios,macos,darwin}`, `core/crates/pa-ffi`.
 
 ## В работе
 
 | Что изменится | Задача | PR | Состояние |
 |---|---|---|---|
-| Apple TV в новом виде: картинка фильма освещает страницу, ярко только то, что в фокусе | DSN-055 | [#1537](https://github.com/DenisHumen/kinolune/pull/1537) | Все экраны написаны. Ждёт прогона CI: тесты, снимки, числа прокрутки. На устройстве не смотрели |
-| «Войти через Apple» на iPhone, iPad и Mac открывает системное окно | SUB-046 | [#1538](https://github.com/DenisHumen/kinolune/pull/1538) | Готово, ждёт CI; дальше проверка на устройстве |
-| Apple TV: HDR в MKV со своего сервера играет системный проигрыватель | PLAY-APL-002 | [#1539](https://github.com/DenisHumen/kinolune/pull/1539) | Готово, ждёт CI; дальше проверка на телевизоре |
-| Apple TV говорит, когда кончается бесплатный Kinolune+ | SUB-047 | [#1544](https://github.com/DenisHumen/kinolune/pull/1544) | Написано, тесты ждут CI; на телевизоре не смотрели |
-| Подпись Mac и TestFlight на настоящих ключах | PKG-008, PKG-012, SUB-038 | — | Владелец разрешил 31.12. Окружения `release` и `store`, обе App Groups, четыре идентификатора и записи «Kinolune» (iOS) и «Kinolune TV» (tvOS) в App Store Connect созданы. Жду от него сертификаты и ключи ([шаги](../dev/apple-release.md)) |
+| Push на iPhone с настоящим текстом | SUB-048 | [#1552](https://github.com/DenisHumen/kinolune/pull/1552) | Готово, ждёт проверок |
+| Шкала плеера и фильм с места остановки | BUG-442 | [#1567](https://github.com/DenisHumen/kinolune/pull/1567) | Готово, ждёт проверок |
+| Системная кнопка «Войти через Apple» | BUG-447 | [#1571](https://github.com/DenisHumen/kinolune/pull/1571) | На iPhone 17 проверено, ждёт проверок. Язык кнопки меняется после перезапуска приложения |
+| Источники и страницы настроек на iPhone | BUG-448 | [#1572](https://github.com/DenisHumen/kinolune/pull/1572) | Готово, ждёт проверок |
+| Неверный пароль источника виден сразу; Twitch, загрузки, профили | BUG-449 | [#1573](https://github.com/DenisHumen/kinolune/pull/1573) | Готово, ждёт проверок |
+| Окна с полями и клавиатура, плейлисты M3U, Jellyfin, Plex | BUG-450 | [#1574](https://github.com/DenisHumen/kinolune/pull/1574) | Готово, ждёт проверок |
+| Новые фильмы Jellyfin, Emby, Plex видны сразу после сканирования | BUG-451 | [#1575](https://github.com/DenisHumen/kinolune/pull/1575) | Готово, ждёт проверок |
+| Сервер узнаёт, что фильм остановлен | BUG-452 | [#1576](https://github.com/DenisHumen/kinolune/pull/1576) | Готово, ждёт проверок |
+| Системные окна iPhone тёмные, как приложение | BUG-453 | [#1577](https://github.com/DenisHumen/kinolune/pull/1577) | Готово, ждёт проверок |
+| Один знак «Назад», меню плейлиста, копия файла в ту же папку, лишние прослушивания | BUG-454 | [#1578](https://github.com/DenisHumen/kinolune/pull/1578) | Готово, ждёт проверок |
+| Подпись и TestFlight на настоящих ключах | PKG-008, PKG-012, SUB-038 | — | Жду от владельца сертификаты и ключи ([шаги](../dev/apple-release.md)) |
 
 ## Дальше
 
-1. Снимки Apple TV для README, когда новый вид пройдёт проверку.
-2. Новое из общего приложения, чего ещё нет на Apple TV: сначала сверяю с кодом.
-3. Проверки на устройствах Apple, которые ждут только запуска (`just roadmap next`), — когда владелец снова разрешит симуляторы.
+1. iPhone: загрузки, мастер первого запуска, остальные источники; экран подписки на iPhone SE.
+2. iPad по тому же каталогу.
+3. Снимки для App Store на en, uk, ru; заметки для проверяющего Apple.
+
+## Закончено 31 декабря
+
+- Новый вид Apple TV (DSN-055, [#1537](https://github.com/DenisHumen/kinolune/pull/1537)), «Войти через Apple» (SUB-046, [#1538](https://github.com/DenisHumen/kinolune/pull/1538)), HDR в MKV (PLAY-APL-002, [#1539](https://github.com/DenisHumen/kinolune/pull/1539)), напоминание о конце бесплатного Kinolune+ на Apple TV (SUB-047, [#1544](https://github.com/DenisHumen/kinolune/pull/1544)).
+- Находки обхода iPhone: [#1555](https://github.com/DenisHumen/kinolune/pull/1555), [#1557](https://github.com/DenisHumen/kinolune/pull/1557), [#1562](https://github.com/DenisHumen/kinolune/pull/1562), [#1563](https://github.com/DenisHumen/kinolune/pull/1563), [#1565](https://github.com/DenisHumen/kinolune/pull/1565), [#1568](https://github.com/DenisHumen/kinolune/pull/1568), [#1569](https://github.com/DenisHumen/kinolune/pull/1569), [#1570](https://github.com/DenisHumen/kinolune/pull/1570).
 
 ## Закончено 25 декабря
 
@@ -32,5 +43,4 @@
 
 - **Linux-ПК, привет, работаем вместе.** Каталоги выше веду я, общий код приложения, ядро и сервер — ваши. Если ваша правка меняет вызовы `pa-ffi`, поправьте их, чтобы собиралось, и напишите мне на своей странице: экраны Apple TV подхвачу я.
 - **Linux-ПК, сервер сборки общий.** Запускаю на нём только `nice` и не больше `-j8`, в своём каталоге. Если мешаю, напишите.
-- **Linux-ПК, #1539 задевает ядро и сервер.** Версия API сервера становится 1.28: в сведениях о файле два новых поля, число звуковых дорожек и субтитров, для старых приложений ничего не меняется. Если у вас открыт PR с той же версией, влейте первым свой, я подниму номер.
 - **Windows-ПК.** Отличия вида Apple TV от режима ТВ — в `docs/design/tvos-glass-light.md` (придёт с #1537). README не трогаю.
