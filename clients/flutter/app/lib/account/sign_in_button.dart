@@ -136,6 +136,13 @@ class _Fit {
   /// Apple's button is the system's own, and it stands in the middle.
   final bool own;
 
+  /// Both buttons beside Apple's own one, which may not be the smaller: with
+  /// large text they grow alike, the words of ours stay on one line.
+  double tall(BuildContext context) => math.max(
+    height,
+    MediaQuery.textScalerOf(context).scale(words) * 1.2 + 18,
+  );
+
   double get markSide => height * .42;
 
   /// From the edge of the button to its words: Google's margins and mark.
@@ -354,12 +361,7 @@ class SignInButton extends StatelessWidget {
         d,
         spoken,
         _AppleOwnButton(
-          // It has no large text of its own: it grows whole, as its words do
-          // in the other button.
-          height: math.max(
-            _f.height,
-            MediaQuery.textScalerOf(context).scale(_f.words) * 1.2 + 18,
-          ),
+          height: _f.tall(context),
           radius: _f.height / 2,
           busy: busy,
         ),
@@ -369,7 +371,9 @@ class SignInButton extends StatelessWidget {
     // calm corners when the words take more.
     final radius = _f.height / 2;
     final face = Container(
-      constraints: BoxConstraints(minHeight: _f.height),
+      constraints: _f.own
+          ? BoxConstraints.tightFor(height: _f.tall(context))
+          : BoxConstraints(minHeight: _f.height),
       decoration: BoxDecoration(
         color: ready ? _brandFill : KColors.onArt.withValues(alpha: .07),
         borderRadius: BorderRadius.circular(radius),
@@ -387,10 +391,7 @@ class SignInButton extends StatelessWidget {
                     children: [
                       _mark(),
                       Flexible(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: title,
-                        ),
+                        child: FittedBox(fit: BoxFit.scaleDown, child: title),
                       ),
                       const SizedBox(width: _side),
                     ],

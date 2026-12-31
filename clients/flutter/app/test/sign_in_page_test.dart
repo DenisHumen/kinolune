@@ -145,6 +145,7 @@ void main() {
     ('a phone', Size(390, 844), 1.0),
     ('a narrow phone', Size(320, 640), 1.0),
     ('large text', Size(390, 844), 1.6),
+    ('the largest text', Size(390, 844), 3.1),
   ]) {
     testWidgets('the button Apple draws is as wide, tall and pressed as the '
         'other: $name (BUG-447)', (t) async {
