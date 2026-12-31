@@ -164,7 +164,7 @@ void main() {
       await scrollHomeTo(tester, find.text('Recently Added'));
       expect(find.text('Recently Added'), findsOneWidget);
       await scrollHomeTo(tester, find.byKey(const ValueKey('home-row-shows')));
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
     testWidgets('SMB source password goes to the core, not the app store', (
       tester,

@@ -13,6 +13,7 @@ import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
+import 'package:kinolune/platform/folder_access.dart';
 import 'package:kinolune/platform/storage_access.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -82,6 +83,17 @@ Future<void> _openSourcesScreen(WidgetTester tester) async {
   await settle(tester, 2);
   await tester.tap(find.text(en.sourcesManage));
   await settle(tester, 8);
+}
+
+class _Folders extends FolderAccess {
+  String? answer;
+  int asked = 0;
+
+  @override
+  Future<String?> pick({String? title}) async {
+    asked++;
+    return answer;
+  }
 }
 
 class _Access extends StorageAccess {
@@ -472,6 +484,30 @@ void main() {
       expect(draft.name, 'films');
       expect(draft.password, isNull);
       expect(services.sources.any((s) => s.path == '/srv/films/'), isTrue);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('a phone chooses the folder, no path to type (BUG-602)', (
+      tester,
+    ) async {
+      final folders = _Folders();
+      FolderAccess.instance = folders;
+      addTearDown(() => FolderAccess.instance = FolderAccess());
+      final services = await _openAdd(tester);
+      await pickSourceKind(tester, SourceType.local);
+      expect(find.text(en.addSourcePickerTitle), findsOneWidget);
+      // Closed without a choice: the field says what is missing.
+      await _submit(tester);
+      expect(folders.asked, 1);
+      expect(find.text(en.addSourceErrorNoFolder), findsOneWidget);
+
+      folders.answer = '/storage/emulated/0/Movies';
+      await tester.tap(find.byKey(const ValueKey('source-folder')));
+      await settle(tester, 4);
+      expect(find.text('${en.devicesThisDeviceTag} / Movies'), findsOneWidget);
+      expect(find.text(en.addSourceErrorNoFolder), findsNothing);
+      await _submit(tester);
+      expect(_fake(services).drafts.single.address, folders.answer);
+      expect(folders.asked, 2);
     });
 
     testWidgets('Android no longer asks for access: a way into its settings '
@@ -481,7 +517,10 @@ void main() {
       addTearDown(() => StorageAccess.instance = const StorageAccess());
       final services = await _openAdd(tester);
       await pickSourceKind(tester, SourceType.local);
-      await _enter(tester, 'source-folder', '/srv/films');
+      FolderAccess.instance = _Folders()..answer = '/srv/films';
+      addTearDown(() => FolderAccess.instance = FolderAccess());
+      await tester.tap(find.byKey(const ValueKey('source-folder')));
+      await settle(tester, 4);
       const settings = ValueKey('source-open-settings');
 
       // Refused once: the next press asks again.

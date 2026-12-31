@@ -15,6 +15,7 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -33,6 +34,7 @@ import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
+import '../widgets/format.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/thing_row.dart';
 import 'cloud_source_form.dart';
@@ -817,6 +819,9 @@ class SourceForm extends StatefulWidget {
 class _SourceFormState extends State<SourceForm> {
   final _name = TextEditingController();
   final _folder = TextEditingController();
+
+  /// BUG-602: what the field shows on a phone («This device / Movies»).
+  final _folderShown = TextEditingController();
   final _host = TextEditingController();
   final _share = TextEditingController();
   final _subfolder = TextEditingController();
@@ -853,6 +858,7 @@ class _SourceFormState extends State<SourceForm> {
   bool _busy = false;
   SourceException? _error;
   String? _pickerError;
+  bool _pickerBroken = false;
 
   /// The right to read files can be given in the system settings (BUG-469,
   /// BUG-470).
@@ -927,6 +933,24 @@ class _SourceFormState extends State<SourceForm> {
 
   void _changed() => setState(() {});
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _showFolder();
+  }
+
+  void _showFolder() => _folderShown.text = _folder.text.isEmpty
+      ? ''
+      : displayFilePath(context.l10n, _folder.text);
+
+  /// BUG-602: nobody types a path on a phone; the system's window is the way
+  /// to a folder there. Where that window does not open, the path is typed.
+  bool get _picksFolder =>
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) &&
+      !KDensity.of(context).isTv &&
+      !_pickerBroken;
+
   /// The stable name of the server picked in «В этой сети» (BUG-004),
   /// while the address still points at the host it was found at.
   String? _lanNameFor(String address) {
@@ -946,6 +970,7 @@ class _SourceFormState extends State<SourceForm> {
     for (final c in [
       _name,
       _folder,
+      _folderShown,
       _host,
       _share,
       _subfolder,
@@ -1016,9 +1041,18 @@ class _SourceFormState extends State<SourceForm> {
       final dir = await FolderAccess.instance.pick(
         title: l.addSourcePickerTitle,
       );
-      if (dir != null) setState(() => _folder.text = dir);
+      if (dir == null || !mounted) return;
+      setState(() {
+        _pickerError = null;
+        _folder.text = dir;
+        _showFolder();
+      });
     } catch (e) {
-      setState(() => _pickerError = l.addSourcePickerUnavailable('$e'));
+      if (!mounted) return;
+      setState(() {
+        _pickerBroken = true;
+        _pickerError = l.addSourcePickerUnavailable('$e');
+      });
     }
   }
 
@@ -1097,6 +1131,9 @@ class _SourceFormState extends State<SourceForm> {
       _error = null;
     });
     final address = _address();
+    if (address.error == SourceFormError.folderEmpty && _picksFolder) {
+      return _browse();
+    }
     final pin = _pinResult();
     if (address.error != null || pin?.error != null || _badNfsUser) return;
     final services = Services.read(context);
@@ -1288,9 +1325,10 @@ class _SourceFormState extends State<SourceForm> {
           KField(
             fieldKey: const ValueKey('source-folder'),
             label: l.addSourceFolder,
-            controller: _folder,
+            controller: _picksFolder ? _folderShown : _folder,
             enabled: !_busy,
-            hint: folderExample(),
+            hint: _picksFolder ? l.addSourcePickerTitle : folderExample(),
+            onTap: _picksFolder ? _browse : null,
             error:
                 _pickerError ??
                 _fieldError(addrError, {

@@ -470,6 +470,7 @@ class KField extends StatefulWidget {
     this.inputFormatters,
     this.onChanged,
     this.onSubmitted,
+    this.onTap,
     this.minLines,
     this.maxLines = 1,
     this.maxLength,
@@ -498,6 +499,10 @@ class KField extends StatefulWidget {
   final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+
+  /// The value is chosen, not typed: a press anywhere in the field opens the
+  /// choice and no keyboard.
+  final VoidCallback? onTap;
   final int? minLines;
   final int maxLines;
   final int? maxLength;
@@ -544,6 +549,8 @@ class _KFieldState extends State<KField> {
         inputFormatters: widget.inputFormatters,
         onChanged: widget.onChanged,
         onSubmitted: widget.onSubmitted,
+        readOnly: widget.onTap != null,
+        onTap: widget.onTap,
         // A remote has no finger: no drop to drag the caret with.
         selectionControls: d.isTv ? emptyTextSelectionControls : null,
         minLines: widget.minLines,
