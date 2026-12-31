@@ -365,6 +365,11 @@ void main() {
         FocusManager.instance.primaryFocus?.debugLabel,
         'search-best-play',
       );
+
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t);
+      expect(find.byType(SearchScreen), findsOneWidget);
+      expect(_shell(t).menuFocus[Section.search]!.hasFocus, isTrue);
     });
 
     testWidgets('links of the app icon open Search and Downloads (UI-078)', (
