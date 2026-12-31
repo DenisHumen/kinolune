@@ -62,6 +62,20 @@ void main() {
         await wait(700);
         expect(e.state.value.completed, isFalse);
         expect(e.state.value.playing, isTrue);
+
+        // Another file: the place in this one never shows as a place there.
+        final seen = <Duration>[];
+        void note() => seen.add(e.state.value.position);
+        e.state.addListener(note);
+        await e.open(
+          [path],
+          start: const Duration(seconds: 5),
+          autoLoadSubtitles: false,
+        );
+        await wait(700);
+        e.state.removeListener(note);
+        expect(seen, isNotEmpty);
+        expect(seen, everyElement(lessThan(const Duration(seconds: 8))));
       } finally {
         await e.dispose();
         await tmp.delete(recursive: true);

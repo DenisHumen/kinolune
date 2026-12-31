@@ -1064,9 +1064,13 @@ class MediaKitEngine
     _opens++;
     _reportActivity();
     // Until the new file reports its own, nothing of the old one counts:
-    // listeners wait for a duration to know the file is loaded.
+    // listeners wait for a duration to know the file is loaded. It plays on
+    // until the new one is here: its place is not a place in this one, a
+    // skip in the credits would jump over the next episode (BUG-480).
+    _guard.opening(start);
     _set(
       _state.value.copyWith(
+        position: start,
         completed: false,
         duration: Duration.zero,
         clearError: true,
@@ -1077,39 +1081,38 @@ class MediaKitEngine
         chapters: const [],
       ),
     );
-    _flags = const {};
-    _flagsGeneration++;
-    _chapterGeneration++;
-    _errors.reset();
-    _audioCodec = _audioId = '';
-    if (_receiver.isNotEmpty) unawaited(_followPassthrough());
-    _retryExclusive();
-    await _ready;
-    await _startBuffer(_opened);
-    // Linux and macOS: the device is being taken for passthrough (PLAY-DSK-004).
-    if (_exclusive.passthrough) await _exclusiveStep;
-    final p = _player.platform;
-    if (!_disposed &&
-        p is mk.NativePlayer &&
-        !mpvOptions.containsKey('sub-auto')) {
-      try {
-        await p.setProperty('sub-auto', autoLoadSubtitles ? 'fuzzy' : 'no');
-      } catch (e) {
-        debugPrint('pa_player: mpv sub-auto failed: $e');
-      }
-    }
-    final medias = <mk.Media>[
-      for (var i = 0; i < uris.length; i++)
-        mk.Media(
-          _normalise(uris[i]),
-          start: i == index && start > Duration.zero ? start : null,
-        ),
-    ];
-    _levels?.jumped();
-    _openIndex = index;
-    _startsInside = false;
-    _guard.opening(start);
     try {
+      _flags = const {};
+      _flagsGeneration++;
+      _chapterGeneration++;
+      _errors.reset();
+      _audioCodec = _audioId = '';
+      if (_receiver.isNotEmpty) unawaited(_followPassthrough());
+      _retryExclusive();
+      await _ready;
+      await _startBuffer(_opened);
+      // Linux and macOS: the device is being taken for passthrough (PLAY-DSK-004).
+      if (_exclusive.passthrough) await _exclusiveStep;
+      final p = _player.platform;
+      if (!_disposed &&
+          p is mk.NativePlayer &&
+          !mpvOptions.containsKey('sub-auto')) {
+        try {
+          await p.setProperty('sub-auto', autoLoadSubtitles ? 'fuzzy' : 'no');
+        } catch (e) {
+          debugPrint('pa_player: mpv sub-auto failed: $e');
+        }
+      }
+      final medias = <mk.Media>[
+        for (var i = 0; i < uris.length; i++)
+          mk.Media(
+            _normalise(uris[i]),
+            start: i == index && start > Duration.zero ? start : null,
+          ),
+      ];
+      _levels?.jumped();
+      _openIndex = index;
+      _startsInside = false;
       await _player.open(mk.Playlist(medias, index: index), play: play);
       _startsInside = start > Duration.zero;
     } finally {
