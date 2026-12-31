@@ -250,6 +250,15 @@ double twitchRowHeight(KDensity d, TextScaler scaler, {double extra = 0}) =>
     (d.isTv ? 12 : 6) +
     extra;
 
+/// The first shelf of the Streams page on a TV with its title and the edge
+/// of the screen under it.
+double twitchTvShelfHeight(BuildContext context) {
+  final d = KDensity.of(context);
+  return twitchRowHeight(d, MediaQuery.textScalerOf(context)) +
+      // The title over it and the edge a TV may cut.
+      72;
+}
+
 /// A 16:9 card: artwork with overlays and two caption lines.
 class _MediaCard extends StatelessWidget {
   const _MediaCard({
@@ -1195,9 +1204,12 @@ class StreamWords extends StatelessWidget {
           maxScaleFactor: 1.3,
           child: Text(
             stream.title.isEmpty ? channel.displayName : stream.title,
-            maxLines: 2,
+            maxLines: d.isTv ? 1 : 2,
             overflow: TextOverflow.ellipsis,
-            style: heroTitleStyle(context, scale: d.isPhone ? .7 : .8),
+            style: heroTitleStyle(
+              context,
+              scale: d.isTv ? .6 : (d.isPhone ? .7 : .8),
+            ),
           ),
         ),
         SizedBox(height: d.isTv ? 8 : 10),

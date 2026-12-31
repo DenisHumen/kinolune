@@ -45,7 +45,8 @@ import 'twitch_player_screen.dart'
         saveTwitchChatWidth,
         twitchChatLayout,
         twitchFold,
-        twitchSideChatWidth;
+        twitchSideChatWidth,
+        twitchTvChatWidth;
 import 'twitch_widgets.dart' show TwitchChapterStrip;
 
 /// Opens the chat of a saved file; null: it has none.
@@ -374,7 +375,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
               final tv = f == FormFactor.tv;
               final book = fold != null && !fold.horizontal;
               final width = tv
-                  ? c.maxWidth * 0.28
+                  ? twitchTvChatWidth
                   : book
                   ? fold.second.width
                   : twitchSideChatWidth(_chatWidth, c.maxWidth);

@@ -796,7 +796,10 @@ void main() {
       // Its column, less the margin of a TV that cuts the edges: 14 points
       // of the canvas (DSN-061).
       final margin = 14 * TvModeScale.scaleOn(_tv);
-      expect(chat.width, closeTo(_tv.width * 0.28 - margin, 1));
+      expect(
+        chat.width,
+        closeTo(twitchTvChatWidth * TvModeScale.scaleOn(_tv) - margin, 1),
+      );
       expect(chat.right, lessThan(_tv.width - 12));
       await _close(t);
     });

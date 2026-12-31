@@ -312,6 +312,10 @@ enum TwitchChatLayout {
   overlay,
 }
 
+/// The column of the chat on a TV, 480 px of a 1920 frame (DSN-072,
+/// docs/design/tv-mode.md 10.8): the frame of the stream moves aside for it.
+const twitchTvChatWidth = 240.0;
+
 /// The chat layout for a player of [size] on [formFactor].
 TwitchChatLayout twitchChatLayout({
   required Size size,
@@ -1714,7 +1718,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
               final tv = f == FormFactor.tv;
               final book = fold != null && !fold.horizontal;
               final width = tv
-                  ? c.maxWidth * 0.28
+                  ? twitchTvChatWidth
                   : book
                   ? fold.second.width
                   : twitchSideChatWidth(_chatWidth, c.maxWidth);
