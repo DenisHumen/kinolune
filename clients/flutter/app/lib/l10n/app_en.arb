@@ -9916,7 +9916,7 @@
   "settingsMusicGapless": "Gapless playback",
   "settingsMusicGaplessSubtitle": "The next track starts without a pause, as on the album.",
   "settingsMusicLyricsOnline": "Look up lyrics online",
-  "settingsMusicLyricsOnlineSubtitle": "Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent.",
+  "settingsMusicLyricsOnlineSubtitle": "On LRCLIB, by the artist, title, album and length of the track.",
   "settingsMusicReplayGain": "Volume levelling (ReplayGain)",
   "settingsMusicTitle": "Music",
   "settingsNavSidebar": "Sidebar",
@@ -10492,7 +10492,7 @@
   "@settingsTrailersInternet": {
     "description": "Switch: TMDB videos on YouTube and Vimeo."
   },
-  "settingsTrailersInternetSubtitle": "YouTube and Vimeo videos found through TMDB, in their official players. Off: only your own trailer files and your media server's.",
+  "settingsTrailersInternetSubtitle": "From YouTube and Vimeo. Off: only trailers you have yourself.",
   "@settingsTrailersInternetSubtitle": {
     "description": "Subtitle of the internet trailers switch."
   },
