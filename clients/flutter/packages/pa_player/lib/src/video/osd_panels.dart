@@ -610,7 +610,10 @@ class OsdSidePanel extends StatelessWidget {
           const ValueKey('osd-audio'),
           Icons.graphic_eq_rounded,
           l.audio,
-          s.audioTrack == null ? null : l.trackLabel(s.audioTrack!),
+          // A file without sound has only the engine's «auto» (BUG-480).
+          s.audioTracks.any((t) => t.id == s.audioTrack?.id)
+              ? l.trackLabel(s.audioTrack!)
+              : null,
           OsdPanel.audio,
           autofocus: true,
         ),

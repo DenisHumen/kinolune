@@ -701,6 +701,10 @@ class PlayerScreenState extends State<PlayerScreen>
   /// own line of time and keeps the bar.
   bool get _tvPanel => widget.tvLayout && !_live;
 
+  /// A phone's sheet and a window's panel stand where the prompts do: while
+  /// one is open the prompts are away and the next episode waits (BUG-480).
+  bool get _promptsWait => !_tvPanel && osd.panel != OsdPanel.none;
+
   /// The page of choices that was open last, while this film plays.
   OsdPanel _tvLast = OsdPanel.subtitles;
 
@@ -1637,7 +1641,11 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     _checkCredits(s, ended);
     // BUG-233: a pause during the credits is a pause of the countdown too.
-    if (!ended) s.playing ? upNext.resumeCountdown() : upNext.pauseCountdown();
+    if (!ended) {
+      s.playing && !_promptsWait
+          ? upNext.resumeCountdown()
+          : upNext.pauseCountdown();
+    }
     _checkSkipOffer(s);
     if (!ended) _checkAutoSkip(s);
     if (ended && !_endHandled) {
@@ -1645,7 +1653,10 @@ class PlayerScreenState extends State<PlayerScreen>
       // PLAY-022: «в конце серии» pauses here, without Up Next.
       _sleepHeldEnd = !_closing && sleepTimer.itemEnded();
       final next = _next;
-      if (next != null && !_closing && !_sleepHeldEnd) upNext.show(next);
+      if (next != null && !_closing && !_sleepHeldEnd) {
+        if (_promptsWait) closePanel();
+        upNext.show(next);
+      }
     } else if (!ended && _endHandled) {
       // Played again or seeking back: the card is no longer relevant.
       _endHandled = false;
@@ -1843,6 +1854,11 @@ class PlayerScreenState extends State<PlayerScreen>
   void _onOsd() {
     if (!mounted) return;
     _timeSkipOffer();
+    if (_promptsWait) {
+      upNext.pauseCountdown();
+    } else if (_endHandled || engine.state.value.playing) {
+      upNext.resumeCountdown();
+    }
     final primary = FocusManager.instance.primaryFocus;
     // BUG-066: the OSD showing or hiding moves focus only inside the player.
     // Focus elsewhere on the screen (the Twitch chat input beside the video)
@@ -3423,6 +3439,7 @@ class _SkipButtonLayer extends StatelessWidget {
         if (seg == null ||
             state.upNext.visible ||
             state.sleepTimer.asking ||
+            state._promptsWait ||
             // «OK» puts the sleep off first.
             (tv && state.sleepTimer.warning) ||
             state.playbackError != null) {
@@ -3568,6 +3585,7 @@ class _UpNextCard extends StatelessWidget {
               controller.remaining.inMilliseconds /
                   controller.countdown.inMilliseconds
         : null;
+    if (state._promptsWait) return const SizedBox.shrink();
     if (state._tvPanel) {
       // One layer at a time (DSN-068): the panel covers its place.
       if (state.osd.panel != OsdPanel.none) return const SizedBox.shrink();
