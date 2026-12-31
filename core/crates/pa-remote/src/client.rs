@@ -376,13 +376,18 @@ struct Session {
     /// When the sign-in with the device key last did not work
     /// ([`crate::away::DEVICE_RETRY`]).
     device_refused: Option<Instant>,
+    /// Nothing more to do: the session ends with this device
+    /// ([`Client::bind_to_device`]), or the server cannot do that.
+    bound: bool,
+    /// When binding it was last tried.
+    bind_tried: Option<Instant>,
 }
 
 /// A client of one server. Every call blocks on the network; share it in
 /// an `Arc` and call it from worker threads.
 pub struct Client {
     base: String,
-    http: Http,
+    pub(crate) http: Http,
     /// TLS of the event stream (`None` for `http://`).
     ws_tls: Option<Arc<rustls::ClientConfig>>,
     connect_timeout: Duration,
@@ -521,6 +526,8 @@ impl Client {
             s.access = Some(tokens.access_token);
             s.refresh = Some(tokens.refresh_token);
             s.generation += 1;
+            s.bound = tokens.device_id.is_some();
+            s.bind_tried = None;
         }
         if let Some(sink) = &self.sink {
             sink(&refresh);
@@ -736,11 +743,43 @@ impl Client {
         s.access = Some(tokens.access_token);
         s.refresh = Some(tokens.refresh_token.clone());
         s.generation += 1;
+        s.bound |= tokens.device_id.is_some();
         drop(s);
         if let Some(sink) = &self.sink {
             sink(&tokens.refresh_token);
         }
         access
+    }
+
+    /// [`refresh`](Self::refresh); the session it gave belongs to this
+    /// device from then on, if the server has the device in its family.
+    fn renewed(&self, seen: u64) -> Result<String> {
+        let access = self.refresh(seen)?;
+        self.bind_to_device(&access, false);
+        Ok(access)
+    }
+
+    /// The access token in use, if any.
+    pub(crate) fn access(&self) -> Option<String> {
+        lock(&self.session).access.clone()
+    }
+
+    /// Whether to ask the server to bind the session. `now`: also right
+    /// after a try that did not work.
+    pub(crate) fn may_bind(&self, now: bool) -> bool {
+        let mut s = lock(&self.session);
+        let waits = s
+            .bind_tried
+            .is_some_and(|at| at.elapsed() < crate::away::DEVICE_RETRY);
+        if s.bound || (waits && !now) {
+            return false;
+        }
+        s.bind_tried = Some(Instant::now());
+        true
+    }
+
+    pub(crate) fn bind_done(&self) {
+        lock(&self.session).bound = true;
     }
 
     /// Sends an authorized request; on 401 refreshes once and retries.
@@ -751,7 +790,7 @@ impl Client {
         };
         let access = match access {
             Some(a) => a,
-            None => self.refresh(generation)?,
+            None => self.renewed(generation)?,
         };
         let response = build(&self.http)
             .header(AUTHORIZATION, format!("Bearer {access}"))
@@ -760,7 +799,7 @@ impl Client {
         if response.status() != StatusCode::UNAUTHORIZED {
             return Ok(response);
         }
-        let access = self.refresh(generation)?;
+        let access = self.renewed(generation)?;
         build(&self.http)
             .header(AUTHORIZATION, format!("Bearer {access}"))
             .send()
@@ -1253,7 +1292,7 @@ impl Client {
         };
         let access = match access {
             Some(a) => a,
-            None => self.refresh(generation)?,
+            None => self.renewed(generation)?,
         };
         let open = |access: &str| {
             crate::jobs::open(
@@ -1267,7 +1306,7 @@ impl Client {
             Ok(stream) => Ok(stream),
             Err(OpenError::Other(e)) => Err(e),
             Err(OpenError::Unauthorized(_)) => {
-                let access = self.refresh(generation)?;
+                let access = self.renewed(generation)?;
                 open(&access).map_err(|e| match e {
                     OpenError::Unauthorized(m) => Error::Unauthorized(m),
                     OpenError::Other(e) => e,
@@ -1352,6 +1391,7 @@ mod tests {
             access_token: "secret-a".into(),
             expires_in: 900,
             refresh_token: "secret-r".into(),
+            device_id: None,
         };
         let shown = format!("{t:?}");
         assert!(!shown.contains("secret"), "{shown}");

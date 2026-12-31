@@ -11424,6 +11424,10 @@
   "@sourcesKinolunePlainHttp": {
     "description": "Warning when the own server answers over plain HTTP."
   },
+  "sourcesKinoluneNoOwner": "This server has no owner yet: it is new or was installed again. Set it up, and your films from it come back.",
+  "@sourcesKinoluneNoOwner": {
+    "description": "The own server answered, but nobody owns it yet; the button sets it up (BUG-639)"
+  },
   "sourcesKinoluneTokenNote": "The password is used once to sign in: Kinolune keeps only a key that the server renews.",
   "@sourcesKinoluneTokenNote": {
     "description": "Note under the sign-in fields of the own Kinolune server."

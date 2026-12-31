@@ -42750,11 +42750,13 @@ impl SseDecode for crate::api::sources::CoreKinoluneServer {
         let mut var_version = <String>::sse_decode(deserializer);
         let mut var_apiMajor = <u32>::sse_decode(deserializer);
         let mut var_fingerprint = <Option<String>>::sse_decode(deserializer);
+        let mut var_setupRequired = <bool>::sse_decode(deserializer);
         return crate::api::sources::CoreKinoluneServer {
             address: var_address,
             version: var_version,
             api_major: var_apiMajor,
             fingerprint: var_fingerprint,
+            setup_required: var_setupRequired,
         };
     }
 }
@@ -58207,6 +58209,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sources::CoreKinoluneServer {
             self.version.into_into_dart().into_dart(),
             self.api_major.into_into_dart().into_dart(),
             self.fingerprint.into_into_dart().into_dart(),
+            self.setup_required.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -67417,6 +67420,7 @@ impl SseEncode for crate::api::sources::CoreKinoluneServer {
         <String>::sse_encode(self.version, serializer);
         <u32>::sse_encode(self.api_major, serializer);
         <Option<String>>::sse_encode(self.fingerprint, serializer);
+        <bool>::sse_encode(self.setup_required, serializer);
     }
 }
 

@@ -9,6 +9,8 @@
 // password would cross the network readable: the form says so and signs in
 // only after the user ticks that they understand (BUG-046).
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
@@ -21,7 +23,7 @@ import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
 import 'server_owner_session.dart' show ownerWithoutFolders;
 import 'server_remote_section.dart' show askFamilyIn;
-import 'server_setup_screen.dart' show openServerFolders;
+import 'server_setup_screen.dart' show openServerFolders, openServerSetup;
 import '../widgets/form_window.dart';
 
 /// The add or edit form of the own Kinolune server; pops the saved source.
@@ -177,6 +179,32 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     }
   }
 
+  /// The server at the address of [server], for its setup page.
+  DiscoveredServer _asFound(KinoluneServerInfo server, String? name) {
+    final at = Uri.parse(server.address);
+    return widget.found ??
+        DiscoveredServer(
+          name: name ?? at.host,
+          host: at.host,
+          port: at.port,
+          fingerprint: server.fingerprint,
+        );
+  }
+
+  /// BUG-639: a new server, or one installed anew, has nobody to sign in as.
+  /// Its setup makes the owner and puts it into the place of the old entry.
+  void _setUp(KinoluneServerInfo server) {
+    final name = _name.text.trim();
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    unawaited(
+      openServerSetup(
+        navigator.context,
+        _asFound(server, name.isEmpty ? null : name),
+      ),
+    );
+  }
+
   /// SRV-029: a server without folders asks its owner for them right away.
   Future<void> _folders(KinoluneServerInfo server, ManagedSource saved) async {
     final user = _user.text.trim();
@@ -188,16 +216,9 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
       password: _password.text,
     );
     if (session == null || !mounted) return;
-    final at = Uri.parse(server.address);
     await openServerFolders(
       context,
-      widget.found ??
-          DiscoveredServer(
-            name: saved.name,
-            host: at.host,
-            port: at.port,
-            fingerprint: server.fingerprint,
-          ),
+      _asFound(server, saved.name),
       session: session,
       owner: user,
       sourceId: saved.id,
@@ -213,7 +234,9 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final server = _server;
-    final blocked = server != null && _plainHttp(server) && !_plainHttpOk;
+    final setup = server != null && server.setupRequired;
+    final blocked =
+        server != null && !setup && _plainHttp(server) && !_plainHttpOk;
     return FormWindow(
       title: _editing
           ? l.sourcesEditTitle
@@ -229,14 +252,21 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
       locked: _busy,
       main: FormAction(
         key: const ValueKey('kinolune-submit'),
-        icon: server == null
+        icon: server == null || setup
             ? Icons.arrow_forward_rounded
             : Icons.login_rounded,
         busy: _busy,
-        onPressed: blocked ? null : (server == null ? _connect : _signIn),
-        label: server == null
-            ? l.sourcesKinoluneConnect
-            : l.sourcesJellyfinSignIn,
+        onPressed: switch (server) {
+          _ when blocked => null,
+          null => _connect,
+          final s when setup => () => _setUp(s),
+          _ => _signIn,
+        },
+        label: switch (server) {
+          null => l.sourcesKinoluneConnect,
+          _ when setup => l.serverSetupFoundAction,
+          _ => l.sourcesJellyfinSignIn,
+        },
       ),
       children: [
         KField(
@@ -252,6 +282,13 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
           onSubmitted: (_) => _busy ? null : _connect(),
         ),
         if (server != null) ...[
+          if (setup)
+            FormNote(
+              l.sourcesKinoluneNoOwner,
+              key: const ValueKey('kinolune-no-owner'),
+              icon: Icons.info_outline_rounded,
+              gap: 10,
+            ),
           FormNote(
             l.sourcesKinoluneFound(server.version),
             key: const ValueKey('kinolune-found'),
@@ -265,7 +302,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
               title: l.sourcesKinoluneFingerprint,
               how: l.sourcesKinoluneFingerprintHow,
             )
-          else
+          else if (!setup)
             Padding(
               padding: const EdgeInsets.only(bottom: 18),
               child: PlainHttpWarning(
@@ -275,27 +312,29 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
                 onChanged: (v) => setState(() => _plainHttpOk = v),
               ),
             ),
-          KField(
-            fieldKey: const ValueKey('kinolune-user'),
-            label: l.addSourceUsername,
-            controller: _user,
-            enabled: !_busy,
-          ),
-          KField(
-            fieldKey: const ValueKey('kinolune-password'),
-            label: l.addSourcePassword,
-            controller: _password,
-            enabled: !_busy,
-            secret: true,
-            help: l.sourcesKinoluneTokenNote,
-            onSubmitted: (_) => _busy || blocked ? null : _signIn(),
-          ),
+          if (!setup) ...[
+            KField(
+              fieldKey: const ValueKey('kinolune-user'),
+              label: l.sourcesSmbSetupUser,
+              controller: _user,
+              enabled: !_busy,
+            ),
+            KField(
+              fieldKey: const ValueKey('kinolune-password'),
+              label: l.sourcesSmbSetupPassword,
+              controller: _password,
+              enabled: !_busy,
+              secret: true,
+              help: l.sourcesKinoluneTokenNote,
+              onSubmitted: (_) => _busy || blocked ? null : _signIn(),
+            ),
+          ],
         ],
         if (_error case final e?)
           FormTrouble(
             child: SourceErrorView(code: e.code, detail: e.detail),
           ),
-        if (server != null)
+        if (server != null && !setup)
           KField(
             fieldKey: const ValueKey('kinolune-name'),
             label: l.addSourceDisplayName,

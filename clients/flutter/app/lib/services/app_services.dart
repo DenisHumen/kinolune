@@ -2447,7 +2447,17 @@ class AppServices extends ChangeNotifier {
     }
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
+    // BUG-640: signed in again, and the old error goes at once.
+    if (!isNew) unawaited(_checkAgain(added.id));
     return added;
+  }
+
+  Future<void> _checkAgain(String id) async {
+    try {
+      await checkSource(id);
+    } on SourceException {
+      // The result is in the source status.
+    }
   }
 
   /// After a scan of Jellyfin, Emby or Plex (NET-013) source [id]: the

@@ -37222,13 +37222,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreKinoluneServer dco_decode_core_kinolune_server(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return CoreKinoluneServer(
       address: dco_decode_String(arr[0]),
       version: dco_decode_String(arr[1]),
       apiMajor: dco_decode_u_32(arr[2]),
       fingerprint: dco_decode_opt_String(arr[3]),
+      setupRequired: dco_decode_bool(arr[4]),
     );
   }
 
@@ -47082,11 +47083,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_version = sse_decode_String(deserializer);
     var var_apiMajor = sse_decode_u_32(deserializer);
     var var_fingerprint = sse_decode_opt_String(deserializer);
+    var var_setupRequired = sse_decode_bool(deserializer);
     return CoreKinoluneServer(
       address: var_address,
       version: var_version,
       apiMajor: var_apiMajor,
       fingerprint: var_fingerprint,
+      setupRequired: var_setupRequired,
     );
   }
 
@@ -59262,6 +59265,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.version, serializer);
     sse_encode_u_32(self.apiMajor, serializer);
     sse_encode_opt_String(self.fingerprint, serializer);
+    sse_encode_bool(self.setupRequired, serializer);
   }
 
   @protected

@@ -2940,6 +2940,7 @@
   "sourcesKinoluneFingerprintHow": "Звірте його з відбитком у налаштуваннях сервера. Kinolune довірятиме лише цьому сертифікату.",
   "sourcesKinoluneFound": "Сервер Kinolune {version}",
   "sourcesKinolunePlainHttp": "Сервер працює без шифрування (HTTP). Використовуйте його лише вдома.",
+  "sourcesKinoluneNoOwner": "У цього сервера ще немає власника: він новий або його встановили заново. Налаштуйте його, і ваші фільми з нього повернуться.",
   "sourcesKinoluneTokenNote": "Пароль потрібен один раз для входу: Kinolune зберігає лише ключ, який сервер оновлює сам.",
   "sourcesLastScan": "Останнє сканування: {when}",
   "sourcesLatencyMs": "{ms} мс",

@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.28"
+    "version": "1.29"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -706,6 +706,66 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/auth/session/device": {
+      "put": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Binds the caller's session to its paired device (API 1.29).",
+        "description": "For a session opened with the password before the device was in the\nfamily. What it may do stays the same; revoking the device ends it.",
+        "operationId": "bindSessionDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Bound"
+          },
+          "400": {
+            "description": "Invalid body, or an unknown or expired challenge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a device of the family, another account, or a session of another device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/api/v1/auth/setup": {
@@ -7882,6 +7942,47 @@
         ],
         "description": "What happens to the audio."
       },
+      "BindDeviceRequest": {
+        "type": "object",
+        "description": "The device a session belongs to, signed as for the sign-in with `user`.",
+        "required": [
+          "device_id",
+          "nonce",
+          "challenge",
+          "sig",
+          "user"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "description": "The challenge from `/api/v1/auth/challenge`."
+          },
+          "device_id": {
+            "type": "string",
+            "description": "Device id in the family."
+          },
+          "family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The signed device list of the family, when the server may not know\nthis device yet."
+          },
+          "nonce": {
+            "type": "string",
+            "description": "The device's own fresh nonce (64 hex characters)."
+          },
+          "sig": {
+            "type": "string",
+            "description": "`pa_pairing::auth::AccountSignIn`: Ed25519 signature, hex."
+          },
+          "user": {
+            "type": "string",
+            "description": "The account of the session, as it was signed."
+          }
+        },
+        "additionalProperties": false
+      },
       "CategoryUsage": {
         "type": "object",
         "description": "Use of one kind of target.",
@@ -12676,6 +12777,13 @@
           "access_token": {
             "type": "string",
             "description": "PASETO `v4.public` access token for `Authorization: Bearer`."
+          },
+          "device_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The paired device the session ends with (API 1.29)."
           },
           "expires_in": {
             "type": "integer",
