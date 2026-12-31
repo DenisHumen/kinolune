@@ -15,6 +15,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 
+import 'support/fake_trakt.dart';
 import 'support/locking_secure_store.dart';
 
 const _channel = MethodChannel('app.kinolune/secure_store');
@@ -211,6 +212,34 @@ void main() {
     expect(services.aiFallback.value.mode, AiFallbackMode.ownKey);
     expect(services.aiFallback.value.apiKey, 'ai');
     expect(store.values[SecureStore.tmdbKey], 'tmdb');
+  });
+
+  test('Trakt is signed in again once the device is unlocked', () async {
+    final trakt = FakeTrakt();
+    final services = AppServices(
+      library: FakeLibrary.demo(scanStepDelay: Duration.zero),
+      secureStore: LockingSecureStore(),
+      preferences: MemoryPreferences(),
+      trakt: trakt,
+    );
+    addTearDown(services.dispose);
+    await services.init();
+    var told = 0;
+    services.addListener(() => told++);
+
+    await services.readMissedSecrets();
+    expect(trakt.account.value, isNull);
+    expect(trakt.syncs, 0);
+
+    trakt.keptBack = 'anna';
+    final before = told;
+    await services.readMissedSecrets();
+    expect(trakt.account.value, 'anna');
+    expect(told, greaterThan(before));
+    // What was watched meanwhile does not wait for the next sync.
+    expect(trakt.syncs, 1);
+    await services.readMissedSecrets();
+    expect(trakt.syncs, 1);
   });
 
   test('an AI key that was not read is not removed by a blank field', () async {
