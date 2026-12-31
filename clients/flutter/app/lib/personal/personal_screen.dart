@@ -1106,6 +1106,12 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         label: stars.isEmpty
             ? l.personalRating
             : stars.map((s) => s == 0 ? l.personalUnrated : '$s').join(', '),
+        // BUG-460: beside the star icon a bare «5» is clear, read aloud it
+        // is not.
+        semanticLabel: stars.isEmpty
+            ? null
+            : '${l.personalRating}: '
+                  '${stars.map((s) => s == 0 ? l.personalUnrated : l.personalStars(s)).join(', ')}',
         selected: stars.isNotEmpty,
         onTap: _chooseStars,
       ),

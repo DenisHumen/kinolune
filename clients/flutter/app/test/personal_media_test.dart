@@ -160,6 +160,8 @@ void main() {
     expect(_key('personal-search'), findsOneWidget);
     // Five stars only, then the tag.
     await _stars(t, 5);
+    // BUG-460: the chip says what its number means.
+    expect(find.bySemanticsLabel('Rating: 5 ★'), findsOneWidget);
     await settle(t, 4);
     expect(find.text('Дача, июль'), findsOneWidget);
     expect(find.text('Аня — 5 лет'), findsOneWidget);
