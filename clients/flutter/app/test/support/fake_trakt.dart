@@ -32,6 +32,18 @@ class FakeTrakt implements TraktLink {
     ownClient = clientId?.isNotEmpty ?? false;
   }
 
+  /// The name a locked device kept back; [readAgain] finds it.
+  String? keptBack;
+
+  @override
+  Future<bool> readAgain() async {
+    final name = keptBack;
+    if (name == null) return false;
+    keptBack = null;
+    _account.value = name;
+    return true;
+  }
+
   @override
   Future<TraktDeviceLogin> startLogin() async => const TraktDeviceLogin(
     userCode: 'ABCD1234',

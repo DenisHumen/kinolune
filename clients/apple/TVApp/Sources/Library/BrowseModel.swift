@@ -206,6 +206,19 @@ final class BrowseModel: ObservableObject {
         return found
     }
 
+    /// The item as the lists have it, without asking the library.
+    func known(_ id: String) -> TVItem? {
+        for list in [home.continueWatching, home.recentMovies, home.recentShows, movies, shows] {
+            if let item = list.first(where: { $0.id == id }) { return item }
+        }
+        return nil
+    }
+
+    /// DSN-055: the pictures that light a page about `item`.
+    func light(_ item: TVItem) -> LightArt? {
+        LightArt(item, show: item.kind == .episode ? item.showID.flatMap(known) : nil)
+    }
+
     func genres(id: String) async -> [String] {
         guard let library = shown else { return [] }
         return await Task.detached { (try? library.genres(id: id)) ?? [] }.value

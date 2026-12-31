@@ -47,6 +47,8 @@ class FilterPill extends StatelessWidget {
       light: false,
       focusScale: d.focusScaleButton,
       semanticLabel: semanticLabel ?? label,
+      // The lens is only seen: a screen reader has to hear the choice too.
+      selected: selected ? true : null,
       builder: (context, focused) {
         final fg = GlassPillSurface.foreground(
           focused: focused,

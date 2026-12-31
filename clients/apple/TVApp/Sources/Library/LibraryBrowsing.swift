@@ -75,17 +75,24 @@ struct HomeContent: Equatable, Sendable {
 
     var isEmpty: Bool { continueWatching.isEmpty && recentMovies.isEmpty && recentShows.isEmpty }
 
-    /// Item of the hero at the top of Home: what the user watches now,
-    /// otherwise the newest movie or show, with a backdrop if there is one.
-    var hero: TVItem? {
-        let candidates = continueWatching + recentMovies + recentShows
-        return candidates.first { $0.backdropURL != nil } ?? candidates.first
+    /// The first row of Home: what is being watched, else what is new.
+    var lead: [TVItem] { rows.first.map(items) ?? [] }
+
+    enum Row: String {
+        case continueWatching = "row-continue"
+        case movies = "row-recent-movies"
+        case shows = "row-recent-shows"
     }
 
-    /// Item of the plaque and the backdrop: the focused card as the rows
-    /// have it now, else the hero.
-    func shown(focused: TVItem?) -> TVItem? {
-        (continueWatching + recentMovies + recentShows).current(focused) ?? hero
+    /// The rows that have something, from the top.
+    var rows: [Row] { [Row.continueWatching, .movies, .shows].filter { !items($0).isEmpty } }
+
+    func items(_ row: Row) -> [TVItem] {
+        switch row {
+        case .continueWatching: continueWatching
+        case .movies: recentMovies
+        case .shows: recentShows
+        }
     }
 }
 

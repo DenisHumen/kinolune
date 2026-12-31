@@ -13,6 +13,11 @@
 //! reads the playlist through the loopback proxy like any file. One quality
 //! of a film is made at a time: the next one ends it, so a weak server does
 //! not work twice.
+//!
+//! `/.kinolune-live/copy-d/…` is the film as it is, repacked for the system
+//! player of an Apple TV (PLAY-APL-002): it opens HLS, not Matroska. Only a
+//! film that loses nothing that way is made: its streams are copied, and it
+//! has one audio track and no subtitles inside.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, PoisonError};
@@ -26,13 +31,17 @@ use crate::{Error, vfs_error};
 
 /// First folder of the paths (not a library name: the tree never lists it).
 pub const LIVE_DIR: &str = ".kinolune-live";
-/// A segment of four seconds at the highest bit rate is far below.
-const MAX_PIECE: u64 = 64 << 20;
+/// First part of a path of the film as it is.
+const COPY: &str = "copy";
+/// A segment of four seconds at the highest bit rate is far below. One of a
+/// copied film lasts from keyframe to keyframe; the client reads no more.
+const MAX_PIECE: u64 = 128 << 20;
 
 /// What a path below [`LIVE_DIR`] names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LivePath {
-    pub kbps: u32,
+    /// `None`: the film as it is, for the system player.
+    pub kbps: Option<u32>,
     pub audio: Option<u32>,
     pub subtitle: Option<u32>,
     /// The film in the tree.
@@ -67,7 +76,10 @@ pub(crate) fn parse(path: &VfsPath) -> pa_vfs::Result<Option<LivePath>> {
             None => (tracks, None),
         };
         Some(LivePath {
-            kbps: kbps.parse().ok().filter(|k| *k > 0)?,
+            kbps: match kbps {
+                COPY => None,
+                n => Some(n.parse().ok().filter(|k| *k > 0)?),
+            },
             audio: match audio {
                 "d" => None,
                 n => Some(n.parse().ok()?),
@@ -102,8 +114,27 @@ pub fn live_path(
     ))
 }
 
-/// Bit rate, audio and subtitle stream.
-type Quality = (u32, Option<u32>, Option<u32>);
+/// The playlist of `film` as it is, for the system player of Apple.
+///
+/// # Errors
+///
+/// `film` cannot be part of a path.
+pub fn system_path(film: &VfsPath) -> pa_vfs::Result<VfsPath> {
+    VfsPath::parse(&format!(
+        "/{LIVE_DIR}/{COPY}-d/{}/index.m3u8",
+        film.as_str().trim_start_matches('/')
+    ))
+}
+
+/// Whether the system player gets everything the film has.
+fn complete(playback: &Playback) -> bool {
+    playback.method == PlaybackMethod::Remux
+        && playback.audio_streams.is_some_and(|n| n <= 1)
+        && playback.subtitle_streams == Some(0)
+}
+
+/// Bit rate (none: the film as it is), audio and subtitle stream.
+type Quality = (Option<u32>, Option<u32>, Option<u32>);
 
 /// The transcodes this device asked for, one of each film.
 #[derive(Debug, Default)]
@@ -134,12 +165,24 @@ impl Live {
             // Best effort: it ends by itself a minute after the last request.
             let _ = client.close_playback(&old);
         }
-        let mut profile = ClientProfile::libmpv();
-        profile.max_bitrate_kbps = Some(quality.0);
+        let profile = match quality.0 {
+            Some(kbps) => ClientProfile {
+                max_bitrate_kbps: Some(kbps),
+                ..ClientProfile::libmpv()
+            },
+            None => ClientProfile::avplayer(),
+        };
         let playback = client.playback(id, &profile, quality.1, quality.2, None)?;
         if playback.method == PlaybackMethod::DirectPlay {
             return Err(Error::NotFound(
                 "the file needs no other quality, or the server makes none".into(),
+            ));
+        }
+        if quality.0.is_none() && !complete(&playback) {
+            // The next engine plays the file itself, with all it has.
+            let _ = client.close_playback(&playback);
+            return Err(Error::NotFound(
+                "the film would lose sound or subtitles in the system player".into(),
             ));
         }
         let carried = playback.subtitle_stream.or(playback.drawn_subtitle_stream);
@@ -254,9 +297,11 @@ mod tests {
         for audio in [None, Some(2)] {
             let path = live_path(&film, 4000, audio, None).unwrap();
             let got = parse(&path).unwrap().unwrap();
-            assert_eq!((got.kbps, got.audio), (4000, audio));
+            assert_eq!((got.kbps, got.audio), (Some(4000), audio));
             assert_eq!((&got.film, got.piece.as_str()), (&film, "index.m3u8"));
         }
+        let got = parse(&system_path(&film).unwrap()).unwrap().unwrap();
+        assert_eq!((got.kbps, got.audio, &got.film), (None, None, &film));
         assert_eq!(parse(&film).unwrap(), None);
         for bad in [
             "4000-d/Films/a.mkv/../secret",
@@ -271,6 +316,28 @@ mod tests {
         }
         let segment = VfsPath::parse(&format!("/{LIVE_DIR}/900-1/F/a.mkv/12.m4s")).unwrap();
         assert_eq!(parse(&segment).unwrap().unwrap().piece, "12.m4s");
+    }
+
+    #[test]
+    fn the_system_player_gets_only_a_complete_film() {
+        let playback = |method: &str, audio: Option<u32>, subtitles: Option<u32>| {
+            serde_json::from_value::<Playback>(serde_json::json!({
+                "method": method, "url": "/x/index.m3u8", "expires_ms": 1,
+                "content_type": "", "audio_streams": audio, "subtitle_streams": subtitles,
+            }))
+            .unwrap()
+        };
+        assert!(complete(&playback("remux", Some(1), Some(0))));
+        for (method, audio, subtitles) in [
+            // TrueHD would become E-AC-3.
+            ("transcode", Some(1), Some(0)),
+            ("remux", Some(2), Some(0)),
+            ("remux", Some(1), Some(1)),
+            // An older server does not say.
+            ("remux", None, None),
+        ] {
+            assert!(!complete(&playback(method, audio, subtitles)), "{method}");
+        }
     }
 
     #[test]

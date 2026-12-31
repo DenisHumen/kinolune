@@ -465,6 +465,7 @@ final class TVAppUITests: XCTestCase {
                 Thread.sleep(forTimeInterval: 0.6)
             }
             XCTAssertFalse(app.tabBars.buttons["Home"].hasFocus)
+            assertTheFocusedCardIsWhole(in: app, "Home, row \(downs)")
             for _ in 0 ..< downs {
                 remote.press(.up)
                 Thread.sleep(forTimeInterval: 0.6)
@@ -486,6 +487,7 @@ final class TVAppUITests: XCTestCase {
         let top = title.frame.minY
         for downs in [1, 2] {
             for _ in 0 ..< downs { moveToAnotherCard(.down, in: app) }
+            assertTheFocusedCardIsWhole(in: app, "grid, row \(downs)")
             for _ in 1 ..< downs { moveToAnotherCard(.up, in: app) }
             Thread.sleep(forTimeInterval: 1.5)
             XCTAssertFalse(app.tabBars.buttons["Movies"].hasFocus)
@@ -612,6 +614,15 @@ final class TVAppUITests: XCTestCase {
 
     /// Focus and dim animations are over.
     private func settle() { Thread.sleep(forTimeInterval: 1) }
+
+    /// DSN-055: a card with the focus is never cut by an edge of the screen.
+    private func assertTheFocusedCardIsWhole(in app: XCUIApplication, _ place: String) {
+        settle()
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'card-' AND hasFocus == true")).firstMatch
+        guard card.exists else { return XCTFail("no card has the focus: \(place)") }
+        let screen = app.windows.firstMatch.frame, frame = card.frame
+        XCTAssertTrue(screen.contains(frame), "\(place): \(frame) in \(screen)")
+    }
 
     /// Back to the tab bar with Menu and along it to a tab. One press at a
     /// time: presses during the move of the focus are lost.

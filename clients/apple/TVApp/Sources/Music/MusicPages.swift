@@ -89,7 +89,8 @@ private struct MusicGone: View {
             .foregroundStyle(V2.palette.textMuted)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .focusable()
-            .v2Background()
+            .lampPage()
+        .v2Background()
     }
 }
 
@@ -129,18 +130,17 @@ struct TrackListPage: View {
             }
             .focusSection()
         }
-        .padding(.leading, Theme.safeHorizontal)
-        .padding(.trailing, Theme.safeHorizontal - 24)
+        .padding(.trailing, -24)
         .v2Background(tint: tint)
         .task(id: artwork) {
-            tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(artwork))?.color ?? musicTint(seed)
+            tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(artwork))?.color
         }
         .defaultFocus($playFocused, true)
     }
 
     private var side: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CoverArt(reference: artwork, seed: seed)
+            CoverArt(reference: artwork)
                 .frame(width: Self.coverWidth, height: Self.coverWidth)
                 .clipShape(RoundedRectangle(cornerRadius: V2.artRadius, style: .continuous))
                 .shadow(color: .black.opacity(0.35), radius: 30, y: 16)
@@ -248,13 +248,13 @@ struct ArtistPage: View {
                         }
                     }
                 }
-                .padding(.horizontal, Theme.safeHorizontal)
                 .padding(.vertical, Theme.safeVertical)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollClipDisabled()
             .v2Background(tint: tint)
             .task(id: artist.artwork) {
-                tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(artist.artwork))?.color ?? musicTint(artist.key)
+                tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(artist.artwork))?.color
             }
         } else {
             MusicGone()
@@ -263,7 +263,7 @@ struct ArtistPage: View {
 
     private func header(_ artist: MusicArtistInfo) -> some View {
         HStack(spacing: 48) {
-            CoverArt(reference: artist.artwork, seed: artist.key)
+            CoverArt(reference: artist.artwork)
                 .frame(width: 260, height: 260)
                 .clipShape(Circle())
                 .accessibilityHidden(true)
