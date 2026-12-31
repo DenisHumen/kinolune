@@ -722,11 +722,14 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          l.accountDeleteHint,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: KColors.textSecondary),
+        Semantics(
+          container: true,
+          child: Text(
+            l.accountDeleteHint,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: KColors.textSecondary),
+          ),
         ),
       ],
     );
@@ -797,6 +800,8 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               const SizedBox(height: 16),
               Semantics(
+                // BUG-496: read on its own, not with the last line of the page.
+                container: true,
                 header: true,
                 child: WholeWords(
                   title,

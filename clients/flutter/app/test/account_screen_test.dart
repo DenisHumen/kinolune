@@ -445,6 +445,21 @@ void main() {
     expect(asked, 1);
   });
 
+  testWidgets('a screen reader reads the name and the last line apart', (
+    t,
+  ) async {
+    final semantics = t.ensureSemantics();
+    await t.pumpWidget(screen(subscribe: () {}));
+    await _press(t, 'account-sign-in-google');
+    await t.pumpAndSettle();
+    // BUG-496: they were one node as tall as the page.
+    final name = t.getSemantics(
+      find.text('Signed in as hidden@privaterelay.example'),
+    );
+    expect(name.label, 'Signed in as hidden@privaterelay.example');
+    semantics.dispose();
+  });
+
   testWidgets('a cancelled sign-in says so', (t) async {
     backend.deny = true;
     await t.pumpWidget(screen());
