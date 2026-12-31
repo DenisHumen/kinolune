@@ -593,8 +593,9 @@ pub(crate) fn request_error(e: reqwest::Error, what: &dyn fmt::Display) -> VfsEr
     }
     let kind = if e.is_timeout() {
         ErrorKind::TimedOut
-    } else if e.is_connect() || e.is_request() {
-        // The server was not there, or went away in the middle (BUG-196).
+    } else if e.is_connect() || e.is_request() || e.is_body() {
+        // The server was not there, or went away in the middle (BUG-196),
+        // of an upload too (BUG-454).
         ErrorKind::Unavailable
     } else {
         ErrorKind::Other

@@ -3304,15 +3304,6 @@
   "@filesUploadDone": {
     "description": "Upload state."
   },
-  "filesUploadFailed": "Failed: {reason}",
-  "@filesUploadFailed": {
-    "description": "Upload state.",
-    "placeholders": {
-      "reason": {
-        "type": "String"
-      }
-    }
-  },
   "filesUploadWaiting": "Waiting",
   "@filesUploadWaiting": {
     "description": "Upload state."

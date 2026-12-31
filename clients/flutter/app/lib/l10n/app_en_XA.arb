@@ -787,7 +787,6 @@
   "filesUndo": "[Ûñðó··]",
   "filesUpload": "[Ûþļóáð···]",
   "filesUploadDone": "[Ûþļóáðéð····]",
-  "filesUploadFailed": "[Ƒáíļéð:··· {reason}]",
   "filesUploadWaiting": "[Ŵáíţíñĝ···]",
   "filesUploadingTo": "{count, plural, one{{count} ƒíļé íš úþļóáðíñĝ ţó “·········{place}”} other{{count} ƒíļéš áŕé úþļóáðíñĝ ţó “··········{place}”}}",
   "filesUploadsDone": "[Ûþļóáðš ƒíñíšĥéð·······]",

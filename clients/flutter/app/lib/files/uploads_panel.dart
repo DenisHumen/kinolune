@@ -97,6 +97,11 @@ class _UploadsPanelState extends State<UploadsPanel> {
       0,
       (n, j) => n + (j.state == UploadState.done ? j.size : j.done),
     );
+    final words = left > 0
+        ? l.filesUploadsLeft(left)
+        : failed > 0
+        ? l.filesUploadsFailed(failed)
+        : l.filesUploadsDone;
     final head = KFocusable(
       key: const ValueKey('files-uploads'),
       onActivate: () => setState(() => _open = !open),
@@ -104,9 +109,7 @@ class _UploadsPanelState extends State<UploadsPanel> {
       light: false,
       focusScale: 1,
       shadow: false,
-      semanticLabel:
-          '${left > 0 ? l.filesUploadsLeft(left) : l.filesUploadsDone}, '
-          '${open ? l.commonHide : l.commonShow}',
+      semanticLabel: '$words, ${open ? l.commonHide : l.commonShow}',
       builder: (context, active) => Container(
         padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
         decoration: BoxDecoration(
@@ -133,11 +136,7 @@ class _UploadsPanelState extends State<UploadsPanel> {
               Flexible(
                 fit: open ? FlexFit.tight : FlexFit.loose,
                 child: Text(
-                  left > 0
-                      ? l.filesUploadsLeft(left)
-                      : failed > 0
-                      ? l.filesUploadsFailed(failed)
-                      : l.filesUploadsDone,
+                  words,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.titleSmall,
@@ -281,9 +280,7 @@ class UploadRow extends StatelessWidget {
       UploadState.done => doneText,
       UploadState.failed =>
         failedText ??
-            l.filesUploadFailed(
-              filesErrorText(l, FilesException(j.error ?? FilesError.other)),
-            ),
+            filesErrorText(l, FilesException(j.error ?? FilesError.other)),
     };
     return ThingRow(
       key: rowKey,
@@ -301,6 +298,7 @@ class UploadRow extends StatelessWidget {
       title: j.name,
       titleStyle: Theme.of(context).textTheme.titleSmall,
       detail: status,
+      detailLines: 3,
       detailKey: stateKey,
       actions: [
         if (failed)

@@ -218,10 +218,7 @@ void main() {
         const UploadRequest('/pick/a.mp4'),
       ];
       await _tapKey(t, 'files-upload', 10);
-      expect(
-        find.text(ru.filesUploadFailed(ru.filesErrUnavailable)),
-        findsOneWidget,
-      );
+      expect(find.text(ru.filesErrUnavailable), findsOneWidget);
       await _tapKey(t, 'files-upload-retry-a.mp4', 10);
       expect(env.files.exists(env.nas, 'a.mp4'), isTrue);
     });

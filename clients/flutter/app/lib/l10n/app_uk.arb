@@ -787,7 +787,6 @@
   "filesUndo": "Повернути",
   "filesUpload": "Завантажити",
   "filesUploadDone": "Завантажено",
-  "filesUploadFailed": "Не вдалося: {reason}",
   "filesUploadWaiting": "У черзі",
   "filesUploadingTo": "{count, plural, one{{count} файл завантажується в «{place}»} few{{count} файли завантажуються в «{place}»} many{{count} файлів завантажується в «{place}»} other{{count} файлу завантажується в «{place}»}}",
   "filesUploadsDone": "Завантаження завершено",
