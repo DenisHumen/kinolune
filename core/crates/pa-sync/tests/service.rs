@@ -385,6 +385,41 @@ fn a_device_that_left_can_come_back() {
     });
 }
 
+/// BUG-641: an app before it left the family but kept the keys. The first
+/// start without a family gives new ones, once; in a family they stay.
+#[test]
+fn keys_left_over_from_a_family_are_replaced_once() {
+    let store = Arc::new(MemoryStore::new());
+    let dir = tempfile::tempdir().unwrap();
+    let open = || {
+        let config = ServiceConfig {
+            bind_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            ..ServiceConfig::new(dir.path(), "Phone", DeviceClass::Mobile)
+        };
+        SyncService::open(config, store.clone(), TestLibrary::new()).unwrap()
+    };
+    let mark = dir.path().join("own-keys");
+    let phone = open();
+    let (id, old) = (phone.device_id().to_owned(), phone.fingerprint());
+    drop(phone);
+    std::fs::remove_file(&mark).unwrap();
+    let phone = open();
+    let new = phone.fingerprint();
+    assert_eq!(phone.device_id(), id);
+    assert_ne!(new, old);
+    drop(phone);
+    let phone = open();
+    assert_eq!(phone.fingerprint(), new);
+
+    let pc = app("PC", DeviceClass::Desktop, None);
+    phone.join(&pc.service.invite().unwrap().qr).unwrap();
+    drop(phone);
+    std::fs::remove_file(&mark).unwrap();
+    let phone = open();
+    assert!(phone.is_paired());
+    assert_eq!(phone.fingerprint(), new);
+}
+
 #[test]
 fn pair_by_typed_code_over_mdns() {
     let mdns = MdnsConfig {

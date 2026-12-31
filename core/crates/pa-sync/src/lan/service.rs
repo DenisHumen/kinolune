@@ -230,6 +230,11 @@ impl ServiceConfig {
         self.dir.join(ALONE_FILE)
     }
 
+    /// Exists once keys left over from a family of before BUG-641 are gone.
+    fn own_keys_path(&self) -> PathBuf {
+        self.dir.join("own-keys")
+    }
+
     fn servers_path(&self) -> PathBuf {
         self.dir.join("servers.json")
     }
@@ -961,7 +966,19 @@ impl SyncService {
         library: Arc<dyn SyncLibrary>,
     ) -> Result<Self> {
         std::fs::create_dir_all(&config.dir)?;
+        // A store that does not answer now is no proof of "no family".
+        let family = Family::load(store.as_ref(), &config.roster_path());
+        let no_family = matches!(family, Ok(None)) && !config.roster_path().exists();
+        let checked = config.own_keys_path().exists();
         let identity = match DeviceIdentity::load(store.as_ref())? {
+            // Apps before BUG-641 kept the keys after leaving a family, and
+            // it never takes them again. Whether that happened is not
+            // known, so a device alone gets new ones, once.
+            Some(old) if no_family && !checked => {
+                let identity = DeviceIdentity::generate(old.device_id())?;
+                identity.save(store.as_ref())?;
+                identity
+            }
             Some(identity) => identity,
             None => {
                 let id = format!("k{}", uuid::Uuid::now_v7().simple());
@@ -971,7 +988,13 @@ impl SyncService {
             }
         };
         // Another family's key or a broken roster: start without one.
-        let family = Family::load(store.as_ref(), &config.roster_path()).unwrap_or_default();
+        let family = family.unwrap_or_default();
+        if no_family
+            && !checked
+            && let Err(e) = std::fs::write(config.own_keys_path(), "1")
+        {
+            tracing::warn!(error = %e, "sync: own-keys not written");
+        }
         let clock = HlcClock::new(identity.device_id())
             .map_err(|e| ServiceError::new("pairing", e.to_string()))?;
         let mut join_secret = Zeroizing::new([0u8; 32]);
