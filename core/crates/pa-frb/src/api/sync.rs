@@ -1217,6 +1217,20 @@ impl CoreSync {
             .and_then(|b| String::from_utf8(b).ok())
     }
 
+    /// SUB-048: `<epoch>.<64 hex digits>`, the key that opens this family's
+    /// pushes and nothing else, for the notification extension of iOS; `None`
+    /// without a family.
+    #[frb(sync)]
+    pub fn push_key(&self) -> Option<String> {
+        use std::fmt::Write as _;
+        let (epoch, key) = self.catalog.push_key()?;
+        let mut out = format!("{epoch}.");
+        for b in key {
+            let _ = write!(out, "{b:02x}");
+        }
+        Some(out)
+    }
+
     /// Sync through our cloud (SUB-012): on or off and how the last round
     /// went.
     pub fn cloud_sync(&self) -> SyncResult<CoreCloudSync> {

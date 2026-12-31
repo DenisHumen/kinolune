@@ -118,7 +118,10 @@ impl SealKey {
         &self.family
     }
 
-    fn cipher(&self, context: &str) -> XSalsa20Poly1305 {
+    /// The 256-bit key of one `context` alone, for code outside the core that
+    /// may open nothing else (SUB-048: the notification extension of iOS).
+    /// The family key cannot be found from it.
+    pub fn context_key(&self, context: &str) -> Zeroizing<[u8; 32]> {
         let mut info = Vec::with_capacity(self.family.len() + context.len() + 8);
         info.extend_from_slice(self.family.as_bytes());
         info.push(0x1f);
@@ -129,7 +132,11 @@ impl SealKey {
         Hkdf::<Sha256>::new(Some(SALT), self.ikm.as_ref())
             .expand(&info, okm.as_mut())
             .expect("32 bytes is a valid HKDF-SHA256 length");
-        XSalsa20Poly1305::new_from_slice(okm.as_ref()).expect("32-byte key")
+        okm
+    }
+
+    fn cipher(&self, context: &str) -> XSalsa20Poly1305 {
+        XSalsa20Poly1305::new_from_slice(self.context_key(context).as_ref()).expect("32-byte key")
     }
 }
 
@@ -272,6 +279,9 @@ pub fn open_up_to(
 mod tests {
     use super::*;
 
+    const IOS_KEY: &str = "7c30bb934fff89e2c097f3a7b3824ac7777ba4bd29bf98357c53382fc9a69f4d";
+    const IOS_SEALED: &str = "sb1.3._nd0Gmf8P1s4HBmptEfuNUyOeUDC1B_9HoaUZhjHHsTnnp1qom6UY3nDvDK7eWNidSZgR4AxHXCk52ZDQSbwookU309G8kJzVaOSpyMbwK8YDpdkrjt6-20_49Ql9Hf3gxZIp-ekK-gdNTZREQJNwaC_jurIcHMAZjxBmQbCIHTq7HMVhRK9R4WR4v0M1_pEtPqecmAQO1E8c6pLXFO7TBULdEf-ks5mDfDmfXoRI064i0azB2YgrVjlzRDC0gvCs13vTQ";
+
     #[test]
     fn round_trip_and_binding() {
         let key = SealKey::new("fam", 3, &[9; 32]);
@@ -289,6 +299,19 @@ mod tests {
         assert_eq!(
             open(&next, "source:a", &a),
             Err(SealError::Epoch { found: 3, have: 4 })
+        );
+    }
+
+    /// SUB-048: the same key and container are in `PushTextTests.swift`, whose
+    /// decoder is written in Swift. A change of the format breaks both.
+    #[test]
+    fn the_container_of_the_ios_extension_opens() {
+        let key = SealKey::new("fam", 3, &[9; 32]);
+        let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+        assert_eq!(hex(key.context_key("push").as_ref()), IOS_KEY);
+        assert_eq!(
+            std::str::from_utf8(&open(&key, "push", IOS_SEALED).unwrap()).unwrap(),
+            r#"{"v":1,"kind":"download","title":"Завантаження готове","body":"Big Buck Bunny: a title long enough for more than one block of the cipher"}"#
         );
     }
 
