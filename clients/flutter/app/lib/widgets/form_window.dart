@@ -28,6 +28,7 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'back_icon.dart';
+import 'copied.dart';
 import 'focusable.dart';
 import 'glass_pill.dart';
 import 'k_overlays.dart';
@@ -1141,76 +1142,73 @@ class WaitingCode extends StatelessWidget {
   final String how;
   final String waiting;
 
-  Future<void> _copy(BuildContext context) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final said = context.l10n.sourcesCodeCopied;
-    await Clipboard.setData(ClipboardData(text: code));
-    messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(said)));
-  }
-
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
     final letters = code.characters.toList();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          how,
-          textAlign: TextAlign.center,
-          style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
-        ),
-        const SizedBox(height: 18),
-        // A press copies the code: the page that asks for it may be open on
-        // this same device.
-        Center(
-          child: KFocusable(
-            key: codeKey,
-            focusable: !d.isTv,
-            onActivate: d.isTv ? null : () => _copy(context),
-            radius: d.controlRadius,
-            light: false,
-            focusScale: 1,
-            semanticLabel: letters.join(' '),
-            builder: (context, _) => ExcludeSemantics(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final (i, c) in letters.indexed)
-                      Container(
-                        margin: EdgeInsets.only(left: i == 0 ? 0 : 10),
-                        width: 58,
-                        height: 72,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: KColors.overlay(.09),
-                          borderRadius: BorderRadius.circular(d.controlRadius),
-                        ),
-                        child: Text(
-                          c,
-                          textScaler: TextScaler.noScaling,
-                          style: theme.headlineLarge?.copyWith(
-                            fontSize: 38,
-                            height: 1.1,
-                            letterSpacing: 0,
+    return Copied(
+      text: code,
+      said: context.l10n.sourcesCodeCopied,
+      builder: (context, copy, copied) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            how,
+            textAlign: TextAlign.center,
+            style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+          ),
+          const SizedBox(height: 18),
+          // A press copies the code: the page that asks for it may be open on
+          // this same device.
+          Center(
+            child: KFocusable(
+              key: codeKey,
+              focusable: !d.isTv,
+              onActivate: d.isTv ? null : copy,
+              radius: d.controlRadius,
+              light: false,
+              focusScale: 1,
+              semanticLabel: letters.join(' '),
+              builder: (context, _) => ExcludeSemantics(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (i, c) in letters.indexed)
+                        Container(
+                          margin: EdgeInsets.only(left: i == 0 ? 0 : 10),
+                          width: 58,
+                          height: 72,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: KColors.overlay(.09),
+                            borderRadius: BorderRadius.circular(
+                              d.controlRadius,
+                            ),
+                          ),
+                          child: Text(
+                            c,
+                            textScaler: TextScaler.noScaling,
+                            style: theme.headlineLarge?.copyWith(
+                              fontSize: 38,
+                              height: 1.1,
+                              letterSpacing: 0,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 14),
-        WaitingLine(waiting),
-      ],
+          const SizedBox(height: 14),
+          WaitingLine(copied ? context.l10n.sourcesCodeCopied : waiting),
+        ],
+      ),
     );
   }
 }

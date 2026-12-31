@@ -23,6 +23,7 @@ import '../services/app_services.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/copied.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_window.dart';
@@ -407,44 +408,45 @@ class _CrashSection extends StatelessWidget {
       context: context,
       builder: (dialog) {
         final theme = Theme.of(dialog);
-        return KWindow(
-          key: const ValueKey('status-crash-dialog'),
-          maxWidth: 680,
-          title: c.headline.isEmpty ? c.kind : c.headline,
-          message: l.statusCrashSendHint,
-          actions: [
-            KButton(
-              label: l.settingsDiagnosticsClose,
-              onPressed: () => Navigator.of(dialog).pop(),
-            ),
-            KButton(
-              key: const ValueKey('status-crash-copy'),
-              label: l.statusCopy,
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: text));
-                if (dialog.mounted) _say(dialog, l.statusCopied);
-              },
-            ),
-            KButton(
-              key: const ValueKey('status-crash-report'),
-              label: l.statusExportButton,
-              primary: true,
-              autofocus: true,
-              onPressed: () {
-                Navigator.of(dialog).pop();
-                unawaited(exportStatusReport(context, diagnostics));
-              },
-            ),
-          ],
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(dialog).height * .4,
-            ),
-            child: SingleChildScrollView(
-              child: SelectableText(
-                text,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
+        return Copied(
+          text: text,
+          said: l.statusCopied,
+          builder: (context, copy, copied) => KWindow(
+            key: const ValueKey('status-crash-dialog'),
+            maxWidth: 680,
+            title: c.headline.isEmpty ? c.kind : c.headline,
+            message: l.statusCrashSendHint,
+            actions: [
+              KButton(
+                label: l.settingsDiagnosticsClose,
+                onPressed: () => Navigator.of(dialog).pop(),
+              ),
+              KButton(
+                key: const ValueKey('status-crash-copy'),
+                label: copied ? l.statusCopied : l.statusCopy,
+                onPressed: copy,
+              ),
+              KButton(
+                key: const ValueKey('status-crash-report'),
+                label: l.statusExportButton,
+                primary: true,
+                autofocus: true,
+                onPressed: () {
+                  Navigator.of(dialog).pop();
+                  unawaited(exportStatusReport(context, diagnostics));
+                },
+              ),
+            ],
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(dialog).height * .4,
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  text,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ),
