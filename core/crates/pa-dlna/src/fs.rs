@@ -299,7 +299,10 @@ mod tests {
             "http://192.168.1.10:8200/MediaItems/23.mp4"
         );
         assert_eq!(
-            at("http://172.17.0.19:8200/1.mp4", "http://nas.local:8200/d.xml"),
+            at(
+                "http://172.17.0.19:8200/1.mp4",
+                "http://nas.local:8200/d.xml"
+            ),
             "http://nas.local:8200/1.mp4"
         );
         // Another port, name or scheme may be another server: left alone.

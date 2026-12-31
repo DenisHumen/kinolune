@@ -5,8 +5,9 @@
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
-use pa_vfs::{ByteSource, ErrorKind};
+use pa_vfs::{ByteSource, ErrorKind, VfsError};
 
 use crate::{Shared, decode_path};
 
@@ -297,6 +298,20 @@ fn respond(w: &mut impl Write, req: &Request, shared: &Shared) -> io::Result<boo
             return Ok(true);
         }
     };
+    // BUG-509: a source that is away says so only when it is read. At the start
+    // of the file that is found out before «200»: the player gets the refusal
+    // at once. Further in it sees a short body instead and comes back for the
+    // rest, which carries a film over a short break of the network.
+    let mut first = Vec::new();
+    if start == 0 && len > 0 && !req.head_only {
+        first = match first_chunk(source.as_ref(), len, shared.options.chunk_size) {
+            Ok(b) => b,
+            Err(e) => {
+                write_status(w, status_of(e.kind()), req.keep_alive)?;
+                return Ok(true);
+            }
+        };
+    }
     let mut head = format!(
         "HTTP/1.1 {status} {}\r\nContent-Type: {}\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: {}\r\n",
         reason(status),
@@ -319,9 +334,43 @@ fn respond(w: &mut impl Write, req: &Request, shared: &Shared) -> io::Result<boo
         w.flush()?;
         return Ok(true);
     }
-    send_body(w, source.as_ref(), start, len, shared.options.chunk_size)?;
+    w.write_all(&first)?;
+    let sent = first.len() as u64;
+    drop(first);
+    send_body(
+        w,
+        source.as_ref(),
+        start + sent,
+        len - sent,
+        shared.options.chunk_size,
+    )?;
     w.flush()?;
     Ok(true)
+}
+
+/// How soon a refusal comes for it to be worth a second try: a connection the
+/// server closed meanwhile, not a server that is off.
+const QUICK_REFUSAL: Duration = Duration::from_secs(2);
+
+/// The first bytes of a file of `len` bytes, read before the answer is sent.
+fn first_chunk(source: &dyn ByteSource, len: u64, chunk: usize) -> pa_vfs::Result<Vec<u8>> {
+    let mut buf = vec![0u8; usize::try_from(len).unwrap_or(usize::MAX).min(chunk)];
+    let asked = Instant::now();
+    let n = match source.read_at(0, &mut buf) {
+        Err(_) if asked.elapsed() < QUICK_REFUSAL => {
+            std::thread::sleep(Duration::from_millis(300));
+            source.read_at(0, &mut buf)?
+        }
+        read => read?,
+    };
+    if n == 0 {
+        return Err(VfsError::new(
+            ErrorKind::Unavailable,
+            "the source ended early",
+        ));
+    }
+    buf.truncate(n);
+    Ok(buf)
 }
 
 /// Copies `len` bytes from `offset`. A source error mid-body cannot be
