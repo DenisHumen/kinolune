@@ -304,6 +304,20 @@ void main() {
       });
     }
 
+    testWidgets('BUG-461: Back of the system goes a folder up', (t) async {
+      final env = await _open(t, formFactor: FormFactor.phone);
+      await _openFiles(t, env);
+      await _tapKey(t, 'files-entry-Фильмы', 8);
+      expect(_key('files-crumbs'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await settle(t, 8);
+      expect(_key('files-page'), findsOneWidget);
+      expect(_key('files-crumbs'), findsNothing);
+      await t.binding.handlePopRoute();
+      await settle(t, 8);
+      expect(_key('files-page'), findsNothing);
+    });
+
     testWidgets('drag and drop onto a folder moves on desktop', (t) async {
       final env = await _open(t);
       await _openFiles(t, env);
@@ -722,6 +736,40 @@ void main() {
     intake.dispose();
   });
 
+  test('BUG-463: files that could not be taken are not passed over', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('test/share-failed');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => switch (call.method) {
+        'take' => <String>[],
+        'takeFailed' => 2,
+        _ => null,
+      },
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final failed = <int>[];
+    final intake = ShareIntake(
+      channel: channel,
+      onShared: (_) async => fail('nothing came'),
+      onFailed: failed.add,
+    );
+    // Before the app listened, and while it runs.
+    await intake.start();
+    expect(failed, [2]);
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('failed', 1),
+      ),
+      (_) {},
+    );
+    expect(failed, [2, 1]);
+    intake.dispose();
+  });
+
   // BUG-271: on a profile switch the new shell listens before the old one is
   // disposed, and the old one took the channel away with it.
   test('a share after a profile switch reaches the new shell', () async {
@@ -730,7 +778,8 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final takes = <Completer<List<String>>>[];
-    messenger.setMockMethodCallHandler(channel, (call) {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'take') return null;
       takes.add(Completer());
       return takes.last.future;
     });

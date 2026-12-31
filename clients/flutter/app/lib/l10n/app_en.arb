@@ -15671,5 +15671,14 @@
   "webUploadTitle": "Upload from a computer",
   "@webUploadTitle": {
     "description": "Title of the web upload screen."
+  },
+  "filesShareFailed": "{count, plural, one{A shared file could not be added. Check the free space on this device and share it again.} other{{count} shared files could not be added. Check the free space on this device and share them again.}}",
+  "@filesShareFailed": {
+    "description": "Android: files another app shared to Kinolune could not be read or copied.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

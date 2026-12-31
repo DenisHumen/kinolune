@@ -61,6 +61,49 @@ Future<void> _more(WidgetTester t, String tile) async {
 void main() {
   setUpAll(loadAppFonts);
 
+  testWidgets('screenshots are forbidden only while the library is on screen '
+      '(BUG-462)', (t) async {
+    setSurface(t, const Size(390, 844), dpr: 2);
+    const channel = MethodChannel('app.kinolune/device');
+    final secure = <Object?>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'secureWindow') secure.add(call.arguments);
+      return null;
+    });
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    final personal = FakePersonalMedia.demo();
+    final made = await personal.createLibrary('Clips');
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.phone, section: Section.personal),
+    );
+    await settle(t, 4);
+    await t.ensureVisible(_key('personal-library-${made.id}'));
+    await settle(t, 4);
+    await t.tap(_key('personal-library-${made.id}'));
+    await settle(t, 6);
+    expect(_key('personal-library-page-${made.id}'), findsOneWidget);
+    expect(secure, [true]);
+    // Home: the library waits behind it.
+    await t.tap(_key('nav-tab-0'));
+    await settle(t, 6);
+    expect(secure, [true, false]);
+    await t.tap(_key('nav-tab-3'));
+    await settle(t, 6);
+    expect(_key('personal-library-page-${made.id}'), findsOneWidget);
+    expect(secure, [true, false, true]);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+    expect(secure.last, isFalse);
+  });
+
   testWidgets('after a wrong password the next one is typed at once '
       '(BUG-201)', (t) async {
     setSurface(t, const Size(1280, 800));
