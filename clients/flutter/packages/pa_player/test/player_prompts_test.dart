@@ -304,7 +304,7 @@ void main() {
       await _close(t);
     });
 
-    testWidgets('«Back» of the system cancels too (BUG-442)', (t) async {
+    testWidgets('«Back» of the system cancels too (BUG-456)', (t) async {
       final (_, state) = await card(t);
       await t.binding.handlePopRoute();
       await _wait(t);

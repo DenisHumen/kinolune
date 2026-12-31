@@ -47,7 +47,7 @@ class MainActivity : FlutterActivity() {
         window.setBackgroundDrawableResource(R.color.ic_launcher_background)
     }
 
-    // BUG-442: only what no page took comes here.
+    // BUG-456: only what no page took comes here.
     private val backKey = BackKey()
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

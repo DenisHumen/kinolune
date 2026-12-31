@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Android 12+ draws the splash icon on 288dp and shows a circle of 192dp in the middle: the mark
      keeps its 160dp there, as in launch_background.xml (DSN-058). In shares, not in dp: the system
-     lays the icon out on its own 108dp and stretches it, so a mark of 160dp was cut off (BUG-440). -->
+     lays the icon out on its own 108dp and stretches it, so a mark of 160dp was cut off (BUG-454). -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/launch_mark"
     android:inset="22.22%" />

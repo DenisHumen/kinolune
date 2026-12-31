@@ -151,7 +151,7 @@ struct Entry {
     /// An original or a whole-screen copy ([`WIDE_SHARE`]).
     wide: bool,
     /// The file is known to be a picture. One of an earlier run is not until
-    /// its first use (BUG-441).
+    /// its first use (BUG-455).
     checked: bool,
 }
 

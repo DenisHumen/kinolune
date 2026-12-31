@@ -2530,7 +2530,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   /// «Back» of the system, a gesture or a button that is no key (Android 16):
-  /// it puts away what the Back key puts away first (BUG-442).
+  /// it puts away what the Back key puts away first (BUG-456).
   void _systemBack() {
     if (sleepTimer.asking) return sleepTimer.stillWatching();
     if (thread case final t? when t.open) return t.cancel();
@@ -4606,7 +4606,7 @@ DateTime endsAt(DateTime now, EngineState s) {
 }
 
 /// "21:40", or "9:40 PM" in English where the device shows the time so
-/// (BUG-437). Written here: the app has the material_ui package, so its
+/// (BUG-451). Written here: the app has the material_ui package, so its
 /// MaterialLocalizations are not those of `flutter/material.dart` and the
 /// player would find none.
 String endsAtLabel(BuildContext context, DateTime now, EngineState s) {

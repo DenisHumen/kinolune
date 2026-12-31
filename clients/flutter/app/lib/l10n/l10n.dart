@@ -28,7 +28,7 @@ const kPseudoLocale = Locale('en', 'XA');
 /// flutter_localizations copy of the Material delegate, which the
 /// material_ui widgets do not read). The player is written with the widgets of
 /// `flutter/material.dart`: they read that copy, and without it the menu over
-/// selected text breaks there (BUG-439).
+/// selected text breaks there (BUG-453).
 const List<LocalizationsDelegate<Object?>> kLocalizationsDelegates = [
   AppLocalizations.delegate,
   PaPlayerStrings.delegate,

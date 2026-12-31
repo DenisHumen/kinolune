@@ -177,7 +177,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('BUG-437: the end as the device shows the time', (t) async {
+  testWidgets('BUG-451: the end as the device shows the time', (t) async {
     // No Material above, as in the app: it has the material_ui package.
     Future<String> label(DateTime now, String language, bool day) async {
       late String text;

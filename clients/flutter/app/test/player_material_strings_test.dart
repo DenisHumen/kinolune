@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// BUG-439: the app draws with material_ui, the player with
+// BUG-453: the app draws with material_ui, the player with
 // flutter/material.dart. Each reads its own strings; the app gives both.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as sdk;
