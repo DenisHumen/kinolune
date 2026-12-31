@@ -66,6 +66,13 @@ abstract class UpdateInstaller {
   /// the app again (Windows). True when something was started.
   Future<bool> applyOnExit() async => false;
 
+  /// The verified file itself is run later, maybe hours later (Windows): it
+  /// is verified again right before (BUG-701).
+  bool get runsLater => false;
+
+  /// The staged file must not be run any more.
+  void forget() {}
+
   /// The system asks the user before it installs (Android): a silent update
   /// stops at a verified download and offers «Установить» (PKG-024).
   bool get asksUser => false;
@@ -267,6 +274,12 @@ class WindowsSetupInstaller extends UpdateInstaller {
 
   @override
   String? get lastError => _error;
+
+  @override
+  bool get runsLater => true;
+
+  @override
+  void forget() => _staged = null;
 
   /// Arguments of the silent update. `/UPDATE=1` makes the installer wait
   /// until this process has quit (packaging/app/windows/kinolune.iss);

@@ -136,7 +136,7 @@ extension TwitchError {
     }
 
     static func message(_ error: Error) -> String {
-        (error as? TwitchError)?.message ?? String(describing: error)
+        (error as? TwitchError)?.message ?? BrowseModel.describe(error)
     }
 }
 

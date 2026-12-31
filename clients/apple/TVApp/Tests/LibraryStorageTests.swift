@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-006: the library lives in Application Support, images in Caches, and
+// TV-006: the library and the images live in Caches, each in its own place, and
 // after the system purges Caches the images come back without losing watch
 // progress. BUG-090: all of it on the core's library (kinolune-core.db).
 import Foundation
@@ -82,7 +82,7 @@ final class LibraryStorageTests: XCTestCase {
 
     private func purgeCaches() throws {
         // What tvOS does when space is low: the whole Library/Caches goes.
-        let caches = root.appendingPathComponent("Library/Caches", isDirectory: true)
+        let caches = layout.cacheDirectory
         try FileManager.default.removeItem(at: caches)
         XCTAssertFalse(FileManager.default.fileExists(atPath: layout.imagesDirectory.path))
     }
@@ -321,15 +321,17 @@ final class LibraryStorageTests: XCTestCase {
 
     // MARK: layout
 
-    func testDatabaseIsInApplicationSupportAndImagesInCaches() throws {
+    /// BUG-489: an Apple TV lets an app write nowhere else.
+    func testEverythingIsInCachesAndTheLibraryIsNotAmongTheImages() throws {
         let app = try StorageLayout.appContainer()
-        XCTAssertTrue(app.databaseURL.path.hasSuffix("Library/Application Support/Kinolune/kinolune-core.db"),
+        XCTAssertTrue(app.databaseURL.path.hasSuffix("Library/Caches/KinoluneData/kinolune-core.db"),
                       app.databaseURL.path)
         XCTAssertTrue(app.imagesDirectory.path.hasSuffix("Library/Caches/Kinolune/images"),
                       app.imagesDirectory.path)
         XCTAssertTrue(app.cacheMarkerURL.path.contains("/Library/Caches/"))
-        XCTAssertEqual(app.dataDirectory.deletingLastPathComponent().deletingLastPathComponent(),
-                       app.cacheDirectory.deletingLastPathComponent().deletingLastPathComponent())
+        XCTAssertFalse(app.dataDirectory.path.hasPrefix(app.cacheDirectory.path + "/"))
+        XCTAssertEqual(app.dataDirectory.deletingLastPathComponent(),
+                       app.cacheDirectory.deletingLastPathComponent())
     }
 
     func testImageKeysAreStableAndDistinct() {

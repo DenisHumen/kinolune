@@ -55,6 +55,7 @@
 "Search" = "Пошук";
 "Settings" = "Налаштування";
 "The library could not be opened" = "Не вдалося відкрити медіатеку";
+"Close Kinolune and open it again. If that does not help, restart the Apple TV." = "Закрийте Kinolune і відкрийте знову. Якщо не допоможе, перезавантажте Apple TV.";
 "Your library is empty" = "Медіатека порожня";
 "Movies and shows appear here after a source is scanned." = "Фільми й серіали з’являться тут після перевірки джерела.";
 "Continue Watching" = "Продовжити перегляд";

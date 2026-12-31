@@ -68,9 +68,7 @@ final class BrowseModel: ObservableObject {
     private var shown: LibraryBrowsing? { demo ?? library }
 
     /// The library of this launch: the fixture for UI tests, otherwise the
-    /// core's database in Application Support (`<container>/Library/
-    /// Application Support/Kinolune/kinolune-core.db`, where the core keeps
-    /// it on iOS and tvOS).
+    /// core's database (``StorageLayout/databaseURL``).
     nonisolated static func defaultLibrary() throws -> LibraryBrowsing {
         let args = ProcessInfo.processInfo.arguments
         if args.contains(FixtureLibrary.emptyLaunchArgument) { return FixtureLibrary(empty: true) }
@@ -143,8 +141,15 @@ final class BrowseModel: ObservableObject {
             phase = .ready
         case let .failure(error):
             guard clears == self.clears else { return }
-            phase = .failed(String(describing: error))
+            phase = .failed(Self.describe(error))
         }
+    }
+
+    /// What a person reads. The words of the system name folders and codes:
+    /// they go to the log only (BUG-489).
+    nonisolated static func describe(_ error: Error) -> String {
+        print("Library not read: \(error)")
+        return String(localized: "Close Kinolune and open it again. If that does not help, restart the Apple TV.")
     }
 
     /// Another profile: nothing of the one before stays, also when its own

@@ -177,7 +177,7 @@ class _Changes extends ChangeNotifier {
 /// with artwork and controls, the lock screen, Bluetooth and headset
 /// buttons, audio focus (ducking, pause on a call) and "becoming noisy"
 /// (headphones unplugged). The music player and the video player [claim] it;
-/// the newest claim is shown and gets the commands, so a video on top of
+/// the one started last is shown and gets the commands, so a video on top of
 /// paused music takes over the notification and gives it back on close.
 ///
 /// On Windows it drives SystemMediaTransportControls (PLAY-DSK-006): the
@@ -291,7 +291,18 @@ class SystemMediaSession {
   void _update(MediaSessionClaim c, MediaSessionInfo info) {
     final before = c._info;
     c._info = info;
-    if (!identical(active, c)) return;
+    if (!identical(active, c)) {
+      // Started again under a newer claim (a book after a song): the system
+      // follows what plays, and so do its buttons (BUG-663).
+      if (!info.playing || (before?.playing ?? false)) return;
+      _claims
+        ..remove(c)
+        ..add(c);
+      _sent = null;
+      _changed();
+      _push(info);
+      return;
+    }
     if (before == null || !before.sameExceptPosition(info)) _changed();
     _push(info);
   }
