@@ -69,6 +69,7 @@ class OsdSidePanel extends StatelessWidget {
     required this.osd,
     required this.onClose,
     this.onQuickMenu,
+    this.tracks = true,
     this.onSelectSubtitle,
     this.drawnSubtitle,
     this.onSubtitleFile,
@@ -129,6 +130,10 @@ class OsdSidePanel extends StatelessWidget {
 
   /// Opens what the app has over any page of a TV (DSN-064).
   final VoidCallback? onQuickMenu;
+
+  /// On the sheet of a TV: there are subtitles and sound to choose from. A
+  /// stream has neither (DSN-072).
+  final bool tracks;
 
   /// Picks a subtitle track (PlayerScreen remembers it for the series);
   /// default: straight to the engine.
@@ -225,8 +230,10 @@ class OsdSidePanel extends StatelessWidget {
     final sheet = placement == OsdPanelPlacement.sheet;
     final tabs = sheet
         ? {
-            OsdPanel.subtitles: tl.tabSubtitles,
-            OsdPanel.audio: tl.tabAudio,
+            if (tracks) ...{
+              OsdPanel.subtitles: tl.tabSubtitles,
+              OsdPanel.audio: tl.tabAudio,
+            },
             if (chapters.length > 1) OsdPanel.chapters: l.chapters,
             OsdPanel.settings: PlayerBarStrings.of(context).more,
           }
@@ -626,7 +633,8 @@ class OsdSidePanel extends StatelessWidget {
       row(
         const ValueKey('osd-speed'),
         Icons.speed_rounded,
-        l.playbackSpeed,
+        // The cards of a TV are narrow, and the icon says the rest.
+        sheet ? l.speed : l.playbackSpeed,
         formatRate(s.rate),
         OsdPanel.speed,
         autofocus: sheet,

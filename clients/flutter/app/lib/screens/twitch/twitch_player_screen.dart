@@ -77,6 +77,7 @@ import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
 import '../../services/preferences.dart';
 import '../../theme/kinolune_theme.dart';
+import '../../tv_mode/quick_menu/quick_menu.dart' show quickMenuOverFilm;
 import '../../twitch/twitch_downloads.dart' show TwitchDuplicateDownload;
 import '../../twitch/twitch_from_start.dart';
 import '../../twitch/twitch_latency.dart';
@@ -1182,6 +1183,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
             osdActions: tv ? _tvOwnActions : _osdActions,
             // DSN-072: the panel of a film, with what a stream has.
             tvLayout: tv,
+            onQuickMenu: quickMenuOverFilm(context),
             tvActions: tv ? _tvActions : null,
             tvChanges: tv
                 ? Listenable.merge([

@@ -29,6 +29,7 @@ import '../../services/app_services.dart';
 import '../../features/twitch/chat/chat_view.dart' show ChatOnPage;
 import '../../theme/kinolune_theme.dart' show KColors;
 import '../../theme/room.dart' show KRoomBackdrop;
+import '../../tv_mode/quick_menu/quick_menu.dart' show quickMenuOverFilm;
 import '../../widgets/art_room.dart';
 import '../detail_actions.dart';
 import '../../twitch/core_chat_replay.dart' show openSavedChatReplay;
@@ -295,6 +296,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
       osdActions: tv ? null : _osdActions,
       // DSN-072: the panel of a film.
       tvLayout: tv,
+      onQuickMenu: quickMenuOverFilm(context),
       tvActions: tv ? _tvActions : null,
       sleepTimer: services.sleepTimer,
       arrowChapters: tv && _file.chapterList.length > 1,

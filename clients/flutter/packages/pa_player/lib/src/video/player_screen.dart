@@ -4174,6 +4174,7 @@ class _Osd extends StatelessWidget {
                     osd: state.osd,
                     onClose: state.closePanel,
                     onQuickMenu: state.widget.onQuickMenu,
+                    tracks: state.widget.tvActions == null,
                     onSelectSubtitle: state.selectSubtitle,
                     drawnSubtitle: state.drawnSubtitle,
                     onSubtitleFile: state.addSubtitleFile,

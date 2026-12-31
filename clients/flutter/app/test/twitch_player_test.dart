@@ -29,6 +29,7 @@ import 'package:kinolune/twitch/twitch_archive.dart' show TwitchArchive;
 import 'package:kinolune/twitch/twitch_models.dart';
 import 'package:kinolune/twitch/twitch_native.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
+import 'package:kinolune/tv_mode/quick_menu/quick_menu.dart' show TvQuickMenu;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/testing.dart';
@@ -934,6 +935,27 @@ void main() {
       await settle(t, 6);
       expect(key('twitch-player-chat'), findsOneWidget);
       await capture(t, 'tv-stream-chat');
+      await _close(t);
+    });
+
+    testWidgets('«More»: only what a stream has, and the quick menu', (
+      t,
+    ) async {
+      await open(t, const TwitchPlayTarget.live('pixelheron'));
+      final player = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      player.osd.openPanel(OsdPanel.settings);
+      await settle(t, 10);
+      await capture(t, 'tv-stream-more');
+      final menu = key('osd-quick-menu');
+      expect(menu, findsOneWidget);
+      expect(find.text('Субтитры'), findsNothing);
+      expect(find.text('Аудио'), findsNothing);
+      await t.ensureVisible(menu);
+      await settle(t, 6);
+      await t.tap(menu);
+      await settle(t, 12);
+      expect(player.osd.panel, OsdPanel.none);
+      expect(find.byType(TvQuickMenu), findsOneWidget);
       await _close(t);
     });
 
