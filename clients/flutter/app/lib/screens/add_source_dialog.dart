@@ -35,7 +35,9 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
 import '../widgets/format.dart';
+import '../widgets/k_overlays.dart';
 import '../widgets/k_waiting.dart';
+import '../widgets/k_window.dart';
 import '../widgets/thing_row.dart';
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
@@ -59,6 +61,29 @@ Future<MediaSource?> showAddSourceDialog(
   DiscoveredSource? discovered,
 }) async {
   final services = Services.read(context);
+  if (services.leaveDemo case final leave?) {
+    await showKDialog<void>(
+      context: context,
+      builder: (c) => KWindow(
+        title: c.l10n.demoOwnTitle,
+        message: c.l10n.demoOwnText,
+        actions: [
+          KButton(
+            label: c.l10n.commonCancel,
+            onPressed: () => Navigator.pop(c),
+          ),
+          KButton(
+            key: const ValueKey('add-source-leave-demo'),
+            autofocus: KDensity.of(c).isTv,
+            primary: true,
+            label: c.l10n.demoLeave,
+            onPressed: leave,
+          ),
+        ],
+      ),
+    );
+    return null;
+  }
   final added = await showKForm<ManagedSource>(
     context: context,
     builder: (_) => AddSourceDialog(

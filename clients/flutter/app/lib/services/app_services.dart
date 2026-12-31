@@ -705,6 +705,10 @@ class AppServices extends ChangeNotifier {
   /// Opens the built-in sample library (PKG-013), set by the app; null: there
   /// is none to open, or this is it.
   Future<void> Function()? openDemo;
+
+  /// Back to the user's own library; null: this is no demo. A demo has no
+  /// sources of its own to show or add to (BUG-603).
+  VoidCallback? leaveDemo;
   late final MusicPlayerController music;
 
   /// Audiobooks and their player (MUS-018), made on first use.

@@ -419,6 +419,8 @@
   "commonUnsavedTitle": "Зберегти зміни?",
   "demoBanner": "Демо-медіатека",
   "demoLeave": "Вийти з демо",
+  "demoOwnText": "Свої теки й сервери додаються у вашій медіатеці",
+  "demoOwnTitle": "Це приклад",
   "detailActionFailed": "Не вдалося. Спробуйте ще раз.",
   "detailCastCrew": "Актори та знімальна група",
   "detailCollection": "Входить до «{name}»",

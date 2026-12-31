@@ -1772,6 +1772,11 @@
   },
   "demoBanner": "Demo library",
   "demoLeave": "Leave the demo",
+  "demoOwnText": "You add your own folders and servers in your library",
+  "@demoOwnText": {
+    "description": "BUG-603: in the sample library, in place of the sources and of the window that adds one."
+  },
+  "demoOwnTitle": "This is a sample",
   "detailActionFailed": "That didn't work. Try again.",
   "@detailActionFailed": {
     "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."

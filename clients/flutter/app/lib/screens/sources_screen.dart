@@ -197,6 +197,30 @@ class _SourcesScreenState extends State<SourcesScreen> {
       autofocus: d.isTv && sources.isEmpty,
       onPressed: () => unawaited(_add()),
     );
+    if (services.leaveDemo != null) {
+      return WorkPage(
+        title: l.sourcesTitle,
+        measure: 860,
+        slivers: [
+          SliverToBoxAdapter(
+            child: WorkEmpty(
+              picture: const PaCrescent(size: 132),
+              title: l.demoOwnTitle,
+              message: l.demoOwnText,
+              action: KButton(
+                key: const ValueKey('sources-leave-demo'),
+                label: l.demoLeave,
+                icon: Icons.logout_rounded,
+                primary: !d.isTv,
+                lens: true,
+                autofocus: d.isTv,
+                onPressed: services.leaveDemo,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     // UI-042: what was found on the network, with a one-tap «Добавить».
     const find = FindSourcesButton(
       key: ValueKey('sources-find'),
