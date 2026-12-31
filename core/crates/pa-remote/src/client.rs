@@ -497,6 +497,11 @@ impl Client {
     /// token look like a stolen token to the server (BUG-642).
     #[must_use]
     pub fn with_session_of(self, other: &Self) -> Self {
+        // The user may have just fixed the source: ask the server at once.
+        // A locked session is asking it right now.
+        if let Ok(mut s) = other.session.try_lock() {
+            s.device_refused = None;
+        }
         Self {
             session: Arc::clone(&other.session),
             sink: other.sink.clone(),

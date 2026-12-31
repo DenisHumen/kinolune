@@ -34,6 +34,16 @@ fn segments() -> Vec<FakeLiveSegment> {
         .collect()
 }
 
+/// A client over the TLS setup of the app: reqwest here has no default one
+/// (BUG-478).
+fn http_client() -> reqwest::Client {
+    use pa_discovery::system_tls::{HTTP2, system_client_config};
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(system_client_config(HTTP2).unwrap())
+        .build()
+        .unwrap()
+}
+
 async fn get(client: &reqwest::Client, url: &str) -> (u16, Vec<u8>) {
     let r = client.get(url).send().await.unwrap();
     let status = r.status().as_u16();
@@ -50,7 +60,7 @@ fn base(url: &str) -> &str {
 /// `#EXT-X-ENDLIST`. Returns `(sequence, bytes, latency right after the
 /// segment arrived)`.
 async fn play(proxy: &LiveProxy, start_from_end: usize) -> Vec<(u64, Vec<u8>, Option<f64>)> {
-    let client = reqwest::Client::new();
+    let client = http_client();
     let url = proxy.playlist_url();
     let mut next: Option<u64> = None;
     let mut got = Vec::new();
@@ -92,7 +102,7 @@ async fn low_latency_keeps_every_segment_ads_included() {
 
     // The rendered playlist: prefetch segments are plain segments now, the
     // ad marker is passed through.
-    let client = reqwest::Client::new();
+    let client = http_client();
     let (_, first) = get(&client, &proxy.playlist_url()).await;
     let first = String::from_utf8(first).unwrap();
     assert!(!first.contains("TWITCH-PREFETCH"));
@@ -145,7 +155,7 @@ async fn stable_mode_waits_for_complete_segments() {
     let origin = FakeLiveOrigin::start(segments(), FakeLiveOptions::default()).unwrap();
     let upstream = Arc::new(ReqwestUpstream::new().unwrap());
     let proxy = LiveProxy::start(upstream, &origin.playlist_url(), LiveMode::Stable).unwrap();
-    let client = reqwest::Client::new();
+    let client = http_client();
     let (status, text) = get(&client, &proxy.playlist_url()).await;
     assert_eq!(status, 200);
     let p = MediaPlaylist::parse(std::str::from_utf8(&text).unwrap()).unwrap();
@@ -168,7 +178,7 @@ async fn token_and_stats() {
     let origin = FakeLiveOrigin::start(segments(), FakeLiveOptions::default()).unwrap();
     let upstream = Arc::new(ReqwestUpstream::new().unwrap());
     let proxy = LiveProxy::start(upstream, &origin.playlist_url(), LiveMode::LowLatency).unwrap();
-    let client = reqwest::Client::new();
+    let client = http_client();
     let (status, _) = get(
         &client,
         &format!("http://{}/wrong/live.m3u8", proxy.local_addr()),
@@ -225,7 +235,7 @@ async fn dvr_seek_sixty_seconds_back_and_back_to_live() {
     let origin = FakeLiveOrigin::start(source.clone(), options).unwrap();
     let upstream = Arc::new(ReqwestUpstream::new().unwrap());
     let proxy = LiveProxy::start(upstream, &origin.playlist_url(), LiveMode::LowLatency).unwrap();
-    let client = reqwest::Client::new();
+    let client = http_client();
     let base = base(&proxy.playlist_url()).to_owned();
 
     // Watching live: the newest complete segment.
@@ -290,7 +300,7 @@ async fn dvr_window_grows_past_the_twitch_window() {
     let origin = FakeLiveOrigin::start(dvr_segments(40, 0.5), options).unwrap();
     let upstream = Arc::new(ReqwestUpstream::new().unwrap());
     let proxy = LiveProxy::start(upstream, &origin.playlist_url(), LiveMode::LowLatency).unwrap();
-    let client = reqwest::Client::new();
+    let client = http_client();
     let first = playlist(&client, &proxy).await;
     assert_eq!(first.media_sequence, 1000);
     tokio::time::sleep(Duration::from_millis(4500)).await;
@@ -399,15 +409,13 @@ mod fmp4 {
 
     #[tokio::test]
     async fn init_segments_and_fmp4_segments_go_through_the_proxy() {
-        // Installs the rustls crypto provider the test client needs.
-        pa_twitch::playback::live::ReqwestUpstream::new().unwrap();
         let proxy = LiveProxy::start(
             Arc::new(upstream()),
             "https://playlist.example.invalid/v1/playlist/x.m3u8",
             LiveMode::LowLatency,
         )
         .unwrap();
-        let client = reqwest::Client::new();
+        let client = super::http_client();
         let url = proxy.playlist_url();
         let base = &url[..url.rfind('/').unwrap() + 1];
         let (status, _, text) = get(&client, &url).await;
