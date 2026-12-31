@@ -13,6 +13,7 @@ import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
+import 'package:kinolune/platform/storage_access.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -81,6 +82,17 @@ Future<void> _openSourcesScreen(WidgetTester tester) async {
   await settle(tester, 2);
   await tester.tap(find.text(en.sourcesManage));
   await settle(tester, 8);
+}
+
+class _Access extends StorageAccess {
+  StorageAnswer answer = StorageAnswer.denied;
+  int opened = 0;
+
+  @override
+  Future<StorageAnswer> ask() async => answer;
+
+  @override
+  Future<void> openSettings() async => opened++;
 }
 
 void main() {
@@ -454,6 +466,39 @@ void main() {
       expect(draft.name, 'films');
       expect(draft.password, isNull);
       expect(services.sources.any((s) => s.path == '/srv/films/'), isTrue);
+    });
+
+    testWidgets('Android no longer asks for access: a way into its settings '
+        '(BUG-469)', (tester) async {
+      final access = _Access();
+      StorageAccess.instance = access;
+      addTearDown(() => StorageAccess.instance = const StorageAccess());
+      final services = await _openAdd(tester);
+      await pickSourceKind(tester, SourceType.local);
+      await _enter(tester, 'source-folder', '/srv/films');
+      const settings = ValueKey('source-open-settings');
+
+      // Refused once: the next press asks again.
+      await _submit(tester);
+      expect(find.text(en.addSourceErrorPermission), findsOneWidget);
+      expect(find.byKey(settings), findsNothing);
+
+      access.answer = StorageAnswer.onlyInSettings;
+      await _submit(tester);
+      await tester.tap(find.byKey(settings));
+      expect(access.opened, 1);
+      expect(_fake(services).drafts, isEmpty);
+
+      // Android 14 «only some videos» (BUG-470).
+      access.answer = StorageAnswer.someFiles;
+      await _submit(tester);
+      expect(find.text(en.addSourceErrorSomeFiles), findsOneWidget);
+      expect(find.byKey(settings), findsOneWidget);
+      expect(_fake(services).drafts, isEmpty);
+
+      access.answer = StorageAnswer.allowed;
+      await _submit(tester);
+      expect(_fake(services).drafts.single.address, '/srv/films');
     });
 
     testWidgets('SMB form: address, login, options, password in keystore', (

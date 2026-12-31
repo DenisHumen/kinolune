@@ -13,11 +13,9 @@
 // forms. Other kinds are listed as "soon".
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../errors/error_view.dart';
 import '../errors/friendly_errors.dart';
@@ -43,6 +41,7 @@ import 'smb_setup.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/shift_guard.dart';
 import '../platform/folder_access.dart';
+import '../platform/storage_access.dart';
 
 /// Opens the add flow. With [type] the kind chooser is skipped; with
 /// [discovered] (a share from [SourceKindList]) the form is prefilled.
@@ -834,6 +833,10 @@ class _SourceFormState extends State<SourceForm> {
   SourceException? _error;
   String? _pickerError;
 
+  /// The right to read files can be given in the system settings (BUG-469,
+  /// BUG-470).
+  bool _offerSettings = false;
+
   bool get _editing => widget.initial != null;
 
   @override
@@ -1053,16 +1056,6 @@ class _SourceFormState extends State<SourceForm> {
     });
   }
 
-  Future<bool> _ensureStoragePermission() async {
-    if (!Platform.isAndroid) return true;
-    final statuses = await [
-      Permission.videos,
-      Permission.audio,
-      Permission.storage,
-    ].request();
-    return statuses.values.any((s) => s.isGranted || s.isLimited);
-  }
-
   Future<void> _submit() async {
     setState(() {
       _submitted = true;
@@ -1073,13 +1066,24 @@ class _SourceFormState extends State<SourceForm> {
     if (address.error != null || pin?.error != null || _badNfsUser) return;
     final services = Services.read(context);
     final permissionError = context.l10n.addSourceErrorPermission;
+    final someFilesError = context.l10n.addSourceErrorSomeFiles;
     setState(() => _busy = true);
-    if (widget.type == SourceType.local && !await _ensureStoragePermission()) {
-      setState(() {
-        _busy = false;
-        _pickerError = permissionError;
-      });
-      return;
+    if (widget.type == SourceType.local) {
+      final answer = await StorageAccess.instance.ask();
+      if (!mounted) return;
+      _offerSettings =
+          answer == StorageAnswer.onlyInSettings ||
+          answer == StorageAnswer.someFiles;
+      if (answer != StorageAnswer.allowed) {
+        setState(() {
+          _busy = false;
+          _pickerError = answer == StorageAnswer.someFiles
+              ? someFilesError
+              : permissionError;
+        });
+        return;
+      }
+      _pickerError = null;
     }
     final user = widget.type == SourceType.subsonic && _apiKey
         ? ''
@@ -1263,6 +1267,21 @@ class _SourceFormState extends State<SourceForm> {
               const ValueKey('source-folder-pick'),
               l.addSourceBrowse,
               _browse,
+            ),
+          ),
+        if (type == SourceType.local && _offerSettings)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: KButton(
+                key: const ValueKey('source-open-settings'),
+                icon: Icons.settings_rounded,
+                label: l.addSourceOpenSettings,
+                onPressed: _busy
+                    ? null
+                    : () => unawaited(StorageAccess.instance.openSettings()),
+              ),
             ),
           ),
         if (type == SourceType.smb) ...[

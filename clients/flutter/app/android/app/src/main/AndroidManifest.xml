@@ -10,6 +10,9 @@
     <!-- Reading media files from user-chosen folders. -->
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <!-- BUG-470: Android 14 lets the user give only some videos. Without this line it tells the app
+         "all of them" until the next start, and the folder is silently empty. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <!-- TWI-009: "X is live" notifications (asked at runtime on Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -102,13 +105,13 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay">
             <!-- UI-035, LIB-027: «Поделиться → Kinolune» — movies, shows, music and disc images go to the library,
-                 photos and camera videos to «Личное» (ShareBridge, lib/files/library_upload.dart). -->
+                 camera videos to «Личное» (ShareBridge, lib/files/library_upload.dart). Not photos: «Личное» shows
+                 videos only, and a photo sent there was never seen again (BUG-466). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <action android:name="android.intent.action.SEND_MULTIPLE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="video/*"/>
-                <data android:mimeType="image/*"/>
                 <data android:mimeType="audio/*"/>
                 <data android:mimeType="application/x-iso9660-image"/>
                 <data android:mimeType="application/x-cd-image"/>

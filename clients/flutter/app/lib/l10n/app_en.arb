@@ -726,9 +726,17 @@
   "addSourceBrowse": "Browse…",
   "addSourceDisplayName": "Display name (optional)",
   "addSourceErrorNoFolder": "Choose a folder.",
-  "addSourceErrorPermission": "Storage permission is needed to read media files.",
+  "addSourceErrorPermission": "Kinolune needs access to videos and music to read this folder.",
   "addSourceErrorSmbForm": "Use the form smb://host/share/folder",
+  "addSourceErrorSomeFiles": "Only some videos are allowed, so this folder looks empty. Allow all videos.",
+  "@addSourceErrorSomeFiles": {
+    "description": "BUG-470: under the folder field when Android 14 gives access only to the videos the user picked"
+  },
   "addSourceFolder": "Folder",
+  "addSourceOpenSettings": "Open system settings",
+  "@addSourceOpenSettings": {
+    "description": "BUG-469: button under the folder field when Android no longer asks for access to files; opens the app page in the system settings"
+  },
   "addSourcePassword": "Password (optional)",
   "addSourcePasswordHelper": "Kept in the system keychain",
   "addSourcePickerTitle": "Choose a media folder",
@@ -11264,7 +11272,7 @@
   "@sourcesKindNfsHint": {
     "description": "Under the NFS kind."
   },
-  "sourcesKindPlaylistHint": "A link or a file, TV channels too",
+  "sourcesKindPlaylistHint": "A link or a file with a list of films",
   "@sourcesKindPlaylistHint": {
     "description": "Under the M3U playlist kind."
   },
@@ -11426,7 +11434,7 @@
   "@sourcesPlaylistHint": {
     "description": "Example playlist link in the empty field."
   },
-  "sourcesPlaylistNote": "Files from the playlist's links go to the library and play over the network. Live channels (IPTV) are not shown yet. Links of a playlist from the Internet are not opened when they lead into the home network or to this device.",
+  "sourcesPlaylistNote": "Films by the links of the playlist go to the library and play over the network. TV channels are not shown yet.",
   "sourcesPlaylistPick": "Choose an .m3u file",
   "@sourcesPlaylistPick": {
     "description": "Button: pick a playlist file on this device."

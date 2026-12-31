@@ -61,6 +61,8 @@ pub use types::{
     ParseResult, ParsedName,
 };
 
+use std::borrow::Cow;
+
 use interpret::{Analysis, Context};
 use lexicon::RootKind;
 
@@ -68,7 +70,7 @@ use lexicon::RootKind;
 /// anime numbering (META-037). Bump when any of them changes what a file
 /// is: every automatic decision made by an older version is reviewed on the
 /// next scan (`pa-catalog` `replan_outdated`).
-pub const PARSER_VERSION: &str = "0.4.4";
+pub const PARSER_VERSION: &str = "0.4.5";
 
 /// Longest input we look at, in bytes. Longer paths are truncated from the
 /// left (folders), keeping the name: protects against pathological input.
@@ -83,8 +85,8 @@ pub fn parse(path: &str) -> ParseResult {
 
 /// Parses a relative media path with explicit options.
 pub fn parse_with(path: &str, opts: &ParseOptions) -> ParseResult {
-    let path = truncate_left(path, MAX_INPUT);
-    let mut split = split_path(path);
+    let path = plain_characters(truncate_left(path, MAX_INPUT));
+    let mut split = split_path(&path);
     // `Show.S01E02.1080p.WEB-GRP/3f9a…e1.mkv`, `Movie.DVDRip-GRP/grp-mv.avi`:
     // an obfuscated or abbreviated scene file name says nothing; the release
     // folder above it names the file.
@@ -124,6 +126,35 @@ pub fn parse_with(path: &str, opts: &ParseOptions) -> ParseResult {
         apply_path(&mut h.parsed, &mut h.reasons, &split, &folder);
     }
     finish(hyps, opts.max_hypotheses.max(1))
+}
+
+/// The characters Windows forbids in names, back from the private range a Mac
+/// or a Linux client writes them in on a shared folder: `Alien: Covenant` lies
+/// on the NAS as `Alien<U+F022> Covenant` (BUG-467). A Mac numbers them in a row
+/// from U+F020 (Services for Macintosh), Services for Unix adds 0xF000 to the
+/// character. Only U+F022 means two things, `:` and `"`; the colon is the one
+/// people write in titles.
+fn plain_characters(path: &str) -> Cow<'_, str> {
+    if !path.contains(|c| ('\u{f000}'..='\u{f07f}').contains(&c)) {
+        return Cow::Borrowed(path);
+    }
+    path.chars()
+        .map(|c| match c {
+            '\u{f020}' => '"',
+            '\u{f021}' | '\u{f02a}' => '*',
+            '\u{f022}' | '\u{f03a}' => ':',
+            '\u{f023}' | '\u{f03c}' => '<',
+            '\u{f024}' | '\u{f03e}' => '>',
+            '\u{f025}' | '\u{f03f}' => '?',
+            '\u{f027}' | '\u{f07c}' => '|',
+            '\u{f029}' => '.',
+            // A backslash would split the path; the rest are spaces and
+            // control characters.
+            '\u{f000}'..='\u{f07f}' => ' ',
+            c => c,
+        })
+        .collect::<String>()
+        .into()
 }
 
 /// A random-looking name: a hash or an obfuscation token (`c48db7d2…`,
@@ -812,6 +843,21 @@ fn finish(hyps: Vec<Hypothesis>, max: usize) -> ParseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_written_by_a_mac_on_a_shared_folder() {
+        for name in [
+            "Alien\u{f022} Covenant (2017)/Alien\u{f022} Covenant (2017).mkv",
+            "Alien\u{f03a} Covenant (2017)/Alien\u{f03a} Covenant (2017).mkv",
+        ] {
+            assert_eq!(
+                parse(name),
+                parse("Alien: Covenant (2017)/Alien: Covenant (2017).mkv")
+            );
+        }
+        // An icon of a font somewhere above the range is left alone.
+        assert!(matches!(plain_characters("a\u{f0f0}b"), Cow::Borrowed(_)));
+    }
 
     #[test]
     fn bracketed_title_in_another_script_is_an_alternative_title() {
