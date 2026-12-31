@@ -993,7 +993,10 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       ),
     );
 
-    final canExit =
+    // Asked again whenever the focus of a TV comes to the menu or leaves it:
+    // with the shell alone «Back» left the app from a card, or not at all
+    // from the menu (BUG-668).
+    bool canExit() =>
         _section == Section.home &&
         !_nestedCanPop &&
         !(d.isTv && !menuFocus[Section.home]!.hasFocus);
@@ -1021,10 +1024,13 @@ class AppShellState extends State<AppShell> with FirstFramePart {
         };
       },
     );
-    return ValueListenableBuilder<bool>(
-      valueListenable: VideoOpening.waits,
-      builder: (context, waits, page) => PopScope(
-        canPop: canExit && !waits,
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        VideoOpening.waits,
+        if (d.isTv) menuFocus[Section.home],
+      ]),
+      builder: (context, page) => PopScope(
+        canPop: canExit() && !VideoOpening.waits.value,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _handleBack();
         },
