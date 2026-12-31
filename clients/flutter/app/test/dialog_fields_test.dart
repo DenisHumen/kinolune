@@ -103,4 +103,49 @@ void main() {
       await settle(t, 2);
     });
   }
+
+  testWidgets('the equalizer says its units in words of the language and '
+      'its name once', (t) async {
+    final services = await open(t);
+    final tile = find.byKey(const ValueKey('settings-music-equalizer'));
+    await t.scrollUntilVisible(tile, 200, scrollable: pageScrollables().first);
+    await showClear(t, tile);
+    await settle(t, 4);
+    await t.tap(tile);
+    await settle(t);
+    // The name of the page and of the switch.
+    expect(find.text('Эквалайзер'), findsNWidgets(2));
+    await t.tap(find.byKey(const ValueKey('eq-enabled')));
+    await settle(t, 4);
+    await t.tap(find.byKey(const ValueKey('eq-preset-rock')));
+    await settle(t, 4);
+    await t.scrollUntilVisible(
+      find.text('16 кГц'),
+      200,
+      scrollable: pageScrollables().last,
+    );
+    expect(find.text('1 кГц'), findsOneWidget);
+    expect(find.text('−2.0 дБ'), findsOneWidget);
+    expect(find.text('+4.0 дБ'), findsWidgets);
+    await t.pumpWidget(const SizedBox());
+    services.scrobbling.dispose();
+    await settle(t, 2);
+  });
+
+  testWidgets('the switch of the rare settings is a row for VoiceOver, not '
+      'the whole page', (t) async {
+    final semantics = t.ensureSemantics();
+    final services = await open(t);
+    final row = find.byKey(const ValueKey('settings-advanced-playback'));
+    await showClear(t, row);
+    await settle(t, 4);
+    final node = t.getSemantics(
+      find.descendant(of: row, matching: find.byType(KFocusable)).first,
+    );
+    expect(node.rect.height, lessThan(140));
+    semantics.dispose();
+    await t.pumpWidget(const SizedBox());
+    services.scrobbling.dispose();
+    await settle(t, 2);
+  });
 }

@@ -37,7 +37,8 @@ String equalizerPresetName(AppLocalizations l, EqualizerPreset p) =>
       EqualizerPreset.custom => l.eqPresetCustom,
     };
 
-String _band(int hz) => hz >= 1000 ? '${hz ~/ 1000}k' : '$hz';
+String _band(AppLocalizations l, int hz) =>
+    hz >= 1000 ? l.eqBandKhz('${hz ~/ 1000}') : l.eqBandHz('$hz');
 
 /// «Эквалайзер» in the music settings: on/off and the preset; opens
 /// [EqualizerScreen].
@@ -124,7 +125,7 @@ class EqualizerScreen extends StatelessWidget {
                 for (var i = 0; i < Equalizer.bands.length; i++)
                   _GainRow(
                     key: ValueKey('eq-band-$i'),
-                    label: l.eqBandHz(_band(Equalizer.bands[i])),
+                    label: _band(l, Equalizer.bands[i]),
                     value: i < eq.gainsDb.length ? eq.gainsDb[i] : 0,
                     onChanged: (v) => set(eq.withBand(i, v)),
                   ),
@@ -151,19 +152,25 @@ class _GainRow extends StatelessWidget {
 
   static const _step = .5;
 
-  static String _db(double v) =>
-      '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)} dB';
+  static String _db(AppLocalizations l, double v) => l.eqDecibels(
+    '${v > 0
+        ? '+'
+        : v < 0
+        ? '−'
+        : ''}${v.abs().toStringAsFixed(1)}',
+  );
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final v = value.clamp(Equalizer.minGainDb, Equalizer.maxGainDb).toDouble();
     double at(double step) => Equalizer.minGainDb + step * _step;
     return SettingsSliderTile(
       title: label,
-      value: _db(v),
+      value: _db(l, v),
       position: (v - Equalizer.minGainDb) / _step,
       steps: ((Equalizer.maxGainDb - Equalizer.minGainDb) / _step).round(),
-      say: (step) => _db(at(step)),
+      say: (step) => _db(l, at(step)),
       onChanged: (step) => onChanged(at(step)),
     );
   }
