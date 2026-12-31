@@ -55,7 +55,9 @@ import '../trailers/trailer_settings.dart';
 import '../trakt/trakt_link.dart';
 import '../widgets/artwork.dart';
 import '../widgets/format.dart' show episodeCode;
+import '../widgets/focusable.dart' show KButton;
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/undo_snack.dart';
@@ -570,11 +572,24 @@ class RateDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final accent = Theme.of(context).colorScheme.primary;
-    return AlertDialog(
+    return KWindow(
       key: const ValueKey('rate-dialog'),
-      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      content: Row(
-        mainAxisSize: MainAxisSize.min,
+      title: title,
+      actions: [
+        KButton(
+          key: const ValueKey('rate-cancel'),
+          label: l.commonCancel,
+          onPressed: () => Navigator.pop(context),
+        ),
+        if (current != null)
+          KButton(
+            key: const ValueKey('rate-clear'),
+            label: l.libraryRateClear,
+            onPressed: () => Navigator.pop(context, 0),
+          ),
+      ],
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           for (var n = 1; n <= 5; n++)
             IconButton(
@@ -594,19 +609,6 @@ class RateDialog extends StatelessWidget {
             ),
         ],
       ),
-      actions: [
-        if (current != null)
-          TextButton(
-            key: const ValueKey('rate-clear'),
-            onPressed: () => Navigator.pop(context, 0),
-            child: Text(l.libraryRateClear),
-          ),
-        TextButton(
-          key: const ValueKey('rate-cancel'),
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-      ],
     );
   }
 }
