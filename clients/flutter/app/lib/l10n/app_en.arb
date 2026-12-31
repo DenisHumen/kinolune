@@ -6815,7 +6815,6 @@
   "personalNewCategory": "New category",
   "personalNoMatches": "No videos match the filter",
   "personalNoOpenLibrary": "Open or create a personal library first.",
-  "personalNoSources": "Add a source in Settings first.",
   "personalParentPin": "Personal libraries are set up by a grown-up",
   "@personalParentPin": {
     "description": "Under the parent PIN title: why a restricted profile is asked before a personal library is created or changed"

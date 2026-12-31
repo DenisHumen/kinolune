@@ -18,6 +18,7 @@ import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/file_browser_screen.dart' show openFileBrowser;
+import 'package:kinolune/screens/own_videos.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -160,7 +161,10 @@ void main() {
       await t.scrollUntilVisible(row, 300, scrollable: pageScrollables().first);
       await settle(t, 4);
       expect(find.text(ru.homeOwnVideosTitle), findsWidgets);
-      expect(find.text('VID_20240612_183000'), findsOneWidget);
+      // BUG-660: the day instead of a camera's name, the time under it.
+      expect(find.text('VID_20240612_183000'), findsNothing);
+      expect(find.textContaining('13 июня 2024'), findsOneWidget);
+      expect(find.text('18:30 · 2 мин'), findsOneWidget);
       await capture(t, '02-own-videos-home-$name');
       await showClear(t, row);
       await settle(t, 2);
@@ -203,8 +207,60 @@ void main() {
     await t.pumpWidget(testApp(s, section: Section.home));
     await settle(t, 6);
     expect(_key('home-only-own-videos'), findsOneWidget);
-    expect(find.text('VID_20240612_183000'), findsOneWidget);
+    expect(find.textContaining('13 июня 2024'), findsOneWidget);
     expect(find.text(ru.homeEmptyTitle), findsNothing);
+    // BUG-661: films are added from here too.
+    await t.tap(_key('home-add-source'));
+    await settle(t, 6);
+    expect(_key('source-place-local'), findsOneWidget);
+  });
+
+  testWidgets('BUG-660: only a name the camera gave becomes a day', (t) async {
+    late BuildContext context;
+    await t.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        home: Builder(
+          builder: (c) {
+            context = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    final clip = _clips().first;
+    OwnVideo named(String title) => OwnVideo(
+      fileId: 9,
+      sourceId: 1,
+      relPath: '$title.mp4',
+      localPath: null,
+      title: title,
+      sizeBytes: 1,
+      durationMs: null,
+      takenAt: clip.takenAt,
+    );
+    for (final name in [
+      'VID_20240613_183000',
+      'PXL_20240613_183000123~2',
+      '2024-06-13 18.30.00',
+      'IMG-20240613-WA0003',
+      'Video 2024-06-13 at 18.30.00 (1)',
+      '20240613183000',
+    ]) {
+      expect(
+        ownVideoTitle(context, named(name)),
+        'June 13, 2024',
+        reason: name,
+      );
+    }
+    for (final name in [
+      'IMG_4521',
+      'VID_20240613 birthday',
+      'Olena and the sea',
+      'День 20240613',
+    ]) {
+      expect(ownVideoTitle(context, named(name)), name);
+    }
   });
 
   testWidgets('a clip offers to hide its folder in Personal', (t) async {
