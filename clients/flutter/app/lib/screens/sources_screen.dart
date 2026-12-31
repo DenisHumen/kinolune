@@ -665,10 +665,7 @@ class _SourceCard extends StatelessWidget {
         source.scanIntoLibrary &&
         source.type.indexable;
     // BUG-616: three folders called «media» looked like one and the same.
-    final twin = services.managedSources.any(
-      (s) =>
-          s.id != source.id && l.placeName(s.name) == l.placeName(source.name),
-    );
+    final twin = sourceTwinPlace(l, source, services.managedSources);
     final about = p != null
         ? scanStatusText(l, p)
         : [
@@ -682,7 +679,7 @@ class _SourceCard extends StatelessWidget {
               l.sourcesHoldsNothing
             else
               sourceTypeLabel(l, source.type),
-            if (twin) sourcePlace(source) ?? sourceTypeLabel(l, source.type),
+            ?twin,
           ].join(' · ');
     final posters = holds.posters
         .take(d.isCompact(context) ? kSourcePosters : 5)

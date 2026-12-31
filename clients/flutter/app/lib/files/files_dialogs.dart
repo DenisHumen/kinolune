@@ -12,7 +12,7 @@ import '../library/library_queries.dart' show compareNames;
 import '../personal/personal_screen.dart' show PersonalLockGuard;
 import '../services/app_services.dart';
 import '../sources/source_manager.dart' show ManagedSource;
-import '../sources/source_text.dart' show SourceTypeIcon;
+import '../sources/source_text.dart' show SourceTypeIcon, sourceTwinPlace;
 import 'files_controller.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/form_window.dart';
@@ -380,6 +380,7 @@ class _FolderPickerState extends State<_FolderPicker> {
                 autofocus: d.isTv && i == 0,
                 picture: ThingPicture(sign: SourceTypeIcon(s.type)),
                 title: context.l10n.placeName(s.name),
+                detail: sourceTwinPlace(l, s, sources),
                 trailing: const RowChevron(),
                 onTap: () => _go(int.parse(s.id), ''),
               ),

@@ -45,6 +45,16 @@ String? sourcePlace(ManagedSource s) {
   return '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
 }
 
+/// What tells [s] apart from another of [all] with its name (BUG-623): the
+/// server, else the kind. Null: no other has the name.
+String? sourceTwinPlace(
+  AppLocalizations l,
+  ManagedSource s,
+  Iterable<ManagedSource> all,
+) => all.any((o) => o.id != s.id && l.placeName(o.name) == l.placeName(s.name))
+    ? sourcePlace(s) ?? sourceTypeLabel(l, s.type)
+    : null;
+
 /// The source and service icon of a kind (DSN-007, design/icons/sources.json):
 /// neutral glyphs; third-party products are named in text only, their logos
 /// are not used (design/LICENSES.md).

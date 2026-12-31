@@ -455,6 +455,17 @@ void main() {
       expect(find.textContaining('ftp://box.local'), findsOneWidget);
       expect(find.textContaining('anna'), findsNothing);
       expect(find.textContaining('https://dav.local'), findsNothing);
+      // BUG-623: the same words where one of them is picked.
+      final l = lookupAppLocalizations(const Locale('en'));
+      final places = {
+        for (final m in s.managedSources)
+          m.name: sourceTwinPlace(l, m, s.managedSources),
+      };
+      expect(places['dav'], isNull);
+      expect([
+        for (final m in s.managedSources)
+          if (m.name == 'media') sourceTwinPlace(l, m, s.managedSources),
+      ], containsAll(['sftp://nas.local:2222', 'ftp://box.local']));
     });
 
     test('BUG-615: a whole server found again is known', () {

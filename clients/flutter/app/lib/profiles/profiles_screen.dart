@@ -16,7 +16,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart';
-import '../sources/source_text.dart' show SourceTypeIcon;
+import '../sources/source_text.dart' show SourceTypeIcon, sourceTwinPlace;
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/focusable.dart';
@@ -538,6 +538,15 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
             key: ValueKey('profile-folder-${f.sourceId}-${f.relPath}'),
             icon: Icons.folder_outlined,
             title: _folderLabel(l, f),
+            subtitle: switch (Services.read(context)
+                .managedSource(f.sourceId)) {
+              final s? => sourceTwinPlace(
+                l,
+                s,
+                Services.read(context).managedSources,
+              ),
+              null => null,
+            },
             trailing: KButton(
               key: ValueKey('profile-folder-remove-${f.sourceId}-${f.relPath}'),
               label: l.profilesFolderRemove,
@@ -1039,6 +1048,7 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
               color: KColors.textSecondary,
             ),
             title: l.placeName(s.name),
+            subtitle: sourceTwinPlace(l, s, services.managedSources),
             onTap: () => _open(s, ''),
           ),
       ];
