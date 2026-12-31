@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/services/secure_store.dart';
 
 import 'support/fake_account_backend.dart';
 import 'support/locking_secure_store.dart';
@@ -56,6 +57,28 @@ void main() {
     expect(known, isTrue);
     expect(c.phase, AccountPhase.signedIn);
     expect(c.account?.id, 'acc-1');
+    expect(c.error, isNull);
+  });
+
+  // BUG-494: a busy device just started; nobody opens the app anew.
+  test('a keychain that was too slow is asked again by itself', () async {
+    expect(await signIn(controller()), isTrue);
+    final slow = _SlowStore(store.values, timeouts: 2);
+    final c = AccountController(
+      backend: HttpAccountBackend(server.baseUrl),
+      store: slow,
+      entitlements: MemoryEntitlements(),
+      readAgain: const Duration(milliseconds: 1),
+    );
+    addTearDown(c.dispose);
+    await c.restore();
+    expect(c.phase, AccountPhase.signedOut);
+    // It holds nobody up meanwhile.
+    await c.restored();
+    while (c.phase != AccountPhase.signedIn) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(slow.timeouts, 0);
     expect(c.error, isNull);
   });
 
@@ -130,4 +153,21 @@ void main() {
     expect(store.values, isEmpty);
     expect(c.notSaved, isFalse);
   });
+}
+
+/// Does not answer in time for the first [timeouts] reads.
+class _SlowStore extends MemorySecureStore {
+  _SlowStore(this.kept, {required this.timeouts});
+
+  final Map<String, String> kept;
+  int timeouts;
+
+  @override
+  Future<String?> read(String key) async {
+    if (timeouts > 0) {
+      timeouts--;
+      throw const SecureStoreException('timeout');
+    }
+    return kept[key];
+  }
 }
