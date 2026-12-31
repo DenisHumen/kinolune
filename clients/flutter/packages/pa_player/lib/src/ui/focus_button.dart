@@ -169,7 +169,12 @@ class FocusListRow extends StatefulWidget {
     this.autofocus = false,
     this.quiet,
     required this.onPressed,
+    this.inHolder = false,
   });
+
+  /// Lies in something that already is one element for a screen reader, with
+  /// actions of its own (a track that can be moved): the words go to it.
+  final bool inHolder;
 
   /// A setting that is on or off: a small switch stands at the end of the
   /// row, so it does not read as a command while it is off. Null: no switch.
@@ -340,7 +345,7 @@ class _FocusListRowState extends State<FocusListRow> {
       child: Semantics(
         // Its own element: else it took in the captions of the panel around
         // it (BUG-442).
-        container: true,
+        container: !widget.inHolder,
         button: true,
         selected: widget.selected ? true : null,
         child: GestureDetector(
