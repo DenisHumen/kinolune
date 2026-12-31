@@ -147,11 +147,11 @@ fn a_long_op_is_sealed_and_an_impossible_one_does_not_stop_the_rest() {
     assert_eq!(got, [bodies[0].clone(), bodies[2].clone()]);
 }
 
-/// SUB-032: the PIN of a profile goes to the cloud, sealed a second time
-/// inside its line, and never into a shared folder; the password of a source
-/// goes to neither.
+/// SUB-032, SUB-051: the PIN of a profile and the password of a source go to
+/// the cloud, sealed a second time inside their lines, and never into a
+/// shared folder.
 #[test]
-fn a_profile_pin_goes_only_where_the_line_is_sealed() {
+fn a_pin_and_a_password_go_only_where_the_line_is_sealed() {
     use pa_sync::OpBody;
     use pa_sync::folder::{for_folder, for_sealed};
     use pa_sync::seal::seal;
@@ -178,8 +178,10 @@ fn a_profile_pin_goes_only_where_the_line_is_sealed() {
         config: "{}".into(),
         secret: secret("source:nas"),
     });
-    for kept in [for_sealed(&source), for_folder(&source)] {
-        let body = kept.unwrap().body;
-        assert!(matches!(body, OpBody::SourceUpsert { secret: None, .. }));
-    }
+    assert_eq!(for_sealed(&source).as_ref(), Some(&source));
+    let plain = for_folder(&source).unwrap();
+    assert!(matches!(
+        plain.body,
+        OpBody::SourceUpsert { secret: None, .. }
+    ));
 }

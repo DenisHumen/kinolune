@@ -36,9 +36,9 @@ use crate::{Catalog, Error, now_ms};
 const WRITE_BATCH: u32 = 2_000;
 /// A device's letters to the others, next to its journal
 /// ([`Catalog::exchange_family_mail`]).
-const MAIL_EXT: &str = ".family";
+pub(crate) const MAIL_EXT: &str = ".family";
 /// Largest letter file read.
-const MAX_MAIL: u64 = 1 << 20;
+pub(crate) const MAX_MAIL: u64 = 1 << 20;
 
 /// Status of cloud sync for the app.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

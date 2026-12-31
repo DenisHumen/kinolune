@@ -19,6 +19,10 @@ struct State {
     /// The same writes in order: who, and which file.
     written: Vec<(String, String)>,
     log: Vec<String>,
+    /// The keys of the account (SUB-051): `off`, or the id and the text.
+    key: Option<(String, String)>,
+    /// Knows them ([`FakeApi::knows_keys`]).
+    knows_keys: bool,
     /// Answer 429 with this `Retry-After`.
     busy: Option<String>,
 }
@@ -97,6 +101,17 @@ impl FakeApi {
         self.state.lock().unwrap().busy = retry_after.map(str::to_owned);
     }
 
+    /// The backend with `/v1/sync/key`.
+    #[allow(dead_code)]
+    pub fn knows_keys(&self) {
+        self.state.lock().unwrap().knows_keys = true;
+    }
+
+    #[allow(dead_code)]
+    pub fn account_key(&self) -> Option<(String, String)> {
+        self.state.lock().unwrap().key.clone()
+    }
+
     pub fn forget_files(&self) {
         self.state.lock().unwrap().files.clear();
     }
@@ -159,6 +174,27 @@ fn answer(
         return (429, format!("retry-after: {after}\r\n"), b"{}".to_vec());
     }
     match (method, path) {
+        ("GET", "/v1/sync/key") if state.knows_keys => {
+            let all = match &state.key {
+                None => serde_json::json!({"state": "none"}),
+                Some((id, _)) if id == "off" => serde_json::json!({"state": "off"}),
+                Some((id, key)) => serde_json::json!({"state": "kept", "id": id, "key": key}),
+            };
+            plain(200, &all.to_string())
+        }
+        ("PUT", "/v1/sync/key") if state.knows_keys => {
+            let b: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let taken = b["instead"].as_str() == state.key.as_ref().map(|k| k.0.as_str());
+            if taken {
+                let text = |k: &str| b[k].as_str().unwrap_or("").to_owned();
+                state.key = Some(if b["off"] == true {
+                    ("off".to_owned(), String::new())
+                } else {
+                    (text("id"), text("key"))
+                });
+            }
+            plain(200, &serde_json::json!({ "taken": taken }).to_string())
+        }
         ("GET", "/v1/sync/files") => {
             let dir = format!("{}/", q["dir"]);
             let list: Vec<_> = state

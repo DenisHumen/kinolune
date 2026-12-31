@@ -90,6 +90,7 @@
 //! assert_eq!(pa_sync::outbox::len(&conn).unwrap(), 1);
 //! ```
 
+pub mod account;
 pub mod backend;
 pub mod chat;
 pub mod cluster;

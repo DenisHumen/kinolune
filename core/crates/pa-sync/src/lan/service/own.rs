@@ -22,6 +22,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pa_discovery::DiscoveredService;
+use pa_pairing::account::is_account;
 use pa_pairing::{DeviceKind, Family};
 
 use super::join_away::AwaySearch;
@@ -628,7 +629,8 @@ impl Inner {
                 continue;
             }
             changed = true;
-            if first || m.sponsor == mine || m.keys.sign == mine {
+            let account = is_account(&m.device_id);
+            if first || m.sponsor == mine || m.keys.sign == mine || account {
                 continue;
             }
             news = true;
@@ -637,7 +639,12 @@ impl Inner {
                 name: m.name.clone(),
                 kind: m.kind.as_str().to_owned(),
                 added_ms: m.added_ms,
-                let_in_by: family.roster().member(&m.sponsor).map(|s| s.name.clone()),
+                // Through the account (SUB-051): no device to name.
+                let_in_by: family
+                    .roster()
+                    .member(&m.sponsor)
+                    .filter(|s| !is_account(&s.device_id))
+                    .map(|s| s.name.clone()),
             });
         }
         let over = known.news.len().saturating_sub(MAX_NEWS);

@@ -25,6 +25,7 @@ use pa_discovery::{
     ServiceKind, host_for_id,
 };
 use pa_model::MediaKey;
+use pa_pairing::account::is_account;
 use pa_pairing::pair::{Invitation, Joined, PairingCode, QR_PREFIX, QrInvite};
 use pa_pairing::{DeviceIdentity, DeviceKind, Family};
 use pa_secrets::SecretStore;
@@ -52,6 +53,7 @@ use crate::upload::{self, Board, Pace, Pacer, RemoteUpload, UploadFrame, UploadS
 use crate::{Op, OpId};
 use zeroize::Zeroizing;
 
+mod account;
 mod away;
 mod join_away;
 mod own;
@@ -878,6 +880,8 @@ struct Inner {
     upload_notify: Notify,
     /// The remote away from home (SUB-039).
     away: Mutex<away::Away>,
+    /// The family made ready for the account (SUB-051).
+    account_next: Mutex<Option<account::Next>>,
 }
 
 /// Live upload progress of one service (LIB-028).
@@ -1033,6 +1037,7 @@ impl SyncService {
                 uploads: Mutex::new(Uploads::default()),
                 upload_notify: Notify::new(),
                 away: Mutex::new(away::Away::default()),
+                account_next: Mutex::new(None),
             }),
             runtime: Some(runtime),
         })
@@ -1213,14 +1218,7 @@ impl SyncService {
         let Some(family) = state.family.as_ref() else {
             return Ok(None);
         };
-        let mut text = String::new();
-        for mail in family.seal_updates()? {
-            text.push_str(
-                &serde_json::to_string(&mail)
-                    .map_err(|e| ServiceError::new("pairing", e.to_string()))?,
-            );
-            text.push('\n');
-        }
+        let text = account::letter(family)?;
         Ok(Some((family.mark(), text)))
     }
 
@@ -1280,7 +1278,7 @@ impl SyncService {
     /// Fails with `already_paired` while this device has other devices.
     pub fn setup_offer(&self) -> Result<SetupOffer> {
         let mut state = lock(&self.inner.state);
-        if Inner::paired(&state) {
+        if Inner::has_others(&state) {
             return Err(ServiceError::new(
                 "already_paired",
                 "this device already has paired devices",
@@ -2473,7 +2471,8 @@ impl Inner {
             .roster()
             .devices()
             .into_iter()
-            .filter(|d| d.revoked_ms.is_none())
+            // The account is no device (SUB-051).
+            .filter(|d| d.revoked_ms.is_none() && !is_account(&d.device_id))
             .map(|d| {
                 let this_device = d.device_id == me;
                 let online = this_device
@@ -2749,6 +2748,11 @@ impl Inner {
             .family
             .as_ref()
             .is_some_and(|f| f.roster().active().count() > 1)
+    }
+
+    /// Has other devices; the account alone is none (SUB-051).
+    fn has_others(state: &State) -> bool {
+        state.family.as_ref().is_some_and(|f| f.others() > 0)
     }
 
     async fn start(self: &Arc<Self>) -> Result<bool> {
@@ -3076,7 +3080,7 @@ impl Inner {
                 .map_err(|_| ServiceError::new("invalid_code", "the code has 6 digits"))?;
             (code, None, None)
         };
-        if Self::paired(&lock(&self.state)) {
+        if Self::has_others(&lock(&self.state)) {
             return Err(ServiceError::new(
                 "already_paired",
                 "this device already has paired devices: unpair them first",
@@ -3167,7 +3171,7 @@ impl Inner {
         loop {
             let code = {
                 let state = lock(&self.state);
-                if Self::paired(&state) {
+                if Self::has_others(&state) {
                     return Err(ServiceError::new(
                         "already_paired",
                         "this device already has paired devices",
@@ -4077,12 +4081,13 @@ impl Inner {
 
     async fn unpair(self: &Arc<Self>, device_id: &str) -> Result<()> {
         if device_id == self.identity.device_id() {
-            {
+            let left = {
                 let mut state = lock(&self.state);
                 state.running = None;
                 state.host = None;
-                state.family = None;
-            }
+                state.family.take()
+            };
+            self.note_removed(left.as_ref());
             self.forget_family()?;
             self.library.set_seal_key(None);
             self.library
