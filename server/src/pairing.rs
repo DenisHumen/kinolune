@@ -830,3 +830,40 @@ async fn recv(socket: &mut WebSocket) -> Option<PairMessage> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// SUB-044: a device silent for 30 days takes its account with it, in
+    /// the file, too; one key told by two devices is one.
+    #[test]
+    fn account_marks_run_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let open = || Pairing::open(tmp.path(), "server", None, &SecretsConfig::default()).unwrap();
+        let key = |b: &str| b.repeat(32);
+        let now = now_ms();
+        let pairing = open();
+        pairing.change_marks(|marks| {
+            for (device, key, seen_ms) in [
+                ("phone", key("ab"), now),
+                ("tablet", key("ab"), now),
+                ("lost", key("cd"), now - MARK_TTL_MS - 1),
+            ] {
+                marks.insert(device.to_owned(), AccountMark { key, seen_ms });
+            }
+            true
+        });
+        let hex = |p: &Pairing| -> Vec<String> {
+            p.account_marks().iter().map(AccountKey::to_hex).collect()
+        };
+        assert_eq!(hex(&pairing), [key("ab")]);
+        drop(pairing);
+        let pairing = open();
+        assert_eq!(lock(&pairing.inner.marks).len(), 2, "gone from the file");
+        assert_eq!(hex(&pairing), [key("ab")]);
+        // A device outside the family tells nothing.
+        pairing.set_account_mark("stranger", Some(&key("ef")));
+        assert_eq!(hex(&pairing), [key("ab")]);
+    }
+}
