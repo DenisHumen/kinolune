@@ -47,7 +47,7 @@ class LiveQuietHoursTiles extends StatelessWidget {
               value: from,
               onTap: () => _pick(
                 context,
-                l.settingsTwitchLiveQuietFrom,
+                l.settingsTwitchLiveQuietStartTitle,
                 q.from,
                 (m) => q.copyWith(from: m),
               ),
@@ -59,7 +59,7 @@ class LiveQuietHoursTiles extends StatelessWidget {
               value: to,
               onTap: () => _pick(
                 context,
-                l.settingsTwitchLiveQuietTo,
+                l.settingsTwitchLiveQuietEndTitle,
                 q.to,
                 (m) => q.copyWith(to: m),
               ),
@@ -85,11 +85,7 @@ class LiveQuietHoursTiles extends StatelessWidget {
     int minutes,
     LiveQuietHours Function(int minutes) apply,
   ) async {
-    final t = await pickTime(
-      context,
-      title: '${context.l10n.settingsTwitchLiveQuietHours}: $title',
-      initial: _time(minutes),
-    );
+    final t = await pickTime(context, title: title, initial: _time(minutes));
     if (t == null) return;
     await live.setQuietHours(apply(t.hour * 60 + t.minute));
   }

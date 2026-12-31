@@ -10553,6 +10553,7 @@
   "@settingsTwitchLiveNotifications": {
     "description": "Settings switch: \"X is live\" notifications for favourites."
   },
+  "settingsTwitchLiveQuietEndTitle": "Quiet hours end",
   "settingsTwitchLiveQuietFrom": "From",
   "@settingsTwitchLiveQuietFrom": {
     "description": "Quiet-hours dialog: start time row (TWI-050)."
@@ -10579,6 +10580,7 @@
       }
     }
   },
+  "settingsTwitchLiveQuietStartTitle": "Quiet hours start",
   "settingsTwitchLiveQuietTo": "Until",
   "@settingsTwitchLiveQuietTo": {
     "description": "Quiet-hours dialog: end time row (TWI-050)."
