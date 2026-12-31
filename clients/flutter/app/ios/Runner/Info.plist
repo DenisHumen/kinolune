@@ -370,10 +370,9 @@
 			</array>
 		</dict>
 	</dict>
-	<!-- PKG-013: own standard cryptography; the owner answers App Store Connect
-	     (docs/legal/export-compliance.md). -->
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<true/>
+	<!-- BUG-481: no ITSAppUsesNonExemptEncryption. With `true` App Store Connect
+	     takes a build only with the code of approved documents; without the key
+	     the owner answers its questions (docs/legal/export-compliance.md). -->
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
