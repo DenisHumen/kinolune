@@ -13,7 +13,7 @@ import '../l10n/l10n.dart';
 import '../store_payments.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
-import '../branding.dart' show kPlusName;
+import '../widgets/kinolune_plus.dart' show plusOpenLabel;
 import 'account_bound_billing.dart';
 import 'plus_paywall.dart';
 import 'plus_store.dart';
@@ -61,11 +61,7 @@ class PlusStoreButton extends StatelessWidget {
         autofocus: lens && KDensity.of(context).isTv,
         icon: lens ? Icons.add_rounded : null,
         onPressed: () => openPlusPaywall(context, billing),
-        // It says what of, and to who has it only its name: the page says until
-        // when.
-        label: plusEntitlements.allows('remote_relay')
-            ? kPlusName
-            : context.l10n.plusCheckoutGet(kPlusName),
+        label: plusOpenLabel(context),
       ),
     );
   }
