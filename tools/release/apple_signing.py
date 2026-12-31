@@ -377,7 +377,7 @@ def check_store_code(platform: str, app: pathlib.Path) -> None:
             if "arm64" not in bundle_info(app / path).get("UIRequiredDeviceCapabilities", []):
                 raise SigningError(f"{bundle_id}: UIRequiredDeviceCapabilities of its Info.plist has no arm64")
     # Without the words for the user it takes the upload and then fails the
-    # build: a library that only names the photos API is enough (BUG-484).
+    # build: a library that only names the photos API is enough (BUG-485).
     if platform == "ios":
         absent = [key for key in IOS_PURPOSES if not bundle_info(app).get(key)]
         if absent:
