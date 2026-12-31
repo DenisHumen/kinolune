@@ -75,6 +75,8 @@ def store_app(folder: pathlib.Path, platform: str) -> pathlib.Path:
     for code in signing.STORE_CODE[platform]:
         bundle = app / code.path if code.path else app
         info = {"CFBundleExecutable": bundle.stem, "CFBundleIdentifier": code.bundle_id}
+        if platform == "tvos":
+            info["UIRequiredDeviceCapabilities"] = ["arm64"]
         write(bundle / "Info.plist", plistlib.dumps(info))
         write(bundle / bundle.stem, MACHO)
     write(app / "Frameworks/Mpv.framework/Mpv", MACHO)
@@ -295,6 +297,15 @@ class Store(unittest.TestCase):
             write(app / "Watch/WatchApp.app/Info.plist", plistlib.dumps(watch))
             with self.assertRaisesRegex(signing.SigningError, "watchkitapp"):
                 signing.check_store_code("ios", app)
+
+    def test_apple_tv_bundles_name_their_processor(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app = store_app(pathlib.Path(tmp), "tvos")
+            signing.check_store_code("tvos", app)
+            extension = next(c for c in signing.STORE_CODE["tvos"] if c.path)
+            write(app / extension.path / "Info.plist", plistlib.dumps({"CFBundleIdentifier": extension.bundle_id}))
+            with self.assertRaisesRegex(signing.SigningError, "topshelf.*arm64"):
+                signing.check_store_code("tvos", app)
 
     def test_exported_rights(self) -> None:
         bundle = "app.kinolune.tv"

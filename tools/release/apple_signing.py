@@ -367,6 +367,12 @@ def check_store_code(platform: str, app: pathlib.Path) -> None:
             f"the {platform} app and STORE_CODE (tools/release/apple_signing.py) differ: "
             f"in the app {actual}, in the list {expected}"
         )
+    # App Store Connect refuses an Apple TV build whose app or extension does
+    # not name it; Xcode adds it to an iPhone app by itself (BUG-483).
+    if platform == "tvos":
+        for path, bundle_id in expected.items():
+            if "arm64" not in bundle_info(app / path).get("UIRequiredDeviceCapabilities", []):
+                raise SigningError(f"{bundle_id}: UIRequiredDeviceCapabilities of its Info.plist has no arm64")
 
 
 APPLE_SIGN_IN = "com.apple.developer.applesignin"
