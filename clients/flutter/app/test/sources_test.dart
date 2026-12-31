@@ -807,6 +807,34 @@ void main() {
       expect(find.text(en.sourcesErrorTimedOut), findsOneWidget);
     });
 
+    testWidgets('a check says the name in the language of the app (BUG-484)', (
+      tester,
+    ) async {
+      setSurface(tester, const Size(1280, 900));
+      final services = await demoServices();
+      final uk = lookupAppLocalizations(const Locale('uk'));
+      final m = services.managedSource('src-demo')!;
+      await services.updateSource(
+        m.id,
+        SourceDraft(
+          type: m.type,
+          name: uk.filesStorageDevice,
+          address: m.address,
+        ),
+      );
+      await tester.pumpWidget(testApp(services, section: Section.settings));
+      await settle(tester);
+      await _openSourcesScreen(tester);
+      await openSourceMenu(tester);
+      await tester.tap(find.text(en.sourcesCheck));
+      await settle(tester, 6);
+      expect(
+        find.text(en.sourcesCheckOk(en.filesStorageDevice)),
+        findsOneWidget,
+      );
+      expect(find.textContaining(uk.filesStorageDevice), findsNothing);
+    });
+
     testWidgets('speed test shows the speed in plain words', (tester) async {
       setSurface(tester, const Size(1280, 900));
       final services = await demoServices();
