@@ -968,6 +968,15 @@ async fn the_app_plays_a_lower_quality_through_its_tree() {
     assert_eq!(server.transcoder.session_count(), 1);
     read(piece(40, "1.m4s")).await.unwrap().unwrap();
 
+    // PLAY-APL-002: the film as it is, for the system player of an Apple TV.
+    let system = pa_remote::live::system_path(&film).unwrap();
+    let text = String::from_utf8(read(system.clone()).await.unwrap().unwrap()).unwrap();
+    assert!(text.contains("#EXT-X-MAP:URI=\"init.mp4\""), "{text}");
+    let first = system.parent().unwrap().join("0.m4s").unwrap();
+    let first = read(first).await.unwrap().unwrap();
+    assert!(top_boxes(&first).contains(&"moof".to_owned()));
+    assert_eq!(server.transcoder.session_count(), 1);
+
     // Enough for the file as it is: nothing is made.
     let e = read(playlist(900_000)).await.unwrap().unwrap_err();
     assert_eq!(e.kind(), ErrorKind::NotFound, "{e}");
@@ -1034,6 +1043,9 @@ async fn the_lower_quality_keeps_the_subtitles() {
     assert_eq!(r.status, 200, "{}", r.json());
     let playback = r.json();
     assert_eq!(playback["subtitle_stream"], 1);
+    // PLAY-APL-002: what a player without these tracks would lose.
+    assert_eq!(playback["subtitle_streams"], 2);
+    assert_eq!(playback["audio_streams"], 1);
     let base = playback["url"].as_str().unwrap();
     let base = base.strip_suffix("index.m3u8").unwrap();
     let dir = tmp.path().join("got");

@@ -102,6 +102,12 @@ pub struct PlayTarget {
     /// the parts of a split movie or a DVD title set, LIB-020). Proxy URLs
     /// carry a token: do not log them.
     pub uris: Vec<String>,
+    /// What the system player opens instead of [`uris`](Self::uris): HLS
+    /// that the own server makes of the film as it is (PLAY-APL-002). The
+    /// server refuses a film that would lose something; the next engine
+    /// then plays the file. The same token rule.
+    #[uniffi(default = None)]
+    pub system_uri: Option<String>,
     /// What the library knows about the file, for the choice of the engine
     /// ([`crate::select_apple_engines`], PLAY-APL-011).
     pub media: AppleMediaFacts,
@@ -367,9 +373,32 @@ impl CoreLibraryBrowser {
         self.proxy_url(&c::SourceOpener::resource(source_id, &path))
     }
 
+    /// The film as HLS of the own server, if it is on one and the system
+    /// player does not open its container itself.
+    fn server_hls_uri(
+        &self,
+        source_id: i64,
+        rel_path: &str,
+        facts: &AppleMediaFacts,
+    ) -> Option<String> {
+        let container = facts.container.as_deref()?;
+        let opens = container
+            .split(',')
+            .any(|c| matches!(c, "mov" | "mp4" | "hls"));
+        if opens || self.source_row(source_id)?.kind != "kinolune" {
+            return None;
+        }
+        let film = VfsPath::parse(&format!("/{}", rel_path.trim_start_matches('/'))).ok()?;
+        let path = pa_sources::kinolune_system_path(&film)?;
+        self.file_uri(source_id, path.as_str(), None).ok()
+    }
+
     /// What the probe said about the file `rel_path` of `item`. The facts of
     /// another version of the item are not its: then only the name is known.
-    fn media_facts(&self, item: c::ItemRef, rel_path: &str) -> AppleMediaFacts {
+    /// With them, whether the library knows of no second audio track and no
+    /// subtitles inside. It keeps languages without repeats and skips the
+    /// unknown ones, so the server has the last word.
+    fn media_facts(&self, item: c::ItemRef, rel_path: &str) -> (AppleMediaFacts, bool) {
         let named = AppleMediaFacts {
             file_name: Some(rel_path.to_owned()),
             ..AppleMediaFacts::default()
@@ -381,10 +410,11 @@ impl CoreLibraryBrowser {
             .and_then(|d| d.tech)
             .filter(|t| t.file.as_ref().is_some_and(|f| f.rel_path == rel_path))
         else {
-            return named;
+            return (named, false);
         };
+        let one_of_each = tech.audio_langs.len() <= 1 && tech.sub_langs.is_empty();
         let small = |v: Option<i64>| v.and_then(|v| u8::try_from(v).ok());
-        AppleMediaFacts {
+        let facts = AppleMediaFacts {
             container: tech.container,
             video_codec: tech.video_codec,
             video_profile: tech.video_profile,
@@ -393,7 +423,8 @@ impl CoreLibraryBrowser {
             dv_profile: small(tech.dv_profile),
             audio_formats: tech.audio_formats,
             ..named
-        }
+        };
+        (facts, one_of_each)
     }
 
     /// What a failed open, listing or connect means for the player. A
@@ -522,6 +553,10 @@ impl CoreLibraryBrowser {
         let sidecars = self
             .catalog
             .sidecar_subtitles(item.source_id, &item.rel_path)?;
+        let (facts, one_of_each) = self.media_facts(id, &item.rel_path);
+        let system_uri = (uris.len() == 1 && one_of_each)
+            .then(|| self.server_hls_uri(item.source_id, &item.rel_path, &facts))
+            .flatten();
         let media = AppleMediaFacts {
             source: Some(if item.local_path.is_some() {
                 SourceKind::Local
@@ -529,6 +564,7 @@ impl CoreLibraryBrowser {
                 SourceKind::Network
             }),
             split: uris.len() > 1,
+            server_hls: system_uri.is_some(),
             subtitles: sidecars
                 .iter()
                 .map(|s| match s.rel_path.rsplit_once('.') {
@@ -536,7 +572,7 @@ impl CoreLibraryBrowser {
                     None => String::new(),
                 })
                 .collect(),
-            ..self.media_facts(id, &item.rel_path)
+            ..facts
         };
         let subtitles = sidecars
             .into_iter()
@@ -578,6 +614,7 @@ impl CoreLibraryBrowser {
             season: item.season,
             episode: item.episode,
             uris,
+            system_uri,
             media,
             start_position_ms: resume_ms(progress.as_ref()),
             duration_ms: item

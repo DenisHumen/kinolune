@@ -359,7 +359,7 @@ final class PlayerModel: ObservableObject {
             lastTickMs = target.startPositionMs
             waitingForLoad = reused
             try backend.open(OpenRequest(
-                items: [MediaSource(uri: Self.mediaURI(target.uris), title: target.title)],
+                items: [MediaSource(uri: Self.mediaURI(target, for: backend), title: target.title)],
                 index: 0, startPositionMs: target.startPositionMs, play: !inBackground
             ))
             if inBackground { backend.setVideoSuspended(true) }
@@ -412,6 +412,13 @@ final class PlayerModel: ObservableObject {
     /// of the core in-process (`pa-core://`, `MPVEngine.path`).
     static func mediaURI(_ uris: [String]) -> String {
         MPVEDL.uri(parts: uris)
+    }
+
+    /// The system player opens HLS of the own server where there is one; the
+    /// engine that takes over plays the file itself (PLAY-APL-002).
+    private static func mediaURI(_ target: PlayTarget, for backend: PlayerBackend) -> String {
+        if backend.engines.first == .avFoundation, let hls = target.systemUri { return hls }
+        return mediaURI(target.uris)
     }
 
     /// Saves the position and closes the engine. Safe to call twice, and
