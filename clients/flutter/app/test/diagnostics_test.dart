@@ -360,6 +360,10 @@ void main() {
       );
       expect(friendlyOsVersion('linux', '6.1.0 #1'), 'Linux (kernel 6.1.0)');
       expect(friendlyOsVersion('android', '5.15.0'), '5.15.0');
+      expect(
+        friendlyOsVersion('ios', 'Version 27.2 (Build 24B8117)'),
+        'iOS 27.2 (Build 24B8117)',
+      );
     });
 
     test('versions carry the friendly name, the raw one and the zone', () {

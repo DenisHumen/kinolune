@@ -330,6 +330,29 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('a log that filled up since the start can be deleted', (t) async {
+    setSurface(t, const Size(1280, 800));
+    await Diagnostics.instance.setEnabled(true);
+    backend.state = const DiagnosticsState(enabled: true);
+    final s = await _services();
+    s.locale.value = const Locale('en');
+    await _open(t, s);
+    await _reveal(t, _key('status-log-open'));
+    // Not «Last 0 lines».
+    expect(find.text(en.statusLogEmpty), findsOneWidget);
+    expect(_key('status-log-clear'), findsNothing);
+    await _close(t);
+
+    backend
+      ..logLines = _log
+      ..state = const DiagnosticsState(enabled: true, logFiles: 1);
+    await _open(t, s);
+    await _reveal(t, _key('status-log-open'));
+    expect(find.text(en.statusLogLines(5)), findsOneWidget);
+    expect(_key('status-log-clear'), findsOneWidget);
+    await _close(t);
+  });
+
   testWidgets('speed test of a source', (t) async {
     setSurface(t, const Size(1280, 800));
     final s = await _services();

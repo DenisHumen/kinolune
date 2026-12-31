@@ -92,6 +92,7 @@ class _StatusScreenState extends State<StatusScreen> {
     final log = await _d.recentLog(maxLines: statusLogLines);
     final crashes = _d.crashes();
     if (!mounted) return;
+    _d.refresh();
     setState(() {
       _log = log;
       _crashes = crashes;
@@ -503,7 +504,7 @@ class _LogSection extends StatelessWidget {
             key: const ValueKey('status-log-open'),
             icon: Icons.receipt_long_outlined,
             title: l.statusLogOpen,
-            value: l.statusLogLines(lines),
+            value: lines == 0 ? l.statusLogEmpty : l.statusLogLines(lines),
             onTap: onOpen,
           ),
         if (enabled && diagnostics.state.hasData)

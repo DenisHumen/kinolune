@@ -22,15 +22,28 @@ import 'diagnostics.dart';
 import 'status_screen.dart';
 import '../widgets/k_overlays.dart';
 
-class DiagnosticsSettingsSection extends StatelessWidget {
+class DiagnosticsSettingsSection extends StatefulWidget {
   const DiagnosticsSettingsSection({super.key, this.diagnostics});
 
   /// Default: [Diagnostics.instance].
   final Diagnostics? diagnostics;
 
   @override
+  State<DiagnosticsSettingsSection> createState() =>
+      _DiagnosticsSettingsSectionState();
+}
+
+class _DiagnosticsSettingsSectionState
+    extends State<DiagnosticsSettingsSection> {
+  @override
+  void initState() {
+    super.initState();
+    (widget.diagnostics ?? Diagnostics.instance).refresh();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final d = diagnostics ?? Diagnostics.instance;
+    final d = widget.diagnostics ?? Diagnostics.instance;
     if (!d.available) return const SizedBox.shrink();
     return ListenableBuilder(
       listenable: d,
