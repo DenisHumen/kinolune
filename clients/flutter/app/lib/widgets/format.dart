@@ -157,7 +157,12 @@ String displayFilePath(AppLocalizations l, String path) {
   if (m == null) {
     // BUG-220: of a folder of another app, only what «Files» shows.
     final other = _iosOther.firstMatch(path);
-    return other == null ? path : other[1]!.replaceAll('/', ' / ');
+    if (other == null) return path;
+    // «File Provider Storage» is what «Files» calls «On My iPhone».
+    final shown = other[1]!.replaceFirst(_onMyIphone, '');
+    return shown.isEmpty
+        ? l.devicesThisDeviceTag
+        : shown.replaceAll('/', ' / ');
   }
   final rest = path.substring(m.end).split('/').where((s) => s.isNotEmpty);
   // BUG-157: «Library/…» is nothing a person can find in the Files app.
@@ -169,6 +174,8 @@ final _iosOther = RegExp(
   r'^(?:file://)?/.*/(?:Containers/Shared/AppGroup/[0-9A-Fa-f-]{36}'
   r'|Library/Mobile(?: |%20)Documents/[^/]+)/(.+?)/?$',
 );
+
+final _onMyIphone = RegExp(r'^File(?: |%20)Provider(?: |%20)Storage(?:/|$)');
 
 final _iosContainer = RegExp(
   r'^(?:file://)?/.*/Containers/Data/Application/[0-9A-Fa-f-]{36}(?:/Documents)?(?:/|$)',

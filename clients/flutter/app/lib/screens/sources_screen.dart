@@ -460,6 +460,8 @@ class _SourceCard extends StatelessWidget {
               sourceTypeLabel(l, source.type),
           ].join(' · ');
     final posters = holds.posters
+        // One looked for next to the file and not there leaves no hole.
+        .where((i) => (posterOf(context, i) ?? '').isNotEmpty)
         .take(d.isCompact(context) ? kSourcePosters : 5)
         .toList();
     final compact = d.isCompact(context);
@@ -489,6 +491,7 @@ class _SourceCard extends StatelessWidget {
                 state: state,
                 about: about,
                 scanning: scanning,
+                local: source.type == SourceType.local,
                 since: switch (monitor?.since) {
                   final t?
                       when monitor!.status == Availability.noAccess ||
@@ -776,9 +779,12 @@ class _StateLine extends StatelessWidget {
     required this.state,
     required this.about,
     required this.scanning,
+    required this.local,
     this.since,
   });
 
+  /// A folder of this device: it is there, not «online».
+  final bool local;
   final _Online state;
   final String about;
   final bool scanning;
@@ -790,7 +796,10 @@ class _StateLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final (word, color) = switch (state) {
-      _Online.online => (l.sourcesStatusOnline, KColors.statusOk),
+      _Online.online => (
+        local ? l.sourcesStatusHere : l.sourcesStatusOnline,
+        KColors.statusOk,
+      ),
       _Online.offline => (l.sourcesStatusOffline, KColors.statusProblem),
       _Online.noAccess => (l.sourcesStatusNoAccess, KColors.statusProblem),
       _Online.unknown => (l.sourcesStatusUnknown, KColors.textTertiary),

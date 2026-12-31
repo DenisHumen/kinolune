@@ -726,7 +726,7 @@ void main() {
       await _openSourcesScreen(tester);
       expect(find.text(en.sourcesTitle), findsOneWidget);
       expect(find.text('Demo library'), findsOneWidget);
-      expect(find.textContaining(en.sourcesStatusOnline), findsOneWidget);
+      expect(find.textContaining(en.sourcesStatusHere), findsOneWidget);
       // What is in it, in place of dates and addresses (DSN-054).
       expect(find.textContaining(en.sourcesHoldsFilms(14)), findsOneWidget);
 
@@ -735,7 +735,7 @@ void main() {
       await settle(tester, 20);
       expect(services.scanProgress?.isDone, isTrue);
       // What the scan brought is in the row, when it was in the details.
-      expect(find.textContaining(en.sourcesStatusOnline), findsOneWidget);
+      expect(find.textContaining(en.sourcesStatusHere), findsOneWidget);
       await openSourceMenu(tester);
       await tester.tap(find.byKey(const ValueKey('source-menu-details')));
       await settle(tester, 6);

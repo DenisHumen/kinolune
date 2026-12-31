@@ -124,11 +124,15 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   );
 
-  Widget _head(BuildContext context) {
+  /// With large text the line under the title scrolls with the rows: the
+  /// head would leave them no room.
+  static bool _largeText(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(10) > 13;
+
+  Widget _head(BuildContext context, {bool about = true}) {
     final theme = Theme.of(context).textTheme;
-    final about = widget.about;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+      padding: EdgeInsets.only(bottom: widget.beside == null ? 4 : 20),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -152,10 +156,10 @@ class _SettingsPageState extends State<SettingsPage> {
                       style: theme.headlineLarge,
                     ),
                   ),
-                  if (about != null)
+                  if (widget.about case final line? when about)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Text(about, style: settingsAnswerStyle(context)),
+                      child: Text(line, style: settingsAnswerStyle(context)),
                     ),
                 ],
               ),
@@ -170,6 +174,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _column(BuildContext context) {
     final d = KDensity.of(context);
     final beside = widget.beside;
+    // BUG-448: the way back stays while the rows scroll.
+    final apart = beside == null && _largeText(context);
     final side = EdgeInsets.fromLTRB(
       d.pageInsets.left,
       0,
@@ -186,21 +192,21 @@ class _SettingsPageState extends State<SettingsPage> {
     final scroll = SingleChildScrollView(
       key: widget.scrollKey,
       controller: widget.controller,
-      padding: side.copyWith(
-        top: beside == null ? d.pageInsets.top : 16,
-        bottom: d.bottomOf(context) + 90,
-      ),
+      padding: side.copyWith(top: 16, bottom: d.bottomOf(context) + 90),
       child: measure(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (beside == null) _head(context),
+            if (widget.about case final line? when apart)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(line, style: settingsAnswerStyle(context)),
+              ),
             _list(context, widget.children),
           ],
         ),
       ),
     );
-    if (beside == null) return scroll;
     return Column(
       children: [
         Padding(
@@ -208,7 +214,10 @@ class _SettingsPageState extends State<SettingsPage> {
           child: measure(
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [_head(context), beside],
+              children: [
+                _head(context, about: !apart),
+                ?beside,
+              ],
             ),
           ),
         ),
