@@ -6652,6 +6652,15 @@
       }
     }
   },
+  "outOfReachMany": "{count, plural, other{{count} sources are not answering}}",
+  "@outOfReachMany": {
+    "description": "That notice when three or more servers or disks are off.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "outOfReachMark": "server is off",
   "@outOfReachMark": {
     "description": "UI-085: said after the title of a grey card."
@@ -6664,7 +6673,7 @@
   "@outOfReachOpenDownloads": {
     "description": "Button of that notice: opens the page of what is downloaded."
   },
-  "outOfReachPlaysHere": "What is downloaded plays now. The grey cards come back to life when it is on.",
+  "outOfReachPlaysHere": "What is downloaded plays now. The rest comes back by itself.",
   "@outOfReachPlaysHere": {
     "description": "Second line of that notice when something is downloaded on this device."
   },
@@ -6699,7 +6708,7 @@
       }
     }
   },
-  "outOfReachWait": "Turn it on and the grey cards come back to life by themselves.",
+  "outOfReachWait": "The grey cards come back to life once it answers again.",
   "@outOfReachWait": {
     "description": "Second line of that notice."
   },

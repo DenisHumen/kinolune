@@ -58,12 +58,12 @@ class ServerSettingsSection extends StatelessWidget {
       key: const ValueKey('settings-section-server'),
       icon: Icons.dns_outlined,
       title: l.settingsServerTitle,
-      subtitle: l.settingsServerSubtitle,
+      subtitle: servers.isEmpty ? null : l.settingsServerSubtitle,
       children: [
         if (servers.isEmpty)
           Padding(
-            // In the title column of the header and of the rows below.
-            padding: const EdgeInsets.fromLTRB(50, 8, 0, 8),
+            // In the column of the rows' titles.
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
             child: Text(
               l.settingsServerNone,
               key: const ValueKey('settings-server-none'),

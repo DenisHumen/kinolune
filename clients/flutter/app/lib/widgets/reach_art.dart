@@ -218,7 +218,9 @@ class ServerOffNotice extends StatelessWidget {
                     margin: margin,
                     text: off.length == 1
                         ? l.outOfReachTitle(off.single)
-                        : l.outOfReachSeveral(off.join(', ')),
+                        : off.length == 2
+                        ? l.outOfReachSeveral(off.join(', '))
+                        : l.outOfReachMany(off.length),
                     detail: here ? l.outOfReachPlaysHere : l.outOfReachWait,
                     trailing: compact ? null : button,
                     child: !compact || button == null
