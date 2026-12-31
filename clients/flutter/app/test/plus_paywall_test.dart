@@ -747,6 +747,51 @@ void main() {
       expect(plusEntitlements.allows('cloud_sync'), isFalse);
     });
 
+    // BUG-455: the store says nothing about the end by itself.
+    testWidgets('the end is noticed with no paywall open', (t) async {
+      addTearDown(debugResetPlusStore);
+      final s = FakePurchaseBackend(
+        status: PlusStatus(
+          active: true,
+          expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+          willRenew: false,
+          productId: kTestMonthlyProductId,
+        ),
+      );
+      debugPlusBillingFactory = () => s;
+      await startPlusStoreSync();
+      var told = 0;
+      void onChange() => told++;
+      plusEntitlements.addListener(onChange);
+      s.expire();
+      await t.pump(const Duration(minutes: 4));
+      expect(plusEntitlements.value.source, PlusGrantSource.store);
+      await t.pump(const Duration(minutes: 2));
+      expect(plusEntitlements.value.source, PlusGrantSource.none);
+      expect(told, 1);
+      plusEntitlements.removeListener(onChange);
+    });
+
+    testWidgets('back in the app the store is asked again', (t) async {
+      addTearDown(debugResetPlusStore);
+      final s = FakePurchaseBackend(
+        status: PlusStatus(
+          active: true,
+          expiresAt: DateTime.now().add(const Duration(days: 30)),
+          willRenew: true,
+          productId: kTestMonthlyProductId,
+        ),
+      );
+      debugPlusBillingFactory = () => s;
+      await startPlusStoreSync();
+      s.expire();
+      t.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump();
+      expect(plusEntitlements.value.source, PlusGrantSource.none);
+    });
+
     test('without store billing there is nothing to sync', () async {
       addTearDown(debugResetPlusStore);
       debugPlusBillingFactory = () => null;
