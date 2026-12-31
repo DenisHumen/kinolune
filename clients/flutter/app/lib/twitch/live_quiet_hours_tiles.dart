@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/time_window.dart';
 import 'live_notifications.dart';
 
 /// The quiet-hours rows of [live]; nothing while notifications are off.
@@ -44,14 +45,24 @@ class LiveQuietHoursTiles extends StatelessWidget {
               icon: Icons.schedule,
               title: l.settingsTwitchLiveQuietFrom,
               value: from,
-              onTap: () => _pick(context, q.from, (m) => q.copyWith(from: m)),
+              onTap: () => _pick(
+                context,
+                l.settingsTwitchLiveQuietFrom,
+                q.from,
+                (m) => q.copyWith(from: m),
+              ),
             ),
             SettingsTile(
               key: const ValueKey('settings-twitch-live-quiet-to'),
               icon: Icons.schedule,
               title: l.settingsTwitchLiveQuietTo,
               value: to,
-              onTap: () => _pick(context, q.to, (m) => q.copyWith(to: m)),
+              onTap: () => _pick(
+                context,
+                l.settingsTwitchLiveQuietTo,
+                q.to,
+                (m) => q.copyWith(to: m),
+              ),
             ),
           ],
         ],
@@ -70,12 +81,14 @@ class LiveQuietHoursTiles extends StatelessWidget {
 
   Future<void> _pick(
     BuildContext context,
+    String title,
     int minutes,
     LiveQuietHours Function(int minutes) apply,
   ) async {
-    final t = await showTimePicker(
-      context: context,
-      initialTime: _time(minutes),
+    final t = await pickTime(
+      context,
+      title: '${context.l10n.settingsTwitchLiveQuietHours}: $title',
+      initial: _time(minutes),
     );
     if (t == null) return;
     await live.setQuietHours(apply(t.hour * 60 + t.minute));

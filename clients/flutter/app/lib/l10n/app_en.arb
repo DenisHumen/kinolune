@@ -10376,7 +10376,7 @@
     "description": "Settings section of the own Kinolune server."
   },
   "settingsShowTwitch": "Show Twitch",
-  "settingsShowTwitchSubtitle": "Adds the Twitch section to the tab bar and the sidebar.",
+  "settingsShowTwitchSubtitle": "A tab with live channels and chat",
   "settingsShowsTitle": "Shows",
   "settingsSkipInterval": "Skip interval",
   "settingsSkipIntervalSubtitle": "How far the skip buttons, arrow keys and a double tap on the video jump.",
@@ -10533,7 +10533,7 @@
   "@settingsTwitchAccountSignedOutHint": {
     "description": "TWI-032: under the signed-out account card."
   },
-  "settingsTwitchChatPauseAnimationsSubtitle": "Animated emotes in the chat stand still. Saves battery in a busy chat.",
+  "settingsTwitchChatPauseAnimationsSubtitle": "Saves battery in a busy chat",
   "@settingsTwitchChatPauseAnimationsSubtitle": {
     "description": "Subtitle of the Twitch chat setting that stops animated emotes."
   },
@@ -10561,11 +10561,11 @@
   "@settingsTwitchLiveQuietHours": {
     "description": "Settings tile: hours during which live notifications arrive silently (TWI-050)."
   },
-  "settingsTwitchLiveQuietHoursOff": "Off: alerts with sound at any time",
+  "settingsTwitchLiveQuietHoursOff": "Notifications without sound at night",
   "@settingsTwitchLiveQuietHoursOff": {
     "description": "Subtitle of the quiet-hours tile while they are off (TWI-050)."
   },
-  "settingsTwitchLiveQuietHoursOn": "{from}–{to}: alerts arrive silently",
+  "settingsTwitchLiveQuietHoursOn": "{from}–{to}, without sound",
   "@settingsTwitchLiveQuietHoursOn": {
     "description": "Subtitle of the quiet-hours tile while they are on: the span, local time (TWI-050).",
     "placeholders": {
@@ -10583,7 +10583,7 @@
   "@settingsTwitchLiveQuietTo": {
     "description": "Quiet-hours dialog: end time row (TWI-050)."
   },
-  "settingsTwitchLiveSignIn": "Sign in to Twitch in the Streams section to get notifications.",
+  "settingsTwitchLiveSignIn": "Sign in to Twitch first",
   "@settingsTwitchLiveSignIn": {
     "description": "Subtitle of the live notifications switch when not signed in."
   },
@@ -13732,6 +13732,7 @@
   "@twitchHistoryDeleteAllAsk": {
     "description": "Question before deleting the whole history."
   },
+  "twitchHistoryDeleteAllNone": "The conversations of this profile and the recent chat go.",
   "twitchHistoryDeleteAllWhat": "All conversations of this profile go ({count}), and the recent chat with them.",
   "@twitchHistoryDeleteAllWhat": {
     "description": "What is deleted with the whole history; {count} is twitchHistoryLines.",
@@ -14004,7 +14005,7 @@
   "@twitchHistorySettings": {
     "description": "Settings page of the Twitch chat history."
   },
-  "twitchHistorySettingsHint": "What is kept, how much space it takes, deleting it",
+  "twitchHistorySettingsHint": "Keeping, syncing and deleting",
   "@twitchHistorySettingsHint": {
     "description": "Under the entry of the chat history settings."
   },
@@ -14040,7 +14041,7 @@
   "@twitchHistorySyncAsk": {
     "description": "Asked once in the history."
   },
-  "twitchHistorySyncHint": "Over your home network, your sync folder and, with Kinolune+, the cloud. Always encrypted: only the devices of your family can read it.",
+  "twitchHistorySyncHint": "Encrypted, only for the devices of your family; with Kinolune+ also through the cloud",
   "@twitchHistorySyncHint": {
     "description": "How conversations are synced."
   },

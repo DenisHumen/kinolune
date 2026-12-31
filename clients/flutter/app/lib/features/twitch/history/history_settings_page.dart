@@ -251,9 +251,10 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
               children: [
                 _SizeLine(
                   label: l.twitchHistoryTitle,
-                  value:
-                      '${formatSize(l, locale, s.bytes)}'
-                      ' · ${l.twitchHistoryLines(s.lines)}',
+                  value: s.lines == 0
+                      ? l.twitchHistoryLines(0)
+                      : '${formatSize(l, locale, s.bytes)}'
+                            ' · ${l.twitchHistoryLines(s.lines)}',
                 ),
                 _SizeLine(
                   label: l.twitchHistoryRecent,
