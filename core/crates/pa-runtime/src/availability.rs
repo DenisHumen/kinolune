@@ -346,6 +346,10 @@ impl Default for Policy {
     }
 }
 
+/// An answer this late after the network was lost was not on its way before
+/// that: the network is back.
+const LATE_ANSWER: Duration = Duration::from_secs(5);
+
 fn ms(d: Duration) -> i64 {
     i64::try_from(d.as_millis()).unwrap_or(i64::MAX)
 }
@@ -356,6 +360,8 @@ pub struct Tracker {
     policy: Policy,
     app: AppState,
     network: bool,
+    /// When the device lost its network (Unix ms).
+    offline_since_ms: i64,
     targets: BTreeMap<String, TargetState>,
     history: VecDeque<Transition>,
 }
@@ -368,6 +374,7 @@ impl Tracker {
             policy,
             app: AppState::Foreground,
             network: true,
+            offline_since_ms: 0,
             targets: BTreeMap::new(),
             history: VecDeque::new(),
         }
@@ -382,7 +389,19 @@ impl Tracker {
     /// Whether active probes run now at all.
     #[must_use]
     pub fn probing(&self) -> bool {
-        self.network && !(self.app == AppState::Background && self.policy.mobile)
+        self.network && self.awake()
+    }
+
+    /// Whether the app may probe at all where it is: not on a phone in the
+    /// background.
+    fn awake(&self) -> bool {
+        !(self.app == AppState::Background && self.policy.mobile)
+    }
+
+    /// Whether targets of `kind` are probed now. A folder of this device
+    /// needs no network (BUG-480).
+    fn probes(&self, kind: TargetKind) -> bool {
+        self.awake() && (self.network || kind == TargetKind::Local)
     }
 
     /// The interval while a target answers, in the current app state.
@@ -413,6 +432,7 @@ impl Tracker {
         let mut changed = false;
         let mut next = BTreeMap::new();
         for t in targets {
+            let probes = self.probes(t.kind);
             let state = match self.targets.remove(&t.id) {
                 Some(mut s) => {
                     if s.target != t {
@@ -420,7 +440,7 @@ impl Tracker {
                         s.target = t.clone();
                         if !t.active {
                             s.next_probe_ms = None;
-                        } else if s.next_probe_ms.is_none() && self.probing() {
+                        } else if s.next_probe_ms.is_none() && probes {
                             s.next_probe_ms = Some(now_ms);
                         }
                     }
@@ -429,7 +449,7 @@ impl Tracker {
                 None => {
                     changed = true;
                     TargetState {
-                        status: if self.network {
+                        status: if self.network || t.kind == TargetKind::Local {
                             Status::Unknown
                         } else {
                             Status::NoNetwork
@@ -440,7 +460,7 @@ impl Tracker {
                         rtt_ms: None,
                         reason: None,
                         failures: 0,
-                        next_probe_ms: (t.active && self.probing()).then_some(now_ms),
+                        next_probe_ms: (t.active && probes).then_some(now_ms),
                         target: t.clone(),
                     }
                 }
@@ -455,7 +475,7 @@ impl Tracker {
     /// Ids of the targets whose active probe is due at `now_ms`.
     #[must_use]
     pub fn due(&self, now_ms: i64) -> Vec<Target> {
-        if !self.probing() {
+        if !self.awake() {
             return Vec::new();
         }
         self.targets
@@ -468,7 +488,7 @@ impl Tracker {
     /// When the next probe is due; `None`: nothing to probe.
     #[must_use]
     pub fn next_wakeup(&self) -> Option<i64> {
-        if !self.probing() {
+        if !self.awake() {
             return None;
         }
         self.targets
@@ -488,8 +508,19 @@ impl Tracker {
         now_ms: i64,
         passive: bool,
     ) -> Option<Transition> {
-        let probing = self.probing();
-        let network = self.network;
+        let kind = self.targets.get(id).map(|s| s.target.kind)?;
+        // Somebody on the network answered, well after it was lost: it is
+        // back, and the system did not say so (BUG-480). Everything else is
+        // asked again too.
+        if !self.network
+            && kind != TargetKind::Local
+            && matches!(outcome, ProbeOutcome::Ok { .. })
+            && now_ms - self.offline_since_ms >= ms(LATE_ANSWER)
+        {
+            self.network_changed(true, now_ms);
+        }
+        let probing = self.probes(kind);
+        let network = self.network || kind == TargetKind::Local;
         let policy = self.policy;
         let base = self
             .targets
@@ -509,6 +540,7 @@ impl Tracker {
         // A failed operation while the device is offline says nothing
         // about the target.
         if !network && !matches!(outcome, ProbeOutcome::Ok { .. }) {
+            state.next_probe_ms = None;
             return None;
         }
         state.checked_at_ms = Some(now_ms);
@@ -578,10 +610,14 @@ impl Tracker {
         Some(t)
     }
 
-    /// The device lost or got its network. Offline: every target becomes
-    /// `NoNetwork` and nothing is probed. Online (or another network):
-    /// everything is probed at once, backoffs forgotten.
+    /// The device lost or got its network. Offline: every target but the
+    /// folders of this device becomes `NoNetwork` and is not probed. Online
+    /// (or another network): everything is probed at once, backoffs
+    /// forgotten.
     pub fn network_changed(&mut self, online: bool, now_ms: i64) -> Vec<Transition> {
+        if self.network && !online {
+            self.offline_since_ms = now_ms;
+        }
         self.network = online;
         let probing = self.probing();
         let ids: Vec<String> = self.targets.keys().cloned().collect();
@@ -594,6 +630,9 @@ impl Tracker {
                 }
             } else {
                 if let Some(s) = self.targets.get_mut(&id) {
+                    if s.target.kind == TargetKind::Local {
+                        continue;
+                    }
                     s.next_probe_ms = None;
                 }
                 out.extend(self.set_status(&id, Status::NoNetwork, None, now_ms, false));
@@ -603,23 +642,28 @@ impl Tracker {
     }
 
     /// The app came to the front or left it. Coming back probes
-    /// everything at once (the network may have changed while away).
+    /// everything at once (the network may have changed while away), also
+    /// what had no network: once, an answer brings the rest back.
     pub fn set_app_state(&mut self, app: AppState, now_ms: i64) {
         let was = self.app;
         self.app = app;
         if was == app {
             return;
         }
-        let probing = self.probing();
+        let awake = self.awake();
+        let network = self.network;
         let back = app == AppState::Foreground;
         let ids: Vec<String> = self.targets.keys().cloned().collect();
         for id in ids {
             let base = self.targets.get(&id).map(|s| self.base_interval(&s.target));
             if let (Some(s), Some(base)) = (self.targets.get_mut(&id), base) {
-                s.next_probe_ms = if !s.target.active || !probing {
+                let network = network || s.target.kind == TargetKind::Local;
+                s.next_probe_ms = if !s.target.active || !awake {
                     None
                 } else if back {
                     Some(now_ms)
+                } else if !network {
+                    None
                 } else {
                     // Background: no sooner than the background interval.
                     Some(s.next_probe_ms.unwrap_or(now_ms).max(now_ms + base))
@@ -628,9 +672,10 @@ impl Tracker {
         }
     }
 
-    /// Probe `id` (or every target when `None`) at once.
+    /// Probe `id` (or every target when `None`) at once: «Try again» of a
+    /// person, so also while the device is said to have no network.
     pub fn probe_now(&mut self, id: Option<&str>, now_ms: i64) {
-        let probing = self.probing();
+        let probing = self.awake();
         for s in self.targets.values_mut() {
             if id.is_none_or(|id| id == s.target.id) && s.target.active && probing {
                 s.next_probe_ms = Some(now_ms);
@@ -1039,6 +1084,51 @@ mod tests {
         t.network_changed(true, 20 * S);
         assert_eq!(t.due(20 * S).len(), 2);
         assert_eq!(t.get("a").unwrap().failures, 0);
+    }
+
+    #[test]
+    fn a_folder_of_this_device_needs_no_network() {
+        let mut t = Tracker::new(Policy::default());
+        let local = |id: &str| Target::new(id, TargetKind::Local, id);
+        t.set_targets(vec![local("here"), target("nas")], 0);
+        t.record("here", &ok(), 0, false);
+        t.record("nas", &ok(), 0, false);
+        let off = t.network_changed(false, S);
+        assert_eq!(off.len(), 1);
+        assert_eq!(t.get("here").unwrap().status, Status::Available);
+        // It is still looked at: a disk can be pulled out in a plane too.
+        assert_eq!(t.due(20 * S).len(), 1);
+        t.record("here", &down(), 20 * S, false);
+        assert_eq!(t.get("here").unwrap().status, Status::Unavailable);
+        // A folder added offline is asked as well, and says nothing about
+        // the network.
+        t.set_targets(vec![local("here"), local("new"), target("nas")], 21 * S);
+        assert_eq!(t.get("new").unwrap().status, Status::Unknown);
+        t.record("new", &ok(), 21 * S, false);
+        assert!(!t.network());
+    }
+
+    #[test]
+    fn a_network_that_came_back_unannounced_is_noticed() {
+        let mut t = Tracker::new(Policy::default());
+        t.set_targets(vec![target("a"), target("b")], 0);
+        t.record("a", &ok(), 0, false);
+        t.record("b", &ok(), 0, false);
+        t.network_changed(false, 10 * S);
+        // An answer that was on its way when the network went.
+        t.record("a", &ok(), 11 * S, true);
+        assert!(!t.network());
+        // «Try again» asks; without a network it changes nothing and stops.
+        t.probe_now(Some("b"), 12 * S);
+        assert_eq!(t.due(12 * S).len(), 1);
+        assert!(t.record("b", &down(), 12 * S, false).is_none());
+        assert!(t.due(1_000 * S).is_empty());
+        // A real answer later: the network is back, everybody is asked.
+        t.record("a", &ok(), 60 * S, true);
+        assert!(t.network());
+        assert_eq!(t.due(60 * S).len(), 1);
+        t.record("b", &ok(), 60 * S, false);
+        assert_eq!(t.get("b").unwrap().status, Status::Available);
     }
 
     #[test]
