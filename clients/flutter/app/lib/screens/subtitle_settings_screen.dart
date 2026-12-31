@@ -660,7 +660,7 @@ class _FontPill extends StatelessWidget {
                 fontFamily: family,
                 fontFamilyFallback: family == null
                     ? null
-                    : const ['sans-serif', ...kFontFallback],
+                    : [...SubtitleOverlay.fallback(font), ...kFontFallback],
                 fontFeatures: features,
                 fontWeight: FontWeight.w500,
                 color: GlassPillSurface.foreground(

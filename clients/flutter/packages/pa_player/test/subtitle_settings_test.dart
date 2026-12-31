@@ -150,6 +150,16 @@ void main() {
     });
   });
 
+  test('each font has a family of its own on an iPhone (BUG-445)', () {
+    final firsts = <String>{};
+    for (final font in SubtitleFont.values) {
+      final (family, _) = SubtitleOverlay.family(font);
+      final fallback = SubtitleOverlay.fallback(font);
+      expect(fallback.isEmpty, family == null, reason: font.name);
+      if (family != null) expect(firsts.add(fallback.first), isTrue);
+    }
+  });
+
   group('SystemCaptionStyle', () {
     test('reads the Android channel map (signed ARGB ints)', () {
       final s = SystemCaptionStyle.fromMap({
