@@ -92,6 +92,10 @@ abstract class PadActions {
   void padLost({required bool drove});
 }
 
+/// A gamepad is in the hands: it was what the person pressed last (DSN-068).
+/// The signs of the buttons on the screen follow it.
+final gamepadDrives = ValueNotifier<bool>(false);
+
 /// A key that is down.
 class _Held {
   _Held(this.key, this.gamepad, {this.stick = false});
@@ -183,8 +187,16 @@ class GamepadInput {
     PhysicalKeyboardKey.arrowDown,
   );
 
+  void _otherInput() {
+    if (TvInputSignal.instance.last
+        case TvInputSource.keys || TvInputSource.pointer) {
+      gamepadDrives.value = false;
+    }
+  }
+
   void start() {
     if (_sub != null) return;
+    TvInputSignal.instance.addListener(_otherInput);
     _sub = (_input ?? systemPadInput()).listen(_on);
     // Its own input comes with its own losses.
     final lost = _lost ?? (_input == null ? systemPadLost() : null);
@@ -196,6 +208,7 @@ class GamepadInput {
           _latest == gamepad &&
           TvInputSignal.instance.last != TvInputSource.keys &&
           TvInputSignal.instance.last != TvInputSource.pointer;
+      if (_latest == gamepad) gamepadDrives.value = false;
       actions.padLost(drove: drove);
     });
     // Behind another window the buttons may not be reported at all.
@@ -208,6 +221,8 @@ class GamepadInput {
 
   void stop() {
     _letAllGo();
+    TvInputSignal.instance.removeListener(_otherInput);
+    gamepadDrives.value = false;
     unawaited(_sub?.cancel());
     unawaited(_lostSub?.cancel());
     _lifecycle?.dispose();
@@ -276,6 +291,7 @@ class GamepadInput {
   void _use(_Pad pad) {
     _latest = pad.id;
     _used.add(pad.id);
+    gamepadDrives.value = true;
   }
 
   void _button(_Pad pad, GamepadButton button) {

@@ -12,6 +12,7 @@ import 'package:gamepads/gamepads.dart' show GamepadAxis, GamepadButton;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart';
 import 'package:kinolune/tv_mode/gamepad_input.dart';
+import 'package:kinolune/tv_mode/tv_input_signal.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/tv_focus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -94,6 +95,32 @@ void main() {
     );
     await t.pump();
   }
+
+  // DSN-068: the signs of the buttons follow what the person holds.
+  testWidgets('the screen knows whether a gamepad is in the hands', (t) async {
+    TvInputSignal.instance.attach();
+    addTearDown(TvInputSignal.instance.detach);
+    await start(t);
+    expect(gamepadDrives.value, isFalse);
+    down(GamepadButton.a);
+    up(GamepadButton.a);
+    await t.pump();
+    expect(gamepadDrives.value, isTrue);
+    // The remote or the keyboard takes over.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    expect(gamepadDrives.value, isFalse);
+    down(GamepadButton.dpadDown, 'one');
+    up(GamepadButton.dpadDown, 'one');
+    await t.pump();
+    down(GamepadButton.a, 'one');
+    up(GamepadButton.a, 'one');
+    await t.pump();
+    expect(gamepadDrives.value, isTrue);
+    // It ran out of power.
+    lost.add('one');
+    await t.pump();
+    expect(gamepadDrives.value, isFalse);
+  });
 
   // BUG-407: the app listens while its widgets are made; the first of them
   // get a place only with the first frame.

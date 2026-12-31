@@ -175,6 +175,7 @@ class PlayerScreen extends StatefulWidget {
     this.tvLayout = false,
     this.tvActions,
     this.tvChanges,
+    this.gamepad,
     this.onSubtitleSettings,
     this.arrowChapters = false,
     this.onArrowDown,
@@ -311,6 +312,9 @@ class PlayerScreen extends StatefulWidget {
   /// left, in place of the subtitles and the sound (a stream has neither,
   /// DSN-072).
   final List<Widget> Function(BuildContext context, TvChoose choose)? tvActions;
+
+  /// Whether a gamepad is what the person presses now; null: there is none.
+  final ValueListenable<bool>? gamepad;
 
   /// When [tvActions] may be others.
   final Listenable? tvChanges;
@@ -3485,6 +3489,7 @@ class _SkipButtonLayer extends StatelessWidget {
         state.barHeight,
         state.sleepTimer,
         state.skipOffer,
+        ?state.widget.gamepad,
       ]),
       builder: (context, _) {
         final tv = state._tvPanel;
@@ -3516,6 +3521,7 @@ class _SkipButtonLayer extends StatelessWidget {
             onSkip: state.skipSegment,
             focusNode: state._skipFocus,
             lit: tv,
+            gamepad: state.widget.gamepad?.value ?? false,
           ),
         );
       },

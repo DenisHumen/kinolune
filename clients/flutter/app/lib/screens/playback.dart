@@ -41,6 +41,7 @@ import 'playback_skip.dart';
 import 'playback_trickplay.dart';
 import 'routes.dart' show openItem;
 import 'video_opening.dart';
+import '../tv_mode/gamepad_input.dart' show gamepadDrives;
 import '../tv_mode/quick_menu/quick_menu.dart' show quickMenuOverFilm;
 import '../tv_mode/tv_input_signal.dart';
 import '../theme/kinolune_theme.dart';
@@ -425,6 +426,7 @@ Future<void> _playVideo(
               .captionsAfterSkip
               .value,
           filmHaptics: true,
+          gamepad: gamepadDrives,
           request: request,
           engineFactory: engineRef.wrap(
             display.wrap(
