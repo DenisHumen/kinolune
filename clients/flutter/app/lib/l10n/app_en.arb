@@ -2367,9 +2367,27 @@
       }
     }
   },
+  "eqBandKhz": "{band} kHz",
+  "@eqBandKhz": {
+    "description": "MUS-015: the name of an equalizer band.",
+    "placeholders": {
+      "band": {
+        "type": "String"
+      }
+    }
+  },
   "eqBitPerfectNote": "Changes the sound: with the equalizer on, playback is no longer bit-perfect.",
   "@eqBitPerfectNote": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
+  },
+  "eqDecibels": "{gain} dB",
+  "@eqDecibels": {
+    "description": "MUS-015: how much a band is raised or lowered.",
+    "placeholders": {
+      "gain": {
+        "type": "String"
+      }
+    }
   },
   "eqEnabled": "Equalizer",
   "@eqEnabled": {
@@ -3972,7 +3990,7 @@
   "@healthSettingsTile": {
     "description": "Settings → Diagnostics: row that opens the health screen (UI-044)."
   },
-  "healthSettingsTileSubtitle": "Sources, space, sync, updates",
+  "healthSettingsTileSubtitle": "Sources, space, sync",
   "@healthSettingsTileSubtitle": {
     "description": "Subtitle of the health row in Settings."
   },
@@ -4129,7 +4147,7 @@
   "@healthUpdatesStore": {
     "description": "Health screen: store builds."
   },
-  "homeAddSource": "Add a source",
+  "homeAddSource": "Add movies",
   "@homeAddSource": {
     "description": "Empty Home: the main button that opens the add-source dialog."
   },
@@ -4242,6 +4260,10 @@
   "@homeTraktWatchlist": {
     "description": "Trakt (SYNC-011)."
   },
+  "homeTryDemo": "Look around with sample movies",
+  "@homeTryDemo": {
+    "description": "Button of an empty Home: opens the built-in sample library. Short."
+  },
   "homeUpNext": "Up Next",
   "@homeUpNext": {
     "description": "Home row: the next episode of shows the user finished an episode of."
@@ -4249,6 +4271,10 @@
   "installCountNoticeBody": "Once a day Kinolune tells our server that it is installed: the platform, the app version and a random number that changes every day. No account, no device id, nothing about your library or what you watch.",
   "@installCountNoticeBody": {
     "description": "SUB-030: what is sent"
+  },
+  "installCountNoticeShort": "Once a day, with nothing about you or your library.",
+  "@installCountNoticeShort": {
+    "description": "SUB-030: the one line of the home card; the rest is behind «More»"
   },
   "installCountNoticeTitle": "Counting installs",
   "@installCountNoticeTitle": {
@@ -4529,7 +4555,7 @@
   "@libraryDeleteTrashed": {
     "description": "LIB-029: snackbar after a delete to the trash."
   },
-  "libraryEmptyHint": "Add a source in Settings and scan your library",
+  "libraryEmptyHint": "Show the folder or the server they are on",
   "libraryFavoriteAdded": "Added to favorites",
   "libraryFavoriteRemoved": "Removed from favorites",
   "libraryFilterAll": "All",
@@ -5120,6 +5146,10 @@
   "@menuWindow": {
     "description": "macOS menu bar: the Window menu."
   },
+  "musicAddSource": "Add music",
+  "@musicAddSource": {
+    "description": "Button of an empty Music page: shows the app where the music is."
+  },
   "musicAddToPlaylist": "Add to playlist",
   "musicAddToQueue": "Add to queue",
   "musicAlbumCount": "{count, plural, one{{count} album} other{{count} albums}}",
@@ -5200,7 +5230,7 @@
       }
     }
   },
-  "musicEmptyMessage": "Folders with audio files are picked up by the scan.",
+  "musicEmptyMessage": "Show the folder or the server it is on",
   "musicEmptyTitle": "No music yet",
   "musicEpLabel": "EP",
   "@musicEpLabel": {
@@ -6857,6 +6887,10 @@
     }
   },
   "plusPaywallAnnual": "Yearly",
+  "plusPaywallElsewhere": "Your account already has Kinolune+: it was bought in another store or on the site. Everything works here too, there is nothing to buy.",
+  "@plusPaywallElsewhere": {
+    "description": "Page of the subscription, in place of the prices: the signed-in account has it from another store."
+  },
   "plusPaywallErrorAlreadyOwned": "You already have Kinolune+. Tap «Restore purchases».",
   "plusPaywallErrorNetwork": "No connection to the store. Check the internet and try again.",
   "plusPaywallErrorNotAllowed": "Purchases are turned off on this device.",
@@ -6864,15 +6898,31 @@
   "plusPaywallErrorUnavailable": "This plan isn't available for your account.",
   "plusPaywallErrorUnknown": "The purchase didn't go through. Try again.",
   "plusPaywallFeaturePush": "Instant notifications on all your devices",
+  "plusPaywallFeaturePushHow": "A download is ready: you know it on any device, even with the app closed",
+  "@plusPaywallFeaturePushHow": {
+    "description": "The same, under notifications."
+  },
   "plusPaywallFeatureRemote": "Your library away from home",
+  "plusPaywallFeatureRemoteHow": "With the free Kinolune server on your computer or NAS",
+  "@plusPaywallFeatureRemoteHow": {
+    "description": "Page of the subscription, small, under the first thing it gives: what it needs."
+  },
   "plusPaywallFeatureSync": "Cloud sync between your devices",
+  "plusPaywallFeatureSyncHow": "Your place in every film and your sources, encrypted so that we cannot read them",
+  "@plusPaywallFeatureSyncHow": {
+    "description": "The same, under cloud sync."
+  },
   "plusPaywallFree": "Everything that works on your own devices stays free forever.",
   "plusPaywallLegalAppStore": "Payment is charged to your Apple Account. The subscription renews automatically unless you cancel it at least 24 hours before the end of the current period. Manage or cancel it in your App Store account settings.",
   "plusPaywallLegalPlayStore": "Payment is charged to your Google Play account. The subscription renews automatically until you cancel it. Manage or cancel it in Google Play → Payments and subscriptions.",
   "plusPaywallLegalTrial": "Cancel during the free trial and you won't be charged.",
   "plusPaywallLoadError": "Couldn't load the plans from the store.",
+  "plusPaywallManage": "Manage subscription",
+  "@plusPaywallManage": {
+    "description": "Page of the subscription, for who has it: opens the subscriptions of the App Store or Google Play."
+  },
   "plusPaywallMonthly": "Monthly",
-  "plusPaywallNoPlans": "Kinolune+ isn't sold in your store's region yet.",
+  "plusPaywallNoPlans": "The store sent no prices. Try again in a minute. If nothing changes, Kinolune+ may not be sold in your region.",
   "plusPaywallNothingToRestore": "No purchases to restore for this store account.",
   "plusPaywallPending": "Waiting for the purchase to be approved. Kinolune+ turns on by itself when it is.",
   "plusPaywallPerMonth": "{price} / month",
@@ -6896,6 +6946,14 @@
   "plusPaywallRestore": "Restore purchases",
   "plusPaywallRestored": "Purchases restored",
   "plusPaywallRetry": "Try again",
+  "plusPaywallSignIn": "Sign in",
+  "@plusPaywallSignIn": {
+    "description": "Button of the subscription page after the purchase, when nobody is signed in."
+  },
+  "plusPaywallSignInWhy": "One step left: sign in, and the subscription works on all your devices",
+  "@plusPaywallSignInWhy": {
+    "description": "Under the subscription that was just bought without an account."
+  },
   "plusPaywallStartTrial": "Try free",
   "plusPaywallSubscribe": "Subscribe",
   "plusPaywallTerms": "Terms of use",
@@ -8044,6 +8102,10 @@
   "@scrobbleSubtitle": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
   },
+  "scrobbleSubtitleListenbrainz": "ListenBrainz: what you listen to goes to your own account",
+  "@scrobbleSubtitleListenbrainz": {
+    "description": "The same as scrobbleSubtitle in a build that has no Last.fm key."
+  },
   "scrobbleTitle": "Scrobbling",
   "@scrobbleTitle": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
@@ -8557,6 +8619,10 @@
   "serverOsChecking": "Checking for updates…",
   "@serverOsChecking": {
     "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsDisksBusy": "Data is being copied between the server’s disks. After a restart this may begin again.",
+  "@serverOsDisksBusy": {
+    "description": "Before a restart of Kinolune OS: a disk of the server is being replaced or a second copy is made (BUG-397)."
   },
   "serverOsDownloading": "Downloading the update…",
   "@serverOsDownloading": {
@@ -9654,7 +9720,7 @@
     "description": "Frame rate choice: never switch the TV (PLAY-AND-005)."
   },
   "settingsGroupAbout": "About",
-  "settingsGroupAboutSubtitle": "Version, updates, health check, storage and diagnostics",
+  "settingsGroupAboutSubtitle": "Version, health check, storage and diagnostics",
   "settingsGroupDevices": "Devices & sync",
   "settingsGroupDevicesSubtitle": "Other screens, downloads",
   "settingsGroupInterface": "Language & interface",
@@ -9675,7 +9741,7 @@
   "settingsGroupPlaybackSubtitle": "Player, subtitles, skipping, shows, trailers, music",
   "settingsGroupProfile": "Profile",
   "settingsGroupProfileSubtitle": "Who is watching, parental controls, privacy",
-  "settingsGroupTwitchSubtitle": "Streams, chat, notifications, archive",
+  "settingsGroupTwitchSubtitle": "Streams, chat, notifications",
   "settingsHapticsFilm": "Vibrate with the sound",
   "@settingsHapticsFilm": {
     "description": "PLAY-023: a switch; the phone vibrates with the loud bass of a film."
@@ -10377,7 +10443,7 @@
   },
   "settingsSourcesTitle": "Sources",
   "settingsSshRsaKeys": "RSA keys for SFTP",
-  "settingsSshRsaKeysSubtitle": "Accept RSA server and login keys. The RSA library has a known unfixed weakness (RUSTSEC-2023-0071, Marvin attack): turn this off if you do not need RSA.",
+  "settingsSshRsaKeysSubtitle": "Older servers and keys need RSA. It has a known weakness (RUSTSEC-2023-0071): if everything works without it, leave it off.",
   "@settingsSshRsaKeysSubtitle": {
     "description": "Keep RUSTSEC-2023-0071 as is."
   },
@@ -11291,7 +11357,7 @@
   "@sourcesKindNfsHint": {
     "description": "Under the NFS kind."
   },
-  "sourcesKindPlaylistHint": "A link or a file with a list of films",
+  "sourcesKindPlaylistHint": "A link or a file",
   "@sourcesKindPlaylistHint": {
     "description": "Under the M3U playlist kind."
   },
@@ -11453,7 +11519,7 @@
   "@sourcesPlaylistHint": {
     "description": "Example playlist link in the empty field."
   },
-  "sourcesPlaylistNote": "Films by the links of the playlist go to the library and play over the network. TV channels are left out.",
+  "sourcesPlaylistNote": "Files from the playlist's links go to the library and play over the network. Live TV channels are left out. Links of a playlist from the Internet are not opened when they lead into the home network or to this device.",
   "sourcesPlaylistPick": "Choose an .m3u file",
   "@sourcesPlaylistPick": {
     "description": "Button: pick a playlist file on this device."
@@ -12038,6 +12104,10 @@
   "subtitlesOnlineSubdlKeyHint": "SubDL is a second source of subtitles. Get a free key at subdl.com (sign in → API) and paste it here; without it only OpenSubtitles is searched.",
   "@subtitlesOnlineSubdlKeyHint": {
     "description": "Settings, subtitles from the internet: hint under the SubDL key field (PLAY-016)."
+  },
+  "subtitlesOnlineSubdlOnly": "Open the player, then Subtitles → Find subtitles. They come from SubDL.com; no account is needed.",
+  "@subtitlesOnlineSubdlOnly": {
+    "description": "Settings, in a build with no OpenSubtitles key: the whole page of internet subtitles."
   },
   "subtitlesOnlineSubtitle": "In the player: Subtitles → Find subtitles. The source is OpenSubtitles.com.",
   "subtitlesOnlineTitle": "Subtitles from the internet",

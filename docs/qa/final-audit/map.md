@@ -163,6 +163,7 @@
 | `clients/flutter/packages/pa_player_apple_none/` | Заглушка для сборок без него | — | — | — | — | · |
 | `clients/flutter/packages/pa_purchases/` | Покупки: общий слой | — | — | — | — | — |
 | `clients/flutter/packages/pa_store_billing/` | Покупки: шов магазинов | — | — | — | — | — |
+| `clients/flutter/packages/pa_store_billing_native/` | Покупки через StoreKit | — | — | — | — | — |
 | `clients/flutter/packages/pa_store_billing_revenuecat/` | Покупки через RevenueCat | — | — | — | — | — |
 | `clients/flutter/packages/pa_ui_sounds/` | Звуки интерфейса | — | — | — | — | — |
 

@@ -13,6 +13,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/settings_screen.dart';
@@ -474,6 +475,11 @@ void main() {
     await t.tap(_group('devices'));
     await settle(t, 6);
     expect(_section('trakt'), findsNothing);
+    if (!AppFlavor.keylessServices) {
+      // A store build does not name it at all (PKG-013).
+      s.traktSync?.dispose();
+      return _close(t);
+    }
     // The own app is still there for whoever opens the rare rows.
     await _tapSwitch(t, 'devices');
     expect(_section('trakt'), findsOneWidget);

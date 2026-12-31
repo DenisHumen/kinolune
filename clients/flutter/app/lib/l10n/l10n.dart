@@ -17,6 +17,25 @@ extension L10nContext on BuildContext {
   AppLocalizations get l10n => AppLocalizations.of(this);
 }
 
+/// The names the app itself gives a new «Личное» and the folder on the
+/// device, in every language. They are stored in the language of that moment,
+/// on this device or on another one of the family.
+final Map<String, String Function(AppLocalizations)> _defaultNames = {
+  for (final locale in AppLocalizations.supportedLocales)
+    for (final name in [
+      (AppLocalizations l) => l.filesPersonalName,
+      (AppLocalizations l) => l.filesStorageDevice,
+    ])
+      name(lookupAppLocalizations(locale)): name,
+};
+
+extension PlaceNames on AppLocalizations {
+  /// How a library or a source called [stored] is shown (BUG-437): a name
+  /// the app gave follows the language, a name of the user stays as it is.
+  String placeName(String stored) =>
+      _defaultNames[stored]?.call(this) ?? stored;
+}
+
 /// Android's standard pseudo-locale: accented, ~40 % longer English generated
 /// from app_en.arb by `dart run tool/pseudo_l10n.dart`. Offered in Settings in
 /// debug builds; also picked when the device itself is set to en-XA.

@@ -43,6 +43,30 @@ class SubtitleOverlay extends StatelessWidget {
         ),
       };
 
+  /// Families to try when the system has no font under the name of [family]:
+  /// iPhone, iPad and Mac (the ones of `SubtitleStyle` in AlphaPlayerKit where
+  /// they have Cyrillic letters), then Windows.
+  static List<String> fallback(SubtitleFont font) => switch (font) {
+    SubtitleFont.sansSerif || SubtitleFont.smallCaps => const [],
+    SubtitleFont.serif => const ['Georgia', 'sans-serif'],
+    SubtitleFont.monospace => const ['Menlo', 'Consolas', 'sans-serif'],
+    SubtitleFont.casual => const [
+      'Chalkboard SE',
+      'Comic Sans MS',
+      'sans-serif',
+    ],
+    SubtitleFont.cursive => const [
+      'Snell Roundhand',
+      'Segoe Script',
+      'sans-serif',
+    ],
+    SubtitleFont.condensed => const [
+      'Arial Narrow',
+      'DIN Condensed',
+      'sans-serif',
+    ],
+  };
+
   /// Height of the frame subtitles are laid out in: a 16:9 picture that
   /// fits [size], centred. On a landscape screen that is the whole height;
   /// on a phone in portrait it is the band where a 16:9 video plays, so the
@@ -72,9 +96,7 @@ class SubtitleOverlay extends StatelessWidget {
             fontSize: size,
             height: 1.25,
             fontFamily: fontFamily,
-            fontFamilyFallback: fontFamily == null
-                ? null
-                : const ['sans-serif'],
+            fontFamilyFallback: fontFamily == null ? null : fallback(a.font),
             fontFeatures: features,
             fontWeight: FontWeight.w500,
             decoration: TextDecoration.none,

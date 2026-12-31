@@ -22,7 +22,7 @@ var poolNameRE = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
 
 // goalNeeds is the smallest number of disks of a goal (storage.Compute): only
 // to say in words why the server refused a plan.
-var goalNeeds = map[string]int{"max_space": 1, "mirror": 2, "balanced": 2, "safe": 3}
+var goalNeeds = map[string]int{"max_space": 1, "mirror": 2, "balanced": 2, "safe": 3, "archive": 2}
 
 // sameNames tells whether typed names exactly the disks, in any order.
 func sameNames(typed string, names []string) bool {
@@ -363,7 +363,8 @@ func (m *Model) create(w *newPool, p *page, eraseCopies bool) tea.Cmd {
 	if !poolNameRE.MatchString(name) {
 		return m.refuse(p, "name", m.t("pool.bad_name"))
 	}
-	if _, taken := m.findPool(name); taken {
+	_, taken := m.findPool(name)
+	if _, archive := m.findArchive(name); taken || archive {
 		return m.refuse(p, "name", m.t("pool.name_taken", "name", name))
 	}
 	if len(list) != len(w.ids) {
@@ -412,6 +413,9 @@ func (m *Model) create(w *newPool, p *page, eraseCopies bool) tea.Cmd {
 			if open {
 				m.forget(secStorage)
 				m.stacks[secStorage] = []*page{m.root(secStorage), m.poolPage(name)}
+				if w.goal == "archive" {
+					m.stacks[secStorage][1] = m.archivePage(name)
+				}
 			}
 			m.say(m.t("pool.created", "name", name), false)
 			return m.refresh(false)

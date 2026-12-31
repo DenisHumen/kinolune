@@ -95,7 +95,7 @@ Future<void> uploadToLibrary(
     picked,
     target.$1,
     target.$2,
-    placeName: library.name,
+    placeName: context.l10n.placeName(library.name),
   );
 }
 
@@ -113,10 +113,10 @@ Future<void> openPersonalFiles(
   await openFiles(
     context,
     sourceId: target.$1,
-    sourceName: name,
+    sourceName: context.l10n.placeName(name),
     dir: target.$2,
     root: target.$2,
-    title: library.name,
+    title: context.l10n.placeName(library.name),
     personalLibrary: library.id,
   );
 }

@@ -237,6 +237,24 @@ void main() {
       await settle(t, 8);
       final card = find.byKey(const ValueKey('home-install-count-notice'));
       expect(card, findsOneWidget);
+      // One line; the whole of it is behind «Подробнее» (BUG-436).
+      expect(find.text(_ru.installCountNoticeShort), findsOneWidget);
+      expect(find.text(_ru.installCountNoticeBody), findsNothing);
+      if (empty) {
+        // Right under the profile button, with no second empty strip.
+        final profile = find.byKey(const ValueKey('top-profile'));
+        final under = profile.evaluate().isEmpty
+            ? 0.0
+            : t.getBottomLeft(profile).dy;
+        expect(t.getTopLeft(card).dy, lessThan(under + 100));
+      }
+      final more = find.byKey(const ValueKey('install-count-notice-more'));
+      if (Scrollable.maybeOf(t.element(more)) != null) {
+        Scrollable.ensureVisible(t.element(more), alignment: 0.5);
+        await settle(t, 4);
+      }
+      await t.tap(more);
+      await settle(t, 4);
       expect(find.text(_ru.installCountNoticeBody), findsOneWidget);
       expect(find.text(_ru.installCountNoticeWhere), findsOneWidget);
       expect(c.prefs.values[Preferences.installCountNotice], 'shown');

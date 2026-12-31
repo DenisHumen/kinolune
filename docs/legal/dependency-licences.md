@@ -3,16 +3,16 @@
 
 # Лицензии зависимостей (сгенерированная таблица)
 
-Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `026336a14246`.
+Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `f1d0a39a43ca`.
 
 ## Сводка
 
 | Группа | Сколько | Лицензии |
 |---|---|---|
-| Rust: В приложениях (pa-frb, pa-ffi) | 645 | MIT OR Apache-2.0 — 344, MIT — 118, Apache-2.0 OR MIT — 87, Unicode-3.0 — 18, MPL-2.0 — 9, Apache-2.0 — 7, Zlib OR Apache-2.0 OR MIT — 7, Unlicense OR MIT — 6, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT — 5, BSD-3-Clause — 5, ISC — 5, Apache-2.0 OR ISC OR MIT — 3, MIT OR Apache-2.0 OR Zlib — 3, Unlicense — 3, Zlib — 3, (MIT OR Apache-2.0) AND Unicode-3.0 — 2, BSD-2-Clause OR Apache-2.0 OR MIT — 2, BSD-3-Clause OR MIT OR Apache-2.0 — 2, CDLA-Permissive-2.0 — 2, MIT OR Apache-2.0 OR LGPL-2.1-or-later — 2, (MIT OR Apache-2.0) AND IJG — 1, 0BSD OR MIT OR Apache-2.0 — 1, Apache-2.0 (license-file) — 1, Apache-2.0 AND ISC — 1, Apache-2.0 OR BSL-1.0 — 1, BSD-2-Clause — 1, CC0-1.0 — 1, CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception — 1, CC0-1.0 OR MIT-0 OR Apache-2.0 — 1, MIT OR Apache-2.0 OR BSD-1-Clause — 1, MIT OR BSD-3-Clause — 1, MIT OR Zlib OR Apache-2.0 — 1 |
+| Rust: В приложениях (pa-frb, pa-ffi) | 664 | MIT OR Apache-2.0 — 354, MIT — 120, Apache-2.0 OR MIT — 89, Unicode-3.0 — 18, Zlib OR Apache-2.0 OR MIT — 10, MPL-2.0 — 9, Apache-2.0 — 8, Unlicense OR MIT — 6, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT — 5, BSD-3-Clause — 5, ISC — 5, Apache-2.0 OR ISC OR MIT — 3, MIT OR Apache-2.0 OR Zlib — 3, Unlicense — 3, Zlib — 3, (MIT OR Apache-2.0) AND Unicode-3.0 — 2, BSD-2-Clause OR Apache-2.0 OR MIT — 2, BSD-3-Clause OR MIT OR Apache-2.0 — 2, CDLA-Permissive-2.0 — 2, MIT OR Apache-2.0 OR LGPL-2.1-or-later — 2, (MIT OR Apache-2.0) AND IJG — 1, 0BSD OR MIT OR Apache-2.0 — 1, Apache-2.0 (license-file) — 1, Apache-2.0 AND ISC — 1, Apache-2.0 OR BSL-1.0 — 1, BSD-2-Clause — 1, BSD-2-Clause OR MIT OR Apache-2.0 — 1, CC0-1.0 — 1, CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception — 1, CC0-1.0 OR MIT-0 OR Apache-2.0 — 1, MIT OR Apache-2.0 OR BSD-1-Clause — 1, MIT OR BSD-3-Clause — 1, MIT OR Zlib OR Apache-2.0 — 1 |
 | Rust: Только в сервере (pa-server) | 12 | MIT OR Apache-2.0 — 7, MIT — 4, MIT AND BSD-3-Clause — 1 |
-| Rust: Только сборка, тесты и инструменты | 62 | MIT OR Apache-2.0 — 31, MIT — 15, Apache-2.0 OR MIT — 8, Apache-2.0 — 3, Zlib OR Apache-2.0 OR MIT — 3, BSD-2-Clause OR MIT OR Apache-2.0 — 1, MIT-0 — 1 |
-| Dart/Flutter: пакеты pub.dev | 198 | BSD-3-Clause — 134, MIT — 49, Apache-2.0 — 6, Apache-2.0 AND BSD-3-Clause — 3, MPL-2.0 — 2, Apache-2.0 AND MIT AND BSD-3-Clause — 1, BSD-2-Clause — 1, MIT AND BSD-3-Clause — 1, MIT AND Zlib AND BSD-3-Clause — 1 |
+| Rust: Только сборка, тесты и инструменты | 43 | MIT OR Apache-2.0 — 21, MIT — 13, Apache-2.0 OR MIT — 6, Apache-2.0 — 2, MIT-0 — 1 |
+| Dart/Flutter: пакеты pub.dev | 201 | BSD-3-Clause — 137, MIT — 49, Apache-2.0 — 6, Apache-2.0 AND BSD-3-Clause — 3, MPL-2.0 — 2, Apache-2.0 AND MIT AND BSD-3-Clause — 1, BSD-2-Clause — 1, MIT AND BSD-3-Clause — 1, MIT AND Zlib AND BSD-3-Clause — 1 |
 | Нативные библиотеки | 33 | Apache-2.0 — 5, LGPL-2.1-or-later — 5, MIT — 4, BSD-2-Clause — 2, BSD-3-Clause — 2, BSD-3-Clause (build-time only) — 2, Apache-2.0 AND MIT (headers) — 1, Apache-2.0 OR MIT — 1, BSD-3-Clause (header) — 1, BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 — 1, FTL — 1, GPL-3.0-or-later WITH GCC-exception-3.1 — 1, ISC — 1, LicenseRef-MSVC-Redistributable — 1, MIT (PNP ID data: XFree86-1.0) — 1, MIT (generator); generated loader: CC0-1.0 / Apache-2.0 — 1, MIT (headers) — 1, MIT OR Apache-2.0 OR BSL-1.0 — 1, Zlib — 1 |
 | Референсы `LicenseRef-Reference-Only` | 3 | только в `docs/design/references/`, в сборки не входят |
 
@@ -65,22 +65,22 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | android_file_picker | 2.1.6 | MIT | transitive | app |
 | archive | 4.7.1 | MIT AND Zlib AND BSD-3-Clause | transitive | app |
 | args | 2.7.0 | BSD-3-Clause | transitive | app, pa_library |
-| async | 2.13.1 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
+| async | 2.13.1 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | audio_metadata_reader | 1.8.1 | MIT | transitive | app, pa_library |
-| boolean_selector | 2.1.2 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
+| boolean_selector | 2.1.2 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | build_cli_annotations | 2.1.1 | MIT | transitive | app, pa_library |
 | camera | 0.12.2 | BSD-3-Clause | transitive | app |
 | camera_android_camerax | 0.7.6+1 | BSD-3-Clause | transitive | app |
 | camera_avfoundation | 0.11.1 | BSD-3-Clause | transitive | app |
 | camera_platform_interface | 2.15.0 | BSD-3-Clause | transitive | app |
 | camera_web | 0.3.6 | BSD-3-Clause | transitive | app |
-| characters | 1.4.1 | BSD-3-Clause | transitive | app, pa_store_billing_revenuecat |
+| characters | 1.4.1 | BSD-3-Clause | transitive | app, pa_store_billing_native, pa_store_billing_revenuecat |
 | charset | 2.0.1 | Apache-2.0 | transitive | app, pa_library |
 | cli_config | 0.2.0 | BSD-3-Clause | transitive | pa_library |
 | cli_util | 0.6.0 | BSD-3-Clause | transitive | app, pa_library |
-| clock | 1.1.3 | Apache-2.0 | transitive | app, pa_library, pa_store_billing_revenuecat |
+| clock | 1.1.3 | Apache-2.0 | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | code_assets | 2.2.0 | BSD-3-Clause | transitive | app, pa_library |
-| collection | 1.19.1 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
+| collection | 1.19.1 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | connectivity_plus | 7.3.2 | BSD-3-Clause | direct main | app |
 | connectivity_plus_platform_interface | 2.1.0 | BSD-3-Clause | transitive | app |
 | convert | 3.1.2 | BSD-3-Clause | transitive | pa_library |
@@ -92,7 +92,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | dbus | 0.8.1 | MPL-2.0 | direct main | app |
 | desktop_drop | 0.8.0 | Apache-2.0 | direct main | app |
 | equatable | 3.0.0 | MIT | transitive | pa_store_billing_revenuecat |
-| fake_async | 1.3.3 | Apache-2.0 | transitive | app, pa_store_billing_revenuecat |
+| fake_async | 1.3.3 | Apache-2.0 | transitive | app, pa_store_billing_native, pa_store_billing_revenuecat |
 | ffi | 2.2.0 | BSD-3-Clause | direct main | app, pa_library |
 | ffi_leak_tracker | 0.1.2 | BSD-3-Clause | transitive | app |
 | file | 7.0.1 | BSD-3-Clause | transitive | app, pa_library |
@@ -106,7 +106,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | file_selector_platform_interface | 2.7.0 | BSD-3-Clause | direct main | app |
 | file_selector_windows | 0.9.3+6 | BSD-3-Clause | transitive | app |
 | fixnum | 1.1.1 | BSD-3-Clause | transitive | app |
-| flutter_lints | 6.0.0 | BSD-3-Clause | direct dev | app, pa_store_billing_revenuecat |
+| flutter_lints | 6.0.0 | BSD-3-Clause | direct dev | app, pa_store_billing_native, pa_store_billing_revenuecat |
 | flutter_local_notifications | 23.0.2 | BSD-3-Clause | direct main | app |
 | flutter_local_notifications_linux | 9.0.0 | BSD-3-Clause | transitive | app |
 | flutter_local_notifications_platform_interface | 13.0.0 | BSD-3-Clause | transitive | app |
@@ -144,23 +144,26 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | image_picker_macos | 0.2.2+1 | BSD-3-Clause | transitive | app |
 | image_picker_platform_interface | 2.11.2 | BSD-3-Clause | transitive | app |
 | image_picker_windows | 0.2.2 | BSD-3-Clause | transitive | app |
+| in_app_purchase_platform_interface | 1.4.1 | BSD-3-Clause | direct main | pa_store_billing_native |
+| in_app_purchase_storekit | 0.4.17+1 | BSD-3-Clause | direct main | pa_store_billing_native |
 | intl | 0.20.3 | BSD-3-Clause | direct main | app, pa_library |
 | io | 1.1.0 | BSD-3-Clause | transitive | pa_library |
 | jni | 1.1.2 | BSD-3-Clause | transitive | app |
 | jni_flutter | 1.0.4+1 | BSD-3-Clause | transitive | app |
 | jni_util | 1.0.0 | BSD-3-Clause | transitive | app |
-| leak_tracker | 11.0.2 | BSD-3-Clause | transitive | app, pa_store_billing_revenuecat |
-| leak_tracker_flutter_testing | 3.0.10 | BSD-3-Clause | transitive | app, pa_store_billing_revenuecat |
-| leak_tracker_testing | 3.0.2 | BSD-3-Clause | transitive | app, pa_store_billing_revenuecat |
-| lints | 6.1.0 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
-| listen | 1.0.1 | BSD-3-Clause | transitive | app, pa_store_billing_revenuecat |
+| json_annotation | 4.12.0 | BSD-3-Clause | transitive | pa_store_billing_native |
+| leak_tracker | 11.0.2 | BSD-3-Clause | transitive | app, pa_store_billing_native, pa_store_billing_revenuecat |
+| leak_tracker_flutter_testing | 3.0.10 | BSD-3-Clause | transitive | app, pa_store_billing_native, pa_store_billing_revenuecat |
+| leak_tracker_testing | 3.0.2 | BSD-3-Clause | transitive | app, pa_store_billing_native, pa_store_billing_revenuecat |
+| lints | 6.1.0 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
+| listen | 1.0.1 | BSD-3-Clause | transitive | app, pa_store_billing_native, pa_store_billing_revenuecat |
 | logging | 1.3.0 | BSD-3-Clause | transitive | app, pa_library |
-| matcher | 0.12.20 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
-| material_color_utilities | 0.13.0 | Apache-2.0 | transitive | app, pa_store_billing_revenuecat |
+| matcher | 0.12.20 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
+| material_color_utilities | 0.13.0 | Apache-2.0 | transitive | app, pa_store_billing_native, pa_store_billing_revenuecat |
 | material_ui | 1.11.0 | BSD-3-Clause | direct main | app |
 | media_kit | 1.2.6 | MIT | transitive | app |
 | media_kit_libs_linux | 1.2.1 | MIT | transitive | app |
-| meta | 1.19.0 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
+| meta | 1.19.0 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | mime | 2.1.0 | BSD-3-Clause | transitive | app, pa_library |
 | native_toolchain_c | 0.19.6 | BSD-3-Clause | transitive | app, pa_library |
 | native_toolchain_rust | 1.0.7 | MIT | transitive | app, pa_library |
@@ -170,7 +173,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | package_config | 3.0.0 | BSD-3-Clause | transitive | app, pa_library |
 | package_info_plus | 10.2.2 | BSD-3-Clause | direct main | app |
 | package_info_plus_platform_interface | 4.1.0 | BSD-3-Clause | transitive | app |
-| path | 1.9.1 | BSD-3-Clause | direct main | app, pa_library, pa_store_billing_revenuecat |
+| path | 1.9.1 | BSD-3-Clause | direct main | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | path_parsing | 1.1.0 | MIT | transitive | app |
 | path_provider | 2.1.6 | BSD-3-Clause | direct main | app |
 | path_provider_android | 2.3.1 | BSD-3-Clause | transitive | app |
@@ -186,7 +189,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | permission_handler_windows | 0.2.4 | MIT | transitive | app |
 | petitparser | 7.1.0 | MIT | transitive | app, pa_library |
 | platform | 3.2.0 | BSD-3-Clause | transitive | app, pa_library |
-| plugin_platform_interface | 2.1.8 | BSD-3-Clause | transitive | app |
+| plugin_platform_interface | 2.1.8 | BSD-3-Clause | transitive | app, pa_store_billing_native |
 | pool | 1.5.3 | BSD-3-Clause | transitive | pa_library |
 | posix | 6.5.4 | MIT | transitive | app |
 | process | 5.0.6 | BSD-3-Clause | transitive | app, pa_library |
@@ -201,17 +204,17 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | shelf_web_socket | 3.0.0 | BSD-3-Clause | transitive | pa_library |
 | source_map_stack_trace | 2.1.2 | BSD-3-Clause | transitive | pa_library |
 | source_maps | 0.10.14 | BSD-3-Clause | transitive | pa_library |
-| source_span | 1.10.2 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
+| source_span | 1.10.2 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | sqlite3 | 3.9.1 | MIT | transitive | app, pa_library |
-| stack_trace | 1.12.2 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
-| stream_channel | 2.1.4 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
+| stack_trace | 1.12.2 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
+| stream_channel | 2.1.4 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | stream_transform | 2.1.2 | BSD-3-Clause | transitive | app |
-| string_scanner | 1.4.1 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
+| string_scanner | 1.4.1 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | sync_http | 0.3.1 | BSD-3-Clause | transitive | app |
 | synchronized | 3.6.1+1 | MIT | transitive | app |
-| term_glyph | 1.2.2 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
+| term_glyph | 1.2.2 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | test | 1.33.0 | BSD-3-Clause | direct dev | pa_library |
-| test_api | 0.7.14 | BSD-3-Clause | transitive | app, pa_store_billing_revenuecat |
+| test_api | 0.7.14 | BSD-3-Clause | transitive | app, pa_store_billing_native, pa_store_billing_revenuecat |
 | test_api | 0.7.15 | BSD-3-Clause | transitive | pa_library |
 | test_core | 0.6.21 | BSD-3-Clause | transitive | pa_library |
 | timezone | 0.11.2 | BSD-2-Clause | transitive | app |
@@ -232,8 +235,8 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | vector_graphics_codec | 1.2.0 | BSD-3-Clause | transitive | app |
 | vector_graphics_compiler | 1.3.6 | BSD-3-Clause | transitive | app |
 | vector_math | 2.4.3 | BSD-3-Clause | transitive | app |
-| vector_math | 2.4.4 | BSD-3-Clause | transitive | pa_store_billing_revenuecat |
-| vm_service | 15.4.0 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_revenuecat |
+| vector_math | 2.4.4 | BSD-3-Clause | transitive | pa_store_billing_native, pa_store_billing_revenuecat |
+| vm_service | 15.4.0 | BSD-3-Clause | transitive | app, pa_library, pa_store_billing_native, pa_store_billing_revenuecat |
 | wakelock_plus | 1.8.2 | BSD-3-Clause | transitive | app |
 | wakelock_plus_platform_interface | 1.7.0 | BSD-3-Clause | transitive | app |
 | watcher | 1.2.1 | BSD-3-Clause | transitive | pa_library |
@@ -274,6 +277,8 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | aho-corasick | 1.1.5 | Unlicense OR MIT |
 | allo-isolate | 0.1.27 | Apache-2.0 (license-file) |
 | allocator-api2 | 0.2.21 | MIT OR Apache-2.0 |
+| alsa | 0.9.1 | Apache-2.0 OR MIT |
+| alsa-sys | 0.3.1 | MIT |
 | android_log-sys | 0.3.2 | MIT OR Apache-2.0 |
 | android_logger | 0.15.1 | MIT OR Apache-2.0 |
 | android_system_properties | 0.1.6 | MIT OR Apache-2.0 |
@@ -317,6 +322,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | basic-toml | 0.1.10 | MIT OR Apache-2.0 |
 | bcrypt-pbkdf | 0.11.0 | MIT OR Apache-2.0 |
 | bit-vec | 0.9.1 | Apache-2.0 OR MIT |
+| bitflags | 1.3.2 | MIT OR Apache-2.0 |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
 | blake2 | 0.11.0 | MIT OR Apache-2.0 |
 | blake3 | 1.8.9 | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception |
@@ -359,6 +365,8 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | cordyceps | 0.3.5 | MIT |
 | core-foundation | 0.10.1 | MIT OR Apache-2.0 |
 | core-foundation-sys | 0.8.7 | MIT OR Apache-2.0 |
+| coreaudio-rs | 0.13.0 | MIT OR Apache-2.0 |
+| cpal | 0.16.0 | Apache-2.0 |
 | cpubits | 0.1.1 | MIT OR Apache-2.0 |
 | cpufeatures | 0.2.17 | MIT OR Apache-2.0 |
 | cpufeatures | 0.3.1 | MIT OR Apache-2.0 |
@@ -377,6 +385,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | dart-sys | 4.1.5 | MIT OR Apache-2.0 |
 | dashmap | 5.5.3 | MIT |
 | dashmap | 6.2.1 | MIT |
+| dasp_sample | 0.11.0 | MIT OR Apache-2.0 |
 | data-encoding | 2.11.1 | MIT |
 | data-encoding-macro | 0.1.21 | MIT |
 | data-encoding-macro-internal | 0.1.19 | MIT |
@@ -529,6 +538,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | lru | 0.19.2 | MIT |
 | lru-slab | 0.1.3 | MIT OR Apache-2.0 OR Zlib |
 | mac-addr | 0.3.0 | MIT |
+| mach2 | 0.4.3 | BSD-2-Clause OR MIT OR Apache-2.0 |
 | matchers | 0.2.0 | MIT |
 | md-5 | 0.10.6 | MIT OR Apache-2.0 |
 | md-5 | 0.11.0 | MIT OR Apache-2.0 |
@@ -548,7 +558,9 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | n0-error-macros | 1.0.3 | MIT OR Apache-2.0 |
 | n0-future | 0.3.2 | MIT OR Apache-2.0 |
 | n0-watcher | 1.0.1 | MIT OR Apache-2.0 |
+| ndk | 0.9.0 | MIT OR Apache-2.0 |
 | ndk-context | 0.1.1 | MIT OR Apache-2.0 |
+| ndk-sys | 0.6.0+11769913 | MIT OR Apache-2.0 |
 | netdev | 0.48.1 | MIT |
 | netlink-packet-core | 0.9.0 | MIT |
 | netlink-packet-route | 0.33.0 | MIT |
@@ -568,6 +580,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | num-bigint | 0.5.1 | MIT OR Apache-2.0 |
 | num-complex | 0.4.6 | MIT OR Apache-2.0 |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 |
+| num-derive | 0.4.2 | MIT OR Apache-2.0 |
 | num-integer | 0.1.47 | MIT OR Apache-2.0 |
 | num-iter | 0.1.46 | MIT OR Apache-2.0 |
 | num-rational | 0.4.2 | MIT OR Apache-2.0 |
@@ -576,9 +589,13 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | num_enum | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 |
 | num_enum_derive | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 |
 | objc2 | 0.6.5 | MIT |
+| objc2-audio-toolbox | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| objc2-core-audio | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| objc2-core-audio-types | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-core-foundation | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-core-services | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-encode | 4.1.0 | MIT |
+| objc2-foundation | 0.3.2 | MIT |
 | objc2-security | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-system-configuration | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | object | 0.40.0 | Apache-2.0 OR MIT |
@@ -621,6 +638,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | polyval | 0.6.2 | Apache-2.0 OR MIT |
 | polyval | 0.7.3 | Apache-2.0 OR MIT |
 | portable-atomic | 1.15.0 | Apache-2.0 OR MIT |
+| portable-atomic-util | 0.2.8 | Apache-2.0 OR MIT |
 | postcard | 1.2.0 | MIT OR Apache-2.0 |
 | postcard-derive | 0.2.3 | MIT OR Apache-2.0 |
 | potential_utf | 0.1.6 | Unicode-3.0 |
@@ -653,6 +671,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | reqwest | 0.13.5 | MIT OR Apache-2.0 |
 | rfc6979 | 0.6.0 | Apache-2.0 OR MIT |
 | ring | 0.17.14 | Apache-2.0 AND ISC |
+| ringbuf | 0.5.3 | MIT OR Apache-2.0 |
 | rsa | 0.10.0-rc.18 | MIT OR Apache-2.0 |
 | rsqlite-vfs | 0.2.0 | MIT |
 | rubato | 0.16.2 | MIT |
@@ -835,9 +854,11 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | winapi-i686-pc-windows-gnu | 0.4.0 | MIT OR Apache-2.0 |
 | winapi-util | 0.1.11 | Unlicense OR MIT |
 | winapi-x86_64-pc-windows-gnu | 0.4.0 | MIT OR Apache-2.0 |
+| windows | 0.54.0 | MIT OR Apache-2.0 |
 | windows | 0.62.2 | MIT OR Apache-2.0 |
 | windows-collections | 0.3.2 | MIT OR Apache-2.0 |
 | windows-core | 0.100.0 | MIT OR Apache-2.0 |
+| windows-core | 0.54.0 | MIT OR Apache-2.0 |
 | windows-core | 0.62.2 | MIT OR Apache-2.0 |
 | windows-future | 0.3.2 | MIT OR Apache-2.0 |
 | windows-implement | 0.100.0 | MIT OR Apache-2.0 |
@@ -850,6 +871,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | windows-native-keyring-store | 1.1.0 | MIT OR Apache-2.0 |
 | windows-numerics | 0.3.1 | MIT OR Apache-2.0 |
 | windows-registry | 0.6.1 | MIT OR Apache-2.0 |
+| windows-result | 0.1.2 | MIT OR Apache-2.0 |
 | windows-result | 0.100.0 | MIT OR Apache-2.0 |
 | windows-result | 0.4.1 | MIT OR Apache-2.0 |
 | windows-strings | 0.100.0 | MIT OR Apache-2.0 |
@@ -887,9 +909,9 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | yasna | 0.6.0 | MIT OR Apache-2.0 |
 | yoke | 0.8.4 | Unicode-3.0 |
 | yoke-derive | 0.8.4 | Unicode-3.0 |
-| zbus | 5.19.0 | MIT |
+| zbus | 5.19.2 | MIT |
 | zbus-secret-service-keyring-store | 1.0.1 | MIT OR Apache-2.0 |
-| zbus_macros | 5.19.0 | MIT |
+| zbus_macros | 5.19.2 | MIT |
 | zbus_names | 4.3.5 | MIT |
 | zcheapstr | 1.2.0 | MIT |
 | zerocopy | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT |
@@ -905,9 +927,9 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | zmij | 1.0.23 | MIT |
 | zune-core | 0.5.3 | MIT OR Apache-2.0 OR Zlib |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib |
-| zvariant | 5.15.1 | MIT |
+| zvariant | 5.15.2 | MIT |
 | zvariant_derive | 5.15.1 | MIT |
-| zvariant_utils | 4.2.0 | MIT |
+| zvariant_utils | 4.2.1 | MIT |
 
 ## Rust: Только в сервере (pa-server)
 
@@ -931,14 +953,11 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | Крейт | Версия | Лицензия |
 |---|---|---|
 | ahash | 0.8.12 | MIT OR Apache-2.0 |
-| alsa | 0.9.1 | Apache-2.0 OR MIT |
-| alsa-sys | 0.3.1 | MIT |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT |
 | bit-set | 0.11.1 | Apache-2.0 OR MIT |
 | bit-set | 0.8.0 | Apache-2.0 OR MIT |
 | bit-vec | 0.10.2 | Apache-2.0 OR MIT |
 | bit-vec | 0.8.0 | Apache-2.0 OR MIT |
-| bitflags | 1.3.2 | MIT OR Apache-2.0 |
 | borrow-or-share | 0.2.4 | MIT-0 |
 | borsh | 1.8.1 | MIT OR Apache-2.0 |
 | borsh-derive | 1.8.1 | Apache-2.0 |
@@ -947,9 +966,6 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | cc | 1.11.2 | MIT OR Apache-2.0 |
 | cfg_aliases | 0.2.2 | MIT |
 | core_detect | 1.0.0 | MIT OR Apache-2.0 |
-| coreaudio-rs | 0.13.0 | MIT OR Apache-2.0 |
-| cpal | 0.16.0 | Apache-2.0 |
-| dasp_sample | 0.11.0 | MIT OR Apache-2.0 |
 | email_address | 0.2.9 | MIT |
 | fancy-regex | 0.20.2 | MIT |
 | find-msvc-tools | 0.1.15 | MIT OR Apache-2.0 |
@@ -958,27 +974,17 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | jsonschema | 0.61.2 | MIT |
 | jsonschema-regex | 0.61.2 | MIT |
 | jsonschema-value | 0.61.2 | MIT |
-| mach2 | 0.4.3 | BSD-2-Clause OR MIT OR Apache-2.0 |
 | micromap | 0.3.0 | MIT |
-| ndk | 0.9.0 | MIT OR Apache-2.0 |
-| ndk-sys | 0.6.0+11769913 | MIT OR Apache-2.0 |
 | num-cmp | 0.1.0 | MIT OR Apache-2.0 |
-| num-derive | 0.4.2 | MIT OR Apache-2.0 |
-| objc2-audio-toolbox | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
-| objc2-core-audio | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
-| objc2-core-audio-types | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
-| objc2-foundation | 0.3.2 | MIT |
 | outref | 0.5.2 | MIT |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 |
 | pkg-config | 0.3.34 | MIT OR Apache-2.0 |
-| portable-atomic-util | 0.2.8 | Apache-2.0 OR MIT |
 | proptest | 1.12.0 | MIT OR Apache-2.0 |
 | quick-error | 1.2.3 | MIT OR Apache-2.0 |
 | rand_xorshift | 0.5.0 | MIT OR Apache-2.0 |
 | ref-cast | 1.0.27 | MIT OR Apache-2.0 |
 | ref-cast-impl | 1.0.27 | MIT OR Apache-2.0 |
 | referencing | 0.61.2 | MIT |
-| ringbuf | 0.5.3 | MIT OR Apache-2.0 |
 | rustc_version | 0.4.1 | MIT OR Apache-2.0 |
 | rusty-fork | 0.3.1 | MIT OR Apache-2.0 |
 | shlex | 2.0.1 | MIT OR Apache-2.0 |
@@ -989,6 +995,3 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | version_check | 0.9.5 | MIT OR Apache-2.0 |
 | vsimd | 0.8.0 | MIT |
 | wait-timeout | 0.2.1 | MIT OR Apache-2.0 |
-| windows | 0.54.0 | MIT OR Apache-2.0 |
-| windows-core | 0.54.0 | MIT OR Apache-2.0 |
-| windows-result | 0.1.2 | MIT OR Apache-2.0 |

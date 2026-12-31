@@ -148,7 +148,7 @@ class _ServerOsSectionState extends State<ServerOsSection> {
     }
   }
 
-  /// Both restart the machine: asked first, with who is watching.
+  /// Both restart the machine: asked first, with what it interrupts.
   Future<void> _restart(ServerOsAction action, String title) async {
     final l = context.l10n;
     final watching = _os?.watching ?? 0;
@@ -156,9 +156,11 @@ class _ServerOsSectionState extends State<ServerOsSection> {
       context: context,
       builder: (dialog) => KWindow(
         title: title,
-        message: watching > 0
-            ? '${l.serverOsRestartNote} ${l.serverOsWatching(watching)}'
-            : l.serverOsRestartNote,
+        message: [
+          l.serverOsRestartNote,
+          if (watching > 0) l.serverOsWatching(watching),
+          if (_os?.disksBusy ?? false) l.serverOsDisksBusy,
+        ].join(' '),
         actions: [
           KButton(
             autofocus: true,

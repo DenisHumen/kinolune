@@ -701,6 +701,10 @@ class AppServices extends ChangeNotifier {
   /// start (LIB-015): the app kept SMB passwords under the v0 id.
   final Map<String, String> v0SourceIds;
   final Preferences preferences;
+
+  /// Opens the built-in sample library (PKG-013), set by the app; null: there
+  /// is none to open, or this is it.
+  Future<void> Function()? openDemo;
   late final MusicPlayerController music;
 
   /// Audiobooks and their player (MUS-018), made on first use.
@@ -1987,7 +1991,21 @@ class AppServices extends ChangeNotifier {
         if (any) notifyListeners();
       }),
       currentAccountController?.cameToFront() ?? Future.value(),
+      _readTraktAgain(),
     ]);
+  }
+
+  /// The same for Trakt, whose sign-in the core keeps: what was watched
+  /// since goes there at once, not with the sync hours later.
+  Future<void> _readTraktAgain() async {
+    try {
+      if (!(await trakt?.readAgain() ?? false)) return;
+    } catch (e) {
+      debugPrint('Trakt sign-in not read again: $e');
+      return;
+    }
+    notifyListeners();
+    unawaited(traktSync?.run() ?? Future.value());
   }
 
   /// Starts the sync service if devices are paired; [initFirst] listens to

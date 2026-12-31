@@ -333,6 +333,15 @@ class _HomeScreenState extends State<HomeScreen> {
                         const FoundNearbyButton(
                           key: ValueKey('home-find-sources'),
                         ),
+                        // PKG-013: who skipped the setup and has no films
+                        // at hand still sees what the app does.
+                        if (Services.read(context).openDemo case final demo?)
+                          KButton(
+                            key: const ValueKey('home-try-demo'),
+                            label: l.homeTryDemo,
+                            icon: Icons.auto_awesome_outlined,
+                            onPressed: () => unawaited(demo()),
+                          ),
                       ],
                     ),
                   ],
@@ -345,10 +354,8 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // The round profile button of a phone stands in this corner: the
-            // first row and its «Все» begin under it (DSN-054).
-            if (NavLayout.of(context) == NavLayout.tabs)
-              const SizedBox(height: _PhoneTopFade._band - 12),
+            // Each of these keeps clear of the status bar and of the round
+            // profile button of a phone by itself (BUG-436).
             const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
             // BUG-072: another device of the user's is on the LAN.
             const GrownUpsOnly(child: HomeFamilyBanner(padTop: true)),
@@ -1174,7 +1181,7 @@ class _SourceCard extends StatelessWidget {
       height: height(d),
       child: KFocusable(
         onActivate: () => _browse(context),
-        semanticLabel: source.name,
+        semanticLabel: context.l10n.placeName(source.name),
         light: false,
         builder: (context, focused) => DecoratedBox(
           decoration: BoxDecoration(
@@ -1198,7 +1205,7 @@ class _SourceCard extends StatelessWidget {
                     children: [
                       ExcludeSemantics(
                         child: Text(
-                          source.name,
+                          context.l10n.placeName(source.name),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall,

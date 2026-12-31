@@ -172,7 +172,6 @@ struct SourcesView: View {
                 )
             }
         }
-        .padding(.horizontal, Theme.safeHorizontal)
         .padding(.vertical, Theme.safeVertical)
         .v2Background()
         .task {

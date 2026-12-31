@@ -19,7 +19,7 @@ class FakeTrakt implements TraktLink {
   set signedIn(String? name) => _account.value = name;
 
   @override
-  final bool configured;
+  bool configured;
 
   @override
   bool ownClient = false;
@@ -31,6 +31,18 @@ class FakeTrakt implements TraktLink {
   Future<void> setOwnClient(String? clientId, String? clientSecret) async {
     ownClients.add((clientId, clientSecret));
     ownClient = clientId?.isNotEmpty ?? false;
+  }
+
+  /// The name a locked device kept back; [readAgain] finds it.
+  String? keptBack;
+
+  @override
+  Future<bool> readAgain() async {
+    final name = keptBack;
+    if (name == null) return false;
+    keptBack = null;
+    _account.value = name;
+    return true;
   }
 
   @override

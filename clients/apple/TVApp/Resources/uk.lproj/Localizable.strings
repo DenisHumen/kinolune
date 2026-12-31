@@ -75,6 +75,7 @@
 "Go to Show" = "До серіалу";
 "%lld%% watched" = "Переглянуто %lld %%";
 "%lld min" = "%lld хв";
+"%lld min left" = "Залишилося %lld хв";
 "S%lld · E%lld" = "С%1$lld · Е%2$lld";
 "Season %lld" = "Сезон %lld";
 "Specials" = "Спецвипуски";
@@ -92,6 +93,11 @@
 "Cloud Sync" = "Хмарна синхронізація";
 "Included" = "Доступно";
 "Needs Kinolune+" = "Потрібна Kinolune+";
+"Free Kinolune+ until %@" = "Безкоштовний Kinolune+ — до %@";
+"Last day of free Kinolune+" = "Останній день безкоштовного Kinolune+";
+"Free Kinolune+ has ended" = "Безкоштовний Kinolune+ закінчився";
+"Nothing will be charged." = "Гроші не спишуться.";
+"Nothing was charged." = "Гроші не списано.";
 "Everything on this TV works without a subscription. These need Kinolune servers." = "На цьому телевізорі все працює без підписки. Цим функціям потрібні сервери Kinolune.";
 "Too many wrong PINs. Try again in %lld s." = "Забагато неправильних PIN. Спробуйте через %lld с.";
 "Delete" = "Видалити";

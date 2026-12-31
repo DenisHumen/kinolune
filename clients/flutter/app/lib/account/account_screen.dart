@@ -13,6 +13,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
@@ -22,6 +23,7 @@ import '../platform/form_factor.dart';
 import '../profiles/profile_avatar.dart';
 import '../services/app_services.dart';
 import '../services/external_links.dart';
+import '../store_payments.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
@@ -74,7 +76,11 @@ class AccountScreen extends StatefulWidget {
     this.pickPhoto = pickPhotoFile,
     this.subscribe,
     this.onWatch,
+    this.giftCodes = StorePayments.giftCodes,
   });
+
+  /// Whether gift codes are taken here.
+  final bool giftCodes;
 
   /// SUB-043: «Смотреть» once the other devices let this one in.
   final VoidCallback? onWatch;
@@ -573,7 +579,10 @@ class _AccountScreenState extends State<AccountScreen> {
                       ? null
                       : l.accountPagePlanLater)
                 : l.accountFeatures(
-                    features.map((f) => featureName(l, f)).join(', '),
+                    [
+                      for (final f in features)
+                        if (!_notYet.contains(f)) featureName(l, f),
+                    ].join(', '),
                   ),
             subtitleLines: 3,
             trailing: _c.busy
@@ -591,7 +600,7 @@ class _AccountScreenState extends State<AccountScreen> {
               title: l.accountSubscribe,
               onTap: widget.subscribe,
             ),
-          if (ban == null)
+          if (ban == null && widget.giftCodes)
             SettingsTile(
               key: const ValueKey('account-gift'),
               autofocus: tv && !offer,
@@ -603,7 +612,7 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
           SettingsTile(
             key: const ValueKey('account-refresh'),
-            autofocus: tv && !offer && ban != null,
+            autofocus: tv && !offer && (ban != null || !widget.giftCodes),
             icon: Icons.refresh,
             title: l.accountRefresh,
             onTap: _c.busy ? null : () => unawaited(_c.refresh()),
@@ -818,9 +827,10 @@ class _AccountScreenState extends State<AccountScreen> {
   String _statusText(AppLocalizations l, AccountSubscription s) {
     final until = s.expiresAtMs == null
         ? null
-        : MaterialLocalizations.of(context).formatMediumDate(
-            DateTime.fromMillisecondsSinceEpoch(s.expiresAtMs!),
-          );
+        // With the year: a yearly one ends on the day it was bought.
+        : DateFormat.yMMMd(Localizations.localeOf(context).toString())
+              .format(DateTime.fromMillisecondsSinceEpoch(s.expiresAtMs!))
+              .replaceAll(' ', '\u00a0');
     return switch (s.status) {
       SubscriptionStatus.none => l.accountPlanNone,
       SubscriptionStatus.expired => l.accountPlanExpired,
@@ -861,6 +871,9 @@ class _Rows extends StatelessWidget {
     );
   }
 }
+
+/// What a subscription will give one day: not promised to who pays now.
+const _notYet = {'ai', 'beta_channel', 'cosmetics', 'achievements'};
 
 /// A feature of `Entitlements` (ADR-0136 §2) in words.
 String featureName(AppLocalizations l, String feature) => switch (feature) {

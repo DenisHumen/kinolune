@@ -287,6 +287,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             name: l.settingsSearchHint,
             controller: _query,
             child: TextField(
+              autocorrect: false,
               key: const ValueKey('settings-search'),
               controller: _query,
               focusNode: _field,
@@ -1278,7 +1279,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.sourcesManage,
         l.addSourceTitle,
         l.settingsScanNow,
-        for (final s in services.sources) s.name,
+        for (final s in services.sources) l.placeName(s.name),
         if (services.reviewInbox != null) l.reviewInboxTitle,
       ],
     ),
@@ -1416,7 +1417,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
       SettingsGroup.about,
       const _AboutSection(),
       terms: [
-        l.settingsUpdatesAboutTitle,
+        _aboutTitle(l),
         l.settingsAboutApp(kAppName),
         l.settingsOnboarding,
         l.healthSettingsTile,
@@ -1507,10 +1508,12 @@ List<_Entry> _settingsEntries(BuildContext context) {
       terms: [
         l.scrobbleTitle,
         if (services.scrobbling.available) ...[
-          'Last.fm',
-          services.scrobbling.needsOwnLastfmKey
-              ? l.scrobbleLastfmKey
-              : l.scrobbleLastfmKeyOptional,
+          if (services.scrobbling.offersLastfm) ...[
+            'Last.fm',
+            services.scrobbling.needsOwnLastfmKey
+                ? l.scrobbleLastfmKey
+                : l.scrobbleLastfmKeyOptional,
+          ],
           'ListenBrainz',
         ],
       ],
@@ -1562,7 +1565,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
       hints: [l.availabilitySettingsTileSubtitle],
     ),
     // SYNC-011: Trakt sign-in, sync, the user's own Trakt app.
-    if (services.trakt != null)
+    if (services.trakt case final trakt?
+        when AppFlavor.keylessServices || trakt.configured)
       _Entry(
         SettingsGroup.devices,
         const TraktSettingsSection(),
@@ -1615,7 +1619,9 @@ List<_Entry> _settingsEntries(BuildContext context) {
         terms: [l.filesStorageTitle],
         words: [l.filesStorageHint, l.filesStorageAuto, l.filesStorageDevice],
       ),
-    if (ExperimentalSettingsSection.offered(services))
+    // Not in store builds: the App Store takes only what is finished
+    // (guideline 2.2).
+    if (AppFlavor.isFull && ExperimentalSettingsSection.offered(services))
       _Entry(
         SettingsGroup.about,
         const ExperimentalSettingsSection(),
@@ -1900,7 +1906,9 @@ class _SourceTile extends StatelessWidget {
     final l = context.l10n;
     return SettingsTile(
       icon: smb ? Icons.lan_outlined : Icons.folder_outlined,
-      title: smb ? '${source.name}  ${l.settingsSourceSmbSuffix}' : source.name,
+      title: smb
+          ? '${l.placeName(source.name)}  ${l.settingsSourceSmbSuffix}'
+          : l.placeName(source.name),
       subtitle: [
         displayFilePath(
           l,
@@ -1928,7 +1936,7 @@ class _SourceTile extends StatelessWidget {
                 builder: (c) => KWindow(
                   title: l.settingsRemoveSourceTitle,
                   message: [
-                    l.settingsRemoveSourceBody(source.name),
+                    l.settingsRemoveSourceBody(l.placeName(source.name)),
                     // BUG-234: only network sources have downloads.
                     if (source.kind != SourceKind.localFolder)
                       l.sourcesRemoveDownloads,
@@ -2914,7 +2922,7 @@ class _PrivacySection extends StatelessWidget {
         SettingsLinkTile(
           icon: Icons.policy_outlined,
           title: l.settingsPrivacyPolicy,
-          url: kPrivacyPolicyUrl,
+          url: privacyPolicyUrl(context.l10n.localeName).toString(),
         ),
       ],
     );
@@ -2922,6 +2930,10 @@ class _PrivacySection extends StatelessWidget {
 }
 
 // ------------------------------------------------------------------- about
+
+/// A store updates its builds by itself: no word of updates there.
+String _aboutTitle(AppLocalizations l) =>
+    AppFlavor.isFull ? l.settingsUpdatesAboutTitle : l.settingsAboutTitle;
 
 class _AboutSection extends StatelessWidget {
   const _AboutSection();
@@ -2932,7 +2944,7 @@ class _AboutSection extends StatelessWidget {
     return SettingsSection(
       key: const ValueKey('settings-section-about'),
       icon: Icons.info_outline,
-      title: l.settingsUpdatesAboutTitle,
+      title: _aboutTitle(l),
       children: [
         // UI-044: «Всё ли в порядке» — basic, so everybody finds it.
         SettingsTile(
