@@ -716,12 +716,14 @@ class _ShowDetailState extends State<_ShowDetail> {
             }(),
         ]),
         DetailMenuSection(title: l.detailMenuSectionLibrary, [
-          DetailMenuEntry(
-            key: detailFixMatchKey,
-            icon: Icons.manage_search,
-            label: l.commonFixMatch,
-            onPick: () => showFixMatchDialog(context, show),
-          ),
+          // BUG-624: not for a kid, as in the menu of a card.
+          if (!Services.read(context).profileControl.restricted)
+            DetailMenuEntry(
+              key: detailFixMatchKey,
+              icon: Icons.manage_search,
+              label: l.commonFixMatch,
+              onPick: () => showFixMatchDialog(context, show),
+            ),
           // UI-049: the season of the tab or the whole show watched or not.
           if (canMark) ...[
             if (inSeason.any((e) => !e.watched))

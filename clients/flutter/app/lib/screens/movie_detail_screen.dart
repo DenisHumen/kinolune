@@ -346,12 +346,14 @@ class _MovieDetailState extends State<_MovieDetail> {
           castMenuEntry(context, castTo),
       ]),
       DetailMenuSection(title: l.detailMenuSectionLibrary, [
-        DetailMenuEntry(
-          key: detailFixMatchKey,
-          icon: Icons.manage_search,
-          label: l.commonFixMatch,
-          onPick: fixMatch,
-        ),
+        // BUG-624: not for a kid, as in the menu of a card.
+        if (!Services.read(context).profileControl.restricted)
+          DetailMenuEntry(
+            key: detailFixMatchKey,
+            icon: Icons.manage_search,
+            label: l.commonFixMatch,
+            onPick: fixMatch,
+          ),
         if (watched != null && (!watched || canUnmark))
           DetailMenuEntry(
             key: detailMenuWatchedKey,
