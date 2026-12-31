@@ -523,6 +523,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
   ValueListenable<LiveStatus>? _watchStatus;
 
   void _onWatchStatus() {
+    if (_watchStatus?.value case final status?) {
+      _behindLive.value = TwitchLatencyView.of(status).showGoLive;
+    }
     final latency = _watchStatus?.value.latency;
     if (latency != null && _watching) _announceWatching(latency: latency);
   }
@@ -752,6 +755,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     _live?.close();
     _vod?.close();
     _missedMentions.dispose();
+    _behindLive.dispose();
     _addressed.dispose();
     // The panel owns the chat controller; the feed is ours.
     _chat?.close();
@@ -1142,6 +1146,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       if (mounted) _attachOsd();
     });
     final login = widget.target.login;
+    final tv = FormFactorScope.of(context) == FormFactor.tv;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -1174,7 +1179,17 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
             seekStep: Duration(seconds: _services.skipSeconds.value),
             // From the start the VOD may play faster to catch up.
             speeds: playingLive ? kTwitchLiveSpeeds : kTwitchVodSpeeds,
-            osdActions: _osdActions,
+            osdActions: tv ? _tvOwnActions : _osdActions,
+            // DSN-072: the panel of a film, with what a stream has.
+            tvLayout: tv,
+            tvActions: tv ? _tvActions : null,
+            tvChanges: tv
+                ? Listenable.merge([
+                    _missedMentions,
+                    _behindLive,
+                    _services.twitch,
+                  ])
+                : null,
             liveBar: isLive ? _liveBar : null,
             canSeek: playingLive
                 ? () => _controller?.status.value.seekAllowed ?? true
@@ -1258,20 +1273,100 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       onSeekTo: c.canSeek ? liveSeekTo : null,
       onFromStart: widget.target.login == null ? null : watchFromStart,
       fromStartBusy: _fromStartBusy,
+      goLive: FormFactorScope.of(context) != FormFactor.tv,
     );
   }
 
-  /// The buttons over the picture (DSN-054): what is used while watching —
-  /// the mini window, «К игре», the heart, the chat — and one for everything
-  /// that is set once: quality, delay, a clip, recording.
-  List<Widget> _osdActions(BuildContext context) {
+  var _followsAsked = false;
+
+  /// Behind the broadcast: the panel of a TV has the way back.
+  final _behindLive = ValueNotifier(false);
+
+  /// DSN-072: what to choose on the panel of a TV, each with its word. Back
+  /// to the broadcast comes first, while there is a way back.
+  List<Widget> _tvActions(BuildContext context, TvChoose choose) {
+    final l = context.l10n;
+    final behind = isLive && _fromStart == null && _behindLive.value;
+    final hasChat = (isLive && _chat != null) || _replay != null;
+    final on = _chatOn ?? true;
+    final missed = _missedMentions.value;
+    final twitch = _services.twitch;
+    final login = widget.target.login ?? '';
+    final follows = twitch.followsOnTwitch(login);
+    // Not known yet: Twitch is asked once.
+    if (follows == null && twitch.account != null && !_followsAsked) {
+      _followsAsked = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(twitch.refreshFollowed()),
+      );
+    }
+    return [
+      if (behind)
+        choose(
+          const ValueKey('twitch-go-live'),
+          Icons.sensors_rounded,
+          l.twitchPlayerGoLive,
+          () => unawaited(goToLive()),
+        ),
+      if (hasChat)
+        choose(
+          const ValueKey('twitch-chat-toggle'),
+          on ? Icons.chat_bubble_rounded : Icons.chat_bubble_outline_rounded,
+          l.twitchChatUxTabChat,
+          toggleChat,
+          active: on,
+          badge: !on && missed > 0 ? _Missed(missed) : null,
+        ),
+      choose(
+        const ValueKey('twitch-options'),
+        Icons.tune_rounded,
+        l.twitchPlayerQuality,
+        () => unawaited(_openOptions(this.context)),
+      ),
+      if (login.isNotEmpty && twitch.account != null)
+        choose(
+          const ValueKey('twitch-follow'),
+          follows ?? false
+              ? Icons.favorite_rounded
+              : Icons.favorite_outline_rounded,
+          l.twitchFollow,
+          () => unawaited(
+            followOnTwitch(
+              this.context,
+              twitch.channelOf(login),
+              unfollow: follows ?? false,
+            ),
+          ),
+          active: follows ?? false,
+        ),
+    ];
+  }
+
+  /// The buttons of the panel of a TV that draw themselves.
+  List<Widget> _tvOwnActions(BuildContext context) {
+    final login = widget.target.login ?? '';
+    return [
+      // Mounted always: the menu of the stream starts the recording there.
+      if (AppFlavor.twitchArchive &&
+          isLive &&
+          login.isNotEmpty &&
+          _services.visibleArchive != null)
+        TwitchRecordLiveButton(
+          key: _recordKey,
+          login: login,
+          userId: _services.twitch.channelOf(login).userId,
+          onlyRecording: true,
+        ),
+      ..._skipChattingAction(context),
+    ];
+  }
+
+  /// TWI-027: past the talk at the start, while it plays.
+  List<Widget> _skipChattingAction(BuildContext context) {
     final l = context.l10n;
     final game = firstGame;
     final engine = _engine;
-    final minimize = widget.onMinimize;
-    final login = widget.target.login ?? '';
     return [
-      // TWI-027: while the talk at the start plays.
       if (game != null && engine != null)
         ValueListenableBuilder<EngineState>(
           valueListenable: engine.state,
@@ -1293,6 +1388,18 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
             );
           },
         ),
+    ];
+  }
+
+  /// The buttons over the picture (DSN-054): what is used while watching —
+  /// the mini window, «К игре», the heart, the chat — and one for everything
+  /// that is set once: quality, delay, a clip, recording.
+  List<Widget> _osdActions(BuildContext context) {
+    final l = context.l10n;
+    final minimize = widget.onMinimize;
+    final login = widget.target.login ?? '';
+    return [
+      ..._skipChattingAction(context),
       OnGlass(
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -2201,7 +2308,11 @@ class TwitchLiveBar extends StatelessWidget {
     this.onSeekTo,
     this.onFromStart,
     this.fromStartBusy = false,
+    this.goLive = true,
   });
+
+  /// «To live» stands here; false: on the panel of a TV.
+  final bool goLive;
 
   final ValueListenable<LiveStatus> status;
   final VoidCallback onGoLive;
@@ -2266,7 +2377,8 @@ class TwitchLiveBar extends StatelessWidget {
                     onPressed: s.seekAllowed ? onFromStart : null,
                     icon: Icons.history_rounded,
                   ),
-          if (view.showGoLive) TwitchGoLiveButton(onPressed: onGoLive),
+          if (goLive && view.showGoLive)
+            TwitchGoLiveButton(onPressed: onGoLive),
         ];
         // DSN-047: the bar of a film — what is left, the line, what is
         // right of it — with the broadcast's words instead of the times.

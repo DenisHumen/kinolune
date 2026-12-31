@@ -81,4 +81,5 @@ export 'src/video/progress_reporter.dart';
 export 'src/video/player_bar.dart';
 export 'src/video/player_bar_strings.dart';
 export 'src/video/track_panel_strings.dart';
+export 'src/video/tv/tv_panel.dart' show TvChoose;
 export 'src/video/up_next.dart';

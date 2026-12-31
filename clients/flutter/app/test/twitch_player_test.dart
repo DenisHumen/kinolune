@@ -863,6 +863,91 @@ void main() {
     });
   });
 
+  // DSN-072 (docs/design/tv-mode.md 10.8): a stream on a TV has the panel of
+  // a film.
+  group('the panel of a TV', () {
+    setUpAll(loadAppFonts);
+
+    Future<_Harness> open(WidgetTester t, TwitchPlayTarget target) async {
+      setSurface(t, _tv);
+      final h = await _harness();
+      await h.services.setLocale(const Locale('ru'));
+      await _play(t, h, target, formFactor: FormFactor.tv);
+      t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
+      await settle(t, 6);
+      return h;
+    }
+
+    Finder word(String text) => find.descendant(
+      of: find.byKey(const ValueKey('tv-panel')),
+      matching: find.text(text),
+    );
+    Finder key(String k) => find.byKey(ValueKey(k));
+
+    testWidgets('on air: its own choices, each with a word', (t) async {
+      await open(t, const TwitchPlayTarget.live('pixelheron'));
+      expect(key('tv-panel'), findsOneWidget);
+      expect(word('Чат'), findsOneWidget);
+      expect(word('Качество'), findsOneWidget);
+      // Neither is there in a stream, nor a time when it ends.
+      expect(key('osd-subtitles'), findsNothing);
+      expect(key('osd-audio'), findsNothing);
+      expect(key('osd-scrubber'), findsNothing);
+      expect(key('osd-ends-at'), findsNothing);
+      expect(key('twitch-live-bar'), findsOneWidget);
+      // At the edge there is nowhere to go back to.
+      expect(key('twitch-go-live'), findsNothing);
+      await capture(t, 'tv-stream-live');
+      await _close(t);
+    });
+
+    testWidgets('behind the broadcast «К эфиру» comes first', (t) async {
+      final h = await open(t, const TwitchPlayTarget.live('pixelheron'));
+      h.source.telemetry.next = _report(latency: 14);
+      await settle(t, 8);
+      t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
+      await settle(t, 6);
+      expect(word('К эфиру'), findsOneWidget);
+      expect(
+        t.getCenter(key('twitch-go-live')).dx,
+        lessThan(t.getCenter(key('twitch-chat-toggle')).dx),
+      );
+      await capture(t, 'tv-stream-behind');
+      await _close(t);
+    });
+
+    testWidgets('the remote: from the ring to the chat and back', (t) async {
+      await open(t, const TwitchPlayTarget.live('pixelheron'));
+      final player = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      player.osd.hide();
+      await settle(t, 4);
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+      await settle(t, 4);
+      Element inside(String k) => find
+          .descendant(of: key(k), matching: find.byType(Icon))
+          .evaluate()
+          .first;
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+      await settle(t, 4);
+      expect(Focus.of(inside('twitch-chat-toggle')).hasFocus, isTrue);
+      await pressKey(t, LogicalKeyboardKey.enter);
+      await settle(t, 6);
+      expect(key('twitch-player-chat'), findsOneWidget);
+      await capture(t, 'tv-stream-chat');
+      await _close(t);
+    });
+
+    testWidgets('a recording keeps the line of time', (t) async {
+      await open(t, const TwitchPlayTarget.vod('9101', login: 'pixelheron'));
+      expect(key('tv-panel'), findsOneWidget);
+      expect(key('osd-scrubber'), findsOneWidget);
+      expect(word('Качество'), findsOneWidget);
+      expect(key('osd-subtitles'), findsNothing);
+      await capture(t, 'tv-stream-vod');
+      await _close(t);
+    });
+  });
+
   // PLAY-022: the sleep timer in the native Twitch player — live and VOD,
   // phone, computer and TV, ru/en/uk; never «в конце серии».
   group('sleep timer', () {
