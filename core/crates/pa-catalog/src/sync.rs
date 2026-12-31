@@ -132,6 +132,13 @@ impl Catalog {
             .map(|p| p.to_vec())
     }
 
+    /// SUB-048: the epoch and the key that open pushes of this family and
+    /// nothing else; `None` without a family.
+    pub fn push_key(&self) -> Option<(u32, [u8; 32])> {
+        let key = self.seal_key()?;
+        Some((key.epoch(), *key.context_key(PUSH_CONTEXT)))
+    }
+
     /// The family's sealing key, if the device has a family (TWI-045 seals
     /// the shared Twitch sign-in with it).
     pub(crate) fn seal_key(&self) -> Option<SealKey> {

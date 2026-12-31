@@ -4,5 +4,6 @@ include: package:flutter_lints/flutter.yaml
 analyzer:
   exclude:
     - build/**
+    - ios/**
   language:
     strict-casts: true
