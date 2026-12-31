@@ -1147,7 +1147,7 @@
   "libraryUnplayableDiscImage": "Образи дисків грають із медіатеки: додайте теку з цим образом як джерело, і фільм відкриється з усіма доріжками.",
   "libraryUnplayableOk": "Зрозуміло",
   "libraryUnplayableOther": "Kinolune поки не вміє відтворювати цей файл.",
-  "libraryUnplayableProtectedDisc": "Цей диск захищений від копіювання (AACS, BD+ або CSS). Kinolune не знімає захист, тому не може його відтворити. Диски та образи без захисту грають самі.",
+  "libraryUnplayableProtectedDisc": "Цей диск захищений від копіювання: Kinolune не може його відтворити.",
   "libraryUnplayableTitle": "Цей файл не відтворюється",
   "libraryVersionCount": "{count, plural, one{{count} версія} few{{count} версії} many{{count} версій} other{{count} версії}}",
   "libraryVersionDefault": "За замовчуванням",

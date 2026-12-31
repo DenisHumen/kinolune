@@ -193,6 +193,28 @@ void main() {
       expect(find.text('No results for “qqqqq”'), findsOneWidget);
     });
 
+    testWidgets('a screen reader hears the field without the best match', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        testApp(
+          await _services(MemoryPreferences()),
+          section: Section.search,
+          formFactor: FormFactor.phone,
+        ),
+      );
+      setSurface(tester, const Size(390, 844));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'orbit');
+      await settle(tester, 3);
+      expect(find.byKey(const ValueKey('search-best')), findsOneWidget);
+      final field = tester.getSemantics(find.byType(EditableText));
+      expect(field.value, 'orbit');
+      expect(field.label, isNot(contains('Orbit')));
+      semantics.dispose();
+    });
+
     testWidgets('keyboard: ↓ to the results, Enter opens, Esc clears', (
       tester,
     ) async {
