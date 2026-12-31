@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/build_info.dart';
 import 'package:kinolune/diagnostics/health_screen.dart';
 import 'package:kinolune/diagnostics/status_screen.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/app_localizations.dart';
+import 'package:kinolune/library/library_queries.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
@@ -118,6 +120,38 @@ void main() {
     if (services.buildInfo.flavor == 'store') {
       expect(row.$3, isNot(contains('alpha')));
     }
+  });
+
+  // The same answers as `sort_keys` of pa-catalog.
+  test('titles go in the order of the core', () {
+    expect(titleSortKey('The Matrix'), 'matrix');
+    expect(titleSortKey('A'), 'a');
+    expect(titleSortKey('The'), 'the');
+    expect(titleSortKey('«Ёлки»'), 'елки»');
+    int order(String a, String b) => titleSortKey(a).compareTo(titleSortKey(b));
+    expect(order('Part 2', 'Part 10'), isNegative);
+    expect(order('Ёлки', 'Жара'), isNegative);
+    expect(indexLetter('ёлки'), 'Е');
+    expect(indexLetter('12 стульев'), '#');
+    expect(indexLetter('the office'), 'O');
+    LibraryItem film(String title) => LibraryItem(
+      id: title,
+      kind: ItemKind.movie,
+      title: title,
+      filePath: '/$title.mkv',
+    );
+    final sorted = applyQuery(const LibraryQuery(ItemKind.movie), [
+      for (final t in ['The Stranger', 'Metropolis', 'The General', 'D.O.A.'])
+        film(t),
+    ], const {});
+    expect(
+      [for (final i in sorted) i.title],
+      ['D.O.A.', 'The General', 'Metropolis', 'The Stranger'],
+    );
+    expect(
+      [for (final e in alphabetOf(sorted)) e.letter],
+      ['D', 'G', 'M', 'S'],
+    );
   });
 
   test('one phone of its own is in order', () {

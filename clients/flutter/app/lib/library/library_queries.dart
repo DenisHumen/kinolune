@@ -490,8 +490,8 @@ List<LibraryItem> applyQuery(
         i,
   ];
   final s = query.sort;
-  int byTitle(LibraryItem a, LibraryItem b) =>
-      a.title.toLowerCase().compareTo(b.title.toLowerCase());
+  final keys = {for (final i in items) i: titleSortKey(i.title)};
+  int byTitle(LibraryItem a, LibraryItem b) => keys[a]!.compareTo(keys[b]!);
   int? key(LibraryItem i) => switch (s.field) {
     SortField.title => null,
     SortField.year => i.year,
@@ -552,13 +552,33 @@ List<AlphabetEntry> regroupedAlphabet(
   ];
 }
 
-/// Index letter of a title: its first letter upper-cased, `#` for digits
-/// and symbols.
+final _leading = RegExp(r'^[^\p{L}\p{N}]+', unicode: true);
+final _article = RegExp(r'^(?:the|a|an) (?=.*[\p{L}\p{N}])', unicode: true);
+final _digits = RegExp(r'[0-9]+');
+final _letter = RegExp(r'\p{L}', unicode: true);
+
+/// The order of titles, the same as `sort_key` of the core (pa-catalog):
+/// lower case, `ё` as `е`, without leading punctuation and an English
+/// article, numbers by their value. The list of the core and one the app
+/// sorts itself (with the titles of an own server) must not differ.
+String titleSortKey(String title) => title
+    .toLowerCase()
+    .replaceAll('ё', 'е')
+    .replaceFirst(_leading, '')
+    .replaceFirst(_article, '')
+    .replaceFirst(_leading, '')
+    .replaceAllMapped(
+      _digits,
+      (m) => m[0]!.replaceFirst(RegExp('^0+'), '').padLeft(10, '0'),
+    );
+
+/// Index letter of a title: the first letter of its [titleSortKey]
+/// upper-cased, `#` for digits and symbols.
 String indexLetter(String title) {
-  final t = title.trimLeft();
+  final t = titleSortKey(title);
   if (t.isEmpty) return '#';
-  final c = String.fromCharCode(t.runes.first).toUpperCase();
-  return c == c.toLowerCase() ? '#' : c;
+  final c = String.fromCharCode(t.runes.first);
+  return _letter.hasMatch(c) ? c.toUpperCase() : '#';
 }
 
 /// Alphabet index of a title-sorted list.
