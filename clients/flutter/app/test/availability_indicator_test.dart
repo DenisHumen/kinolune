@@ -488,7 +488,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.text(_en.filesStorageDevice), findsWidgets);
-    expect(find.byKey(const ValueKey('connection-status-sync')), findsNothing);
+    expect(find.text(_en.availabilitySyncAlone), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('connection-status-outbox')),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('availability-sync-plate')), findsNothing);
     expect(find.textContaining('330'), findsNothing);
   });

@@ -464,10 +464,6 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   @override
   void initState() {
     super.initState();
-    // What was wrong is gone as soon as the person types.
-    for (final c in [_code, _name, _password]) {
-      c.addListener(_typed);
-    }
     if (widget.signedIn case final known?) {
       _session = known.session;
       _owner = known.owner;
@@ -527,27 +523,8 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   /// No certificate: nothing protects or proves anything on the way.
   bool get _plainHttp => _fingerprint == null;
 
-  /// What the fields held when they were called wrong.
-  var _blamed = (code: '', name: '', password: '');
-
-  /// Takes the error off a field whose text changed. A move of the cursor
-  /// comes here too and changes nothing.
-  void _typed() {
-    final code = _codeError != null && _code.text != _blamed.code;
-    final name = _nameError != null && _name.text != _blamed.name;
-    final password =
-        _passwordError != null && _password.text != _blamed.password;
-    if (!mounted || !(code || name || password)) return;
-    setState(() {
-      if (code) _codeError = null;
-      if (name) _nameError = null;
-      if (password) _passwordError = null;
-    });
-  }
-
   /// Says what is wrong with a field and puts the person there.
   void _wrong({String? code, String? name, String? password}) {
-    _blamed = (code: _code.text, name: _name.text, password: _password.text);
     setState(() {
       _codeError = code;
       _nameError = name;
