@@ -336,6 +336,20 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     _openBars();
   }
 
+  /// A page opens another section («All» at the end of a shelf). On a TV the
+  /// focus would go to the old section of the menu, and the menu opens what
+  /// it stands on (BUG-672): it goes into the new page.
+  void openSection(Section s) {
+    select(s);
+    if (!KDensity.of(context).isTv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      menuFocus[tab]!.requestFocus();
+      enterTvPage();
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
+  }
+
   /// Another section is on screen: the bars open and take the shade of its
   /// page, not of the one that was left (DSN-053).
   void _openBars() {
@@ -644,7 +658,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     // must own the initial focus instead.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && KDensity.of(context).isTv) {
-        menuFocus[_section]!.requestFocus();
+        menuFocus[tab]!.requestFocus();
       }
     });
   }
@@ -705,7 +719,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
 
   Widget _rootFor(Section s) => switch (s) {
     Section.home => HomeScreen(
-      onOpenSection: (i) => select(
+      onOpenSection: (i) => openSection(
         const [
           Section.home,
           Section.movies,
@@ -824,7 +838,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   void enterTvPage() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !KDensity.of(context).isTv) return;
-      menuFocus[_section]!.focusInDirection(TraversalDirection.down);
+      menuFocus[tab]!.focusInDirection(TraversalDirection.down);
     });
   }
 
@@ -901,7 +915,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
         );
       }
     }
-    menuFocus[_section]!.requestFocus();
+    menuFocus[tab]!.requestFocus();
     return KeyEventResult.handled;
   }
 
@@ -928,8 +942,8 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       nav.maybePop().ignore();
       return;
     }
-    if (d.isTv && !(menuFocus[_section]!.hasFocus)) {
-      menuFocus[_section]!.requestFocus();
+    if (d.isTv && !menuFocus[tab]!.hasFocus) {
+      menuFocus[tab]!.requestFocus();
       return;
     }
     if (_section != Section.home) {

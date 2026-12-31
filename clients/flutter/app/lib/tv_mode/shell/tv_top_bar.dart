@@ -94,7 +94,7 @@ class _TvTopBarState extends State<TvTopBar> {
       return;
     }
     _forget();
-    if (s == _shell.section || !_opensByItself(s)) return;
+    if (s == _shell.tab || !_opensByItself(s)) return;
     _waits = s;
     _dwell = Timer(TvTopBar.dwell, () {
       _waits = null;
