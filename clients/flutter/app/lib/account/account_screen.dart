@@ -19,7 +19,6 @@ import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../flavor.dart';
 import '../integration/player.dart' show ScrollFade;
-import '../flavor.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/profile_avatar.dart';
