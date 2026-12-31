@@ -530,6 +530,11 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     });
   }
 
+  /// The person is putting it right: what was wrong with the field goes.
+  void _typed(VoidCallback clear, String? error) {
+    if (error != null) setState(clear);
+  }
+
   Future<void> _continue() async {
     final services = Services.read(context);
     final link = services.serverSetup;
@@ -1011,6 +1016,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
         autofocus: true,
         textInputAction: TextInputAction.next,
         error: _codeError,
+        onChanged: (_) => _typed(() => _codeError = null, _codeError),
         help: l.serverSetupCodeHint,
         trailing: tv
             ? null
@@ -1029,6 +1035,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
         enabled: !_busy,
         textInputAction: TextInputAction.next,
         error: _nameError,
+        onChanged: (_) => _typed(() => _nameError = null, _nameError),
       ),
       KField(
         fieldKey: const ValueKey('server-owner-password'),
@@ -1040,6 +1047,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
         textInputAction: TextInputAction.done,
         help: l.serverSetupPasswordShort,
         error: _passwordError,
+        onChanged: (_) => _typed(() => _passwordError = null, _passwordError),
         gap: 4,
         onSubmitted: (_) => unawaited(_continue()),
       ),

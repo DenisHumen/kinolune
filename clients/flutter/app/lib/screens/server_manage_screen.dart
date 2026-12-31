@@ -476,6 +476,13 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
       ),
       title: l.serverManageSignInTitle,
       lead: l.serverManageSignInBody,
+      main: FormAction(
+        key: const ValueKey('server-manage-sign-in'),
+        icon: Icons.login_rounded,
+        label: l.serverManageSignIn,
+        busy: _busy,
+        onPressed: _signIn,
+      ),
       children: [
         _compat(),
         KField(
@@ -495,19 +502,6 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
           onSubmitted: (_) => _busy ? null : _signIn(),
         ),
         _trouble(context),
-        FormFrame(
-          sheet: KDensity.of(context).isCompact(context),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FormAction(
-              key: const ValueKey('server-manage-sign-in'),
-              icon: Icons.login_rounded,
-              label: l.serverManageSignIn,
-              busy: _busy,
-              onPressed: _signIn,
-            ),
-          ),
-        ),
         if (_remote(context) case final remote?) ...[
           const SizedBox(height: 18),
           remote,

@@ -542,7 +542,13 @@ class _KFieldState extends State<KField> {
         obscureText: widget.secret && !_shown,
         autocorrect: false,
         // Scrolled to, it brings its name along, and the help under it.
-        scrollPadding: const EdgeInsets.fromLTRB(20, 48, 20, 56),
+        // The mini player lies over the end of the page, above the keyboard too.
+        scrollPadding: EdgeInsets.fromLTRB(
+          20,
+          48,
+          20,
+          56 + MediaQuery.paddingOf(context).bottom,
+        ),
         enableSuggestions: !widget.secret,
         keyboardType: widget.keyboardType,
         textInputAction: widget.textInputAction,

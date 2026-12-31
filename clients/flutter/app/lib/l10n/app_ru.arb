@@ -301,7 +301,7 @@
   "availabilityNever": "ещё не было",
   "availabilityNothing": "Пока нечего проверять: добавьте источник или другое устройство.",
   "availabilityOriginAuto": "выбрано приложением",
-  "availabilityOriginSynced": "с другого устройства",
+  "availabilityOriginSynced": "общий для ваших устройств",
   "availabilityOutbox": "Ждут отправки на другие устройства",
   "availabilityPassive": "замечено в работе",
   "availabilityReasonHostNotFound": "Адрес не найден в сети: возможно, он изменился.",

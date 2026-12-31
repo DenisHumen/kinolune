@@ -1256,9 +1256,9 @@
   "@availabilityOriginAuto": {
     "description": "UI-053: picked automatically (sync folder)."
   },
-  "availabilityOriginSynced": "from another device",
+  "availabilityOriginSynced": "shared with your devices",
   "@availabilityOriginSynced": {
-    "description": "UI-053: the source arrived by sync."
+    "description": "UI-053: the source is synced: every device of the family has it. Which one added it is not known (BUG-635)."
   },
   "availabilityOutbox": "Waiting for the other devices",
   "@availabilityOutbox": {
