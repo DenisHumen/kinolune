@@ -3101,7 +3101,7 @@
   "@filesErrCancelled": {
     "description": "Error."
   },
-  "filesErrDenied": "The server does not allow this.",
+  "filesErrDenied": "No permission: the system or the server does not allow changing this file.",
   "@filesErrDenied": {
     "description": "Error."
   },
