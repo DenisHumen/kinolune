@@ -40,6 +40,12 @@ final class PushBridge: NSObject {
         } else {
           result([String: String]())
         }
+      case "textKey":
+        // SUB-048: for the extension PushText; nil takes it away.
+        let key = (call.arguments as? [String: Any])?["key"] as? String
+        result(
+          PushKeyStore().save(key)
+            ? nil : FlutterError(code: "failed", message: "Keychain", details: nil))
       case "takePending":
         self.collectDelivered {
           result(self.pending)
@@ -66,6 +72,11 @@ final class PushBridge: NSObject {
     return k
   }
 
+  /// SUB-048: the extension has shown the real text already.
+  static func shown(_ userInfo: [AnyHashable: Any]) -> Bool {
+    userInfo["shown"] as? Bool == true
+  }
+
   func received(_ k: String) {
     if !pending.contains(k) {
       pending.append(k)
@@ -78,7 +89,9 @@ final class PushBridge: NSObject {
     center.getDeliveredNotifications { notes in
       var ours: [String] = []
       for n in notes {
-        if let k = PushBridge.sealed(n.request.content.userInfo) {
+        let info = n.request.content.userInfo
+        // One with its real text stays where it is.
+        if let k = PushBridge.sealed(info), !PushBridge.shown(info) {
           if !self.pending.contains(k) {
             self.pending.append(k)
           }

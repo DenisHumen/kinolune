@@ -15,3 +15,5 @@
 "Play ${target}" = "Включить ${target}";
 "Open ${target}" = "Открыть ${target}";
 "Find ${query}" = "Найти ${query}";
+/* SUB-048: a push whose text could not be opened (loc-key of the backend) */
+"push.new" = "Новое уведомление";

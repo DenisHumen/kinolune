@@ -94,6 +94,7 @@ def profile(platform: str, bundle_id: str, number: int = 1, **changes) -> dict:
             "get-task-allow": False,
             "com.apple.security.application-groups": list(code.groups),
             **({signing.APPLE_SIGN_IN: ["Default"]} if code.apple_sign_in else {}),
+            **({signing.PUSH: "production"} if code.push else {}),
         },
         **changes,
     }
@@ -263,18 +264,20 @@ class Store(unittest.TestCase):
             with self.assertRaisesRegex(signing.SigningError, message):
                 signing.check_profile("tvos", bundle, TEAM, {**good, **change}, NOW)
 
-    def test_the_app_needs_sign_in_with_apple(self) -> None:
-        """SUB-046: App Review wants it beside Google (guideline 4.8)."""
+    def test_the_app_needs_its_capabilities(self) -> None:
+        """SUB-046: App Review wants Sign in with Apple beside Google (guideline
+        4.8). SUB-048: Kinolune+ promises notifications."""
         bundle = "app.kinolune"
         good = profile("ios", bundle)
-        rights = {k: v for k, v in good["Entitlements"].items() if k != signing.APPLE_SIGN_IN}
-        with self.assertRaisesRegex(signing.SigningError, "Sign in with Apple"):
-            signing.check_profile("ios", bundle, TEAM, {**good, "Entitlements": rights}, NOW)
-        signed = signing.store_entitlements(bundle, TEAM)
-        signing.check_store_signature(bundle, TEAM, signed)
-        del signed[signing.APPLE_SIGN_IN]
-        with self.assertRaisesRegex(signing.SigningError, "Sign in with Apple"):
+        for right, message in ((signing.APPLE_SIGN_IN, "Sign in with Apple"), (signing.PUSH, "Push Notifications")):
+            rights = {k: v for k, v in good["Entitlements"].items() if k != right}
+            with self.assertRaisesRegex(signing.SigningError, message):
+                signing.check_profile("ios", bundle, TEAM, {**good, "Entitlements": rights}, NOW)
+            signed = signing.store_entitlements(bundle, TEAM)
             signing.check_store_signature(bundle, TEAM, signed)
+            del signed[right]
+            with self.assertRaisesRegex(signing.SigningError, message):
+                signing.check_store_signature(bundle, TEAM, signed)
 
     def test_export_options(self) -> None:
         profiles = {c.bundle_id: "u" for c in signing.STORE_CODE["ios"]}
@@ -329,6 +332,9 @@ class Store(unittest.TestCase):
             store = {"com.apple.security.application-groups": list(code.groups)} if code.groups else {}
             if code.apple_sign_in:
                 store[signing.APPLE_SIGN_IN] = ["Default"]
+            if code.push:
+                # Apple gives the simulator and debug builds the other gateway.
+                store[signing.PUSH] = "development"
             waiting = signing.SIMULATOR_ONLY.get(code.bundle_id, {})
             self.assertEqual(wanted, {**store, **waiting})
 
