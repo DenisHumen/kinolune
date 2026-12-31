@@ -813,6 +813,23 @@ impl Hub {
             .collect()
     }
 
+    /// The devices the family did not let in (SUB-043): signing key in hex
+    /// and when. Blocking.
+    pub(crate) fn refused_devices(&self) -> std::collections::HashMap<String, u64> {
+        let j = self.journal();
+        let nodes = j.nodes();
+        let of = format!("setting\u{1f}\u{1f}{}", pa_sync::refused::PREFIX);
+        nodes
+            .winners()
+            .filter(|(r, _)| r.starts_with(&of))
+            .filter_map(|(r, _)| nodes.winning_op(r))
+            .filter_map(|op| {
+                let (key, device) = pa_sync::refused::parse(&op.body)?;
+                Some((key.to_owned(), device?.at_ms))
+            })
+            .collect()
+    }
+
     fn head(&self) -> proto::Cursor {
         self.journal().head()
     }
@@ -1490,6 +1507,16 @@ impl Connection {
                     .await?;
                 }
             }
+            // SUB-044: who is signed in on a device of the family.
+            Message::AccountMark(mark) if self.authenticated && !self.peer => {
+                let pairing = self.hub.inner.pairing.clone();
+                let device = self.device().to_owned();
+                tokio::task::spawn_blocking(move || {
+                    pairing.set_account_mark(&device, mark.key.as_deref());
+                })
+                .await
+                .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+            }
             Message::Family(update) if self.authenticated => {
                 let pairing = self.hub.inner.pairing.clone();
                 let device = self.device().to_owned();
@@ -1505,6 +1532,7 @@ impl Connection {
             | Message::Family(_)
             | Message::Ack(_)
             | Message::Change(_)
+            | Message::AccountMark(_)
             | Message::PullEnd(_) => {}
             Message::Unknown => {
                 if self.peer

@@ -33,7 +33,7 @@ use super::AbortOnDrop;
 use super::tls::{self, io_err};
 
 /// Path of the pairing WebSocket endpoint.
-const PATH: &str = "/pair";
+pub const PATH: &str = "/pair";
 /// Longest wait for one pairing message.
 pub const STEP_TIMEOUT: Duration = Duration::from_secs(15);
 

@@ -16,7 +16,7 @@
 //! ([`crate::refused`]), and who came, told once on every device
 //! ([`SyncService::new_devices`]).
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,14 +33,13 @@ use crate::lan::join::{
     self as join_proto, AccountKey, JoinAck, PICTURES, TXT_ACCOUNT_MARK, TXT_ACCOUNT_SALT,
     TXT_HAS_SOURCES, TXT_LOOKING,
 };
+use crate::proto::AccountMark;
 use crate::refused::RefusedDevice;
 
 /// How long a new device looks at home before it asks away from home, too.
 pub(super) const HOME_FIRST_MS: u64 = 3_000;
-/// How long an answer «no» is announced.
-const NO_TTL_MS: u64 = 60_000;
-/// Answers «no» announced at once.
-const MAX_NOS: usize = 4;
+/// How long the servers wait to hear who is signed in after a link opened.
+const ACCOUNT_UNSAID: Duration = Duration::from_secs(20);
 /// New devices kept until the user has seen them.
 const MAX_NEWS: usize = 32;
 
@@ -59,6 +58,10 @@ pub struct OwnFamily {
     pub devices: Vec<String>,
     /// Found through the account, not in this network (Kinolune+).
     pub away: bool,
+    /// The person's own server answered, too (SUB-044): its id, the one of
+    /// its mDNS announcement. It shows the question in its web pages, and
+    /// the user can sign in to it by name and password instead.
+    pub server_id: Option<String>,
 }
 
 /// What a new device shows while it looks for the others
@@ -133,39 +136,6 @@ struct Known {
     news: Vec<NewDevice>,
 }
 
-/// New requests answered lately, revealed or not (each is a try at the
-/// pictures).
-#[derive(Default)]
-pub(super) struct Tries(VecDeque<(u64, String)>);
-
-impl Tries {
-    /// Counts a try of `origin`; `false`: too many, not answered.
-    pub(super) fn take(&mut self, origin: &str, now: u64) -> bool {
-        while self
-            .0
-            .front()
-            .is_some_and(|(at, _)| at.saturating_add(join_proto::TRIES_WINDOW_MS) <= now)
-        {
-            self.0.pop_front();
-        }
-        let from = self.0.iter().filter(|(_, o)| o == origin).count();
-        if from >= join_proto::MAX_TRIES_PER_ORIGIN || self.0.len() >= join_proto::MAX_TRIES {
-            return false;
-        }
-        self.0.push_back((now, origin.to_owned()));
-        true
-    }
-}
-
-/// An announced answer «no».
-pub(super) struct No {
-    /// The request: names the announcement.
-    id: String,
-    pub(super) ack: JoinAck,
-    until_ms: u64,
-    _announcement: Option<pa_discovery::Registration>,
-}
-
 /// A family in the announcements of this network that is the same person's.
 struct Nearby {
     family: OwnFamily,
@@ -207,25 +177,6 @@ impl State {
             .as_ref()
             .is_some_and(|a| a.key.knows(member, |k| s.txt.get(k)))
     }
-
-    /// Whether so many devices were not let in lately that no further one is
-    /// shown ([`join_proto::MAX_REFUSALS`]).
-    pub(super) fn asked_too_often(&self, now: u64) -> bool {
-        // The time is of the device that said no: its clock may be ahead.
-        let lately = |at: &&u64| at.abs_diff(now) < join_proto::REFUSALS_WINDOW_MS;
-        let kept = self.refused.values().filter(lately).count();
-        // A library that keeps no refusals.
-        let only_here = self
-            .declined
-            .iter()
-            .filter(|(id, until)| **until > now && !self.refused.contains_key(*id))
-            .count();
-        kept + only_here >= join_proto::MAX_REFUSALS
-    }
-
-    pub(super) fn expire_nos(&mut self, now: u64) -> Vec<No> {
-        self.nos.extract_if(.., |n| n.until_ms <= now).collect()
-    }
 }
 
 impl Inner {
@@ -259,11 +210,18 @@ impl Inner {
                             }
                         }
                 });
+                let server_id = offers
+                    .iter()
+                    .filter(|s| offered_family(s) == Some(f.family_id.as_str()))
+                    .filter(|s| s.txt.get(join_proto::TXT_KIND) == Some("server"))
+                    .find(|s| state.same_person(s))
+                    .and_then(|s| s.txt.get("id").map(str::to_owned));
                 Nearby {
                     family: OwnFamily {
                         family_id: f.family_id,
                         devices: f.devices,
                         away: false,
+                        server_id,
                     },
                     asks_us,
                 }
@@ -275,7 +233,12 @@ impl Inner {
         let key = account_id.and_then(AccountKey::new);
         {
             let mut state = lock(&self.state);
+            let told = std::mem::replace(&mut state.account_told, true);
             if state.account.as_ref().map(|a| &a.key) == key.as_ref() {
+                drop(state);
+                if !told {
+                    self.tell_servers();
+                }
                 return Ok(());
             }
             state.account = match key {
@@ -291,8 +254,52 @@ impl Inner {
                 }
             };
         }
+        self.tell_servers();
         self.offer_anew();
         Ok(())
+    }
+
+    /// The person's servers get the key that recognises new devices of the
+    /// account, or hear that nobody is signed in here any more (SUB-044).
+    fn tell_servers(&self) {
+        let servers: Vec<String> = lock(&self.state)
+            .family
+            .as_ref()
+            .map(|f| super::servers_of(f).map(str::to_owned).collect())
+            .unwrap_or_default();
+        servers.iter().for_each(|id| self.tell_server(id));
+    }
+
+    /// Only a server the family let in gets it, over the link where it has
+    /// proved who it is.
+    fn tell_server(&self, id: &str) {
+        if !self.is_family_server(id) {
+            return;
+        }
+        let state = lock(&self.state);
+        let Some(running) = &state.running else {
+            return;
+        };
+        let key = state.account.as_ref().map(|a| a.key.to_hex());
+        running.node.tell_account(id, AccountMark { key });
+    }
+
+    /// The server `id` has just let this device in. Before the app said who
+    /// is signed in, «nobody» would only make the server forget the key and
+    /// take it again: it waits. An app that never says so has nobody.
+    pub(super) fn tell_server_soon(self: &Arc<Self>, id: String) {
+        if lock(&self.state).account_told {
+            return self.tell_server(&id);
+        }
+        let weak = Arc::downgrade(self);
+        tokio::spawn(async move {
+            tokio::time::sleep(ACCOUNT_UNSAID).await;
+            if let Some(inner) = weak.upgrade()
+                && !lock(&inner.state).account_told
+            {
+                inner.tell_server(&id);
+            }
+        });
     }
 
     /// The announced offer says something else now.
@@ -533,26 +540,8 @@ impl Inner {
         let mdns = lock(&self.mdns).clone();
         let gone = {
             let mut state = lock(&self.state);
-            let mut gone = state.expire_nos(now);
-            if state.nos.iter().any(|n| n.id == id && n.ack != ack) {
-                gone.extend(state.nos.extract_if(.., |n| n.id == id));
-            }
-            // An old one with the same name goes before the new one comes.
-            gone.iter_mut().for_each(|n| n._announcement = None);
-            if state.nos.len() >= MAX_NOS || state.nos.iter().any(|n| n.ack == ack) {
-                gone
-            } else {
-                let announcement = self
-                    .ack_announcement(id, &ack, mdns.as_deref())
-                    .and_then(|a| mdns.as_ref()?.advertiser.announce(&a).ok());
-                state.nos.push(No {
-                    id: id.to_owned(),
-                    ack,
-                    until_ms: now.saturating_add(NO_TTL_MS),
-                    _announcement: announcement,
-                });
-                gone
-            }
+            let me = self.member(&state, mdns.as_deref());
+            state.requests.say_no(&me, id, ack, now)
         };
         drop(gone);
     }
@@ -568,18 +557,11 @@ impl Inner {
             .collect();
         let gone = {
             let mut state = lock(&self.state);
-            if state.refused == refused {
+            if state.requests.refused == refused {
                 return;
             }
-            state.refused = refused;
-            let ids: Vec<String> = state
-                .asks
-                .keys()
-                .filter(|id| state.refused.contains_key(*id))
-                .cloned()
-                .collect();
-            let gone: Vec<_> = ids.iter().filter_map(|id| state.asks.remove(id)).collect();
-            (gone, super::promote_asks(&mut state, now_ms()))
+            let gone = state.requests.set_refused(refused);
+            (gone, state.requests.promote(now_ms()))
         };
         if !gone.0.is_empty() {
             self.emit(&ServiceEvent::JoinRequestsChanged);
@@ -776,7 +758,7 @@ impl SyncService {
             .library
             .refuse_device(key, None)
             .map_err(|e| ServiceError::new("io", e))?;
-        lock(&self.inner.state).declined.remove(key);
+        lock(&self.inner.state).requests.declined.remove(key);
         self.inner.load_refused();
         self.flush();
         Ok(())
@@ -793,25 +775,5 @@ impl SyncService {
     /// The user has read about `device_id`.
     pub fn new_device_seen(&self, device_id: &str) {
         self.inner.new_device_seen(device_id);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tries_run_out_per_address_and_come_back() {
-        let mut tries = Tries::default();
-        for _ in 0..join_proto::MAX_TRIES_PER_ORIGIN {
-            assert!(tries.take("10.0.0.1", 1_000));
-        }
-        assert!(!tries.take("10.0.0.1", 1_000));
-        assert!(tries.take("10.0.0.2", 1_000), "not for the others");
-        for n in 0..join_proto::MAX_TRIES {
-            tries.take(&format!("host {n}"), 2_000);
-        }
-        assert!(!tries.take("one more", 2_000), "nor many addresses");
-        assert!(tries.take("10.0.0.1", 2_000 + join_proto::TRIES_WINDOW_MS));
     }
 }

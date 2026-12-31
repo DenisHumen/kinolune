@@ -4,8 +4,8 @@
 use pa_model::{MediaKey, MediaKind, SCHEMA_VERSION};
 use pa_sync::nodelog::{self, Digest, NodeLog, Range, VersionVector};
 use pa_sync::proto::{
-    self, Ack, Auth, Change, Cursor, ErrorFrame, Family, Hello, Journal, Message, OpFrame, Payload,
-    PlayState, PlaybackUpdate, ProtoRange, Pull, PullEnd, Role, Takeover,
+    self, AccountMark, Ack, Auth, Change, Cursor, ErrorFrame, Family, Hello, Journal, Message,
+    OpFrame, Payload, PlayState, PlaybackUpdate, ProtoRange, Pull, PullEnd, Role, Takeover,
 };
 use pa_sync::proto::{DigestFrame, TimeFrame, VvFrame};
 use pa_sync::{Error, Hlc, Op, OpBody, OpId, Replica, outbox};
@@ -236,6 +236,17 @@ fn golden_v2() -> Vec<(Message, String)> {
             ),
             r#"{"t":"time","t1":1763000000000,"t2":1763000000105,"t3":1763000000106}"#.into(),
         ),
+        // SUB-044: for the person's own server; older ones pass it over.
+        (
+            Message::AccountMark(AccountMark {
+                key: Some("ab".repeat(32)),
+            }),
+            format!(r#"{{"t":"account.mark","key":"{}"}}"#, "ab".repeat(32)),
+        ),
+        (
+            Message::AccountMark(AccountMark { key: None }),
+            r#"{"t":"account.mark"}"#.into(),
+        ),
     ]
 }
 
@@ -260,7 +271,10 @@ fn protocol_1_reads_protocol_2_frames() {
                 let h: Hello = serde_json::from_value(value).unwrap();
                 assert_eq!(h.device_id, "phone");
             }
-            _ => assert!(["vv", "want", "digest", "time"].contains(&value["t"].as_str().unwrap())),
+            _ => assert!(
+                ["vv", "want", "digest", "time", "account.mark"]
+                    .contains(&value["t"].as_str().unwrap())
+            ),
         }
     }
 }
@@ -628,4 +642,21 @@ fn aliases_are_optional_and_unknown_kinds_are_skipped() {
     let mut u = update(PlayState::Playing, 1_000);
     u.aliases = vec!["file:8e245d9679d31e12".into()];
     assert_eq!(wire(Message::PbUpdate(u.clone())), Message::PbUpdate(u));
+}
+
+/// SUB-044: the key of an account's marks is not for logs, and only a whole
+/// one is a key.
+#[test]
+fn an_account_mark_is_a_whole_key_and_never_printed() {
+    let key = "ab".repeat(32);
+    let mark = Message::AccountMark(AccountMark {
+        key: Some(key.clone()),
+    });
+    assert!(!format!("{mark:?}").contains(&key));
+    for bad in ["", "ab", &"zz".repeat(32), &"ab".repeat(33)] {
+        let mark = AccountMark {
+            key: Some(bad.to_owned()),
+        };
+        assert!(proto::encode(&Message::AccountMark(mark)).is_err(), "{bad}");
+    }
 }

@@ -214,6 +214,11 @@ pub struct CoreOwnFamily {
     pub devices: Vec<String>,
     /// Found through the account (Kinolune+), not in this network.
     pub away: bool,
+    /// The person's own server answered, too (SUB-044): the id a found
+    /// Kinolune server has, so its address and name are known. The question
+    /// shows in its web pages as well; signing in to it by name and password
+    /// is the other way when no device is at hand.
+    pub server_id: Option<String>,
 }
 
 /// Where a new device is in its search ([`CoreSync::find_own_step`]).
@@ -254,6 +259,7 @@ impl From<OwnFamily> for CoreOwnFamily {
             family_id: f.family_id,
             devices: f.devices,
             away: f.away,
+            server_id: f.server_id,
         }
     }
 }
