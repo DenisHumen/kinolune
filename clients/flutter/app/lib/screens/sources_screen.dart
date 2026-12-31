@@ -98,20 +98,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
-  void _showError(SourceException e) => showKDialog<void>(
-    context: context,
-    builder: (c) => KWindow(
-      title: c.l10n.sourcesCheckFailed,
-      actions: [
-        KButton(
-          autofocus: KDensity.of(c).isTv,
-          label: c.l10n.sourcesClose,
-          onPressed: () => Navigator.pop(c),
-        ),
-      ],
-      child: SourceErrorView(code: e.code, detail: e.detail),
-    ),
-  );
+  void _showError(SourceException e) => _showSourceError(context, e);
 
   @override
   Widget build(BuildContext context) {
@@ -439,7 +426,9 @@ class _SourceCard extends StatelessWidget {
     final lastScan = _lastScan(services, source);
     final rawError =
         source.status.currentError ??
-        (session != null && session.at == lastScan ? session.error : null);
+        (session != null && session.at == lastScan
+            ? services.scanErrorOf(source.id)
+            : null);
     final p = scanning ? services.scanProgress : null;
     bool pickFolder(String error) =>
         source.type == SourceType.smb &&
@@ -696,7 +685,7 @@ class _SourceCard extends StatelessWidget {
       case _SourceAction.edit:
         await showEditSourceDialog(context, source);
       case _SourceAction.remove:
-        await _remove(context);
+        await askRemoveSource(context, source);
     }
   }
 
@@ -732,30 +721,6 @@ class _SourceCard extends StatelessWidget {
         ),
       );
       await services.checkSource(m.id);
-    } on SourceException catch (e) {
-      onError(e);
-    }
-  }
-
-  Future<void> _remove(BuildContext context) async {
-    final l = context.l10n;
-    final services = Services.read(context);
-    final ok = await confirmDestructive(
-      context,
-      title: l.settingsRemoveSourceTitle,
-      message: [
-        l.settingsRemoveSourceBody(l.placeName(source.name)),
-        // BUG-234: only network sources have downloads.
-        if (source.type != SourceType.local) l.sourcesRemoveDownloads,
-        // A synced source goes from every device of the family.
-        if (source.sync != SourceSyncMode.off && services.sync.paired)
-          l.sourcesRemoveEverywhere,
-      ].join('\n\n'),
-      confirmLabel: l.settingsRemove,
-    );
-    if (!ok) return;
-    try {
-      await services.deleteSource(source.id);
     } on SourceException catch (e) {
       onError(e);
     }
@@ -1068,5 +1033,46 @@ class _SpeedTestDialogState extends State<SpeedTestDialog> {
         child: body,
       ),
     );
+  }
+}
+
+void _showSourceError(BuildContext context, SourceException e) =>
+    showKDialog<void>(
+      context: context,
+      builder: (c) => KWindow(
+        title: c.l10n.sourcesCheckFailed,
+        actions: [
+          KButton(
+            autofocus: KDensity.of(c).isTv,
+            label: c.l10n.sourcesClose,
+            onPressed: () => Navigator.pop(c),
+          ),
+        ],
+        child: SourceErrorView(code: e.code, detail: e.detail),
+      ),
+    );
+
+/// Asks whether to remove [source] and removes it.
+Future<void> askRemoveSource(BuildContext context, ManagedSource source) async {
+  final l = context.l10n;
+  final services = Services.read(context);
+  final ok = await confirmDestructive(
+    context,
+    title: l.settingsRemoveSourceTitle,
+    message: [
+      l.settingsRemoveSourceBody(l.placeName(source.name)),
+      // BUG-234: only network sources have downloads.
+      if (source.type != SourceType.local) l.sourcesRemoveDownloads,
+      // A synced source goes from every device of the family.
+      if (source.sync != SourceSyncMode.off && services.sync.paired)
+        l.sourcesRemoveEverywhere,
+    ].join('\n\n'),
+    confirmLabel: l.settingsRemove,
+  );
+  if (!ok) return;
+  try {
+    await services.deleteSource(source.id);
+  } on SourceException catch (e) {
+    if (context.mounted) _showSourceError(context, e);
   }
 }

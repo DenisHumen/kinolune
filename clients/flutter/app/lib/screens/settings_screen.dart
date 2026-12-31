@@ -68,7 +68,6 @@ import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
-import '../widgets/k_window.dart';
 import '../widgets/kinolune_plus.dart';
 import '../widgets/secret_storage_text.dart';
 import '../widgets/settings_page.dart';
@@ -106,10 +105,8 @@ import 'tv_mode_settings.dart';
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
 import '../services/settings_group.dart';
-import '../sources/source_manager.dart'
-    show SourceErrorCode, classifySourceMessage;
+import '../sources/source_manager.dart' show classifySourceMessage;
 import '../sources/source_text.dart' show sourceErrorText;
-import '../widgets/k_overlays.dart';
 import '../widgets/named_field.dart';
 import '../widgets/whole_words.dart';
 
@@ -1914,7 +1911,8 @@ class _SourceTile extends StatelessWidget {
 
   Widget _tile(BuildContext context) {
     final services = Services.of(context);
-    final type = services.managedSource(source.id)?.type;
+    final managed = services.managedSource(source.id);
+    final type = managed?.type;
     final l = context.l10n;
     final where = displayFilePath(l, playlistDisplay(source.path));
     final about = [
@@ -1927,17 +1925,10 @@ class _SourceTile extends StatelessWidget {
         services.scanning && services.scanningSources.contains(source.id);
     // The scan's own row may be far below: what went wrong is said here, as
     // long as it is so (BUG-454).
-    final failure = switch (services.sessionScans[source.id]?.error) {
+    final error = switch (services.scanErrorOf(source.id)) {
       final e? when !scanning => classifySourceMessage(e),
       _ => null,
     };
-    final back =
-        (services.availability.ofSource(source.id)?.status.isUp ?? false) &&
-        const {
-          SourceErrorCode.unreachable,
-          SourceErrorCode.timedOut,
-        }.contains(failure);
-    final error = back ? null : failure;
     return SettingsTile(
       icon: sourcePlaceIcon(type ?? SourceType.local),
       title: l.placeName(source.name),
@@ -1955,7 +1946,7 @@ class _SourceTile extends StatelessWidget {
           // UI-053: the monitor's status of the source.
           SourceAvailabilityDot(
             sourceId: source.id,
-            local: source.kind == SourceKind.localFolder,
+            local: type == SourceType.local,
           ),
           IconButton(
             tooltip: l.settingsScanSource,
@@ -1968,33 +1959,9 @@ class _SourceTile extends StatelessWidget {
           ),
           IconButton(
             tooltip: l.settingsRemoveSource,
-            onPressed: () async {
-              final ok = await showKDialog<bool>(
-                context: context,
-                builder: (c) => KWindow(
-                  title: l.settingsRemoveSourceTitle,
-                  message: [
-                    l.settingsRemoveSourceBody(l.placeName(source.name)),
-                    // BUG-234: only network sources have downloads.
-                    if (source.kind != SourceKind.localFolder)
-                      l.sourcesRemoveDownloads,
-                  ].join('\n\n'),
-                  actions: [
-                    KButton(
-                      label: l.commonCancel,
-                      autofocus: true,
-                      onPressed: () => Navigator.pop(c, false),
-                    ),
-                    KButton(
-                      label: l.settingsRemove,
-                      primary: true,
-                      onPressed: () => Navigator.pop(c, true),
-                    ),
-                  ],
-                ),
-              );
-              if (ok == true) await services.deleteSource(source.id);
-            },
+            onPressed: managed == null
+                ? null
+                : () => askRemoveSource(context, managed),
             icon: const Icon(Icons.delete_outline),
           ),
         ],

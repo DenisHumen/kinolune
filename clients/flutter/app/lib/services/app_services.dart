@@ -2612,6 +2612,29 @@ class AppServices extends ChangeNotifier {
   /// Sources asked for while another scan ran (BUG-228).
   final _scanQueue = <String>{};
 
+  /// Why the last scan of source [id] here failed, as long as it is so. A
+  /// server that was not there may be back: a check that went well after the
+  /// scan says so, or the monitor, which saw it come back. The monitor alone
+  /// is not enough: it asks for the port only (BUG-454).
+  String? scanErrorOf(String id) {
+    final scan = sessionScans[id];
+    final error = scan?.error;
+    if (scan == null || error == null) return null;
+    if (!const {
+      SourceErrorCode.unreachable,
+      SourceErrorCode.timedOut,
+    }.contains(classifySourceMessage(error))) {
+      return error;
+    }
+    final seen = availability.ofSource(id);
+    final status = managedSource(id)?.status;
+    final back = [
+      if (seen?.status.isUp ?? false) seen?.since,
+      if (status?.online ?? false) status?.checkedAt,
+    ].any((at) => at != null && at.isAfter(scan.at));
+    return back ? null : error;
+  }
+
   /// Forgets how the last scan of source [id] ended: it was corrected, and
   /// the old failure says nothing about it any more (BUG-405).
   void forgetScanResult(String id) {

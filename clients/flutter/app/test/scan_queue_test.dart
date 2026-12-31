@@ -182,12 +182,13 @@ void main() {
         address: 'http://192.168.1.20:8080/dav/',
       ),
     );
-    void seen(Availability status) => monitor.targets = [
+    void seen(Availability status, {DateTime? since}) => monitor.targets = [
       TargetAvailability(
         id: 'source:${nas.id}',
         kind: 'webdav',
         name: 'NAS',
         status: status,
+        since: since,
       ),
     ];
     seen(Availability.available);
@@ -216,14 +217,31 @@ void main() {
       ..error = 'connection refused'
       ..finish();
     await settle(t, 4);
+    // Its port answers all the same: the reason is told.
+    expect(find.text(en.sourcesErrorUnreachable), findsOneWidget);
     // The monitor's old word is asked again.
     expect(monitor.retried, ['source:${nas.id}']);
     seen(Availability.unavailable);
     await settle(t, 2);
     expect(find.text(en.sourcesErrorUnreachable), findsOneWidget);
     // It is back: the reason goes by itself.
-    seen(Availability.available);
+    seen(
+      Availability.available,
+      since: DateTime.now().add(const Duration(seconds: 1)),
+    );
     await settle(t, 2);
     expect(find.text(en.sourcesErrorUnreachable), findsNothing);
+    // Its status is seen, whatever kind of server it is.
+    expect(
+      find.byKey(ValueKey('availability-dot-source:${nas.id}')),
+      findsOneWidget,
+    );
+    // Removing it says what else goes, as on the page of the sources.
+    await t.tap(find.byTooltip(en.settingsRemoveSource));
+    await settle(t, 4);
+    expect(find.textContaining(en.sourcesRemoveDownloads), findsOneWidget);
+    await t.tap(find.text(en.settingsRemove));
+    await settle(t, 4);
+    expect(services.managedSources, isEmpty);
   });
 }
