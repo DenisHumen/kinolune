@@ -97,6 +97,7 @@ class _KPageChangeState extends State<KPageChange> {
       ),
     );
     final words = tv ? _words! : kAlwaysCompleteAnimation;
+    final rest = _Rest(words, this);
     // The same tree on every screen: a computer enters the TV mode with its
     // pages open, and they keep their state.
     return FadeTransition(
@@ -108,29 +109,37 @@ class _KPageChangeState extends State<KPageChange> {
           KPageWords._(
             words: words,
             state: this,
-            child: AnimatedBuilder(
-              animation: words,
-              child: widget.child,
-              builder: (context, child) {
-                final v = _parted ? 1.0 : words.value;
-                return Opacity(
-                  opacity: v,
-                  alwaysIncludeSemantics: true,
-                  child: FractionalTranslation(
-                    translation: Offset(
-                      0,
-                      (1 - v) * KPageTransitionsBuilder.rise,
-                    ),
-                    child: child,
+            child: FadeTransition(
+              opacity: rest,
+              alwaysIncludeSemantics: true,
+              child: SlideTransition(
+                position: rest.drive(
+                  Tween(
+                    begin: const Offset(0, KPageTransitionsBuilder.rise),
+                    end: Offset.zero,
                   ),
-                );
-              },
+                ),
+                child: widget.child,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The page around its words: there from the start when they fade by
+/// themselves, which is known once it is built.
+class _Rest extends Animation<double> with AnimationWithParentMixin<double> {
+  _Rest(this.parent, this._state);
+
+  @override
+  final Animation<double> parent;
+  final _KPageChangeState _state;
+
+  @override
+  double get value => _state._parted ? 1 : parent.value;
 }
 
 /// Tells the words of a page when to come up.

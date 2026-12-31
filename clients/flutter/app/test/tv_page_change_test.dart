@@ -36,19 +36,17 @@ Future<void> _press(WidgetTester t, LogicalKeyboardKey key) async {
   );
   final parts = find.descendant(of: page, matching: find.byType(FilmWords));
   final words = parts.evaluate().isEmpty
-      ? t
-            .widget<Opacity>(
-              find
-                  .descendant(
-                    of: find.descendant(
-                      of: page,
-                      matching: find.byType(KPageWords),
-                    ),
-                    matching: find.byType(Opacity),
-                  )
-                  .first,
-            )
-            .opacity
+      ? of(
+          find
+              .descendant(
+                of: find.descendant(
+                  of: page,
+                  matching: find.byType(KPageWords),
+                ),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
       : of(
           find
               .descendant(
