@@ -22,6 +22,8 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/ambient/tv_ambient.dart';
 import 'package:kinolune/tv_mode/tv_input_signal.dart';
+import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/tv_mode/tv_mode.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -58,6 +60,17 @@ void main() {
 
   String title(WidgetTester t) =>
       t.widget<Text>(find.byKey(const ValueKey('tv-ambient-title'))).data!;
+
+  test('a TV box remembers the time too, with no mode to enter', () async {
+    final preferences = MemoryPreferences();
+    await TvMode(
+      preferences: preferences,
+      supported: false,
+    ).setAmbientMinutes(10);
+    final again = TvMode(preferences: preferences, supported: false);
+    await again.load();
+    expect(again.ambientMinutes, 10);
+  });
 
   testWidgets('it comes after five minutes, a key gives the remote back', (
     t,
