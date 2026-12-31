@@ -2721,8 +2721,6 @@
   "showMarkSeasonWatched": "[Ṁáŕķ šéášóñ áš ŵáţçĥéð·········]",
   "showMarkShowUnwatched": "[Ṁáŕķ šĥóŵ áš úñŵáţçĥéð·········]",
   "showMarkShowWatched": "[Ṁáŕķ šĥóŵ áš ŵáţçĥéð········]",
-  "showMarkUnwatched": "[Ṁáŕķ áš úñŵáţçĥéð·······]",
-  "showMarkWatched": "[Ṁáŕķ áš ŵáţçĥéð······]",
   "showMarkedUnwatched": "{count, plural, =1{1 éþíšóðé ɱáŕķéð áš úñŵáţçĥéð············} other{{count} éþíšóðéš ɱáŕķéð áš úñŵáţçĥéð············}}",
   "showMarkedWatched": "{count, plural, =1{1 éþíšóðé ɱáŕķéð áš ŵáţçĥéð···········} other{{count} éþíšóðéš ɱáŕķéð áš ŵáţçĥéð···········}}",
   "showOrderAbsolute": "[Åƀšóļúţé óŕðéŕ······]",

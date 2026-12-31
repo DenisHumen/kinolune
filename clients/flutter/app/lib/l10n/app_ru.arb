@@ -2721,8 +2721,6 @@
   "showMarkSeasonWatched": "Отметить сезон просмотренным",
   "showMarkShowUnwatched": "Отметить сериал непросмотренным",
   "showMarkShowWatched": "Отметить сериал просмотренным",
-  "showMarkUnwatched": "Не просмотрено",
-  "showMarkWatched": "Просмотрено",
   "showMarkedUnwatched": "{count, plural, one{{count} серия отмечена непросмотренной} few{{count} серии отмечены непросмотренными} many{{count} серий отмечены непросмотренными} other{{count} серии отмечены непросмотренными}}",
   "showMarkedWatched": "{count, plural, one{{count} серия отмечена просмотренной} few{{count} серии отмечены просмотренными} many{{count} серий отмечены просмотренными} other{{count} серии отмечены просмотренными}}",
   "showOrderAbsolute": "Абсолютный порядок",

@@ -10730,14 +10730,6 @@
   "@showMarkShowWatched": {
     "description": "UI-049: menu of the show: mark every episode watched."
   },
-  "showMarkUnwatched": "Mark as unwatched",
-  "@showMarkUnwatched": {
-    "description": "UI-049: menu of an episode: clear its watched mark."
-  },
-  "showMarkWatched": "Mark as watched",
-  "@showMarkWatched": {
-    "description": "UI-049: menu of an episode: mark it watched."
-  },
   "showMarkedUnwatched": "{count, plural, =1{1 episode marked as unwatched} other{{count} episodes marked as unwatched}}",
   "@showMarkedUnwatched": {
     "description": "UI-049: snack bar after a bulk unmark, with Undo.",
