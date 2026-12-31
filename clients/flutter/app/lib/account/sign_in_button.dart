@@ -29,6 +29,7 @@
 // screen reader says (BUG-447). It stands in the middle of the capsule, so
 // Google's mark and words stand there too.
 
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -42,7 +43,7 @@ import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'account_backend.dart';
-import 'apple_sheet.dart' show appleDrawsButton;
+import 'apple_sheet.dart' show appleDrawsButton, pictureOfAppleButton;
 import 'sign_in_ways.dart';
 
 /// The official marks this build carries.
@@ -485,7 +486,11 @@ class _Busy extends StatelessWidget {
 
 /// The button the system draws (AppleSignInButtonFactory in Swift). Nothing
 /// of a touch reaches it: one press, that of the page.
-class _AppleOwnButton extends StatelessWidget {
+///
+/// A view of the system lies over the picture of Flutter: a window opened on
+/// the page neither blurs it nor covers it evenly (BUG-499). So under a
+/// window a picture of the same button stands in its place.
+class _AppleOwnButton extends StatefulWidget {
   const _AppleOwnButton({
     required this.height,
     required this.radius,
@@ -499,44 +504,87 @@ class _AppleOwnButton extends StatelessWidget {
   final bool busy;
 
   @override
+  State<_AppleOwnButton> createState() => _AppleOwnButtonState();
+}
+
+class _AppleOwnButtonState extends State<_AppleOwnButton> {
+  Uint8List? _picture;
+
+  /// What [_picture] was asked for.
+  (Size, double, double, Locale?)? _asked;
+
+  Future<void> _draw(Size size, double scale, Locale? language) async {
+    final asked = (size, widget.radius, scale, language);
+    if (asked == _asked || size.isEmpty || !size.isFinite) return;
+    _asked = asked;
+    final picture = await pictureOfAppleButton(
+      size: size,
+      radius: widget.radius,
+      scale: scale,
+    );
+    if (mounted && asked == _asked) setState(() => _picture = picture);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final params = {'radius': radius};
-    const codec = StandardMessageCodec();
+    final covered = !(ModalRoute.isCurrentOf(context) ?? true);
+    final scale = MediaQuery.devicePixelRatioOf(context);
+    final language = Localizations.maybeLocaleOf(context);
     return SizedBox(
-      height: height,
+      height: widget.height,
       child: ExcludeSemantics(
         child: IgnorePointer(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              SignInMarks.debugAppleOwn?.call(context) ??
-                  (defaultTargetPlatform == TargetPlatform.macOS
-                      ? AppKitView(
-                          // Its corners are given once, when it is made.
-                          key: ValueKey(radius),
-                          viewType: _type,
-                          creationParams: params,
-                          creationParamsCodec: codec,
-                        )
-                      : UiKitView(
-                          // Its corners are given once, when it is made.
-                          key: ValueKey(radius),
-                          viewType: _type,
-                          creationParams: params,
-                          creationParamsCodec: codec,
-                        )),
-              if (busy)
-                const Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.only(end: 13),
-                    child: _Busy(),
-                  ),
-                ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              unawaited(_draw(box.biggest, scale, language));
+              final picture = _picture;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Under the view as well: it takes a moment to come back.
+                  if (picture != null)
+                    Image.memory(
+                      picture,
+                      key: const ValueKey('apple-button-picture'),
+                      fit: BoxFit.fill,
+                      gaplessPlayback: true,
+                    ),
+                  if (picture == null || !covered) _system(context),
+                  if (widget.busy)
+                    const Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(end: 13),
+                        child: _Busy(),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
+  }
+
+  Widget _system(BuildContext context) {
+    if (SignInMarks.debugAppleOwn case final own?) return own(context);
+    final params = {'radius': widget.radius};
+    const codec = StandardMessageCodec();
+    // Its corners are given once, when it is made.
+    final key = ValueKey(widget.radius);
+    return defaultTargetPlatform == TargetPlatform.macOS
+        ? AppKitView(
+            key: key,
+            viewType: _AppleOwnButton._type,
+            creationParams: params,
+            creationParamsCodec: codec,
+          )
+        : UiKitView(
+            key: key,
+            viewType: _AppleOwnButton._type,
+            creationParams: params,
+            creationParamsCodec: codec,
+          );
   }
 }
