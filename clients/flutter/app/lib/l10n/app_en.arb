@@ -10398,7 +10398,7 @@
   "@settingsSkipSegments": {
     "description": "Settings → Playback: what the player does in intros and credits (PLAY-011)."
   },
-  "settingsSkipSegmentsHint": "Intros and credits are found by comparing the episodes of a season while you watch; chapters named Opening or Credits count too.",
+  "settingsSkipSegmentsHint": "Intros and credits are found while you watch a season.",
   "settingsSourceSmbSuffix": "(SMB)",
   "settingsSourceUser": "as {username}",
   "@settingsSourceUser": {
@@ -10426,16 +10426,16 @@
   },
   "settingsSourcesTitle": "Sources",
   "settingsSshRsaKeys": "RSA keys for SFTP",
-  "settingsSshRsaKeysSubtitle": "Older servers and keys need RSA. It has a known weakness (RUSTSEC-2023-0071): if everything works without it, leave it off.",
+  "settingsSshRsaKeysSubtitle": "Less secure. Only older servers need them.",
   "@settingsSshRsaKeysSubtitle": {
-    "description": "Keep RUSTSEC-2023-0071 as is."
+    "description": "RSA keys of SFTP sources; the library has a known weakness."
   },
   "settingsStorageSubtitle": "Posters and backdrops are kept on this device so they open fast and work offline.",
   "settingsStorageTitle": "Storage",
   "settingsSubtitlesSubtitle": "How subtitles look in the player",
   "settingsSubtitlesTitle": "Subtitles",
   "settingsTakeoverPause": "Pause when another device takes over",
-  "settingsTakeoverPauseSubtitle": "Starting the same title on another device of the family pauses it here.",
+  "settingsTakeoverPauseSubtitle": "When the same video starts on another device of the family.",
   "settingsTitleModelsDelete": "Delete translation models",
   "@settingsTitleModelsDelete": {
     "description": "Button (META-041) that deletes the downloaded title translation models."
@@ -10509,7 +10509,7 @@
     "description": "Autoplay option: not over mobile data."
   },
   "settingsTrickplay": "Make seek previews",
-  "settingsTrickplaySubtitle": "Shows frames while you scrub. Videos without previews from Plex, Emby or Jellyfin get them made in the background while they play.",
+  "settingsTrickplaySubtitle": "Frames while seeking. If a video has none, they are made as you watch.",
   "settingsTvdbHint": "TheTVDB is used only with your own key from your thetvdb.com account. Without it episodes are looked up in TMDB and TVmaze.",
   "@settingsTvdbHint": {
     "description": "Settings: hint under the TheTVDB key field."
@@ -12026,7 +12026,7 @@
   "subtitlesFontSerif": "Serif",
   "subtitlesFontSmallCaps": "Small caps",
   "subtitlesHdrBrightness": "Brightness over HDR video",
-  "subtitlesHdrBrightnessHint": "How bright white subtitles are when the picture is shown in HDR. 203 nits is the reference white.",
+  "subtitlesHdrBrightnessHint": "How bright white subtitles are over an HDR picture.",
   "subtitlesHdrBrightnessValue": "{nits} nits",
   "@subtitlesHdrBrightnessValue": {
     "placeholders": {
@@ -12084,7 +12084,7 @@
   "subtitlesOnlineSubtitle": "In the player: Subtitles → Find subtitles. The source is OpenSubtitles.com.",
   "subtitlesOnlineTitle": "Subtitles from the internet",
   "subtitlesOverrideAss": "Override ASS styles",
-  "subtitlesOverrideAssOff": "ASS subtitles (often anime) keep their own fonts, colors, positions and karaoke. The style above applies to plain text.",
+  "subtitlesOverrideAssOff": "ASS subtitles, common in anime, keep their own look.",
   "subtitlesOverrideAssOn": "ASS subtitles are shown as plain text in the style above.",
   "subtitlesPercent": "{percent} %",
   "@subtitlesPercent": {

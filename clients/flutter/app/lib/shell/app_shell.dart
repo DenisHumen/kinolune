@@ -2368,6 +2368,7 @@ class _PhoneLayout extends StatelessWidget {
       onSearch: () => open(Section.search),
       back: shell.barsBack,
     );
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 80;
     return Scaffold(
       key: const ValueKey('nav-tabs'),
       floatingActionButtonLocation: MiniPlayerSpace.location,
@@ -2431,7 +2432,12 @@ class _PhoneLayout extends StatelessWidget {
                 ),
                 child: PlayerBarHeight(
                   height: shell.miniHeight,
-                  child: const ShellMiniPlayer(),
+                  // Under the keyboard with the tab bar, not on top of it
+                  // (BUG-480): there is no room to spare while typing.
+                  child: Offstage(
+                    offstage: typing,
+                    child: const ShellMiniPlayer(),
+                  ),
                 ),
               ),
             ),

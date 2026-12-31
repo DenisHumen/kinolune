@@ -233,7 +233,7 @@ void main() {
     final override = find.byKey(const ValueKey('subtitles-override-ass'));
     await showClear(t, override);
     await settle(t, 4);
-    expect(find.textContaining('keep their own fonts'), findsOneWidget);
+    expect(find.textContaining('keep their own look'), findsOneWidget);
     await t.tap(override);
     await settle(t);
     expect(services.subtitleSettings.value.overrideAssStyle, isTrue);
