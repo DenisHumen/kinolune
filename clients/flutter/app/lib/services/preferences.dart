@@ -212,6 +212,9 @@ abstract class Preferences {
   /// («Оживающие кадры»); absent = it comes alive.
   static const tvLivingStills = 'tv_living_stills';
 
+  /// DSN-075: 'true': subtitles for the part heard again after a skip back.
+  static const tvCaptionsAfterSkip = 'tv_captions_after_skip';
+
   /// DSN-067: how high the large pictures of titles were raised on a TV,
   /// JSON `{id: step}`; absent = none.
   static const tvRaisedPictures = 'tv_raised_pictures';

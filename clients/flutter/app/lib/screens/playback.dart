@@ -420,6 +420,10 @@ Future<void> _playVideo(
         player: engineRef.player,
         child: PlayerScreen(
           loudness: Services.read(context).loudness,
+          captionsAfterSkip: Services.read(context)
+              .tvMode
+              .captionsAfterSkip
+              .value,
           filmHaptics: true,
           request: request,
           engineFactory: engineRef.wrap(

@@ -27,6 +27,7 @@ class TvModeSettingsSection extends StatelessWidget {
         tv,
         tv.onStart,
         tv.livingStills,
+        tv.captionsAfterSkip,
         tv.denseHome,
         services.reduceTransparencyMode,
       ]),
@@ -69,6 +70,13 @@ class TvModeSettingsSection extends StatelessWidget {
             title: l.tvLivingStills,
             value: tv.livingStills.value,
             onChanged: tv.setLivingStills,
+          ),
+          SettingsSwitchTile(
+            key: const ValueKey('settings-tv-captions-after-skip'),
+            icon: Icons.closed_caption_outlined,
+            title: l.tvCaptionsAfterSkip,
+            value: tv.captionsAfterSkip.value,
+            onChanged: tv.setCaptionsAfterSkip,
           ),
           // The one switch of the glass, in the words of a TV; elsewhere it
           // is «Уменьшить прозрачность».

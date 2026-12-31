@@ -56,6 +56,7 @@ import 'screen_brightness.dart';
 import 'sleep_timer.dart';
 import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
+import 'tv/tv_captions.dart';
 import 'tv/tv_next.dart';
 import 'tv/tv_panel.dart';
 import 'tv/tv_thread.dart';
@@ -167,6 +168,7 @@ class PlayerScreen extends StatefulWidget {
     this.liveSkips,
     this.mediaSession,
     this.loudness,
+    this.captionsAfterSkip = false,
     this.onQuickMenu,
     this.pip,
     this.pauseInBackground,
@@ -283,6 +285,9 @@ class PlayerScreen extends StatefulWidget {
   /// How loud the person set the app: the film starts so and says what they
   /// change; null: every film starts at 100.
   final PlayerLoudness? loudness;
+
+  /// DSN-075: on a TV, subtitles for the part heard again after a skip back.
+  final bool captionsAfterSkip;
 
   /// DSN-064: opens the quick menu of the TV mode over the film, from the
   /// last tab of the TV sheet. Null: no such line.
@@ -446,12 +451,32 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// DSN-075: null where nobody asked for it.
+  late final CaptionsAfterSkip? _captions =
+      !widget.captionsAfterSkip || !_tvPanel
+      ? null
+      : CaptionsAfterSkip(
+          pick: (s) => captionsAfterSkipTrack(
+            s.subtitleTracks,
+            audioLanguage: s.audioTrack?.language,
+            languages: subtitlePreferences.languages,
+            sdhFirst: subtitlePreferences.sdhFirst,
+          ),
+          select: (track) => unawaited(engine.setSubtitleTrack(track)),
+        );
+
+  void _seekEngine(Duration target) {
+    // Subtitles drawn into the picture are there already.
+    if (drawnSubtitle == null) _captions?.skip(engine.state.value, target);
+    engine.seek(target);
+    _progress?.onSeek(target);
+  }
+
   /// [seekTo] without the controls coming up.
   void _seekQuietly(Duration target) {
     if (_engineUnavailable || widget.canSeek?.call() == false) return;
     if (_endHandled && target >= engine.state.value.position) return;
-    engine.seek(target);
-    _progress?.onSeek(target);
+    _seekEngine(target);
   }
 
   final FocusNode _rootFocus = FocusNode(debugLabel: 'player-root');
@@ -990,6 +1015,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Opens [request] in the engine with its subtitle delay, at [at] or
   /// where the request starts.
   Future<void> _openCurrent({Duration? at}) {
+    _captions?.forget();
     _subtitleGeneration++;
     _autoSelectTimer?.cancel();
     _autoSelectPending = false;
@@ -1466,6 +1492,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The user picked a subtitle track (or off) in the panel.
   Future<void> selectSubtitle(MediaTrack track) async {
     if (_engineUnavailable) return;
+    _captions?.forget();
     if (drawnSubtitle case final drawn?) {
       if (track == drawn) return;
       // Chosen again when the film opens without the drawn ones.
@@ -1627,6 +1654,7 @@ class PlayerScreenState extends State<PlayerScreen>
     osd.playing = s.playing && !failed;
     if (_failed && !failed) _focusAfterFrame();
     _failed = failed;
+    _captions?.tick(s);
     _syncFilmHaptics();
     _syncSystem(s);
     if (!_subtitlesLoaded && s.duration > Duration.zero) {
@@ -2155,8 +2183,7 @@ class PlayerScreenState extends State<PlayerScreen>
       osd.show();
       return;
     }
-    engine.seek(target);
-    _progress?.onSeek(target);
+    _seekEngine(target);
     osd.show();
   }
 

@@ -76,6 +76,17 @@ class TvMode extends ChangeNotifier {
     return preferences.write(Preferences.tvLivingStills, on ? null : 'false');
   }
 
+  /// DSN-075: a line not heard is read after a skip back.
+  final ValueNotifier<bool> captionsAfterSkip = ValueNotifier(false);
+
+  Future<void> setCaptionsAfterSkip(bool on) {
+    captionsAfterSkip.value = on;
+    return preferences.write(
+      Preferences.tvCaptionsAfterSkip,
+      on ? 'true' : null,
+    );
+  }
+
   /// DSN-067: the step to which the picture of a title was raised, by its id.
   final ValueNotifier<Map<String, int>> raised = ValueNotifier(const {});
 
@@ -121,6 +132,8 @@ class TvMode extends ChangeNotifier {
     denseHome.value = await preferences.read(Preferences.tvHomeDense) == 'true';
     livingStills.value =
         await preferences.read(Preferences.tvLivingStills) != 'false';
+    captionsAfterSkip.value =
+        await preferences.read(Preferences.tvCaptionsAfterSkip) == 'true';
     await _loadRaised();
     if (!supported) return;
     final ambient = int.tryParse(
@@ -199,6 +212,7 @@ class TvMode extends ChangeNotifier {
     onStart.dispose();
     raised.dispose();
     livingStills.dispose();
+    captionsAfterSkip.dispose();
     denseHome.dispose();
     super.dispose();
   }

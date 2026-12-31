@@ -1337,6 +1337,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         ],
         hints: [
           l.tvHomeLarge,
+          l.tvCaptionsAfterSkip,
           l.tvHomeDense,
           if (KDensity.of(context).isTv) ...[
             l.tvGlassAuto,
