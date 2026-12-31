@@ -3,8 +3,8 @@
 //! the first video packets (pure Rust, no decoding): HDR10+ (SMPTE ST
 //! 2094-40 in ITU-T T.35 SEI / AV1 metadata OBUs), Dolby Vision RPUs
 //! without a configuration record, static HDR metadata (mastering display,
-//! content light level) in SEI / metadata OBUs, and the AV1 sequence
-//! header colour description.
+//! content light level) in SEI / metadata OBUs, and the colour description
+//! of the AV1 sequence header and the HEVC sequence parameter set.
 
 /// ITU-T T.35 prefix of HDR10+: country 0xB5 (USA), provider 0x003C
 /// (Samsung), oriented code 0x0001, application identifier 4.
@@ -14,6 +14,7 @@ const HDR10PLUS_T35: [u8; 6] = [0xB5, 0x00, 0x3C, 0x00, 0x01, 0x04];
 const DOVI_AV1_T35: [u8; 7] = [0xB5, 0x00, 0x3B, 0x00, 0x00, 0x08, 0x00];
 
 /// HEVC NAL unit types.
+const HEVC_SPS: u8 = 33;
 const HEVC_PREFIX_SEI: u8 = 39;
 const HEVC_SUFFIX_SEI: u8 = 40;
 /// `UNSPEC62`, used by Dolby Vision for RPUs.
@@ -49,7 +50,8 @@ pub(crate) struct Hints {
     pub mastering_display: bool,
     /// Content light level present.
     pub content_light_level: bool,
-    /// AV1 sequence header colour description, if signalled.
+    /// Colour description of the AV1 sequence header or the HEVC SPS, if
+    /// signalled.
     pub color: Option<ColorDescription>,
 }
 
@@ -99,6 +101,9 @@ pub(crate) fn scan_hevc(packet: &[u8], framing: NalFraming) -> Hints {
         let Some(&first) = nal.first() else { return };
         match (first >> 1) & 0x3F {
             HEVC_DOVI_RPU => hints.dovi_rpu = true,
+            HEVC_SPS if hints.color.is_none() && nal.len() > 2 => {
+                hints.color = hevc_sps_color(&unescape(&nal[2..]));
+            }
             HEVC_PREFIX_SEI | HEVC_SUFFIX_SEI if nal.len() > 2 => {
                 hints.merge(scan_sei(&unescape(&nal[2..])));
             }
@@ -106,6 +111,155 @@ pub(crate) fn scan_hevc(packet: &[u8], framing: NalFraming) -> Hints {
         }
     });
     hints
+}
+
+/// The colour description of the SPS in an `hvcC` record (MP4, MKV) or in
+/// Annex B extradata (BUG-480). Containers often leave it out, and FFmpeg
+/// built without its own HEVC decoder does not read it from the SPS.
+pub(crate) fn hevc_config_color(extradata: &[u8]) -> Option<ColorDescription> {
+    if NalFraming::from_hevc_extradata(extradata) == NalFraming::AnnexB {
+        return scan_hevc(extradata, NalFraming::AnnexB).color;
+    }
+    // 22 bytes of the profile, then the arrays: type, count, units.
+    let (&arrays, mut rest) = extradata.get(22..)?.split_first()?;
+    for _ in 0..arrays {
+        let [_, hi, lo, tail @ ..] = rest else {
+            return None;
+        };
+        rest = tail;
+        for _ in 0..u16::from_be_bytes([*hi, *lo]) {
+            let [hi, lo, tail @ ..] = rest else {
+                return None;
+            };
+            let len = usize::from(u16::from_be_bytes([*hi, *lo]));
+            let nal = tail.get(..len)?;
+            rest = &tail[len..];
+            if nal.len() > 2 && (nal[0] >> 1) & 0x3F == HEVC_SPS {
+                return hevc_sps_color(&unescape(&nal[2..]));
+            }
+        }
+    }
+    None
+}
+
+/// `colour_description` of the VUI of an unescaped HEVC SPS (ITU-T H.265
+/// §7.3.2.2 and §E.2.1); `None` if not signalled or the SPS is malformed.
+fn hevc_sps_color(rbsp: &[u8]) -> Option<ColorDescription> {
+    let mut b = Bits { data: rbsp, pos: 0 };
+    b.f(4)?; // sps_video_parameter_set_id
+    let max_sub_layers = b.f(3)?; // minus 1
+    b.f(1)?;
+    hevc_profile_tier_level(&mut b, max_sub_layers)?;
+    b.uvlc()?; // sps_seq_parameter_set_id
+    if b.uvlc()? == 3 {
+        b.f(1)?; // separate_colour_plane_flag
+    }
+    b.uvlc()?; // width
+    b.uvlc()?; // height
+    if b.flag()? {
+        b.skip_uvlc(4)?; // conformance window
+    }
+    b.skip_uvlc(2)?; // bit depths
+    let poc_bits = b.uvlc()?.checked_add(4).filter(|n| *n <= 16)?;
+    let ordering = if b.flag()? { max_sub_layers + 1 } else { 1 };
+    b.skip_uvlc(3 * ordering)?;
+    b.skip_uvlc(6)?; // block sizes and transform depths
+    if b.flag()? && b.flag()? {
+        hevc_scaling_lists(&mut b)?;
+    }
+    b.f(2)?; // amp, sample adaptive offset
+    if b.flag()? {
+        b.f(8)?;
+        b.skip_uvlc(2)?;
+        b.f(1)?;
+    }
+    hevc_short_term_sets(&mut b)?;
+    if b.flag()? {
+        for _ in 0..b.uvlc().filter(|n| *n <= 32)? {
+            b.f(poc_bits + 1)?;
+        }
+    }
+    b.f(2)?; // temporal motion vectors, strong intra smoothing
+    if !b.flag()? {
+        return None; // no VUI
+    }
+    // aspect_ratio_idc 255: the ratio itself follows.
+    if b.flag()? && b.f(8)? == 255 {
+        b.f(32)?;
+    }
+    if b.flag()? {
+        b.f(1)?; // overscan
+    }
+    if !b.flag()? {
+        return None; // no video_signal_type
+    }
+    b.f(4)?; // video_format, full range
+    if !b.flag()? {
+        return None;
+    }
+    Some(ColorDescription {
+        primaries: b.f(8)? as u8,
+        transfer: b.f(8)? as u8,
+        matrix: b.f(8)? as u8,
+    })
+}
+
+/// Skips `profile_tier_level(1, max_sub_layers_minus1)`.
+fn hevc_profile_tier_level(b: &mut Bits<'_>, max_sub_layers: u32) -> Option<()> {
+    b.skip(96)?;
+    let mut present = Vec::new();
+    for _ in 0..max_sub_layers {
+        present.push((b.flag()?, b.flag()?));
+    }
+    if max_sub_layers > 0 {
+        b.skip(2 * (8 - max_sub_layers as usize))?;
+    }
+    for (profile, level) in present {
+        b.skip(if profile { 88 } else { 0 } + if level { 8 } else { 0 })?;
+    }
+    Some(())
+}
+
+/// Skips `scaling_list_data()`.
+fn hevc_scaling_lists(b: &mut Bits<'_>) -> Option<()> {
+    for size in 0..4u32 {
+        for _ in 0..if size == 3 { 2 } else { 6 } {
+            if b.flag()? {
+                let coefficients = 64.min(1 << (4 + 2 * size));
+                b.skip_uvlc(coefficients + u32::from(size > 1))?;
+            } else {
+                b.uvlc()?;
+            }
+        }
+    }
+    Some(())
+}
+
+/// Skips the `st_ref_pic_set()`s of an SPS. A set may be written as the
+/// difference to the one before it, so the number of its pictures counts.
+fn hevc_short_term_sets(b: &mut Bits<'_>) -> Option<()> {
+    let mut before = 0;
+    for set in 0..b.uvlc().filter(|n| *n <= 64)? {
+        if set > 0 && b.flag()? {
+            b.f(1)?;
+            b.uvlc()?;
+            let mut pictures = 0;
+            for _ in 0..=before {
+                // used_by_curr_pic, else use_delta
+                if b.flag()? || b.flag()? {
+                    pictures += 1;
+                }
+            }
+            before = pictures;
+        } else {
+            before = b.uvlc().filter(|n| *n <= 16)? + b.uvlc().filter(|n| *n <= 16)?;
+            for _ in 0..before {
+                b.uvlc()?;
+                b.f(1)?;
+            }
+        }
+    }
+    Some(())
 }
 
 /// Scans one AV1 temporal unit (low-overhead OBU format) or the OBUs of
@@ -157,7 +311,7 @@ pub(crate) fn scan_av1(packet: &[u8]) -> Hints {
     hints
 }
 
-/// MSB-first bit reader for the AV1 sequence header.
+/// MSB-first bit reader for the AV1 sequence header and the HEVC SPS.
 struct Bits<'a> {
     data: &'a [u8],
     pos: usize,
@@ -177,6 +331,19 @@ impl Bits<'_> {
 
     fn flag(&mut self) -> Option<bool> {
         self.f(1).map(|b| b == 1)
+    }
+
+    fn skip(&mut self, bits: usize) -> Option<()> {
+        self.pos += bits;
+        (self.pos <= self.data.len() * 8).then_some(())
+    }
+
+    /// Skips `n` Exp-Golomb values (`ue(v)` and `se(v)` alike).
+    fn skip_uvlc(&mut self, n: u32) -> Option<()> {
+        for _ in 0..n {
+            self.uvlc()?;
+        }
+        Some(())
     }
 
     fn uvlc(&mut self) -> Option<u32> {
@@ -474,6 +641,69 @@ mod tests {
         // Huge SEI size field.
         let pkt = length_prefixed(&[vec![HEVC_PREFIX_SEI << 1, 1, 4, 0xFF, 0xFF, 0x10]]);
         assert_eq!(scan_hevc(&pkt, NalFraming::Length(4)), Hints::default());
+    }
+
+    /// BUG-480: sequence parameter sets of real streams.
+    #[test]
+    fn hevc_color_of_the_sequence_parameter_set() {
+        let bytes = |hex: &str| -> Vec<u8> {
+            (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                .collect()
+        };
+        let color = |transfer| {
+            Some(ColorDescription {
+                primaries: 9,
+                transfer,
+                matrix: 9,
+            })
+        };
+        for (sps, transfer) in [
+            // x265, HDR10.
+            (
+                "420101022000000300900000030000030078a003c0801107cad965654a4c2f\
+                 016a12201208000003000800000300c040",
+                16,
+            ),
+            // x265, HLG: temporal layers, scaling lists, a sample ratio.
+            (
+                "42010402200000030090000003000003003f0000a0050201693659594aca56\
+                 5924e578735091209040000003004000000602",
+                18,
+            ),
+            // VideoToolbox, HDR10.
+            (
+                "420101022000000300b0000003000003003fa005020171f2b6205ee45914bf\
+                 f2e7f13fac05a848804804",
+                16,
+            ),
+        ] {
+            let sps = bytes(sps);
+            let packet = length_prefixed(std::slice::from_ref(&sps));
+            assert_eq!(
+                scan_hevc(&packet, NalFraming::Length(4)).color,
+                color(transfer)
+            );
+            let mut annex_b = vec![0, 0, 0, 1];
+            annex_b.extend_from_slice(&sps);
+            assert_eq!(hevc_config_color(&annex_b), color(transfer));
+
+            // `hvcC`: a VPS array, then the SPS.
+            let mut hvcc = vec![1u8; 22];
+            hvcc.extend_from_slice(&[2, 32, 0, 1, 0, 3, 0x40, 1, 0x0C, HEVC_SPS, 0, 1, 0]);
+            hvcc.push(sps.len() as u8);
+            hvcc.extend_from_slice(&sps);
+            assert_eq!(hevc_config_color(&hvcc), color(transfer));
+
+            // A cut one has no colour and does not panic.
+            for len in 0..sps.len() - 12 {
+                assert_eq!(hevc_sps_color(&unescape(&sps[..len])), None, "{len} bytes");
+            }
+            for len in 0..hvcc.len() - 1 {
+                assert_eq!(hevc_config_color(&hvcc[..len]), None, "{len} bytes");
+            }
+        }
     }
 
     #[test]
