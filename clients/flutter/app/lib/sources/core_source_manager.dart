@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'package:flutter/foundation.dart';
+
 import '../integration/sources.dart';
 import 'source_manager.dart';
 
@@ -102,7 +104,8 @@ class CoreSourceManager extends SourceManager {
     lanName: s.options.lanName,
   );
 
-  static CoreSourceInput _input(SourceDraft d) => CoreSourceInput(
+  @visibleForTesting
+  static CoreSourceInput inputOf(SourceDraft d) => CoreSourceInput(
     kind: d.type.coreKind,
     name: d.name,
     address: d.address,
@@ -117,7 +120,9 @@ class CoreSourceManager extends SourceManager {
       tlsPin:
           d.type == SourceType.webdav ||
               d.type == SourceType.nextcloud ||
-              d.type == SourceType.ftp
+              d.type == SourceType.ftp ||
+              // Without it the own server is not trusted any more (BUG-480).
+              d.type.ownServer
           ? d.tlsPin
           : null,
       sshHostKey: d.type == SourceType.sftp ? d.sshHostKey : null,
@@ -150,7 +155,7 @@ class CoreSourceManager extends SourceManager {
       throw SourceException(SourceErrorCode.unsupported, draft.type.name);
     }
     final pwd = draft.password;
-    final input = _input(
+    final input = inputOf(
       SourceDraft(
         type: draft.type,
         name: draft.name,
@@ -171,7 +176,7 @@ class CoreSourceManager extends SourceManager {
 
   @override
   Future<ManagedSource> update(String id, SourceDraft draft) => _guard(
-    () async => _source(await _core.update(id: _id(id), input: _input(draft))),
+    () async => _source(await _core.update(id: _id(id), input: inputOf(draft))),
   );
 
   @override

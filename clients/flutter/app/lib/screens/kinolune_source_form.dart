@@ -3,8 +3,8 @@
 // Adding the user's own Kinolune server (SRV-006): the address, then the
 // server answers with its version and the fingerprint of its certificate
 // (the user trusts it once), then sign-in with a name and password. The
-// core keeps only a refresh token. Editing signs in again (a new password,
-// address or certificate). The server's libraries are then scanned into
+// core keeps only a refresh token. Editing saves the name as it is and signs
+// in again for a new password, address or certificate. The server's libraries are then scanned into
 // the library and shown like every other source. Over plain `http://` the
 // password would cross the network readable: the form says so and signs in
 // only after the user ticks that they understand (BUG-046).
@@ -17,6 +17,7 @@ import '../sources/discovery.dart';
 import '../sources/kinolune_link.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
+import '../widgets/focusable.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
 import 'server_owner_session.dart' show ownerWithoutFolders;
@@ -104,6 +105,29 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
           ? e
           : SourceException(SourceErrorCode.other, '$e');
     });
+  }
+
+  /// Editing begins with the name and the address. As long as the address is
+  /// the old one there is nothing to sign in for: only the name is saved.
+  bool get _nameOnly =>
+      _editing &&
+      _server == null &&
+      _address.text.trim() == widget.initial!.address;
+
+  Future<void> _rename() async {
+    final s = widget.initial!;
+    final name = _name.text.trim();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final saved = await Services.read(context)
+          .updateSource(s.id, draftOf(s, name: name.isEmpty ? null : name));
+      if (mounted) Navigator.of(context).pop(saved);
+    } catch (e) {
+      _fail(e);
+    }
   }
 
   Future<void> _connect() async {
@@ -259,6 +283,14 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     final l = context.l10n;
     final server = _server;
     final blocked = server != null && _plainHttp(server) && !_plainHttpOk;
+    final nameOnly = _nameOnly;
+    final name = KField(
+      fieldKey: const ValueKey('kinolune-name'),
+      label: l.addSourceDisplayName,
+      controller: _name,
+      enabled: !_busy,
+      onSubmitted: nameOnly ? (_) => _busy ? null : _rename() : null,
+    );
     return FormWindow(
       title: _editing
           ? l.sourcesEditTitle
@@ -274,16 +306,27 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
       locked: _busy,
       main: FormAction(
         key: const ValueKey('kinolune-submit'),
-        icon: server == null
+        icon: nameOnly
+            ? Icons.check_rounded
+            : server == null
             ? Icons.arrow_forward_rounded
             : Icons.login_rounded,
         busy: _busy,
-        onPressed: blocked ? null : (server == null ? _connect : _signIn),
-        label: server == null
+        onPressed: blocked
+            ? null
+            : nameOnly
+            ? _rename
+            : server == null
+            ? _connect
+            : _signIn,
+        label: nameOnly
+            ? l.commonSave
+            : server == null
             ? l.sourcesKinoluneConnect
             : l.sourcesJellyfinSignIn,
       ),
       children: [
+        if (_editing && server == null) name,
         KField(
           fieldKey: const ValueKey('kinolune-address'),
           label: l.sourcesFormUrl,
@@ -292,10 +335,20 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
           keyboardType: TextInputType.url,
           hint: l.sourcesKinoluneAddressHint,
           onChanged: (_) {
-            if (_server != null) setState(() => _server = null);
+            if (_server != null || _editing) setState(() => _server = null);
           },
           onSubmitted: (_) => _busy ? null : _connect(),
         ),
+        if (nameOnly)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KButton(
+              key: const ValueKey('kinolune-relink'),
+              onPressed: _busy ? null : _connect,
+              icon: Icons.login_rounded,
+              label: l.nextcloudRelink,
+            ),
+          ),
         if (server != null) ...[
           FormNote(
             l.sourcesKinoluneFound(server.version),
@@ -340,13 +393,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
           FormTrouble(
             child: SourceErrorView(code: e.code, detail: e.detail),
           ),
-        if (server != null)
-          KField(
-            fieldKey: const ValueKey('kinolune-name'),
-            label: l.addSourceDisplayName,
-            controller: _name,
-            enabled: !_busy,
-          ),
+        if (server != null) name,
       ],
     );
   }
