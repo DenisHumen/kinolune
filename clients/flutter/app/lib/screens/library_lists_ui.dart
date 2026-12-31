@@ -174,6 +174,7 @@ class _PlaylistDialogState extends State<_PlaylistDialog> {
                 ),
               const SizedBox(height: 8),
               TextField(
+                textCapitalization: TextCapitalization.sentences,
                 key: const ValueKey('playlist-new-name'),
                 controller: _name,
                 autofocus: widget.playlists.isEmpty,

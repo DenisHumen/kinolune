@@ -218,6 +218,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     // Before the one of the navigator: what lies over the pages goes first.
     WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
+    if (!AppConfig.demo) widget.services.openDemo = _useDemo;
     registerAppLicenses();
     usePlayerCovers();
     _lifecycle;
@@ -614,6 +615,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                 held: PlayerScreen.anyOpen,
                 // BUG-177: and while a dialog or a menu is open.
                 popups: PopupRouteWatch.open,
+                profiles: _services.profileControl,
                 // DSN-053: under the floating bar of the sections.
                 top: AppShell.chromeTop,
                 standing: standing,

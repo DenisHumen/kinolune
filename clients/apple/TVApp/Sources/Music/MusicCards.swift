@@ -5,22 +5,14 @@
 import PACore
 import SwiftUI
 
-/// A stable warm colour for art that is not there.
-func musicTint(_ seed: String) -> Color {
-    let p = V2.palette
-    let roles = [p.accent, p.accent2, p.accentPressed, p.textMuted]
-    return roles[seed.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % roles.count]
-}
-
 struct CoverArt: View {
     let reference: String?
-    let seed: String
     /// Set on the placeholder; nil shows the note.
     var title: String?
     var icon = PaIcon.music
 
     var body: some View {
-        ArtworkImage(url: MusicArtwork.url(reference), placeholderIcon: icon, title: title, tint: musicTint(seed))
+        ArtworkImage(url: MusicArtwork.url(reference), placeholderIcon: icon, title: title)
     }
 }
 
@@ -41,11 +33,11 @@ struct MusicCard: View {
         VStack(alignment: round ? .center : .leading, spacing: 22) {
             if round {
                 Button(action: action) { art.clipShape(Circle()) }
-                    .buttonStyle(RoundCardStyle())
+                    .buttonStyle(LampCardStyle.round(size: Self.width))
                     .modifier(CardFocusID(id: id, label: title, focused: $focused))
             } else {
                 Button(action: action) { art }
-                    .buttonStyle(.card)
+                    .buttonStyle(LampCardStyle())
                     .modifier(CardFocusID(id: id, label: [title, subtitle].compactMap { $0 }.joined(separator: ", "), focused: $focused))
             }
             CardCaption(title: title, subtitle: subtitle, focused: focused)
@@ -54,8 +46,9 @@ struct MusicCard: View {
     }
 
     private var art: some View {
-        CoverArt(reference: artwork, seed: id, title: round ? nil : title, icon: icon)
+        CoverArt(reference: artwork, title: round ? nil : title, icon: icon)
             .frame(width: Self.width, height: Self.width)
+            .lampNeighbour(focused: focused)
     }
 }
 
@@ -69,26 +62,6 @@ private struct CardFocusID: ViewModifier {
     }
 }
 
-/// The system card is a rectangle; a round one lifts by itself.
-private struct RoundCardStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Lift(configuration: configuration) }
-
-    private struct Lift: View {
-        let configuration: ButtonStyleConfiguration
-        @Environment(\.isFocused) private var focused
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        var body: some View {
-            configuration.label
-                .overlay(Circle().strokeBorder(V2.palette.text.opacity(focused ? 0.9 : 0), lineWidth: reduceMotion ? 6 : 0))
-                .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 1.03 : focused ? 1.1 : 1)
-                .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 26, y: 18)
-                .animation(.spring(response: 0.3, dampingFraction: 0.72), value: focused)
-                .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
-        }
-    }
-}
-
 /// A titled horizontal row of cards.
 struct MusicRow<Item: Identifiable, Card: View>: View {
     let title: String
@@ -97,20 +70,19 @@ struct MusicRow<Item: Identifiable, Card: View>: View {
     @ViewBuilder let card: (Item) -> Card
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(V2.palette.text.opacity(0.9))
+                .font(.system(size: 31, weight: .semibold))
+                .foregroundStyle(V2.palette.accent2)
                 .accessibilityIdentifier(id)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Theme.rowSpacing) {
                     ForEach(items) { card($0) }
                 }
-                .padding(.vertical, 30)
-                .padding(.horizontal, Theme.safeHorizontal)
+                .padding(.top, 36)
+                .padding(.bottom, 26)
             }
             .scrollClipDisabled()
-            .padding(.horizontal, -Theme.safeHorizontal)
             .focusSection()
         }
     }
@@ -192,7 +164,7 @@ private struct TrackLine: View {
         HStack(spacing: 24) {
             ZStack {
                 if number == nil {
-                    CoverArt(reference: track.artwork, seed: track.albumKey)
+                    CoverArt(reference: track.artwork)
                         .frame(width: 64, height: 64)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .opacity(current ? 0.35 : 1)
@@ -300,7 +272,7 @@ struct MusicAnnouncement: View {
         ZStack {
             if visible, !player.showsNowPlaying, let track = player.current {
                 HStack(spacing: 22) {
-                    CoverArt(reference: track.artwork, seed: track.albumKey)
+                    CoverArt(reference: track.artwork)
                         .frame(width: 84, height: 84)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
@@ -321,7 +293,7 @@ struct MusicAnnouncement: View {
                 }
                 .padding(18)
                 .padding(.trailing, 14)
-                .glass(.regular, cornerRadius: 34)
+                .glass()
                 .transition(.opacity.combined(with: .offset(y: 12)))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("music-announcement")

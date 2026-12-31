@@ -308,7 +308,11 @@ class _FocusListRowState extends State<FocusListRow> {
     return toggled == null
         ? row
         : MergeSemantics(
-            child: Semantics(toggled: toggled, child: row),
+            child: Semantics(
+              toggled: toggled,
+              enabled: widget.onPressed != null,
+              child: row,
+            ),
           );
   }
 

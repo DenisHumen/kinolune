@@ -259,7 +259,7 @@ final class TopShelfPublisher: @unchecked Sendable {
     @MainActor
     private static func placeholder(_ item: TVItem) -> Data? {
         let width = PosterCard.width
-        let art = PlaceholderArt(title: item.cardTitle, tint: item.paletteTint, icon: item.placeholderIcon)
+        let art = PlaceholderArt(title: item.cardTitle, icon: item.placeholderIcon)
             .frame(width: width, height: width * posterSize.height / posterSize.width)
             .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: art)

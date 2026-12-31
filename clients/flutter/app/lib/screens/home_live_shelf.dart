@@ -611,7 +611,9 @@ class _LiveShelfState extends State<_LiveShelf>
     return Padding(
       key: const ValueKey('home-live-shelf'),
       padding: EdgeInsets.only(
-        top: widget.padTop ? d.safeTop(context) : 0,
+        // The round profile button of a phone stands in this corner: the row
+        // and its «Все» begin under it (DSN-054).
+        top: widget.padTop ? d.safeTop(context) + (d.isPhone ? 48 : 0) : 0,
         bottom: d.rowGap,
       ),
       child: MediaRow(

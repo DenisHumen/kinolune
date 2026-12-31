@@ -145,8 +145,45 @@ class PlusPurchaseController extends ChangeNotifier {
     _notify();
   }
 
-  void _onStoreChange(PlusStatus s) {
-    unawaited(_apply(s).then((_) => _notify()));
+  void _onStoreChange(PlusStatus s) => unawaited(_storeChanged(s));
+
+  /// Asks the store again: it does not say that a period is over, and a
+  /// subscription can be cancelled or refunded in the system settings.
+  Future<void> refresh() async {
+    if (busy || load != PlusLoad.ready) return;
+    try {
+      await _storeChanged(await backend.status());
+    } on PurchaseException {
+      // Offline: what is on the screen stays.
+    }
+  }
+
+  /// The store tells something with no button pressed: a renewal, an
+  /// approved request, a refund, the end.
+  Future<void> _storeChanged(PlusStatus s) async {
+    final had = status.active;
+    await _apply(s);
+    if (s.active) {
+      if (notice == PlusNotice.pending) notice = PlusNotice.purchased;
+    } else if (had) {
+      notice = null;
+      await _pricesAgain();
+    }
+    _notify();
+  }
+
+  /// The free month is used up after a subscription: the old plans would
+  /// still promise it, and the store would charge at once.
+  Future<void> _pricesAgain() async {
+    try {
+      final p = await backend.plans();
+      if (p.isEmpty) return;
+      plans = p;
+      selected = p.where((x) => x.id == selected?.id).firstOrNull ?? p.first;
+    } on PurchaseException catch (e) {
+      error = e.kind;
+      load = PlusLoad.failed;
+    }
   }
 
   Future<void> _apply(PlusStatus s) async {

@@ -2359,9 +2359,27 @@
       }
     }
   },
+  "eqBandKhz": "{band} kHz",
+  "@eqBandKhz": {
+    "description": "MUS-015: the name of an equalizer band.",
+    "placeholders": {
+      "band": {
+        "type": "String"
+      }
+    }
+  },
   "eqBitPerfectNote": "Changes the sound: with the equalizer on, playback is no longer bit-perfect.",
   "@eqBitPerfectNote": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
+  },
+  "eqDecibels": "{gain} dB",
+  "@eqDecibels": {
+    "description": "MUS-015: how much a band is raised or lowered.",
+    "placeholders": {
+      "gain": {
+        "type": "String"
+      }
+    }
   },
   "eqEnabled": "Equalizer",
   "@eqEnabled": {
@@ -4113,7 +4131,7 @@
   "@healthUpdatesStore": {
     "description": "Health screen: store builds."
   },
-  "homeAddSource": "Add a source",
+  "homeAddSource": "Add movies",
   "@homeAddSource": {
     "description": "Empty Home: the main button that opens the add-source dialog."
   },
@@ -4226,6 +4244,10 @@
   "@homeTraktWatchlist": {
     "description": "Trakt (SYNC-011)."
   },
+  "homeTryDemo": "Look around with sample movies",
+  "@homeTryDemo": {
+    "description": "Button of an empty Home: opens the built-in sample library. Short."
+  },
   "homeUpNext": "Up Next",
   "@homeUpNext": {
     "description": "Home row: the next episode of shows the user finished an episode of."
@@ -4233,6 +4255,10 @@
   "installCountNoticeBody": "Once a day Kinolune tells our server that it is installed: the platform, the app version and a random number that changes every day. No account, no device id, nothing about your library or what you watch.",
   "@installCountNoticeBody": {
     "description": "SUB-030: what is sent"
+  },
+  "installCountNoticeShort": "Once a day, with nothing about you or your library.",
+  "@installCountNoticeShort": {
+    "description": "SUB-030: the one line of the home card; the rest is behind «More»"
   },
   "installCountNoticeTitle": "Counting installs",
   "@installCountNoticeTitle": {
@@ -4513,7 +4539,7 @@
   "@libraryDeleteTrashed": {
     "description": "LIB-029: snackbar after a delete to the trash."
   },
-  "libraryEmptyHint": "Add a source in Settings and scan your library",
+  "libraryEmptyHint": "Show the folder or the server they are on",
   "libraryFavoriteAdded": "Added to favorites",
   "libraryFavoriteRemoved": "Removed from favorites",
   "libraryFilterAll": "All",
@@ -5104,6 +5130,10 @@
   "@menuWindow": {
     "description": "macOS menu bar: the Window menu."
   },
+  "musicAddSource": "Add music",
+  "@musicAddSource": {
+    "description": "Button of an empty Music page: shows the app where the music is."
+  },
   "musicAddToPlaylist": "Add to playlist",
   "musicAddToQueue": "Add to queue",
   "musicAlbumCount": "{count, plural, one{{count} album} other{{count} albums}}",
@@ -5184,7 +5214,7 @@
       }
     }
   },
-  "musicEmptyMessage": "Folders with audio files are picked up by the scan.",
+  "musicEmptyMessage": "Show the folder or the server it is on",
   "musicEmptyTitle": "No music yet",
   "musicEpLabel": "EP",
   "@musicEpLabel": {
@@ -6872,6 +6902,14 @@
   "plusPaywallRestore": "Restore purchases",
   "plusPaywallRestored": "Purchases restored",
   "plusPaywallRetry": "Try again",
+  "plusPaywallSignIn": "Sign in",
+  "@plusPaywallSignIn": {
+    "description": "Button of the subscription page after the purchase, when nobody is signed in."
+  },
+  "plusPaywallSignInWhy": "One step left: sign in, and the subscription works on all your devices",
+  "@plusPaywallSignInWhy": {
+    "description": "Under the subscription that was just bought without an account."
+  },
   "plusPaywallStartTrial": "Try free",
   "plusPaywallSubscribe": "Subscribe",
   "plusPaywallTerms": "Terms of use",
@@ -10330,7 +10368,7 @@
     "description": "Settings → Playback: what the player does in intros and credits (PLAY-011)."
   },
   "settingsSkipSegmentsHint": "Intros and credits are found by comparing the episodes of a season while you watch; chapters named Opening or Credits count too.",
-  "settingsSourceSmbSuffix": "(SMB beta)",
+  "settingsSourceSmbSuffix": "(SMB)",
   "settingsSourceUser": "as {username}",
   "@settingsSourceUser": {
     "placeholders": {

@@ -6,6 +6,8 @@ Kinolune+ — подписка на функции нашего бэкенда (
 
 **Когда видно и в каком режиме** (SUB-035, ADR-0233): Kinolune+ продаётся, только если у сборки есть адрес бэкенда для её режима (`KINOLUNE_ACCOUNT_URL`, `KINOLUNE_PLUS_MODE=sandbox|live`, по умолчанию `sandbox`) и удалённый конфиг включил `plus.enabled` (`clients/flutter/app/lib/plus/plus_availability.dart`). Живая сборка с ключом Test Store RevenueCat (`test_…`) Kinolune+ не показывает. Ключей RevenueCat в репозитории нет. Чек-лист включения — [kinolune-plus-go-live.md](kinolune-plus-go-live.md). Данные продавца, банк и налоги владелец вводит только в кабинетах App Store Connect, Google Play Console и RevenueCat.
 
+**С 2026-12-31 в App Store — напрямую через StoreKit 2** ([ADR-NNNN](../adr/NNNN-app-store-straight.md)): пакет `pa_store_billing_native`, ключей не нужно. Подключить к сборке: `tools/release/store_billing.sh native`, затем `flutter pub get`; убрать — `… none`. `testflight.yml` делает это сам и проверяет, что биллинг попал в сборку. Режим сборки — `live`: покупки App Review и TestFlight идут в песочнице Apple, и живой бэкенд их принимает (`APPLE_ACCEPT_SANDBOX`). Всё ниже про RevenueCat относится к Google Play.
+
 ## Как устроено
 
 | Часть | Где | Что делает |

@@ -103,13 +103,11 @@ fn user_secret_key() -> SecretKey {
     SecretKey::provider_api_key("trakt_client_secret").expect("valid key")
 }
 
-fn read(store: &dyn SecretStore, key: &SecretKey) -> Option<String> {
-    store
-        .get(key)
-        .ok()
-        .flatten()
+fn read(store: &dyn SecretStore, key: &SecretKey) -> pa_secrets::Result<Option<String>> {
+    Ok(store
+        .get(key)?
         .map(|s| s.expose().to_owned())
-        .filter(|s| !s.trim().is_empty())
+        .filter(|s| !s.trim().is_empty()))
 }
 
 fn ids_of(title: &c::ExternalTitle) -> t::Ids {
@@ -217,6 +215,8 @@ pub struct CoreTrakt {
     /// The user's own client id is set. Kept here: a sync call must not ask
     /// the store, which on iOS and Android answers through this very thread.
     own_client: AtomicBool,
+    /// The store refused to read (BUG-259): `read_again` asks it once more.
+    unread: AtomicBool,
     session: Mutex<Option<Arc<t::Session>>>,
     pending: Mutex<Option<t::DeviceCode>>,
     watchlist: Mutex<Option<(Instant, Vec<t::Listed>)>>,
@@ -238,6 +238,7 @@ impl CoreTrakt {
             catalog: library.catalog(),
             store: Arc::clone(&opened.store),
             own_client: AtomicBool::new(false),
+            unread: AtomicBool::new(false),
             session: Mutex::new(None),
             pending: Mutex::new(None),
             watchlist: Mutex::new(None),
@@ -249,8 +250,12 @@ impl CoreTrakt {
 
     /// Builds the session of the current credentials.
     fn rebuild(&self) -> TraktResult<()> {
-        let id = read(self.store.as_ref(), &user_id_key());
-        let secret = read(self.store.as_ref(), &user_secret_key());
+        let own = read(self.store.as_ref(), &user_id_key())
+            .and_then(|id| Ok((id, read(self.store.as_ref(), &user_secret_key())?)));
+        // With the build's client in place of the user's own the kept
+        // tokens would be refused, and a refusal signs out.
+        let known = own.is_ok();
+        let (id, secret) = own.unwrap_or_default();
         self.own_client.store(id.is_some(), Ordering::Relaxed);
         let session = match t::Credentials::choose(id.as_deref(), secret.as_deref()) {
             Some(credentials) => {
@@ -260,13 +265,36 @@ impl CoreTrakt {
                     Arc::new(t::UreqTransport::new(&agent)),
                     t::Endpoints::default(),
                 );
-                Some(Arc::new(t::Session::open(client, Arc::clone(&self.store))?))
+                let store = Arc::clone(&self.store);
+                Some(Arc::new(if known {
+                    t::Session::open(client, store)?
+                } else {
+                    t::Session::unread(client, store)?
+                }))
             }
             None => None,
         };
+        let unread = !known || session.as_ref().is_some_and(|s| s.is_unread());
+        self.unread.store(unread, Ordering::Relaxed);
         *lock(&self.session) = session;
         *lock(&self.watchlist) = None;
         Ok(())
+    }
+
+    /// Reads the kept sign-in again if the secret store refused before (the
+    /// app was started on a locked phone). `true` once it is read; `false`
+    /// when there was nothing to read again or the store still refuses.
+    pub fn read_again(&self) -> TraktResult<bool> {
+        if !self.unread.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        // Someone signed in meanwhile: that is newer than what was kept.
+        if self.account().is_some() {
+            self.unread.store(false, Ordering::Relaxed);
+            return Ok(false);
+        }
+        self.rebuild()?;
+        Ok(!self.unread.load(Ordering::Relaxed))
     }
 
     fn session(&self) -> TraktResult<Arc<t::Session>> {

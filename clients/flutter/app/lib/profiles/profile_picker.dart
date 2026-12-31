@@ -331,31 +331,32 @@ class _ProfileTile extends StatelessWidget {
             // The disc above is the button and says the name (BUG-402).
             excludeFromSemantics: true,
             child: ExcludeSemantics(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (profile.hasPin) ...[
-                    Icon(
-                      Icons.lock_outline_rounded,
-                      size: 17,
-                      color: KColors.textSecondary,
-                    ),
-                    const SizedBox(width: 5),
-                  ],
-                  Flexible(
-                    child: Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: lamp
-                            ? KColors.textPrimary
-                            : KColors.textSecondary,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    // In the line of the name: beside a name of two lines it
+                    // stood away from it.
+                    if (profile.hasPin)
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 5),
+                          child: Icon(
+                            Icons.lock_outline_rounded,
+                            size: 17,
+                            color: KColors.textSecondary,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
+                    TextSpan(text: name),
+                  ],
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: lamp ? KColors.textPrimary : KColors.textSecondary,
+                ),
               ),
             ),
           ),

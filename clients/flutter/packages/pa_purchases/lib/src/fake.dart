@@ -80,6 +80,9 @@ class FakePurchaseBackend implements PurchaseBackend {
     _changes.add(status);
   }
 
+  /// The period is over: the store knows it only when asked.
+  void expire() => _status = PlusStatus.none;
+
   @override
   Future<List<PlusPlan>> plans() async {
     calls.add('plans');

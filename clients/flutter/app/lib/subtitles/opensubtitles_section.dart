@@ -146,7 +146,15 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
         (status, bad) = (l.subtitlesOnlineErrorOther, true);
       }
     } else if (!account.hasLogin) {
-      status = l.subtitlesOnlineNoAccount;
+      final proxy = providerProxy;
+      final canSearch =
+          (account.apiKey ?? '').trim().isNotEmpty ||
+          library is LibraryOnlineSubtitles &&
+              (library as LibraryOnlineSubtitles).openSubtitlesHasProjectKey ||
+          proxy != null && proxy.enabled && proxy.offered;
+      (status, bad) = canSearch
+          ? (l.subtitlesOnlineNoAccount, false)
+          : (l.subtitlesOnlineErrorNoKey, true);
     }
     if (!mounted) return;
     setState(() {

@@ -92,7 +92,13 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
   // backend only; the SDK is not touched otherwise). SUB-035: not tied to
   // the remote flag `plus.enabled`, so stopping sales never ends a
   // subscription that was paid for.
-  if (kinolunePlusPayments) unawaited(startPlusStoreSync());
+  if (kinolunePlusPayments) {
+    unawaited(
+      startPlusStoreSync(
+        account: sharedAccountController(services.secureStore),
+      ),
+    );
+  }
 }
 
 /// NET-019 (ADR-0072): downloads go on in the background on Android (a

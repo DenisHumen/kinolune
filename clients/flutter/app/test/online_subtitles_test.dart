@@ -149,6 +149,39 @@ void main() {
     await settle(t, 2);
   });
 
+  testWidgets('without any key the check says so (BUG-445)', (t) async {
+    setSurface(t, const Size(412, 892), dpr: 2);
+    final services = await _services(FakePlayerEngine());
+    services.locale.value = const Locale('ru');
+    final library = services.library as FakeLibrary;
+    library.openSubtitlesHasProjectKey = false;
+    await t.pumpWidget(
+      testApp(
+        services,
+        formFactor: FormFactor.phone,
+        section: Section.settings,
+      ),
+    );
+    await settle(t);
+    await openSettingsGroup(t, 'playback');
+    final online = find.byKey(const ValueKey('settings-online-subtitles'));
+    await showClear(t, online);
+    await t.tap(online);
+    await settle(t);
+    final save = find.byKey(const ValueKey('opensubtitles-save'));
+    await showClear(t, save);
+    await t.tap(save);
+    await settle(t);
+    expect(find.text('Нет ключа API: добавьте свой'), findsOneWidget);
+
+    library.openSubtitlesHasProjectKey = true;
+    await t.tap(save);
+    await settle(t);
+    expect(find.textContaining('Без входа: лимит'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   for (final (name, ff, size, dpr) in <(String, FormFactor, Size, double)>[
     ('desktop', FormFactor.desktop, const Size(1280, 800), 1),
     ('phone', FormFactor.phone, const Size(412, 892), 2),

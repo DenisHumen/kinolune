@@ -79,7 +79,7 @@ class _SubtitleSettingsScreenState extends State<SubtitleSettingsScreen>
       ? null
       : _system == null
       ? l.subtitlesSystemStyleNone
-      : _system!.enabled
+      : _system!.applies
       ? l.subtitlesSystemStyleOn
       : l.subtitlesSystemStyleDisabled;
 
@@ -660,7 +660,7 @@ class _FontPill extends StatelessWidget {
                 fontFamily: family,
                 fontFamilyFallback: family == null
                     ? null
-                    : const ['sans-serif', ...kFontFallback],
+                    : [...SubtitleOverlay.fallback(font), ...kFontFallback],
                 fontFeatures: features,
                 fontWeight: FontWeight.w500,
                 color: GlassPillSurface.foreground(

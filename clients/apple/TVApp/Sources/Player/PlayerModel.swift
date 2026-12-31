@@ -143,6 +143,9 @@ final class PlayerModel: ObservableObject {
     /// Called when the player should close (Menu at the top level, the end
     /// of the last episode).
     var onClose: (() -> Void)?
+    /// DSN-055: nothing leaves or starts by itself while VoiceOver reads the
+    /// screen; the end of the file still goes on to the next episode.
+    var autoAdvance: @MainActor () -> Bool = { !UIAccessibility.isVoiceOverRunning }
     /// UI-050: the phones of the family that show and control this player.
     private let remote: RemoteLink
 
@@ -617,7 +620,7 @@ final class PlayerModel: ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                guard let self, self.playing, self.panel == nil, self.scrubMs == nil else { return }
+                guard let self, self.playing, self.panel == nil, self.scrubMs == nil, self.autoAdvance() else { return }
                 self.hideOSD()
             }
         }
@@ -867,7 +870,7 @@ final class PlayerModel: ObservableObject {
                 guard !Task.isCancelled else { return }
                 let done: Bool = await MainActor.run {
                     guard let self, self.upNextVisible else { return true }
-                    if self.playing { self.upNextSeconds -= 1 }
+                    if self.playing, self.autoAdvance() { self.upNextSeconds -= 1 }
                     if self.upNextSeconds <= 0 {
                         self.playNext()
                         return true

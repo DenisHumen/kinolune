@@ -121,7 +121,14 @@ class BrandPlaceholder extends StatelessWidget {
   }
 }
 
+/// An iPhone gives the app's folder another name with every update: a path
+/// inside it counts from there, or the drawn covers would change (BUG-444).
+final _appFolder = RegExp(
+  r'^.*/Containers/(?:Data|Shared)/(?:Application|AppGroup)/[0-9A-Fa-f-]{36}/',
+);
+
 int _hash(String s) {
+  if (s.contains('/Containers/')) s = s.replaceFirst(_appFolder, '');
   var h = 0x811c9dc5;
   for (final c in s.codeUnits) {
     h ^= c;
