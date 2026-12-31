@@ -1332,6 +1332,12 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  /// What the backend answered after the end interests nobody.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
     _disposed = true;

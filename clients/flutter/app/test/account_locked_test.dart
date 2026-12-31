@@ -78,6 +78,8 @@ void main() {
     while (c.phase != AccountPhase.signedIn) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
+    // The session is asked about at the server, too.
+    await c.restored();
     expect(slow.timeouts, 0);
     expect(c.error, isNull);
   });
