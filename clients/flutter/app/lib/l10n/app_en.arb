@@ -4238,6 +4238,10 @@
   "@installCountNoticeBody": {
     "description": "SUB-030: what is sent"
   },
+  "installCountNoticeShort": "Once a day, with nothing about you or your library.",
+  "@installCountNoticeShort": {
+    "description": "SUB-030: the one line of the home card; the rest is behind «More»"
+  },
   "installCountNoticeTitle": "Counting installs",
   "@installCountNoticeTitle": {
     "description": "SUB-030: title of the one-time home card"
