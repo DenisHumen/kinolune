@@ -11,6 +11,7 @@ import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/account_screen.dart';
 import 'package:kinolune/account/sign_in_ways.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
@@ -24,8 +25,8 @@ const _soon = SignInWayState.soon;
 List<SignInWay> _ways(
   Set<AccountProvider>? offered, {
   bool appleDevice = false,
-  bool appleStore = false,
-}) => signInWaysFor(offered, appleDevice: appleDevice, appleStore: appleStore);
+  bool store = false,
+}) => signInWaysFor(offered, appleDevice: appleDevice, store: store);
 
 /// Answers only what the sign-in screen asks.
 class _Quiet implements AccountBackend, SignInProvidersSource {
@@ -64,8 +65,8 @@ void main() {
       expect(_ways({_apple}), const [SignInWay(_apple, _ready)]);
     });
 
-    test('App Store builds never show "Soon"', () {
-      expect(_ways({_google}, appleDevice: true, appleStore: true), const [
+    test('store builds never show "Soon"', () {
+      expect(_ways({_google}, appleDevice: true, store: true), const [
         SignInWay(_google, _ready),
       ]);
     });
@@ -101,20 +102,31 @@ void main() {
         await t.pump();
         final apple = find.byKey(const ValueKey('account-sign-in-apple'));
         expect(find.text(l.accountSignInGoogle), findsOneWidget);
-        expect(find.text(l.accountSignInSoon), findsOneWidget);
-        final node = t.getSemantics(
-          find.bySemanticsLabel(
-            l.accountSignInSoonSpoken(l.accountSignInApple),
-          ),
-        );
-        expect(node.flagsCollection.isEnabled, Tristate.isFalse);
-        // Pressed all the same: nothing happens.
-        await t.tap(apple, warnIfMissed: false);
-        await t.pump();
+        if (AppFlavor.isFull) {
+          expect(find.text(l.accountSignInSoon), findsOneWidget);
+          final node = t.getSemantics(
+            find.bySemanticsLabel(
+              l.accountSignInSoonSpoken(l.accountSignInApple),
+            ),
+          );
+          expect(node.flagsCollection.isEnabled, Tristate.isFalse);
+          // Pressed all the same: nothing happens.
+          await t.tap(apple, warnIfMissed: false);
+          await t.pump();
+        } else {
+          // PKG-013: a store takes no button without use and no promises.
+          expect(apple, findsNothing);
+          expect(find.text(l.accountSignInSoon), findsNothing);
+        }
         expect(c.phase, AccountPhase.signedOut);
         expect(c.busy, isFalse);
         // What a free account gives; no subscription to dream about.
-        expect(find.text(l.accountPageForSoon), findsOneWidget);
+        expect(
+          find.text(
+            AppFlavor.isFull ? l.accountPageForSoon : l.accountPageForNow,
+          ),
+          findsOneWidget,
+        );
         expect(find.byKey(const ValueKey('account-privacy')), findsOneWidget);
         expect(find.byKey(const ValueKey('account-subscribe')), findsNothing);
 

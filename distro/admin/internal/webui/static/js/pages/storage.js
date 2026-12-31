@@ -11,13 +11,14 @@ import {
   linkButton, meter, num, objectHeader, panel, percent, poolWord, status, t, table, tabs, tag, time, tn, toast, uid, driveName,
   driveWord,
 } from '../ui.js';
+import { archiveHref, archivesTable, foundArchives, planRefusal, planView } from './archives.js';
 import { createFolder } from './folders.js';
 import { changeView, foundPanel, poolActions } from './pool-actions.js';
 
 /** Where the pools are mounted on Kinolune OS (storage.DefaultPaths.Pools). */
 const POOLS_ROOT = '/var/srv/pools';
 /** Fewest disks each goal takes (storage.Compute). */
-const MIN_DISKS = { max_space: 1, mirror: 2, balanced: 2, safe: 3 };
+const MIN_DISKS = { max_space: 1, mirror: 2, balanced: 2, safe: 3, archive: 2 };
 /** Pool creation may run for minutes (the server allows 6). */
 const CREATE_TIMEOUT = 7 * 60 * 1000;
 export const NAME_RE = /^[a-z][a-z0-9]{0,15}$/;
@@ -105,13 +106,13 @@ function planLayout(l) {
 
 export function goalWord(g) {
   return ({
-    max_space: t('pool.goal_max_space'), mirror: t('pool.goal_mirror'), balanced: t('pool.goal_balanced'), safe: t('pool.goal_safe'),
+    max_space: t('pool.goal_max_space'), mirror: t('pool.goal_mirror'), balanced: t('pool.goal_balanced'), safe: t('pool.goal_safe'), archive: t('pool.goal_archive'),
   })[g] || g;
 }
 export function goalText(g) {
   return ({
     max_space: t('pool.goal_max_space_text'), mirror: t('pool.goal_mirror_text'),
-    balanced: t('pool.goal_balanced_text'), safe: t('pool.goal_safe_text'),
+    balanced: t('pool.goal_balanced_text'), safe: t('pool.goal_safe_text'), archive: t('pool.goal_archive_text'),
   })[g] || '';
 }
 
@@ -401,7 +402,7 @@ export async function askCopies(disks) {
 async function createWizard(ctx, started = () => {}) {
   const st = store.data('storage') || {};
   const cands = st.disks || [];
-  const pools = st.pools || [];
+  const pools = [...(st.pools || []), ...(st.archives || [])];
   const goals = (st.goals && st.goals.length ? st.goals : Object.keys(MIN_DISKS));
   if (!cands.length) { toast(t('pool.no_disks'), 'info'); return; }
   let goal = goals.includes('balanced') ? 'balanced' : goals[0];
@@ -430,6 +431,7 @@ async function createWizard(ctx, started = () => {}) {
       const r = await post('/api/v1/storage/plan', { goal, disks: [...picked] }, { task: false });
       if (mine !== seq) return;
       const p = (r && r.plan) || {};
+      if (goal === 'archive') { planBox.replaceChildren(planView(p, cands)); return; }
       planBox.replaceChildren(kv([
         [t('pool.capacity'), bytes(p.capacity)],
         [t('pool.tolerates'), p.tolerates ? tn('pool.tolerates_count', p.tolerates) : t('pool.tolerates_none')],
@@ -438,7 +440,7 @@ async function createWizard(ctx, started = () => {}) {
       ], { testid: 'pool-plan-kv' }));
     } catch (e) {
       if (mine !== seq) return;
-      planBox.replaceChildren(alert('warn', e instanceof ApiError && e.code === 'bad_request' ? t('pool.plan_failed') : errText(e)));
+      planBox.replaceChildren(alert('warn', e instanceof ApiError && e.code === 'bad_request' ? planRefusal(e) || t('pool.plan_failed') : errText(e)));
     }
   };
   const plan = () => { clearTimeout(timer); timer = setTimeout(() => { runPlan(); }, 300); };
@@ -505,7 +507,7 @@ async function createWizard(ctx, started = () => {}) {
       } finally {
         await store.refresh(['storage', 'disks']);
       }
-      if (ctx.alive() && ctx.page === 'storage' && !ctx.params.name && !ctx.params.id) ctx.navigate(poolHref(name));
+      if (ctx.alive() && ctx.page === 'storage' && !ctx.params.name && !ctx.params.id) ctx.navigate(g === 'archive' ? archiveHref(name) : poolHref(name));
     },
   });
 }
@@ -602,7 +604,9 @@ export async function group(main, ctx) {
   const content = h('div.content');
   const stale = slot(content);
   const poolsSlot = slot(content);
+  const archivesSlot = slot(content);
   const foundSlot = slot(content);
+  const foundArchivesSlot = slot(content);
   const drivesSlot = slot(content);
   const freeSlot = slot(content);
   let lookedAt = '';
@@ -612,13 +616,14 @@ export async function group(main, ctx) {
     const st = s.get('storage');
     const dk = s.get('disks');
     const pools = (st.data && st.data.pools) || [];
+    const archives = (st.data && st.data.archives) || [];
     const drives = (dk.data && dk.data.drives) || [];
     const cands = (st.data && st.data.disks) || [];
     const other = (dk.data && dk.data.other) || [];
-    const lv = st.data || dk.data ? worst(drivesLevel(s), ...pools.map(levels.pool)) : 'unknown';
+    const lv = st.data || dk.data ? worst(drivesLevel(s), ...pools.map(levels.pool), ...archives.map(levels.archive)) : 'unknown';
     setHead({
       level: lv, levelLabel: levelWord(lv), name: t('tree.storage'),
-      fact: [st.data ? tn('storage.pools_n', pools.length) : null, dk.data ? tn('storage.drives_n', drives.length) : null].filter(Boolean).join(' · '),
+      fact: [st.data ? tn('storage.pools_n', pools.length + archives.length) : null, dk.data ? tn('storage.drives_n', drives.length) : null].filter(Boolean).join(' · '),
       actions: [createAction(ctx, st.data)],
     });
 
@@ -627,6 +632,8 @@ export async function group(main, ctx) {
 
     if (!st.data && st.error) {
       poolsSlot(`err:${st.error.code}`, () => panel({ title: t('pool.title'), testid: 'pools-panel' }, errorBox(st.error, retry('storage'))));
+    } else if (!pools.length && archives.length) {
+      poolsSlot(null);
     } else if (!pools.length) {
       const creating = inflight.has('create');
       poolsSlot(`empty:${cands.length}:${creating}`, () => {
@@ -640,6 +647,13 @@ export async function group(main, ctx) {
         (n) => n.tbl.update(pools));
     }
 
+    archivesSlot(archives.length ? 'table' : null, () => {
+      const tb = archivesTable(archives);
+      const p = panel({ title: t('archive.title'), testid: 'archives-panel' }, tb);
+      p.tbl = tb;
+      return p;
+    }, (n) => n.tbl.update(archives));
+
     if (!dk.data && dk.error) {
       drivesSlot(`err:${dk.error.code}`, () => panel({ title: t('disk.drives'), testid: 'drives-panel' }, errorBox(dk.error, retry('disks'))));
     } else {
@@ -652,10 +666,11 @@ export async function group(main, ctx) {
     }
 
     // Looked for once, and again when a storage or a disk came or went.
-    const seen = st.data ? JSON.stringify([pools.map((p) => p.name), drives.map((d) => d.id)]) : '';
+    const seen = st.data ? JSON.stringify([pools.map((p) => p.name), archives.map((a) => a.name), drives.map((d) => d.id)]) : '';
     if (seen && seen !== lookedAt) {
       lookedAt = seen;
       foundPanel(ctx).then((node) => { if (ctx.alive() && lookedAt === seen) foundSlot(node ? seen : null, () => node); });
+      foundArchives(ctx).then((node) => { if (ctx.alive() && lookedAt === seen) foundArchivesSlot(node ? seen : null, () => node); });
     }
 
     freeSlot(cands.length ? 'table' : null, () => {
@@ -869,6 +884,7 @@ function driveSummary(d, s) {
   const uuids = new Set((d.blocks || []).map((b) => b.uuid).filter(Boolean));
   const inPool = pools.find((p) => p.uuid && uuids.has(p.uuid))
     || pools.find((p) => ((p.health && p.health.members) || []).some((m) => driveOf(m.device, [d])));
+  const inArchive = (st.archives || []).find((a) => (a.disks || []).some((x) => uuids.has(x.uuid)));
   const free = (st.disks || []).some((c) => c.id === d.id);
   const rpm = Number(d.rotation_rpm);
   return panel({ title: t('tab.summary'), testid: 'drive-summary' },
@@ -882,6 +898,7 @@ function driveSummary(d, s) {
       [t('disk.size'), bytes(d.size)],
       (d.devices || []).length ? [t('disk.device'), d.devices.map(shortDev).join(', '), { mono: true }] : null,
       inPool ? [t('disk.in_storage'), h('a', { href: poolHref(inPool.name) }, inPool.title || inPool.name)]
+        : inArchive ? [t('disk.in_storage'), h('a', { href: archiveHref(inArchive.name) }, inArchive.title || inArchive.name)]
         : free ? [t('disk.in_storage'), t('disk.free_for_pool')] : null,
     ], { testid: 'drive-kv' }));
 }

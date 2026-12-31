@@ -270,6 +270,11 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// (the "Continue on this device" banner).
   Future<List<CoreRemotePlayback>> playingElsewhere();
 
+  /// SUB-048: `<epoch>.<64 hex digits>`, the key that opens this family's
+  /// pushes and nothing else, for the notification extension of iOS; `None`
+  /// without a family.
+  String? pushKey();
+
   /// «Настройки → Устройства → Отклонённые».
   Future<List<CoreRefusedDevice>> refusedDevices();
 

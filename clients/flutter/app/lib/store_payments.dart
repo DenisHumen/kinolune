@@ -38,6 +38,11 @@ abstract final class StorePayments {
   /// whose purpose is to take a payment. False in the store flavor.
   static const externalPaymentLinks = AppFlavor.donationLinks;
 
+  /// Whether a gift code of ours may be typed in (SUB-028). A store wants
+  /// what is paid for to be opened by its own means alone (App Review 3.1.1);
+  /// a code redeemed on another device works here too, through the account.
+  static const giftCodes = externalPaymentLinks;
+
   /// One-time IAP tips in store builds (PKG-015). Off until the owner
   /// decides to enable them (ADR-0011 item 2: no donations in the first
   /// store releases).

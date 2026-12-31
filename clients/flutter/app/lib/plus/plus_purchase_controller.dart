@@ -68,8 +68,18 @@ class PlusPurchaseController extends ChangeNotifier {
     error = null;
     _notify();
     try {
-      final p = await backend.plans();
+      // First: who has the subscription sees it without a network too.
       final s = await backend.status();
+      final List<PlusPlan> p;
+      try {
+        p = await backend.plans();
+      } on PurchaseException {
+        if (!s.active) rethrow;
+        await _apply(s);
+        load = PlusLoad.ready;
+        _notify();
+        return;
+      }
       plans = p;
       // Annual first when there is one: it is the cheaper choice.
       selected =
@@ -156,6 +166,17 @@ class PlusPurchaseController extends ChangeNotifier {
     } on PurchaseException {
       // Offline: what is on the screen stays.
     }
+  }
+
+  /// The store's own window for the subscription, over the app; then what
+  /// was changed there is asked for. False: there is none here.
+  Future<bool> manage() async {
+    final store = backend;
+    if (store is! ManagedSubscription) return false;
+    if (!await (store as ManagedSubscription).manage()) return false;
+    notice = null;
+    await refresh();
+    return true;
   }
 
   /// The store tells something with no button pressed: a renewal, an

@@ -101,6 +101,7 @@ CORE = frozenset({"FileTimestamp", "DiskSpace"})
 TARGETS = (
     Target(f"{FLUTTER}/ios/Runner/PrivacyInfo.xcprivacy", (f"{FLUTTER}/ios/Runner",), CORE, APP),
     Target(f"{FLUTTER}/ios/RemoteActivity/PrivacyInfo.xcprivacy", (f"{FLUTTER}/ios/RemoteActivity",)),
+    Target(f"{FLUTTER}/ios/PushText/PrivacyInfo.xcprivacy", (f"{FLUTTER}/ios/PushText",)),
     Target(f"{FLUTTER}/macos/Runner/PrivacyInfo.xcprivacy", (f"{FLUTTER}/macos/Runner",), CORE, APP),
     # The static core and the Swift packages are part of the app's binary.
     Target(

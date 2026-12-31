@@ -6,3 +6,4 @@ Kinolune+ в App Store напрямую через StoreKit 2, без посре
 - Товары — `PlusProducts`: `app.kinolune.plus.monthly` и `app.kinolune.plus.annual`.
 - Покупка несёт метку аккаунта (`appAccountToken`), бэкенд получает транзакцию, подписанную Apple, и проверяет её сам.
 - Ключи не нужны. Проверка без аккаунта Apple — `StoreKitBackend` поверх поддельного `StoreKit` в тестах, а на Mac — файл `KinolunePlus.storekit`.
+- Лист Apple для управления подпиской и «продлится ли она» — своя часть на Swift (`ios/`, SUB-049): в плагине Flutter этого нет.

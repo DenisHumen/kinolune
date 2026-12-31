@@ -232,6 +232,7 @@ export const poolTitle = (name) => ((((store.data('storage') || {}).pools || [])
 export const levels = {
   drive: (d) => ({ ok: 'ok', warning: 'warn', failing: 'bad' }[d && d.health && d.health.status] || 'unknown'),
   pool: (p) => ({ ok: 'ok', degraded: 'bad', rebuilding: 'warn', checking: 'warn', changing: 'warn', down: 'bad' }[p && p.health && p.health.state] || (p && p.health ? 'unknown' : (p && p.mounted === false ? 'bad' : 'ok'))),
+  archive: (a) => ({ ok: 'ok', protecting: 'ok', checking: 'ok', held: 'warn', failed: 'warn', rebuilding: 'warn', degraded: 'bad', down: 'bad' }[a && a.state] || 'unknown'),
   service: (u) => ({ active: 'ok', failed: 'bad', activating: 'warn', reloading: 'warn', deactivating: 'warn' }[u && u.active_state] || 'off'),
   device: (d) => (d && d.state === 'activated' ? 'ok' : 'off'),
   connectivity: (n) => ({ full: 'ok', limited: 'warn', portal: 'warn', none: 'bad' }[n && n.connectivity] || 'unknown'),
@@ -261,6 +262,10 @@ function computeHealth() {
   for (const p of ((g('storage').data && g('storage').data.pools) || [])) {
     const lv = levels.pool(p);
     if (lv === 'warn' || lv === 'bad') problems.push({ kind: 'pool', id: p.name, level: lv, href: `#/storage/pool/${encodeURIComponent(p.name)}`, item: p });
+  }
+  for (const a of ((g('storage').data && g('storage').data.archives) || [])) {
+    const lv = levels.archive(a);
+    if (lv === 'warn' || lv === 'bad') problems.push({ kind: 'pool', id: `archive:${a.name}`, level: lv, href: `#/storage/archive/${encodeURIComponent(a.name)}`, item: a });
   }
   for (const u of ((g('services').data && g('services').data.services) || [])) {
     if (u.active_state === 'failed') problems.push({ kind: 'service', id: u.name, level: 'bad', href: `#/services/${encodeURIComponent(u.name)}`, item: u });

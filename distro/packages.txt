@@ -29,6 +29,8 @@ udisks2
 smartmontools
 mdadm
 btrfs-progs
+# The disk that protects a media archive (DIST-023); mergerfs beside it is built in the Containerfile.
+snapraid
 
 # Backups (DIST-027): encrypted copies on a disk or in S3; mkfs of other
 # systems is not needed, a disk is formatted with btrfs.

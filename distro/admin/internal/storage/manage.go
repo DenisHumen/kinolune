@@ -499,7 +499,7 @@ func (c *Creator) inspect(ctx context.Context, src, name, level string) (x Pool,
 		if fi, err := root.Lstat(sv); err != nil || !fi.IsDir() {
 			continue // Ensure makes it
 		}
-		if _, err := run("chcon", "-h", mediaContext, filepath.Join(tmp, sv)); err != nil {
+		if _, err := run("chcon", "-h", MediaContext, filepath.Join(tmp, sv)); err != nil {
 			return x, card, err
 		}
 	}

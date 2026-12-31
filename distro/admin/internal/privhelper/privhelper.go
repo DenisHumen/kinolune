@@ -35,6 +35,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
@@ -65,7 +66,7 @@ const (
 )
 
 // StorageOps are done by the storage helper only.
-var StorageOps = append([]string{OpPoolCreate, OpPoolStatus, OpPoolReplace}, poolOps...)
+var StorageOps = append([]string{OpPoolCreate, OpPoolStatus, OpPoolReplace}, append(poolOps, archiveOps...)...)
 
 // Error codes of Response.Error.
 const (
@@ -106,6 +107,8 @@ type Request struct {
 	Devids []int  `json:"devids,omitempty"`
 	Title  string `json:"title,omitempty"`
 	UUID   string `json:"uuid,omitempty"`
+	// Slot: which disk of an archive (DIST-023).
+	Slot string `json:"slot,omitempty"`
 	// Versions of files and backups (DIST-027).
 	SnapshotRef
 	Replace bool           `json:"replace,omitempty"`
@@ -159,6 +162,9 @@ type Response struct {
 	ChangePlan *storage.ChangePlan `json:"change_plan,omitempty"`
 	Contents   *PoolContents       `json:"contents,omitempty"`
 	Found      []storage.Found     `json:"found,omitempty"`
+	// DIST-023.
+	Archives      []archive.Status `json:"archives,omitempty"`
+	FoundArchives []archive.Found  `json:"found_archives,omitempty"`
 	// DIST-027. Done: the snapshot or the path that was made; Kept: where
 	// what was written during a restore is.
 	Snapshots   []snapshots.Subvolume `json:"snapshots,omitempty"`
@@ -254,6 +260,8 @@ type Helper struct {
 	Log     *slog.Logger
 	// Storage: where pools are built (DIST-015).
 	Storage storage.Paths
+	// Archive: where media archives are (DIST-023); zero: DefaultPaths.
+	Archive archive.Paths
 	// Only: the operations this process may do (nil: all but Refuse);
 	// Refuse: operations it never does. The users helper runs sandboxed
 	// without disks; pools have their own helper unit (DIST-015).
@@ -386,6 +394,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		st, err := h.ssh(ctx)
 		return Response{SSH: &st}, err
 	case OpPoolCreate:
+		if h.isArchive(req.Pool) {
+			return Response{}, fail(CodeConflict, "name_taken")
+		}
 		var plan storage.Plan
 		err := h.storageLocked(func() (err error) { plan, err = h.createPool(ctx, req); return err })
 		if err != nil {
@@ -402,6 +413,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 	default:
 		if slices.Contains(poolOps, req.Op) {
 			return h.poolOp(ctx, req)
+		}
+		if slices.Contains(archiveOps, req.Op) {
+			return h.archiveOp(ctx, req)
 		}
 		return Response{}, fail(CodeBadRequest, "unknown operation %q", req.Op)
 	}

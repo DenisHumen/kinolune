@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: media archives, every night (DIST-023)
+
+[Timer]
+# After the scrub and the check of the pools have started, before people get up.
+OnCalendar=*-*-* 04:00
+Persistent=true
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 )
@@ -115,6 +116,18 @@ var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string)
 	"restore": func(ctx context.Context, h *privhelper.Helper, id string) error {
 		return h.BackupManager(ctx).RestoreJob(ctx, id)
 	},
+	// Media archives (DIST-023).
+	"archives":            func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.ArchivesNightly(ctx) },
+	"archive-nightly":     archiveJob(archive.JobNightly),
+	"archive-sync":        archiveJob(archive.JobSync),
+	"archive-sync-anyway": archiveJob(archive.JobSyncAnyway),
+	"archive-restore":     archiveJob(archive.JobRestore),
+}
+
+func archiveJob(job string) func(context.Context, *privhelper.Helper, string) error {
+	return func(ctx context.Context, h *privhelper.Helper, name string) error {
+		return h.ArchiveJob(ctx, name, job)
+	}
 }
 
 // serve answers one request on conn if the peer is root or allowUser.

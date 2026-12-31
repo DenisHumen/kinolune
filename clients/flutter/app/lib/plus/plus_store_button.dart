@@ -17,6 +17,7 @@ import '../services/app_services.dart';
 import '../store_payments.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/kinolune_plus.dart' show plusOpenLabel;
 import 'account_bound_billing.dart';
 import 'plus_paywall.dart';
 import 'plus_store.dart';
@@ -63,14 +64,17 @@ class PlusStoreButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final billing = plusStoreBillingForPaywall();
     if (billing == null) return const SizedBox.shrink();
-    return KButton(
-      key: const ValueKey('kinolune-plus-open'),
-      primary: !KDensity.of(context).isTv,
-      lens: lens,
-      autofocus: lens && KDensity.of(context).isTv,
-      icon: lens ? Icons.add_rounded : null,
-      onPressed: () => openPlusPaywall(context, billing),
-      label: context.l10n.plusPaywallSubscribe,
+    return ListenableBuilder(
+      listenable: plusEntitlements,
+      builder: (context, _) => KButton(
+        key: const ValueKey('kinolune-plus-open'),
+        primary: !KDensity.of(context).isTv,
+        lens: lens,
+        autofocus: lens && KDensity.of(context).isTv,
+        icon: lens ? Icons.add_rounded : null,
+        onPressed: () => openPlusPaywall(context, billing),
+        label: plusOpenLabel(context.l10n),
+      ),
     );
   }
 }

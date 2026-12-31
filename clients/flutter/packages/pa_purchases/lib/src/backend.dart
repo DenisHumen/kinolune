@@ -143,3 +143,11 @@ abstract interface class SignedPurchases {
   /// [PurchaseException].
   Future<List<StoreReceipt>> receipts();
 }
+
+/// A [PurchaseBackend] whose store shows the subscription over the app,
+/// where it is changed and cancelled (SUB-049).
+abstract interface class ManagedSubscription {
+  /// Comes back when that window is closed. False: it cannot open here, and
+  /// the page of the store in a browser is the way.
+  Future<bool> manage();
+}
