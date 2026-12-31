@@ -93,6 +93,7 @@ def profile(platform: str, bundle_id: str, number: int = 1, **changes) -> dict:
             "application-identifier": f"{TEAM}.{bundle_id}",
             "get-task-allow": False,
             "com.apple.security.application-groups": list(code.groups),
+            **({signing.APPLE_SIGN_IN: ["Default"]} if code.apple_sign_in else {}),
         },
         **changes,
     }
@@ -262,6 +263,19 @@ class Store(unittest.TestCase):
             with self.assertRaisesRegex(signing.SigningError, message):
                 signing.check_profile("tvos", bundle, TEAM, {**good, **change}, NOW)
 
+    def test_the_app_needs_sign_in_with_apple(self) -> None:
+        """SUB-046: App Review wants it beside Google (guideline 4.8)."""
+        bundle = "app.kinolune"
+        good = profile("ios", bundle)
+        rights = {k: v for k, v in good["Entitlements"].items() if k != signing.APPLE_SIGN_IN}
+        with self.assertRaisesRegex(signing.SigningError, "Sign in with Apple"):
+            signing.check_profile("ios", bundle, TEAM, {**good, "Entitlements": rights}, NOW)
+        signed = signing.store_entitlements(bundle, TEAM)
+        signing.check_store_signature(bundle, TEAM, signed)
+        del signed[signing.APPLE_SIGN_IN]
+        with self.assertRaisesRegex(signing.SigningError, "Sign in with Apple"):
+            signing.check_store_signature(bundle, TEAM, signed)
+
     def test_export_options(self) -> None:
         profiles = {c.bundle_id: "u" for c in signing.STORE_CODE["ios"]}
         options = signing.export_options("ios", TEAM, profiles)
@@ -313,6 +327,8 @@ class Store(unittest.TestCase):
             file = files.pop()
             wanted = plistlib.loads((REPO / "clients/flutter/app/ios" / file).read_bytes()) if file else {}
             store = {"com.apple.security.application-groups": list(code.groups)} if code.groups else {}
+            if code.apple_sign_in:
+                store[signing.APPLE_SIGN_IN] = ["Default"]
             waiting = signing.SIMULATOR_ONLY.get(code.bundle_id, {})
             self.assertEqual(wanted, {**store, **waiting})
 
@@ -597,6 +613,15 @@ class Workflows(unittest.TestCase):
 
     def test_testflight_is_started_only_by_hand(self) -> None:
         self.assertEqual(set(self.load("testflight.yml")[True]), {"workflow_dispatch"})
+
+    def test_store_builds_have_the_clip_of_the_demo(self) -> None:
+        # BUG-434: without it a reviewer has nothing to play.
+        jobs = self.load("testflight.yml")["jobs"]
+        for name, build in (("ios", "flutter build ipa"), ("tvos", "xcodegen\" generate")):
+            self.assertIn("demo", jobs[name]["needs"])
+            runs = [s.get("run", "") for s in jobs[name]["steps"]]
+            check = next(i for i, run in enumerate(runs) if "clips.py check --require" in run)
+            self.assertLess(check, next(i for i, run in enumerate(runs) if build in run), name)
 
     def test_builds_of_testflight_do_not_see_the_keys(self) -> None:
         apple = set().union(*signing.GROUPS.values())

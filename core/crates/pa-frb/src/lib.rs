@@ -17,6 +17,7 @@ pub mod music_engine;
 mod shared;
 mod skip_queue;
 mod streams;
+mod threads;
 // Generated and formatted by the codegen; `cargo fmt` would reorder imports.
 #[rustfmt::skip]
 mod frb_generated;

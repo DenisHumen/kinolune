@@ -229,6 +229,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
     _services.tvMode.onNoFullscreen = _noFullscreen;
+    if (!AppConfig.demo) widget.services.openDemo = _useDemo;
     registerAppLicenses();
     usePlayerCovers();
     _lifecycle;

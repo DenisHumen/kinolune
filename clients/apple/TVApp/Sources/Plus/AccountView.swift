@@ -33,7 +33,6 @@ struct AccountView: View {
                 case .signedIn: signedIn
                 }
             }
-            .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -87,7 +86,7 @@ struct AccountView: View {
                 .frame(width: 860, alignment: .leading)
             }
             .padding(44)
-            .glass(.regular, cornerRadius: V2.panelRadius)
+            .matte()
             Button("Cancel") { account.cancelSignIn() }
                 .buttonStyle(PillButtonStyle(kind: .secondary))
                 .accessibilityIdentifier("account-cancel")

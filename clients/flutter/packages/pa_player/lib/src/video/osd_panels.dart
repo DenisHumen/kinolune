@@ -412,24 +412,27 @@ class OsdSidePanel extends StatelessWidget {
       ),
       // A phone: a sheet from the bottom edge, in reach of the thumb;
       // swiping it down closes it.
-      OsdPanelPlacement.bottom => GestureDetector(
-        onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) > 300) onClose();
-        },
-        child: Container(
-          key: const ValueKey('osd-panel'),
-          width: size.width > 640 ? 640 : size.width,
-          constraints: BoxConstraints(
-            maxHeight: size.height * (size.height < 500 ? 0.85 : 0.6),
-          ),
-          child: _OutOf(
-            child: PaGlass(
-              level: PaGlassLevel.thick,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(PaTokens.panelRadius),
+      // A screen reader stays in it (BUG-435).
+      OsdPanelPlacement.bottom => BlockSemantics(
+        child: GestureDetector(
+          onVerticalDragEnd: (d) {
+            if ((d.primaryVelocity ?? 0) > 300) onClose();
+          },
+          child: Container(
+            key: const ValueKey('osd-panel'),
+            width: size.width > 640 ? 640 : size.width,
+            constraints: BoxConstraints(
+              maxHeight: size.height * (size.height < 500 ? 0.85 : 0.6),
+            ),
+            child: _OutOf(
+              child: PaGlass(
+                level: PaGlassLevel.thick,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(PaTokens.panelRadius),
+                ),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: SafeArea(top: false, child: content),
               ),
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              child: SafeArea(top: false, child: content),
             ),
           ),
         ),

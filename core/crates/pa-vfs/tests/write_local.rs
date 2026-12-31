@@ -7,7 +7,10 @@ mod common;
 use common::TempDir;
 use pa_vfs::files::{self, Conflict};
 use pa_vfs::write_contract::{self as wc, Generated};
-use pa_vfs::{ByteSource, DirEntry, LocalFs, Metadata, Result, Vfs, VfsPath};
+use pa_vfs::{
+    ByteSource, DirEntry, ErrorKind, LocalFs, Metadata, Result, Vfs, VfsError, VfsPath, VfsWrite,
+    media_delete,
+};
 
 fn source() -> (TempDir, LocalFs) {
     let dir = TempDir::new();
@@ -233,4 +236,101 @@ fn writes_never_touch_the_root() {
     ] {
         assert_eq!(e.expect_err("root").kind(), ErrorKind::InvalidPath);
     }
+}
+
+/// A source with another disk mounted at `/pool`: no rename goes in or out
+/// of it, and no film may be copied.
+#[derive(Debug)]
+struct TwoDisks(LocalFs);
+
+impl TwoDisks {
+    fn on_pool(path: &VfsPath) -> bool {
+        path.components().next() == Some("pool")
+    }
+}
+
+impl Vfs for TwoDisks {
+    fn list(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
+        self.0.list(dir)
+    }
+    fn stat(&self, path: &VfsPath) -> Result<Metadata> {
+        self.0.stat(path)
+    }
+    fn open(&self, path: &VfsPath) -> Result<Box<dyn ByteSource>> {
+        self.0.open(path)
+    }
+    fn as_write(&self) -> Option<&dyn VfsWrite> {
+        Some(self)
+    }
+    fn mounts(&self) -> Vec<VfsPath> {
+        vec![VfsPath::parse("/pool").expect("path")]
+    }
+}
+
+impl VfsWrite for TwoDisks {
+    fn create_dir(&self, path: &VfsPath) -> Result<()> {
+        self.0.create_dir(path)
+    }
+    fn write_file(
+        &self,
+        path: &VfsPath,
+        offset: u64,
+        data: &mut dyn std::io::Read,
+        len: u64,
+    ) -> Result<u64> {
+        assert_eq!(path.file_name(), Some(files::TRASH_ORIGIN), "copied");
+        self.0.write_file(path, offset, data, len)
+    }
+    fn rename(&self, from: &VfsPath, to: &VfsPath) -> Result<()> {
+        if Self::on_pool(from) != Self::on_pool(to) {
+            return Err(VfsError::new(ErrorKind::Unsupported, "another disk"));
+        }
+        self.0.rename(from, to)
+    }
+    fn remove_file(&self, path: &VfsPath) -> Result<()> {
+        self.0.remove_file(path)
+    }
+    fn remove_dir(&self, path: &VfsPath) -> Result<()> {
+        assert_ne!(path.as_str(), "/pool", "a disk cannot be removed");
+        self.0.remove_dir(path)
+    }
+    fn is_symlink(&self, path: &VfsPath) -> Result<bool> {
+        self.0.is_symlink(path)
+    }
+}
+
+/// SRV-030: a film on another disk of the library goes to the trash of that
+/// disk, comes back and goes for good; nothing is copied between disks.
+#[test]
+fn every_disk_has_its_own_trash() {
+    let (dir, local) = source();
+    let vfs = TwoDisks(local);
+    let p = |s: &str| VfsPath::parse(s).expect("path");
+    std::fs::create_dir_all(dir.path().join("pool/Solaris")).expect("mkdir");
+    for film in ["Alien.mkv", "pool/Stalker.mkv", "pool/Solaris/Solaris.mkv"] {
+        std::fs::write(dir.path().join(film), film).expect("write");
+    }
+    for film in ["/Alien.mkv", "/pool/Solaris", "/pool/Stalker.mkv"] {
+        files::trash(&vfs, &p(film)).expect("trash");
+    }
+    assert!(dir.path().join("pool").join(files::TRASH_DIR).is_dir());
+    let items = files::list_trash(&vfs).expect("list");
+    assert_eq!(items.len(), 3);
+    let id = |film: &str| {
+        let found = items.iter().find(|i| i.original == p(film));
+        found.expect("in the trash").id.clone()
+    };
+    files::restore(&vfs, &id("/pool/Solaris"), Conflict::Skip).expect("restore");
+    assert!(dir.path().join("pool/Solaris/Solaris.mkv").exists());
+    files::delete_from_trash(&vfs, &id("/pool/Stalker.mkv")).expect("delete");
+    let gone = files::delete_from_trash(&vfs, &id("/pool/Stalker.mkv"));
+    assert_eq!(gone.expect_err("gone").kind(), ErrorKind::NotFound);
+    assert_eq!(files::empty_trash(&vfs).expect("empty"), 1);
+
+    // The last film of a disk: its folder goes, the disk stays.
+    let film = [p("/pool/Solaris/Solaris.mkv")];
+    std::fs::remove_dir_all(dir.path().join("pool").join(files::TRASH_DIR)).expect("rm");
+    let plan = media_delete::plan(&vfs, &film, &VfsPath::root()).expect("plan");
+    let paths: Vec<_> = plan.entries.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(paths, ["/pool/Solaris"]);
 }

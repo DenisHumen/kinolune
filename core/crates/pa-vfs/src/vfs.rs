@@ -133,6 +133,13 @@ pub trait Vfs: Send + Sync + fmt::Debug {
         None
     }
 
+    /// Folders of this source that are other disks (mounts), without those
+    /// in hidden folders: nothing can be moved between them and the rest by
+    /// a rename. Empty when there are none or it is not known.
+    fn mounts(&self) -> Vec<VfsPath> {
+        Vec::new()
+    }
+
     /// Asks the source for `variant` of the file at `path` (SRV-012).
     /// With `start` the source starts making it (again, after a failure)
     /// unless it is there or being made; without, it only tells how far it
@@ -210,6 +217,9 @@ impl<T: Vfs + ?Sized> Vfs for Box<T> {
     fn as_media_deleter(&self) -> Option<&dyn MediaDeleter> {
         (**self).as_media_deleter()
     }
+    fn mounts(&self) -> Vec<VfsPath> {
+        (**self).mounts()
+    }
     fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
         (**self).prepare(path, variant, start)
     }
@@ -239,6 +249,9 @@ impl<T: Vfs + ?Sized> Vfs for std::sync::Arc<T> {
     }
     fn as_media_deleter(&self) -> Option<&dyn MediaDeleter> {
         (**self).as_media_deleter()
+    }
+    fn mounts(&self) -> Vec<VfsPath> {
+        (**self).mounts()
     }
     fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
         (**self).prepare(path, variant, start)

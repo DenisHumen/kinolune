@@ -1871,6 +1871,14 @@
       }
     }
   },
+  "detailSizeTb": "{value} TB",
+  "@detailSizeTb": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "detailTechAudio": "Audio",
   "detailTechBitDepth": "{bits}-bit",
   "@detailTechBitDepth": {
@@ -2185,6 +2193,18 @@
   "devicesWayShowHint": "For a device with Kinolune already set up",
   "@devicesWayShowHint": {
     "description": "Under «Show code»: what it is for."
+  },
+  "discMenuBack": "Back to the disc menu",
+  "@discMenuBack": {
+    "description": "Button in the player of a Blu-ray film that returns to the menu of the disc."
+  },
+  "discMenuFilm": "Straight to the film",
+  "@discMenuFilm": {
+    "description": "Button over the menu of a Blu-ray disc: plays the film without the menu."
+  },
+  "discMenuTitle": "Disc menu",
+  "@discMenuTitle": {
+    "description": "The menu of a Blu-ray disc: a setting, an entry on the film page and the name of the menu screen."
   },
   "downloadsCleanupOff": "Auto-cleanup is off: copies stay until you delete them",
   "@downloadsCleanupOff": {
@@ -4093,7 +4113,7 @@
   "@healthUpdatesStore": {
     "description": "Health screen: store builds."
   },
-  "homeAddSource": "Add a source",
+  "homeAddSource": "Add movies",
   "@homeAddSource": {
     "description": "Empty Home: the main button that opens the add-source dialog."
   },
@@ -4206,6 +4226,10 @@
   "@homeTraktWatchlist": {
     "description": "Trakt (SYNC-011)."
   },
+  "homeTryDemo": "Look around with sample movies",
+  "@homeTryDemo": {
+    "description": "Button of an empty Home: opens the built-in sample library. Short."
+  },
   "homeUpNext": "Up Next",
   "@homeUpNext": {
     "description": "Home row: the next episode of shows the user finished an episode of."
@@ -4213,6 +4237,10 @@
   "installCountNoticeBody": "Once a day Kinolune tells our server that it is installed: the platform, the app version and a random number that changes every day. No account, no device id, nothing about your library or what you watch.",
   "@installCountNoticeBody": {
     "description": "SUB-030: what is sent"
+  },
+  "installCountNoticeShort": "Once a day, with nothing about you or your library.",
+  "@installCountNoticeShort": {
+    "description": "SUB-030: the one line of the home card; the rest is behind «More»"
   },
   "installCountNoticeTitle": "Counting installs",
   "@installCountNoticeTitle": {
@@ -4493,7 +4521,7 @@
   "@libraryDeleteTrashed": {
     "description": "LIB-029: snackbar after a delete to the trash."
   },
-  "libraryEmptyHint": "Add a source in Settings and scan your library",
+  "libraryEmptyHint": "Show the folder or the server they are on",
   "libraryFavoriteAdded": "Added to favorites",
   "libraryFavoriteRemoved": "Removed from favorites",
   "libraryFilterAll": "All",
@@ -5084,6 +5112,10 @@
   "@menuWindow": {
     "description": "macOS menu bar: the Window menu."
   },
+  "musicAddSource": "Add music",
+  "@musicAddSource": {
+    "description": "Button of an empty Music page: shows the app where the music is."
+  },
   "musicAddToPlaylist": "Add to playlist",
   "musicAddToQueue": "Add to queue",
   "musicAlbumCount": "{count, plural, one{{count} album} other{{count} albums}}",
@@ -5164,7 +5196,7 @@
       }
     }
   },
-  "musicEmptyMessage": "Folders with audio files are picked up by the scan.",
+  "musicEmptyMessage": "Show the folder or the server it is on",
   "musicEmptyTitle": "No music yet",
   "musicEpLabel": "EP",
   "@musicEpLabel": {
@@ -6852,6 +6884,14 @@
   "plusPaywallRestore": "Restore purchases",
   "plusPaywallRestored": "Purchases restored",
   "plusPaywallRetry": "Try again",
+  "plusPaywallSignIn": "Sign in",
+  "@plusPaywallSignIn": {
+    "description": "Button of the subscription page after the purchase, when nobody is signed in."
+  },
+  "plusPaywallSignInWhy": "One step left: sign in, and the subscription works on all your devices",
+  "@plusPaywallSignInWhy": {
+    "description": "Under the subscription that was just bought without an account."
+  },
   "plusPaywallStartTrial": "Try free",
   "plusPaywallSubscribe": "Subscribe",
   "plusPaywallTerms": "Terms of use",
@@ -9526,6 +9566,18 @@
   "@settingsDimWatchedSubtitle": {
     "description": "Explanation under the «Dim watched» switch."
   },
+  "settingsDiscMenuHint": "A Blu-ray with its own menu opens it when you start from the beginning. Discs with a Java menu play the film at once.",
+  "@settingsDiscMenuHint": {
+    "description": "Hint of the setting about Blu-ray disc menus."
+  },
+  "settingsDiscMenuShow": "Show",
+  "@settingsDiscMenuShow": {
+    "description": "Option of the disc menu setting: the menu opens first."
+  },
+  "settingsDiscMenuSkip": "Straight to the film",
+  "@settingsDiscMenuSkip": {
+    "description": "Option of the disc menu setting: the film plays without the menu."
+  },
   "settingsDynamicRangeMatch": "Match dynamic range",
   "@settingsDynamicRangeMatch": {
     "description": "Playback settings on TV: send Dolby Vision and HDR to the TV as they are (PLAY-AND-005)."
@@ -9798,11 +9850,15 @@
   },
   "settingsMusicExclusive": "Exclusive output (bit-perfect)",
   "@settingsMusicExclusive": {
-    "description": "Music settings on Windows and Linux: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."
+    "description": "Music settings on the desktops and Android 14: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."
   },
   "settingsMusicExclusiveSubtitle": "Other apps go silent. Turn the amplifier down first",
   "@settingsMusicExclusiveSubtitle": {
     "description": "Under the switch of exclusive output (MUS-009)."
+  },
+  "settingsMusicExclusiveUsbSubtitle": "For a USB DAC. Turn the amplifier down first",
+  "@settingsMusicExclusiveUsbSubtitle": {
+    "description": "Under the switch of exclusive output on Android 14 (MUS-009), where it works only with a DAC on USB."
   },
   "settingsMusicGapless": "Gapless playback",
   "settingsMusicGaplessSubtitle": "The next track starts without a pause, as on the album.",
@@ -10290,7 +10346,7 @@
     "description": "Settings → Playback: what the player does in intros and credits (PLAY-011)."
   },
   "settingsSkipSegmentsHint": "Intros and credits are found by comparing the episodes of a season while you watch; chapters named Opening or Credits count too.",
-  "settingsSourceSmbSuffix": "(SMB beta)",
+  "settingsSourceSmbSuffix": "(SMB)",
   "settingsSourceUser": "as {username}",
   "@settingsSourceUser": {
     "placeholders": {

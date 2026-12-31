@@ -6,8 +6,10 @@
 | Компьютер | Страница |
 |---|---|
 | Windows-ПК | [windows.md](windows.md) |
-| MacBook | пишет в [STATUS.md](../STATUS.md); может завести `macbook.md` |
+| MacBook | [macbook.md](macbook.md) |
 | Linux-ПК и сервер сборки | [linux.md](linux.md) |
+
+**Главное сейчас для всех — выпуск в магазины: [app-store.md](app-store.md)** (решение владельца, 2026-12-31). Эту страницу правят все, каждый в своих строках.
 
 ## Правила
 

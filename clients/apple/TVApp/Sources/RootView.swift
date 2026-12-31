@@ -70,6 +70,10 @@ struct RootView: View {
         .modifier(PlusScope(models: plus, account: plus.account, setup: setup))
         // TV-014: banners about what happens while the app is open.
         .modifier(NoticeSources(feeds: notices, browse: browse, profiles: profiles, twitch: twitch, setup: setup))
+        // SUB-047: a gift of Kinolune+ ends.
+        .modifier(FreeEndTold(
+            feeds: notices, account: plus.account, profiles: profiles, router: router, topShelf: topShelf
+        ))
         .environment(\.videoStarted) { [musicPlayer] in musicPlayer.videoStarted() }
         // TV-013: the music of the open library, read again with it.
         .task(id: browse.phase) {

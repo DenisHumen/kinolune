@@ -12,7 +12,8 @@
 //!
 //! 1. AVPlayer takes a film only if it shows more of its picture than libmpv
 //!    does and loses no sound and no subtitles: HDR10, HDR10+, HLG and Dolby
-//!    Vision in MP4, MOV and HLS. SDR gains nothing there (ADR-0211).
+//!    Vision in MP4, MOV and HLS, and in any container when the own server
+//!    repacks it into HLS. SDR gains nothing there (ADR-0211).
 //! 2. The own engine takes part only if the user turned it on. It plays every
 //!    container and codec, so then it comes before libmpv.
 //! 3. Of these two the one that shows the picture better goes first; equal
@@ -26,8 +27,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::caps::{
-    DynamicRange, EngineCapabilities, EngineKind, MediaProfile, Platform, SubtitleFormat,
-    VideoCodec, auto_chain, default_capabilities,
+    Container, DynamicRange, EngineCapabilities, EngineKind, MediaProfile, Platform,
+    SubtitleFormat, VideoCodec, auto_chain, default_capabilities,
 };
 use crate::probe::{ProbeFacts, profile_from_probe};
 use crate::select::{Evaluation, Limitation, evaluate};
@@ -67,6 +68,9 @@ pub struct AppleMediaFacts {
     pub source: Option<SourceKind>,
     /// Several files that play as one film (LIB-020).
     pub split: bool,
+    /// The own server can hand the film to AVPlayer as HLS, its streams
+    /// copied (SRV-010).
+    pub server_hls: bool,
 }
 
 /// The device and the player that asks.
@@ -122,7 +126,15 @@ pub fn select_apple_engines(
         Some(profile) => auto_chain(APPLE)
             .iter()
             .filter_map(|&engine| capabilities(engine, media, device))
-            .map(|caps| evaluate(&caps, profile))
+            .map(|caps| {
+                // The container of the file does not matter then.
+                if media.server_hls && caps.engine == EngineKind::AvFoundation {
+                    let mut as_hls = profile.clone();
+                    as_hls.container = Container::Hls;
+                    return evaluate(&caps, &as_hls);
+                }
+                evaluate(&caps, profile)
+            })
             .collect(),
         None => Vec::new(),
     };

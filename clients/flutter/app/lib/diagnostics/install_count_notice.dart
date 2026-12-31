@@ -55,6 +55,8 @@ class _InstallCountNoticeBannerState extends State<InstallCountNoticeBanner> {
               key: const ValueKey('home-install-count-notice'),
               icon: Icons.bar_chart_rounded,
               title: l.installCountNoticeTitle,
+              short: l.installCountNoticeShort,
+              moreKey: const ValueKey('install-count-notice-more'),
               body: l.installCountNoticeBody,
               where: l.installCountNoticeWhere,
               okKey: const ValueKey('install-count-notice-ok'),

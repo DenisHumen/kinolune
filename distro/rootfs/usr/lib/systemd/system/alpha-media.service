@@ -7,7 +7,7 @@
 Description=Kinolune media server
 Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro
 After=network-online.target
-Wants=network-online.target
+Wants=network-online.target alpha-media-keeper.service
 
 [Service]
 Type=simple
@@ -21,6 +21,9 @@ Environment=ALPHA_MEDIA_DATA_DIR=/var/lib/alpha-media
 Environment=ALPHA_MEDIA_FFMPEG=/usr/lib/alpha-media/ffmpeg
 # Libraries are picked from the Media share; the Users shares stay private.
 Environment=ALPHA_MEDIA_ROOTS=/var/srv/media
+# SRV-030: films are deleted for the owner by a program of its own; with it
+# this one gives up the right to change them (Landlock).
+Environment=ALPHA_MEDIA_KEEPER=/run/alpha-media-keeper/keeper.sock
 Environment=NO_COLOR=1
 # Local overrides of the administrator (ALPHA_MEDIA_* variables).
 EnvironmentFile=-/etc/alpha-media/env
@@ -28,6 +31,7 @@ EnvironmentFile=-/etc/alpha-media/env
 # Media share (/var/srv/media, 2775 root:alpha-users); alpha-admin:
 # /run/alpha-updated/api.sock, updates of the system from the app (DIST-035).
 SupplementaryGroups=render video alpha-users alpha-admin
+# For the folders the owner chose for recordings and uploads, if any.
 ReadWritePaths=/var/srv/media
 NoNewPrivileges=yes
 ProtectSystem=strict

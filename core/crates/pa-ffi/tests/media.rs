@@ -282,6 +282,56 @@ fn network_files_go_through_the_stream_proxy_in_process() {
     assert!(matches!(missing, PlayCheck::NotFound { .. }), "{missing:?}");
 }
 
+/// PLAY-APL-002: HDR in MKV on an own server goes to the system player as
+/// HLS, unless the library knows of tracks it would lose; the other engines
+/// keep the file.
+#[test]
+fn hdr_in_mkv_of_the_own_server_is_hls_for_the_system_player() {
+    let l = library();
+    let lib = CoreLibraryBrowser::open(l.path.clone()).unwrap();
+    let id = episodes(&lib)[0].clone();
+    let set = |kind: &str, container: &str, audio: &str, subtitles: &str| {
+        let conn = pa_library::open(&l.path).unwrap();
+        conn.execute("UPDATE sources SET kind = ?1", [kind])
+            .unwrap();
+        conn.execute(
+            r#"UPDATE files SET container = ?1, probed_at_ms = 1, audio_formats = '["eac3"]',
+                 audio_langs = ?2, sub_langs = ?3, video_json = '{"codec":"hevc",
+                 "profile":"Main 10","bit_depth":10,"hdr":["dolby_vision"],
+                 "dolby_vision":{"profile":5}}'"#,
+            [container, audio, subtitles],
+        )
+        .unwrap();
+        lib.play_target(id.clone()).unwrap()
+    };
+    let engine = |t: &pa_ffi::PlayTarget| {
+        let device = AppleDevice {
+            engines: vec![EngineKind::AvFoundation, EngineKind::Mpv],
+            hardware_av1: false,
+        };
+        select_apple_engines(t.media.clone(), device, false).engines[0]
+    };
+    let t = set("kinolune", "matroska,webm", r#"["eng"]"#, "[]");
+    let hls = t.system_uri.clone().unwrap();
+    assert!(hls.starts_with("http://127.0.0.1:") && hls.ends_with(".mkv/index.m3u8"));
+    assert!(t.uris[0].ends_with(".mkv"), "the others play the file");
+    assert_eq!(engine(&t), EngineKind::AvFoundation);
+
+    for (kind, container, audio, subtitles) in [
+        ("smb", "matroska,webm", r#"["eng"]"#, "[]"),
+        ("kinolune", "matroska,webm", r#"["eng","ukr"]"#, "[]"),
+        ("kinolune", "matroska,webm", r#"["eng"]"#, r#"["eng"]"#),
+    ] {
+        let t = set(kind, container, audio, subtitles);
+        assert_eq!(t.system_uri, None, "{kind} {audio} {subtitles}");
+        assert_eq!(engine(&t), EngineKind::Mpv);
+    }
+    // MP4 needs no server.
+    let t = set("kinolune", "mov,mp4", r#"["eng"]"#, "[]");
+    assert_eq!(t.system_uri, None);
+    assert_eq!(engine(&t), EngineKind::AvFoundation);
+}
+
 /// PLAY-APL-002, PLAY-APL-011: HDR in MP4 goes to the system player, which
 /// shows it as it is; SDR and an unknown file do not. The facts of the probe
 /// reach the choice.

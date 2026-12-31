@@ -15,6 +15,7 @@ import 'package:pa_player/pa_player.dart'
         AppleEngine,
         AudioProfile,
         Equalizer,
+        AndroidExclusiveDevice,
         LinuxExclusiveDevice,
         ReplayGainMode,
         SleepTimerController,
@@ -717,6 +718,10 @@ class AppServices extends ChangeNotifier {
   }
 
   final Preferences preferences;
+
+  /// Opens the built-in sample library (PKG-013), set by the app; null: there
+  /// is none to open, or this is it.
+  Future<void> Function()? openDemo;
   late final MusicPlayerController music;
 
   /// Audiobooks and their player (MUS-018), made on first use.
@@ -1244,6 +1249,10 @@ class AppServices extends ChangeNotifier {
   /// once, or off. A button by default.
   final ValueNotifier<SkipMode> skipMode = ValueNotifier(SkipMode.button);
 
+  /// PLAY-018: a Blu-ray from its beginning opens the menu of the disc;
+  /// false: its film plays at once.
+  final ValueNotifier<bool> discMenus = ValueNotifier(true);
+
   /// The sleep timer and «Вы ещё смотрите?» (PLAY-022): one for the app,
   /// shared by the video player and both Twitch players. The number of
   /// episodes before the question is stored.
@@ -1717,6 +1726,7 @@ class AppServices extends ChangeNotifier {
       await preferences.read(Preferences.stillWatchingAfter) ?? '',
     );
     if (after != null) sleepTimer.restoreStillWatchingAfter(after);
+    discMenus.value = await preferences.read(Preferences.discMenus) != 'false';
     final mode = await preferences.read(Preferences.skipMode);
     skipMode.value = SkipMode.values.firstWhere(
       (m) => m.name == mode,
@@ -1744,6 +1754,7 @@ class AppServices extends ChangeNotifier {
       orElse: () => EpisodeOrder.tmdb,
     );
     await ownMusicEngine.load();
+    if (!kIsWeb && Platform.isAndroid) await AndroidExclusiveDevice.probe();
     await music.setAudioProfile(
       music.audioProfile.copyWith(
         gapless: await preferences.read(Preferences.musicGapless) != 'false',
@@ -2001,7 +2012,21 @@ class AppServices extends ChangeNotifier {
         if (any) notifyListeners();
       }),
       currentAccountController?.cameToFront() ?? Future.value(),
+      _readTraktAgain(),
     ]);
+  }
+
+  /// The same for Trakt, whose sign-in the core keeps: what was watched
+  /// since goes there at once, not with the sync hours later.
+  Future<void> _readTraktAgain() async {
+    try {
+      if (!(await trakt?.readAgain() ?? false)) return;
+    } catch (e) {
+      debugPrint('Trakt sign-in not read again: $e');
+      return;
+    }
+    notifyListeners();
+    unawaited(traktSync?.run() ?? Future.value());
   }
 
   /// Starts the sync service if devices are paired; [initFirst] listens to
@@ -3034,6 +3059,11 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  Future<void> setDiscMenus(bool value) async {
+    discMenus.value = value;
+    await preferences.write(Preferences.discMenus, value ? null : 'false');
+  }
+
   Future<void> setSkipMode(SkipMode value) async {
     skipMode.value = value;
     await preferences.write(
@@ -3313,12 +3343,15 @@ class AppServices extends ChangeNotifier {
   static ReplayGainMode _replayGain(String? name) => ReplayGainMode.values
       .firstWhere((m) => m.name == name, orElse: () => ReplayGainMode.auto);
 
-  /// MUS-009: an audio device for the player alone, on Windows, on a Mac and
-  /// on Linux with a sound server that can hand it over.
+  /// MUS-009: an audio device for the player alone, on Windows, on a Mac, on
+  /// Linux with a sound server that can hand it over and on Android 14, where
+  /// it is a USB DAC.
   static bool get musicExclusiveAvailable =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.windows ||
           defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.android &&
+              AndroidExclusiveDevice.available ||
           defaultTargetPlatform == TargetPlatform.linux &&
               LinuxExclusiveDevice.available);
 
@@ -3571,6 +3604,7 @@ class AppServices extends ChangeNotifier {
     forYou.dispose();
     skipSeconds.dispose();
     skipMode.dispose();
+    discMenus.dispose();
     sleepTimer.dispose();
     trackPolicy.dispose();
     audioProcessing.dispose();

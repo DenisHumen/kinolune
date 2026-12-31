@@ -364,11 +364,35 @@ class PlayerScreenState extends State<PlayerScreen>
   late final SleepTimerController sleepTimer;
   bool _ownSleepTimer = false;
 
-  /// The volume the user set while the sleep timer fades it.
-  double? _sleepVolume;
+  /// The level the user set while the film plays quieter than that: another
+  /// app's sound ducks it, the sleep timer fades it, or both. Null when the
+  /// engine plays at the user's level.
+  double? _levelUnder;
+  bool _ducked = false;
+  double _sleepFactor = 1;
 
-  /// What the user set, also while the sleep timer fades it (BUG-272).
-  double get _userVolume => _sleepVolume ?? engine.state.value.volume;
+  /// How quiet the ducked film is.
+  static const _duckFactor = 0.2;
+
+  /// What the user set, also while the film is quieter (BUG-272).
+  double get _userVolume => _levelUnder ?? engine.state.value.volume;
+
+  /// The user's level becomes [level]; what is quieter stays quieter.
+  void _applyVolume(double level) {
+    _levelUnder = _ducked || _sleepFactor < 1 ? level : null;
+    engine.setVolume(level * (_ducked ? _duckFactor : 1) * _sleepFactor);
+  }
+
+  void _setQuieter({bool? ducked, double? sleep}) {
+    final level = _userVolume;
+    if ((ducked ?? _ducked) == _ducked &&
+        (sleep ?? _sleepFactor) == _sleepFactor) {
+      return;
+    }
+    _ducked = ducked ?? _ducked;
+    _sleepFactor = sleep ?? _sleepFactor;
+    _applyVolume(level);
+  }
 
   /// The timer paused this item at its end: no Up Next card for it.
   bool _sleepHeldEnd = false;
@@ -571,9 +595,6 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// The device can show this player in a PiP window (the OSD button).
   bool pipSupported = false;
-
-  /// Volume before another app's sound ducked the video.
-  double? _duckedFrom;
 
   /// BUG-094: the engine factory threw [PlayerEngineUnavailable] (this
   /// build has no libmpv, see [paPlayerAvailable]); the screen only says so
@@ -801,7 +822,6 @@ class PlayerScreenState extends State<PlayerScreen>
   /// A command from the notification, lock screen, headset or audio focus.
   void _onSessionCommand(MediaSessionCommand command, Duration? position) {
     if (!mounted || _closing || _echoesCardKey(command)) return;
-    final s = engine.state.value;
     if (command != MediaSessionCommand.duck &&
         command != MediaSessionCommand.unduck) {
       sleepTimer.userInput();
@@ -826,13 +846,9 @@ class PlayerScreenState extends State<PlayerScreen>
           _progress?.onSeek(Duration.zero);
         }
       case MediaSessionCommand.duck:
-        if (_duckedFrom != null) return;
-        _duckedFrom = s.volume;
-        engine.setVolume(s.volume * 0.2);
+        _setQuieter(ducked: true);
       case MediaSessionCommand.unduck:
-        final v = _duckedFrom;
-        _duckedFrom = null;
-        if (v != null) engine.setVolume(v * sleepTimer.volume);
+        _setQuieter(ducked: false);
     }
   }
 
@@ -1078,13 +1094,29 @@ class PlayerScreenState extends State<PlayerScreen>
     original: request.originalLanguage,
   );
 
+  /// The track of the stream chosen in the menu of the disc (PLAY-018).
+  static MediaTrack? _streamOf(List<MediaTrack> tracks, int? stream) =>
+      stream == null
+      ? null
+      : tracks.where((t) => t.sourceId == stream).firstOrNull;
+
   /// Picks the audio track of the file just opened, once: the series'
   /// choice, else the policy. An automatic pick is not remembered.
   Future<void> _autoSelectAudio() async {
     if (!_audioSelectPending) return;
     final s = engine.state.value;
     if (s.audioTracks.isEmpty) return;
+    // libmpv tells which stream a track is a moment after the track.
+    if (request.audioStream != null &&
+        engine is StreamLanguageEngine &&
+        s.audioTracks.every((t) => t.sourceId == null)) {
+      return;
+    }
     _audioSelectPending = false;
+    if (_streamOf(s.audioTracks, request.audioStream) case final chosen?) {
+      if (chosen != s.audioTrack) await engine.setAudioTrack(chosen);
+      return;
+    }
     final pick = pickAudio(
       s.audioTracks,
       languages: audioLanguages,
@@ -1418,6 +1450,10 @@ class PlayerScreenState extends State<PlayerScreen>
     // They are in the video already.
     if (drawnSubtitle != null) return;
     final s = engine.state.value;
+    final chosen = request.subtitleStream == 0
+        ? MediaTrack.off
+        : _streamOf(s.subtitleTracks, request.subtitleStream);
+    if (chosen != null) return engine.setSubtitleTrack(chosen);
     final pick = pickSubtitle(
       s.subtitleTracks,
       preferences: subtitlePreferences,
@@ -1669,14 +1705,7 @@ class PlayerScreenState extends State<PlayerScreen>
   void sleepFade(double factor) {
     if (_engineUnavailable) return;
     if (!mounted || _closing) return;
-    if (factor >= 1.0) {
-      final v = _sleepVolume;
-      _sleepVolume = null;
-      if (v != null) engine.setVolume(v);
-      return;
-    }
-    final base = _sleepVolume ??= engine.state.value.volume;
-    engine.setVolume(base * factor);
+    _setQuieter(sleep: math.min(factor, 1));
   }
 
   /// «Пауза» in «Вы ещё смотрите?».
@@ -2335,16 +2364,9 @@ class PlayerScreenState extends State<PlayerScreen>
     if ((to - _userVolume).abs() > .01) _loud(to);
   }
 
-  void _loud(double value) {
-    // While the sleep timer fades, the new level is the user's; the fade
-    // goes on from it.
-    if (_sleepVolume != null) {
-      _sleepVolume = value;
-      engine.setVolume(value * sleepTimer.volume);
-    } else {
-      engine.setVolume(value);
-    }
-  }
+  /// While the film is quieter, the new level is the user's, and the fade
+  /// goes on from it.
+  void _loud(double value) => _applyVolume(value);
 
   void setVolume(double v) {
     if (_engineUnavailable) return;
@@ -2559,9 +2581,7 @@ class PlayerScreenState extends State<PlayerScreen>
     // PLAY-022: the timer belongs to this viewing.
     sleepTimer.detach(this);
     sleepTimer.cancel();
-    final v = _sleepVolume;
-    _sleepVolume = null;
-    if (v != null) engine.setVolume(v);
+    _setQuieter(sleep: 1);
     _progress?.report();
     final nav = Navigator.maybeOf(context);
     if (nav != null && nav.canPop()) nav.pop();

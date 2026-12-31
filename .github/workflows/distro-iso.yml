@@ -49,10 +49,10 @@ jobs:
           sudo docker image prune -af >/dev/null
           df -h /
 
-      - name: QEMU and OVMF
+      - name: QEMU, OVMF, swtpm
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 ovmf >/dev/null
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 ovmf swtpm >/dev/null
 
       - name: KVM for this user
         run: tools/ci/enable-kvm.sh
@@ -62,8 +62,11 @@ jobs:
 
       - name: Build the ISO (OS image, installer image, image-builder generic-iso, size check)
         env:
-          VERSION: ${{ github.event_name == 'pull_request' && format('0.0.0-pr.{0}', github.event.pull_request.number) || format('0.0.0-ci.{0}', github.run_number) }}
-        run: distro/scripts/build-iso.sh "$ISO_DIR"
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          VERSION="${PR:+0.0.0-pr.$PR}"
+          export VERSION="${VERSION:-$(distro/scripts/os-version.sh "iso$GITHUB_RUN_NUMBER")}"
+          distro/scripts/build-iso.sh "$ISO_DIR"
 
       - name: Boot the ISO in QEMU/OVMF up to the installer (serial console)
         run: |
@@ -74,6 +77,16 @@ jobs:
         run: |
           iso="$(ls "$ISO_DIR"/*.iso)"
           FIRMWARE=bios distro/tests/iso-boot.sh "$iso" "$ISO_DIR/serial-bios.log"
+
+      - name: Install from a browser on the network (PIN, the page, the installed system boots, DIST-021)
+        run: |
+          iso="$(ls "$ISO_DIR"/*.iso)"
+          INSTALL=web distro/tests/iso-boot.sh "$iso" "$ISO_DIR/serial-web.log"
+
+      - name: The same with an encrypted disk (the TPM opens it, DIST-022)
+        run: |
+          iso="$(ls "$ISO_DIR"/*.iso)"
+          INSTALL=web ENCRYPT=1 distro/tests/iso-boot.sh "$iso" "$ISO_DIR/serial-encrypted.log"
 
       - name: Summary
         if: always()

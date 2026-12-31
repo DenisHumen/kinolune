@@ -8,6 +8,7 @@
 #    except the attribution "based on Fedora Linux" and technical identifiers (ID_LIKE),
 #    no fedora-logos, our icon, dnf still sees the Fedora release, and `fastfetch --pipe`
 #    (as root and as an unprivileged user) prints "Kinolune OS" and our logo.
+# 3. LEGAL-010: every package comes from Fedora or from us, none that we may not pass on.
 # With CAPTURE_DIR the plain and the coloured fastfetch output (machine-neutral modules
 # only) are saved there.
 # The edition is read from the image: Server (nas) also has the address of the control panel
@@ -37,8 +38,13 @@ ok() { echo "ok: $*"; }
 case " ${ID_LIKE:-} " in *" fedora "*) ok "ID_LIKE=${ID_LIKE}" ;; *) bad "ID_LIKE='${ID_LIKE:-}' lacks fedora" ;; esac
 case "${VERSION_ID:-}" in ''|*[!0-9]*) bad "VERSION_ID='${VERSION_ID:-}' is not the Fedora release" ;; *) ok "VERSION_ID=${VERSION_ID}" ;; esac
 case "${PRETTY_NAME:-}" in "Kinolune OS "?*) ok "PRETTY_NAME=${PRETTY_NAME}" ;; *) bad "PRETTY_NAME='${PRETTY_NAME:-}'" ;; esac
-[ -n "${VERSION:-}" ] && [ "${IMAGE_VERSION:-}" = "${VERSION}" ] || bad "VERSION/IMAGE_VERSION mismatch"
-[ "$(sed -n 's/^ALPHA_OS_VERSION=//p' /usr/share/alpha/version)" = "${VERSION:-}" ] || bad "VERSION differs from /usr/share/alpha/version"
+# <version>+<build>, or one word for both (BUG-428).
+full="$(sed -n 's/^ALPHA_OS_VERSION=//p' /usr/share/alpha/version)"
+[ -n "${VERSION:-}" ] && [ "${VERSION}" = "${full%%+*}" ] && ok "VERSION=${VERSION}" || bad "VERSION='${VERSION:-}' is not the version of '${full}'"
+[ "${IMAGE_VERSION:-}" = "${full#*+}" ] && ok "IMAGE_VERSION=${IMAGE_VERSION}" || bad "IMAGE_VERSION='${IMAGE_VERSION:-}' is not the build of '${full}'"
+[ "${PRETTY_NAME:-}" = "Kinolune OS ${full}" ] || bad "PRETTY_NAME='${PRETTY_NAME:-}' lacks '${full}': the boot menu cannot tell two builds apart"
+[ "$(cat /usr/lib/bootc/kargs.d/30-kinolune-build.toml 2>&1)" = "kargs = [\"kinolune.build=${full}\"]" ] \
+    && ok "the build is a kernel argument" || bad "no kinolune.build=${full} in kargs.d: the boot menu keeps old names"
 case "${VARIANT_ID:-}" in nas|desktop) ok "edition ${VARIANT_ID}" ;; *) bad "VARIANT_ID='${VARIANT_ID:-}'" ;; esac
 [ "${LOGO:-}" = kinolune-logo-icon ] || bad "LOGO='${LOGO:-}'"
 # Two editions in one home must not fight for kinolune.local.
@@ -70,6 +76,16 @@ done
 ok "${checked} branding files checked for the Fedora brand"
 grep -q -i "based on Fedora Linux" /usr/lib/motd.d/10-kinolune-os || bad "motd lacks the attribution"
 case "$(cat /etc/system-release)" in "Kinolune OS release "*) ok "system-release: $(cat /etc/system-release)" ;; *) bad "system-release: $(cat /etc/system-release)" ;; esac
+# --- what may be in an image at all (LEGAL-010, docs/legal/distro.md) ----------
+# Built by Fedora (not RPM Fusion or anyone else) or by us, with a licence, no NVIDIA driver.
+others="$(rpm -qa --qf '%{VENDOR}\t%{NAME}\n' | grep -v -E '^Fedora Project\s|\s(gpg-pubkey|kinolune[a-z-]*)$')"
+[ -z "${others}" ] && ok "every package is Fedora's or ours" || bad "packages of others, see docs/legal/distro.md: ${others}"
+nolicence="$(rpm -qa --qf '%{NAME}\t%{LICENSE}\n' | grep -E '\s(\(none\))?$' | grep -v ^gpg-pubkey)"
+[ -z "${nolicence}" ] || bad "packages without a licence: ${nolicence}"
+closed="$(rpm -qa --qf '%{NAME}\n' | grep -i -E 'nvidia|cuda|openh264|freeworld|rpmfusion' | grep -v -x nvidia-gpu-firmware)"
+[ -z "${closed}" ] && ok "no NVIDIA driver, OpenH264 or RPM Fusion" || bad "not allowed in an image: ${closed}"
+grep -q "https://fedoraproject.org/" /usr/share/kinolune-os/sources/README.md || bad "README of the sources lacks the notice about Fedora"
+
 # Tools that probe the family by file keep working.
 [ -e /etc/fedora-release ] && [ -e /etc/redhat-release ] || bad "fedora-release/redhat-release links are gone"
 

@@ -252,6 +252,13 @@ jobs:
             python3 "$GITHUB_WORKSPACE/tools/ci/quarantine.py" flutter \
               --suite "flutter:$PROJECT" --report build/test-report.json -- \
               flutter test --concurrency="$TEST_CONCURRENCY" --file-reporter "json:build/test-report.json"
+          elif grep -rq 'RustLib.init' test; then
+            # `dart test` runs all files in one process. With the core in two
+            # isolates at a time Dart now and then stops handing native
+            # messages to one of them, and the test waits forever (BUG-433).
+            rc=0
+            for f in test/*_test.dart; do dart test "$f" || rc=1; done
+            exit "$rc"
           else
             dart test
           fi

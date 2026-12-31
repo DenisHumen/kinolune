@@ -84,6 +84,7 @@ fn blu_ray_files() -> Vec<(String, Vec<u8>)> {
                 time: T0 + 100 * 45_000,
             },
         ],
+        ..Playlist::default()
     };
     let mut files = vec![
         ("BDMV/index.bdmv".to_owned(), b"INDX0200".to_vec()),

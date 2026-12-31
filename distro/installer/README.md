@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # distro/installer — `alpha-installer` (Go)
 
-Установщик NAS-ОС ([исследование 05 §2.3–2.4](../../docs/research/05-nas-linux-distro.md), [ADR-0010](../../docs/adr/0010-nas-os-phase0.md)). В нём **обнаружение дисков** (DIST-004), **установка по файлу ответов** (DIST-005, решения — [ADR-0166](../../docs/adr/0166-installer-disk-layout.md)), **полноэкранный установщик** (TUI, DIST-006, [ADR-0170](../../docs/adr/0170-installer-tui.md)) и **live-ISO** (DIST-007, ниже).
+Установщик NAS-ОС ([исследование 05 §2.3–2.4](../../docs/research/05-nas-linux-distro.md), [ADR-0010](../../docs/adr/0010-nas-os-phase0.md)). В нём **обнаружение дисков** (DIST-004), **установка по файлу ответов** (DIST-005, решения — [ADR-0166](../../docs/adr/0166-installer-disk-layout.md)), **полноэкранный установщик** (TUI, DIST-006, [ADR-0170](../../docs/adr/0170-installer-tui.md)), **установщик в браузере** (DIST-021) и **live-ISO** (DIST-007, ниже).
 
 ## Обнаружение дисков (`internal/disks`)
 
@@ -22,7 +22,7 @@
   - `hardware-area` — `mmcblkXbootN` и `rpmb`.
 - **Признаки существующих данных**: таблица разделов (GPT или DOS) и число разделов; файловые системы с метками; участники mdraid вместе с массивом и ФС на нём; LVM, LUKS, ZFS (с именем пула), swap; ESP («вероятно, установлена ОС»); Microsoft reserved («Windows»); смонтированные разделы; провал SMART.
 
-Результат возвращается как `[]disks.Disk`. JSON-форма этой структуры — контракт для TUI и будущего веб-установщика. Тексты находок в `Finding.String()` даны на английском и служат запасным вариантом; локализует их TUI по полю `Kind`.
+Результат возвращается как `[]disks.Disk`. JSON-форма этой структуры — контракт для TUI и веб-установщика. Тексты находок в `Finding.String()` даны на английском и служат запасным вариантом; локализует их TUI по полю `Kind`.
 
 ## Установка (`internal/install`, `internal/answers`)
 
@@ -46,6 +46,7 @@ alpha-installer install --answers answers.json --dry-run --from DIR   # план
    | 4 | `kinolune-data` (если `data_partition`) | остаток | btrfs | `/var/srv/data/<data_pool>` |
 
 3. **`bootc install to-filesystem`** из `containers-storage` (офлайн-образ ISO) с `--target-imgref` на реестр, `--enforce-container-sigpolicy` и `--skip-finalize`. По умолчанию bootc запускается в привилегированном контейнере самого образа (`podman run --pull=never …`), `runner: "host"` вызывает `bootc` живой системы с `--source-imgref`.
+   С `disk.encrypt` (DIST-022, [ADR](../../docs/adr/NNNN-system-disk-encryption.md)) разделы 3 и 4 — тома LUKS2 `kinolune-root` и `kinolune-data`, файловые системы на них. Ключи: TPM (PCR 7), запасной ключ (показывается один раз: на экране, на странице или в конце `install --answers`) и файл в `/etc/cryptsetup-keys.d` на самом корне. Аргументы ядра — `rd.luks.name` и `rd.luks.options=…=tpm2-device=auto,tries=0`, раздел данных — в `/etc/crypttab`. В установленной системе ключами занимается `/usr/libexec/alpha/kinolune-disk-key`.
 4. **Настройка:** сабволюм `@var` с содержимым `/var` и строка в `/etc/fstab`; `/etc/hostname`; пользователь в группе `wheel` с паролем yescrypt и домашним каталогом `/var/home/<имя>`; NetworkManager-подключение `kinolune-lan`; `/var/lib/alpha/install.json`; метки SELinux (`setfiles`).
 
 ### Файл ответов (схема версии 1)
@@ -58,6 +59,7 @@ JSON, неизвестные поля — ошибка, все ошибки по
 | `disk.path` | да | — | весь диск: `/dev/disk/by-id/…` или `/dev/nvme0n1` |
 | `disk.data_partition` | | `false` | оставить остаток диска под данные |
 | `disk.root_size_gib` | | `64` (только с `data_partition`) | размер корня, не меньше 16 |
+| `disk.encrypt` | | `false` | зашифровать корень и раздел данных (LUKS2), нужен TPM 2.0 |
 | `disk.data_pool` | | `media` (только с `data_partition`) | имя пула: `/var/srv/data/<имя>` |
 | `hostname` | | `kinolune` | имя хоста (a-z, 0-9, `-`) |
 | `user.name` | да | — | администратор (a-z, 0-9, `-`, `_`; не `root`) |
@@ -108,7 +110,23 @@ alpha-installer tui --answers kinolune-answers.json  # повторная уст
 
 Флаги: `--lang uk|en|ru`, `--lang-file FILE` (язык читается и записывается обратно), `--action-file FILE` (итоговое действие: `reboot`, `poweroff`, `menu`), `--log FILE`, `--lock FILE` (общий с текстовым меню `flock`), `--save-local FILE`, `--no-smart`.
 
-### `/var/lib/alpha/install.json`
+### Установщик в браузере (`alpha-installer web`, DIST-021)
+
+```bash
+alpha-installer web                                     # на live-системе (от root): :443 и переадресация с :80
+alpha-installer web --from DIR --listen 127.0.0.1:8443 --redirect "" --pin 123456 \
+    --state /tmp/web.json --log ""                      # на записанном снимке дисков, без root: только план
+```
+
+Страница (`internal/web`, без зависимостей и сборки) задаёт те же вопросы, что и экраны, и отдаёт ту же `answers.Answers` тому же установщику: проверки общие (`internal/tui/shared.go`), окружение — `tui.Env`. Решения — [ADR «Установщик в браузере»](../../docs/adr/NNNN-installer-in-a-browser.md).
+
+- **PIN.** 6 случайных цифр при запуске; `web` пишет их в `/run/alpha-installer/web.json` (0600), первый экран читает файл каждые 3 секунды и показывает адрес и PIN. Первую минуту `web` ищет `kinolune-pin.txt` на USB-флешках с FAT или exFAT (монтирует только для чтения). После 5 неверных PIN — минута паузы для всех.
+- **API** (`/api/…`). Без сессии отвечает только `hello` (версия, языки, тексты) и `login`; остальное — 401. `machine` — диски и порты, `check` — ошибки по шагам, `install` — запуск (нужно имя диска), `status` — прогресс и журнал, `answers` — файл ответов с хешем, `power` — перезагрузка или выключение.
+- **Диск** страница называет отпечатком (модель, серийный номер, WWN, размер): подмена диска между показом и установкой даёт отказ.
+- **Стили** — только токены: `internal/web/static/tokens.css` пишет `design/scripts/tokens-build.mjs`.
+- **Служба** live-системы — `alpha-live-web.service`, имя в сети — `kinolune-setup.local` (`live/etc/hostname`, avahi).
+
+## `/var/lib/alpha/install.json`
 
 Читают админка и `alpha-updated` при первом запуске; секретов нет. Поля: `schema` (1), `install_id`, `installed_at`, `installer_version`, `hostname`, `language`, `admin_user`, `update_channel`, `image` (`source`, `target`, `signature_policy_enforced`), `disk` (`model`, `size`, `path`), `filesystems` (метка → UUID), `data_pool` (`name`, `mountpoint`, `uuid` или `null`), `network`, `first_boot`.
 
@@ -143,7 +161,7 @@ distro/tests/iso-boot.sh distro/.work/iso/kinolune-os-*.iso   # загрузка
 
 Компьютер без UEFI (BUG-426): `FIRMWARE=bios distro/tests/iso-boot.sh <iso>` загружает ISO с SeaBIOS. Первый экран говорит, что включить, дальше него не пройти, `install --yes` отказывает, диск после проверки тот же.
 
-Полная офлайн-установка с ISO в QEMU: `INSTALL=1 distro/tests/iso-boot.sh <iso>` — после проверок меню ставит ОС на виртуальный NVMe (неподписанный тестовый payload) и загружает установленный диск до приглашения входа.
+Полная офлайн-установка с ISO в QEMU: `INSTALL=1 distro/tests/iso-boot.sh <iso>` — после проверок меню ставит ОС на виртуальный NVMe (неподписанный тестовый payload) и загружает установленный диск до приглашения входа. `INSTALL=web` ставит то же самое со страницы установщика (DIST-021): PIN с экрана, отказы без PIN, установка по HTTPS, «Перезагрузить».
 
 **CI:** `.github/workflows/distro-iso.yml` — вручную, на `main` и на готовых PR с изменениями `distro/**`: сборка, размер, загрузка в QEMU/OVMF (`iso-boot.sh`). ISO как артефакт — для `main` и ручных запусков.
 

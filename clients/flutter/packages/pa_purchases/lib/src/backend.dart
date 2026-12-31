@@ -133,3 +133,13 @@ abstract interface class AccountBoundPurchases {
   /// the billing service (RevenueCat `logIn`). Throws [PurchaseException].
   Future<void> bindAccount(PurchaseBinding binding);
 }
+
+/// A [PurchaseBackend] that has the store's own signed proof of what is
+/// active now. A subscription bought before the sign-in, or on another
+/// device, reaches the account by it: the app claims it after a restore and
+/// when somebody signs in.
+abstract interface class SignedPurchases {
+  /// Of the active subscriptions; empty without one. Throws
+  /// [PurchaseException].
+  Future<List<StoreReceipt>> receipts();
+}

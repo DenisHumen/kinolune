@@ -552,6 +552,34 @@ void main() {
     expect(s.profileControl.active!.name, 'Sam');
   });
 
+  test('BUG-441: App Lock and «Who is watching?» ask one PIN once', () async {
+    final s = await _services(picker: true);
+    final ctl = s.profileControl;
+    final own = ctl.active!;
+    expect(own.hasPin, isTrue);
+    expect(ctl.pickerPending, isTrue);
+    expect(ctl.needsFor(own).profilePin, isTrue);
+
+    await ctl.setAppLock(true);
+    // A start with App Lock: locked first, the people behind it.
+    ctl.onBackground();
+    expect(ctl.locked, isTrue);
+    expect(ctl.needsFor(own).profilePin, isTrue);
+    expect(await ctl.unlockApp('0000'), PinCheck.wrong);
+    expect(ctl.needsFor(own).profilePin, isTrue);
+    expect(await ctl.unlockApp('1234'), PinCheck.ok);
+    expect(ctl.pickerPending, isTrue);
+    expect(ctl.needsFor(own).profilePin, isFalse);
+    expect(await ctl.switchTo(own), PinCheck.ok);
+    expect(ctl.pickerPending, isFalse);
+    // Only that one time.
+    expect(ctl.needsFor(own).profilePin, isTrue);
+
+    ctl.askOnWake();
+    expect(ctl.pickerPending, isTrue);
+    expect(ctl.needsFor(own).profilePin, isTrue);
+  });
+
   testWidgets('the kid picks the kid profile without a PIN', (t) async {
     final s = await _services(kid: true, picker: true);
     await _open(t, s);

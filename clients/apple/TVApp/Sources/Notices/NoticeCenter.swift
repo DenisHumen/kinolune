@@ -99,13 +99,13 @@ private struct NoticeBanner: View {
                         .foregroundStyle(p.accent2)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(notice.title).font(.system(size: 29, weight: .semibold)).foregroundStyle(p.text).lineLimit(1)
-                        Text(notice.detail).font(.system(size: 24)).foregroundStyle(p.textMuted).lineLimit(2)
+                        Text(notice.detail).font(.system(size: 25)).foregroundStyle(p.accent2).lineLimit(2)
                     }
                 }
                 .padding(.horizontal, 30)
                 .padding(.vertical, 24)
-                .frame(width: 620, alignment: .leading)
-                .glass(.regular, cornerRadius: 34)
+                .frame(width: 560, alignment: .leading)
+                .glass(cornerRadius: Look.panelRadius)
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("notice")

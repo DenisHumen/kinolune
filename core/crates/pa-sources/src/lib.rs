@@ -95,7 +95,7 @@ pub use cloud::{CloudEndpoints, CloudSecret, CloudSignIn};
 pub use connect::{SpeedReport, SpeedTestOptions};
 pub use device_sign_in::set_device_prover;
 pub use jellyfin::{JellyfinAccount, JellyfinPlayback, QuickConnect, ReportEvent};
-pub use kinolune::{KinoluneAccount, kinolune_probe, kinolune_sign_in};
+pub use kinolune::{KinoluneAccount, kinolune_probe, kinolune_sign_in, kinolune_system_path};
 pub use manager::SourceManager;
 pub use model::{
     CloudOptions, JellyfinOptions, NewSource, NextcloudOptions, PasswordChange, PlexOptions,

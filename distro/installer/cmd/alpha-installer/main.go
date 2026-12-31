@@ -37,6 +37,7 @@ const usage = `usage:
   alpha-installer disks [--json] [--all] [--smart] [--from DIR] [--record DIR]
   alpha-installer install --answers FILE [--dry-run] [--yes] [--from DIR]
   alpha-installer tui [--dry-run] [--from DIR] [--answers FILE] [--lang uk|en|ru] [--action-file FILE]
+  alpha-installer web [--dry-run] [--from DIR] [--answers FILE] [--listen :443]
   alpha-installer progress [FILE]   (check a recorded progress stream, default ` + install.ProgressLogPath + `)`
 
 func main() {
@@ -59,6 +60,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return runInstall(ctx, args[1:], stdin, stdout, stderr, liveEnv())
 	case "tui":
 		return runTUI(args[1:], stdin, stdout, stderr, liveEnv())
+	case "web":
+		return runWeb(ctx, args[1:], stdout, stderr, liveEnv())
 	case "progress":
 		return runProgress(args[1:], stdout)
 	case "version", "--version":
@@ -223,5 +226,14 @@ func runInstall(ctx context.Context, args []string, stdin io.Reader, stdout, std
 			return errors.New("cancelled, nothing was written")
 		}
 	}
-	return in.Run(ctx)
+	if a.Disk.Encrypt && !install.TPM2("/") {
+		return install.ErrNoTPM // before anything is written
+	}
+	if err := in.Run(ctx); err != nil {
+		return err
+	}
+	if in.RecoveryKey != "" {
+		fmt.Fprintf(stdout, "\nRecovery key of the disk, write it down, it is not shown again:\n\n    %s\n\n", in.RecoveryKey)
+	}
+	return nil
 }

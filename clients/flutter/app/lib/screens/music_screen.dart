@@ -233,7 +233,7 @@ class _MusicScreenState extends State<MusicScreen> {
           lens: true,
           autofocus: KDensity.of(context).isTv,
           icon: Icons.create_new_folder_outlined,
-          label: l.homeAddSource,
+          label: l.musicAddSource,
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const SourcesScreen()),
           ),

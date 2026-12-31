@@ -50,6 +50,8 @@ func (t *tuiEnv) Disks() ([]disks.Disk, error) {
 
 func (t *tuiEnv) Interfaces() []tui.Iface { return tui.ReadInterfaces(t.sysRoot) }
 
+func (t *tuiEnv) TPM() bool { return install.TPM2(t.sysRoot) }
+
 func (t *tuiEnv) Install(ctx context.Context, a *answers.Answers, ui io.Writer) (string, error) {
 	log := ui
 	if t.logPath != "" {
@@ -115,6 +117,9 @@ func (t *tuiEnv) Install(ctx context.Context, a *answers.Answers, ui io.Writer) 
 	if err := in.Run(ctx); err != nil {
 		return "", err
 	}
+	if k, ok := ui.(tui.KeySink); ok && in.RecoveryKey != "" {
+		k.RecoveryKey(in.RecoveryKey)
+	}
 	return in.PasswordHash, nil
 }
 
@@ -159,7 +164,7 @@ func lockInstall(path string) (func(), error) {
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		f.Close()
-		return nil, errors.New("an installation is already running on another console")
+		return nil, tui.ErrBusy
 	}
 	return func() { f.Close() }, nil
 }
@@ -188,6 +193,7 @@ func runTUI(args []string, stdin io.Reader, stdout, stderr io.Writer, e env) err
 	logPath := fs.String("log", "/run/alpha-installer/install.log", "full installation log")
 	lockPath := fs.String("lock", "/run/alpha-live/install.lock", "lock shared with the other consoles")
 	livePath := fs.String("save-local", "/root/"+tui.AnswerFileName, "answer file offered in the live system")
+	webState := fs.String("web-state", webStateFile, "show the address and the PIN of the web page from FILE")
 	noSmart := fs.Bool("no-smart", false, "do not query SMART health")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -212,8 +218,10 @@ func runTUI(args []string, stdin io.Reader, stdout, stderr io.Writer, e env) err
 		t.logPath = filepath.Join(os.TempDir(), "alpha-installer-install.log")
 	}
 
-	opt := tui.Options{Version: version, DryRun: t.dryRun, Lang: *lang, LogPath: t.logPath, Tick: time.Second,
+	release, _, _ := strings.Cut(version, "+") // the build is in the log and in "alpha-installer version"
+	opt := tui.Options{Version: release, DryRun: t.dryRun, Lang: *lang, LogPath: t.logPath, Tick: time.Second,
 		BIOS: !t.dryRun && !e.uefi(),
+		Web:  func() *tui.WebState { return readWebState(*webState) }, WebPoll: 3 * time.Second,
 		// The console font may settle after the first frame (BUG-033).
 		Repaint: []time.Duration{time.Second, 3 * time.Second, 8 * time.Second}}
 	if *langFile != "" && opt.Lang == "" {

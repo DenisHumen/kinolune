@@ -151,6 +151,23 @@ void main() {
       expect(t!.resume, isFalse);
     });
 
+    test('BUG-439: a show marked unwatched: the first episode', () {
+      final marked = show({
+        for (final e in ['e1', 'e2', 'e3', 'e4']) e: at(e, 0, 5),
+      });
+      expect(id(showContinueTarget(marked)), 'e1');
+      expect(id(showContinueTarget(marked.reversed.toList())), 'e1');
+      // Taken back from e2 on: e2, not the last and not the first.
+      final t = showContinueTarget(
+        show({
+          'e1': at('e1', 120000, 1, watched: true),
+          for (final e in ['e2', 'e3', 'e4']) e: at(e, 0, 5),
+        }),
+      );
+      expect(id(t), 'e2');
+      expect(t!.resume, isFalse);
+    });
+
     test('the last episode watched and started again resumes', () {
       final t = showContinueTarget(
         show({'e4': at('e4', 30000, 4, watched: true)}),

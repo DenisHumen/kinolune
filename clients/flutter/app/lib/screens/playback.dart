@@ -30,6 +30,7 @@ import '../widgets/dialog_option.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/format.dart';
 import 'away_offer.dart';
+import 'disc_menu.dart';
 import 'family_sources_sheet.dart' show playFamilyTitle;
 import 'library_lists_ui.dart';
 import 'music/player_covers.dart' show PlayingRoom;
@@ -106,6 +107,9 @@ import '../widgets/reach_art.dart';
 /// [opened] (UI-079): the files the user opened together, this item first;
 /// they play one after another instead of the next episode.
 ///
+/// [discMenu]: the menu of the disc opens whatever the settings and the saved
+/// position say (PLAY-018). [chosen]: what was chosen in that menu.
+///
 /// Once [wanted] says no (a newer file was opened, or another title was asked
 /// for), a player that is not open yet does not open.
 Future<void> playVideo(
@@ -121,6 +125,8 @@ Future<void> playVideo(
   Future<bool> Function()? clear,
   void Function(Unplayable reason)? onUnplayable,
   List<LibraryItem>? then,
+  bool discMenu = false,
+  DiscMenuChoice? chosen,
 }) async {
   // SRV-025: a title only the user's servers have comes into the library
   // first (BUG-415).
@@ -157,6 +163,7 @@ Future<void> playVideo(
     then,
     // Opened from outside again (UI-079): a new list, so not the same press.
     opened,
+    discMenu,
   ), wanted: wanted);
   if (opening == null) return;
   // MUS-003: music is global state; a video pauses it and offers it back.
@@ -169,7 +176,10 @@ Future<void> playVideo(
   // One that plays now goes on when this title cannot play (BUG-272), and
   // answers for the music until it is closed.
   Object? video;
-  if (clear == null || !PlayerScreen.anyOpen.value) video = claimPausedMusic();
+  // From the menu of a disc: whoever opened the menu answers for it.
+  if (chosen == null && (clear == null || !PlayerScreen.anyOpen.value)) {
+    video = claimPausedMusic();
+  }
   try {
     await _playVideo(
       context,
@@ -189,6 +199,8 @@ Future<void> playVideo(
             },
       onUnplayable: onUnplayable,
       then: then,
+      discMenu: discMenu,
+      chosen: chosen,
     );
   } finally {
     opening.end();
@@ -212,6 +224,8 @@ Future<void> _playVideo(
   required Future<bool> Function()? clear,
   required void Function(Unplayable reason)? onUnplayable,
   required List<LibraryItem>? then,
+  required bool discMenu,
+  required DiscMenuChoice? chosen,
 }) async {
   // UI-076: pressed on the first screen: the server's reports, the place on
   // another device and the downloaded copy are there a moment later.
@@ -273,7 +287,7 @@ Future<void> _playVideo(
   }
   // PLAY-017: a Blu-ray or DVD plays its main title; a protected one says
   // so instead.
-  final disc = await discOf(services.library, item);
+  final disc = chosen?.disc ?? await discOf(services.library, item);
   if (!context.mounted || !opening.wanted) return;
   if (disc?.protection != null) {
     const reason = Unplayable.protectedDisc;
@@ -293,6 +307,19 @@ Future<void> _playVideo(
     requestedAtMs: positionAtMs,
   );
   if (!context.mounted || !opening.wanted) return;
+  // PLAY-018: the menu of a Blu-ray opens in place of its film; what is
+  // chosen there comes back here. Not when another device asked: nobody may
+  // be there to choose.
+  final hasMenu = (disc?.menu ?? false) && services.library is LibraryDiscMenu;
+  if (hasMenu &&
+      chosen == null &&
+      transcode == null &&
+      onUnplayable == null &&
+      opened.length <= 1 &&
+      (discMenu || (services.discMenus.value && start == 0))) {
+    return playDiscMenu(context, item, disc!, opening: opening, then: then);
+  }
+  int? backToMenuAtMs;
   var request = await _request(
     services,
     l,
@@ -300,6 +327,7 @@ Future<void> _playVideo(
     start,
     transcode: transcode,
     disc: disc,
+    chosen: chosen,
   );
   if (opened.isNotEmpty) {
     request = request.withOpenedSubtitles(opened.first.subtitles);
@@ -319,7 +347,7 @@ Future<void> _playVideo(
   // PLAY-AND-003: Media3 (beta) plays the file natively; the standard
   // player opens when it cannot. PLAY-AND-007: what Auto gives the libmpv
   // fallback (AVI, WMV…) goes there without starting Media3.
-  if (askVersion &&
+  if ((askVersion || (chosen?.plain ?? false)) &&
       androidPlayerChoiceAvailable &&
       services.androidPlayer.value == AndroidPlayer.media3 &&
       media3Plays(request.uri) &&
@@ -406,18 +434,32 @@ Future<void> _playVideo(
           onProgress: _saver(services, item, reporter, engineRef, trakt),
           // PLAY-012: «На телевизор» from the player continues there.
           // Not in a queue with files the library does not know (UI-079).
-          osdActions: tv || opened.any((f) => f.item == null)
+          osdActions: (tv && !hasMenu) || opened.any((f) => f.item == null)
               ? null
               : (context) => [
-                  CastButton(
-                    onPick: (device, anchor) => castFromPlayer(
-                      context,
-                      engineRef.item,
-                      device,
-                      anchor: anchor,
-                      engine: engineRef.engine,
+                  // PLAY-018: not once the next film of a queue plays.
+                  if (hasMenu && engineRef.item.id == item.id)
+                    DiscMenuButton(
+                      onPressed: () {
+                        backToMenuAtMs = engineRef
+                            .engine
+                            ?.state
+                            .value
+                            .position
+                            .inMilliseconds;
+                        Navigator.of(context).pop();
+                      },
                     ),
-                  ),
+                  if (!tv)
+                    CastButton(
+                      onPick: (device, anchor) => castFromPlayer(
+                        context,
+                        engineRef.item,
+                        device,
+                        anchor: anchor,
+                        engine: engineRef.engine,
+                      ),
+                    ),
                 ],
           loadNext: loadNext,
           // QA-015: off only stops the countdown; «Далее» stays.
@@ -442,6 +484,13 @@ Future<void> _playVideo(
   trakt.close();
   unawaited(engineRef.journal?.close());
   await display.restore();
+  if (backToMenuAtMs case final at?) {
+    if (chosen != null) {
+      chosen.backToMenuAtMs = at;
+    } else if (context.mounted) {
+      await playDiscMenu(context, item, disc!, fromFilmAtMs: at, then: then);
+    }
+  }
 }
 
 /// The video that answers for the paused music: the last one that started.
@@ -566,9 +615,11 @@ Future<PlayRequest> _request(
   bool eager = true,
   ServerTranscode? transcode,
   DiscPlayback? disc,
+  DiscMenuChoice? chosen,
 }) async {
   final series = item.kind == ItemKind.episode ? item.showId : null;
-  final base = await playbackUriOf(services.library, item);
+  final picked = chosen?.uri;
+  final base = picked ?? await playbackUriOf(services.library, item);
   final server = await _serverStream(services, item, startMs, transcode);
   // SRV-013: through a relay the own server's copy at the relay cap plays.
   final relay = server == null && base == item.playbackUri
@@ -576,7 +627,7 @@ Future<PlayRequest> _request(
       : null;
   final uri = server ?? relay ?? base;
   // PLAY-017: chapters, angles and stream languages of a disc title.
-  final title = server == null ? disc?.main : null;
+  final title = server == null ? chosen?.title ?? disc?.main : null;
   final angles = title?.angleUris ?? const <String>[];
   // Segments are times in the item's own file.
   final skips =
@@ -626,6 +677,8 @@ Future<PlayRequest> _request(
             for (final s in title.streams)
               if (s.language.isNotEmpty) s.id: s.language,
           },
+    audioStream: chosen?.step?.audio,
+    subtitleStream: chosen?.step?.subtitle,
     fileFacts: await appleEngineFacts(services, item, uri),
     // SRV-031: away from home the quality follows the connection.
     quality: uri == base && disc == null
