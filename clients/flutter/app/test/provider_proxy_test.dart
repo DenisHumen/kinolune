@@ -420,7 +420,7 @@ void main() {
       ),
     );
     await t.pump();
-    final wanted = find.textContaining('This build has no OpenSubtitles key');
+    final wanted = find.textContaining('A free key: opensubtitles.com');
     final optional = find.textContaining('Subtitles come through Kinolune+');
     // PKG-013: a store build does not ask even then, SubDL is enough.
     final asks = AppFlavor.isFull ? 1 : 0;
