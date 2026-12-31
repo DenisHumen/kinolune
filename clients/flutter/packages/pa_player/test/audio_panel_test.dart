@@ -71,7 +71,8 @@ void main() {
     await _openPanel(t, h);
     expect(find.text('5.1'), findsOneWidget);
     expect(find.text('Stereo'), findsOneWidget);
-    expect(find.text('Commentary'), findsWidgets);
+    // Once: the name of the track says it already.
+    expect(find.textContaining('Commentary'), findsOneWidget);
   });
 
   testWidgets('the sound processing reaches the engine and the toggles', (

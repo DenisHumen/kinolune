@@ -109,6 +109,8 @@ SearchSource familyLibrarySearchSource(
   return SearchSource(
     sections: own.sections,
     search: (q, limit) async {
+      // BUG-487: a limited profile finds only what the core lets it see.
+      if (family.limited()) return own.search(q, limit);
       final mine = own.search(q, limit);
       FamilyCatalogSnapshot found;
       try {
@@ -140,7 +142,8 @@ SearchSource familyLibrarySearchSource(
             // a TMDB id is not shown twice.
             if (t.kind == kind && !family.has(items, t)) t.toItem(),
         ];
-        out.add(cutHits(h.section, [...items, ...extra], limit));
+        // [mine] is cut already: what it left out counts for «Все» too.
+        out.add(cutHits(h.section, [...items, ...extra], limit, more: h.more));
       }
       for (final (section, kind) in const [
         (SearchSection.movies, ItemKind.movie),

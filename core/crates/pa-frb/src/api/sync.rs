@@ -1151,6 +1151,20 @@ impl CoreSync {
             service_config.bind_ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
             service_config.mdns = None;
         }
+        // BUG-491: an iPhone refuses our own multicast.
+        #[cfg(target_os = "ios")]
+        if !config.loopback {
+            match pa_discovery::SystemBonjour::new().map(Arc::new) {
+                Ok(system) => {
+                    service_config.platform =
+                        Some(pa_catalog::pa_sync::lan::service::PlatformBonjour {
+                            browser: Arc::clone(&system) as Arc<dyn pa_discovery::PlatformBrowser>,
+                            advertiser: system,
+                        });
+                }
+                Err(e) => tracing::warn!(error = %e, "sync: no Bonjour"),
+            }
+        }
         // SYNC-023: away from home the server is reached as the files are.
         service_config.lan.routes = Some(pa_catalog::server_ways::server_routes(Arc::downgrade(
             &library.catalog(),

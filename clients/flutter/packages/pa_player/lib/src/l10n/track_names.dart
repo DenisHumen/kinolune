@@ -43,7 +43,7 @@ const Map<String, (String, String, String)> _names = {
 /// is returned as is; null for an empty one and for "undefined" (`und`).
 String? trackLanguageName(String? tag, String uiLanguage) {
   final raw = tag?.trim() ?? '';
-  if (raw.isEmpty || const {'und', 'mis', 'mul', 'zxx'}.contains(raw)) {
+  if (raw.isEmpty || const {'und', 'mis', 'mul', 'zxx', 'auto'}.contains(raw)) {
     return null;
   }
   final names = _names[normalizeLanguage(raw)];
@@ -55,6 +55,19 @@ String? trackLanguageName(String? tag, String uiLanguage) {
   };
   final region = RegExp(r'[-_]([A-Za-z]{2})$').firstMatch(raw)?.group(1);
   return region == null ? name : '$name (${region.toUpperCase()})';
+}
+
+/// The language in the name of a subtitle file: `Film.fr.srt`,
+/// `Film.en.forced.srt`. Null when the name tells none.
+String? subtitleFileLanguage(String name) {
+  final parts = name.split('.');
+  // The first part is the film, the last one the kind of the file.
+  for (var i = parts.length - 2; i > 0 && i > parts.length - 5; i--) {
+    final tag = parts[i];
+    if (!RegExp(r'^[a-z]{2,3}([-_][A-Za-z]{2})?$').hasMatch(tag)) continue;
+    if (_names.containsKey(normalizeLanguage(tag))) return tag;
+  }
+  return null;
 }
 
 /// The usual name of an FFmpeg codec: `subrip` → "SRT", `eac3` → "E-AC-3".

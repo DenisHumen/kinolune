@@ -349,6 +349,17 @@ void main() {
       expect(link.calls.first, 'save true automatic - home.example.org');
     });
 
+    testWidgets('«Check» asks about the address just typed', (t) async {
+      final link = await open(t, null);
+      await t.enterText(_key('server-remote-direct'), 'home.example.org');
+      await _tap(t, 'server-remote-check');
+      expect(link.calls.first, 'save true automatic - home.example.org');
+      expect(link.calls.last, startsWith('check'));
+      link.calls.clear();
+      await _tap(t, 'server-remote-check');
+      expect(link.calls.where((c) => c.startsWith('save')), isEmpty);
+    });
+
     testWidgets('the config file wins and is named', (t) async {
       final link = await open(
         t,

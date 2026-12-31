@@ -4,6 +4,7 @@
 // channel, `shareText`: ShareBridge.kt on Android, ShareSheet.swift on an
 // iPhone, an iPad and a Mac (BUG-458). Windows and Linux have none: the
 // caller copies the text instead (TWI-040 clips, UI-063 card menu).
+// `shareFile` hands over a file; only on Apple systems (BUG-480).
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +23,21 @@ Future<bool> shareText(String text, {String? title}) async {
           'shareText',
           apple ? {'text': text, 'title': ?title} : text,
         ) ??
+        false;
+  } on MissingPluginException {
+    return false;
+  } on PlatformException {
+    return false;
+  }
+}
+
+/// Hands the file at [path] to the system share menu of an iPhone, an iPad or
+/// a Mac; false where there is none.
+Future<bool> shareFile(String path) async {
+  try {
+    return await _shareChannel.invokeMethod<bool>('shareFile', {
+          'path': path,
+        }) ??
         false;
   } on MissingPluginException {
     return false;

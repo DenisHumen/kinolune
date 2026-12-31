@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use pa_catalog::{Catalog, ItemKind};
+use pa_catalog::{Catalog, FolderAccess, ItemKind, ProfileSettings};
 use pa_scanner::CancelToken;
 
 fn media(root: &Path, rel: &str, seed: u8) {
@@ -64,6 +64,43 @@ fn only_what_nobody_else_has_is_out_of_reach() {
     std::fs::rename(&nas, dir.path().join("off")).unwrap();
     scan();
     assert_eq!(names(&[nas_id]), ["Dune", "Lost", "e1", "e1"]);
+}
+
+#[test]
+fn a_child_is_not_told_of_a_server_it_does_not_see() {
+    let dir = tempfile::tempdir().unwrap();
+    let (nas, disk) = (dir.path().join("nas"), dir.path().join("disk"));
+    media(&nas, "Movies/Dune (2021)/Dune.2021.2160p.mkv", 1);
+    media(&nas, "Shows/Lost/Season 1/Lost.S01E01.mkv", 2);
+    media(&disk, "Movies/Heat (1995)/Heat.1995.720p.mkv", 3);
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    let add = |name: &str, root: &Path| {
+        cat.add_source(None, "local", name, root.to_str().unwrap(), None)
+            .unwrap()
+            .id
+    };
+    let (nas_id, disk_id) = (add("NAS", &nas), add("Disk", &disk));
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    // The film, the show and its episode.
+    assert_eq!(cat.unreachable(&[nas_id]).unwrap().len(), 3);
+
+    let kid = cat
+        .create_profile(
+            &ProfileSettings {
+                name: "Kid".into(),
+                is_kid: true,
+                restrict_folders: true,
+                ..ProfileSettings::default()
+            },
+            None,
+        )
+        .unwrap();
+    cat.set_profile_folders(kid.id, &[FolderAccess::new(disk_id, "Movies")], None)
+        .unwrap();
+    cat.switch_profile(kid.id, None, None).unwrap();
+    assert!(cat.unreachable(&[nas_id]).unwrap().is_empty());
+    // Its own disk is another matter.
+    assert_eq!(cat.unreachable(&[disk_id]).unwrap().len(), 1);
 }
 
 /// BUG-476: a copy counts in every source that has one, and a source with

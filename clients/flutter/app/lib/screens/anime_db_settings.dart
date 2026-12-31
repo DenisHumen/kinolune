@@ -14,6 +14,7 @@ import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/format.dart';
 
 /// The status line of [status]: origin, release and date, titles, the last
 /// check.
@@ -34,7 +35,8 @@ String animeDbStatusText(
     checked == null
         ? l.settingsAnimeDbNeverChecked
         : l.settingsAnimeDbChecked(
-            DateFormat.yMMMd(locale).add_Hm().format(checked),
+            '${DateFormat.yMMMd(locale).format(checked)}, '
+            '${clockTime(locale, checked)}',
           ),
   ].join(' · ');
 }

@@ -510,68 +510,76 @@ class _BigCard extends StatelessWidget {
           onHighlightChange: (v) {
             if (v) lit.value = id;
           },
-          builder: (context, focused) => ClipRRect(
-            borderRadius: BorderRadius.circular(radius),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Artwork(url: imageUrl, seed: seed, style: ArtStyle.backdrop),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: [.25, 1],
-                        colors: [Colors.transparent, KColors.scrimStrong],
+          // The label above says it all, once.
+          builder: (context, focused) => ExcludeSemantics(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Artwork(
+                      url: imageUrl,
+                      seed: seed,
+                      style: ArtStyle.backdrop,
+                    ),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: [.25, 1],
+                          colors: [Colors.transparent, KColors.scrimStrong],
+                        ),
                       ),
                     ),
-                  ),
-                  Positioned(
-                    left: 18,
-                    right: 18,
-                    bottom: 16,
-                    child: Row(
-                      children: [
-                        _PlayDisc(lamp: lamp, progress: progress),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style:
-                                    (d.isPhone
-                                            ? theme.textTheme.headlineSmall
-                                            : theme.textTheme.headlineLarge)
+                    Positioned(
+                      left: 18,
+                      right: 18,
+                      bottom: 16,
+                      child: Row(
+                        children: [
+                          _PlayDisc(lamp: lamp, progress: progress),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      (d.isPhone
+                                              ? theme.textTheme.headlineSmall
+                                              : theme.textTheme.headlineLarge)
+                                          ?.copyWith(
+                                            color: KColors.onArt,
+                                            fontWeight: FontWeight.w700,
+                                            shadows: shadow,
+                                          ),
+                                ),
+                                if (subtitle case final s?)
+                                  Text(
+                                    s,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleMedium
                                         ?.copyWith(
                                           color: KColors.onArt,
-                                          fontWeight: FontWeight.w700,
                                           shadows: shadow,
                                         ),
-                              ),
-                              if (subtitle case final s?)
-                                Text(
-                                  s,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    color: KColors.onArt,
-                                    shadows: shadow,
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

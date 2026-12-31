@@ -23,6 +23,7 @@ import '../widgets/long_press_menu.dart' show confirmDestructive;
 import '../widgets/thing_row.dart';
 import '../widgets/work_page.dart' show WorkNotice;
 import '../widgets/calm_error.dart';
+import '../widgets/format.dart';
 
 /// `true` when [address] reaches the server over plain HTTP on another
 /// machine: the server refuses the AniDB password there.
@@ -167,7 +168,7 @@ class _ServerAnidbSectionState extends State<ServerAnidbSection> {
 
   String _when(DateTime t) {
     final m = MaterialLocalizations.of(context);
-    final time = m.formatTimeOfDay(TimeOfDay.fromDateTime(t));
+    final time = clockTimeOf(context, t);
     final now = DateTime.now();
     if (t.year == now.year && t.month == now.month && t.day == now.day) {
       return time;

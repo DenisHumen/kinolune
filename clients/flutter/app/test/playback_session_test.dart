@@ -216,9 +216,40 @@ void main() {
     await settle(t, 2);
   });
 
+  testWidgets('a movie that has just left the library still opens', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final demo = FakeLibrary.demo(scanStepDelay: Duration.zero);
+    final services = AppServices(
+      library: _NoNext([(await demo.movies().first).first]),
+      secureStore: MemorySecureStore(),
+      playerEngineFactory: ({bool video = true}) =>
+          FakePlayerEngine(loadedDuration: const Duration(minutes: 40)),
+    );
+    await services.init();
+    final movie = (await services.library.movies().first).single;
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    playVideo(t.element(find.byType(Scaffold).first), movie);
+    await settle(t);
+    // What is wrong with the file is said by the player, not by silence.
+    final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
+    expect(player.loadNext, isNull);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('movies have no Up Next', (t) async {
     final library = FakeLibrary.demo(scanStepDelay: Duration.zero);
     final movie = (await library.movies().first).first;
     expect(await library.nextEpisode(movie.id), isNull);
   });
+}
+
+/// The core does not know the title any more.
+class _NoNext extends FakeLibrary {
+  _NoNext(super.items) : super.items();
+
+  @override
+  Future<FranchiseNext?> franchiseNext(String itemId) async =>
+      throw StateError('not found');
 }

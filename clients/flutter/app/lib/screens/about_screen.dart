@@ -44,7 +44,12 @@ class AboutScreen extends StatelessWidget {
     final apart =
         KDensity.of(context).isTv &&
         MediaQuery.textScalerOf(context).scale(10) > 11;
-    final head = _Masthead(version: info.shownVersion, words: !apart);
+    // A node of its own: a screen reader would read it as a part of the
+    // account button below.
+    final head = Semantics(
+      container: true,
+      child: _Masthead(version: info.shownVersion, words: !apart),
+    );
     return SettingsPage(
       scrollKey: const ValueKey('about-page'),
       title: l.settingsAboutTitle,
@@ -94,6 +99,21 @@ class AboutScreen extends StatelessWidget {
                 icon: Icons.copyright,
                 title: l.aboutAttributionTitle,
                 onTap: () => open(const AttributionsScreen()),
+              ),
+              // App Store 5.1.1: the policy is easy to find in the app itself.
+              SettingsLinkTile(
+                key: const ValueKey('about-privacy'),
+                icon: Icons.policy_outlined,
+                title: l.settingsPrivacyPolicy,
+                url: privacyPolicyUrl(l.localeName).toString(),
+                subtitle: privacyPolicyUrl(l.localeName).host,
+              ),
+              SettingsLinkTile(
+                key: const ValueKey('about-terms'),
+                icon: Icons.description_outlined,
+                title: l.plusPaywallTerms,
+                url: plusTermsUrl(l.localeName).toString(),
+                subtitle: plusTermsUrl(l.localeName).host,
               ),
               SettingsTile(
                 key: const ValueKey('about-build-open'),

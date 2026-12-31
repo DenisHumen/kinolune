@@ -287,6 +287,8 @@ pub struct Facets {
     pub genres: Vec<FacetValue<String>>,
     pub year_min: Option<i64>,
     pub year_max: Option<i64>,
+    /// First years of the decades that have an item, newest first.
+    pub decades: Vec<i64>,
     pub resolutions: Vec<FacetValue<Resolution>>,
     pub hdr: Vec<FacetValue<HdrFilter>>,
     /// Most common first.

@@ -117,7 +117,8 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
     } else if (widget.discovered case final d?) {
       // The core builds the address on the IP that answered.
       _address.text = d.url ?? d.host;
-      _name.text = d.name;
+      // The id of a container (Docker) is no name; the core gives its own.
+      _name.text = RegExp(r'^[0-9a-f]{12}$').hasMatch(d.name) ? '' : d.name;
     }
     _address.addListener(() => setState(() {}));
   }

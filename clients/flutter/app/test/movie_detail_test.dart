@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
+import 'package:kinolune/l10n/app_localizations.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/detail_sections.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
@@ -164,6 +165,34 @@ KButton? _focusedButton() => FocusManager.instance.primaryFocus?.context
     ?.findAncestorWidgetOfExactType<KButton>();
 
 void main() {
+  test('an extra that only repeats the film is called by its kind', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    const item = LibraryItem(
+      id: 'm',
+      kind: ItemKind.movie,
+      title: 'Сигнальная лампа',
+      originalTitle: 'Signal Lamp',
+      filePath: '/m.mkv',
+    );
+    String name(String title, [MediaExtraKind kind = MediaExtraKind.trailer]) =>
+        extraTitle(
+          l,
+          item,
+          MediaExtra(title: title, kind: kind, filePath: '/x.mkv'),
+        );
+    expect(name('Signal Lamp (2019)-trailer'), 'Trailer');
+    expect(name('Signal.Lamp-trailer2'), 'Trailer');
+    expect(name('Ein Licht (2019) [1080p]-trailer'), 'Trailer');
+    expect(name('trailer'), 'Trailer');
+    // Its own name stays, without the mark of the kind.
+    expect(name('On the pier', MediaExtraKind.behindTheScenes), 'On the pier');
+    expect(
+      name('Building the lamp-featurette', MediaExtraKind.featurette),
+      'Building the lamp',
+    );
+    expect(name('The last interview'), 'The last interview');
+  });
+
   test('badges are text: resolution, HDR and audio, no logos', () {
     expect(techBadges(_arrivalDetails.tech, null), [
       '4K',
@@ -367,7 +396,8 @@ void main() {
     expect(find.text('Ann Example'), findsOneWidget);
     expect(find.text('Louise'), findsOneWidget);
     expect(find.text('Director'), findsOneWidget);
-    expect(find.text('Arrival Trailer'), findsOneWidget);
+    // The extra called after the film goes by its kind.
+    expect(find.text('Arrival Trailer'), findsNothing);
     expect(find.text('Technical info'), findsOneWidget);
     await showClearOfBar(t, find.byKey(const ValueKey('detail-tech-fold')));
     await t.tap(find.byKey(const ValueKey('detail-tech-fold')));

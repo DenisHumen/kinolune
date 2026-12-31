@@ -4160,6 +4160,7 @@ dependencies = [
 name = "pa-discovery"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "mdns-sd",
  "rustls",
  "rustls-platform-verifier",
