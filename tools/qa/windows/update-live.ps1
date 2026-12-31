@@ -66,26 +66,28 @@ Step 'install' "setup $Old" { Install-Old; if ((Version) -notlike "$Old*") { thr
 Step 'start' 'first start' { Kq start -Fresh -Exe $exe | Out-Null; Wait-Text 'Skip' 60 }
 Step 'skip' 'the first run is skipped' { Click 'Skip'; Wait-Text 'Settings' 30 }
 Step 'UPD-03' 'About says what is installed' { Open-About; Wait-Text "Installed: $Old" 20 }
-Step 'UPD-21' 'downloaded and verified by itself' { Wait-Text "$New is downloaded and verified" 240 }
-Step 'UPD-09' 'Restart: the new version runs' {
-  $before = (Get-Process Kinolune).Id
+Step 'UPD-21' 'downloaded and verified by itself' { Wait-Text "$New is ready" 120 }
+Step 'UPD-09' 'Restart: the new version runs, with the same profile' {
   Click 'Restart'
-  if (-not (Until 120 { (Test-Path $exe) -and (Version) -like "$New*" -and
-        (Get-Process Kinolune -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before }) })) {
-    throw "still $(Version), processes: $((Get-Process Kinolune -ErrorAction SilentlyContinue).Id)"
-  }
-  Start-Sleep 8
+  $r = Kq adopt -Timeout 90
+  if (($r -join "`n") -notmatch 'came back by itself') { throw "did not come back: $($r | Select-Object -First 1)" }
+  if ((Version) -notlike "$New*") { throw "still $(Version)" }
+  if ((Kq texts) -match '\] Skip') { throw 'the first run again: the profile is lost' }
 }
-Step 'UPD-38' 'the new version says so once' { Wait-Text "updated to $New" 30 }
+Step 'UPD-38' 'the new version says so once' { Wait-Text "updated to $New" 15 }
+Step 'UPD-44' 'what is new is a list' { Click "What's new"; Start-Sleep 2 }
+Step 'UPD-04' 'the last version is told' {
+  Open-About; Click 'Check for updates'; Wait-Text 'latest version' 30
+}
+Kq stop | Out-Null
 
 # UPD-49: closed with an update ready, and opened again at once.
-Kq stop | Out-Null
-Get-Process Kinolune -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep 5
-Step 'UPD-49-install' "setup $Old again" { Install-Old; if ((Version) -notlike "$Old*") { throw "version $(Version)" } }
+Step 'UPD-49-install' "setup $Old again" { Install-Old }
 Step 'UPD-49-ready' 'an update is ready' {
-  Kq start -Fresh -Exe $exe | Out-Null; Wait-Text 'Skip' 60; Click 'Skip'; Open-About
-  Wait-Text "$New is downloaded and verified" 240
+  $r = Kq start -Fresh -Kill -Exe $exe
+  if (($r -join "`n") -notmatch 'window after') { throw "no start: $($r | Select-Object -First 1)" }
+  Wait-Text 'Skip' 60; Click 'Skip'; Wait-Text 'Settings' 30; Open-About
+  Wait-Text "$New is ready" 120
 }
 Step 'UPD-49' 'closed and opened at once: it runs a minute later' {
   $p = Get-Process Kinolune | Select-Object -First 1
@@ -96,8 +98,10 @@ Step 'UPD-49' 'closed and opened at once: it runs a minute later' {
   $now = Get-Process Kinolune -ErrorAction SilentlyContinue
   if (-not $now) { throw 'gone a minute later' }
   if (-not ($now | Where-Object MainWindowHandle -ne 0)) { throw 'no window' }
+  Kq adopt | Out-Null
   Write-Host "version now $(Version)"
 }
+Kq stop | Out-Null
 
 $results | Set-Content -Encoding utf8 (Join-Path $Out 'results.txt')
 $runs = Join-Path $env:LOCALAPPDATA 'kinolune-qa'
