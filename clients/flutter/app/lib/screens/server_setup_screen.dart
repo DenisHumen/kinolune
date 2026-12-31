@@ -31,6 +31,7 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/app_menu.dart' show AppMenuModel;
 import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
@@ -66,7 +67,15 @@ Future<bool> openServerSetup(
         builder: (_) => ServerSetupScreen(server: server, code: code),
       ),
     )
-    .then((v) => v ?? false);
+    .then(_openedLibrary);
+
+/// «Open the library» was pressed on the last page: the shell shows it,
+/// wherever the setup was opened from. The first run has no shell yet and
+/// goes on by itself.
+bool _openedLibrary(bool? pressed) {
+  if (pressed ?? false) AppMenuModel.instance.shell?.openLibrary();
+  return pressed ?? false;
+}
 
 /// SRV-029: the folders of a server this person owns and has just signed in
 /// to, when it has none yet: without them it would look broken. The same
@@ -78,19 +87,21 @@ Future<void> openServerFolders(
   required String owner,
   required String sourceId,
   required String version,
-}) => Navigator.of(context).push<bool>(
-  MaterialPageRoute(
-    builder: (_) => ServerSetupScreen(
-      server: server,
-      signedIn: (
-        session: session,
-        owner: owner,
-        sourceId: sourceId,
-        version: version,
+}) => Navigator.of(context)
+    .push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ServerSetupScreen(
+          server: server,
+          signedIn: (
+            session: session,
+            owner: owner,
+            sourceId: sourceId,
+            version: version,
+          ),
+        ),
       ),
-    ),
-  ),
-);
+    )
+    .then(_openedLibrary);
 
 /// SRV-023: the setup of new server [id] from a notification, a push or
 /// another server's event (`kinolune://setup?server=<id>`). Opens only
@@ -453,6 +464,10 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   @override
   void initState() {
     super.initState();
+    // What was wrong is gone as soon as the person types.
+    for (final c in [_code, _name, _password]) {
+      c.addListener(_typed);
+    }
     if (widget.signedIn case final known?) {
       _session = known.session;
       _owner = known.owner;
@@ -512,8 +527,27 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   /// No certificate: nothing protects or proves anything on the way.
   bool get _plainHttp => _fingerprint == null;
 
+  /// What the fields held when they were called wrong.
+  var _blamed = (code: '', name: '', password: '');
+
+  /// Takes the error off a field whose text changed. A move of the cursor
+  /// comes here too and changes nothing.
+  void _typed() {
+    final code = _codeError != null && _code.text != _blamed.code;
+    final name = _nameError != null && _name.text != _blamed.name;
+    final password =
+        _passwordError != null && _password.text != _blamed.password;
+    if (!mounted || !(code || name || password)) return;
+    setState(() {
+      if (code) _codeError = null;
+      if (name) _nameError = null;
+      if (password) _passwordError = null;
+    });
+  }
+
   /// Says what is wrong with a field and puts the person there.
   void _wrong({String? code, String? name, String? password}) {
+    _blamed = (code: _code.text, name: _name.text, password: _password.text);
     setState(() {
       _codeError = code;
       _nameError = name;

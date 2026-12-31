@@ -555,6 +555,8 @@ void main() {
         expect(find.text(l.serverSetupNameEmpty), findsOneWidget);
         expect(_focusIn('server-owner-code'), isTrue);
         await _enter(tester, 'server-owner-code', 'WRONG');
+        // Something is typed: the field is not called empty any more.
+        expect(find.text(l.serverSetupCodeEmpty), findsNothing);
         await _enter(tester, 'server-owner-name', 'Denys');
         await _enter(tester, 'server-owner-password', 'short');
         await _tap(tester, 'server-owner-submit');
@@ -1225,6 +1227,11 @@ void main() {
       await settle(tester, 8);
       await press(LogicalKeyboardKey.select);
       expect(find.byType(ServerSetupScreen), findsNothing);
+      // «Open the library» opens it, whatever section the setup began in.
+      expect(
+        tester.state<AppShellState>(find.byType(AppShell)).section,
+        Section.movies,
+      );
     });
 
     testWidgets('a TV shows the password on request', (tester) async {

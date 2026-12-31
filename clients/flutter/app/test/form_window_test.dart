@@ -10,9 +10,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/library/library_queries.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/add_source_dialog.dart';
@@ -329,6 +331,30 @@ void main() {
       );
     });
 
+    testWidgets('a film that two sources have is counted in both', (t) async {
+      final library = _InTwoSources();
+      final s = await demoServices(library: library);
+      library.ids = [for (final m in s.managedSources) m.id];
+      SourceHolds? last;
+      setSurface(t, const Size(800, 600));
+      await t.pumpWidget(
+        Services(
+          services: s,
+          child: SourceHoldings(
+            sources: s.managedSources,
+            builder: (context, holds) {
+              last = holds(s.managedSources.last);
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await settle(t, 4);
+      expect(last!.films, _InTwoSources.films);
+      expect(last!.shows, 0);
+      await _done(t);
+    });
+
     testWidgets('once per change of the library, not per rebuild', (t) async {
       final s = await demoServices();
       var asked = 0;
@@ -365,4 +391,37 @@ void main() {
       await _done(t);
     });
   });
+}
+
+/// The library says that every source holds [films] films, whatever file the
+/// list shows for each.
+class _InTwoSources extends FakeLibrary {
+  _InTwoSources() : super.items(const []);
+
+  static const films = 1234;
+  List<String> ids = const [];
+
+  @override
+  // ignore: overridden_fields
+  late final LibraryQueries queries = _CountedQueries(this);
+}
+
+class _CountedQueries extends MemoryLibraryQueries {
+  _CountedQueries(_InTwoSources super.library);
+
+  @override
+  Future<LibraryFacets?> facets(ItemKind kind) async => LibraryFacets(
+    genres: const [],
+    yearMin: null,
+    yearMax: null,
+    resolutions: const [],
+    hdr: const [],
+    audioFormats: const [],
+    audioLanguages: const [],
+    sources: [
+      if (kind == ItemKind.movie)
+        for (final id in (library as _InTwoSources).ids)
+          FacetCount(id, _InTwoSources.films),
+    ],
+  );
 }

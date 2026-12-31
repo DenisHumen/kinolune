@@ -477,6 +477,17 @@ class AppShellState extends State<AppShell> with FirstFramePart {
         : _lastLibrary,
   );
 
+  /// Another page says «open the library» and closes itself. On a TV the
+  /// focus would go back to the old section of the menu, and the menu
+  /// selects on focus: it goes to the library instead.
+  void openLibrary() {
+    selectLibrary();
+    if (!KDensity.of(context).isTv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) menuFocus[_lastLibrary]?.requestFocus();
+    });
+  }
+
   void _onShowTwitch() {
     final s = _services!;
     final show = s.twitchVisible;

@@ -8,6 +8,7 @@
 import '../widgets/local_pictures.dart';
 
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +20,7 @@ import '../errors/error_view.dart';
 import '../errors/friendly_errors.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../library/library_queries.dart' show LibraryQueries;
 import '../personal/source_content.dart' show SourceContentMark;
 import '../platform/local_path.dart';
 import '../services/app_services.dart';
@@ -307,6 +309,10 @@ class _SourceHoldingsState extends State<SourceHoldings> {
 
   /// Sorted for [_roots]; null: not yet.
   SourceShare? _ofFilms, _ofShows;
+
+  /// How many films and shows each source holds, by the library itself: a
+  /// film that two sources have is in the list once, with the path of one.
+  Map<String, int> _filmsIn = const {}, _showsIn = const {};
   Map<String, String> _roots = const {};
 
   @override
@@ -320,6 +326,7 @@ class _SourceHoldingsState extends State<SourceHoldings> {
         _films = l;
         _ofFilms = null;
       });
+      unawaited(_count(library, ItemKind.movie));
     });
     _showsSub = library.shows().listen((l) {
       if (!mounted) return;
@@ -327,7 +334,21 @@ class _SourceHoldingsState extends State<SourceHoldings> {
         _shows = l;
         _ofShows = null;
       });
+      unawaited(_count(library, ItemKind.show));
     });
+  }
+
+  Future<void> _count(Library library, ItemKind kind) async {
+    try {
+      final facets = await LibraryQueries.forLibrary(library).facets(kind);
+      if (!mounted || facets == null) return;
+      final counts = {for (final s in facets.sources) s.value: s.count};
+      setState(() {
+        kind == ItemKind.movie ? _filmsIn = counts : _showsIn = counts;
+      });
+    } catch (_) {
+      // The list still says what it can.
+    }
   }
 
   @override
@@ -360,8 +381,8 @@ class _SourceHoldingsState extends State<SourceHoldings> {
     return widget.builder(
       context,
       (s) => (
-        films: films.count(s.id),
-        shows: shows.count(s.id),
+        films: max(films.count(s.id), _filmsIn[s.id] ?? 0),
+        shows: max(shows.count(s.id), _showsIn[s.id] ?? 0),
         posters: [
           ...films.newest(s.id),
           ...shows.newest(s.id),
