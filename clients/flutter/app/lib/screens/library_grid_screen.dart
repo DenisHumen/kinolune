@@ -1179,8 +1179,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           ),
         if (_found case final found?)
           found.isEmpty
-              ? SliverFillRemaining(
-                  hasScrollBody: false,
+              ? EmptySliver(
                   child: EmptyState(
                     icon: Icons.search_off,
                     art: EmptyArt.search,
@@ -1223,8 +1222,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                   .isNotEmpty)
             const SliverToBoxAdapter(child: SizedBox.shrink())
           else if (total == 0)
-            SliverFillRemaining(
-              hasScrollBody: false,
+            EmptySliver(
               child: EmptyState(
                 icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
                 art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,

@@ -18,6 +18,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -120,6 +121,38 @@ void main() {
     if (services.buildInfo.flavor == 'store') {
       expect(row.$3, isNot(contains('alpha')));
     }
+  });
+
+  testWidgets('an empty page keeps its words above the bars of a phone', (
+    t,
+  ) async {
+    await open(
+      t,
+      const MediaQuery(
+        data: MediaQueryData(
+          size: Size(393, 852),
+          padding: EdgeInsets.only(bottom: 170),
+        ),
+        child: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: SizedBox(height: 320)),
+              EmptySliver(
+                child: EmptyState(
+                  icon: Icons.search_off,
+                  art: EmptyArt.search,
+                  title: 'Nothing matches',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(
+      t.getRect(find.text('Nothing matches')).bottom,
+      lessThanOrEqualTo(852 - 170),
+    );
   });
 
   // The same answers as `sort_keys` of pa-catalog.
