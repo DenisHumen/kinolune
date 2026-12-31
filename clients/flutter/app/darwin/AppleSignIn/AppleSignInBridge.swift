@@ -84,8 +84,9 @@ final class AppleSignInBridge: NSObject {
     let system = "AppleLanguages"
     let ours = "KinoluneLanguage"
     if let language {
-      guard defaults.string(forKey: ours) != language
-        || defaults.stringArray(forKey: system)?.first != language
+      guard
+        defaults.string(forKey: ours) != language
+          || defaults.stringArray(forKey: system)?.first != language
       else { return false }
       defaults.set([language], forKey: system)
       defaults.set(language, forKey: ours)

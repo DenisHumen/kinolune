@@ -32,7 +32,8 @@ struct AppleSignInTests {
   @Test("SUB-050: the window gives the link; only a closed one is a cancel")
   func window() {
     let link = URL(string: "kinolune-signin://done?ticket=t")
-    #expect(AppleSignInBridge.answer(link: link, error: nil)["link"] as? String == link?.absoluteString)
+    #expect(
+      AppleSignInBridge.answer(link: link, error: nil)["link"] as? String == link?.absoluteString)
     let closed = ASWebAuthenticationSessionError(.canceledLogin)
     #expect(AppleSignInBridge.answer(link: nil, error: closed)["cancelled"] as? Bool == true)
     let broken = ASWebAuthenticationSessionError(.presentationContextInvalid)
