@@ -64,7 +64,9 @@ static FILES: &[(&str, &str, &[u8])] = files! {
     "js/folders.js" => "text/javascript; charset=utf-8",
     "js/home.js" => "text/javascript; charset=utf-8",
     "js/i18n.js" => "text/javascript; charset=utf-8",
+    "js/join.js" => "text/javascript; charset=utf-8",
     "js/link.js" => "text/javascript; charset=utf-8",
+    "js/pictures.js" => "text/javascript; charset=utf-8",
     "js/trash.js" => "text/javascript; charset=utf-8",
     "js/twitch.js" => "text/javascript; charset=utf-8",
     "js/ui.js" => "text/javascript; charset=utf-8",
@@ -558,6 +560,29 @@ mod tests {
         assert!(text.lines().count() > 12 && text.contains('█'));
     }
 
+    /// SUB-044: people compare the pictures with another screen, so number
+    /// for number they are those of the app, each with a name.
+    #[test]
+    fn pictures_are_those_of_the_app() {
+        let names = |text: &str, start: &str| -> Vec<String> {
+            text.lines()
+                .filter_map(|l| l.trim_start().strip_prefix(start))
+                .map(|l| l.split('\'').next().unwrap().to_owned())
+                .collect()
+        };
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let app = root.join("../clients/flutter/app/lib/sync/join_pictures.dart");
+        let app = names(&std::fs::read_to_string(app).unwrap(), "('");
+        let page = names(include_str!("../web/js/pictures.js"), "['");
+        assert_eq!(app.len(), 64);
+        assert_eq!(app, page);
+        let en: serde_json::Value =
+            serde_json::from_str(include_str!("../web/i18n/en.json")).unwrap();
+        for name in page {
+            assert!(en[format!("picture.{name}")].is_string(), "{name}");
+        }
+    }
+
     /// Every language has every string, and the pages name no colours of
     /// their own (docs/design/design-system-v2.md).
     #[test]
@@ -582,7 +607,9 @@ mod tests {
         for key in &en {
             let base = key.rsplit_once('.').map_or(key.as_str(), |(b, _)| b);
             assert!(
-                scripts.contains(&format!("'{key}'")) || scripts.contains(&format!("tn('{base}'")),
+                scripts.contains(&format!("'{key}'"))
+                    || scripts.contains(&format!("tn('{base}'"))
+                    || scripts.contains(&format!("t(`{base}.${{")),
                 "unused string {key}"
             );
         }

@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.29"
+    "version": "1.30"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -4290,6 +4290,178 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/pair/requests": {
+      "get": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Lists the new devices that ask to join the family.",
+        "description": "Devices signed in to the Kinolune account of somebody in the family,\nfound in the same network. Each shows four pictures; the same four are\nin `pictures`. For an administrator. Changes come as the event\n`pair.requests`.",
+        "operationId": "listPairRequests",
+        "responses": {
+          "200": {
+            "description": "Who asks now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairRequests"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pair/requests/{id}/allow": {
+      "post": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Lets a new device join the family.",
+        "description": "Only the device that asked can use it. It connects by itself within\nseconds. For an administrator.",
+        "operationId": "allowPairRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The device may join"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request is no longer open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/pair/requests/{id}/decline": {
+      "post": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Does not let a new device join.",
+        "description": "The device is told so, and no device of the family asks about it again\nuntil somebody takes the refusal back in an app. For an administrator.",
+        "operationId": "declinePairRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Declined"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request is no longer open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/api/v1/profile": {
@@ -11000,6 +11172,68 @@
           "unknown"
         ]
       },
+      "PairRequest": {
+        "type": "object",
+        "description": "A new device that asks to join the family.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "code",
+          "expires_ms"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The short code the new device can show, `XXXX-XXXX`."
+          },
+          "expires_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the request runs out, Unix ms.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "Id of the request."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`phone`, `tablet`, `tv`, `desktop`, `server` or `other`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the device gives itself."
+          },
+          "pictures": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The four pictures the new device shows, each 0..64; absent for an\nolder build, which shows `code` only."
+          }
+        }
+      },
+      "PairRequests": {
+        "type": "object",
+        "description": "New devices that ask to join, the one that runs out first in front.",
+        "required": [
+          "requests"
+        ],
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PairRequest"
+            }
+          }
+        }
+      },
       "PinRequest": {
         "type": "object",
         "description": "Profile PIN.",
@@ -12174,6 +12408,29 @@
               }
             ],
             "description": "A new, not yet set up server on the LAN."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PairRequests",
+                "description": "New devices ask to join the family, or do no more (SUB-044)."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "pair.requests"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "New devices ask to join the family, or do no more (SUB-044)."
           },
           {
             "allOf": [

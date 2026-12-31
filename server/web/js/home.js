@@ -5,6 +5,7 @@ import * as api from './api.js';
 import { countSection } from './count.js';
 import { createLibrary, howToOpen, kindSelect, picker } from './folders.js';
 import { t, tn } from './i18n.js';
+import { joinSection } from './join.js';
 import { linkPanel, scanPanel } from './link.js';
 import { trashSection } from './trash.js';
 import { twitchSection } from './twitch.js';
@@ -126,6 +127,7 @@ export async function home(info, signedOut) {
   const { user } = await api.me();
   const count = el('div', {});
   show({ server: info.name, wide: true, title: t('home.title'), text: t('home.text') },
+    joinSection(),
     foldersSection(),
     trashSection(),
     el('h2', {}, t('home.devices')), linkPanel(null),

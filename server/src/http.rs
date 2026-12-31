@@ -1060,6 +1060,10 @@ mod tests {
                 ("GET", "/api/v1/users"),
                 ("GET", "/api/v1/devices"),
                 ("POST", "/api/v1/pair/invite"),
+                ("GET", "/api/v1/pair/requests"),
+                ("POST", "/api/v1/pair/requests/x/allow"),
+                ("POST", "/api/v1/pair/requests/x/decline"),
+                ("GET", "/pair"),
                 ("GET", "/api/v1/pair"),
                 ("GET", "/api/v1/pair/join"),
                 ("GET", "/api/v1/sync"),
@@ -1268,6 +1272,10 @@ mod tests {
                 ("GET", "/api/v1/users"),
                 ("GET", "/api/v1/devices"),
                 ("POST", "/api/v1/pair/invite"),
+                ("GET", "/api/v1/pair/requests"),
+                ("POST", "/api/v1/pair/requests/x/allow"),
+                ("POST", "/api/v1/pair/requests/x/decline"),
+                ("GET", "/pair"),
                 ("GET", "/api/v1/system/activity"),
             ] {
                 assert_eq!(

@@ -57,7 +57,7 @@ use crate::api::twitch_chat_replay::*;
 use crate::api::twitch_live::*;
 use crate::api::twitch_play::*;
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
-use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
+use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
 use flutter_rust_bridge::{Handler, IntoIntoDart};
 
 // Section: boilerplate
@@ -43889,10 +43889,12 @@ impl SseDecode for crate::api::sync::CoreOwnFamily {
         let mut var_familyId = <String>::sse_decode(deserializer);
         let mut var_devices = <Vec<String>>::sse_decode(deserializer);
         let mut var_away = <bool>::sse_decode(deserializer);
+        let mut var_serverId = <Option<String>>::sse_decode(deserializer);
         return crate::api::sync::CoreOwnFamily {
             family_id: var_familyId,
             devices: var_devices,
             away: var_away,
+            server_id: var_serverId,
         };
     }
 }
@@ -59603,6 +59605,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sync::CoreOwnFamily {
             self.family_id.into_into_dart().into_dart(),
             self.devices.into_into_dart().into_dart(),
             self.away.into_into_dart().into_dart(),
+            self.server_id.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -68198,6 +68201,7 @@ impl SseEncode for crate::api::sync::CoreOwnFamily {
         <String>::sse_encode(self.family_id, serializer);
         <Vec<String>>::sse_encode(self.devices, serializer);
         <bool>::sse_encode(self.away, serializer);
+        <Option<String>>::sse_encode(self.server_id, serializer);
     }
 }
 
@@ -73683,7 +73687,7 @@ mod io {
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
     };
-    use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
+    use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
     use flutter_rust_bridge::{Handler, IntoIntoDart};
 
     // Section: boilerplate

@@ -18,7 +18,7 @@ use pa_server::{Config, Server};
 use pa_sync::lan::join::{AccountKey, JoinAsk};
 use pa_sync::lan::pair::{self, JoinAs};
 use pa_sync::lan::server::ServerAddress;
-use pa_sync::lan::service::{OwnSearch, ServiceConfig, SyncLibrary, SyncService};
+use pa_sync::lan::service::{OwnFamily, OwnSearch, ServiceConfig, SyncLibrary, SyncService};
 use pa_sync::refused::{self, RefusedDevice};
 use pa_sync::{Op, OpId};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -167,9 +167,18 @@ impl Home {
         });
     }
 
+    /// Creates the administrator, as the first page does: until then the
+    /// server answers nobody from the network.
+    fn set_up(&self) {
+        let url = format!("https://{}", self.addr);
+        let config = pa_remote::Config::new(&url, pa_remote::Trust::Pinned(self.pin)).unwrap();
+        let app = pa_remote::Client::new(&config).unwrap();
+        app.setup("Owner", "a long home password", None).unwrap();
+    }
+
     /// Waits until the server and `new` show the same four pictures.
-    fn question(&self, new: &Device) -> PairRequest {
-        let mut same = None;
+    fn question(&self, new: &Device) -> (PairRequest, OwnFamily) {
+        let (mut same, mut by) = (None, None);
         wait("the same pictures here and on the server", || {
             let OwnSearch::Asking {
                 pictures: Some(p),
@@ -179,7 +188,7 @@ impl Home {
             else {
                 return false;
             };
-            assert_eq!(family.server_id.as_deref(), Some(self.id.as_str()));
+            by = Some(family);
             same = self
                 .joins
                 .list()
@@ -188,7 +197,7 @@ impl Home {
                 .find(|r| r.pictures.as_deref() == Some(&p[..]));
             same.is_some()
         });
-        same.unwrap()
+        (same.unwrap(), by.unwrap())
     }
 
     /// `POST path` from the machine itself; the status.
@@ -226,11 +235,16 @@ fn wait(what: &str, mut ok: impl FnMut() -> bool) {
 }
 
 /// Nobody answers `new` for as long as an answer takes otherwise.
+#[track_caller]
 fn nobody_answers(home: &Home, new: &Device) {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(4) {
         let step = new.step();
-        assert!(matches!(step, OwnSearch::Looking { .. }), "{step:?}");
+        assert!(
+            matches!(step, OwnSearch::Looking { .. }),
+            "{step:?} after {:?}",
+            start.elapsed()
+        );
         assert!(home.joins.list().requests.is_empty());
     }
 }
@@ -253,6 +267,7 @@ fn the_server_lets_in_a_device_of_the_same_account_after_a_tap() {
     let tmp = tempfile::tempdir().unwrap();
     let net = mdns();
     let home = Home::start(&tmp.path().join("server"), &net);
+    home.set_up();
     let phone = device(tmp.path(), "Phone", DeviceClass::Mobile, &net);
     home.connect(&phone);
     phone.service.set_account(Some(ACCOUNT)).unwrap();
@@ -261,13 +276,16 @@ fn the_server_lets_in_a_device_of_the_same_account_after_a_tap() {
 
     let laptop = device(tmp.path(), "Laptop", DeviceClass::Desktop, &net);
     laptop.look(ACCOUNT);
-    let question = home.question(&laptop);
+    let (question, family) = home.question(&laptop);
+    assert_eq!(family.server_id.as_deref(), Some(home.id.as_str()));
     assert_eq!(
         (question.name.as_str(), question.kind.as_str()),
         ("Laptop", "desktop")
     );
     assert!(!laptop.service.is_paired(), "nothing before the tap");
 
+    let allow = format!("/api/v1/pair/requests/{}/allow", question.id);
+    assert_eq!(home.post(&allow), 401, "only an administrator lets in");
     assert!(home.joins.allow(&question.id));
     let mut by = None;
     wait("let in", || match laptop.step() {
@@ -338,6 +356,8 @@ fn a_device_that_left_takes_its_account_with_it() {
     home.pairing.revoke(&id).unwrap();
     home.stop();
 
+    // A goodbye on mDNS counts after a second.
+    std::thread::sleep(Duration::from_secs(2));
     let home = Home::start(&tmp.path().join("server"), &net);
     laptop.look(ACCOUNT);
     nobody_answers(&home, &laptop);
@@ -356,7 +376,7 @@ fn a_refusal_on_the_server_is_the_familys() {
     phone.service.set_account(Some(ACCOUNT)).unwrap();
     let laptop = device(tmp.path(), "Laptop", DeviceClass::Desktop, &net);
     laptop.look(ACCOUNT);
-    let question = home.question(&laptop);
+    let (question, _) = home.question(&laptop);
 
     // Before the first administrator the machine itself may.
     let decline = format!("/api/v1/pair/requests/{}/decline", question.id);
@@ -387,12 +407,13 @@ fn a_stranger_with_the_same_request_is_turned_away() {
     let tmp = tempfile::tempdir().unwrap();
     let net = mdns();
     let home = Home::start(&tmp.path().join("server"), &net);
+    home.set_up();
     let phone = device(tmp.path(), "Phone", DeviceClass::Mobile, &net);
     home.connect(&phone);
     phone.service.set_account(Some(ACCOUNT)).unwrap();
     let laptop = device(tmp.path(), "Laptop", DeviceClass::Desktop, &net);
     laptop.look(ACCOUNT);
-    let question = home.question(&laptop);
+    let (question, _) = home.question(&laptop);
     let txt = laptop.service.join_ask_txt().unwrap();
     let ask = JoinAsk::from_txt(|k| txt.iter().find(|(n, _)| n == k).map(|(_, v)| v)).unwrap();
     assert!(home.joins.allow(&question.id));

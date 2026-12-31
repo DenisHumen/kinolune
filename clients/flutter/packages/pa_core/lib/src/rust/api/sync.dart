@@ -874,14 +874,22 @@ class CoreOwnFamily {
   /// Found through the account (Kinolune+), not in this network.
   final bool away;
 
+  /// The person's own server answered, too (SUB-044): the id a found
+  /// Kinolune server has, so its address and name are known. The question
+  /// shows in its web pages as well; signing in to it by name and password
+  /// is the other way when no device is at hand.
+  final String? serverId;
+
   const CoreOwnFamily({
     required this.familyId,
     required this.devices,
     required this.away,
+    this.serverId,
   });
 
   @override
-  int get hashCode => familyId.hashCode ^ devices.hashCode ^ away.hashCode;
+  int get hashCode =>
+      familyId.hashCode ^ devices.hashCode ^ away.hashCode ^ serverId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -890,7 +898,8 @@ class CoreOwnFamily {
           runtimeType == other.runtimeType &&
           familyId == other.familyId &&
           devices == other.devices &&
-          away == other.away;
+          away == other.away &&
+          serverId == other.serverId;
 }
 
 /// What a new device shows while it looks for the others (SUB-043).
