@@ -160,6 +160,47 @@ class ProfileController extends ChangeNotifier {
   /// "Who is watching?" when the app starts (with two or more profiles).
   bool get pickerOnStart => _pickerOnStart;
 
+  /// A TV that nobody touched for long asks again (DSN-073).
+  bool get asksOnWake => _asksOnWake;
+  bool _asksOnWake = true;
+
+  Future<void> setAsksOnWake(bool on) async {
+    _asksOnWake = on;
+    notifyListeners();
+    await _prefs.write(Preferences.profilesAskOnWake, on ? null : 'false');
+  }
+
+  /// Asks who is watching, as at the start: with two people or more.
+  void askOnWake() {
+    if (!_asksOnWake || _locked || _pickerPending || _all.length < 2) return;
+    _pickerPending = true;
+    _openedByLock = false;
+    notifyListeners();
+  }
+
+  /// «Просто посмотреть» (DSN-073): someone watches on a TV without being
+  /// anyone. The library, its filters and its locks stay those of [active],
+  /// so a child under limits stays under them; nothing that is played is
+  /// written down. Until the next [switchTo], and never kept.
+  bool get guest => _guest;
+  bool _guest = false;
+
+  /// Without a PIN nobody gets into a profile that has its own.
+  bool get canBeGuest => switch (_active) {
+    final a? => !asksOwnPin(a),
+    null => false,
+  };
+
+  void watchAsGuest() {
+    if (!canBeGuest) return;
+    _guest = true;
+    _pickerPending = false;
+    _settingsUnlocked = false;
+    _searchUnlocked = false;
+    _endElevation();
+    notifyListeners();
+  }
+
   /// PIN when the app starts or comes back from the background.
   bool get appLock => _appLock;
 
@@ -190,6 +231,10 @@ class ProfileController extends ChangeNotifier {
 
   bool _locked = false;
   bool _pickerPending = false;
+
+  /// App Lock took a PIN and the start picker still waits: the active
+  /// profile is open, it does not ask for the same PIN again (BUG-441).
+  bool _openedByLock = false;
   bool _settingsUnlocked = false;
   bool _searchUnlocked = false;
 
@@ -227,6 +272,7 @@ class ProfileController extends ChangeNotifier {
     if (store == null) return;
     _pickerOnStart =
         await _prefs.read(Preferences.profilesPickerOnStart) != 'false';
+    _asksOnWake = await _prefs.read(Preferences.profilesAskOnWake) != 'false';
     _appLock = await _prefs.read(Preferences.profilesAppLock) == 'true';
     _searchLock = await _prefs.read(Preferences.profilesSearchLock) == 'true';
     // The backoff lives in the core now; an older app kept it here.
@@ -364,6 +410,7 @@ class ProfileController extends ChangeNotifier {
     );
     if (r == PinCheck.ok) {
       _locked = false;
+      _openedByLock = _pickerPending;
       notifyListeners();
     }
     return r;
@@ -394,6 +441,7 @@ class ProfileController extends ChangeNotifier {
     if (store == null) return;
     _settingsUnlocked = false;
     _searchUnlocked = false;
+    _openedByLock = false;
     _endElevation();
     if (_appLock && _canLock) _locked = true;
     notifyListeners();
@@ -428,10 +476,14 @@ class ProfileController extends ChangeNotifier {
     var parent = leaving && _supervised && hasParentPin && !_settingsUnlocked;
     // A kid profile is entered without its PIN (BUG-082); leaving it is
     // what the parent PIN guards.
-    final own = asksOwnPin(target);
+    final own = asksOwnPin(target) && !_isOpen(target);
     if (parent && own && !isRestricted(target)) parent = false;
     return SwitchNeeds(parentPin: parent, profilePin: own);
   }
+
+  /// The start picker offers [target], and App Lock has just let it in.
+  bool _isOpen(LibraryProfile target) =>
+      _pickerPending && _openedByLock && target.id == _active?.id;
 
   /// How long the screen waits for everything of the new profile.
   static const switchWaitsAtMost = Duration(seconds: 1);
@@ -442,6 +494,10 @@ class ProfileController extends ChangeNotifier {
   Future<PinCheck> switchTo(LibraryProfile target, {String? pin}) async {
     final s = store;
     if (s == null) return PinCheck.wrong;
+    if (_isOpen(target)) {
+      dismissPicker();
+      return PinCheck.ok;
+    }
     final own = asksOwnPin(target);
     if (own && limiter.locked) return PinCheck.locked;
     final failures = limiter.failures;
@@ -464,9 +520,11 @@ class ProfileController extends ChangeNotifier {
       return PinCheck.wrong;
     }
     onLeft?.call();
+    _guest = false;
     _settingsUnlocked = false;
     _searchUnlocked = false;
     _pickerPending = false;
+    _openedByLock = false;
     await _reload();
     // UI-076: the core has switched and shows the new profile's library
     // already. What follows (settings, music) is normally there in a moment;
@@ -484,6 +542,7 @@ class ProfileController extends ChangeNotifier {
   void dismissPicker() {
     if (!_pickerPending) return;
     _pickerPending = false;
+    _openedByLock = false;
     notifyListeners();
   }
 

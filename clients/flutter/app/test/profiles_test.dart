@@ -18,6 +18,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart' show SystemPip;
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/profiles/ask_on_wake.dart';
 import 'package:kinolune/profiles/pin_limiter.dart';
 import 'package:kinolune/profiles/pin_pad.dart' show showPinDialog;
 import 'package:kinolune/profiles/profile_controller.dart';
@@ -27,8 +28,11 @@ import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/tv_input_signal.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show PlayRequest, PlayerScreen;
+import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
 
@@ -427,6 +431,111 @@ void main() {
     expect(_shell(t).menuSections, contains(Section.music));
   });
 
+  group('a TV that wakes up (DSN-073)', () {
+    var now = DateTime(2026, 12, 30, 20);
+
+    Widget host(AppServices s, {Widget child = const SizedBox()}) => Services(
+      services: s,
+      child: AskOnWake(enabled: true, now: () => now, child: child),
+    );
+
+    Future<AppServices> watch(WidgetTester t) async {
+      now = DateTime(2026, 12, 30, 20);
+      final s = await _services();
+      await t.pumpWidget(host(s));
+      return s;
+    }
+
+    void press() => TvInputSignal.instance.report();
+
+    testWidgets('asks after half an hour without the remote', (t) async {
+      final s = await watch(t);
+      press();
+      now = now.add(const Duration(minutes: 29));
+      press();
+      expect(s.profileControl.pickerPending, isFalse);
+      // The minutes count from the last press.
+      now = now.add(const Duration(minutes: 29));
+      press();
+      expect(s.profileControl.pickerPending, isFalse);
+      now = now.add(const Duration(minutes: 31));
+      press();
+      expect(s.profileControl.pickerPending, isTrue);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('not after a film, not when it is off', (t) async {
+      final s = await watch(t);
+      press();
+      await t.pumpWidget(
+        host(
+          s,
+          child: MaterialApp(
+            home: PlayerScreen(
+              request: const PlayRequest(uri: '/film.mkv', title: 'Film'),
+              onProgress: (_, _) {},
+              engineFactory: ({bool video = true}) => FakePlayerEngine(),
+            ),
+          ),
+        ),
+      );
+      await settle(t, 4);
+      expect(PlayerScreen.anyOpen.value, isTrue);
+      now = now.add(const Duration(hours: 2));
+      press();
+      // Closed: they were here a moment ago.
+      await t.pumpWidget(host(s));
+      await settle(t, 4);
+      expect(PlayerScreen.anyOpen.value, isFalse);
+      now = now.add(const Duration(minutes: 3));
+      press();
+      expect(s.profileControl.pickerPending, isFalse);
+
+      await s.profileControl.setAsksOnWake(false);
+      now = now.add(const Duration(hours: 9));
+      press();
+      expect(s.profileControl.pickerPending, isFalse);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the people stand where the app was, picking one goes on', (
+      t,
+    ) async {
+      final s = await _services();
+      setSurface(t, const Size(960, 540), dpr: 2);
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+      await settle(t);
+      expect(find.byType(AppShell), findsOneWidget);
+      s.profileControl.askOnWake();
+      await settle(t, 10);
+      final picker = find.byKey(const ValueKey('profile-picker-start'));
+      expect(picker, findsOneWidget);
+      await capture(t, 'dsn-073-who');
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await settle(t, 14);
+      // The one who watched last has a PIN: the digits of the remote.
+      expect(find.byKey(const ValueKey('pin-dialog')), findsOneWidget);
+      for (final digit in const [
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.digit2,
+        LogicalKeyboardKey.digit3,
+        LogicalKeyboardKey.digit4,
+      ]) {
+        await t.sendKeyEvent(digit);
+        await t.pump();
+      }
+      await settle(t, 4);
+      if (find.byKey(const ValueKey('pin-dialog')).evaluate().isNotEmpty) {
+        await t.tap(find.byKey(const ValueKey('pin-key-ok')).last);
+      }
+      await settle(t, 14);
+      expect(picker, findsNothing);
+      expect(find.byType(AppShell), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  });
+
   testWidgets('who is watching at start; leaving the kid profile asks the '
       'parent PIN', (t) async {
     final s = await _services(kid: true, picker: true);
@@ -441,6 +550,34 @@ void main() {
     await _tapPin(t, '1234');
     expect(find.byType(AppShell), findsOneWidget);
     expect(s.profileControl.active!.name, 'Sam');
+  });
+
+  test('BUG-441: App Lock and «Who is watching?» ask one PIN once', () async {
+    final s = await _services(picker: true);
+    final ctl = s.profileControl;
+    final own = ctl.active!;
+    expect(own.hasPin, isTrue);
+    expect(ctl.pickerPending, isTrue);
+    expect(ctl.needsFor(own).profilePin, isTrue);
+
+    await ctl.setAppLock(true);
+    // A start with App Lock: locked first, the people behind it.
+    ctl.onBackground();
+    expect(ctl.locked, isTrue);
+    expect(ctl.needsFor(own).profilePin, isTrue);
+    expect(await ctl.unlockApp('0000'), PinCheck.wrong);
+    expect(ctl.needsFor(own).profilePin, isTrue);
+    expect(await ctl.unlockApp('1234'), PinCheck.ok);
+    expect(ctl.pickerPending, isTrue);
+    expect(ctl.needsFor(own).profilePin, isFalse);
+    expect(await ctl.switchTo(own), PinCheck.ok);
+    expect(ctl.pickerPending, isFalse);
+    // Only that one time.
+    expect(ctl.needsFor(own).profilePin, isTrue);
+
+    ctl.askOnWake();
+    expect(ctl.pickerPending, isTrue);
+    expect(ctl.needsFor(own).profilePin, isTrue);
   });
 
   testWidgets('the kid picks the kid profile without a PIN', (t) async {

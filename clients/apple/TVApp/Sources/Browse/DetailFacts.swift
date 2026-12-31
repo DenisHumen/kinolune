@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-019: the one line of facts of Detail — kind, year, length, the age
-// rating, the ratings of the services the library knows (text badges, no
-// logos of the services), genres — and the overview: three lines at most,
-// «More» opens the whole text over the page.
+// rating, the ratings of the services the library knows (words, no logos of
+// the services), genres — and the overview: a few lines at most, «More» opens
+// the whole text over the page. DSN-055: plain text over the picture, only
+// the age rating has a frame.
 import SwiftUI
 
 /// The average rating of an item at one service.
@@ -48,10 +49,10 @@ struct ItemFacts: Equatable, Sendable {
     }
 }
 
-// MARK: - Badges
+// MARK: - Facts
 
 /// `★ TMDB 7.8`.
-struct RatingChip: View {
+struct RatingText: View {
     let rating: TVRating
 
     var body: some View {
@@ -59,35 +60,29 @@ struct RatingChip: View {
             // DSN-051: the accent means «act» or «selected»; the star takes
             // the colour of the text.
             Image(systemName: "star.fill")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(V2.palette.text)
-            Text(verbatim: rating.service)
-                .foregroundStyle(V2.palette.textMuted)
-            Text(verbatim: rating.valueText())
-                .foregroundStyle(V2.palette.text)
+                .font(.system(size: 21, weight: .semibold))
+            Text(verbatim: rating.service + " " + rating.valueText())
         }
-        .font(.system(size: 24, weight: .semibold))
-        .padding(.horizontal, 18)
-        .padding(.vertical, 8)
-        .glass(.thin, cornerRadius: 999)
+        .font(.system(size: 29))
+        .foregroundStyle(V2.palette.text)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(rating.service) rating \(rating.valueText()) of 10"))
     }
 }
 
 /// The age rating, set apart from the round facts as ratings on posters are.
-struct AgeChip: View {
+struct AgeFrame: View {
     let label: String
 
     var body: some View {
         Text(verbatim: label)
-            .font(.system(size: 24, weight: .bold))
-            .foregroundStyle(V2.palette.text.opacity(0.9))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
+            .font(.system(size: 23, weight: .semibold))
+            .foregroundStyle(V2.palette.text)
+            .padding(.horizontal, 10)
+            .frame(height: 36)
             .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(V2.palette.textMuted, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(V2.palette.accent2, lineWidth: 2)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Age rating \(label)"))
@@ -107,6 +102,7 @@ struct DetailFactsRow: View {
                 row(genres: Array(genres.prefix(count)), ratings: details.ratings)
             }
             row(genres: [], ratings: Array(details.ratings.prefix(2)))
+            row(genres: [], ratings: Array(details.ratings.prefix(1)))
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("detail-facts")
@@ -124,12 +120,11 @@ struct DetailFactsRow: View {
             let text = (facts + genres).joined(separator: " · ")
             if !text.isEmpty {
                 Text(verbatim: text)
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(V2.palette.text.opacity(0.9))
-                    .shadow(color: .black.opacity(0.6), radius: 8)
+                    .font(.system(size: 29))
+                    .foregroundStyle(V2.palette.text)
             }
-            if let age = details.age { AgeChip(label: age) }
-            ForEach(ratings, id: \.provider) { RatingChip(rating: $0) }
+            if let age = details.age { AgeFrame(label: age) }
+            ForEach(ratings, id: \.provider) { RatingText(rating: $0) }
         }
         .lineLimit(1)
         .fixedSize()
@@ -138,14 +133,14 @@ struct DetailFactsRow: View {
 
 // MARK: - Overview
 
-/// The overview of Detail: up to three lines. A longer one is a button that
+/// The overview of Detail: up to `lines` lines. A longer one is a button that
 /// ends in «More» and opens the whole text; a short one takes no focus.
 struct DetailOverview: View {
-    static let lines = 3
-    static let width: CGFloat = 1100
+    static let width: CGFloat = 900
 
     let title: String
     let text: String
+    var lines = 3
 
     @State private var shownHeight: CGFloat = 0
     @State private var fullHeight: CGFloat = 0
@@ -160,9 +155,10 @@ struct DetailOverview: View {
                     HStack(alignment: .lastTextBaseline, spacing: 20) {
                         preview
                         Text("More")
-                            .font(.system(size: 26, weight: .bold))
+                            .font(.system(size: 29, weight: .semibold))
                             .fixedSize()
                     }
+                    .frame(width: Self.width, alignment: .leading)
                 }
                 .buttonStyle(OverviewButtonStyle())
                 .accessibilityIdentifier("detail-overview")
@@ -170,6 +166,7 @@ struct DetailOverview: View {
                 .accessibilityHint(Text("Opens the whole text"))
             } else {
                 preview
+                    .foregroundStyle(V2.palette.text)
                     .accessibilityIdentifier("detail-overview")
             }
         }
@@ -177,7 +174,7 @@ struct DetailOverview: View {
         // answer does not change when the button appears.
         .background(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                measure($shownHeight).lineLimit(Self.lines)
+                measure($shownHeight).lineLimit(lines)
                 measure($fullHeight)
             }
             .frame(width: Self.width, alignment: .topLeading)
@@ -191,9 +188,8 @@ struct DetailOverview: View {
 
     private var preview: some View {
         Text(text)
-            .font(.body)
-            .foregroundStyle(V2.palette.text.opacity(0.88))
-            .lineLimit(Self.lines)
+            .font(.system(size: 29))
+            .lineLimit(lines)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: Self.width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -201,13 +197,13 @@ struct DetailOverview: View {
 
     private func measure(_ height: Binding<CGFloat>) -> some View {
         Text(text)
-            .font(.body)
+            .font(.system(size: 29))
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height.wrappedValue = $0 }
     }
 }
 
-/// The overview as a button: plain text until focused, then a glass plaque
+/// The overview as a button: plain text until focused, then a white plate
 /// that reaches a little past the text, so the text itself never moves.
 private struct OverviewButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -222,12 +218,11 @@ private struct OverviewButtonBody: View {
     private var p: RedesignPalette { V2.palette }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: V2.artRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Look.rowRadius, style: .continuous)
         configuration.label
-            .foregroundStyle(focused ? p.text : p.accent2)
+            .foregroundStyle(focused ? p.focusLabel : p.text)
             .background {
-                shape.fill(p.surfaceRaised.opacity(focused ? 0.85 : 0))
-                    .overlay(shape.strokeBorder(p.edgeStrong.opacity(focused ? 1 : 0), lineWidth: 2))
+                shape.fill(p.focusFill.opacity(focused ? 1 : 0))
                     .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 20, y: 10)
                     .padding(.horizontal, -22)
                     .padding(.vertical, -12)
@@ -276,7 +271,7 @@ struct OverviewSheet: View {
                     .mask { fade }
             }
             .padding(60)
-            .glass(.thick, cornerRadius: V2.panelRadius)
+            .glass(.thick)
         }
         .buttonStyle(OverviewSheetStyle())
         .accessibilityIdentifier("overview-full")
@@ -290,11 +285,7 @@ struct OverviewSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                p.bg.opacity(0.6)
-            }
-            .ignoresSafeArea()
+            p.bg.opacity(0.6).ignoresSafeArea()
         }
     }
 

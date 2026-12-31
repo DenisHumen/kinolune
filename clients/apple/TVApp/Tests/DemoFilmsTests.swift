@@ -14,7 +14,7 @@ final class DemoFilmsTests: XCTestCase {
     func testHomeStartsWithWhatIsBeingWatched() {
         let home = DemoFilms(pictures: URL(fileURLWithPath: "/films")).home
         XCTAssertEqual(home.continueWatching.map(\.id), ["m1", "e112", "m4"])
-        XCTAssertEqual(home.hero?.title, "Sintel")
+        XCTAssertEqual(home.lead.first?.title, "Sintel")
         XCTAssertEqual(home.recentMovies.count, 6)
     }
 

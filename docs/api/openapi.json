@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.27"
+    "version": "1.28"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -10936,6 +10936,15 @@
               }
             ]
           },
+          "audio_streams": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Audio streams of the file (API 1.28): a player that would get only\none of them knows what it loses. Absent: the file was not probed.",
+            "minimum": 0
+          },
           "content_type": {
             "type": "string",
             "description": "`Content-Type` of `url`."
@@ -10985,6 +10994,15 @@
             ],
             "format": "int32",
             "description": "The subtitle stream that is in the segments, as a text track.\nAbsent: none was asked for, or it is not text.",
+            "minimum": 0
+          },
+          "subtitle_streams": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Subtitle streams of the file (API 1.28).",
             "minimum": 0
           },
           "url": {

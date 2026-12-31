@@ -361,6 +361,70 @@ void main() {
       await t.pump(const Duration(seconds: 5));
     });
 
+    testWidgets('a swipe and the slider set the level under the fade too '
+        '(BUG-272)', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(1280, 800);
+      addTearDown(t.view.reset);
+      final s = await open(t);
+      sleep.set(SleepTimerOption.minutes15);
+      s.sleepFade(0.2);
+      // 70 % of the height is the whole range: a quarter of it down.
+      final swipe = await t.startGesture(const Offset(1000, 300));
+      // Told from a tap, then from a pinch, and then it counts.
+      await swipe.moveBy(const Offset(0, 40));
+      await swipe.moveBy(const Offset(0, 20));
+      await swipe.moveBy(const Offset(0, 140));
+      await swipe.up();
+      await t.pump();
+      expect(engine.state.value.volume, closeTo(75 * 0.2, 0.5));
+      s.sleepFade(0.1);
+      expect(engine.state.value.volume, closeTo(75 * 0.1, 0.5));
+
+      s.osd.show();
+      await t.pump(const Duration(milliseconds: 400));
+      final volume = t.widget<PlayerVolume>(find.byType(PlayerVolume));
+      expect(volume.volume, closeTo(75, 0.5));
+      volume.onChanged(40);
+      expect(engine.state.value.volume, closeTo(4, 0.01));
+      s.sleepFade(1);
+      expect(engine.state.value.volume, closeTo(40, 0.01));
+      sleep.cancel();
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('quieter for another app and for the sleep timer at once '
+        '(BUG-272)', (t) async {
+      final s = await open(t);
+      final media = SystemMediaSession.instance;
+      void send(MediaSessionCommand c) => media.dispatch(c);
+      sleep.set(SleepTimerOption.minutes15);
+
+      // A level set while the navigator speaks is not lost after it.
+      send(MediaSessionCommand.duck);
+      expect(engine.state.value.volume, closeTo(20, 0.01));
+      s.setVolume(50);
+      expect(engine.state.value.volume, closeTo(10, 0.01));
+      send(MediaSessionCommand.unduck);
+      expect(engine.state.value.volume, closeTo(50, 0.01));
+
+      // The fade begins under it, and goes on after it.
+      send(MediaSessionCommand.duck);
+      s.sleepFade(0.5);
+      expect(engine.state.value.volume, closeTo(5, 0.01));
+      send(MediaSessionCommand.unduck);
+      expect(engine.state.value.volume, closeTo(25, 0.01));
+      send(MediaSessionCommand.duck);
+      s.sleepFade(1);
+      expect(engine.state.value.volume, closeTo(10, 0.01));
+      send(MediaSessionCommand.unduck);
+      expect(engine.state.value.volume, closeTo(50, 0.01));
+      sleep.cancel();
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('«Продлить» on the warning adds time', (t) async {
       await open(t);
       sleep.set(SleepTimerOption.minutes15);

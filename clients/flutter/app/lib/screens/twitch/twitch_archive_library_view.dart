@@ -918,7 +918,7 @@ typedef _OnProgress = void Function(int positionMs, int durationMs);
 _OnProgress _saver(AppServices services, TwitchSavedFile f) {
   final key = f.progressKey;
   if (key == null) return (_, _) {};
-  final writer = ProgressWriter(services.library.saveProgress);
+  final writer = ProgressWriter(services.keepsPlace);
   return (pos, dur) {
     if (pos <= 0 || dur <= 0) return;
     writer.add(

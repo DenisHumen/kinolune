@@ -61,8 +61,18 @@ LibraryItem? nextEpisodeIn(
 /// from its saved position.
 typedef ShowContinueTarget = ({ShowEpisode episode, bool resume});
 
+/// Of two episodes marked at the same moment, whether [a] says where the show
+/// goes on: a seen one before one marked unwatched, then the last of the seen
+/// and the first of the unwatched.
+bool _decides(ShowEpisode a, ShowEpisode b) {
+  if (a.unseen != b.unseen) return b.unseen;
+  final later = _compare(a.item, b.item) > 0;
+  return a.unseen ? !later : later;
+}
+
 /// «Продолжить» of a show (PLAY-005): the latest played episode decides;
-/// of episodes changed at the same moment, the last in the show's order.
+/// of episodes marked at the same moment, the last in the show's order, and
+/// of episodes marked unwatched together, the first (BUG-439).
 /// Finished (watched or past 95 %): the next episode ([nextEpisodeIn]),
 /// from its own position if it has one. Started: that episode from its
 /// position; opened for a moment only (BUG-130): that episode from the
@@ -82,9 +92,10 @@ ShowContinueTarget? showContinueTarget(List<ShowEpisode> episodes) {
     final last = latest?.progress?.updatedAt;
     // BUG-173: one action marks many episodes at the same moment (all
     // previous, a season); the latest of them in the show's order decides.
+    // BUG-439: taken back, they start again from the first of them.
     if (latest == null ||
         p.updatedAt.isAfter(last!) ||
-        (p.updatedAt == last && _compare(e.item, latest.item) > 0)) {
+        (p.updatedAt == last && _decides(e, latest))) {
       latest = e;
     }
   }
