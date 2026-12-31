@@ -102,6 +102,14 @@ RUN --mount=type=cache,id=alpha-media-ffmpeg-src,target=/src/tools/ffmpeg/.cache
     case "${encoders}" in *libopenh264*) echo "OpenH264 must not be in the OS build"; exit 1 ;; esac && \
     case "${encoders}" in *h264_vaapi*) ;; *) echo "no h264_vaapi encoder"; exit 1 ;; esac
 
+# mergerfs (DIST-023): shows the disks of a media archive as one folder. Fedora has no
+# package, so the pinned release is built here.
+FROM ${BASE_IMAGE} AS mergerfs-build
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False gcc-c++ make curl tar gzip && dnf clean all
+COPY scripts/build-mergerfs.sh /src/build-mergerfs.sh
+RUN bash /src/build-mergerfs.sh /out
+
 # ---------------------------------------------------------------------------
 # Desktop edition (DIST-042, docs/adr/NNNN-kinolune-os-desktop-edition.md):
 #   distro/scripts/build-image.sh --desktop TAG VERSION   (--target desktop)
@@ -321,6 +329,8 @@ COPY --from=console-build /out/screen/ /usr/share/kinolune-os/screen/
 # Media server and its FFmpeg (DIST-019), see the stages above.
 COPY --from=media-build /out/alpha-media /usr/libexec/alpha/alpha-media
 COPY --from=media-ffmpeg /out/alpha-media /usr/lib/alpha-media
+# Media archives (DIST-023), see the stage above.
+COPY --from=mergerfs-build /out/ /
 # Public cosign key of the project (distro/keys/alpha-os.pub, committed by the owner).
 COPY keys/ /usr/share/alpha/keys/
 
@@ -371,6 +381,8 @@ RUN set -eux; \
     # chpasswd of the admin helper runs in its own SELinux domain (BUG-382).
     # The recovery login may hand over to sulogin (BUG-381).
     semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil /usr/share/alpha/selinux/kinolune-rescue.cil; \
+    # Samba may share the folder of a media archive, which mergerfs mounts (DIST-023).
+    setsebool -P -N samba_share_fusefs on; \
     # Enable/disable services according to rootfs/usr/lib/systemd/system-preset/.
     # Cockpit is shipped but off; the admin UI turns it on for LAN only (05 §5.1).
     systemctl preset alpha-media.service alpha-admin.service alpha-admin-auth.socket alpha-updated.service alpha-updated.socket \
@@ -378,7 +390,7 @@ RUN set -eux; \
         smb.service wsdd.service avahi-daemon.service firewalld.service smartd.service \
         chronyd.service sshd.service cockpit.socket greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
         alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer kinolune-boot-progress.service kinolune-disk-key.service kinolune-update-screen.service \
-        alpha-admin-backup.socket alpha-snapshots.timer alpha-backups.timer kinolune-console@tty1.service; \
+        alpha-admin-backup.socket alpha-snapshots.timer alpha-backups.timer kinolune-archives.timer kinolune-console@tty1.service; \
     # restic stops at a feature flag it does not know (internal/backup checks it
     # at run time too): a new version without it only makes copies bigger.
     restic features | grep -q device-id-for-hardlinks || echo "WARNING: restic has no device-id-for-hardlinks"; \

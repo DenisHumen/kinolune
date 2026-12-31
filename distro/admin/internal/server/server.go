@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
@@ -138,6 +139,9 @@ type Server struct {
 	ConfirmTTL time.Duration
 	Now        func() time.Time
 
+	// archives: the connected media archives (nil: of this system, DIST-023).
+	archives func() []archive.Archive
+
 	once    sync.Once
 	mux     *http.ServeMux
 	mu      sync.Mutex
@@ -250,6 +254,14 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/change/cancel", s.admin(s.simplePoolOp(privhelper.OpPoolChangeCancel)))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/change/retry", s.admin(s.simplePoolOp(privhelper.OpPoolChangeRetry)))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/detach", s.admin(s.simplePoolOp(privhelper.OpPoolDetach)))
+	m.HandleFunc("GET /api/v1/storage/archives/found", s.admin(s.foundArchives))
+	m.HandleFunc("POST /api/v1/storage/archives/attach", s.admin(s.attachArchive))
+	m.HandleFunc("PUT /api/v1/storage/archives/{name}", s.admin(s.renameArchive))
+	m.HandleFunc("DELETE /api/v1/storage/archives/{name}", s.admin(s.eraseArchive))
+	m.HandleFunc("POST /api/v1/storage/archives/{name}/add", s.admin(s.archiveDisk(privhelper.OpArchiveAdd)))
+	m.HandleFunc("POST /api/v1/storage/archives/{name}/replace", s.admin(s.archiveDisk(privhelper.OpArchiveReplace)))
+	m.HandleFunc("POST /api/v1/storage/archives/{name}/sync", s.admin(s.syncArchive))
+	m.HandleFunc("POST /api/v1/storage/archives/{name}/detach", s.admin(s.detachArchive))
 	m.HandleFunc("GET /api/v1/storage/found", s.admin(s.foundPools))
 	m.HandleFunc("POST /api/v1/storage/attach", s.admin(s.attachPool))
 

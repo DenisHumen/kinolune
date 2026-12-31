@@ -40,6 +40,10 @@ var absent = map[string]string{
 	"storage: pools.health.old_disks.serial": "sent only while a replaced disk is in the machine (BUG-396)",
 	"storage: pools.health.old_disks.size":   "sent only while a replaced disk is in the machine (BUG-396)",
 	"storage: pools.health.one_copy":         "sent only while a second copy is missing (BUG-396)",
+	"storage-archives: archives.last.errors": "sent only when a check has found some (DIST-023)",
+	"storage-archives: archives.last.broken": "sent only when a check has found some (DIST-023)",
+	"storage-archives: archives.last.error":  "sent only after a job that failed (DIST-023)",
+	"storage-archives: archives.last.lost":   "sent only after a replacement that lost files (DIST-023)",
 	"update: staged":                         "",
 	"update: last_apply":                     "",
 	"update: next_window":                    "",
@@ -59,6 +63,9 @@ func TestContract(t *testing.T) {
 		"notices": client.Notices{}, "storage": client.Storage{}, "plan": client.PlanAnswer{}, "disks": client.Disks{},
 		"sharing": client.Sharing{}, "services": client.Services{}, "journal": client.Journal{}, "network-trial": client.Network{},
 		"connections-fixed": client.Connections{}, "firewall": client.Firewall{}, "ssh": client.SSH{}, "users": client.Users{}, "update": client.Update{},
+		"storage-archives": struct {
+			Archives []client.Archive `json:"archives"`
+		}{},
 	} {
 		b, err := os.ReadFile(filepath.Join(fake.Dir(), name+".json"))
 		if err != nil {
@@ -70,6 +77,9 @@ func TestContract(t *testing.T) {
 		var got any
 		_ = json.Unmarshal(b, &got)
 		for _, f := range fields(reflect.TypeOf(v), "") {
+			if name == "storage" && strings.HasPrefix(f, "archives.") {
+				continue // storage-archives has them
+			}
 			_, known := absent[name+": "+f]
 			if found := has(got, strings.Split(f, ".")); !found && !known {
 				t.Errorf("%s has no %s", name, f)

@@ -174,6 +174,16 @@ Admin → “Storage” → the pool. Before every action you see how much room 
 
 What is not possible: taking a disk out when the files would not fit on the others; taking a disk out of RAID 5 and 6 or changing their protection (a disk can be added); turning an existing pool into “Balance” (RAID 5). In the last two cases create a new pool and move the folders there.
 
+### Media archive: disks of different sizes
+
+Good for films and music when the disks were bought over the years. The admin page → Storage → Create pool → Media archive. It needs at least two disks. The largest one protects the others, and the room of the others adds up.
+
+- **New files are protected at night.** If a disk fails before that, what was added during the day may be lost. "Protect new files now" does it at once. Keep documents and photos in an ordinary pool.
+- **A disk fails.** Only the files that were on it are unavailable. Press "Replace disk" and they come back on the new disk. Until then, delete nothing from the archive.
+- **One more disk.** "Add a disk": the room is there at once. The disk cannot be larger than the one that protects the archive.
+- **Many files are gone.** The protection stops and asks you. If you deleted them yourself, press "Deleted on purpose".
+- **Another computer.** Files lie on the disks whole: any disk of the archive can be read without Kinolune OS, on Linux.
+
 ### Notices
 
 The system watches its disks by itself: it checks their health (SMART) every week, verifies all data of the pools once a month and looks at the free space every hour. When a pool disk fails or goes missing, space nearly runs out or a check finds errors, a notice appears on the admin home page (for a missing disk, within a couple of minutes).

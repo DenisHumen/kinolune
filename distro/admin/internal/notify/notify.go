@@ -42,6 +42,11 @@ const (
 	CodeScrubErrors  = "scrub_errors"
 	CodeNoReserve    = "no_reserve"
 	CodePoolChange   = "pool_change"
+	// Media archives (DIST-023).
+	CodeArchiveDegraded = "archive_degraded"
+	CodeArchiveHeld     = "archive_held"
+	CodeArchiveFailed   = "archive_failed"
+	CodeArchiveLost     = "archive_lost"
 
 	// Snapshots and backups (DIST-027).
 	CodeSnapshotFailed    = "snapshot_failed"
