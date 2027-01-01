@@ -112,15 +112,21 @@ func (p Paths) writeKey(id, key string) error {
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, p.keyFile(id)); err != nil {
+	return renameSynced(tmp, p.keyFile(id))
+}
+
+// renameSynced puts a written file in its place, and there it is after a power
+// cut too: without the folder on the disk the old file comes back. A pool whose
+// crypttab forgets the newest disk starts without that disk.
+func renameSynced(tmp, path string) error {
+	if err := os.Rename(tmp, path); err != nil {
 		return err
 	}
-	d, err := os.Open(p.Keys)
+	d, err := os.Open(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
-	defer d.Close()
-	return d.Sync()
+	return errors.Join(d.Sync(), d.Close())
 }
 
 // volume of an encrypted pool, as /etc/crypttab names it.
@@ -168,8 +174,10 @@ func (p Paths) editCrypttab(out []string, add ...string) error {
 	if err != nil {
 		return err
 	}
-	err = errors.Join(f.Sync(), f.Close())
-	return errors.Join(err, os.Rename(tmp, p.Crypttab))
+	if err := errors.Join(f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	return renameSynced(tmp, p.Crypttab)
 }
 
 func (c *Creator) cryptsetup(ctx context.Context, args ...string) (string, error) {
