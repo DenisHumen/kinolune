@@ -25,6 +25,7 @@
 | `core/crates/pa-ai/` | Единственный шов для функций ИИ; по умолчанию выключено | — | — | — | — | — |
 | `core/crates/pa-anime-mappings/` | Соответствие номеров аниме между базами | — | — | — | — | — |
 | `core/crates/pa-audio/` | Свой музыкальный движок: декодирование, без пауз, вывод | — | — | — | — | — |
+| `core/crates/pa-away/` | Серверы вне дома | — | — | — | — | — |
 | `core/crates/pa-cloud/` | Облачные хранилища как источники: MEGA, Google Drive и другие | — | — | — | — | — |
 | `core/crates/pa-discovery/` | Поиск серверов и папок в домашней сети (mDNS) | — | — | — | — | — |
 | `core/crates/pa-disc-drive/` | Диск в приводе: Windows, Linux, macOS | — | — | — | — | — |
