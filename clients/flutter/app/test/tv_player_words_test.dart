@@ -3,8 +3,11 @@
 // BUG-813: the words under the buttons of the player of a TV are whole in the
 // letters of the app.
 
+import 'dart:io';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/theme/kinolune_theme.dart' show kFontFamily;
 import 'package:material_ui/material_ui.dart';
 // The panel is made by the player alone.
 // ignore: implementation_imports
@@ -17,6 +20,11 @@ import 'support/test_app.dart';
 void main() {
   setUpAll(loadAppFonts);
 
+  // Without the letters of the app every letter is a square.
+  final letters = File(
+    '../../../design/flutter/pa_design/fonts/InterVariable.ttf',
+  ).existsSync();
+
   for (final scale in [1.0, 1.3]) {
     testWidgets('«Next episode» and its neighbours are whole, x$scale', (
       t,
@@ -26,7 +34,7 @@ void main() {
         for (final word in [l.subtitles, l.audio, l.nextEpisode]) {
           await t.pumpWidget(
             MaterialApp(
-              theme: ThemeData(fontFamily: 'Inter'),
+              theme: ThemeData(fontFamily: kFontFamily),
               home: MediaQuery(
                 data: MediaQueryData(textScaler: TextScaler.linear(scale)),
                 child: Scaffold(
@@ -51,6 +59,6 @@ void main() {
           );
         }
       }
-    });
+    }, skip: !letters);
   }
 }
