@@ -46,6 +46,8 @@ ProtectClock=yes
 # ProtectClock lets a service open its own list of devices only: the disc in
 # the drive is read from /dev/sr0, never written (PLAY-020).
 DeviceAllow=block-sr r
+# A list shuts out everything that is not on it, the GPU too (/dev/dri).
+DeviceAllow=char-drm rw
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
