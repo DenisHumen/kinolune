@@ -193,6 +193,7 @@ class GamepadInput {
 
   /// How often the battery is asked for.
   static const batteryEvery = Duration(minutes: 2);
+
   /// The system tells of gamepads that were there all along within this time.
   static const alreadyThere = Duration(seconds: 5);
 
