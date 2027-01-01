@@ -72,6 +72,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -86,6 +87,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -100,7 +102,8 @@
     "files": 2,
     "outcome": "none",
     "right_in": [
-     "Jellyfin, en"
+     "Jellyfin, en",
+     "Jellyfin, en+mixed"
     ]
    },
    {
@@ -116,6 +119,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -132,6 +136,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -146,6 +151,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -163,6 +169,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -180,6 +187,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -196,6 +204,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -212,6 +221,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -228,6 +238,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -245,6 +256,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -259,7 +271,8 @@
     "files": 1,
     "outcome": "none",
     "right_in": [
-     "Jellyfin, en"
+     "Jellyfin, en",
+     "Jellyfin, en+mixed"
     ]
    },
    {
@@ -275,6 +288,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -291,6 +305,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -308,6 +323,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -324,6 +340,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -340,6 +357,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -355,6 +373,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -370,6 +389,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -386,6 +406,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -401,6 +422,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -415,6 +437,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -429,6 +452,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -444,6 +468,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -459,6 +484,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -474,6 +500,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -489,6 +516,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -503,6 +531,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -518,6 +547,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -532,6 +562,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -578,6 +609,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -605,6 +637,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -620,6 +653,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -633,7 +667,8 @@
     "files": 3,
     "outcome": "review",
     "right_in": [
-     "Jellyfin, en"
+     "Jellyfin, en",
+     "Jellyfin, en+mixed"
     ]
    },
    {
@@ -647,6 +682,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -662,6 +698,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -677,6 +714,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -692,6 +730,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -704,7 +743,8 @@
     "files": 2,
     "outcome": "review",
     "right_in": [
-     "Jellyfin, en"
+     "Jellyfin, en",
+     "Jellyfin, en+mixed"
     ]
    },
    {
@@ -719,6 +759,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -733,6 +774,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -747,6 +789,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -761,6 +804,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -775,6 +819,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -805,6 +850,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -819,6 +865,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -834,6 +881,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -848,6 +896,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    },
@@ -863,6 +912,7 @@
     "right_in": [
      "Jellyfin, ru",
      "Jellyfin, en",
+     "Jellyfin, en+mixed",
      "Jellyfin, ru+mixed"
     ]
    }
@@ -952,6 +1002,18 @@
     ],
     "group": "A12",
     "split": "train+dev"
+   },
+   {
+    "beaten": [
+     {
+      "jellyfin": 0.0,
+      "kinolune": 0.007633587786259542,
+      "measure": "silent",
+      "run": "Jellyfin, en+mixed"
+     }
+    ],
+    "group": "A17",
+    "split": "train+dev"
    }
   ]
  },
@@ -959,6 +1021,11 @@
   "test": {
    "A10": {
     "Jellyfin, en": {
+     "files": 41,
+     "right": 34,
+     "silent": 0
+    },
+    "Jellyfin, en+mixed": {
      "files": 41,
      "right": 34,
      "silent": 0
@@ -985,6 +1052,11 @@
      "right": 33,
      "silent": 0
     },
+    "Jellyfin, en+mixed": {
+     "files": 66,
+     "right": 33,
+     "silent": 0
+    },
     "Jellyfin, ru": {
      "files": 66,
      "right": 33,
@@ -1003,6 +1075,11 @@
    },
    "A12": {
     "Jellyfin, en": {
+     "files": 23,
+     "right": 23,
+     "silent": 0
+    },
+    "Jellyfin, en+mixed": {
      "files": 23,
      "right": 23,
      "silent": 0
@@ -1029,6 +1106,11 @@
      "right": 61,
      "silent": 0
     },
+    "Jellyfin, en+mixed": {
+     "files": 63,
+     "right": 61,
+     "silent": 0
+    },
     "Jellyfin, ru": {
      "files": 63,
      "right": 59,
@@ -1047,6 +1129,11 @@
    },
    "A14": {
     "Jellyfin, en": {
+     "files": 100,
+     "right": 92,
+     "silent": 3
+    },
+    "Jellyfin, en+mixed": {
      "files": 100,
      "right": 92,
      "silent": 3
@@ -1073,6 +1160,11 @@
      "right": 2,
      "silent": 2
     },
+    "Jellyfin, en+mixed": {
+     "files": 4,
+     "right": 2,
+     "silent": 2
+    },
     "Jellyfin, ru": {
      "files": 4,
      "right": 2,
@@ -1091,6 +1183,11 @@
    },
    "A5": {
     "Jellyfin, en": {
+     "files": 19,
+     "right": 19,
+     "silent": 0
+    },
+    "Jellyfin, en+mixed": {
      "files": 19,
      "right": 19,
      "silent": 0
@@ -1117,6 +1214,11 @@
      "right": 90,
      "silent": 3
     },
+    "Jellyfin, en+mixed": {
+     "files": 95,
+     "right": 90,
+     "silent": 3
+    },
     "Jellyfin, ru": {
      "files": 95,
      "right": 88,
@@ -1135,6 +1237,11 @@
    },
    "A7": {
     "Jellyfin, en": {
+     "files": 77,
+     "right": 64,
+     "silent": 10
+    },
+    "Jellyfin, en+mixed": {
      "files": 77,
      "right": 64,
      "silent": 10
@@ -1161,6 +1268,11 @@
      "right": 10,
      "silent": 6
     },
+    "Jellyfin, en+mixed": {
+     "files": 16,
+     "right": 10,
+     "silent": 6
+    },
     "Jellyfin, ru": {
      "files": 16,
      "right": 10,
@@ -1179,6 +1291,11 @@
    },
    "A9": {
     "Jellyfin, en": {
+     "files": 22,
+     "right": 15,
+     "silent": 7
+    },
+    "Jellyfin, en+mixed": {
      "files": 22,
      "right": 15,
      "silent": 7
@@ -1205,6 +1322,11 @@
      "right": 170,
      "silent": 9
     },
+    "Jellyfin, en+mixed": {
+     "files": 191,
+     "right": 170,
+     "silent": 9
+    },
     "Jellyfin, ru": {
      "files": 191,
      "right": 169,
@@ -1227,6 +1349,11 @@
      "right": 115,
      "silent": 12
     },
+    "Jellyfin, en+mixed": {
+     "files": 160,
+     "right": 115,
+     "silent": 12
+    },
     "Jellyfin, ru": {
      "files": 160,
      "right": 120,
@@ -1245,6 +1372,11 @@
    },
    "всё": {
     "Jellyfin, en": {
+     "files": 351,
+     "right": 285,
+     "silent": 21
+    },
+    "Jellyfin, en+mixed": {
      "files": 351,
      "right": 285,
      "silent": 21
@@ -1273,6 +1405,11 @@
      "right": 164,
      "silent": 0
     },
+    "Jellyfin, en+mixed": {
+     "files": 214,
+     "right": 164,
+     "silent": 0
+    },
     "Jellyfin, ru": {
      "files": 214,
      "right": 159,
@@ -1291,6 +1428,11 @@
    },
    "A11": {
     "Jellyfin, en": {
+     "files": 236,
+     "right": 156,
+     "silent": 21
+    },
+    "Jellyfin, en+mixed": {
      "files": 236,
      "right": 156,
      "silent": 21
@@ -1317,6 +1459,11 @@
      "right": 54,
      "silent": 4
     },
+    "Jellyfin, en+mixed": {
+     "files": 61,
+     "right": 54,
+     "silent": 4
+    },
     "Jellyfin, ru": {
      "files": 61,
      "right": 48,
@@ -1335,6 +1482,11 @@
    },
    "A13": {
     "Jellyfin, en": {
+     "files": 169,
+     "right": 154,
+     "silent": 0
+    },
+    "Jellyfin, en+mixed": {
      "files": 169,
      "right": 154,
      "silent": 0
@@ -1361,6 +1513,11 @@
      "right": 397,
      "silent": 43
     },
+    "Jellyfin, en+mixed": {
+     "files": 497,
+     "right": 452,
+     "silent": 2
+    },
     "Jellyfin, ru": {
      "files": 497,
      "right": 391,
@@ -1382,6 +1539,11 @@
      "files": 294,
      "right": 172,
      "silent": 66
+    },
+    "Jellyfin, en+mixed": {
+     "files": 294,
+     "right": 250,
+     "silent": 7
     },
     "Jellyfin, ru": {
      "files": 294,
@@ -1405,6 +1567,11 @@
      "right": 87,
      "silent": 23
     },
+    "Jellyfin, en+mixed": {
+     "files": 131,
+     "right": 116,
+     "silent": 0
+    },
     "Jellyfin, ru": {
      "files": 131,
      "right": 82,
@@ -1423,6 +1590,11 @@
    },
    "A5": {
     "Jellyfin, en": {
+     "files": 65,
+     "right": 61,
+     "silent": 1
+    },
+    "Jellyfin, en+mixed": {
      "files": 65,
      "right": 61,
      "silent": 1
@@ -1449,6 +1621,11 @@
      "right": 492,
      "silent": 70
     },
+    "Jellyfin, en+mixed": {
+     "files": 638,
+     "right": 570,
+     "silent": 11
+    },
     "Jellyfin, ru": {
      "files": 638,
      "right": 479,
@@ -1471,6 +1648,11 @@
      "right": 322,
      "silent": 41
     },
+    "Jellyfin, en+mixed": {
+     "files": 431,
+     "right": 368,
+     "silent": 17
+    },
     "Jellyfin, ru": {
      "files": 431,
      "right": 317,
@@ -1489,6 +1671,11 @@
    },
    "A8": {
     "Jellyfin, en": {
+     "files": 111,
+     "right": 71,
+     "silent": 33
+    },
+    "Jellyfin, en+mixed": {
      "files": 111,
      "right": 71,
      "silent": 33
@@ -1515,6 +1702,11 @@
      "right": 100,
      "silent": 1
     },
+    "Jellyfin, en+mixed": {
+     "files": 103,
+     "right": 100,
+     "silent": 1
+    },
     "Jellyfin, ru": {
      "files": 103,
      "right": 92,
@@ -1536,6 +1728,11 @@
      "files": 952,
      "right": 755,
      "silent": 76
+    },
+    "Jellyfin, en+mixed": {
+     "files": 952,
+     "right": 833,
+     "silent": 32
     },
     "Jellyfin, ru": {
      "files": 952,
@@ -1559,6 +1756,11 @@
      "right": 484,
      "silent": 51
     },
+    "Jellyfin, en+mixed": {
+     "files": 627,
+     "right": 484,
+     "silent": 36
+    },
     "Jellyfin, ru": {
      "files": 627,
      "right": 497,
@@ -1580,6 +1782,11 @@
      "files": 1579,
      "right": 1239,
      "silent": 127
+    },
+    "Jellyfin, en+mixed": {
+     "files": 1579,
+     "right": 1317,
+     "silent": 68
     },
     "Jellyfin, ru": {
      "files": 1579,
@@ -1604,7 +1811,7 @@
  "systems": [
   {
    "about": {
-    "commit": "25855b00d",
+    "commit": "75fd5fe5c",
     "date": "2027-01-01",
     "language": "ru-RU",
     "threshold": 0.92,
@@ -2138,6 +2345,199 @@
     "full": 760,
     "right": 817,
     "silent": 41,
+    "undecided": 57
+   }
+  },
+  {
+   "about": {
+    "corpus_sha256": "252f00d77041c46f2bb1d85599d8f7a0cc3caf2daf4fd00b975a3b5004ca53a7",
+    "date": "2027-01-01",
+    "digest": "sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+    "fetchers": {
+     "mixed: Episode": [],
+     "mixed: Movie": [
+      "TheMovieDb"
+     ],
+     "mixed: Season": [],
+     "mixed: Series": [
+      "TheMovieDb"
+     ],
+     "movies: Movie": [
+      "TheMovieDb"
+     ],
+     "tvshows: Episode": [],
+     "tvshows: Season": [],
+     "tvshows: Series": [
+      "TheMovieDb"
+     ]
+    },
+    "image": "jellyfin/jellyfin:12.4",
+    "language": "en-US",
+    "libraries": 61,
+    "provider_errors": 0,
+    "run": "en+mixed",
+    "scan_minutes": 21.3,
+    "valid": true,
+    "version": "12.4.0"
+   },
+   "all": {
+    "files": 4672,
+    "full": 3529,
+    "right": 3904,
+    "silent": 385,
+    "undecided": 383
+   },
+   "categories": {
+    "A1": {
+     "files": 564,
+     "full": 515,
+     "right": 533,
+     "silent": 31,
+     "undecided": 0
+    },
+    "A10": {
+     "files": 675,
+     "full": 529,
+     "right": 534,
+     "silent": 45,
+     "undecided": 96
+    },
+    "A11": {
+     "files": 302,
+     "full": 189,
+     "right": 189,
+     "silent": 21,
+     "undecided": 92
+    },
+    "A12": {
+     "files": 115,
+     "full": 108,
+     "right": 108,
+     "silent": 4,
+     "undecided": 3
+    },
+    "A13": {
+     "files": 232,
+     "full": 215,
+     "right": 215,
+     "silent": 0,
+     "undecided": 17
+    },
+    "A14": {
+     "files": 1013,
+     "full": 712,
+     "right": 812,
+     "silent": 40,
+     "undecided": 161
+    },
+    "A15": {
+     "files": 532,
+     "full": 347,
+     "right": 347,
+     "silent": 146,
+     "undecided": 39
+    },
+    "A16": {
+     "files": 743,
+     "full": 567,
+     "right": 658,
+     "silent": 38,
+     "undecided": 47
+    },
+    "A17": {
+     "files": 577,
+     "full": 393,
+     "right": 393,
+     "silent": 157,
+     "undecided": 27
+    },
+    "A2": {
+     "files": 961,
+     "full": 729,
+     "right": 865,
+     "silent": 53,
+     "undecided": 43
+    },
+    "A3": {
+     "files": 409,
+     "full": 348,
+     "right": 373,
+     "silent": 31,
+     "undecided": 5
+    },
+    "A4": {
+     "files": 438,
+     "full": 336,
+     "right": 359,
+     "silent": 25,
+     "undecided": 54
+    },
+    "A5": {
+     "files": 320,
+     "full": 243,
+     "right": 296,
+     "silent": 11,
+     "undecided": 13
+    },
+    "A6": {
+     "files": 2774,
+     "full": 2091,
+     "right": 2308,
+     "silent": 278,
+     "undecided": 188
+    },
+    "A7": {
+     "files": 787,
+     "full": 594,
+     "right": 690,
+     "silent": 44,
+     "undecided": 53
+    },
+    "A8": {
+     "files": 221,
+     "full": 153,
+     "right": 153,
+     "silent": 61,
+     "undecided": 7
+    },
+    "A9": {
+     "files": 258,
+     "full": 111,
+     "right": 228,
+     "silent": 14,
+     "undecided": 16
+    }
+   },
+   "kinds": {
+    "anime": {
+     "files": 2742,
+     "full": 1987,
+     "right": 2302,
+     "silent": 296,
+     "undecided": 144
+    },
+    "movie": {
+     "files": 1143,
+     "full": 1003,
+     "right": 1003,
+     "silent": 41,
+     "undecided": 99
+    },
+    "show": {
+     "files": 787,
+     "full": 539,
+     "right": 599,
+     "silent": 48,
+     "undecided": 140
+    }
+   },
+   "measured": true,
+   "name": "Jellyfin, en+mixed",
+   "test": {
+    "files": 915,
+    "full": 748,
+    "right": 805,
+    "silent": 53,
     "undecided": 57
    }
   },
