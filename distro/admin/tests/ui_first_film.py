@@ -69,6 +69,20 @@ def storage(page):
     press(t("setup-next"))
 
 
+def folder(page):
+    t = page.get_by_test_id
+    page.wait_for_url("**/#/setup/folder")
+    press(t("setup-do"))
+    t("folder-name").fill("Документи")
+    press(t("folder-form").get_by_test_id("confirm"))
+    done = t("folder-done")
+    expect(done).to_be_visible(timeout=60_000)
+    shot(page, "5b-folder")
+    press(done.locator(".btn").last)
+    press(t("setup-next"))
+    log("the shared folder is made")
+
+
 def run(page):
     t = page.get_by_test_id
     page.goto(URL)
@@ -90,8 +104,11 @@ def run(page):
     shot(page, "5-film-is-there")
     log("the film is in the library")
 
-    # The folder was made with the storage, so the steps go on to the phone.
+    # The folder was made with the storage, so the steps go on to the phone. A storage
+    # of the installer has none yet: it is the next step.
     press(t("setup-next"))
+    if os.environ.get("UI_ONE_DISK"):
+        folder(page)
     page.wait_for_url("**/#/setup/phone")
     expect(page.locator(".qrs svg, .qrs img").first).to_be_visible(timeout=60_000)
     shot(page, "6-phone")

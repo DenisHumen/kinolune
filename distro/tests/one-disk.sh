@@ -38,7 +38,7 @@ SUM="$(sha256sum "${OUT}/${FILM}" | cut -d' ' -f1)"
 check "the film is on the storage (${FILM_AT})" test "$(sum_of "${FILM_AT}")" = "${SUM}"
 
 log "A shared folder, its earlier version, an app, a personal folder"
-admin POST /api/v1/sharing/folders '{"name":"Документи","everyone":"write","pool":"media","trash":true,"versions":true}' >/dev/null
+# The folder was made by the steps of the page.
 DIR="${POOL}/shares/$(admin GET /api/v1/sharing | json "next(x['folder']['dir'] for x in d['shares'] if x['name'] == 'Документи')")"
 vm "echo first > '${DIR}/letter.txt'"
 for sub in media:shares @system:users; do
