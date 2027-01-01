@@ -111,9 +111,8 @@ class DriveDiscs extends ChangeNotifier {
 
   /// Where the viewer stopped on [disc]; 0: from the start, or there are
   /// several videos on it and each has its own place ([resumeAt]).
-  int resumeMs(DriveDisc disc) => disc.files.length > 1
-      ? 0
-      : resumePositionMs(_places[_placeOf(disc)]);
+  int resumeMs(DriveDisc disc) =>
+      disc.files.length > 1 ? 0 : resumePositionMs(_places[_placeOf(disc)]);
 
   /// Where the viewer stopped at the place [id] ([DriveDisc.placeOf]).
   int resumeAt(String id) => resumePositionMs(_places[id]);
