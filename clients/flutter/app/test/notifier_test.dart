@@ -445,6 +445,11 @@ void main() {
       if (f.path.endsWith('notices${Platform.pathSeparator}notifier.dart')) {
         continue;
       }
+      // BUG-687: the action of a message of this window waits in the quick
+      // menu of a TV. It is not news for other devices or the system.
+      if (f.path.endsWith('widgets${Platform.pathSeparator}k_message.dart')) {
+        continue;
+      }
       final text = f.readAsStringSync();
       if (direct.hasMatch(text)) offenders.add(f.path);
     }
@@ -498,6 +503,8 @@ void main() {
       InAppNoticeKind.remoteDefault: 'lib/notices/remote_default_notice.dart',
       // TWI-038: the phone's «on “TV”» and link cards.
       InAppNoticeKind.twitchChat: 'lib/twitch/twitch_watch_host.dart',
+      // BUG-687: a message with an action, on a TV.
+      InAppNoticeKind.message: 'lib/widgets/k_message.dart',
       // PKG-022 shows updates in its own strip; the kind stays for it.
       InAppNoticeKind.update: 'lib/notices/notice_host.dart',
     };
