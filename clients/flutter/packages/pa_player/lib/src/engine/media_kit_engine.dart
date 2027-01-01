@@ -355,6 +355,11 @@ class MediaKitEngine
   /// How long a silent server is waited for, seconds.
   static const networkPatienceSecs = 30;
 
+  /// How often a segment of a film is asked for again before it is left out
+  /// (media_kit: 5). The loopback proxy refuses at most every two seconds,
+  /// so this is ten minutes without a network (BUG-802).
+  static const segmentTries = 300;
+
   Future<void> _configure({required bool video}) async {
     final p = _player.platform;
     if (p is! mk.NativePlayer) return;
@@ -375,6 +380,12 @@ class MediaKitEngine
       // again.
       if (!mpvOptions.containsKey('cache')) {
         await p.setProperty('network-timeout', '$networkPatienceSecs');
+        await p.command([
+          'change-list',
+          'demuxer-lavf-o',
+          'append',
+          'seg_max_retry=$segmentTries',
+        ]);
       }
       for (final e in mpvOptions.entries) {
         await p.setProperty(e.key, e.value);

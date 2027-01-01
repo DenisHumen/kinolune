@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import clips
 
@@ -78,6 +80,18 @@ class ClipsTest(unittest.TestCase):
         path.write_bytes(b"abd")
         with self.assertRaises(clips.ClipError):
             clips.verify(path, CLIP["source"])
+
+    def test_a_refusal_of_the_site_is_waited_out(self) -> None:
+        source = {**CLIP["source"], "url": "https://example.org/a"}
+        path = self.dir / "src"
+        answers = [OSError("403"), io.BytesIO(b"abc")]
+        with mock.patch("urllib.request.urlopen", side_effect=answers), mock.patch("time.sleep") as sleep:
+            clips.download(source, path)
+        self.assertEqual(path.read_bytes(), b"abc")
+        sleep.assert_called_once_with(clips.PAUSES[0])
+        with mock.patch("urllib.request.urlopen", side_effect=OSError("403")), mock.patch("time.sleep"):
+            with self.assertRaises(OSError):
+                clips.download(source, path)
 
 
 if __name__ == "__main__":
