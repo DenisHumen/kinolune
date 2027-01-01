@@ -90,7 +90,8 @@ final class AccountUITests: XCTestCase {
         // The cloud: off until it is turned on.
         XCTAssertFalse(app.staticTexts["account-cloud-status"].exists)
         let cloud = app.descendants(matching: .any).matching(identifier: "account-cloud").firstMatch
-        if !cloud.takesFocus(timeout: 1.5) { go(.up, to: cloud, most: 3) }
+        // BUG-723: the focus is here by itself, not on «Sign out».
+        XCTAssertTrue(cloud.takesFocus(timeout: 5), app.debugDescription)
         press(.select)
         let status = app.staticTexts["account-cloud-status"]
         XCTAssertTrue(status.waitForExistence(timeout: 5))

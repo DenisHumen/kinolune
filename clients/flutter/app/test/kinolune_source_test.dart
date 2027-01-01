@@ -202,6 +202,16 @@ void main() {
     expect(find.text(en.sourcesKinoluneConnect), findsOneWidget);
   });
 
+  testWidgets('no address: the field says so (BUG-732)', (tester) async {
+    final link = FakeKinoluneLink();
+    await _openForm(tester, link);
+    await _submit(tester);
+    expect(find.text(en.sourcesFormErrorUrlEmpty), findsOneWidget);
+    expect(link.calls, isEmpty);
+    await _enter(tester, 'kinolune-address', 'nas.local');
+    expect(find.text(en.sourcesFormErrorUrlEmpty), findsNothing);
+  });
+
   testWidgets('plain HTTP is said out loud', (tester) async {
     final link = FakeKinoluneLink()..plainHttp = true;
     await _openForm(tester, link);

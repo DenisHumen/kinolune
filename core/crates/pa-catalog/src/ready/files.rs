@@ -98,10 +98,10 @@ impl Catalog {
     pub(crate) fn ready_take(&self, dest: Dest, trust: &dyn FolderTrust, vfs: &dyn Vfs) {
         let _reading = Reading::new(&self.ready.reading);
         self.ready_round(dest, trust, vfs, "not taken", |r| {
-            if r.take()? {
-                r.catalog.ready_show()?;
-            }
-            Ok(())
+            let taken = r.take();
+            // BUG-725: also what came before the connection broke.
+            r.catalog.ready_show_due()?;
+            taken
         });
     }
 
@@ -158,8 +158,8 @@ impl Round<'_> {
         Ok(self.store.set_round(self.place, &text)?)
     }
 
-    /// The files of the others. Returns whether files of sources came.
-    fn take(&mut self) -> Result<bool, Stop> {
+    /// The files of the others.
+    fn take(&mut self) -> Result<(), Stop> {
         let files = LIBRARY.list(self.vfs)?;
         let ours = format!("{}:{}", self.key.family(), self.key.epoch());
         if self.st.key != ours {
@@ -188,10 +188,9 @@ impl Round<'_> {
         for device in gone {
             self.forget(&device)?;
         }
-        let mut came = false;
         for f in files.iter().filter(|f| f.device != me) {
             match self.trust.check_device(&f.device) {
-                Ok(()) => came |= self.take_file(f)?,
+                Ok(()) => self.take_file(f)?,
                 Err(Refusal::Revoked) => {
                     self.forget(&f.device)?;
                     // A storage that is only read keeps it.
@@ -202,8 +201,7 @@ impl Round<'_> {
                 Err(_) => {}
             }
         }
-        self.save()?;
-        Ok(came)
+        self.save()
     }
 
     fn forget(&mut self, device: &str) -> Result<(), Stop> {
@@ -213,12 +211,12 @@ impl Round<'_> {
         Ok(())
     }
 
-    fn take_file(&mut self, f: &PageFile) -> Result<bool, Stop> {
+    fn take_file(&mut self, f: &PageFile) -> Result<(), Stop> {
         let known = self.st.peers.get(&f.device);
         if known.is_some_and(|p| {
             p.size == f.size && p.modified_ms.is_some() && p.modified_ms == f.modified_ms
         }) {
-            return Ok(false);
+            return Ok(());
         }
         let mut at = known.map(|p| p.at.clone());
         let (mut facts, mut answers) = (0, 0);
@@ -268,7 +266,7 @@ impl Round<'_> {
                 "ready library taken"
             );
         }
-        Ok(facts > 0)
+        Ok(())
     }
 
     fn give(&mut self) -> Result<(), Stop> {

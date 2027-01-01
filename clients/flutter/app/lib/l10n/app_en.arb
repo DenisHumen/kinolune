@@ -221,9 +221,9 @@
   "@accountDeleted": {
     "description": "Snackbar after the account was deleted."
   },
-  "accountDeletedStoreNote": "Account deleted. Cancel the Kinolune+ subscription in the store where you bought it",
+  "accountDeletedStoreNote": "Your Kinolune+ subscription goes on until you cancel it in the store.",
   "@accountDeletedStoreNote": {
-    "description": "Snackbar after the account was deleted while a store subscription may still be running (Apple and Google do not let the app cancel it)."
+    "description": "Window after the account was deleted while a store subscription may still be running (Apple and Google do not let the app cancel it)."
   },
   "accountDevicesEmpty": "The devices where you signed in will show up here.",
   "@accountDevicesEmpty": {
@@ -542,6 +542,10 @@
   "accountPrivacy": "Privacy policy",
   "@accountPrivacy": {
     "description": "Link under the sign-in buttons"
+  },
+  "accountPurchaseNotLinked": "This subscription could not be linked to your account.",
+  "@accountPurchaseNotLinked": {
+    "description": "The store subscription of this device was refused for the signed-in Kinolune account, e.g. it belongs to another one"
   },
   "accountReconnecting": "No connection to the account service. Still trying, your sign-in is not lost.",
   "@accountReconnecting": {
@@ -1691,7 +1695,11 @@
   "@cloudNewsBody": {
     "description": "SUB-043: under cloudNewsTitle."
   },
-  "cloudNewsBodyKeys": "Sign in on a new device and everything is there. We keep a key, too; it can be turned off in the account.",
+  "cloudNewsBodyKeys": "On a new device, just sign in.",
+  "cloudNewsKeysMore": "We keep a key to your data, too. You can turn that off in the account.",
+  "@cloudNewsKeysMore": {
+    "description": "SUB-051: under «Details» of the cloud sync notice."
+  },
   "cloudNewsTitle": "Kinolune+ cloud sync is on",
   "@cloudNewsTitle": {
     "description": "SUB-043: said once after cloud sync went on by itself; a switch stands beside it."
@@ -2792,6 +2800,10 @@
         "type": "String"
       }
     }
+  },
+  "familyJoinedNewsAccount": "It signed in to your account.",
+  "@familyJoinedNewsAccount": {
+    "description": "BUG-723: in the place of familyJoinedNewsBy when the device came in by the Kinolune+ account itself."
   },
   "familyJoinedNewsBy": "It was let in on “{device}”.",
   "@familyJoinedNewsBy": {
@@ -6559,6 +6571,10 @@
   },
   "onboardingDoneLaterTitle": "Your movies can wait",
   "onboardingDoneTitle": "All set",
+  "onboardingFileWaits": "Your file opens after setup",
+  "@onboardingFileWaits": {
+    "description": "First setup page: a film or song opened from the file manager waits until the setup is done"
+  },
   "onboardingFindAdd": "Add",
   "onboardingFindAdded": "Added",
   "onboardingFindAddress": "Enter an address",
@@ -8303,7 +8319,7 @@
   "@secretsNotSaved": {
     "description": "A password, key or sign-in was not kept: the keychain of the device refused it (BUG-259)."
   },
-  "secretsNoticeFallback": "{appName} keeps passwords and tokens in an encrypted file in its data folder because the system keychain {why}. This keeps them out of plain sight, but programs running under your account can still read them. Settings → Profile → Privacy shows where they are.",
+  "secretsNoticeFallback": "{appName} keeps passwords in an encrypted file: the system keychain {why}.",
   "@secretsNoticeFallback": {
     "description": "One-time banner when the OS keychain does not work (CORE-007). {why} is one of secretsWhy*.",
     "placeholders": {
@@ -11204,9 +11220,9 @@
   "sourcesErrorPathNotFound": "The folder was not found. It may have been moved or renamed, or the drive is disconnected.",
   "sourcesErrorPermission": "Access denied. Check the permissions of the folder or the share.",
   "sourcesErrorRsaDisabled": "The server or the key uses RSA, and RSA keys are turned off in Settings → Library & sources. Turn them on or use an ed25519 or ECDSA key.",
-  "sourcesErrorSecretLocked": "The password could not be saved or read: the system keychain is locked. Unlock it (for example in Passwords and Keys) and try again.",
-  "sourcesErrorSecretStore": "The password could not be saved or read: the system keychain is locked or unavailable.",
-  "sourcesErrorSecretTimeout": "The password could not be saved or read: the system keychain did not respond. Restart the app; if the keychain still does not respond, passwords will be kept in an encrypted file instead.",
+  "sourcesErrorSecretLocked": "The system keychain is locked. Unlock it and try again.",
+  "sourcesErrorSecretStore": "The system keychain gave no access. Try again.",
+  "sourcesErrorSecretTimeout": "The system keychain did not respond. Try again.",
   "sourcesErrorServerOld": "This server is an old version and does not let your devices in by itself. Update it, or sign in once with the password.",
   "sourcesErrorShareNotFound": "The server has no shared folder with this name. Tap “Choose folder” and pick it from the list.",
   "@sourcesErrorShareNotFound": {
@@ -11216,7 +11232,7 @@
   "sourcesErrorSourceMissing": "This source no longer exists. It may have been removed meanwhile.",
   "sourcesErrorTimedOut": "The server did not answer in time. The network may be slow or the server busy.",
   "sourcesErrorUnreachable": "The server cannot be reached. Check that it is turned on and on the same network.",
-  "sourcesErrorUnsupported": "This kind of source is not supported on this device (a system component may be missing).",
+  "sourcesErrorUnsupported": "This kind of source does not work on this device.",
   "sourcesFactDevices": "Your other devices",
   "@sourcesFactDevices": {
     "description": "A fact of a source: whether it follows to the paired devices."
@@ -11687,12 +11703,20 @@
       }
     }
   },
+  "sourcesRelinkOtherServer": "This is another server. Sign in to the one this source uses.",
+  "@sourcesRelinkOtherServer": {
+    "description": "Signing in again to a Plex, Jellyfin or Emby source led to another server than the one of the source"
+  },
   "sourcesRemoveDownloads": "Copies downloaded from it to this device will be deleted.",
   "sourcesRemoveEverywhere": "It will also disappear from your other devices.",
   "@sourcesRemoveEverywhere": {
     "description": "Added to the confirmation of removing a source that syncs between devices."
   },
   "sourcesRescan": "Rescan",
+  "sourcesScanQueued": "This source will be scanned after the current scan.",
+  "@sourcesScanQueued": {
+    "description": "Short message: Rescan of one source was pressed while another source is being scanned"
+  },
   "sourcesSecretFallback": "Passwords are stored in an encrypted file because the system keychain {why}. To keep them in the keychain, turn it on or unlock it and restart {appName}.",
   "@sourcesSecretFallback": {
     "description": "Sources screen: why passwords are in the encrypted file and the one fix (BUG-013). {why} is one of secretsWhy*; the core's own message is folded under Details.",

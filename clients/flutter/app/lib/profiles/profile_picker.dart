@@ -25,10 +25,17 @@ import 'profile_flows.dart';
 /// The picker as a whole screen: at start ([onDone] closes it) or pushed
 /// from Settings (pops after a switch).
 class ProfilePickerScreen extends StatelessWidget {
-  const ProfilePickerScreen({super.key, this.atStart = false});
+  const ProfilePickerScreen({
+    super.key,
+    this.atStart = false,
+    this.canLeave = true,
+  });
 
   /// Shown instead of the app at start; otherwise a pushed page.
   final bool atStart;
+
+  /// False: pushed right after joining, there is nowhere to go back to.
+  final bool canLeave;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +87,7 @@ class ProfilePickerScreen extends StatelessWidget {
     return Scaffold(
       key: ValueKey(atStart ? 'profile-picker-start' : 'profile-picker'),
       // The page says itself what it is: only the way back above it.
-      appBar: atStart ? null : AppBar(),
+      appBar: atStart || !canLeave ? null : AppBar(),
       body: picker,
     );
   }

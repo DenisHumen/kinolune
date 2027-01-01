@@ -98,6 +98,10 @@ class _SearchScreenState extends State<SearchScreen> {
   SearchHistory? _history;
   MusicSearchIndex? _music;
   ValueNotifier<int>? _focusRequests;
+  LibraryTicks? _ticks;
+
+  /// The library changed while another section was open.
+  bool _stale = false;
 
   /// The TV can listen (a system speech recognizer).
   bool _voice = false;
@@ -143,6 +147,7 @@ class _SearchScreenState extends State<SearchScreen> {
       });
     }
     _shown = shown;
+    if (shown && _stale) _libraryChanged();
     // Ctrl/Cmd+K, «/» and the menu ask for the field (UI-045).
     final requests = context
         .findAncestorStateOfType<AppShellState>()
@@ -159,6 +164,7 @@ class _SearchScreenState extends State<SearchScreen> {
       services.preferences,
       key: services.profileControl.searchHistoryKey,
     )..load();
+    _ticks = LibraryTicks(services.libraryChanges(), _libraryChanged);
     if (widget.initialQuery.trim().isNotEmpty) {
       _search!.submit(widget.initialQuery);
       _whenFound();
@@ -174,6 +180,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_typeToSearch);
     _focusRequests?.removeListener(_onFocusRequest);
+    _ticks?.dispose();
     _search?.dispose();
     _history?.dispose();
     _music?.dispose();
@@ -233,6 +240,16 @@ class _SearchScreenState extends State<SearchScreen> {
   void _fromHistory(String q) {
     _setText(q);
     _submit(q);
+  }
+
+  /// Found titles come and go with the library.
+  void _libraryChanged() {
+    final search = _search;
+    if (!mounted || search == null) return;
+    _stale = !_shown;
+    if (_stale) return;
+    // What is being searched now may have missed the change.
+    search.busy ? _ticks?.again() : unawaited(search.refresh());
   }
 
   /// What is shown may have changed: the same query once more.
@@ -1146,6 +1163,25 @@ class SearchAllScreen extends StatefulWidget {
 
 class _SearchAllScreenState extends State<SearchAllScreen> {
   late Future<SearchHits?> _hits = widget.load();
+  LibraryTicks? _ticks;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Channels are of the network, not of the library.
+    if (widget.section == SearchSection.channels) return;
+    _ticks ??= LibraryTicks(
+      Services.of(context).libraryChanges(),
+      // Not read: the old results stay.
+      () => unawaited(_again().onError<Object>((_, _) {})),
+    );
+  }
+
+  @override
+  void dispose() {
+    _ticks?.dispose();
+    super.dispose();
+  }
 
   /// The same results once more; the old ones stay on screen meanwhile.
   Future<void> _again() async {
@@ -1172,6 +1208,23 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
           final Widget body;
           if (snap.connectionState != ConnectionState.done) {
             body = const WaitingRows();
+          } else if (snap.hasError) {
+            body = SizedBox(
+              height: 300,
+              child: EmptyState(
+                icon: Icons.error_outline,
+                title: l.searchFailed,
+                action: KButton(
+                  key: const ValueKey('search-all-retry'),
+                  autofocus: d.isTv,
+                  icon: Icons.refresh_rounded,
+                  label: l.commonScreenErrorRetry,
+                  onPressed: () => setState(() {
+                    _hits = widget.load();
+                  }),
+                ),
+              ),
+            );
           } else if (hits == null || hits.items.isEmpty) {
             body = SizedBox(
               height: 260,
@@ -1298,6 +1351,11 @@ class _HistoryListState extends State<_HistoryList> {
                     removeNode: _nodeOf(q),
                   ),
                 TextButton(
+                  // As tall as a chip: the lines stand at one distance.
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   onPressed: widget.onClear,
                   child: Text(l.searchHistoryClear),
                 ),

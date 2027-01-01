@@ -47,6 +47,10 @@ fn other(message: impl Into<String>) -> SourcesError {
     }
 }
 
+fn no_quick_connect() -> SourcesError {
+    other("no such Quick Connect request")
+}
+
 fn catalog_error(e: c::Error) -> SourcesError {
     other(e.to_string())
 }
@@ -131,7 +135,9 @@ struct Play {
 pub struct CoreJellyfin {
     catalog: Arc<c::Catalog>,
     sources: Arc<s::SourceManager>,
-    pending: Mutex<HashMap<u64, s::QuickConnect>>,
+    /// Quick Connect requests by handle; `None` while one is on the network
+    /// (without the entry it was cancelled).
+    pending: Mutex<HashMap<u64, Option<s::QuickConnect>>>,
     next: AtomicU64,
     plays: Mutex<HashMap<String, Play>>,
 }
@@ -220,7 +226,8 @@ impl CoreJellyfin {
 
     /// Signs in to a server of kind `server` (`jellyfin` or `emby`) with a
     /// user name and password and adds it as a source (`addresses`: the
-    /// main one first, then others to try).
+    /// main one first, then others to try), or with `source_id` signs that
+    /// source in again (its name and libraries stay).
     #[allow(clippy::too_many_arguments)]
     pub fn sign_in(
         &self,
@@ -231,6 +238,7 @@ impl CoreJellyfin {
         device_name: String,
         name: Option<String>,
         libraries: Vec<String>,
+        source_id: Option<i64>,
     ) -> JfResult<CoreManagedSource> {
         let account = s::JellyfinAccount::sign_in_to(
             server_kind(&server)?,
@@ -239,10 +247,24 @@ impl CoreJellyfin {
             username.trim(),
             &SecretString::new(password),
         )?;
-        Ok(self
-            .sources
-            .create_jellyfin(account, name.as_deref(), libraries)?
-            .into())
+        self.signed_in(account, name, libraries, source_id)
+    }
+
+    /// The source of a finished sign-in: a new one, or `source_id`.
+    fn signed_in(
+        &self,
+        account: s::JellyfinAccount,
+        name: Option<String>,
+        libraries: Vec<String>,
+        source_id: Option<i64>,
+    ) -> JfResult<CoreManagedSource> {
+        let source = match source_id {
+            Some(id) => self.sources.relink_jellyfin(id, account)?,
+            None => self
+                .sources
+                .create_jellyfin(account, name.as_deref(), libraries)?,
+        };
+        Ok(source.into())
     }
 
     /// Starts a Quick Connect sign-in: show the code, then poll.
@@ -261,37 +283,69 @@ impl CoreJellyfin {
         self.pending
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(handle, qc);
+            .insert(handle, Some(qc));
         Ok(out)
+    }
+
+    /// Takes the Quick Connect of `handle` out for a request. The request
+    /// runs without the lock: [`quick_connect_cancel`](Self::quick_connect_cancel)
+    /// is called on the UI thread and must not wait for the network
+    /// (BUG-735).
+    fn take_quick_connect(&self, handle: u64) -> JfResult<s::QuickConnect> {
+        self.pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&handle)
+            .and_then(Option::take)
+            .ok_or_else(no_quick_connect)
+    }
+
+    /// Puts a Quick Connect back after
+    /// [`take_quick_connect`](Self::take_quick_connect); `false` if it was
+    /// cancelled meanwhile (then it is dropped).
+    fn put_back_quick_connect(&self, handle: u64, qc: s::QuickConnect) -> bool {
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        match pending.get_mut(&handle) {
+            Some(slot) => {
+                *slot = Some(qc);
+                true
+            }
+            None => false,
+        }
     }
 
     /// Whether the code of `handle` has been approved.
     pub fn quick_connect_poll(&self, handle: u64) -> JfResult<bool> {
-        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
-        let qc = pending
-            .get_mut(&handle)
-            .ok_or_else(|| other("no such Quick Connect request"))?;
-        Ok(qc.poll()?)
+        let mut qc = self.take_quick_connect(handle)?;
+        let result = qc.poll();
+        if !self.put_back_quick_connect(handle, qc) {
+            return Err(no_quick_connect());
+        }
+        Ok(result?)
     }
 
-    /// Finishes an approved Quick Connect sign-in and adds the source.
+    /// Finishes an approved Quick Connect sign-in and adds the source, or
+    /// with `source_id` signs that source in again. The request ends unless
+    /// this fails.
     pub fn quick_connect_finish(
         &self,
         handle: u64,
         name: Option<String>,
         libraries: Vec<String>,
+        source_id: Option<i64>,
     ) -> JfResult<CoreManagedSource> {
-        let qc = self
-            .pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&handle)
-            .ok_or_else(|| other("no such Quick Connect request"))?;
-        let account = qc.finish()?;
-        Ok(self
-            .sources
-            .create_jellyfin(account, name.as_deref(), libraries)?
-            .into())
+        let qc = self.take_quick_connect(handle)?;
+        let added = qc
+            .finish()
+            .map_err(SourcesError::from)
+            .and_then(|account| self.signed_in(account, name, libraries, source_id));
+        if added.is_err() {
+            // The approved code can be used again once the network is back.
+            self.put_back_quick_connect(handle, qc);
+        } else {
+            self.quick_connect_cancel(handle);
+        }
+        added
     }
 
     /// Forgets a Quick Connect request.
@@ -640,7 +694,100 @@ fn resolution_for(kbps: u32) -> Option<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    use std::net::TcpListener;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::time::Duration;
+
     use super::*;
+
+    /// A server that answers a request with the next of `answers`; the
+    /// last one only once the test sends on the returned sender. The
+    /// receiver tells when that last request came in.
+    fn held_server(answers: Vec<&'static str>) -> (String, Receiver<()>, Sender<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (asked, was_asked) = channel();
+        let (release, released) = channel();
+        std::thread::spawn(move || {
+            let last = answers.len() - 1;
+            for (i, body) in answers.into_iter().enumerate() {
+                let (stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream);
+                let mut len = 0;
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(':')
+                        && name.eq_ignore_ascii_case("content-length")
+                    {
+                        len = value.trim().parse().unwrap();
+                    }
+                }
+                reader.read_exact(&mut vec![0; len]).unwrap();
+                if i == last {
+                    asked.send(()).unwrap();
+                    let _ = released.recv();
+                }
+                let _ = write!(
+                    reader.get_mut(),
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                     Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        (base, was_asked, release)
+    }
+
+    /// BUG-735: leaving the form does not wait for a poll on the network.
+    #[test]
+    fn cancel_does_not_wait_for_a_quick_connect_poll() {
+        const CODE: &str = r#"{"Authenticated":false,"Secret":"s","Code":"123456"}"#;
+        let (base, asked, release) = held_server(vec![
+            r#"{"Id":"1","ServerName":"Home","ProductName":"Jellyfin Server"}"#,
+            CODE,
+            CODE,
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = c::Catalog::open(dir.path().join("library.db")).unwrap();
+        let sources =
+            s::SourceManager::open(catalog.path(), Arc::new(pa_secrets::MemoryStore::new()))
+                .unwrap();
+        let core = Arc::new(CoreJellyfin {
+            catalog: Arc::new(catalog),
+            sources: Arc::new(sources),
+            pending: Mutex::new(HashMap::new()),
+            next: AtomicU64::new(1),
+            plays: Mutex::new(HashMap::new()),
+        });
+        let handle = core
+            .quick_connect_start(vec![base], "Test".into())
+            .unwrap()
+            .handle;
+        let poll = std::thread::spawn({
+            let core = Arc::clone(&core);
+            move || core.quick_connect_poll(handle)
+        });
+        asked.recv_timeout(Duration::from_secs(10)).unwrap();
+        let (done, is_done) = channel();
+        std::thread::spawn({
+            let core = Arc::clone(&core);
+            move || {
+                core.quick_connect_cancel(handle);
+                let _ = done.send(());
+            }
+        });
+        let cancelled = is_done.recv_timeout(Duration::from_secs(5));
+        release.send(()).unwrap();
+        cancelled.expect("cancel waited for the request");
+        // The answer of the poll does not bring the request back.
+        assert_eq!(poll.join().unwrap(), Err(no_quick_connect()));
+        assert!(core.pending.lock().unwrap().is_empty());
+    }
 
     #[test]
     fn quality_steps() {

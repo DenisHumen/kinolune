@@ -66,6 +66,21 @@ The clip is the Sintel trailer, (c) Blender Foundation, durian.blender.org,
 Creative Commons Attribution 3.0, re-encoded at a lower resolution. The
 attribution is in the film's description ("More").
 
+ACCOUNT AND KINOLUNE+ (OPTIONAL)
+The app plays the user's own library without an account.
+- Sign-in: Settings > Kinolune+ > Account, or the buttons on an empty Home,
+  with Apple or Google. The TV shows a QR code and a short code; the sign-in
+  is finished on a phone. Any Apple Account will do, no test account is needed.
+- What it is for: with a Kinolune+ subscription the library and the watch
+  progress of the user's other devices come to the TV by themselves, and the
+  user's own home server opens away from home.
+- Nothing is sold on Apple TV: no prices and no links to a purchase. The
+  subscription is an In-App Purchase in the Kinolune app for iPhone and iPad.
+- "Delete account" is on the same page, after signing in.
+
+PRIVACY POLICY AND LICENCES
+Settings > About > Privacy Policy and Settings > About > Licences.
+
 TWITCH
 tvOS has no web view, so the official Twitch embedded player cannot be used.
 The app therefore plays live streams and past broadcasts itself, with AVPlayer.
@@ -84,4 +99,5 @@ FFmpeg and mpv are used as dynamic libraries under LGPL-2.1.
 - **Twitch на Apple TV.** Заметка намеренно прямая ([ADR-0246](../adr/0246-tvos-store-native-twitch.md)): отказ вероятен, пробуем один раз. Если отклонят — `PA_TVOS_TWITCH=off` и новая сборка; раздел Twitch в заметке тогда заменить на «The app shows a QR code of the channel and plays no Twitch video».
 - **Mac App Store.** Сейчас песочница выключена ([ADR-0089](../adr/0089-macos-app-packaging.md)), такую сборку магазин не примет. Раздел для Mac пригодится после решения о песочнице.
 - **Kinolune+.** Раздел о подписке и аккаунте верен, только когда продажа включена подписанным конфигом (`plus.enabled` для iOS), на сервере стоит ключ входа через Apple, а сборка сделана с `KINOLUNE_PLUS_MODE=live`. Проверяющий покупает в песочнице Apple, сервер её принимает. Обе подписки отправляются на проверку вместе с первой версией приложения.
+- **Kinolune+ на Apple TV.** Раздел об аккаунте верен для сборки с адресом сервера аккаунтов; без него строки «Account» нет, и раздел надо убрать. Решить до отправки: одна общая запись с iPhone (Universal Purchase, подписка одна на все платформы) или своя покупка на Apple TV. Правило 3.1.3(b) разрешает подписку, купленную в другом месте, если её можно купить и внутри приложения; примет ли Apple отдельную запись без покупки, по коду не узнать.
 - **Анкеты:** [приватность](store-privacy.md), [шифрование](export-compliance.md).

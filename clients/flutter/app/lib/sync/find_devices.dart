@@ -338,7 +338,9 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
     if (several) {
       unawaited(
         nav.push(
-          MaterialPageRoute<void>(builder: (_) => const ProfilePickerScreen()),
+          MaterialPageRoute<void>(
+            builder: (_) => const ProfilePickerScreen(canLeave: false),
+          ),
         ),
       );
     }

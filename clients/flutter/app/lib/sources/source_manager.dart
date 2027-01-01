@@ -498,6 +498,11 @@ class SourceException implements Exception {
   /// Technical message (secrets masked), shown under "Details".
   final String detail;
 
+  /// BUG-732: says nothing about a sign-in that is waited for: the next poll
+  /// may get through.
+  bool get passes =>
+      code == SourceErrorCode.unreachable || code == SourceErrorCode.timedOut;
+
   @override
   String toString() => 'SourceException(${code.name}: $detail)';
 }
