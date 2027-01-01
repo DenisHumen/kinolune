@@ -172,7 +172,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     });
   }
 
-  void _next() => _last || _only ? widget.onFinish() : _go(1);
+  void _next() {
+    // BUG-748: the last button is «Открыть главную», also from Settings.
+    if (_last) {
+      (widget.onWatch ?? widget.onFinish)();
+    } else {
+      _only ? widget.onFinish() : _go(1);
+    }
+  }
 
   void _back() => _go(-1);
 

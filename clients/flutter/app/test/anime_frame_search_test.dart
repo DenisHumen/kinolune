@@ -82,6 +82,14 @@ Future<AppServices> _services(_FrameLib lib, {Preferences? prefs}) async {
   return s;
 }
 
+/// With the clock of the computer: an app built with the anime database
+/// copies it to the disk first, and the clock of a test never gets there.
+Future<AppServices> _started(
+  WidgetTester t,
+  _FrameLib lib, {
+  Preferences? prefs,
+}) async => (await t.runAsync(() => _services(lib, prefs: prefs)))!;
+
 void main() {
   setUpAll(() async {
     await loadAppFonts();
@@ -153,7 +161,7 @@ void main() {
     testWidgets('the home notice: «Понятно» lets frames go ($name)', (t) async {
       setSurface(t, size, dpr: name == 'phone' ? 2 : 1);
       final lib = _FrameLib();
-      final s = await _services(lib);
+      final s = await _started(t, lib);
       await t.pumpWidget(testApp(s, formFactor: ff, section: Section.home));
       await settle(t, 8);
       final card = find.byKey(const ValueKey('home-frame-search-notice'));
@@ -188,7 +196,7 @@ void main() {
   testWidgets('the home notice: «Выключить» turns it off', (t) async {
     setSurface(t, const Size(1280, 800));
     final lib = _FrameLib();
-    final s = await _services(lib);
+    final s = await _started(t, lib);
     await t.pumpWidget(testApp(s, section: Section.home));
     await settle(t, 8);
     final off = find.byKey(const ValueKey('frame-search-notice-off'));
@@ -211,7 +219,7 @@ void main() {
 
   testWidgets('the page of a title the frames recognised says so', (t) async {
     setSurface(t, const Size(1280, 800));
-    final s = await _services(_FrameLib(pending: 0));
+    final s = await _started(t, _FrameLib(pending: 0));
     await t.pumpWidget(testApp(s, section: Section.movies));
     await settle(t, 8);
     final context = t.element(find.byType(AppShell));

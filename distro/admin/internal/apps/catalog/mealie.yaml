@@ -12,6 +12,10 @@ x-kinolune:
   license: AGPL-3.0
   site: https://mealie.io
   web: { port: 9925 }
+  what:
+    en: Recipes
+    ru: Рецепты
+    uk: Рецепти
   about:
     en: Family recipes, a menu for the week and a shopping list.
     ru: Семейные рецепты, меню на неделю и список покупок.

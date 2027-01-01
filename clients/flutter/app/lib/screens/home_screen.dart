@@ -74,6 +74,7 @@ import 'onboarding_screen.dart' show FoundNearbyButton, openOnboarding;
 import 'own_videos.dart';
 import 'playback.dart';
 import 'routes.dart';
+import 'search_start.dart' show searchCardMenu;
 import 'server_setup_screen.dart' show ServerFoundBanner;
 import 'sources_screen.dart';
 import 'title_banner.dart';
@@ -1327,8 +1328,8 @@ class _PosterShelf extends StatelessWidget {
           preview: false,
           onTap: () => openItem(context, items[i]),
           // UI-012: «Исправить распознавание» right from the home screen.
-          onContextMenu: (p) =>
-              showLibraryItemMenu(context, items[i], position: p),
+          // BUG-747: it knows whether the title is watched.
+          onContextMenu: (p) => searchCardMenu(context, items[i], p),
         ),
       ),
     );
