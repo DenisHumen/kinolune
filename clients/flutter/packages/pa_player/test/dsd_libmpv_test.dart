@@ -305,6 +305,15 @@ void main() {
     await _until(plays, 'the new queue');
     expect(dop(), isFalse);
     expect(engine.player.state.playlist.medias, hasLength(2));
+    expect(engine.state.value.playlistIndex, 1);
+
+    // And right after it.
+    await engine.setVolume(100);
+    await engine.open(['/d.dsf', '/e.dsf'], index: 1);
+    await engine.setVolume(30);
+    await _until(plays, 'the third queue');
+    expect(dop(), isFalse);
+    expect(engine.state.value.playlistIndex, 1);
   }, skip: skip);
 
   test('DoP without the device is silent', () async {

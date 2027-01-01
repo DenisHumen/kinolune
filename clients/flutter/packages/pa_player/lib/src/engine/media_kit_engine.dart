@@ -1189,8 +1189,13 @@ class MediaKitEngine
   /// before it cannot be opened anew.
   Future<void>? _opening;
 
+  /// What was handed to libmpv last. media_kit forgets the queue while it
+  /// opens one, until libmpv tells it back.
+  ({mk.Playlist queue, bool play})? _handed;
+
   Future<void> _openNow(mk.Playlist queue, {required bool play}) async {
     final rates = _dopRates;
+    _handed = (queue: queue, play: play);
     final opening = _opening = _player.open(queue, play: play);
     try {
       await opening;
@@ -1287,7 +1292,9 @@ class MediaKitEngine
 
   Future<void> _openAgain(List<int> dopRates, {int? index, bool? play}) async {
     final s = _state.value;
-    final medias = _player.state.playlist.medias;
+    final known = _player.state.playlist.medias;
+    final handed = known.isEmpty ? _handed : null;
+    final medias = handed?.queue.medias ?? known;
     _dopRates = dopRates;
     if (medias.isEmpty) return;
     // What else the queue holds stays as it is.
@@ -1298,7 +1305,10 @@ class MediaKitEngine
           null => m.uri,
         },
     ];
-    final at = index ?? s.playlistIndex.clamp(0, medias.length - 1);
+    final at =
+        index ??
+        handed?.queue.index ??
+        s.playlistIndex.clamp(0, medias.length - 1);
     final start = index == null && !s.completed ? s.position : Duration.zero;
     _guard.opening(start);
     _openIndex = at;
@@ -1313,7 +1323,7 @@ class MediaKitEngine
               start: i == at && start > Duration.zero ? start : null,
             ),
         ], index: at),
-        play: play ?? s.playing,
+        play: play ?? handed?.play ?? s.playing,
       );
       _startsInside = start > Duration.zero;
     } finally {
@@ -1383,7 +1393,10 @@ class MediaKitEngine
   }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() {
+    if (_handed case final h?) _handed = (queue: h.queue, play: false);
+    return _player.pause();
+  }
 
   @override
   Future<void> seek(Duration position) async {
@@ -1538,7 +1551,10 @@ class MediaKitEngine
   }
 
   @override
-  Future<void> removeAt(int index) => _player.remove(index);
+  Future<void> removeAt(int index) {
+    _handed = null;
+    return _player.remove(index);
+  }
 
   @override
   Future<void> move(int from, int to) {

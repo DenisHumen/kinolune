@@ -66,7 +66,8 @@ fn ask(wanted: &[u32]) -> windows::core::Result<ExclusiveRates> {
                 })
         };
         Ok(ExclusiveRates {
-            device: name,
+            // libmpv knows it without the part all outputs share.
+            device: name.trim_start_matches("{0.0.0.00000000}.").to_owned(),
             rates: wanted.iter().copied().filter(|r| takes(*r)).collect(),
         })
     }
@@ -117,6 +118,7 @@ mod tests {
         let ExclusiveRates { device, rates } = exclusive_rates(&wanted);
         let taken = rates;
         assert!(taken.is_empty() || !device.is_empty());
+        assert!(!device.contains("}."), "{device}");
         assert!(taken.iter().all(|r| wanted.contains(r)));
         assert!(!taken.contains(&7));
         assert!(exclusive_rates(&[]).rates.is_empty());

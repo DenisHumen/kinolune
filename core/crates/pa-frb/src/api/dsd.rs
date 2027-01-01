@@ -36,8 +36,8 @@ pub fn dsd_stream_info(url: String) -> Option<DsdStream> {
 /// What the default output takes for one program alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExclusiveRates {
-    /// The id Windows gives the device (`{0.0.0.00000000}.{…}`): the answer
-    /// is about this one, and another may be the default a moment later.
+    /// The id of the device (`{…}`): the answer is about this one, and
+    /// another may be the default a moment later.
     pub device: String,
     /// Hz.
     pub rates: Vec<u32>,

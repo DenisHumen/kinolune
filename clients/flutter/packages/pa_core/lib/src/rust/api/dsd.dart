@@ -58,8 +58,8 @@ class DsdStream {
 
 /// What the default output takes for one program alone.
 class ExclusiveRates {
-  /// The id Windows gives the device (`{0.0.0.00000000}.{…}`): the answer
-  /// is about this one, and another may be the default a moment later.
+  /// The id of the device (`{…}`): the answer is about this one, and
+  /// another may be the default a moment later.
   final String device;
 
   /// Hz.
