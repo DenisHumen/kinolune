@@ -371,9 +371,11 @@ void main() {
     expect(account.cloudAllowed, isFalse);
     expectShown(t, plus: false);
     expect(await relayGranted(), isFalse);
-    // It asks again until it is answered (BUG-727).
+    // It asks again until it is answered (BUG-727), and a few times more
+    // whether it was renewed (BUG-801).
     backend.offline = false;
     await account.refresh();
+    await account.signOut();
   });
 
   testWidgets('BUG-790: a server that came later and a network that is back '
