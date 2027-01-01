@@ -51,9 +51,9 @@ void main() {
       final (person, titles) = await _somebody(s);
       expect(person.name, 'Clara Vey');
       expect(titles, hasLength(person.titles));
-      await t.pumpWidget(
-        testApp(s, formFactor: form, home: const SearchScreen(initialQuery: 'vey')),
-      );
+      await t.pumpWidget(testApp(s, formFactor: form, section: Section.search));
+      await settle(t, 8);
+      await t.enterText(find.byType(EditableText).first, 'vey');
       await settle(t, 12);
       final card = find.byKey(const ValueKey('search-people-0'));
       expect(card, findsOneWidget);
