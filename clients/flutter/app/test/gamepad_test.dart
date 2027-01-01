@@ -38,6 +38,10 @@ class _Actions implements PadActions {
   @override
   void back() => calls.add('back');
   @override
+  bool okRight = false;
+  @override
+  void padFound() => calls.add('found');
+  @override
   void padLost({required bool drove}) => calls.add('lost $drove');
   @override
   void scroll(double by) => scrolled += by;
@@ -46,6 +50,8 @@ class _Actions implements PadActions {
 void main() {
   late StreamController<PadInput> pad;
   late StreamController<String> lost;
+  late StreamController<void> found;
+  var now = DateTime(2027);
   late GamepadInput input;
   late List<String> keys;
   late _Actions actions;
@@ -64,10 +70,13 @@ void main() {
     actions = _Actions(playing: playing);
     pad = StreamController<PadInput>.broadcast(sync: true);
     lost = StreamController<String>.broadcast(sync: true);
+    found = StreamController<void>.broadcast(sync: true);
     input = GamepadInput(
       actions: actions,
       input: pad.stream,
       lost: lost.stream,
+      found: found.stream,
+      now: () => now,
       focused: () => front,
     )..start();
     addTearDown(input.stop);
@@ -120,6 +129,41 @@ void main() {
     lost.add('one');
     await t.pump();
     expect(gamepadDrives.value, isFalse);
+  });
+
+  testWidgets('DSN-073: «OK» is the right button for who wants it', (t) async {
+    await start(t);
+    actions.okRight = true;
+    down(GamepadButton.b);
+    // The setting changes under the thumb: what went down comes up.
+    actions.okRight = false;
+    up(GamepadButton.b);
+    await t.pump();
+    final ok = LogicalKeyboardKey.gameButtonA.keyLabel;
+    final back = LogicalKeyboardKey.gameButtonB.keyLabel;
+    expect(keys, ['+$ok', '-$ok']);
+    keys.clear();
+    actions.okRight = true;
+    down(GamepadButton.a);
+    up(GamepadButton.a);
+    await t.pump();
+    expect(keys, ['+$back', '-$back']);
+  });
+
+  testWidgets('DSN-073: a gamepad that was there all along is not new', (
+    t,
+  ) async {
+    await start(t);
+    found.add(null);
+    expect(actions.calls, isEmpty);
+    now = now.add(GamepadInput.alreadyThere);
+    // Behind a game.
+    front = false;
+    found.add(null);
+    expect(actions.calls, isEmpty);
+    front = true;
+    found.add(null);
+    expect(actions.calls, ['found']);
   });
 
   // BUG-407: the app listens while its widgets are made; the first of them

@@ -83,6 +83,7 @@ class _TvHoldHintState extends State<TvHoldHint> {
       return;
     }
     final services = Services.read(context);
+    if (!services.tvMode.hints.value) return;
     final prefs = services.preferences;
     final now = services.clock();
     final last = DateTime.tryParse(

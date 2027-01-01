@@ -177,6 +177,7 @@ class PlayerScreen extends StatefulWidget {
     this.tvActions,
     this.tvChanges,
     this.gamepad,
+    this.gamepadOkRight = false,
     this.onSubtitleSettings,
     this.arrowChapters = false,
     this.onArrowDown,
@@ -316,6 +317,9 @@ class PlayerScreen extends StatefulWidget {
 
   /// Whether a gamepad is what the person presses now; null: there is none.
   final ValueListenable<bool>? gamepad;
+
+  /// «OK» of that gamepad is its right button, not the lower one.
+  final bool gamepadOkRight;
 
   /// When [tvActions] may be others.
   final Listenable? tvChanges;
@@ -3381,9 +3385,8 @@ class PlayerScreenState extends State<PlayerScreen>
         showFeedback(
           OsdFeedback(
             icon: Icons.zoom_in_rounded,
-            label: PaPlayerStrings.of(
-              context,
-            ).times((pinchScale.value * 10).round() / 10),
+            label: PaPlayerStrings.of(context)
+                .times((pinchScale.value * 10).round() / 10),
           ),
         );
         return;
@@ -3605,6 +3608,7 @@ class _SkipButtonLayer extends StatelessWidget {
             focusNode: state._skipFocus,
             lit: tv,
             gamepad: state.widget.gamepad?.value ?? false,
+            okRight: state.widget.gamepadOkRight,
           ),
         );
       },
@@ -3930,9 +3934,8 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: PaTokens.textSecondary);
+    final style = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: PaTokens.textSecondary);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -4862,9 +4865,8 @@ class _ChapterLine extends StatelessWidget {
               ),
             if (ends)
               Text(
-                PlayerBarStrings.of(
-                  context,
-                ).endsAt(endsAtLabel(context, state.now.value, s)),
+                PlayerBarStrings.of(context)
+                    .endsAt(endsAtLabel(context, state.now.value, s)),
                 key: const ValueKey('osd-ends-at'),
                 style: style,
               ),

@@ -145,6 +145,41 @@ void main() {
     await close(t);
   });
 
+  testWidgets('DSN-073: a television that is switched on opens the mode', (
+    t,
+  ) async {
+    final (mode, desk, _) = await open(t, [_desk], chosen: 'tv');
+    desk.all = [_desk, _tele];
+    desk.changed!();
+    await settle(t, 60);
+    expect(mode.on, isFalse, reason: 'nobody asked for it');
+    desk.all = [_desk];
+    await mode.setOpenOnDevice(true);
+    await settle(t, 4);
+    // The computer slept: every monitor was away for a moment.
+    desk.all = [];
+    desk.changed!();
+    await settle(t, 4);
+    desk.all = [_desk, _tele];
+    desk.changed!();
+    await settle(t, 60);
+    expect(mode.on, isFalse, reason: 'it only woke up');
+    // Another monitor is no television of the mode.
+    desk.all = [_desk];
+    desk.changed!();
+    await settle(t, 4);
+    desk.all = [_desk, const TvDisplay(id: 'second', width: 1, height: 1)];
+    desk.changed!();
+    await settle(t, 60);
+    expect(mode.on, isFalse, reason: 'another monitor');
+    desk.all = [...desk.all, _tele];
+    desk.changed!();
+    await settle(t, 60);
+    expect(mode.on, isTrue);
+    expect(desk.calls, ['move tv', 'full true']);
+    await close(t);
+  });
+
   testWidgets('not there today: the mode opens where the window is', (t) async {
     final (mode, desk, preferences) = await open(t, [_desk], chosen: 'tv');
     mode.toggle();

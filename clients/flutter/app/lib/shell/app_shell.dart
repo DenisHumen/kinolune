@@ -258,6 +258,15 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   /// wherever the library can keep personal media.
   bool get showPersonal => _services?.personal != null;
 
+  /// DSN-073: on a TV everybody in the room sees the bar; «Personal» is in it
+  /// when the person wants so, and while it is open.
+  bool get _personalInMenu =>
+      !KDensity.of(context).isTv ||
+      _section == Section.personal ||
+      (_services?.tvMode.personalTab.value ?? false);
+
+  void _onPersonalTab() => setState(() {});
+
   /// Sections of the sidebar, rail and TV menu, in order.
   List<Section> get menuSections => [
     Section.home,
@@ -266,7 +275,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     if (_showTwitch) Section.twitch,
     if (_showMusic && !_booksAlone) Section.music,
     if (_showBooks && !_booksWithMusic) Section.audiobooks,
-    if (showPersonal) Section.personal,
+    if (showPersonal && _personalInMenu) Section.personal,
     Section.search,
     Section.settings,
   ];
@@ -551,6 +560,8 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       _services?.profileControl.removeListener(_onShowTwitch);
       _services?.profileControl.removeListener(_onLock);
       _services?.audiobooks.shown.removeListener(_onShowBooks);
+      _services?.tvMode.personalTab.removeListener(_onPersonalTab);
+      services.tvMode.personalTab.addListener(_onPersonalTab);
       services.audiobooks.shown.addListener(_onShowBooks);
       _showBooks = services.audiobooks.shown.value;
       // UI-076: «Аудиокниги» is in the menu from the first frame.
@@ -689,6 +700,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     _services?.profileControl.removeListener(_onShowTwitch);
     _services?.profileControl.removeListener(_onLock);
     _services?.audiobooks.shown.removeListener(_onShowBooks);
+    _services?.tvMode.personalTab.removeListener(_onPersonalTab);
     unawaited(_musicSub?.cancel());
     _tv?.dispose();
     _share?.dispose();

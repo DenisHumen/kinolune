@@ -218,6 +218,22 @@ abstract class Preferences {
   /// DSN-063: the monitor of the TV mode, by its own id; absent = never asked.
   static const tvDisplay = 'tv_display';
 
+  /// DSN-073: 'true': «Personal» is a tab of the top bar of a TV; absent = it
+  /// opens from the screen of the profiles.
+  static const tvPersonalTab = 'tv_personal_tab';
+
+  /// DSN-073: 'true': a gamepad or a television that was just connected opens
+  /// the TV mode of a computer; absent = nothing happens.
+  static const tvOpenOnDevice = 'tv_open_on_device';
+
+  /// DSN-073: 'true': «OK» is the right button of a gamepad and Back the
+  /// lower one; absent = the other way round.
+  static const tvPadOkRight = 'tv_pad_ok_right';
+
+  /// DSN-073: 'false': no hints of what the remote can do besides; absent =
+  /// one in an evening.
+  static const tvHints = 'tv_hints';
+
   /// DSN-075: 'true': subtitles for the part heard again after a skip back.
   static const tvCaptionsAfterSkip = 'tv_captions_after_skip';
 
