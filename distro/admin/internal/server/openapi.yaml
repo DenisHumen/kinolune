@@ -371,7 +371,8 @@ components:
         start: {type: string, format: date-time}
         end: {type: string, format: date-time}
         state: {type: string, enum: [running, ok, failed, stopped, cut], description: "`stopped`: by a person; `cut`: the server went down in the middle"}
-        error: {type: string, description: Why it failed}
+        error: {type: string, description: "Why it failed, in the words of the program"}
+        code: {type: string, description: "The code of that error, if it has one: as in the answers of this API or of the update agent"}
         can_stop: {type: boolean}
         progress: {type: number, description: "0 to 1, only while it runs and if it is known"}
     SnapshotSubvolume:

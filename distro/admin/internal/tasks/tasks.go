@@ -59,6 +59,8 @@ type Task struct {
 	State string     `json:"state"`
 	// Error: why it failed, in the words of the program.
 	Error string `json:"error,omitempty"`
+	// Code of the error, if the program has one: the pages word it.
+	Code string `json:"code,omitempty"`
 	// CanStop: a stop is safe, what was done stays whole.
 	CanStop bool `json:"can_stop,omitempty"`
 	// Progress of what runs, 0–1; nil: not known.
@@ -211,7 +213,7 @@ type Active struct {
 func (s *Store) Begin(t Task) (*Active, error) {
 	var id [8]byte
 	_, _ = rand.Read(id[:])
-	t.ID, t.State, t.End, t.Error, t.Boot = hex.EncodeToString(id[:]), Running, nil, "", s.boot()
+	t.ID, t.State, t.End, t.Error, t.Code, t.Boot = hex.EncodeToString(id[:]), Running, nil, "", "", s.boot()
 	if t.Start.IsZero() {
 		t.Start = s.now()
 	}
@@ -250,14 +252,19 @@ func (a *Active) stopAsked() bool {
 }
 
 // End of the task: state and, if it failed, why.
-func (a *Active) End(state, why string) error {
+func (a *Active) End(state, why string) error { return a.end(state, "", why) }
+
+// Fail ends the task with the code of its error and the words of the program.
+func (a *Active) Fail(code, why string) error { return a.end(Failed, code, why) }
+
+func (a *Active) end(state, code, why string) error {
 	now := a.s.now()
 	err := a.s.change(func(l []Task) []Task {
 		i := slices.IndexFunc(l, func(t Task) bool { return t.ID == a.task.ID })
 		if i < 0 {
 			return nil
 		}
-		l[i].State, l[i].End, l[i].Error = state, &now, short(why)
+		l[i].State, l[i].End, l[i].Error, l[i].Code = state, &now, short(why), code
 		return l
 	})
 	_ = os.Remove(a.s.stop(a.task.ID))
