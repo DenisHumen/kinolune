@@ -188,6 +188,25 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a row moved past the edge of a TV is in view (BUG-688)', (
+    t,
+  ) async {
+    await openPage(t, FormFactor.tv, const Size(960, 540));
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 20);
+    for (var i = 0; i < 2; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+      await settle(t, 6);
+      await t.tap(_key('item-menu-playlistDown'));
+      await settle(t, 20);
+    }
+    expect((await ids()).last, videos.first.id);
+    final row = t.getRect(_key('video-playlist-item-${videos.first.id}'));
+    expect(row.bottom, lessThanOrEqualTo(540));
+    expect(row.top, greaterThanOrEqualTo(0));
+    await close(t);
+  });
+
   testWidgets('dragged by the handle', (t) async {
     await openPage(t, FormFactor.desktop, const Size(1280, 1000));
     final [a, b, c] = [for (final v in videos) v.id];

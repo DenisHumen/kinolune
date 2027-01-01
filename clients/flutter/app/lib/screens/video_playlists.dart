@@ -202,10 +202,21 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen>
     super.dispose();
   }
 
-  /// Gives the focus to the row of [id] once the list stands.
+  /// Gives the focus to the row of [id] once the list stands, and brings the
+  /// row into view: it may have moved past the edge of the page.
   void _focusRow(String id) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _rows[id]?.requestFocus();
+        final node = mounted ? _rows[id] : null;
+        final row = node?.context;
+        if (node == null || row == null) return;
+        node.requestFocus();
+        for (final edge in const [
+          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ]) {
+          unawaited(Scrollable.ensureVisible(row, alignmentPolicy: edge));
+        }
+        wholeOnTv(node);
       });
 
   @override
