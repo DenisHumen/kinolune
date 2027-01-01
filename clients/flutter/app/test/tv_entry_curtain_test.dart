@@ -86,8 +86,14 @@ void main() {
       expect(focus, isNot(isA<FocusScopeNode>()));
       expect(focus?.context, isNotNull);
       final before = focus;
-      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await over(t, 400);
+      // The shows of the demo are one row: «Down» has nowhere to go there.
+      for (final key in [
+        LogicalKeyboardKey.arrowDown,
+        if (section == Section.shows) LogicalKeyboardKey.arrowRight,
+      ]) {
+        await t.sendKeyEvent(key);
+        await over(t, 400);
+      }
       expect(FocusManager.instance.primaryFocus, isNot(same(before)));
       await close(t);
     });
