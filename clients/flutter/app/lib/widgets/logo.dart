@@ -10,6 +10,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaLiquidGlass;
 
 import '../branding.dart';
 import '../theme/kinolune_theme.dart';
@@ -99,9 +100,19 @@ class KinoluneLogo extends StatelessWidget {
       child: !onPicture
           ? row()
           : RepaintBoundary(
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [shade(9, 1), shade(2, .7), row()],
+              child: ValueListenableBuilder<double>(
+                // UI-076: two blurs of a drawing are a dozen render passes,
+                // each slow while the engine still builds its shaders. The
+                // shade comes with the lens of the glass.
+                valueListenable: PaLiquidGlass.strength,
+                builder: (context, k, row) => Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    if (k > 0) ...[shade(9, k), shade(2, .7 * k)],
+                    row!,
+                  ],
+                ),
+                child: row(),
               ),
             ),
     );

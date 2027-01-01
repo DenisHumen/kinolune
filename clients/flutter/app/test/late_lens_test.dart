@@ -4,10 +4,10 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/start/late_lens.dart';
-import 'package:pa_design/pa_design.dart' show PaLiquidGlass;
+import 'package:pa_design/pa_design.dart';
 
 void main() {
   tearDown(PaLiquidGlass.reset);
@@ -41,6 +41,33 @@ void main() {
     await tester.pump();
     expect(strength(), 1);
     expect(whole, isTrue);
+  });
+
+  testWidgets('the light of an edge comes up with the lens', (tester) async {
+    addTearDown(PaSpectral.reset);
+    await tester.runAsync(PaSpectral.preload);
+    expect(PaSpectral.available, isTrue);
+    PaLiquidGlass.strength.value = 0;
+    await tester.pumpWidget(
+      const Center(
+        child: SizedBox.square(dimension: 60, child: PaMoonRing(progress: .4)),
+      ),
+    );
+    final ring = find.byWidgetPredicate((w) => '${w.runtimeType}' == '_Edge');
+    final shader = paints
+      ..something((_, args) => args.any((a) => a is Paint && a.shader != null));
+    expect(ring, paints..arc(), reason: 'a plain line in the first frame');
+    expect(ring, isNot(shader));
+
+    PaLiquidGlass.strength.value = .5;
+    await tester.pump();
+    expect(ring, paints..arc(), reason: 'the line goes out');
+    expect(ring, shader, reason: 'and the light comes up');
+
+    PaLiquidGlass.strength.value = 1;
+    await tester.pump();
+    expect(ring, isNot(paints..arc()));
+    expect(ring, shader);
   });
 
   for (final platform in TargetPlatform.values) {

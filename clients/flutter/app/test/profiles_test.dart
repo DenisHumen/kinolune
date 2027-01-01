@@ -672,6 +672,59 @@ void main() {
     expect(find.byKey(const ValueKey('profiles-app-lock')), findsOneWidget);
   });
 
+  for (final ff in const [FormFactor.tv, FormFactor.desktop]) {
+    testWidgets('BUG-742: after App Lock the focus is where it was ($ff)', (
+      t,
+    ) async {
+      final prefs = _prefs()..values[Preferences.profilesAppLock] = 'true';
+      final s = await _services(prefs: prefs);
+      await _open(t, s, ff: ff);
+      await _tapPin(t, '1234');
+      await settle(t);
+      FocusNode focus() => FocusManager.instance.primaryFocus!;
+      if (ff == FormFactor.tv) {
+        // A start with the lock: the remote has something to stand on.
+        expect(focus(), isNot(isA<FocusScopeNode>()));
+      }
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await settle(t);
+      final before = focus();
+      expect(before, isNot(isA<FocusScopeNode>()));
+
+      s.profileControl.onBackground();
+      await settle(t, 4);
+      expect(focus().debugLabel, 'pin-key-1');
+      await _tapPin(t, '1234');
+      expect(focus(), before);
+    });
+  }
+
+  testWidgets(
+    'BUG-742: Search Lock under App Lock: the remote is in the menu',
+    (t) async {
+      final prefs = _prefs()
+        ..values[Preferences.profilesAppLock] = 'true'
+        ..values[Preferences.profilesSearchLock] = 'true';
+      final s = await _services(prefs: prefs);
+      await _open(t, s, ff: FormFactor.tv);
+      await _tapPin(t, '1234');
+      await _select(t, Section.search);
+      // Inside the open Search: the PIN stands there instead once it is back.
+      await _tapPin(t, '1234');
+      _shell(t).enterTvPage();
+      await settle(t, 4);
+      s.profileControl.onBackground();
+      await settle(t, 4);
+      await _tapPin(t, '1234');
+      await settle(t, 4);
+      expect(
+        find.byKey(const ValueKey('profiles-gate-search')),
+        findsOneWidget,
+      );
+      expect(_shell(t).menuFocus[Section.search]!.hasPrimaryFocus, isTrue);
+    },
+  );
+
   // BUG-267: the iOS app switcher keeps the last frame; a Mac says
   // `inactive` when another window is clicked.
   testWidgets(

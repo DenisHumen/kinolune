@@ -181,6 +181,20 @@ components:
         daily: {type: integer, minimum: 1, maximum: 90}
         weekly: {type: integer, minimum: 0, maximum: 104}
         protect: {type: integer, minimum: 1, maximum: 30}
+    Task:
+      type: object
+      required: [id, kind, start, state]
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
+        user: {type: string, description: "Who began it; missing: the server itself"}
+        start: {type: string, format: date-time}
+        end: {type: string, format: date-time}
+        state: {type: string, enum: [running, ok, failed, stopped, cut], description: "`stopped`: by a person; `cut`: the server went down in the middle"}
+        error: {type: string, description: Why it failed}
+        can_stop: {type: boolean}
+        progress: {type: number, description: "0 to 1, only while it runs and if it is known"}
     SnapshotSubvolume:
       type: object
       properties:
@@ -1235,6 +1249,32 @@ paths:
       responses:
         "200": {description: Unmounted}
         "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/tasks:
+    get:
+      summary: The history of tasks, newest first, with what runs now
+      description: >-
+        Every change through this API and every long job of the server: who
+        began it, how far it is, how it ended. The last 1000, half a year.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tasks, now]
+                properties:
+                  now: {type: string, format: date-time}
+                  tasks: {type: array, items: {$ref: "#/components/schemas/Task"}}
+  /api/v1/tasks/{id}/stop:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Stop a task that can be stopped; it ends within seconds and what was done stays whole
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "202": {description: Asked}
         "409": {$ref: "#/components/responses/Error"}
   /api/v1/notices:
     get:

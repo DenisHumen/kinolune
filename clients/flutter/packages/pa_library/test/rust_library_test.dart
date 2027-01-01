@@ -34,9 +34,8 @@ void main() {
     root = p.join(tmp.path, 'media');
     media(root, 'Movies/The.Matrix.1999.1080p.BluRay.x264-GRP.mkv', 1);
     media(root, 'Movies/Inception (2010)/inception.mkv', 2);
-    File(
-      p.join(root, 'Movies/Inception (2010)/poster.jpg'),
-    ).writeAsBytesSync([1]);
+    File(p.join(root, 'Movies/Inception (2010)/poster.jpg'))
+        .writeAsBytesSync([1]);
     media(root, 'TV/Breaking Bad/Season 1/Breaking.Bad.S01E01.720p.mkv', 3);
     media(root, 'TV/Breaking Bad/Season 1/Breaking.Bad.S01E02.720p.mkv', 4);
     media(
@@ -482,6 +481,30 @@ void main() {
       await next.library.close();
     },
   );
+
+  // UI-076: what the opening leaves out must still come.
+  test('a library closed in order is checked soon after it is open', () async {
+    final dataDir = p.join(tmp.path, 'data');
+    final first = await openAppLibrary(dataDir);
+    expect(await (first.library as RustLibrary).checkpoint(), isTrue);
+    await first.library.close();
+    final copies = Directory(p.join(dataDir, 'backups'));
+    bool copied() => copies.existsSync() && copies.listSync().isNotEmpty;
+    expect(copied(), isFalse);
+
+    RustLibrary.integrityCheckAfterOpen = const Duration(milliseconds: 200);
+    addTearDown(
+      () => RustLibrary.integrityCheckAfterOpen = const Duration(seconds: 10),
+    );
+    final lib = (await openAppLibrary(dataDir)).library;
+    expect(copied(), isFalse, reason: 'nothing before the library is open');
+    // The check found it healthy, so it has made the daily copy.
+    for (var i = 0; i < 100 && !copied(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(copied(), isTrue);
+    await lib.close();
+  });
 
   test('an older v0 backup is never overwritten', () async {
     final dataDir = p.join(tmp.path, 'data');

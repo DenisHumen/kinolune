@@ -29,6 +29,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 # Notices (DIST-016): marked read here.
 ReadWritePaths=-/var/lib/alpha/notify
+# The history of tasks (DIST-066).
+ReadWritePaths=-/var/lib/alpha/tasks -/run/kinolune-tasks
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

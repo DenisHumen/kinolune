@@ -997,7 +997,7 @@
   "healthSummaryProblem": "Є проблема — її можна виправити нижче",
   "healthSummaryWarning": "Майже все гаразд — є на що глянути",
   "healthSyncAlone": "Цей пристрій не зв’язано з іншими",
-  "healthSyncAuto": "Увімкнеться сама, щойно з’явиться мережева папка",
+  "healthSyncAuto": "Увімкнеться сама, щойно з’явиться мережева папка з правом запису",
   "healthSyncFailed": "Не вдалася",
   "healthSyncLast": "Остання — {ago}",
   "healthSyncNever": "Ще жодного разу не відбулася",
