@@ -98,7 +98,9 @@ pub struct CorePlexAdded {
 }
 
 struct Pending {
-    sign_in: s::PlexSignIn,
+    /// `None` while a request of the sign-in runs. The entry stays in the
+    /// map meanwhile: without it the sign-in was cancelled.
+    sign_in: Option<s::PlexSignIn>,
     /// A server found on the LAN (its URL), to preselect.
     hint: Option<String>,
 }
@@ -111,10 +113,9 @@ pub struct CorePlex {
     next: AtomicU64,
 }
 
-fn state(p: &Pending, linked: bool) -> CorePlexState {
-    let si = &p.sign_in;
+fn state(si: &s::PlexSignIn, hint: Option<&str>, linked: bool) -> CorePlexState {
     let suggested = si
-        .suggested_server(p.hint.as_deref())
+        .suggested_server(hint)
         .map(|r| r.client_identifier.clone());
     // A Home with only the account has nothing to choose.
     let users = if si.users().len() > 1 {
@@ -187,20 +188,47 @@ impl CorePlex {
             .insert(
                 handle,
                 Pending {
-                    sign_in,
+                    sign_in: Some(sign_in),
                     hint: hint.filter(|h| !h.trim().is_empty()),
                 },
             );
         Ok(out)
     }
 
+    /// Takes the sign-in of `handle` out for a request, with its hint. The
+    /// request runs without the lock: [`cancel`](Self::cancel) is called on
+    /// the UI thread and must not wait for the network (BUG-735).
+    fn take(&self, handle: u64) -> PlexResult<(s::PlexSignIn, Option<String>)> {
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        let p = pending.get_mut(&handle).ok_or_else(no_sign_in)?;
+        let sign_in = p.sign_in.take().ok_or_else(no_sign_in)?;
+        Ok((sign_in, p.hint.clone()))
+    }
+
+    /// Puts a sign-in back after [`take`](Self::take); `false` if it was
+    /// cancelled meanwhile (then it is dropped).
+    fn put_back(&self, handle: u64, sign_in: s::PlexSignIn) -> bool {
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        match pending.get_mut(&handle) {
+            Some(p) => {
+                p.sign_in = Some(sign_in);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Whether the code of `handle` has been entered; once it has, the
     /// Home users and the servers.
     pub fn poll(&self, handle: u64) -> PlexResult<CorePlexState> {
-        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
-        let p = pending.get_mut(&handle).ok_or_else(no_sign_in)?;
-        let linked = p.sign_in.poll()?;
-        Ok(state(p, linked))
+        let (mut sign_in, hint) = self.take(handle)?;
+        let result = sign_in
+            .poll()
+            .map(|linked| state(&sign_in, hint.as_deref(), linked));
+        if !self.put_back(handle, sign_in) {
+            return Err(no_sign_in());
+        }
+        Ok(result?)
     }
 
     /// Switches to Home user `uuid` (`pin`: their PIN when protected) and
@@ -211,10 +239,14 @@ impl CorePlex {
         uuid: String,
         pin: Option<String>,
     ) -> PlexResult<CorePlexState> {
-        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
-        let p = pending.get_mut(&handle).ok_or_else(no_sign_in)?;
-        p.sign_in.switch_user(&uuid, pin.as_deref())?;
-        Ok(state(p, true))
+        let (mut sign_in, hint) = self.take(handle)?;
+        let result = sign_in
+            .switch_user(&uuid, pin.as_deref())
+            .map(|()| state(&sign_in, hint.as_deref(), true));
+        if !self.put_back(handle, sign_in) {
+            return Err(no_sign_in());
+        }
+        Ok(result?)
     }
 
     /// Picks the connection of server `server_id` that answers and adds
@@ -229,13 +261,8 @@ impl CorePlex {
         source_id: Option<i64>,
     ) -> PlexResult<CorePlexAdded> {
         // Probing takes a few seconds: not under the lock.
-        let p = self
-            .pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&handle)
-            .ok_or_else(no_sign_in)?;
-        let added = p.sign_in.finish(&server_id).and_then(|account| {
+        let (sign_in, _) = self.take(handle)?;
+        let added = sign_in.finish(&server_id).and_then(|account| {
             let connection = account.connected.1.as_str().to_owned();
             let source = match source_id {
                 Some(id) => self.sources.relink_plex(id, account)?,
@@ -250,10 +277,9 @@ impl CorePlex {
         });
         if added.is_err() {
             // Let the user pick another server or try again.
-            self.pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(handle, p);
+            self.put_back(handle, sign_in);
+        } else {
+            self.cancel(handle);
         }
         Ok(added?)
     }
@@ -265,5 +291,115 @@ impl CorePlex {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&handle);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    use std::net::TcpListener;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::time::Duration;
+
+    use super::*;
+
+    /// A server that answers a request with the next of `answers`; the
+    /// last one only once the test sends on the returned sender. The
+    /// receiver tells when that last request came in.
+    fn held_server(answers: Vec<&'static str>) -> (String, Receiver<()>, Sender<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (asked, was_asked) = channel();
+        let (release, released) = channel();
+        std::thread::spawn(move || {
+            let last = answers.len() - 1;
+            for (i, body) in answers.into_iter().enumerate() {
+                let (stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream);
+                let mut len = 0;
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(':')
+                        && name.eq_ignore_ascii_case("content-length")
+                    {
+                        len = value.trim().parse().unwrap();
+                    }
+                }
+                reader.read_exact(&mut vec![0; len]).unwrap();
+                if i == last {
+                    asked.send(()).unwrap();
+                    let _ = released.recv();
+                }
+                let _ = write!(
+                    reader.get_mut(),
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                     Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        (base, was_asked, release)
+    }
+
+    fn core(sign_in: s::PlexSignIn) -> CorePlex {
+        let sources = s::SourceManager::new(
+            pa_library::open_in_memory().unwrap(),
+            Arc::new(pa_secrets::MemoryStore::new()),
+        );
+        let p = Pending {
+            sign_in: Some(sign_in),
+            hint: None,
+        };
+        CorePlex {
+            sources: Arc::new(sources),
+            pending: Mutex::new(HashMap::from([(1, p)])),
+            next: AtomicU64::new(2),
+        }
+    }
+
+    const PIN: &str = r#"{"id":1,"code":"K7Q2"}"#;
+
+    /// BUG-735: leaving the form does not wait for a poll on the network.
+    #[test]
+    fn cancel_does_not_wait_for_a_poll() {
+        let (base, asked, release) = held_server(vec![PIN, PIN]);
+        let core = Arc::new(core(s::PlexSignIn::start_at(&base, "Test").unwrap()));
+        let poll = std::thread::spawn({
+            let core = Arc::clone(&core);
+            move || core.poll(1)
+        });
+        asked.recv_timeout(Duration::from_secs(10)).unwrap();
+        let (done, is_done) = channel();
+        std::thread::spawn({
+            let core = Arc::clone(&core);
+            move || {
+                core.cancel(1);
+                let _ = done.send(());
+            }
+        });
+        let cancelled = is_done.recv_timeout(Duration::from_secs(5));
+        release.send(()).unwrap();
+        cancelled.expect("cancel waited for the request");
+        // The answer of the poll does not bring the sign-in back.
+        assert_eq!(poll.join().unwrap(), Err(no_sign_in()));
+        assert!(core.pending.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_failed_request_keeps_the_sign_in() {
+        // The last answer is no PIN: the poll fails.
+        let (base, _asked, release) = held_server(vec![PIN, "no json"]);
+        let core = core(s::PlexSignIn::start_at(&base, "Test").unwrap());
+        release.send(()).unwrap();
+        assert!(core.poll(1).is_err());
+        // Not signed in yet: these fail before any request.
+        assert!(core.switch_user(1, "kid".into(), None).is_err());
+        assert!(core.finish(1, "server".into(), None, None).is_err());
+        let pending = core.pending.lock().unwrap();
+        assert!(pending.get(&1).is_some_and(|p| p.sign_in.is_some()));
     }
 }

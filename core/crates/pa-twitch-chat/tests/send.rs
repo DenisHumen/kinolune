@@ -7,11 +7,11 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use pa_twitch::testing::{FixtureTransport, ManualClock};
-use pa_twitch::{AccessToken, ClientId, HelixClient, HelixConfig, SystemClock};
+use pa_twitch::{AccessToken, BoxFuture, ClientId, HelixClient, HelixConfig, SystemClock};
 use pa_twitch_chat::testing::{Script, ScriptedConnector};
 use pa_twitch_chat::{
     ChannelAssets, ChatError, ChatEvent, ChatFilters, ChatSession, ChatSource, EventSubChatSource,
-    EventSubConfig, FilterSettings, SessionConfig, SessionEvent,
+    EventSubConfig, FilterSettings, SentChatMessage, SessionConfig, SessionEvent, SourceKind,
 };
 
 const ES_URL: &str = "wss://eventsub.example.invalid/ws";
@@ -212,4 +212,116 @@ fn filters_change_while_running_and_send_after_stop_fails() {
             }
         }
     }
+}
+
+/// A source where Twitch answers a message only when told to.
+struct SlowSource {
+    asked: mpsc::Sender<()>,
+    answer: Arc<tokio::sync::Notify>,
+}
+
+impl ChatSource for SlowSource {
+    fn kind(&self) -> SourceKind {
+        SourceKind::EventSub
+    }
+
+    fn can_send(&self) -> bool {
+        true
+    }
+
+    fn next_event(&self) -> BoxFuture<'_, Option<ChatEvent>> {
+        Box::pin(std::future::pending())
+    }
+
+    fn send_message<'a>(
+        &'a self,
+        _: &'a str,
+        text: &'a str,
+        _: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<SentChatMessage, ChatError>> {
+        Box::pin(async move {
+            let _ = self.asked.send(());
+            self.answer.notified().await;
+            Ok(SentChatMessage {
+                message_id: text.to_owned(),
+                is_sent: true,
+                drop_reason: None,
+            })
+        })
+    }
+
+    fn close(&self) {}
+}
+
+/// BUG-735: closing the chat does not wait for a message on its way, and
+/// the message is not lost.
+#[test]
+fn a_message_sent_just_before_the_end_is_delivered() {
+    let (asked, was_asked) = mpsc::channel();
+    let answer = Arc::new(tokio::sync::Notify::new());
+    let (batches, stream) = mpsc::channel::<Vec<SessionEvent>>();
+    let source = SlowSource {
+        asked,
+        answer: Arc::clone(&answer),
+    };
+    let session = ChatSession::start(
+        move || Ok(Box::new(source) as Box<dyn ChatSource>),
+        Arc::new(ChannelAssets::cdn_only()),
+        None,
+        SessionConfig::default(),
+        move |batch| batches.send(batch).is_ok(),
+    )
+    .unwrap();
+    let sender = session.sender();
+    let late = session.sender();
+    let writer = std::thread::spawn(move || sender.send(BROADCASTER, "bye", None));
+    was_asked.recv_timeout(Duration::from_secs(5)).unwrap();
+
+    drop(session);
+    // The stream ends before Twitch has answered.
+    assert_eq!(
+        stream.recv_timeout(Duration::from_secs(5)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
+    answer.notify_one();
+    let sent = writer.join().unwrap().unwrap();
+    assert!(sent.is_sent);
+    assert_eq!(sent.message_id, "bye");
+    // Nothing new after the end.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while late.send(BROADCASTER, "late", None) != Err(ChatError::Closed) {
+        assert!(Instant::now() < deadline, "the chat is still open");
+        answer.notify_one();
+    }
+}
+
+/// BUG-735: a message still in the queue when the chat ends goes out too.
+#[test]
+fn a_message_in_the_queue_at_the_end_is_delivered() {
+    let (asked, was_asked) = mpsc::channel();
+    let answer = Arc::new(tokio::sync::Notify::new());
+    answer.notify_one();
+    let source = SlowSource { asked, answer };
+    // The session takes nothing from its queue until the source is there.
+    let (open, opened) = mpsc::channel::<()>();
+    let session = ChatSession::start(
+        move || {
+            let _ = opened.recv();
+            Ok(Box::new(source) as Box<dyn ChatSource>)
+        },
+        Arc::new(ChannelAssets::cdn_only()),
+        None,
+        SessionConfig::default(),
+        |_| true,
+    )
+    .unwrap();
+    let sender = session.sender();
+    let writer = std::thread::spawn(move || sender.send(BROADCASTER, "bye", None));
+    // Time for the writer to queue it.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(was_asked.try_recv().is_err(), "nothing is sent yet");
+
+    drop(session);
+    drop(open);
+    assert!(writer.join().unwrap().unwrap().is_sent);
 }

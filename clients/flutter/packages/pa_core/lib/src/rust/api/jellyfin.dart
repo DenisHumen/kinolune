@@ -8,7 +8,7 @@ import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'sources.dart';
 
-// These functions are ignored because they are not marked as `pub`: `addresses`, `catalog_error`, `file_of`, `method_name`, `other`, `play_of`, `resolution_for`, `send_report`, `server_kind`, `signed_in`
+// These functions are ignored because they are not marked as `pub`: `addresses`, `catalog_error`, `file_of`, `method_name`, `no_quick_connect`, `other`, `play_of`, `put_back_quick_connect`, `resolution_for`, `send_report`, `server_kind`, `signed_in`, `take_quick_connect`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `MediaServer`, `Play`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 

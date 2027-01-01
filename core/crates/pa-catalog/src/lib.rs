@@ -330,6 +330,8 @@ pub struct Catalog {
     /// Secret store and family seal key for the source list sync
     /// (SYNC-010). Locked after `sync`, never before.
     source_sync: Mutex<sync::SourceSyncCtx>,
+    /// The turn of [`Catalog::with_secrets`] (BUG-735).
+    secret_work: Mutex<()>,
     /// The parent elevation of this process (LIB-012 hardening): a token
     /// from [`Catalog::verify_parent_pin`], in memory only. Locked after
     /// `conn`, never before.
@@ -408,6 +410,7 @@ impl Catalog {
             chat,
             ready: ready::ReadyShared::default(),
             source_sync: Mutex::new(sync::SourceSyncCtx::default()),
+            secret_work: Mutex::new(()),
             parent: Mutex::new(profiles::ParentSession::default()),
             personal: Mutex::new(personal::PersonalSession::default()),
             folder_sync: Mutex::new(()),
