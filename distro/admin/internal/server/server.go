@@ -250,6 +250,9 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/ssh", s.admin(s.sshStatus))
 	m.HandleFunc("PUT /api/v1/ssh", s.admin(s.setSSH))
+	m.HandleFunc("GET /api/v1/notify", s.admin(s.notifyState))
+	m.HandleFunc("PUT /api/v1/notify", s.admin(s.setNotify))
+	m.HandleFunc("POST /api/v1/notify/test", s.admin(s.testNotify))
 	m.HandleFunc("GET /api/v1/ups", s.admin(s.upsStatus))
 	m.HandleFunc("PUT /api/v1/ups", s.admin(s.setUPS))
 

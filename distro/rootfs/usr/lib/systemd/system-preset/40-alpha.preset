@@ -54,3 +54,6 @@ disable cockpit.socket
 # DIST-039: management on the server's own screen (the owner, 2026-12-23).
 enable kinolune-console@.service tty1
 disable bootc-fetch-apply-updates.timer
+# DIST-073: notices go out by mail and ntfy, when a person has set that up.
+enable kinolune-notify.path
+enable kinolune-notify.timer

@@ -415,6 +415,7 @@
   "task.k.disk_erase": "Стирание диска",
   "task.k.disk_spare": "Запасной диск",
   "task.k.disk_bays": "Номера отсеков",
+  "task.k.notify": "Настройки уведомлений",
   "task.k.power": "Питание сервера",
   "task.k.update_check": "Проверка обновлений",
   "task.k.update_download": "Загрузка обновления",

@@ -115,7 +115,7 @@ func TestTextAndNtfy(t *testing.T) {
 		payload = string(buf[:k])
 	}))
 	defer srv.Close()
-	if err := SendNtfy(context.Background(), srv.URL, n, "en"); err != nil {
+	if err := (Out{}).Ntfy(context.Background(), srv.URL, n, "en"); err != nil {
 		t.Fatal(err)
 	}
 	if got.Get("Title") != "A disk of pool media failed" || got.Get("Priority") != "urgent" || !strings.Contains(payload, "/dev/sdb") {
