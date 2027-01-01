@@ -8,6 +8,8 @@
 # tests/apps_check.py asks the helper as the web daemon does: an app of the catalog, an
 # own Compose file, what an app may see and reach, an update that fails and comes back,
 # a move to the other pool, a restart, a removal and the data that stays.
+# KNOWN=1: tests/apps_known.py instead, the Compose files of ten well-known projects
+# are started as they are (~20 min, 15 GB of downloads; each goes away before the next).
 # SELinux and the real image are only in the VM.
 # ENGINE=docker|podman, NAME=container name, KEEP=1 leaves the container.
 set -euo pipefail
@@ -29,6 +31,7 @@ log "Starting systemd of ${BASE_IMAGE%%@*} in ${NAME}"
 set -euo pipefail
 # What docker starts here stands in the topmost cgroup; while anybody does,
 # systemd cannot hand limits down, and Podman finds no "memory" and "pids".
+for _ in $(seq 1 60); do [[ ! -d /sys/fs/cgroup/init.scope ]] || break; sleep 1; done # a busy host
 echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs
 timeout 60 systemctl is-system-running --wait >/dev/null || true
 dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel python3 btrfs-progs podman crun netavark aardvark-dns nftables iproute curl >/dev/null
@@ -89,5 +92,6 @@ done
 systemctl start alpha-admin-apps.socket
 EOS
 log "The helper and two pools are up; running checks"
-"${ENGINE}" exec -i "${NAME}" sh -c 'echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs; exec python3 -' < "${DISTRO_DIR}/admin/tests/apps_check.py"
+"${ENGINE}" exec -e ONLY="${ONLY:-}" "${NAME}" sh -c 'echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs; exec python3 -B "$1"' sh \
+    "/src/distro/admin/tests/$([[ "${KNOWN:-0}" == 1 ]] && echo apps_known.py || echo apps_check.py)"
 log "ALL CHECKS PASSED"

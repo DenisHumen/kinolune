@@ -119,7 +119,10 @@ type Service struct {
 	Command    []string `json:"command,omitempty"`
 	User       string   `json:"user,omitempty"`
 	WorkDir    string   `json:"work_dir,omitempty"`
-	Env        []Env    `json:"env,omitempty"`
+	// Init: a small first process that only passes signals on and buries the
+	// dead. Off as in Docker: images built on s6 have to be the first themselves.
+	Init bool  `json:"init,omitempty"`
+	Env  []Env `json:"env,omitempty"`
 	// Hostname, "": the name of the service. Aliases are more names for the
 	// other services.
 	Hostname string   `json:"hostname,omitempty"`
