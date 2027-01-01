@@ -42,8 +42,10 @@ Step 'dialog' 'a folder of this computer is asked for' {
   Click 'Add a source'; Start-Sleep 2
 }
 Step 'folder' 'the folder is typed in and scanned' {
-  Click 'Folder'; Start-Sleep 1
-  Kq type $films | Out-Null
+  Click 'Folder on this device'; Start-Sleep 2
+  Kq click 'Folder' -Role field | Out-Null; Start-Sleep 1
+  Kq type $films | Out-Null; Start-Sleep 1
+  if (((Kq texts) -join "`n") -match 'Choose a folder') { throw 'the folder is not typed in' }
   Click 'Add and scan'; Start-Sleep 5
 }
 Step 'films' 'the films are there' { See-All }
@@ -54,7 +56,10 @@ Step 'upgrade' "setup $New over it" {
   $p = Get-Process Kinolune | Select-Object -First 1
   $p.CloseMainWindow() | Out-Null
   if (-not $p.WaitForExit(20000)) { throw 'does not close' }
-  $s = Start-Process $NewSetup -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/UPDATE=1', '/RELAUNCH=1'
+  # Not -Wait: it would wait for the app the setup starts too.
+  $s = Start-Process $NewSetup -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/UPDATE=1', '/RELAUNCH=1'
+  $null = $s.Handle
+  if (-not $s.WaitForExit(180000)) { throw 'the setup does not end' }
   if ($s.ExitCode -ne 0) { throw "setup exit $($s.ExitCode)" }
   $r = Kq adopt -Timeout 90
   if (($r -join "`n") -notmatch 'came back by itself') { throw "did not come back: $($r | Select-Object -First 1)" }
