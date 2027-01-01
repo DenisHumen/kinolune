@@ -216,7 +216,7 @@ def people(v, _state):
         q = urlencode({"path": f"{n}.txt", "size": len(text), "time": WHEN, "offset": 0})
         v.call("PUT", f"/api/v1/files/{place()['id']}/upload?{q}", text)
     v.call("POST", "/api/v1/snapshots", {"pool": "tank", "subvolume": "shares"})
-    folder = lambda: next(f for f in v.call("GET", "/api/v1/sharing")["folders"] if f["name"] == "Документи")
+    folder = lambda: next(x["folder"] for x in v.call("GET", "/api/v1/sharing")["shares"] if x["name"] == "Документи")
     at = lambda: f"/var/srv/pools/{folder()['pool']}/shares/{folder()['dir']}"
     v.sh(f"echo changed > '{at()}/1.txt'")
     versions = lambda: v.call("GET", f"/api/v1/files/{place()['id']}/versions?{urlencode({'path': '1.txt'})}")["versions"]
