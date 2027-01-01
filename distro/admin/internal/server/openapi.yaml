@@ -314,7 +314,7 @@ components:
         used: {type: integer}
         need: {type: integer, description: bytes the files need in the new shape}
         seconds: {type: integer, description: a rough time}
-        refuse: {type: string, enum: [busy, degraded, away, too_few, no_room, nothing, parity_remove, parity_goal, parity_disk, needs_new_pool, too_late], description: "why it is not possible; absent when it is"}
+        refuse: {type: string, enum: [busy, degraded, away, too_few, no_room, nothing, parity_remove, parity_goal, parity_disk, needs_new_pool, too_late, system_encrypted], description: "why it is not possible; absent when it is"}
     PoolChangeRequest:
       type: object
       properties:
@@ -371,7 +371,8 @@ components:
         start: {type: string, format: date-time}
         end: {type: string, format: date-time}
         state: {type: string, enum: [running, ok, failed, stopped, cut], description: "`stopped`: by a person; `cut`: the server went down in the middle"}
-        error: {type: string, description: Why it failed}
+        error: {type: string, description: "Why it failed, in the words of the program"}
+        code: {type: string, description: "The code of that error, if it has one: as in the answers of this API or of the update agent"}
         can_stop: {type: boolean}
         progress: {type: number, description: "0 to 1, only while it runs and if it is known"}
     SnapshotSubvolume:
@@ -2352,6 +2353,7 @@ paths:
                         title: {type: string, description: "What people call it; absent: the name (DIST-046)"}
                         layout: {type: string, example: "mdadm raid5, btrfs single/dup"}
                         encrypted: {type: boolean, description: "Its disks are encrypted (DIST-063)"}
+                        system: {type: boolean, description: "It is a part of the system disk: cannot be detached or erased (409 system_disk), and with an encrypted system disk takes no more disks (409 system_encrypted). DIST-077"}
                         mounted: {type: boolean}
                         size: {type: integer}
                         free: {type: integer}

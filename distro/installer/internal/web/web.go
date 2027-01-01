@@ -339,6 +339,9 @@ type disk struct {
 	Serial   string   `json:"serial,omitempty"`
 	HasData  bool     `json:"has_data"`
 	Findings []string `json:"findings"`
+	// What is suggested for this disk: files on it too, and the size of the system.
+	Data    bool `json:"data"`
+	RootGiB int  `json:"root_gib"`
 }
 
 // diskID names the disk itself, not its place: /dev/sda may be another disk
@@ -361,6 +364,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	for _, d := range cands {
 		x := disk{ID: diskID(d), Path: d.Path, Name: d.Name, Model: d.Model, Size: d.SizeString(), Bytes: d.Size,
 			Kind: d.KindLabel(), Serial: d.MaskedSerial(), HasData: d.HasData(), Findings: []string{}}
+		x.Data, x.RootGiB = install.Suggest(d.Size)
 		for _, f := range d.Findings {
 			x.Findings = append(x.Findings, tui.FindingText(lang, f))
 		}
@@ -390,6 +394,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		"system_bytes": install.ESPSize + install.BootSize,
 		"min_size":     disks.FormatDecimal(disks.DefaultMinSize),
 		"defaults":     s.defaults(),
+		"suggest":      s.opt.Base == nil, // an answer file has its own layout
 	})
 }
 

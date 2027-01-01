@@ -11,10 +11,17 @@ import { examine, levels, worst } from './health.js';
 
 export { levels, worst };
 
+const ADDED = '/api/v1/media/items?sort=added&desc=true&limit=7';
+/** The media server lists films or shows, not both: the newest seven of the two lists. */
+const newest = async () => {
+  const [films, shows] = await Promise.all([get(ADDED), get(`${ADDED}&kind=show`)]);
+  return { items: [...films.items, ...shows.items].sort((a, b) => (b.added_ms || 0) - (a.added_ms || 0)).slice(0, 7) };
+};
+
 /**
  * Sources. `every` is ms or a function of the current data (faster while an
  * operation runs). `lazy` sources are polled only while someone subscribes.
- * `feature` gates a source on the API parts detected from openapi.yaml.
+ * `load` asks itself instead of `path`. `feature` gates a source on the API parts detected from openapi.yaml.
  */
 const SOURCES = {
   system: { path: '/api/v1/system', every: 10000 },
@@ -36,7 +43,7 @@ const SOURCES = {
   tasks: { path: '/api/v1/tasks', every: (d) => (d && d.tasks.some((x) => x.state === 'running') ? 3000 : 15000), feature: 'tasks' },
   // Lazy: only while a page shows them.
   firstSteps: { path: '/api/v1/first-steps', every: (d) => (d && (d.finished || d.hidden) ? 300000 : 10000), lazy: true, feature: 'firstSteps' },
-  recent: { path: '/api/v1/media/items?sort=added&desc=true&limit=7', every: 60000, lazy: true, feature: 'media' },
+  recent: { load: newest, every: 60000, lazy: true, feature: 'media' },
   libraries: { path: '/api/v1/media/libraries', every: 30000, lazy: true, feature: 'media' },
   activity: { path: '/api/v1/media/system/activity', every: 10000, lazy: true, feature: 'media' },
   devices: { path: '/api/v1/media/devices', every: 15000, lazy: true, feature: 'media' },
@@ -129,7 +136,7 @@ function fetchOne(key) {
   if (!enabled(s)) return Promise.resolve(view(key));
   const mine = ++s.seq;
   s.loading = true;
-  const p = get(s.def.path).then((data) => {
+  const p = (s.def.load ? s.def.load() : get(s.def.path)).then((data) => {
     heard(true);
     if (mine < s.applied) return;
     s.applied = mine;

@@ -240,6 +240,23 @@ func TestPlanLayoutWholeDisk(t *testing.T) {
 	}
 }
 
+func TestSuggest(t *testing.T) {
+	for gb, want := range map[uint64]struct {
+		data bool
+		root int
+	}{21: {false, 24}, 40: {true, 24}, 64: {true, 24}, 128: {true, 38}, 256: {true, 64}, 2000: {true, 64}} {
+		data, root := Suggest(gb * 1_000_000_000)
+		if data != want.data || root != want.root {
+			t.Errorf("%d GB: %v, %d GiB", gb, data, root)
+		}
+		if data {
+			if _, err := PlanLayout("/dev/sda", gb*1_000_000_000, answers.Disk{DataPartition: true, RootSizeGiB: root, DataPool: "media"}); err != nil {
+				t.Errorf("%d GB: %v", gb, err)
+			}
+		}
+	}
+}
+
 func TestPlanLayoutDataPartition(t *testing.T) {
 	l, err := planLayout("/dev/sda", 500_107_862_016, answers.Disk{DataPartition: true, RootSizeGiB: 64, DataPool: "media"}, "arm64")
 	if err != nil {
@@ -252,7 +269,7 @@ func TestPlanLayoutDataPartition(t *testing.T) {
 	if root.Size != 64*GiB || root.Device != "/dev/sda3" || root.TypeGUID != "B921B045-1DF0-41C3-AF44-4C6F280D3FAE" {
 		t.Errorf("root %+v", root)
 	}
-	if data.Device != "/dev/sda4" || data.Mountpoint != "/var/srv/data/media" || data.Size != 0 || data.Label != LabelData {
+	if data.Device != "/dev/sda4" || data.Mountpoint != "/var/srv/pools/media" || data.Size != 0 || data.Label != LabelData {
 		t.Errorf("data %+v", data)
 	}
 	if !strings.Contains(l.SfdiskScript(), "/dev/sda3 : size=65536MiB") {
@@ -509,11 +526,9 @@ func TestRunDataPartitionHostRunnerHashedPassword(t *testing.T) {
 	}
 	dep := filepath.Join(s.in.Root, "ostree/deploy/default/deploy/0123abcd.0")
 	fstab, _ := os.ReadFile(filepath.Join(dep, "etc/fstab"))
-	if !strings.Contains(string(fstab), "UUID=uuid-sda4 /var/srv/data/films btrfs compress=zstd:1,nofail 0 0") {
-		t.Errorf("fstab:\n%s", fstab)
-	}
-	if st, err := os.Stat(filepath.Join(s.in.Root, "@var/srv/data/films")); err != nil || !st.IsDir() {
-		t.Errorf("data mount point missing in @var: %v", err)
+	// The installed system makes a storage of it and mounts it itself (DIST-077).
+	if strings.Contains(string(fstab), "uuid-sda4") {
+		t.Errorf("the data partition is in fstab: %s", fstab)
 	}
 	if _, err := os.Stat(filepath.Join(dep, "etc/NetworkManager/system-connections", NMConnectionName)); !os.IsNotExist(err) {
 		t.Error("DHCP on any interface needs no connection file")
@@ -626,7 +641,7 @@ func TestWritePlan(t *testing.T) {
 	out := b.String()
 	for _, w := range []string{
 		"EVERYTHING ON THIS DISK WILL BE ERASED", "Other disks are not touched",
-		"/dev/nvme0n1p3", "64 GiB", "/var/srv/data/media", "(rest)", "subvolume @var",
+		"/dev/nvme0n1p3", "64 GiB", "/var/srv/pools/media", "(rest)", "subvolume @var",
 		"Updates:  ghcr.io/denishumen/alpha-os:stable (channel stable)", "signature policy enforced",
 		"sfdisk --wipe always", "label: gpt", "podman run --rm --privileged",
 		"Network:  DHCP on any wired interface",

@@ -878,6 +878,9 @@ func (h *Helper) replaceDisk(ctx context.Context, req Request) error {
 		if errors.Is(err, storage.ErrPoolFull) {
 			return fail(CodePoolFull, "%v", err)
 		}
+		if refused := (*storage.RefusedError)(nil); errors.As(err, &refused) {
+			return fail(CodeConflict, "%s", refused.Code)
+		}
 		return fail(CodeFailed, "%v", err)
 	}
 	return nil

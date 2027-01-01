@@ -223,7 +223,7 @@ function drawDisk() {
   drawLayout();
   page(t('disk.title'), t('disk.intro'),
     machine.disks.length ? el('div', { role: 'radiogroup', 'aria-label': t('disk.title') }, machine.disks.map((d) => el('label', { className: 'disk' },
-      el('input', { type: 'radio', name: 'disk', checked: d.id === form.disk, onchange: () => { form.disk = d.id; delete errors.disk; keep(); drawLayout(); } }),
+      el('input', { type: 'radio', name: 'disk', checked: d.id === form.disk, onchange: () => { form.disk = d.id; if (machine.suggest) Object.assign(form, { data: d.data, root_gib: d.root_gib }); delete errors.disk; keep(); drawLayout(); } }),
       el('span', {},
         el('b', {}, d.model),
         el('span', { className: 'soft small' }, [d.size, d.kind, d.name, d.serial ? `S/N ${d.serial}` : ''].filter(Boolean).join(', ')),

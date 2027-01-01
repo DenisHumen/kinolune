@@ -54,7 +54,7 @@ const films = () => (store.data('places')?.places || []).find((p) => p.id === 'm
 /** Each step → { title, lead, body, main } for its state. */
 const VIEWS = {
   storage(x) {
-    if (x.state === 'done') return { title: t('setup.storage_done'), lead: t('setup.storage_done_text') };
+    if (x.state === 'done') return { title: t('setup.storage_done'), lead: (store.data('storage')?.pools || []).some((p) => p.system) ? t('setup.storage_done_system') : t('setup.storage_done_text') };
     if (x.state === 'none') {
       return { title: t('setup.no_disks'), lead: t('setup.no_disks_text'), body: points([['hard-drive', t('setup.disks_any')], ['shield', t('setup.disks_two')]]),
         main: button({ label: t('setup.look_again'), kind: 'primary', testid: 'setup-do', onClick: () => store.refresh(['disks', 'storage', 'firstSteps']) }) };

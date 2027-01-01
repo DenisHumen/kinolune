@@ -4,6 +4,7 @@
 #   distro/scripts/build-image.sh [--desktop] [TAG] [VERSION]
 # Defaults: TAG=localhost/alpha-os:dev (alpha-os-desktop:dev), VERSION=0.0.0-dev.<timestamp>
 # Env: ALPHA_SIGNATURE_POLICY=auto|enforce|off (see Containerfile), ALPHA_IMAGE_REPO,
+#      PA_TMDB_API_KEY (baked into the media server; without it there are no posters),
 #      MEDIA_JOBS (parallel jobs for the media server and its FFmpeg, default 4).
 # Desktop only: APP_RPM=file.rpm takes the app from a local package
 #      (packaging/linux/build-packages.sh); otherwise it comes from the DNF repository
@@ -36,6 +37,11 @@ else
     stage_media_src
     args=(--build-context "media-src=${MEDIA_SRC}"
         --build-arg "MEDIA_JOBS=${MEDIA_JOBS:-4}")
+    if [[ -n "${PA_TMDB_API_KEY:-}" ]]; then
+        args+=(--secret "id=tmdb,env=PA_TMDB_API_KEY" --build-arg MEDIA_KEY=given)
+    else
+        log "No PA_TMDB_API_KEY: the media server of this image finds no posters"
+    fi
 fi
 
 log "Building ${TAG} (${EDITION}, version ${VERSION}) with ${ENGINE}"

@@ -252,6 +252,12 @@ func (c Client) Switch(ctx context.Context, image string) error {
 	return err
 }
 
+// NoSuchImage: the registry answered, and it has no image under this tag.
+func NoSuchImage(err error) bool {
+	var e *ExecError
+	return errors.As(err, &e) && strings.Contains(strings.ToLower(e.Stderr), "manifest unknown")
+}
+
 // Rollback runs `bootc rollback`: the previous deployment boots next time.
 func (c Client) Rollback(ctx context.Context) error {
 	_, err := c.R.Run(ctx, "rollback")

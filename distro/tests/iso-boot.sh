@@ -83,7 +83,7 @@ vm_stop() {
 trap vm_stop EXIT
 
 rm -f "${W}/target.raw"
-truncate -s 32G "${W}/target.raw"
+truncate -s 40G "${W}/target.raw"
 firmware_args=()
 if [[ "${FIRMWARE}" == uefi ]]; then
     "${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"
@@ -342,7 +342,8 @@ send(ENTER)
 wait(r"System disk", 60, "TUI: disk")
 send(ENTER)
 wait(r"Disk layout", 30, "TUI: layout")
-send(ENTER)
+wait(r"\[x\] Keep files on this disk too", 30, "TUI: files go on the same disk")
+send(ENTER); send(ENTER); send(ENTER)
 if encrypt:  # one more field: «Encrypt the disk»
     wait(r"\[ \] Encrypt the disk", 30, "TUI: encryption is offered and off")
     send(ENTER)

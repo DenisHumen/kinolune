@@ -119,7 +119,7 @@ var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string)
 		return h.SnapshotManager(ctx).Tick(ctx)
 	},
 	"personal-folders": func(ctx context.Context, h *privhelper.Helper, _ string) error {
-		return h.SnapshotManager(ctx).MountUsers(ctx)
+		return h.PlaceFiles(ctx)
 	},
 	// The uninterruptible power supply (DIST-076).
 	"ups": func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.WatchUPS(ctx) },

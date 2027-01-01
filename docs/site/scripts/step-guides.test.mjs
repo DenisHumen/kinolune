@@ -22,6 +22,8 @@ const langs = ['en', 'ru', 'uk'];
 const l10n = process.env.KINOLUNE_L10N ?? join(repo, 'clients/flutter/app/lib/l10n');
 const arb = Object.fromEntries(langs.map((l) => [l, JSON.parse(readFileSync(join(l10n, `app_${l}.arb`), 'utf8'))]));
 const web = Object.fromEntries(langs.map((l) => [l, JSON.parse(read(`server/web/i18n/${l}.json`))]));
+// The web control of Kinolune OS.
+const os = Object.fromEntries(langs.map((l) => [l, JSON.parse(read(`distro/i18n/${l}.json`))]));
 const installer = read('packaging/server/install-server.sh');
 const osInstaller = read('distro/installer/internal/tui/i18n.go');
 
@@ -84,10 +86,8 @@ test('the commands are those of the installer and of the chapters', () => {
       assert.ok(read(`docs/screenshots/steps/${lang}/${slug}-paste.svg`).includes(`$ ${command}<`), `${lang}: picture of ${slug}`);
     }
   }
-  // Where the server of Kinolune OS keeps its code.
-  const dir = /ALPHA_MEDIA_DATA_DIR=(.+)/.exec(read('distro/rootfs/usr/lib/systemd/system/alpha-media.service'))[1].trim();
-  const file = /SETUP_CODE_FILE: &str = "(.+)"/.exec(read('server/src/auth/mod.rs'))[1];
-  assert.deepEqual(commands(named('en', 'kinolune-os')), [`sudo cat ${dir}/${file}`]);
+  // One name and password for everything in Kinolune OS: no setup code, no command.
+  assert.deepEqual(commands(named('en', 'kinolune-os')), []);
   // The line about a firewall, with the port of the server.
   const port = /^PORT=(\d+)$/m.exec(installer)[1];
   const [allow] = commands(named('en', 'not-found'));
@@ -123,11 +123,14 @@ test('the pictures of the terminal show what the installer prints', () => {
   }
 });
 
-// Words that a guide quotes: [guide, key] of the page of the server and of the app.
+// Words that a guide quotes: keys of the page of the server, of the app and of the web control.
 const quotes = {
   'server-docker': { web: ['secure.go', 'account.title', 'folders.title', 'folders.chosen', 'folders.next'], app: ['serverSetupFoundAction'] },
   'server-service': { web: ['secure.go', 'account.title', 'folders.title', 'folders.chosen', 'folders.next'], app: ['serverSetupFoundAction'] },
-  'kinolune-os': { web: ['folders.chosen', 'folders.next'], app: [] },
+  'kinolune-os': {
+    web: [], app: [],
+    os: ['login.submit', 'setup.start', 'setup.films_title', 'setup.films_pick', 'setup.films_done', 'folder.create', 'setup.skip', 'setup.folder_done', 'setup.phone_title'],
+  },
   'windows-folder': { web: [], app: ['navSettings', 'settingsGroupLibrary', 'addSourceTitle', 'sourcesAddDiscovered', 'sourcesSmbSetupConnect', 'sourcesSmbSetupUseFolder', 'sourcesSmbSetupUp'] },
   'mac-folder': { web: [], app: ['addSourceTitle', 'sourcesAddDiscovered', 'sourcesSmbSetupConnect', 'sourcesSmbSetupUseFolder'] },
   'linux-folder': { web: [], app: ['addSourceTitle', 'sourcesPlaceNetwork', 'sourcesTypeSmb', 'sourcesSmbSetupServerField', 'sourcesSmbSetupNext', 'sourcesSmbSetupUseFolder'] },
@@ -138,10 +141,11 @@ const quotes = {
 
 test('the quoted words are on the screens', () => {
   assert.deepEqual(names.map((n) => n.replace(/^\d+-step-|\.md$/g, '')).sort(), Object.keys(quotes).sort());
-  for (const [slug, { web: page, app }] of Object.entries(quotes)) {
+  for (const [slug, { web: page, app, os: control = [] }] of Object.entries(quotes)) {
     for (const lang of langs) {
       const md = named(lang, slug);
       for (const key of page) assert.ok(web[lang][key] && md.includes(web[lang][key]), `${lang}/${slug}: «${web[lang][key]}» (${key} of the page)`);
+      for (const key of control) assert.ok(os[lang][key] && md.includes(os[lang][key]), `${lang}/${slug}: «${os[lang][key]}» (${key} of the web control)`);
       for (const key of app) assert.ok(arb[lang][key] && md.includes(arb[lang][key]), `${lang}/${slug}: «${arb[lang][key]}» (${key} of the app)`);
     }
   }
