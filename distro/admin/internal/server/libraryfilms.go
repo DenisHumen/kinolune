@@ -20,7 +20,8 @@ import (
 // library is made here, on a storage.
 func (s *Server) filmsPlace(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
 	var req struct {
-		Name string `json:"name"`
+		Name     string `json:"name"`
+		Language string `json:"language"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -47,6 +48,13 @@ func (s *Server) filmsPlace(w http.ResponseWriter, r *http.Request, sess *auth.S
 		return
 	}
 	at = resp.LibraryMove.To
+	// The films of a new server are described in the language of who sets it
+	// up (BUG-771). An older media server has no such setting.
+	if l := filmLanguages[req.Language]; l != "" {
+		if err := s.Media.Do(r.Context(), sess.User, http.MethodPut, "system/language", map[string]string{"language": l}, nil); err != nil {
+			s.log().Warn("language of descriptions", "err", err)
+		}
+	}
 	if err := s.Media.Do(r.Context(), sess.User, http.MethodPost, "libraries",
 		map[string]string{"name": req.Name, "path": path.Join(samba.MediaDir, at), "content": "video"}, nil); err != nil {
 		s.mediaFailed(w, err)
@@ -54,6 +62,9 @@ func (s *Server) filmsPlace(w http.ResponseWriter, r *http.Request, sess *auth.S
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"path": at, "made": true})
 }
+
+// filmLanguages: of the pages, as the media server takes them.
+var filmLanguages = map[string]string{"ru": "ru-RU", "en": "en-US", "uk": "uk-UA"}
 
 // filmLibrary is the folder of the first library of films in Media, "" without one.
 func (s *Server) filmLibrary(ctx context.Context, user string) (string, error) {

@@ -6411,6 +6411,108 @@
         ]
       }
     },
+    "/api/v1/system/language": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The language films are described in, for anybody who signed in.",
+        "operationId": "metadataLanguage",
+        "responses": {
+          "200": {
+            "description": "The language now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Changes the language films are described in.",
+        "description": "Films found already are looked up again in the background. Answers with\nthe language now. For administrators.",
+        "operationId": "setMetadataLanguage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LanguageBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a language",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/log": {
       "get": {
         "tags": [
@@ -9822,6 +9924,19 @@
             "format": "int64",
             "description": "How many events were dropped.",
             "minimum": 0
+          }
+        }
+      },
+      "LanguageBody": {
+        "type": "object",
+        "description": "The language as `/api/v1/system/language` takes and gives it, and as the\nfile keeps it.",
+        "required": [
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "Language and country, as `uk-UA`; empty: the one of the configuration."
           }
         }
       },

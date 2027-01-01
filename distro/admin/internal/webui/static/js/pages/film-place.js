@@ -3,7 +3,7 @@
 // with the first storage, or when somebody wants to put films in and there is none yet.
 
 import { post } from '../api.js';
-import { t } from '../i18n.js';
+import { currentLang, t } from '../i18n.js';
 import { store } from '../store.js';
 
 const ROOT = '/var/srv/media/';
@@ -14,7 +14,7 @@ let asking = null;
 /** The same, and makes the folder with its library if there is none. */
 export function filmPlace() {
   if (filmFolder()) return Promise.resolve(filmFolder());
-  asking ??= post('/api/v1/library-films', { name: t('library.films_folder') }, { task: false })
+  asking ??= post('/api/v1/library-films', { name: t('library.films_folder'), language: currentLang() }, { task: false })
     .then(async (r) => { await store.refresh(['libraryStatus', 'places']); return r.path; })
     .finally(() => { asking = null; });
   return asking;

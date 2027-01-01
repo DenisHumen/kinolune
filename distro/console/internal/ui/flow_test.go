@@ -171,7 +171,7 @@ func TestCreatePool(t *testing.T) {
 	a.run(cmd)
 	a.has("Хранилище / archive", "Хранилище archive")
 	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"goal":"mirror","name":"archive"}`,
-		`POST /library-films {"name":"Фильмы"}`)
+		`POST /library-films {"language":"ru","name":"Фильмы"}`)
 }
 
 func TestCreatePoolRefused(t *testing.T) {
@@ -262,7 +262,7 @@ func TestEraseCopies(t *testing.T) {
 	a.press1("go")
 	a.press1("ok")
 	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"erase_copies":true,"goal":"mirror","name":"archive"}`,
-		`POST /library-films {"name":"Фильмы"}`)
+		`POST /library-films {"language":"ru","name":"Фильмы"}`)
 	a.has("Хранилище archive")
 
 	a = home(t, fake.New(t).Home())
@@ -809,7 +809,7 @@ func TestArchive(t *testing.T) {
 	editArchive(a, nil)
 	a.press1("go")
 	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"goal":"archive","name":"films"}`,
-		`POST /library-films {"name":"Фильмы"}`)
+		`POST /library-films {"language":"ru","name":"Фильмы"}`)
 	a.has("Хранилище / Фильмы", "Защищён", "Диск защиты", "Файлы", "веб-управлении")
 	for _, x := range []struct {
 		more map[string]any
@@ -875,7 +875,7 @@ func TestEncryptedPool(t *testing.T) {
 	a.keys("esc")
 	a.has("Хранилище / safe", "не подтверждён")
 	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"encrypt":true,"goal":"mirror","name":"safe"}`,
-		`POST /library-films {"name":"Фильмы"}`,
+		`POST /library-films {"language":"ru","name":"Фильмы"}`,
 		`POST /storage/pools/safe/recovery-key {"admin_password":"correct horse"}`,
 		`POST /storage/pools/safe/recovery-key {"admin_password":"correct horse"}`)
 }

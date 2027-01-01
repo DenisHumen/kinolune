@@ -411,7 +411,7 @@ func (m *Model) create(w *newPool, p *page, eraseCopies bool) tea.Cmd {
 	}
 	show := m.push(run)
 	var made keyAnswer
-	films := map[string]string{"name": m.t("library.films_folder")}
+	films := map[string]string{"name": m.t("library.films_folder"), "language": m.d.Lang}
 	return tea.Batch(show, m.long(func() string { return m.t("pool.task_create", "name", name) },
 		func(ctx context.Context) error {
 			if err := m.c.Long(ctx, "POST", "/storage/pools", body, &made); err != nil {

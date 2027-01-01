@@ -1398,6 +1398,7 @@ paths:
               required: [name]
               properties:
                 name: {type: string, description: of a new folder and library}
+                language: {type: string, enum: [ru, en, uk], description: films are described in it from then on}
       responses:
         "200":
           description: OK
