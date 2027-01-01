@@ -209,6 +209,19 @@ void main() {
       expect(sync.cloudRounds, hasLength(2), reason: 'it went through');
     });
 
+    test('let in by the account, a key that is late is waited for '
+        '(BUG-705)', () async {
+      sync
+        ..accountSteps = [AccountStep.joined, AccountStep.ready]
+        ..cloudError = FolderSyncError.unpaired;
+      await c.setEnabled(true);
+      await c.byItself();
+      expect(c.keys, isTrue);
+      sync.cloudRounds.clear();
+      await _until('another try', () => sync.cloudRounds.isNotEmpty);
+      sync.cloudError = null;
+    });
+
     test('without Kinolune+ nothing runs, and it says why', () async {
       allowed = false;
       await c.setEnabled(true);

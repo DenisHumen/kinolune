@@ -85,6 +85,9 @@ class FakeAccountServer {
   /// The challenge of the last window; its ticket is `ticket-1`.
   String? challenge;
 
+  /// The port of this computer the page ends at (SUB-052).
+  int? returnPort;
+
   /// SUB-040: `GET v1/auth/providers`; null: a backend that does not know
   /// the question.
   List<String>? offered = ['apple', 'google'];
@@ -368,6 +371,7 @@ class FakeAccountServer {
         final asked = (jsonDecode(body) as Map).cast<String, Object?>();
         final window = appReturn && asked['return'] == 'app';
         challenge = window ? asked['challenge'] as String? : null;
+        returnPort = window ? asked['port'] as int? : null;
         json(200, {
           'request_id': 'req-1',
           'url': 'https://accounts.example.org/sign-in/req-1',

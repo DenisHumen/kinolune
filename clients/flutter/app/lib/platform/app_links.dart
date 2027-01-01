@@ -63,6 +63,8 @@ import '../shell/app_shell.dart';
 import '../sources/cloud_link.dart' show CloudRedirects;
 import '../sources/server_notice.dart'
     show serverAddressOfSetupLink, serverIdOfSetupLink;
+import '../theme/kinolune_theme.dart';
+import '../tv_mode/tv_mode.dart' show kTvModeArgument;
 import '../twitch/twitch_models.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'open_files.dart';
@@ -207,6 +209,13 @@ sealed class AppLink {
     scheme: kLinkScheme,
     host: 'search',
     queryParameters: {'q': query},
+  ).toString();
+
+  /// The link to the live stream of Twitch channel [login].
+  static String twitchLive(String login) => Uri(
+    scheme: kLinkScheme,
+    host: 'twitch',
+    pathSegments: ['live', login],
   ).toString();
 
   /// The link resuming Twitch VOD [videoId] at [startMs].
@@ -560,13 +569,23 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       shell.select(Section.search);
       final nav = shell.navigatorOf(Section.search);
       nav?.popUntil((r) => r.isFirst);
-      unawaited(
-        nav?.push(
-          MaterialPageRoute<void>(
-            builder: (_) => SearchScreen(initialQuery: query),
-          ),
+      final closed = nav?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => SearchScreen(initialQuery: query),
         ),
       );
+      // BUG-670: the page under it never had the focus: the remote goes back
+      // to the menu, not to nowhere.
+      closed?.then((_) {
+        if (!shell.mounted || !KDensity.of(shell.context).isTv) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final now = FocusManager.instance.primaryFocus;
+          if (now != null && now is! FocusScopeNode) return;
+          if (!shell.mounted || shell.section != Section.search) return;
+          shell.menuFocus[Section.search]?.requestFocus();
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      }).ignore();
     case ChannelLink(:final login):
       if (!await start.uncover(shell.context)) return;
       final nav = homeNav();
@@ -674,7 +693,11 @@ Future<void> _playHandedOver(
 /// start or a URL open (channel `app.kinolune/links`: `take` returns what
 /// came before Dart listened, `open` brings new ones).
 class LaunchLinks {
-  LaunchLinks({required this.onLink, this.channel = _linksChannel});
+  LaunchLinks({
+    required this.onLink,
+    this.onTvMode,
+    this.channel = _linksChannel,
+  });
 
   /// Arguments of the first start (`main(args)`).
   static List<String> initial = const [];
@@ -689,6 +712,10 @@ class LaunchLinks {
   }
 
   final Future<void> Function(AppLink link) onLink;
+
+  /// A second start with `--tv` (DSN-063). The first one is read by
+  /// `TvMode.load`.
+  final VoidCallback? onTvMode;
   final MethodChannel channel;
   bool _disposed = false;
 
@@ -705,7 +732,7 @@ class LaunchLinks {
     }
     try {
       final pending = await channel.invokeListMethod<String>('take');
-      if (pending != null && !_disposed) _deliver(pending);
+      if (pending != null && !_disposed) _again(pending);
     } on MissingPluginException {
       return;
     } on PlatformException catch (e) {
@@ -715,13 +742,18 @@ class LaunchLinks {
 
   Future<Object?> _onCall(MethodCall call) async {
     if (call.method == 'open' && call.arguments is List && !_disposed) {
-      _deliver([
+      _again([
         for (final a in call.arguments as List)
           if (a is String) a,
       ]);
       return true;
     }
     throw MissingPluginException();
+  }
+
+  void _again(List<String> args) {
+    if (args.contains(kTvModeArgument)) onTvMode?.call();
+    _deliver(args);
   }
 
   void _deliver(List<String> args) {

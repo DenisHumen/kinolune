@@ -14,9 +14,13 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaCrescent, PaMotion;
+import 'package:pa_player/pa_player.dart' as player show Artwork;
 
 import '../../integration/library.dart';
+import '../../integration/player.dart' show MusicPlayerController, PlayRequest;
 import '../../library/library_queries.dart';
+import '../../platform/screen_held.dart';
+import '../../screens/playback.dart' show nowPlayingOpen;
 import '../../services/app_services.dart';
 import '../../widgets/artwork.dart';
 import '../parts/tv_parts.dart';
@@ -56,6 +60,9 @@ Future<List<LibraryItem>> tvAmbientTitles(
 
 /// Opens the idle screen over the pages of a TV after a time without input.
 class TvAmbientHost extends StatefulWidget {
+  /// How soon after a program held the screen it is looked at again.
+  static const askAgain = Duration(minutes: 1);
+
   const TvAmbientHost({
     super.key,
     required this.enabled,
@@ -123,12 +130,23 @@ class _TvAmbientHostState extends State<TvAmbientHost>
   Future<void> _show() async {
     if (!mounted || !widget.enabled || widget.busy()) return _arm();
     final started = _timer;
+    final music = nowPlayingOpen && _services.music.playing
+        ? _services.music
+        : null;
+    // Music of this app may hold the screen itself. A call that is over is
+    // seen within a minute.
+    if (music == null && screenHeld()) {
+      _timer = Timer(TvAmbientHost.askAgain, () => unawaited(_show()));
+      return;
+    }
     List<LibraryItem> titles;
     try {
-      titles = await tvAmbientTitles(
-        LibraryQueries.forLibrary(_services.library),
-        math.Random(),
-      );
+      titles = music != null
+          ? const []
+          : await tvAmbientTitles(
+              LibraryQueries.forLibrary(_services.library),
+              math.Random(),
+            );
     } catch (e) {
       debugPrint('Idle screen: titles not read: $e');
       titles = const [];
@@ -140,6 +158,7 @@ class _TvAmbientHostState extends State<TvAmbientHost>
       TvSlot.ambient,
       (_) => TvAmbient(
         titles: titles,
+        music: music,
         now: _services.clock,
         close: _close,
         open: (item) {
@@ -174,7 +193,11 @@ class TvAmbient extends StatefulWidget {
     required this.now,
     required this.close,
     required this.open,
+    this.music,
   });
+
+  /// What plays: its cover instead of a film, and «OK» only goes back to it.
+  final MusicPlayerController? music;
 
   final List<LibraryItem> titles;
   final DateTime Function() now;
@@ -246,6 +269,15 @@ class _TvAmbientState extends State<TvAmbient> {
 
   @override
   Widget build(BuildContext context) {
+    final music = widget.music;
+    if (music == null) return _screen(context, null);
+    return ListenableBuilder(
+      listenable: music,
+      builder: (context, _) => _screen(context, music.current),
+    );
+  }
+
+  Widget _screen(BuildContext context, PlayRequest? track) {
     final item = _item;
     final motion = PaMotion.of(context);
     return Focus(
@@ -266,7 +298,9 @@ class _TvAmbientState extends State<TvAmbient> {
             children: [
               AnimatedSwitcher(
                 duration: motion.duration(const Duration(milliseconds: 1600)),
-                child: item == null
+                child: track != null
+                    ? _cover(track)
+                    : item == null
                     ? const Center(child: PaCrescent(size: 200))
                     : ColorFiltered(
                         key: ValueKey(item.id),
@@ -294,7 +328,12 @@ class _TvAmbientState extends State<TvAmbient> {
                   ),
                   child: Align(
                     alignment: _places[now.minute % _places.length],
-                    child: _words(context, now, item),
+                    child: _words(
+                      context,
+                      now,
+                      track?.title ?? item?.title,
+                      track?.artist,
+                    ),
                   ),
                 ),
               ),
@@ -305,37 +344,61 @@ class _TvAmbientState extends State<TvAmbient> {
     );
   }
 
-  Widget _words(BuildContext context, DateTime now, LibraryItem? item) =>
-      ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: tvPx(800)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              TvTime.format(context, now),
-              key: const ValueKey('tv-ambient-clock'),
-              style: TextStyle(
-                fontSize: tvPx(76),
-                height: 1.1,
-                fontWeight: FontWeight.w600,
-                color: TvColours.text,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            if (item != null)
-              Text(
-                item.title,
-                key: const ValueKey('tv-ambient-title'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: tvPx(29),
-                  height: 1.3,
-                  color: TvColours.text.withValues(alpha: .8),
-                ),
-              ),
-          ],
+  /// An album plays for an hour: the cover moves with the clock.
+  Widget _cover(PlayRequest track) => TvTime(
+    key: ValueKey(track.uri),
+    now: widget.now,
+    builder: (context, now) => Align(
+      alignment: Alignment(const [0.0, .5, -.5][now.minute % 3], 0),
+      child: ColorFiltered(
+        colorFilter: ColorFilter.mode(
+          TvColours.room.withValues(alpha: .65),
+          BlendMode.srcATop,
         ),
-      );
+        child: SizedBox.square(
+          key: const ValueKey('tv-ambient-cover'),
+          dimension: tvPx(560),
+          child: player.Artwork(request: track, radius: tvPx(32)),
+        ),
+      ),
+    ),
+  );
+
+  Widget _words(
+    BuildContext context,
+    DateTime now,
+    String? title,
+    String? artist,
+  ) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: tvPx(800)),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          TvTime.format(context, now),
+          key: const ValueKey('tv-ambient-clock'),
+          style: TextStyle(
+            fontSize: tvPx(76),
+            height: 1.1,
+            fontWeight: FontWeight.w600,
+            color: TvColours.text,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        if (title != null)
+          Text(
+            [title, ?artist].join(' · '),
+            key: const ValueKey('tv-ambient-title'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: tvPx(29),
+              height: 1.3,
+              color: TvColours.text.withValues(alpha: .8),
+            ),
+          ),
+      ],
+    ),
+  );
 }

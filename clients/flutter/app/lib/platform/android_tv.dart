@@ -310,7 +310,8 @@ class AndroidTvLauncher {
       debugPrint('Android TV integration unavailable: $e');
       return;
     }
-    final feed = HomeFeed(services.library);
+    // What a person took off the row of the app is not in the launcher either.
+    final feed = HomeFeed(services.library, hidden: services.continueHidden);
     _subs
       ..add(
         feed

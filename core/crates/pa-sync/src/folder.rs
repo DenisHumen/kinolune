@@ -507,11 +507,14 @@ pub fn for_folder(op: &Op) -> Option<Op> {
 /// family key (the cloud, [`Folder::with_seal`]): like [`for_folder`], but
 /// the family's Twitch sign-in goes too (BUG-128) and so does the PIN hash
 /// of a profile (SUB-032): without it a device that only the cloud reaches
-/// has the profile with no PIN, open to everybody. Only the user's own
-/// devices can open the line, and both are sealed once more inside it.
+/// has the profile with no PIN, open to everybody. The password of a source
+/// goes for the same reason (SUB-051): whoever signs in while the others are
+/// off can play at once. All three are sealed once more inside the line.
 pub fn for_sealed(op: &Op) -> Option<Op> {
     match &op.body {
-        OpBody::TwitchAuthSet { .. } | OpBody::ProfileUpsert { .. } => Some(op.clone()),
+        OpBody::TwitchAuthSet { .. }
+        | OpBody::ProfileUpsert { .. }
+        | OpBody::SourceUpsert { .. } => Some(op.clone()),
         _ => for_folder(op),
     }
 }

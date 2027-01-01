@@ -25,7 +25,10 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
 
+    <!-- BUG-667: Android 16 takes the Back key for itself from an app of this target SDK: a hold (the quick menu of
+         a TV) leaves the app and a press goes two steps back. The pages of the app get the key as before. -->
     <application
+        android:enableOnBackInvokedCallback="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="Kinolune"

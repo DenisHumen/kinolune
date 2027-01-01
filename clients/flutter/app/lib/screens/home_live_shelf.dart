@@ -36,6 +36,7 @@ import '../services/preferences.dart';
 import '../shell/app_shell.dart' show AppShellState, Section;
 import '../shell/section_active.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/parts/tv_shade.dart';
 import '../twitch/twitch_backend.dart';
 import '../twitch/twitch_models.dart';
 import '../twitch/twitch_service.dart';
@@ -580,8 +581,9 @@ class _LiveShelfState extends State<_LiveShelf>
     _planCheck();
   }
 
-  void _seeAll(BuildContext context) =>
-      context.findAncestorStateOfType<AppShellState>()?.select(Section.twitch);
+  void _seeAll(BuildContext context) => context
+      .findAncestorStateOfType<AppShellState>()
+      ?.openSection(Section.twitch);
 
   @override
   Widget build(BuildContext context) {
@@ -742,10 +744,13 @@ class HomeLiveCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  LiveFrame(
-                    key: ValueKey('home-live-frame-${stream.login}'),
-                    url: stream.preview(640, 360),
-                    seed: 'live-${stream.login}',
+                  TvShade(
+                    focused: focused,
+                    child: LiveFrame(
+                      key: ValueKey('home-live-frame-${stream.login}'),
+                      url: stream.preview(640, 360),
+                      seed: 'live-${stream.login}',
+                    ),
                   ),
                   TwitchLivePreview(login: stream.login, focused: focused),
                   const Positioned(left: 8, top: 8, child: LiveBadge()),

@@ -29,6 +29,7 @@ import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_purchases/pa_purchases.dart';
 
 import '../config.dart';
+import '../platform/come_forward.dart';
 import '../plus/plus_store.dart' show plusEntitlements;
 import '../services/secure_store.dart';
 import 'account_avatar.dart';
@@ -36,6 +37,7 @@ import 'account_backend.dart';
 import 'apple_sheet.dart';
 import 'device_keys.dart';
 import 'sign_in_ways.dart';
+import 'sign_in_port.dart';
 import 'sign_in_window.dart';
 
 /// The core's `Entitlements` as the account controller sees it.
@@ -148,8 +150,11 @@ class AccountController extends ChangeNotifier {
     this.claimFollowUp = const Duration(seconds: 20),
     this.avatarFollowUp = kAvatarFollowUp,
     this.readAgain = const Duration(seconds: 3),
+    this.keyAgain = const Duration(seconds: 1),
     this._askApple,
     this._askWindow,
+    this._openPort,
+    this._comeForward,
   }) : _backend = backend,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
@@ -172,6 +177,8 @@ class AccountController extends ChangeNotifier {
       platform: kIsWeb ? null : defaultTargetPlatform.name.toLowerCase(),
       askApple: appleSheetHere(),
       askWindow: signInWindowHere(),
+      openPort: signInPortHere(),
+      comeForward: comeForwardHere(),
     );
   }
 
@@ -199,6 +206,12 @@ class AccountController extends ChangeNotifier {
 
   /// The sign-in window of the system, where there is one (SUB-050).
   final AskSignInWindow? _askWindow;
+
+  /// Where the browser of a computer brings the answer (SUB-052).
+  final OpenSignInPort? _openPort;
+
+  /// Brings the app over that browser once its answer is here.
+  final VoidCallback? _comeForward;
 
   /// After a claim that waits for the store's notification, the status is
   /// asked for again this much later (the webhook binds the purchase).
@@ -274,6 +287,10 @@ class AccountController extends ChangeNotifier {
   /// The sign-in page while [phase] is [AccountPhase.waitingForBrowser]
   /// (shown as a link and a QR code for a TV).
   Uri? get pendingUrl => _pending?.url;
+
+  /// Whether that page may be opened on another device too. The one that
+  /// brings the answer to a port of this computer may not.
+  bool get pendingAnywhere => !(_pending?.toApp ?? false);
 
   /// The confirmation code the user enters on the sign-in page while
   /// [phase] is [AccountPhase.waitingForBrowser]; null when the backend
@@ -380,6 +397,15 @@ class AccountController extends ChangeNotifier {
   int _readTry = 0;
   Timer? _readTimer;
 
+  /// BUG-704: the pause before the store of the device key is asked again;
+  /// each next one is twice as long. At a start the session may be read
+  /// before that store is open. Without the key there is no cloud sync, and
+  /// nothing else would ask before the app comes to the front much later.
+  final Duration keyAgain;
+  static const _keyTries = 6;
+  int _keyTry = 0;
+  Timer? _keyTimer;
+
   /// The session was read, asked for once more in front, or replaced by a
   /// new sign-in.
   final _known = Completer<void>();
@@ -464,11 +490,13 @@ class AccountController extends ChangeNotifier {
   /// Opens the sign-in page of [provider] with [openUrl] and waits until
   /// the user finishes there. Apple on its own devices has a system window,
   /// which comes first (SUB-046). The page is in [language]. Returns whether
-  /// the user is now signed in.
+  /// the user is now signed in. [browserHere]: the page opens on this device.
+  /// A television shows it to a phone, which cannot answer to a port here.
   Future<bool> signIn(
     AccountProvider provider,
     AccountUrlOpener openUrl, {
     String? language,
+    bool browserHere = true,
   }) async {
     final backend = _backend;
     if (backend == null || _phase == AccountPhase.signedIn) return false;
@@ -481,12 +509,21 @@ class AccountController extends ChangeNotifier {
         final done = await _signInWithSheet(backend, attempt);
         if (done != null) return done;
       }
-      final (page, done) = await _signInWithWindow(
+      var (page, done) = await _signInWithWindow(
         backend,
         provider,
         language,
         attempt,
       );
+      if (page == null && done == null && browserHere) {
+        (page, done) = await _signInAtPort(
+          backend,
+          provider,
+          openUrl,
+          language,
+          attempt,
+        );
+      }
       if (done != null) return done;
       final request = (page ?? await backend.startBrowserSignIn(provider))
           .speaking(language);
@@ -552,9 +589,7 @@ class AccountController extends ChangeNotifier {
     final verifier = newSignInNonce();
     final request = await source.startWindowSignIn(
       provider,
-      base64Url
-          .encode(sha256.convert(ascii.encode(verifier)).bytes)
-          .replaceAll('=', ''),
+      _challenge(verifier),
     );
     if (attempt != _attempt) return (null, false);
     if (!request.toApp) return (request, null);
@@ -568,28 +603,117 @@ class AccountController extends ChangeNotifier {
         cancelSignIn();
         return (null, false);
       case SignInWindowDone(:final link):
-        final ticket = link.queryParameters['ticket'];
-        if (ticket == null || ticket.isEmpty) {
-          // Said no on the page is a closed window.
-          final error = link.queryParameters['error'];
-          if (error == 'denied') {
-            cancelSignIn();
-            return (null, false);
-          }
-          throw AccountException(error == 'expired' ? 'expired' : 'server');
-        }
-        final done = await _finish(
-          () => source.finishWindowSignIn(
-            request,
-            ticket: ticket,
-            verifier: verifier,
-          ),
-          request.interval,
+        final done = await _takeTicket(
+          source,
+          request,
+          link,
+          verifier,
           attempt,
           deadline,
         );
         return (null, done);
     }
+  }
+
+  /// The browser of a computer, which brings the answer to a port of it.
+  /// Returns what [_signInWithWindow] does.
+  Future<(BrowserSignIn?, bool?)> _signInAtPort(
+    AccountBackend backend,
+    AccountProvider provider,
+    AccountUrlOpener openUrl,
+    String? language,
+    int attempt,
+  ) async {
+    final open = _openPort;
+    // Apple answers with a form, and a browser may not follow that one to an
+    // address of this computer: its page asks for the code.
+    if (open == null ||
+        provider != AccountProvider.google ||
+        backend is! SignInWindowSource) {
+      return (null, null);
+    }
+    final source = backend as SignInWindowSource;
+    final here = await open(language: language);
+    if (attempt != _attempt) {
+      unawaited(here?.close());
+      return (null, false);
+    }
+    if (here == null) return (null, null);
+    try {
+      final verifier = newSignInNonce();
+      final request = (await source.startWindowSignIn(
+        provider,
+        _challenge(verifier),
+        port: here.port,
+      )).speaking(language);
+      if (attempt != _attempt) return (null, false);
+      if (!request.toApp) return (request, null);
+      final deadline = DateTime.now().add(request.expiresIn);
+      _wait(request);
+      // No browser opened: the page with the code can go to a phone.
+      if (!await openUrl(request.url)) {
+        return attempt == _attempt ? (null, null) : (null, false);
+      }
+      while (attempt == _attempt) {
+        final link = await here.link
+            .then<Uri?>((l) => l)
+            .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
+        if (attempt != _attempt) break;
+        if (link != null) {
+          _comeForward?.call();
+          final done = await _takeTicket(
+            source,
+            request,
+            link,
+            verifier,
+            attempt,
+            deadline,
+          );
+          return (null, done);
+        }
+        if (DateTime.now().isAfter(deadline)) {
+          throw const AccountException('expired');
+        }
+      }
+      return (null, false);
+    } finally {
+      unawaited(here.close());
+    }
+  }
+
+  static String _challenge(String verifier) => base64Url
+      .encode(sha256.convert(ascii.encode(verifier)).bytes)
+      .replaceAll('=', '');
+
+  /// The session for the ticket in the address the page ended at.
+  Future<bool> _takeTicket(
+    SignInWindowSource source,
+    BrowserSignIn request,
+    Uri link,
+    String verifier,
+    int attempt,
+    DateTime deadline,
+  ) async {
+    final ticket = link.queryParameters['ticket'];
+    if (ticket == null || ticket.isEmpty) {
+      // Said no on the page is a closed window.
+      final error = link.queryParameters['error'];
+      if (error == 'denied') {
+        cancelSignIn();
+        return false;
+      }
+      throw AccountException(error == 'expired' ? 'expired' : 'server');
+    }
+    return _finish(
+      () => source.finishWindowSignIn(
+        request,
+        ticket: ticket,
+        verifier: verifier,
+      ),
+      request.interval,
+      attempt,
+      deadline,
+    );
   }
 
   void _wait(BrowserSignIn request) {
@@ -797,7 +921,12 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  /// The sign-in of this run made the account: it has no other devices.
+  bool get isNew => _isNew;
+  bool _isNew = false;
+
   Future<void> _signedIn(AccountSession session) async {
+    _isNew = session.created;
     if (session.token != _token) {
       // A new session belongs to no device key yet: it registers this
       // device's key again (same key, same device at the backend) before
@@ -1107,6 +1236,8 @@ class AccountController extends ChangeNotifier {
     try {
       var key = await keys.ensure(id);
       if (_token != token) return;
+      _keyTimer?.cancel();
+      _keyTry = 0;
       if (!key.created &&
           _deviceId != null &&
           _deviceThumbprint == key.thumbprint) {
@@ -1137,7 +1268,15 @@ class AccountController extends ChangeNotifier {
         }
       }
     } on DeviceKeyException catch (e) {
-      if (_token == token) _unregistered(e.code);
+      if (_token != token) return;
+      _unregistered(e.code);
+      if (_keyTry < _keyTries && !_disposed) {
+        _keyTimer?.cancel();
+        _keyTimer = Timer(
+          keyAgain * (1 << _keyTry++),
+          () => unawaited(refresh()),
+        );
+      }
     } on AccountException catch (e) {
       if (_token != token) return;
       // The session itself is gone: the refresh handles it.
@@ -1344,6 +1483,7 @@ class AccountController extends ChangeNotifier {
     _attempt++;
     _claimFollowUpTimer?.cancel();
     _readTimer?.cancel();
+    _keyTimer?.cancel();
     avatar.dispose();
     super.dispose();
   }
@@ -1397,8 +1537,11 @@ class AccountController extends ChangeNotifier {
     _work++; // Whatever was asked for this account is over.
     _busy = false;
     _claimFollowUpTimer?.cancel();
+    _keyTimer?.cancel();
+    _keyTry = 0;
     _token = null;
     _account = null;
+    _isNew = false;
     avatar.end();
     _pending = null;
     _subscription = AccountSubscription.none;

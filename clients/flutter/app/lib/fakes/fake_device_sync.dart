@@ -794,10 +794,15 @@ class FakeDeviceSync implements DeviceSync {
     lanChanged();
   }
 
+  /// SUB-051: nobody but the account in the family.
+  bool onlyAccount = false;
+
   @override
   Future<void> findOwn() async {
     if (!available) throw const SyncException(SyncErrorCode.unavailable);
-    if (paired) throw const SyncException(SyncErrorCode.alreadyPaired);
+    if (paired || onlyAccount) {
+      throw const SyncException(SyncErrorCode.alreadyPaired);
+    }
     if (accountId == null) throw const SyncException(SyncErrorCode.noAccount);
     _ownForget();
     _ownLooks = true;
@@ -911,6 +916,12 @@ class FakeDeviceSync implements DeviceSync {
   @override
   Future<List<NewFamilyDevice>> newDevices() async => List.unmodifiable(fresh);
 
+  /// One more was let in elsewhere.
+  void comes(NewFamilyDevice device) {
+    fresh.add(device);
+    _events.add(const SyncEvent(SyncEventKind.newDevices));
+  }
+
   @override
   Future<void> newDeviceSeen(String deviceId) async =>
       fresh.removeWhere((d) => d.deviceId == deviceId);
@@ -945,6 +956,54 @@ class FakeDeviceSync implements DeviceSync {
     }
     return news;
   }
+
+  /// What the account step answers, one after another; the last one stays.
+  List<AccountStep> accountSteps = [AccountStep.unsupported];
+
+  /// How it was asked.
+  final List<String> accountAsked = [];
+
+  /// Runs before a step answers: a device that joins gets its family here.
+  void Function(AccountStep step)? onAccountStep;
+
+  @override
+  Future<AccountStep> accountStep({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    bool agreed = false,
+    bool alone = false,
+    bool moves = false,
+  }) async {
+    accountAsked.add(
+      [
+        'step',
+        if (agreed) 'agreed',
+        if (alone) 'alone',
+        if (moves) 'moves',
+      ].join(' '),
+    );
+    final step = accountSteps.length > 1
+        ? accountSteps.removeAt(0)
+        : accountSteps.first;
+    onAccountStep?.call(step);
+    return step;
+  }
+
+  @override
+  Future<AccountStep> setAccountKeys({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    required bool on,
+  }) async {
+    accountAsked.add(on ? 'keys on' : 'keys off');
+    accountSteps = [on ? AccountStep.ready : AccountStep.off];
+    return on ? AccountStep.created : AccountStep.off;
+  }
+
+  @override
+  Future<void> accountForgive() async => accountAsked.add('forgive');
 
   /// Simulates ops from another device landing in the library.
   void remoteChange() =>

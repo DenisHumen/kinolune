@@ -7,6 +7,8 @@
 - **Решают:** владелец проекта; мейнтейнер — по делегированию в деталях реализации
 - **Связано:** SUB-019 (этот ADR), SUB-020…SUB-030, SUB-032, SUB-033, SUB-010, SUB-016, SUB-017, SOC-001; [ADR-0136](0136-subscription-ready-architecture.md), [ADR-0217](0217-kinolune-plus-enforcement.md), [ADR-0219](0219-plus-entitlement-token.md), [ADR-0222](0222-cloud-account-client.md), [ADR-0218](0218-paddle-web-checkout.md), [ADR-0220](0220-store-purchases-revenuecat.md), [ADR-0208](0208-store-payments-policy.md), [ADR-0192](0192-new-server-notice.md), [ADR-0225](0225-remote-access-iroh.md), [ADR-0226](0226-domain-kinolune-com-subdomains.md); STRATEGY.md §12 и §12.1; [исследование 07](../research/07-uvd-integration-and-cloud-accounts.md) §4; `docs/dev/threat-model.md` §12; `docs/dev/secrets.md`; `docs/legal/privacy-policy.md`, `docs/legal/kinolune-plus-terms.md`
 
+> **Изменено 2027-01-01 (SUB-051, [ADR](NNNN-account-key.md), предложен):** бэкенд хранит ключ облачной синхронизации, если человек его не выключил, и технически может открыть её данные.
+
 ## Контекст и проблема
 
 Решение владельца 2026-11-22 (STRATEGY §12.1): у Kinolune появятся облачные аккаунты (вход через Apple и Google), достижения «как в Steam» с общей редкостью, бэкенд на Rust в Kubernetes на трёх VPS и веб-админка (баны, подарочные коды, статистика, редактор достижений). Решение владельца 2026-12-01 (STRATEGY §12, ADR-0136): **всё, что требует нашего бэкенда, работает только в Kinolune+**; локальное бесплатно навсегда. Решение 2026-12-03: бэкенд — в приватном репозитории, в публичном — только клиентские интерфейсы и формат токена.

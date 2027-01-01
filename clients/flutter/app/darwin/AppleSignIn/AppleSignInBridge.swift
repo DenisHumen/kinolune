@@ -8,7 +8,9 @@
 //
 // BUG-447: `button` says that Apple's own button can stand on the page
 // (AppleSignInButtonFactory): the system draws the logo and the words;
-// `language` is the one chosen in the app.
+// `language` is the one chosen in the app. BUG-499: `draw` gives a picture of
+// that button, `width` by `height` points at `scale`: a window over the page
+// blurs what Flutter draws and not a view of the system.
 //
 // SUB-050: `web` opens the page `url` in the sign-in window of the system
 // and answers with `{link: …}`, the address of `scheme` it went to at the
@@ -51,6 +53,10 @@ final class AppleSignInBridge: NSObject {
       name: "app.kinolune/apple_sign_in", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
       if call.method == "button" { return result(true) }
+      if call.method == "draw" {
+        let png = AppleSignInButtonFactory.drawn(call.arguments)
+        return result(png.map(FlutterStandardTypedData.init(bytes:)))
+      }
       if call.method == "language" {
         if Self.speak(call.arguments as? String, .standard) {
           // Flutter asks for the languages again: «that of the system» in the
@@ -244,9 +250,47 @@ final class AppleSignInButtonFactory: NSObject, FlutterPlatformViewFactory {
     return button
   }
 
+  /// The same button as a PNG; nil without a size.
+  static func drawn(_ arguments: Any?) -> Data? {
+    let asked = arguments as? [String: Any]
+    func number(_ key: String) -> CGFloat {
+      CGFloat((asked?[key] as? NSNumber)?.doubleValue ?? 0)
+    }
+    let size = CGSize(width: number("width"), height: number("height"))
+    let scale = number("scale")
+    guard size.width > 0, size.height > 0, scale > 0,
+      size.width * scale < 8192, size.height * scale < 8192
+    else { return nil }
+    let button = button(arguments)
+    button.frame = CGRect(origin: .zero, size: size)
+    #if os(macOS)
+      button.layoutSubtreeIfNeeded()
+      guard
+        let picture = NSBitmapImageRep(
+          bitmapDataPlanes: nil, pixelsWide: Int((size.width * scale).rounded()),
+          pixelsHigh: Int((size.height * scale).rounded()), bitsPerSample: 8, samplesPerPixel: 4,
+          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+          bitsPerPixel: 0)
+      else { return nil }
+      picture.size = size
+      button.cacheDisplay(in: button.bounds, to: picture)
+      return picture.representation(using: .png, properties: [:])
+    #else
+      button.layoutIfNeeded()
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = scale
+      return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+        button.layer.render(in: context.cgContext)
+      }
+    #endif
+  }
+
   #if os(macOS)
     func create(withViewIdentifier viewId: Int64, arguments args: Any?) -> NSView {
-      Self.button(args)
+      // The button of the page speaks for it (BUG-714).
+      let button = Self.button(args)
+      button.setAccessibilityElement(false)
+      return button
     }
 
     func createArgsCodec() -> (FlutterMessageCodec & NSObjectProtocol)? {

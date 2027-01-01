@@ -24,6 +24,7 @@ import 'package:material_ui/material_ui.dart';
 import '../account/account_controller.dart';
 import '../l10n/l10n.dart';
 import '../profiles/profile_controller.dart';
+import '../screens/devices_screen.dart' show devicesErrorText;
 import '../services/app_services.dart';
 import '../services/preferences.dart';
 import '../sources/source_manager.dart';
@@ -208,6 +209,35 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
     if (ctx == null || !ctx.mounted) return;
     final device = news.first;
     _shown = device.deviceId;
+    if (news.length > 1) {
+      // After an update, or a long time off: one window for all of them.
+      final removed = <String>{};
+      await showKForm<void>(
+        context: ctx,
+        maxWidth: 520,
+        builder: (_) => NewDevicesNews(
+          devices: news,
+          onRemove: (d) async {
+            await widget.sync.unpair(d.deviceId);
+            removed.add(d.deviceId);
+          },
+        ),
+      );
+      try {
+        for (final d in news) {
+          if (!removed.contains(d.deviceId)) {
+            await widget.sync.newDeviceSeen(d.deviceId);
+          }
+        }
+      } catch (_) {
+        // They are told of again at the next start.
+        return;
+      } finally {
+        _shown = null;
+      }
+      if (mounted) await _refresh();
+      return;
+    }
     final mine = await showKForm<bool>(
       context: ctx,
       maxWidth: 480,
@@ -558,13 +588,7 @@ class NewDeviceNews extends StatelessWidget {
         tall: true,
         label: l.familyJoinedNotMe,
         onPressed: () async {
-          final sure = await confirmDestructive(
-            context,
-            title: l.devicesUnpairTitle(device.name),
-            message: l.devicesUnpairBody(device.name),
-            confirmLabel: l.devicesUnpair,
-            confirmKey: const ValueKey('family-new-device-remove'),
-          );
+          final sure = await _notMine(context, device);
           if (sure && context.mounted) Navigator.of(context).pop(false);
         },
       ),
@@ -584,6 +608,114 @@ class NewDeviceNews extends StatelessWidget {
           state: PathState.open,
         ),
         const SizedBox(height: 18),
+      ],
+    );
+  }
+}
+
+/// «Это не я»: asks before [device] leaves the family.
+Future<bool> _notMine(BuildContext context, NewFamilyDevice device) {
+  final l = context.l10n;
+  return confirmDestructive(
+    context,
+    title: l.devicesUnpairTitle(device.name),
+    message: l.devicesUnpairBody(device.name),
+    confirmLabel: l.devicesUnpair,
+    confirmKey: const ValueKey('family-new-device-remove'),
+  );
+}
+
+/// [NewDeviceNews] of several devices at once (BUG-706): a window for each
+/// of them, one after another, is what people close without reading.
+class NewDevicesNews extends StatefulWidget {
+  const NewDevicesNews({
+    super.key,
+    required this.devices,
+    required this.onRemove,
+  });
+
+  final List<NewFamilyDevice> devices;
+
+  /// «Это не я», confirmed: the device leaves the family.
+  final Future<void> Function(NewFamilyDevice device) onRemove;
+
+  @override
+  State<NewDevicesNews> createState() => _NewDevicesNewsState();
+}
+
+class _NewDevicesNewsState extends State<NewDevicesNews> {
+  late final _left = [...widget.devices];
+  final _busy = <String>{};
+
+  Future<void> _remove(NewFamilyDevice device) async {
+    if (!await _notMine(context, device) || !mounted) return;
+    setState(() => _busy.add(device.deviceId));
+    try {
+      await widget.onRemove(device);
+      if (!mounted) return;
+      setState(() => _left.remove(device));
+      if (_left.isEmpty) Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(devicesErrorText(context.l10n, e))),
+      );
+    } finally {
+      if (mounted) setState(() => _busy.remove(device.deviceId));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return FormWindow(
+      key: const ValueKey('family-new-devices'),
+      title: l.familyJoinedNewsMany(widget.devices.length),
+      closes: false,
+      locked: _busy.isNotEmpty,
+      main: FormAction(
+        key: const ValueKey('family-new-device-ok'),
+        label: l.familyJoinOk,
+        icon: Icons.check_rounded,
+        autofocus: true,
+        onPressed: _busy.isNotEmpty ? null : () => Navigator.of(context).pop(),
+      ),
+      children: [
+        for (final d in _left)
+          Padding(
+            key: ValueKey(d.deviceId),
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 56,
+                  child: Center(child: DeviceArt(kind: d.kind, height: 36)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        d.name,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text(switch (d.letInBy) {
+                        final by? => l.familyJoinedNewsBy(by),
+                        null => familyJoinKindName(l, d.kind),
+                      }, style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                KButton(
+                  key: ValueKey('family-not-me-${d.deviceId}'),
+                  label: l.familyJoinedNotMe,
+                  onPressed: _busy.isNotEmpty ? null : () => _remove(d),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -699,6 +831,12 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   var _stage = _Stage.offer;
   bool _disposed = false;
 
+  /// The card has just pushed the page aside: a finger on its way to a button
+  /// that stood here would ask a device to let this one in (BUG-499).
+  bool _fresh = false;
+  Timer? _settle;
+  static const _settling = Duration(milliseconds: 600);
+
   /// One wait for «Разрешить» before it starts again.
   static const _round = Duration(seconds: 4);
 
@@ -719,6 +857,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _settle?.cancel();
     if (_stage == _Stage.waiting) unawaited(_sync?.joinAskCancel());
     super.dispose();
   }
@@ -748,7 +887,14 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         .map((f) => '${f.familyId}:${f.devices.join(',')}:${f.sharedSources}')
         .join(';');
     if (key(list) == key(_families)) return;
-    setState(() => _families = list);
+    setState(() {
+      _fresh = _families.isEmpty && list.isNotEmpty;
+      _families = list;
+    });
+    if (_fresh) {
+      _settle?.cancel();
+      _settle = Timer(_settling, () => setState(() => _fresh = false));
+    }
     widget.onOffer?.call(list.isNotEmpty);
   }
 
@@ -986,7 +1132,9 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
     label: context.l10n.familyJoinOfferAction,
     icon: Icons.group_add,
     primary: widget.main && _families.length == 1,
-    onPressed: () => unawaited(_join(f)),
+    onPressed: () {
+      if (!_fresh) unawaited(_join(f));
+    },
   );
 
   Widget? _laterButton(BuildContext context) => widget.onLater == null

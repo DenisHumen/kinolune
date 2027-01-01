@@ -169,7 +169,7 @@
   "accountBannedStoreHow": "We cannot stop it for you. iPhone, iPad: Settings → your name → Subscriptions → Kinolune+ → Cancel. Mac: App Store → your name → Account Settings → Subscriptions.",
   "accountBannedStoreTitle": "Cancel the App Store subscription",
   "accountBannedTitle": "Account blocked",
-  "accountBannedUntil": "Until {date}. Cloud features are off; everything local works.",
+  "accountBannedUntil": "Cloud features are off until {date}; everything local works.",
   "@accountBannedUntil": {
     "placeholders": {
       "date": {
@@ -187,9 +187,9 @@
       }
     }
   },
-  "accountCloudSyncDoneAlone": "Synced",
+  "accountCloudSyncDoneAlone": "No other devices yet",
   "accountCloudSyncFailed": "Could not reach the cloud; we will try again",
-  "accountCloudSyncHint": "Progress, marks and settings on all your devices, also away from home. Encrypted with your device family's key: we only see ciphertext.",
+  "accountCloudSyncHint": "Your place, marks and sources on all your devices, also away from home",
   "accountCloudSyncNeedsPlus": "Needs Kinolune+",
   "accountCloudSyncReadOnly": "The subscription ended: the cloud copy is read-only",
   "accountCloudSyncUnpaired": "Link your devices in Devices first: there is no key to encrypt with yet",
@@ -405,6 +405,15 @@
   "accountGiftTooMany": "Too many tries — try again in an hour",
   "accountGiftUnknown": "No such code — check the letters",
   "accountGiftUsed": "This code has already been redeemed",
+  "accountKeys": "New devices join by themselves",
+  "accountKeysAsk": "Let new devices join by themselves?",
+  "accountKeysAskBody": "Sign in on a new device and your library, history and folder passwords are there. We will keep a key to them, too.",
+  "accountKeysOffHint": "Only you have the key. A new device is confirmed on another one.",
+  "accountKeysOn": "Turn on",
+  "accountKeysOnHint": "Signing in is enough. We keep a key to your data, too.",
+  "accountMove": "Join",
+  "accountMoveBody": "Join them? The library and the history will come from there.",
+  "accountMoveTitle": "Your other devices are apart from this one",
   "accountOffline": "No connection to the account service: showing the last known status.",
   "@accountOffline": {
     "description": "The status could not be refreshed."
@@ -421,6 +430,7 @@
   "accountPageFor": "The account is free: with it your devices find each other. Kinolune+ needs it, too; everything else works without it.",
   "accountPageForNow": "The account is free: with it your devices find each other. Everything else works without it.",
   "accountPageForSoon": "The account is free: with it your devices find each other. Everything else works without it. The Kinolune+ subscription comes later.",
+  "accountPageNoCode": "Choose your account in the browser. The rest happens by itself.",
   "accountPageOffer": "Sign in to an account",
   "accountPageOpenHere": "Open the browser here",
   "accountPageOpened": "The page is open in the browser. Enter the code and sign in.",
@@ -526,6 +536,9 @@
       }
     }
   },
+  "accountPortBack": "Back to Kinolune. You can close this tab.",
+  "accountPortDone": "You are signed in",
+  "accountPortNotDone": "Not signed in",
   "accountPrivacy": "Privacy policy",
   "@accountPrivacy": {
     "description": "Link under the sign-in buttons"
@@ -1678,6 +1691,7 @@
   "@cloudNewsBody": {
     "description": "SUB-043: under cloudNewsTitle."
   },
+  "cloudNewsBodyKeys": "Sign in on a new device and everything is there. We keep a key, too; it can be turned off in the account.",
   "cloudNewsTitle": "Kinolune+ cloud sync is on",
   "@cloudNewsTitle": {
     "description": "SUB-043: said once after cloud sync went on by itself; a switch stands beside it."
@@ -2788,6 +2802,14 @@
       }
     }
   },
+  "familyJoinedNewsMany": "{count, plural, one{{count} new device of yours} other{{count} new devices of yours}}",
+  "@familyJoinedNewsMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "familyJoinedNotMe": "It is not me",
   "@familyJoinedNotMe": {
     "description": "SUB-043: button: removes that device again (a question follows)."
@@ -2953,7 +2975,7 @@
   "@familyShareSources": {
     "description": "Switch when a new device joins: hands it this device's network sources."
   },
-  "familyShareSourcesHint": "Your movies appear on it right away. Passwords are encrypted and open only on your devices.",
+  "familyShareSourcesHint": "Your movies appear on it right away. Passwords travel encrypted.",
   "@familyShareSourcesHint": {
     "description": "Hint of familyShareSources."
   },
@@ -3462,7 +3484,7 @@
   "@findDevicesNobodyHome": {
     "description": "SUB-043: under findDevicesNobody without Kinolune+."
   },
-  "findDevicesNobodyPlus": "It can be anywhere, but needs the latest Kinolune.",
+  "findDevicesNobodyPlus": "Once, with the latest Kinolune. Then everything comes by itself.",
   "@findDevicesNobodyPlus": {
     "description": "SUB-043: under findDevicesNobody with Kinolune+."
   },
@@ -6949,7 +6971,7 @@
     "description": "Page of the subscription, small, under the first thing it gives: what it needs."
   },
   "plusPaywallFeatureSync": "Cloud sync between your devices",
-  "plusPaywallFeatureSyncHow": "Your place in every film and your sources, encrypted so that we cannot read them",
+  "plusPaywallFeatureSyncHow": "Sign in, and your library, history and place in every film are there",
   "@plusPaywallFeatureSyncHow": {
     "description": "The same, under cloud sync."
   },
@@ -12417,6 +12439,14 @@
   "@tvCaptionsAfterSkip": {
     "description": "TV mode, settings: subtitles for the part that is played again after a skip back."
   },
+  "tvDisplay": "Screen",
+  "@tvDisplay": {
+    "description": "Settings of the TV mode: the monitor it is shown on."
+  },
+  "tvDisplayGone": "The television is off: the TV mode is closed",
+  "@tvDisplayGone": {
+    "description": "Message in the window after the chosen television was switched off."
+  },
   "tvEmptyTitle": "Show us where your films are",
   "@tvEmptyTitle": {
     "description": "TV mode, Home without a library: the title of the page."
@@ -12579,6 +12609,10 @@
   "tvNotices": "Notifications",
   "@tvNotices": {
     "description": "TV mode, quick menu: opens the list of notifications."
+  },
+  "tvNoticesEmpty": "Nothing new",
+  "@tvNoticesEmpty": {
+    "description": "Quick menu of the TV mode, under «Notifications»: none came."
   },
   "tvOpenSettings": "Open settings",
   "@tvOpenSettings": {

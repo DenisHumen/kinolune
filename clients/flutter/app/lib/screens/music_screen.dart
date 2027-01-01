@@ -446,7 +446,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 books: Services.of(context).audiobooks.books,
                 onSeeAll: () => context
                     .findAncestorStateOfType<AppShellState>()
-                    ?.select(Section.audiobooks),
+                    ?.openSection(Section.audiobooks),
               ),
             ),
         ],

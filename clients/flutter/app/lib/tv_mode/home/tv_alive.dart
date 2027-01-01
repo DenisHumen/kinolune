@@ -4,8 +4,10 @@
 // 10.1): 3 s after the focus came to stay the film's own trailer, a file on
 // the disk or the server, plays over it, without sound, once. An online one
 // needs a frame of its site that nothing covers, and there is no room for one
-// here: such a film keeps its picture. When it may play is up to the rules of
-// every trailer (Settings, saving power, Reduce Motion).
+// here: such a film keeps its picture, and a show has the stills of what was
+// watched ([TvSeenStills]). When it may play is up to the rules of
+// every trailer (Settings, saving power, Reduce Motion); «Оживающие кадры» of
+// the TV mode turns only this one off.
 
 import 'dart:async';
 
@@ -15,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../integration/library.dart';
 import '../../services/app_services.dart';
 import '../../trailers/trailer_controller.dart';
+import 'tv_seen_stills.dart';
 
 /// How long the focus stands before; the controller adds its own short delay.
 const tvAliveAfter = Duration(milliseconds: 2700);
@@ -38,6 +41,9 @@ class _TvAliveState extends State<TvAlive> {
   Timer? _dwell;
   ValueListenable<TickerModeData>? _ticker;
   bool _covered = false;
+
+  /// The stills have been shown, or something came over them: once is enough.
+  bool _stills = false, _stillsOver = false;
 
   @override
   void didChangeDependencies() {
@@ -77,6 +83,7 @@ class _TvAliveState extends State<TvAlive> {
     _dwell = null;
     _controller?.dispose();
     _controller = null;
+    _stills = _stillsOver = false;
   }
 
   void _sync() {
@@ -94,13 +101,22 @@ class _TvAliveState extends State<TvAlive> {
 
   void _start() {
     // Somebody listens to music: the screen stays quiet too.
-    if (!mounted || Services.read(context).music.playing) return;
+    if (!mounted) return;
+    final services = Services.read(context);
+    if (services.music.playing || !services.tvMode.livingStills.value) return;
     final c = TrailerController(item: widget.item!, loop: false)
       ..setReduceMotion(MediaQuery.disableAnimationsOf(context))
       // No frame of an online trailer here.
       ..setFrameFits(false);
     c.addListener(() {
-      if (mounted && _controller == c) setState(() {});
+      if (!mounted || _controller != c) return;
+      setState(() {
+        if (c.backdropMoves && widget.item!.kind == ItemKind.show) {
+          _stills = true;
+        } else if (_stills) {
+          _stillsOver = true;
+        }
+      });
     });
     _controller = c;
     unawaited(c.load(context));
@@ -112,7 +128,25 @@ class _TvAliveState extends State<TvAlive> {
     final video = c != null && !c.ended && c.mode == TrailerBannerMode.fullBleed
         ? c.surface
         : null;
-    if (video == null) return const SizedBox.expand();
+    if (video == null) {
+      return AnimatedSwitcher(
+        // They go with the focus, not at a stroke.
+        duration: const Duration(milliseconds: 300),
+        layoutBuilder: (now, before) =>
+            Stack(fit: StackFit.expand, children: [...before, ?now]),
+        child: c != null && _stills && !_stillsOver
+            ? TvSeenStills(
+                key: ValueKey(widget.item!.id),
+                show: widget.item!,
+                onOver: () {
+                  if (mounted && _controller == c) {
+                    setState(() => _stillsOver = true);
+                  }
+                },
+              )
+            : const SizedBox.expand(),
+      );
+    }
     return ValueListenableBuilder<bool>(
       valueListenable: video.showing,
       builder: (context, showing, child) => AnimatedOpacity(

@@ -580,8 +580,23 @@ class _ShowDetailState extends State<_ShowDetail> {
     }
     // UI-066: the selected season's poster and backdrop (one season: the
     // show's own, there is nothing to switch between).
+    // On a TV the first screen is about the show, whatever the season: what
+    // Home showed stays, and the stills come with the episodes.
+    final tvBackdrop = d.isTv && target != null
+        ? tvShowBackdrop(
+            show,
+            hideSpoilers && target.episode.unseen
+                ? null
+                : target.episode.item.backdropUrl,
+          )
+        : null;
     final heroArt = _heroArt(
-      seasons.length > 1
+      tvBackdrop != null
+          ? DetailArt(
+              posterUrl: posterOf(context, show),
+              backdropUrl: tvBackdrop,
+            )
+          : seasons.length > 1
           ? seasonArt(
               show: show,
               showPoster: posterOf(context, show),
@@ -749,7 +764,7 @@ class _ShowDetailState extends State<_ShowDetail> {
           ...tvRaiseEntries(
             context,
             show.id,
-            backdropUrl: DetailArt.of(context, show).backdropUrl,
+            backdropUrl: (heroArt ?? DetailArt.of(context, show)).backdropUrl,
           ),
           if (seasons.length > 1 && inSeason.isNotEmpty)
             ?deleteMenuEntry(
@@ -1819,7 +1834,7 @@ class _EpisodeCard extends StatelessWidget {
       return TvEpisodeCard(
         focusNode: focusNode,
         episode: episode,
-        still: (told) => still(false, told: told),
+        still: (told, focused) => still(focused, told: told),
         hidden: hidden,
         semanticLabel: '$code ${e.title}',
         onFocus: (f) {

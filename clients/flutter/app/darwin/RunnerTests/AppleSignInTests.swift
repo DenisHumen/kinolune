@@ -2,6 +2,7 @@
 // SUB-046: what the window of Sign in with Apple is asked and what it says.
 import AuthenticationServices
 import Foundation
+import ImageIO
 import Testing
 
 #if os(macOS)
@@ -44,6 +45,19 @@ struct AppleSignInTests {
   @MainActor func button() {
     #expect(AppleSignInButtonFactory.button(["radius": 26.0]).cornerRadius == 26)
     #expect(AppleSignInButtonFactory.button(nil).cornerRadius == 0)
+  }
+
+  @Test("BUG-499: the picture of the button has its size, and no size gives none")
+  @MainActor func drawn() throws {
+    let png = try #require(
+      AppleSignInButtonFactory.drawn(["width": 343, "height": 52, "radius": 26, "scale": 2]))
+    let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+    let picture = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    #expect(picture.width == 686)
+    #expect(picture.height == 104)
+    #expect(AppleSignInButtonFactory.drawn(nil) == nil)
+    #expect(
+      AppleSignInButtonFactory.drawn(["width": 0, "height": 52, "radius": 0, "scale": 2]) == nil)
   }
 
   @Test("BUG-447: the language of the app is told to the system, and only ours is taken back")

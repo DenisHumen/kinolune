@@ -29,7 +29,9 @@ use std::time::{Duration, Instant};
 
 use flutter_rust_bridge::frb;
 use pa_catalog::Catalog;
-use pa_catalog::cloud_rounds::{Changed, ChangedFile, CloudAccess, CloudRounds};
+use pa_catalog::cloud_rounds::{
+    AccountStep, AccountWish, Changed, ChangedFile, CloudAccess, CloudRounds,
+};
 use pa_catalog::folder_loop::{FolderSyncer, folder_round};
 use pa_catalog::pa_sync::handoff::{self, ResumePoint};
 use pa_catalog::pa_sync::input::{InputAction, InputField};
@@ -326,6 +328,45 @@ pub struct CoreRefusedDevice {
 pub struct CoreLeftSource {
     pub source_id: i64,
     pub name: String,
+}
+
+/// How the account and the devices of the person stand (SUB-051).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreAccountStep {
+    /// Whoever signs in next gets everything.
+    Ready,
+    /// This device has just joined the others.
+    Joined,
+    /// This device has just made room for the others.
+    Created,
+    /// One of the other devices has to be opened (and updated) once.
+    Waiting,
+    /// The person has to agree first: the key goes to our backend.
+    Ask,
+    /// They do not want that.
+    Off,
+    /// This device has others of its own; it moves only when told to.
+    Separate,
+    /// This device was removed; it comes back only when told to.
+    Removed,
+    /// The backend does not know of it.
+    Unsupported,
+}
+
+impl From<AccountStep> for CoreAccountStep {
+    fn from(s: AccountStep) -> Self {
+        match s {
+            AccountStep::Ready => Self::Ready,
+            AccountStep::Joined => Self::Joined,
+            AccountStep::Created => Self::Created,
+            AccountStep::Waiting => Self::Waiting,
+            AccountStep::Ask => Self::Ask,
+            AccountStep::Off => Self::Off,
+            AccountStep::Separate => Self::Separate,
+            AccountStep::Removed => Self::Removed,
+            AccountStep::Unsupported => Self::Unsupported,
+        }
+    }
 }
 
 /// What the app tells about cloud sync now (SUB-043).
@@ -1048,6 +1089,31 @@ impl SyncLibrary for CatalogSync {
     }
 }
 
+fn cloud_access(
+    base_url: String,
+    account_id: String,
+    service_token: String,
+) -> SyncResult<CloudAccess> {
+    if !allowed_backend(&base_url) {
+        return Err(CoreSyncError {
+            code: "invalid".into(),
+            message: "the backend must be https".into(),
+        });
+    }
+    let store = crate::api::secrets::store().map_err(|e| CoreSyncError {
+        code: "secrets".into(),
+        message: e.message,
+    })?;
+    Ok(CloudAccess {
+        base_url,
+        account_id,
+        service_token,
+        store,
+        heard: None,
+        changed: None,
+    })
+}
+
 /// Pairing and LAN sync of this app.
 #[frb(opaque)]
 pub struct CoreSync {
@@ -1284,29 +1350,64 @@ impl CoreSync {
         heard: Option<i64>,
         changed: Option<CoreCloudChanged>,
     ) -> SyncResult<CoreCloudSync> {
-        if !allowed_backend(&base_url) {
-            return Err(CoreSyncError {
-                code: "invalid".into(),
-                message: "the backend must be https".into(),
-            });
-        }
-        let store = crate::api::secrets::store().map_err(|e| CoreSyncError {
-            code: "secrets".into(),
-            message: e.message,
-        })?;
         let access = CloudAccess {
-            base_url,
-            account_id,
-            service_token,
-            store,
             heard,
             changed: changed.and_then(cloud_changed),
+            ..cloud_access(base_url, account_id, service_token)?
         };
         Ok(self
             .cloud
             .round(&self.catalog, &*self.service, access)
             .map_err(catalog_error)?
             .into())
+    }
+
+    /// SUB-051: brings this device to the others of the account, or makes
+    /// room for them. Call it with Kinolune+ after the sign-in, at start and
+    /// again while it answers [`CoreAccountStep::Waiting`]; a round goes
+    /// next after `Joined` and `Created`. `agreed`, `alone` and `moves`
+    /// answer `Ask`, `Waiting` («Других устройств нет») and `Separate`.
+    pub fn account_step(
+        &self,
+        base_url: String,
+        account_id: String,
+        service_token: String,
+        agreed: bool,
+        alone: bool,
+        moves: bool,
+    ) -> SyncResult<CoreAccountStep> {
+        let access = cloud_access(base_url, account_id, service_token)?;
+        let wish = AccountWish {
+            agreed,
+            alone,
+            moves,
+        };
+        let step = self
+            .cloud
+            .account(&self.catalog, &*self.service, access, wish);
+        Ok(step.map_err(catalog_error)?.into())
+    }
+
+    /// Whether our backend keeps the key that lets new devices in by
+    /// themselves. Off: it is erased there and the family takes a new one.
+    pub fn set_account_keys(
+        &self,
+        base_url: String,
+        account_id: String,
+        service_token: String,
+        on: bool,
+    ) -> SyncResult<CoreAccountStep> {
+        let access = cloud_access(base_url, account_id, service_token)?;
+        let step = self
+            .cloud
+            .account_keys(&self.catalog, &*self.service, access, on);
+        Ok(step.map_err(catalog_error)?.into())
+    }
+
+    /// The person signed in here or looks for the other devices: one that
+    /// was removed may come back.
+    pub fn account_forgive(&self) {
+        self.service.account_forgive();
     }
 
     /// Own changes no other device has acknowledged yet (the LAN outbox):
@@ -1369,7 +1470,7 @@ impl CoreSync {
     /// Whether other devices are paired.
     #[frb(sync)]
     pub fn is_paired(&self) -> bool {
-        self.service.is_paired()
+        self.service.has_devices()
     }
 
     /// Whether sync runs.
@@ -1471,7 +1572,7 @@ impl CoreSync {
         })?;
         // Alone, this device joins the server's family: its first profile
         // waits for the family's, as in `join`.
-        let joins = !self.service.is_paired();
+        let joins = !self.service.has_devices();
         if joins {
             self.catalog
                 .adopt_family_profiles()

@@ -31,6 +31,9 @@ class SignInBackend implements AccountBackend, SignInProvidersSource {
   String? pollError;
   bool done = false;
 
+  /// The sign-in makes the account.
+  bool created = false;
+
   /// Holds the start back: «the page is being opened».
   Completer<void>? gate;
 
@@ -58,7 +61,9 @@ class SignInBackend implements AccountBackend, SignInProvidersSource {
   @override
   Future<AccountSession?> pollBrowserSignIn(BrowserSignIn r) async {
     if (pollError case final e?) throw AccountException(e);
-    return done ? const AccountSession(token: 't', account: me) : null;
+    return done
+        ? AccountSession(token: 't', account: me, created: created)
+        : null;
   }
 
   @override

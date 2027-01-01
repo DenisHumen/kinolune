@@ -59,6 +59,9 @@ abstract class Preferences {
   /// by itself.
   static const cloudNewsUnread = 'cloud_news_unread';
 
+  /// SUB-051: 'true' after «Не сейчас» to the key at our backend.
+  static const accountKeysLater = 'account_keys_later';
+
   /// 'true' shows the Twitch section in the navigation (UI-002).
   static const showTwitch = 'nav_show_twitch';
 
@@ -182,6 +185,10 @@ abstract class Preferences {
   /// 'true': «Только громкие сцены»; absent = off.
   static const filmHapticsLoudOnly = 'haptics_film_loud_only';
 
+  /// DSN-064: how loud the app plays, whole per cent; absent = 100. Only a
+  /// computer changes it, elsewhere the system does.
+  static const loudness = 'loudness';
+
   /// When «Удерживайте ОК» was shown last on this TV (DSN-073).
   static const tvHoldHintAt = 'tv_hold_hint_at';
 
@@ -200,9 +207,27 @@ abstract class Preferences {
   /// '0' never; absent = 5.
   static const tvAmbientAfter = 'tv_ambient_after';
 
+  /// DSN-073: 'true': Home of a TV has more shelves and no large picture
+  /// («Больше полок»); absent = the large picture.
+  static const tvHomeDense = 'tv_home_dense';
+
+  /// DSN-073: 'false': the large picture of a TV's Home stays a picture
+  /// («Оживающие кадры»); absent = it comes alive.
+  static const tvLivingStills = 'tv_living_stills';
+
+  /// DSN-063: the monitor of the TV mode, by its own id; absent = never asked.
+  static const tvDisplay = 'tv_display';
+
+  /// DSN-075: 'true': subtitles for the part heard again after a skip back.
+  static const tvCaptionsAfterSkip = 'tv_captions_after_skip';
+
   /// DSN-067: how high the large pictures of titles were raised on a TV,
   /// JSON `{id: step}`; absent = none.
   static const tvRaisedPictures = 'tv_raised_pictures';
+
+  /// DSN-062: the sizes of screens this device is too slow for in the TV mode,
+  /// `3840x2160,…`; absent = none.
+  static const tvQuietScreens = 'tv_quiet_screens';
 
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';

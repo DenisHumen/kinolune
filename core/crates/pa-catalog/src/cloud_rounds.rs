@@ -11,14 +11,18 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use pa_secrets::SecretStore;
 use pa_sources::device_key::{CloudAuth, allowed_backend};
+use pa_sources::pa_cloud::kinolune::{AccountKey, KinoluneSyncFs, SyncCache};
 pub use pa_sources::pa_cloud::kinolune::{Changed, ChangedFile};
-use pa_sources::pa_cloud::kinolune::{KinoluneSyncFs, SyncCache};
-use pa_sync::folder::CloudPeer;
+use pa_sync::account::{AccountPeer, AccountState};
+use pa_sync::folder::{CloudPeer, DIR};
+use pa_vfs::{ErrorKind, Vfs, VfsError, VfsPath, VfsWrite as _};
 
+use crate::cloud_sync::{MAIL_EXT, MAX_MAIL};
 use crate::{Catalog, CloudSyncStatus, Error};
 
 /// The account of a round: the backend and a `sync` service token the app
 /// got for `account_id`. Requests are signed by the device's key in `store`.
+#[derive(Clone)]
 pub struct CloudAccess {
     pub base_url: String,
     pub account_id: String,
@@ -39,6 +43,111 @@ impl std::fmt::Debug for CloudAccess {
             .field("base_url", &self.base_url)
             .finish_non_exhaustive()
     }
+}
+
+fn storage(access: CloudAccess, cache: SyncCache) -> KinoluneSyncFs {
+    let auth = CloudAuth {
+        store: access.store,
+        account_id: access.account_id,
+        token: access.service_token,
+    };
+    KinoluneSyncFs::with_cache(access.base_url, Arc::new(auth), cache)
+}
+
+fn refused(e: VfsError) -> Error {
+    Error::Sync(e.to_string())
+}
+
+/// The family the account's keys are of; the peer checks the rest.
+fn family_of(text: &str) -> Option<String> {
+    let all: serde_json::Value = serde_json::from_str(text).ok()?;
+    Some(all.get("roster")?.get("family")?.as_str()?.to_owned())
+}
+
+/// What the devices left for the account, the texts of their letters.
+fn letters(fs: &KinoluneSyncFs) -> Result<Vec<String>, Error> {
+    let mut out = Vec::new();
+    for e in listed(fs)? {
+        if !e.name.ends_with(MAIL_EXT) || e.metadata.size > MAX_MAIL {
+            continue;
+        }
+        let file = fs.open(&e.path).map_err(refused)?;
+        let mut text = vec![0; usize::try_from(file.size()).unwrap_or_default()];
+        file.read_exact_at(0, &mut text).map_err(refused)?;
+        out.push(String::from_utf8_lossy(&text).into_owned());
+    }
+    Ok(out)
+}
+
+fn listed(fs: &KinoluneSyncFs) -> Result<Vec<pa_vfs::DirEntry>, Error> {
+    match fs.list(&VfsPath::parse(DIR).map_err(refused)?) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        all => all.map_err(refused),
+    }
+}
+
+/// How much this family and others have in the cloud of the account.
+struct Journals {
+    own: u64,
+    foreign: u64,
+}
+
+impl Journals {
+    /// The family with the most in it is the one to leave its keys: a phone
+    /// that began a family of its own by mistake must not be faster than the
+    /// computer with the library.
+    fn look(fs: &KinoluneSyncFs, me: &str, state: &AccountState) -> Result<Self, Error> {
+        let mut all = Self { own: 0, foreign: 0 };
+        for e in listed(fs)? {
+            let Some(id) = e.name.strip_suffix(".jsonl") else {
+                continue;
+            };
+            if id == me || state.devices.iter().any(|d| d == id) {
+                all.own += e.metadata.size;
+            } else {
+                all.foreign += e.metadata.size;
+            }
+        }
+        Ok(all)
+    }
+}
+
+/// How the account and the family of this device stand after
+/// [`CloudRounds::account`] (SUB-051).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountStep {
+    /// A device that signs in gets everything; so did this one.
+    Ready,
+    /// This device has just joined the family of the account.
+    Joined,
+    /// This device has just left the keys: the next one that signs in joins.
+    Created,
+    /// The user's other devices were here with a version that left no keys:
+    /// one of them has to be opened (and updated) once.
+    Waiting,
+    /// This family used the cloud before: the user is told first that the
+    /// keys go there.
+    Ask,
+    /// The user does not want the keys there.
+    Off,
+    /// This device has others of its own, in another family: whether it
+    /// moves is the user's to say ([`AccountWish::moves`]).
+    Separate,
+    /// This device was removed from the family.
+    Removed,
+    /// The backend does not know of it.
+    Unsupported,
+}
+
+/// What the user said, for [`CloudRounds::account`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AccountWish {
+    /// They know that the keys go to our backend ([`AccountStep::Ask`]).
+    pub agreed: bool,
+    /// There are no other devices any more ([`AccountStep::Waiting`]).
+    pub alone: bool,
+    /// Leaves its own family for the account's ([`AccountStep::Separate`]).
+    pub moves: bool,
 }
 
 /// Cloud sync of one library.
@@ -85,6 +194,200 @@ impl CloudRounds {
         }
     }
 
+    fn cache_of(&self, access: &CloudAccess) -> SyncCache {
+        let owner = format!("{} {}", access.base_url, access.account_id);
+        let mut kept = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.0 != owner {
+            *kept = (owner, SyncCache::default());
+        }
+        kept.1.clone()
+    }
+
+    /// Before the rounds, right after the sign-in and at every start: brings
+    /// this device into the family of the account, or the account into the
+    /// family of this device, so that whoever signs in next has everything
+    /// while the others are off (SUB-051). Asks the backend nothing once that
+    /// is done. Cloud sync itself is switched on elsewhere.
+    pub fn account(
+        &self,
+        catalog: &Catalog,
+        peer: &impl AccountPeer,
+        access: CloudAccess,
+        wish: AccountWish,
+    ) -> Result<AccountStep, Error> {
+        let step = self.account_step(catalog, peer, access, wish);
+        match &step {
+            Ok(step) => tracing::info!(target: "pa_catalog::cloud_sync", ?step, "account step"),
+            Err(e) => {
+                tracing::warn!(target: "pa_catalog::cloud_sync", error = %e, "account step");
+            }
+        }
+        step
+    }
+
+    fn account_step(
+        &self,
+        catalog: &Catalog,
+        peer: &impl AccountPeer,
+        access: CloudAccess,
+        wish: AccountWish,
+    ) -> Result<AccountStep, Error> {
+        if !allowed_backend(&access.base_url) {
+            return Err(Error::Sync("the backend must be https".into()));
+        }
+        // Whoever keeps this device out of the cloud asks it nothing.
+        if catalog.cloud_choice()? == "off" {
+            return Ok(AccountStep::Off);
+        }
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let cache = self.cache_of(&access);
+        let fs = storage(access, cache);
+        // Another device may be at it, too: whoever is second looks again.
+        for _ in 0..4 {
+            let state = peer.account_state();
+            if state.removed {
+                return Ok(AccountStep::Removed);
+            }
+            if state.account.is_some() && !state.stale {
+                return Ok(AccountStep::Ready);
+            }
+            let Some(kept) = fs.account_key().map_err(refused)? else {
+                return Ok(AccountStep::Unsupported);
+            };
+            match &kept {
+                AccountKey::Off => return Ok(AccountStep::Off),
+                AccountKey::Kept { id, text } => {
+                    let replaced = state.gone.contains(id)
+                        || state.stale && state.account.as_ref() == Some(id);
+                    if !replaced {
+                        if family_of(text) == state.family {
+                            // Its letter comes with a round.
+                            return Ok(AccountStep::Ready);
+                        }
+                        let letters = letters(&fs)?;
+                        // Everybody left the account's family for this one,
+                        // one by one: this one is it now.
+                        let deserted = state.others > 0
+                            && peer.account_empty(text, &letters).map_err(Error::Sync)?;
+                        if !deserted {
+                            let moves = state.others == 0 || state.fresh || wish.moves;
+                            if !moves {
+                                return Ok(AccountStep::Separate);
+                            }
+                            return self.join(catalog, peer, &fs, (id, text), &letters);
+                        }
+                    }
+                }
+                AccountKey::None => {
+                    let used = Journals::look(&fs, peer.device_id(), &state)?;
+                    if used.foreign > used.own && !wish.alone {
+                        return Ok(AccountStep::Waiting);
+                    }
+                    if (state.others > 0 || used.own > 0) && !wish.agreed {
+                        return Ok(AccountStep::Ask);
+                    }
+                }
+            }
+            let offer = peer.account_offer().map_err(Error::Sync)?;
+            let new = AccountKey::Kept {
+                id: offer.id,
+                text: offer.text.to_string(),
+            };
+            if fs.set_account_key(&kept, &new).map_err(refused)? {
+                peer.account_done().map_err(Error::Sync)?;
+                if state.others == 0 {
+                    // Nobody else has a profile to give.
+                    catalog.send_first_profile()?;
+                }
+                catalog.share_sources()?;
+                return Ok(AccountStep::Created);
+            }
+        }
+        Err(Error::Sync("the account's keys keep changing".into()))
+    }
+
+    fn join(
+        &self,
+        catalog: &Catalog,
+        peer: &impl AccountPeer,
+        fs: &KinoluneSyncFs,
+        (id, text): (&str, &str),
+        letters: &[String],
+    ) -> Result<AccountStep, Error> {
+        let told = peer.account_join(text, letters).map_err(Error::Sync)?;
+        // The others hear of this device first: what it writes afterwards
+        // counts for them.
+        let dir = VfsPath::parse(DIR).map_err(refused)?;
+        let path = dir
+            .join(&format!("{id}.{}{MAIL_EXT}", peer.device_id()))
+            .map_err(refused)?;
+        fs.write_file(&path, 0, &mut told.as_bytes(), told.len() as u64)
+            .map_err(refused)?;
+        // The fresh default profile takes the family's, not the other way.
+        catalog.adopt_family_profiles()?;
+        peer.account_done().map_err(Error::Sync)?;
+        catalog.share_sources()?;
+        Ok(AccountStep::Joined)
+    }
+
+    /// The user does not want the account's keys at the backend (`off`), or
+    /// wants them again. Off: they go at once, and the family takes a new
+    /// key, so that a copy opens nothing written from now on.
+    pub fn account_keys(
+        &self,
+        catalog: &Catalog,
+        peer: &impl AccountPeer,
+        access: CloudAccess,
+        on: bool,
+    ) -> Result<AccountStep, Error> {
+        if !allowed_backend(&access.base_url) {
+            return Err(Error::Sync("the backend must be https".into()));
+        }
+        let turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let fs = storage(access.clone(), self.cache_of(&access));
+        for _ in 0..4 {
+            let Some(kept) = fs.account_key().map_err(refused)? else {
+                return Ok(AccountStep::Unsupported);
+            };
+            match (&kept, on) {
+                (AccountKey::Off, false) => {}
+                (AccountKey::Off, true) => {
+                    let offer = peer.account_offer().map_err(Error::Sync)?;
+                    let new = AccountKey::Kept {
+                        id: offer.id,
+                        text: offer.text.to_string(),
+                    };
+                    if !fs.set_account_key(&kept, &new).map_err(refused)? {
+                        continue;
+                    }
+                    peer.account_done().map_err(Error::Sync)?;
+                    return Ok(AccountStep::Created);
+                }
+                (_, true) => {
+                    drop(turn);
+                    let wish = AccountWish {
+                        agreed: true,
+                        ..AccountWish::default()
+                    };
+                    return self.account(catalog, peer, access, wish);
+                }
+                (_, false) => {
+                    if !fs
+                        .set_account_key(&kept, &AccountKey::Off)
+                        .map_err(refused)?
+                    {
+                        continue;
+                    }
+                }
+            }
+            if peer.account_drop().map_err(Error::Sync)? {
+                peer.account_done().map_err(Error::Sync)?;
+            }
+            return Ok(AccountStep::Off);
+        }
+        Err(Error::Sync("the account's keys keep changing".into()))
+    }
+
     /// One round. A cloud that cannot be reached or refuses is not an error:
     /// the status says why. Does nothing while cloud sync is off.
     pub fn round(
@@ -97,22 +400,9 @@ impl CloudRounds {
             return Err(Error::Sync("the backend must be https".into()));
         }
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
-        let cache = {
-            let owner = format!("{} {}", access.base_url, access.account_id);
-            let mut kept = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
-            if kept.0 != owner {
-                *kept = (owner, SyncCache::default());
-            }
-            kept.1.clone()
-        };
-        let auth = CloudAuth {
-            store: access.store,
-            account_id: access.account_id,
-            token: access.service_token,
-        };
-        let fs = KinoluneSyncFs::with_cache(access.base_url, Arc::new(auth), cache.clone())
-            .heard(access.heard)
-            .changed(access.changed);
+        let (heard, changed) = (access.heard, access.changed.clone());
+        let cache = self.cache_of(&access);
+        let fs = storage(access, cache.clone()).heard(heard).changed(changed);
         // A change from here on is for the next round: announced again.
         self.pending.store(false, Ordering::Release);
         // SYNC-022: devices that never share a network hear of each other
@@ -124,7 +414,13 @@ impl CloudRounds {
             &mut || peer.family_mail(),
         );
         let trust = peer.folder_trust();
-        let mut run = catalog.run_cloud_sync(peer.device_id(), trust.as_deref(), &fs)?;
+        let run = catalog.run_cloud_sync(peer.device_id(), trust.as_deref(), &fs);
+        let mut run = run.inspect_err(
+            |e| tracing::warn!(target: "pa_catalog::cloud_sync", error = %e, "cloud round"),
+        )?;
+        if let Some(code) = &run.status.last_error {
+            tracing::info!(target: "pa_catalog::cloud_sync", code, "cloud round");
+        }
         if run.status.last_error.is_none() {
             fs.done();
         }

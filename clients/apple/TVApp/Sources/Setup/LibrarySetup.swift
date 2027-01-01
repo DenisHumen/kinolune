@@ -27,6 +27,11 @@ protocol LibrarySetup: Sendable {
     func cloudSync() throws -> FamilyCloud
     func setCloudSync(_ on: Bool) throws -> FamilyCloud
     func cloudSyncNow(base: URL, account: String, token: String) throws -> FamilyCloud
+    /// SUB-051: brings this device to the others of the account, or makes
+    /// room for them.
+    func accountStep(base: URL, account: String, token: String, agreed: Bool, moves: Bool) throws -> FamilyAccount
+    /// The person signed in here: a removed device may come back.
+    func accountForgive()
     /// SUB-039: this device in its family.
     var deviceID: String { get }
     /// SUB-039: whether Kinolune+ covers the remote away from home, and
@@ -100,6 +105,14 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     func cloudSyncNow(base: URL, account: String, token: String) throws -> FamilyCloud {
         try family.cloudSyncNow(baseUrl: base.absoluteString, accountId: account, serviceToken: token)
     }
+
+    func accountStep(base: URL, account: String, token: String, agreed: Bool, moves: Bool) throws -> FamilyAccount {
+        try family.accountStep(
+            baseUrl: base.absoluteString, accountId: account, serviceToken: token, agreed: agreed, moves: moves
+        )
+    }
+
+    func accountForgive() { family.accountForgive() }
 
     private final class Away: FamilyAwayListener, @unchecked Sendable {
         let post: @Sendable (String) -> Void
@@ -208,6 +221,11 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
         }
     }
 
+    func accountStep(base _: URL, account _: String, token _: String, agreed _: Bool, moves _: Bool) -> FamilyAccount {
+        .unsupported
+    }
+
+    func accountForgive() {}
     func cloudSyncNow(base _: URL, account _: String, token _: String) -> FamilyCloud {
         lock.withLock {
             rounds += 1

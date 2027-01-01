@@ -397,6 +397,24 @@ impl Roster {
         Ok(member)
     }
 
+    /// Signs the active records whose sponsor was revoked anew as `by`: a
+    /// member that was off when they came would not take them otherwise. Its
+    /// own record stays, nobody can vouch for himself.
+    pub(crate) fn vouch_again(&mut self, by: &DeviceIdentity) -> Result<()> {
+        self.active_sponsor(by)?;
+        let me = by.public().sign;
+        let orphans: Vec<Member> = self
+            .active()
+            .filter(|m| m.keys.sign != me && self.revoked.contains_key(&m.sponsor))
+            .cloned()
+            .collect();
+        for m in orphans {
+            let again = self.sign_member(by, &m.device_id, &m.name, m.kind, m.keys, m.added_ms)?;
+            self.members.insert(m.keys.sign, again);
+        }
+        Ok(())
+    }
+
     /// Revokes every active record of `device_id` on behalf of `by`.
     pub fn revoke(
         &mut self,
