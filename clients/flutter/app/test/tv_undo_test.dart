@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/quick_menu/quick_menu.dart';
+import 'package:kinolune/tv_mode/tv_root.dart';
 import 'package:kinolune/widgets/k_message.dart';
 import 'package:kinolune/widgets/undo_snack.dart';
 import 'package:material_ui/material_ui.dart';
@@ -63,6 +65,24 @@ void main() {
     final kept = s.notices.kept.single;
     await s.notices.open(kept, t.element(find.byType(AppShell)));
     await settle(t, 4);
+    expect(answer, [true]);
+    expect(s.notices.kept, isEmpty);
+  });
+
+  testWidgets('in the menu itself it is only «Undo»', (t) async {
+    final s = await _open(t, FormFactor.tv);
+    final answer = _remove(t);
+    await settle(t, 4);
+    await t.pump(const Duration(seconds: 9));
+    await settle(t, 4);
+    toggleTvQuickMenu(TvRoot.maybeOf(t.element(find.byType(AppShell))));
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('tv-quick-notices')));
+    await settle(t, 6);
+    expect(find.text('Playlist deleted'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+    await t.tap(find.text('Undo'));
+    await settle(t, 8);
     expect(answer, [true]);
     expect(s.notices.kept, isEmpty);
   });
