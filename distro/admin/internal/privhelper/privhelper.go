@@ -42,6 +42,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // Operations.
@@ -280,6 +281,8 @@ type Helper struct {
 	Backups   *backup.Manager
 	// AppManager: nil for the real system (DIST-050).
 	AppManager *apps.Manager
+	// Tasks: the history of what was done (nil: of the system, DIST-066).
+	Tasks *tasks.Store
 	// Usage and Chown: nil for the real ones (tests).
 	Usage func(dir string) (size, free uint64, mounted bool)
 	Chown func(path string, uid, gid int) error
