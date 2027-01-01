@@ -224,7 +224,9 @@ pub fn open(options: OpenOptions) -> Result<OpenedStore> {
                     }
                     Err(e) => return Err(e),
                 },
-                Err(SecretError::Corrupted) => {
+                // A newer version's file is kept aside too (BUG-751): the app
+                // has to open.
+                Err(SecretError::Corrupted | SecretError::Newer) => {
                     set_aside_corrupted(dir)?;
                     discarded_corrupted = true;
                 }
@@ -252,7 +254,7 @@ pub fn open(options: OpenOptions) -> Result<OpenedStore> {
         });
     };
     let file = match EncryptedFileStore::open(&dir) {
-        Err(SecretError::Corrupted) => {
+        Err(SecretError::Corrupted | SecretError::Newer) => {
             set_aside_corrupted(&dir)?;
             discarded_corrupted = true;
             EncryptedFileStore::open(&dir)?
