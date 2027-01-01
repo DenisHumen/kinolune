@@ -31,6 +31,7 @@ log "Starting systemd of ${BASE_IMAGE%%@*} in ${NAME}"
 set -euo pipefail
 # What docker starts here stands in the topmost cgroup; while anybody does,
 # systemd cannot hand limits down, and Podman finds no "memory" and "pids".
+for _ in $(seq 1 60); do [[ ! -d /sys/fs/cgroup/init.scope ]] || break; sleep 1; done # a busy host
 echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs
 timeout 60 systemctl is-system-running --wait >/dev/null || true
 dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel python3 btrfs-progs podman crun netavark aardvark-dns nftables iproute curl >/dev/null
