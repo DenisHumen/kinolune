@@ -10,6 +10,9 @@
 //	                               users' folders (alpha-samba-config.service)
 //	alpha-admin-priv snapshots     make due snapshots, clean old ones
 //	                               (alpha-snapshots.timer, DIST-027)
+//	alpha-admin-priv personal-folders  mount the personal folders, which
+//	                               have versions of their own
+//	                               (kinolune-personal-folders.service)
 //	alpha-admin-priv ups           watch the uninterruptible power supply
 //	                               (kinolune-ups.service)
 //	alpha-admin-priv backups       start due backups (alpha-backups.timer)
@@ -114,6 +117,9 @@ var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string)
 	"snapshots": func(ctx context.Context, h *privhelper.Helper, _ string) error {
 		h.TidyFolders(ctx)
 		return h.SnapshotManager(ctx).Tick(ctx)
+	},
+	"personal-folders": func(ctx context.Context, h *privhelper.Helper, _ string) error {
+		return h.SnapshotManager(ctx).MountUsers(ctx)
 	},
 	// The uninterruptible power supply (DIST-076).
 	"ups": func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.WatchUPS(ctx) },

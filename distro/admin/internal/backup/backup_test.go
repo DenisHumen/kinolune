@@ -139,13 +139,13 @@ func TestRecoveryKey(t *testing.T) {
 
 func TestErrorCode(t *testing.T) {
 	for want, err := range map[string]error{
-		FailFull:    &ResticError{1, "write /x: no space left on device"},
-		FailAuth:    &ResticError{1, "client.PutObject: Access Denied."},
-		FailNetwork: &ResticError{1, "dial tcp: lookup s3.example.com: no such host"},
-		FailDamaged: &ResticError{1, "restic repair snapshots --forget; Fatal: repository contains errors"},
-		FailMissing: &ResticError{10, "repository does not exist"},
-		FailKey:     &ResticError{12, "wrong password"},
-		FailPartial: &ResticError{3, "at least one source file could not be read"},
+		FailFull:    &ResticError{Exit: 1, Text: "write /x: no space left on device"},
+		FailAuth:    &ResticError{Exit: 1, Text: "client.PutObject: Access Denied."},
+		FailNetwork: &ResticError{Exit: 1, Text: "dial tcp: lookup s3.example.com: no such host"},
+		FailDamaged: &ResticError{Exit: 1, Text: "restic repair snapshots --forget; Fatal: repository contains errors"},
+		FailMissing: &ResticError{Exit: 10, Text: "repository does not exist"},
+		FailKey:     &ResticError{Exit: 12, Text: "wrong password"},
+		FailPartial: &ResticError{Exit: 3, Text: "at least one source file could not be read"},
 		FailStopped: context.Canceled,
 		FailDisk:    failed(FailDisk, "gone"),
 		FailOther:   errors.New("x"),
@@ -204,7 +204,7 @@ func TestS3Probe(t *testing.T) {
 		m := &Manager{Now: func() time.Time { return time.Date(2026, 12, 20, 1, 0, 0, 0, time.UTC) }}
 		tg := Target{Spec: s3()}
 		tg.Endpoint = srv.URL
-		got, err := m.s3probe(context.Background(), tg, Secret{"AK", "SK"})
+		got, err := m.s3probe(context.Background(), tg, Secret{AccessKey: "AK", SecretKey: "SK"})
 		srv.Close()
 		if !slices.Equal(got, c.want) || (err == nil) != (c.code == "") || err != nil && ErrorCode(err) != c.code {
 			t.Errorf("%s: %v %v", name, got, err)
@@ -218,7 +218,7 @@ func TestS3Reach(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }))
 	m, tg := &Manager{}, Target{Spec: s3()}
 	tg.Endpoint = srv.URL
-	if err := m.s3reach(context.Background(), tg, Secret{"AK", "SK"}); err != nil {
+	if err := m.s3reach(context.Background(), tg, Secret{AccessKey: "AK", SecretKey: "SK"}); err != nil {
 		t.Fatal(err)
 	}
 	srv.Close()
@@ -226,7 +226,7 @@ func TestS3Reach(t *testing.T) {
 		return
 	}
 	start := time.Now()
-	if err := m.s3reach(context.Background(), tg, Secret{"AK", "SK"}); ErrorCode(err) != FailNetwork {
+	if err := m.s3reach(context.Background(), tg, Secret{AccessKey: "AK", SecretKey: "SK"}); ErrorCode(err) != FailNetwork {
 		t.Fatalf("%v", err)
 	}
 	if d := time.Since(start); d > time.Minute {

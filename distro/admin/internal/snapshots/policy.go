@@ -24,6 +24,21 @@ const Layout = "20060102T150405Z"
 // "shares" has the shared folders people made (DIST-047).
 var Subvolumes = []string{"media", "photos", samba.FoldersDir}
 
+// SystemPool is the system disk among the pools: it has the personal folders
+// (system.go). No pool can have this name.
+const SystemPool = "@system"
+
+// UsersSubvolume has the personal folders.
+const UsersSubvolume = "users"
+
+// Of the pool: its subvolumes that get snapshots.
+func Of(pool string) []string {
+	if pool == SystemPool {
+		return []string{UsersSubvolume}
+	}
+	return Subvolumes
+}
+
 // Policy is how often a subvolume is snapshotted and what is kept.
 type Policy struct {
 	Enabled bool `json:"enabled"`

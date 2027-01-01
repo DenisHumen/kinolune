@@ -67,7 +67,7 @@ export const shareTitle = (name) => (has(`share.name.${name}`) ? t(`share.name.$
 
 /** What a copy or a version is of: "users", "tank/photos" → words. */
 export function sourceWord(src) {
-  if (src === 'users') return t('bk.src_users');
+  if (src === 'users' || src === '@system/users') return t('bk.src_users');
   const [name, sv] = String(src).split('/');
   // The storage is named only when several have such a folder.
   const all = (store.data('snapshots')?.subvolumes || []).filter((x) => x.subvolume === sv);

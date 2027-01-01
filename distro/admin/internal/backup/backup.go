@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
-// Package backup makes encrypted copies of the pools on another disk or in
-// an S3 bucket with restic, checks them and restores them, on a new machine
+// Package backup makes encrypted copies of the pools on another disk, on
+// another NAS or in an S3 bucket with restic, checks them and restores them, on a new machine
 // too (DIST-027). It always copies a snapshot, never a live subvolume.
 //
 // Each target is a restic repository of its own with two keys: the machine
@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
@@ -30,8 +31,9 @@ import (
 
 // Kinds of targets.
 const (
-	KindUSB = "usb"
-	KindS3  = "s3"
+	KindUSB  = "usb"
+	KindS3   = "s3"
+	KindSFTP = "sftp" // another NAS
 )
 
 // Schedules.
@@ -40,7 +42,8 @@ const (
 	Weekly = "weekly"
 )
 
-// SourceUsers are the personal folders; the others are "<pool>/<subvolume>".
+// SourceUsers are the personal folders, SourceServer the media server; the
+// others are "<pool>/<subvolume>".
 const SourceUsers = "users"
 
 // Folder on a disk that holds the repositories of each NAS.
@@ -67,6 +70,13 @@ type Spec struct {
 	Bucket   string `json:"bucket,omitempty"`
 	Prefix   string `json:"prefix,omitempty"`
 	Region   string `json:"region,omitempty"`
+	// SFTP: another NAS, the folder there (from the user's home, or from the
+	// root with a slash) and the key that machine must have.
+	Host    string `json:"host,omitempty"`
+	Port    int    `json:"port,omitempty"`
+	User    string `json:"user,omitempty"`
+	Path    string `json:"path,omitempty"`
+	HostKey string `json:"host_key,omitempty"`
 	// What and when.
 	Sources []string `json:"sources"`
 	Every   string   `json:"every"`
@@ -74,10 +84,12 @@ type Spec struct {
 	Enabled bool     `json:"enabled"`
 }
 
-// Secret of an S3 target.
+// Secret of an S3 target, or the password that lets our key in on another
+// NAS: that one is used once and never stored.
 type Secret struct {
 	AccessKey string `json:"access_key,omitempty"`
 	SecretKey string `json:"secret_key,omitempty"`
+	Password  string `json:"password,omitempty"`
 }
 
 // Target is a configured place for copies.
@@ -88,7 +100,8 @@ type Target struct {
 	// Confirmed: the owner typed back the end of the recovery key; the job
 	// does not run before that.
 	Confirmed bool `json:"confirmed"`
-	// Warnings about the place: "unversioned", "can_delete_versions", "http".
+	// Warnings about the place: "unversioned", "can_delete_versions", "http",
+	// "can_delete_copies".
 	Warnings []string `json:"warnings,omitempty"`
 	// RecoveryID is restic's id of the recovery key; Tail its last group,
 	// until confirmed.
@@ -222,8 +235,12 @@ func (s Spec) Check() error {
 		if s.Region != "" && !regionRE.MatchString(s.Region) {
 			return invalid("bad region")
 		}
+	case KindSFTP:
+		if err := s.checkSFTP(); err != nil {
+			return err
+		}
 	default:
-		return invalid("kind: usb or s3")
+		return invalid("kind: usb, sftp or s3")
 	}
 	if s.Every != Daily && s.Every != Weekly {
 		return invalid("every: daily or weekly")
@@ -250,7 +267,7 @@ func checkSources(src []string) error {
 }
 
 func checkSource(s string) error {
-	if s == SourceUsers {
+	if s == SourceUsers || s == SourceServer {
 		return nil
 	}
 	pool, sv, ok := strings.Cut(s, "/")
@@ -260,7 +277,13 @@ func checkSource(s string) error {
 	return nil
 }
 
-func (s Secret) check() error {
+func (s Secret) check(kind string) error {
+	if kind == KindSFTP {
+		if len(s.Password) > 256 || strings.ContainsFunc(s.Password, unicode.IsControl) {
+			return invalid("bad password")
+		}
+		return nil
+	}
 	if !keyRE.MatchString(s.AccessKey) || !keyRE.MatchString(s.SecretKey) {
 		return invalid("the access key and its secret are needed")
 	}
