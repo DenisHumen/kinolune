@@ -60,7 +60,7 @@ func main() {
 		// Hours, not seconds; a stop lets restic remove its lock.
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 		defer stop()
-		if err := job(ctx, h, flag.Arg(1)); err != nil {
+		if err := h.RunJob(ctx, flag.Arg(0), flag.Arg(1), func(ctx context.Context) error { return job(ctx, h, flag.Arg(1)) }); err != nil {
 			log.Error(flag.Arg(0), "id", flag.Arg(1), "err", err)
 			stop()
 			os.Exit(1)

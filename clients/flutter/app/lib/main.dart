@@ -39,6 +39,7 @@ import 'start/open_library.dart';
 import 'start/start_device.dart';
 import 'start/start_screen.dart';
 import 'start/start_trace.dart';
+import 'start/warm_text.dart';
 import 'widgets/artwork_image.dart';
 import 'widgets/error_boundary.dart';
 
@@ -109,6 +110,7 @@ Future<AppStart> _openApp(StartDevice device, {required bool system}) async {
   // Rust core by default (UI-024); the v0 database is imported on the first
   // start and kept as kinolune.db.v0.bak. v0 is the fallback.
   // BUG-078: never an empty library in place of the user's one.
+  warmTextSoon(device.formFactor); // Runs while the library opens.
   final opened = await openLibraryOrAsk(dir, device.formFactor);
   if (opened.fallbackReason != null) {
     debugPrint('Library on the v0 fallback: ${opened.fallbackReason}');

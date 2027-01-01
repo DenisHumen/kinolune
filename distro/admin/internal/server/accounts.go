@@ -122,6 +122,7 @@ func (s *Server) do(w http.ResponseWriter, r *http.Request, sess *auth.Session, 
 		s.accountsError(w, r, sess, err)
 		return resp, false
 	}
+	s.remember(resp)
 	return resp, true
 }
 

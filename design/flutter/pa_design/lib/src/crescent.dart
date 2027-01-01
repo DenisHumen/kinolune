@@ -24,6 +24,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'glass.dart';
+import 'liquid_glass.dart' show PaLiquidGlass;
 import 'motion.dart';
 import 'spectral.dart';
 import 'tokens.g.dart';
@@ -109,8 +110,23 @@ class _PaCrescentState extends State<PaCrescent>
     }
   }
 
+  /// UI-076: in the first frame on Windows the shader would cost the start a
+  /// quarter of a second. The moon stands unlit then, and its light comes up
+  /// from the moment the lens of the glass is there.
+  static bool get _early => PaLiquidGlass.strength.value <= 0;
+
+  void _lensCame() {
+    if (!_early && (_rise.value < 1 || widget.seeking)) _run();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    PaLiquidGlass.strength.addListener(_lensCame);
+  }
+
   void _run() {
-    if (_still || _ticker.isActive) return;
+    if (_still || _early || _ticker.isActive) return;
     _last = Duration.zero;
     _ticker.start();
   }
@@ -142,6 +158,7 @@ class _PaCrescentState extends State<PaCrescent>
 
   @override
   void dispose() {
+    PaLiquidGlass.strength.removeListener(_lensCame);
     _ticker.dispose();
     _rise.dispose();
     _sway.dispose();
@@ -217,8 +234,13 @@ class _CrescentPainter extends CustomPainter {
     required this.box,
     required this.rest,
   }) : super(
-          repaint:
-              Listenable.merge([PaCrescentShader._program, rise, sway, light]),
+          repaint: Listenable.merge([
+            PaCrescentShader._program,
+            PaLiquidGlass.strength,
+            rise,
+            sway,
+            light,
+          ]),
         );
 
   final bool quiet;
@@ -253,20 +275,20 @@ class _CrescentPainter extends CustomPainter {
       ..save()
       ..translate((size.width - s) / 2, (size.height - s) / 2);
     final program = PaCrescentShader._program.value;
-    if (!quiet && program != null) {
+    final rise = math.min(this.rise.value, PaLiquidGlass.strength.value);
+    if (!quiet && program != null && !_PaCrescentState._early) {
       final turn = _turn;
       final square = Offset.zero & Size.square(s);
       void draw(Canvas canvas) {
         final shader = program.fragmentShader();
-        for (final (i, v)
-            in [0.0, 0.0, s, pixel / s, turn, rise.value].indexed) {
+        for (final (i, v) in [0.0, 0.0, s, pixel / s, turn, rise].indexed) {
           shader.setFloat(i, v);
         }
         canvas.drawRect(square, Paint()..shader = shader);
         shader.dispose();
       }
 
-      if (turn == 0 && rise.value >= 1) {
+      if (turn == 0 && rise >= 1) {
         final image = rest.take(s, pixel, program, draw);
         canvas.drawImageRect(
           image,
@@ -280,7 +302,7 @@ class _CrescentPainter extends CustomPainter {
       canvas.restore();
       return;
     }
-    final up = rise.value * rise.value * (3 - 2 * rise.value);
+    final up = rise * rise * (3 - 2 * rise);
     final moon =
         Rect.fromCircle(center: Offset(s * .512, s * .495), radius: s * .427);
     final bite =
@@ -340,6 +362,12 @@ class _CrescentPainter extends CustomPainter {
           ..strokeWidth = math.max(1.6, s * .014)
           ..color = PaTokens.spectralCore.withValues(alpha: .2),
       );
+    if (up <= 0) {
+      canvas
+        ..restore()
+        ..restore();
+      return;
+    }
     _edge(canvas, moon, s,
         at: math.pi * .93, reach: 1.0, gain: .75 * up, out: 1);
     _edge(canvas, moon, s, at: math.pi * .3, reach: .6, gain: .6 * up, out: 1);

@@ -31,6 +31,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/server"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tlscert"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 )
@@ -131,6 +132,7 @@ func run(o options, log *slog.Logger) error {
 		Storage: &privhelper.Client{Socket: o.storageSocket, Timeout: 330 * time.Second},
 		Backups: &privhelper.Client{Socket: o.backupSocket, Timeout: 170 * time.Second},
 		Notices: &notify.Store{Dir: notify.DefaultDir},
+		Tasks:   tasks.Default(),
 		Metrics: sampler,
 		AdminNow: func(user string) bool {
 			return auth.DefaultGroupFiles.IsAdminNow(user, splitList(o.adminGroups))

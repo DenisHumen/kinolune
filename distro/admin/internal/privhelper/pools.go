@@ -44,10 +44,12 @@ const (
 	// OpPoolAttach connects one (UUID) under the name Pool.
 	OpPoolFound  = "pool_found"
 	OpPoolAttach = "pool_attach"
+	// OpPoolKey gives an encrypted pool another recovery key (DIST-063).
+	OpPoolKey = "pool_key"
 )
 
 var poolOps = []string{OpPoolPlan, OpPoolChange, OpPoolChangeCancel, OpPoolChangeRetry, OpPoolTitle, OpPoolContents,
-	OpPoolDetach, OpPoolErase, OpPoolFound, OpPoolAttach}
+	OpPoolDetach, OpPoolErase, OpPoolFound, OpPoolAttach, OpPoolKey}
 
 // PoolContents is what is on a pool, for the question before it goes.
 type PoolContents struct {
@@ -79,7 +81,7 @@ type Part struct {
 var countFor = 6 * time.Second
 
 func (h *Helper) poolOp(ctx context.Context, req Request) (resp Response, err error) {
-	c := &storage.Creator{Run: h.Run, Paths: h.Storage, Chown: h.lchown}
+	c := &storage.Creator{Run: h.Run, Paths: h.Storage, Chown: h.lchown, Key: req.Key, Exposed: req.Exposed}
 	if req.Op == OpPoolFound {
 		resp.Found, err = storage.FindPools(ctx, h.Run, h.Storage)
 		return resp, err
@@ -133,6 +135,14 @@ func (h *Helper) poolOp(ctx context.Context, req Request) (resp Response, err er
 			return c.RetryChange(ctx, req.Pool)
 		case OpPoolDetach, OpPoolErase:
 			return h.takeOff(ctx, c, req.Pool, req.Op == OpPoolErase)
+		case OpPoolKey:
+			key, err := c.NewKey(ctx, req.Pool)
+			resp.RecoveryKey = key
+			if key != "" && err != nil { // it works, and so does the old one
+				h.log().Error("the old key is not gone", "pool", req.Pool, "err", err)
+				return nil
+			}
+			return err
 		case OpPoolAttach:
 			return h.bringIn(ctx, c, req.UUID, req.Pool)
 		}

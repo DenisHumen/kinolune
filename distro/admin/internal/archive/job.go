@@ -402,6 +402,12 @@ func progress(file string) (command string, done float64) {
 	return command, -1
 }
 
+// Progress of the job of the archive name, 0–1; -1: not known.
+func (m *Manager) Progress(name string) float64 {
+	_, p := progress(m.Paths.logFile(name))
+	return p
+}
+
 // Nightly starts the nightly job of every archive.
 func (m *Manager) Nightly(ctx context.Context) error {
 	var err error
