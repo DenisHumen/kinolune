@@ -857,7 +857,8 @@ class _SourceCard extends StatelessWidget {
               : switch (classifySourceMessage(rawError)) {
                   SourceErrorCode.certificateChanged ||
                   SourceErrorCode.hostKeyChanged => l.sourcesConnectAgain,
-                  SourceErrorCode.signedOut => l.sourcesJellyfinSignIn,
+                  SourceErrorCode.signedOut ||
+                  SourceErrorCode.serverOld => l.sourcesJellyfinSignIn,
                   SourceErrorCode.certificateUnknown when _canPin(services) =>
                     l.sourcesCheckCertificate,
                   SourceErrorCode.notEncrypted when _https =>
@@ -870,7 +871,8 @@ class _SourceCard extends StatelessWidget {
                   SourceErrorCode.certificateUnknown =>
                     Icons.verified_user_outlined,
                   SourceErrorCode.notEncrypted => Icons.no_encryption_outlined,
-                  SourceErrorCode.signedOut => Icons.login_rounded,
+                  SourceErrorCode.signedOut ||
+                  SourceErrorCode.serverOld => Icons.login_rounded,
                   _ => Icons.link_rounded,
                 },
           onFix: pickFolder(rawError)
@@ -1157,6 +1159,7 @@ _Online _withMonitor(
         SourceErrorCode.certificateUnknown,
         SourceErrorCode.notEncrypted,
         SourceErrorCode.signedOut,
+        SourceErrorCode.serverOld,
       }.contains(classifySourceMessage(error))) {
     return _Online.noAccess;
   }

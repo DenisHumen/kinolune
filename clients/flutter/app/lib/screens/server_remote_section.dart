@@ -206,6 +206,9 @@ class _ServerFamilySwitchState extends State<ServerFamilySwitch> {
   }
 }
 
+/// The answer about the other devices was given for server [sourceId].
+String familyAskedKey(String sourceId) => 'server_family_asked_$sourceId';
+
 /// Asks once whether the person's other devices may use server [sourceId]
 /// without the password: after a sign-in with the password where they may
 /// not. Never silently: a new password on the server may be there to keep a
@@ -242,6 +245,7 @@ Future<void> askFamilyIn(BuildContext context, String sourceId) async {
       );
     },
   );
+  await services.preferences.write(familyAskedKey(sourceId), 'true');
   if (yes != true) return;
   try {
     await link.letFamilyIn(sourceId);

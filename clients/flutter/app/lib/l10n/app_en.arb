@@ -11174,6 +11174,7 @@
   "@sourcesErrorShareNotFound": {
     "description": "SMB: the share name is wrong (not a moved folder)."
   },
+  "sourcesErrorServerOld": "This server is an old version and does not let your devices in by itself. Update it, or sign in once with the password.",
   "sourcesErrorSignedOut": "Sign in to the server once more. Nothing is lost: your films and your places in them are where they were.",
   "sourcesErrorSourceMissing": "This source no longer exists. It may have been removed meanwhile.",
   "sourcesErrorTimedOut": "The server did not answer in time. The network may be slow or the server busy.",
