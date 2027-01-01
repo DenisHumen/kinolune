@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -38,17 +37,27 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 
 // installLanguage is the language chosen in the installer ("" if unknown).
 func (s *Server) installLanguage() string {
-	if s.Info.Install == nil {
-		return ""
+	if i := s.install(); i != nil {
+		return i.Language
 	}
-	return s.Info.Install.Language
+	return ""
+}
+
+// install.json as it is now: the language may have been changed (DIST-068).
+func (s *Server) install() *InstallInfo {
+	if s.Info.InstallPath != "" {
+		if i, err := LoadInstallInfo(s.Info.InstallPath); err == nil {
+			return i
+		}
+	}
+	return s.Info.Install
 }
 
 // hostname is the current host name ("" if it cannot be read).
 func (s *Server) hostname() string {
 	hn := s.Info.Hostname
 	if hn == nil {
-		hn = os.Hostname
+		hn = Hostname
 	}
 	name, _ := hn()
 	return name

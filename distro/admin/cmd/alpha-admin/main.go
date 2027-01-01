@@ -99,7 +99,7 @@ func run(o options, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("-allow-net: %w", err)
 	}
-	hostname, _ := os.Hostname()
+	hostname, _ := server.Hostname()
 	cert, err := tlscert.LoadOrCreate(o.stateDir, hostname, time.Now())
 	if err != nil {
 		return err
@@ -147,7 +147,7 @@ func run(o options, log *slog.Logger) error {
 		Info: server.Info{
 			OSVersion:      server.ReadOSVersion(o.versionFile),
 			TLSFingerprint: cert.Fingerprint,
-			Install:        install,
+			Install:        install, InstallPath: o.installInfo,
 		},
 		Log: log,
 	}

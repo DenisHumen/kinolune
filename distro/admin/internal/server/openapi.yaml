@@ -164,6 +164,24 @@ components:
             memory: {type: integer, format: int64}
             cpu: {type: integer, format: int64, description: "nanoseconds since the start"}
             services: {type: object, additionalProperties: {type: object}}
+    Machine:
+      type: object
+      properties:
+        hostname: {type: string, example: kinolune}
+        timezone: {type: string, example: Europe/Kyiv}
+        language: {type: string, enum: [ru, uk, en]}
+        network_time: {type: boolean, description: the clock is set from the network}
+        synced: {type: boolean, readOnly: true}
+    Step:
+      type: object
+      required: [kind, state]
+      properties:
+        kind: {type: string, enum: [server, person, sharing, folder, versions, notify, ups, updates, backup, app, ssh]}
+        name: {type: string}
+        state: {type: string, enum: [done, already, hand, failed], description: "already: it was here and stays; hand: a person has to do it"}
+        why: {type: string, enum: [denied, bad_request, not_found, conflict, unavailable, failed, password, place, app]}
+        detail: {type: string}
+        password: {type: string, description: "of a new person, told this once"}
     NotifyError:
       type: string
       enum: [auth, address, connect, tls, failed]
@@ -344,7 +362,7 @@ components:
       required: [id, kind, start, state]
       properties:
         id: {type: string}
-        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, machine, settings_restore, reset, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
@@ -1637,6 +1655,102 @@ paths:
       responses:
         "202": {description: Asked}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/machine:
+    get:
+      summary: Name, time and language of this computer (DIST-068)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Machine"}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Change them; what is missing stays
+      description: >-
+        A new name is a new address (<hostname>.local) and restarts the shares
+        for a moment. 400 has one of the words name, timezone, language as its
+        message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Machine"}
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Machine"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/settings-file:
+    get:
+      summary: The settings of the server as a file, without passwords and keys
+      responses:
+        "200":
+          description: The file
+          content:
+            application/json:
+              schema: {type: object}
+        "503": {$ref: "#/components/responses/Error"}
+  /api/v1/settings-file/restore:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Bring the settings of a file back; what is here already stays
+      description: >-
+        Can be done again, for instance after the disks of a pool have been
+        connected. 400 not_settings, newer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [admin_password, file]
+              properties:
+                admin_password: {type: string}
+                file: {type: object}
+      responses:
+        "200": &steps
+          description: What became of each thing
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [steps]
+                properties:
+                  steps:
+                    type: array
+                    items: {$ref: "#/components/schemas/Step"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+  /api/v1/support-file:
+    get:
+      summary: A file for whoever helps, without names, addresses and passwords
+      responses:
+        "200":
+          description: The file
+          content:
+            application/json:
+              schema: {type: object}
+  /api/v1/reset:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: The server as after the installation; files, the administrator who asks and the name stay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, admin_password]
+              properties:
+                name: {type: string, description: "the name of the server, typed by the person"}
+                admin_password: {type: string}
+      responses:
+        "200": *steps
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
   /api/v1/notify:
     get:
       summary: Where notices go besides the page (DIST-073)

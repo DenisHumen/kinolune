@@ -104,9 +104,11 @@ type Info struct {
 	TLSFingerprint string
 	// Install is /var/lib/alpha/install.json (nil if absent).
 	Install *InstallInfo
+	// InstallPath: read it again each time.
+	InstallPath string
 	// ProcRoot is /proc (tests).
 	ProcRoot string
-	// Hostname returns the host name (os.Hostname).
+	// Hostname returns the host name (Hostname if nil).
 	Hostname func() (string, error)
 }
 
@@ -260,6 +262,12 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/ssh", s.admin(s.sshStatus))
 	m.HandleFunc("PUT /api/v1/ssh", s.admin(s.setSSH))
+	m.HandleFunc("GET /api/v1/machine", s.admin(s.machine))
+	m.HandleFunc("PUT /api/v1/machine", s.admin(s.setMachine))
+	m.HandleFunc("GET /api/v1/settings-file", s.admin(s.settingsFile))
+	m.HandleFunc("POST /api/v1/settings-file/restore", s.admin(s.restoreSettings))
+	m.HandleFunc("GET /api/v1/support-file", s.admin(s.supportFile))
+	m.HandleFunc("POST /api/v1/reset", s.admin(s.reset))
 	m.HandleFunc("GET /api/v1/notify", s.admin(s.notifyState))
 	m.HandleFunc("PUT /api/v1/notify", s.admin(s.setNotify))
 	m.HandleFunc("POST /api/v1/notify/test", s.admin(s.testNotify))

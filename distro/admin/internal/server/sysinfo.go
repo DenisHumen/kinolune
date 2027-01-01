@@ -52,6 +52,17 @@ func LoadInstallInfo(path string) (*InstallInfo, error) {
 	return &info, nil
 }
 
+// Hostname of this computer. The unit has a host name of its own
+// (ProtectHostname=), which stays the old one after a change.
+func Hostname() (string, error) {
+	if b, err := os.ReadFile("/etc/hostname"); err == nil {
+		if name := strings.TrimSpace(string(b)); name != "" {
+			return name, nil
+		}
+	}
+	return os.Hostname()
+}
+
 // SystemUUIDs are the OS file systems from install.json (all but the data
 // pool): the admin UI never mounts or unmounts them.
 func (i *InstallInfo) SystemUUIDs() []string {
@@ -145,7 +156,7 @@ func (s *Server) systemInfo(w http.ResponseWriter, r *http.Request, _ *auth.Sess
 	if b, err := os.ReadFile(filepath.Join(proc, "cpuinfo")); err == nil {
 		resp.CPUs = strings.Count(string(b), "\nprocessor") + boolInt(strings.HasPrefix(string(b), "processor"))
 	}
-	if i := s.Info.Install; i != nil {
+	if i := s.install(); i != nil {
 		v := &installView{InstalledAt: i.InstalledAt, Language: i.Language, UpdateChannel: i.UpdateChannel}
 		if i.DataPool != nil {
 			v.DataPool, v.DataPoolPath = i.DataPool.Name, i.DataPool.Mountpoint

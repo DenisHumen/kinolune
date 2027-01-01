@@ -147,6 +147,8 @@ type Request struct {
 	By     string           `json:"by,omitempty"`
 	// UPS: OpUPSSet.
 	UPS *ups.Settings `json:"ups,omitempty"`
+	// Machine: OpMachineSet.
+	Machine *Machine `json:"machine,omitempty"`
 }
 
 // User is a person's account on the NAS.
@@ -209,6 +211,8 @@ type Response struct {
 	Restore     *backup.Restore    `json:"restore,omitempty"`
 	// Notify: where notices go, without the password (DIST-073).
 	Notify *NotifyState `json:"notify,omitempty"`
+	// DIST-068.
+	Machine *Machine `json:"machine,omitempty"`
 	// DIST-048.
 	LibraryMove *LibraryMove `json:"library_move,omitempty"`
 	// DIST-050. Problems: the app was not taken, and why.
@@ -256,6 +260,8 @@ type Paths struct {
 	HomeGlobKeys  string // /var/home/*/.ssh/authorized_keys
 	SSHUnit       string
 	UPS           string // ups.SettingsPath
+	Hostname      string
+	Install       string // install.json of the installer
 	Notify        string // notify.SettingsPath
 	NotifySent    string // notify.SentPath
 	Disks         string // disks.File
@@ -287,6 +293,8 @@ var DefaultPaths = Paths{
 	HomeGlobKeys: "/var/home/*/.ssh/authorized_keys",
 	SSHUnit:      "sshd.service",
 	UPS:          ups.SettingsPath,
+	Hostname:     "/etc/hostname",
+	Install:      "/var/lib/alpha/install.json",
 	Notify:       notify.SettingsPath,
 	NotifySent:   notify.SentPath,
 	Disks:        disks.File,
@@ -459,6 +467,21 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 			return Response{}, err
 		}
 		return Response{}, nil
+	case OpMachine, OpMachineSet:
+		var m Machine
+		err := h.locked(func() (err error) {
+			if req.Op == OpMachineSet {
+				if req.Machine == nil {
+					return fail(CodeBadRequest, "machine missing")
+				}
+				if err := h.setMachine(ctx, *req.Machine); err != nil {
+					return err
+				}
+			}
+			m, err = h.machine(ctx)
+			return err
+		})
+		return Response{Machine: &m}, err
 	case OpSSHSet:
 		if req.Enabled == nil {
 			return Response{}, fail(CodeBadRequest, "enabled missing")
