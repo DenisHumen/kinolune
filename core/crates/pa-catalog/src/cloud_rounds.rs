@@ -283,7 +283,9 @@ impl CloudRounds {
                     if used.foreign > used.own && !wish.alone {
                         return Ok(AccountStep::Waiting);
                     }
-                    if (state.others > 0 || used.own > 0) && !wish.agreed {
+                    // Only they were told that we cannot read the cloud. A
+                    // family that never used it is as one that begins now.
+                    if used.own > 0 && !wish.agreed {
                         return Ok(AccountStep::Ask);
                     }
                 }

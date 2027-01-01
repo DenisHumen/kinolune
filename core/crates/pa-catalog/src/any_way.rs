@@ -266,7 +266,10 @@ impl ByteSource for AnyWay {
         // gets all the time it needs.
         let mut slow: Option<Arc<Lent>> = None;
         loop {
-            let last = tried.len() == self.ways.len() && slow.is_none();
+            // A preview or a hash has time: it may wait for a film that plays
+            // from there, and the source is not silent for that.
+            let last = self.random.load(Ordering::Relaxed)
+                || (tried.len() == self.ways.len() && slow.is_none());
             let error = match self.read(&file, offset, buf, last) {
                 Ok(n) => return Ok(n),
                 // Taken back to be deleted: that is meant for the reader.

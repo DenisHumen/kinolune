@@ -519,6 +519,19 @@ impl SyncLibrary for Library {
         u64::try_from(self.0.restored_at()).unwrap_or(0)
     }
 
+    // SYNC-027: the ready library. The chat itself is not on this TV.
+    fn chat_hello(&self) -> Vec<String> {
+        self.0.ready_hello().unwrap_or_default()
+    }
+
+    fn chat_news(&self) -> Vec<String> {
+        self.0.ready_news().unwrap_or_default()
+    }
+
+    fn chat_receive(&self, body: &str) -> std::result::Result<Vec<String>, String> {
+        self.0.ready_receive(body).map_err(|e| e.to_string())
+    }
+
     fn refuse_device(
         &self,
         key: &str,
