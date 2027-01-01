@@ -144,6 +144,18 @@ class _MovieDetailState extends State<_MovieDetail> {
     unawaited(_trailer.load(context));
   }
 
+  @override
+  void didUpdateWidget(_MovieDetail old) {
+    super.didUpdateWidget(old);
+    // BUG-758: the versions, the badges and the facts of the file are read
+    // again with the item.
+    if (old.item.versionCount != _item.versionCount ||
+        old.item.filePath != _item.filePath) {
+      unawaited(_load());
+      unawaited(_loadDeleteOffer());
+    }
+  }
+
   void _onTrailer() {
     final known = _trailer.loaded && _trailer.trailer != null;
     if (known != _trailerKnown && mounted) {
