@@ -47,6 +47,7 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import '../tv_mode/keyboard/tv_system_keys.dart';
 import 'focusable.dart' show clearOfBar, wholeOnTv;
 import 'popup_route_watch.dart';
 
@@ -578,6 +579,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
         unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
       }
       if (frames > 1) return _keepInView(node, frames - 1);
+      if (TvSystemKeys.holds(node)) return;
       clearOfBar(node);
       wholeOnTv(node, up: _up);
     });
@@ -846,6 +848,39 @@ abstract final class TvFocus {
           ? b
           : a;
     });
+  }
+
+  /// What stands right under [from] on its page, the nearest to its middle;
+  /// the last thing over it where nothing is under.
+  static FocusNode? below(FocusNode from) {
+    final scope = from.nearestScope;
+    if (scope == null) return null;
+    final r = from.rect;
+    final there = [
+      for (final n in scope.traversalDescendants)
+        if (!identical(n, from) &&
+            n is! FocusScopeNode &&
+            n.canRequestFocus &&
+            _shown(n) &&
+            (n.context?.mounted ?? false) &&
+            !n.rect.isEmpty)
+          n,
+    ];
+    final under = [
+      for (final n in there)
+        if (n.rect.top >= r.bottom) n,
+    ];
+    if (under.isEmpty) return there.lastOrNull;
+    final next = under.reduce((a, b) => b.rect.top < a.rect.top ? b : a);
+    return under
+        .where((n) => n.rect.top < next.rect.center.dy)
+        .reduce(
+          (a, b) =>
+              (b.rect.center.dx - r.center.dx).abs() <
+                  (a.rect.center.dx - r.center.dx).abs()
+              ? b
+              : a,
+        );
   }
 
   /// The first element of [row] in reading order among those built.

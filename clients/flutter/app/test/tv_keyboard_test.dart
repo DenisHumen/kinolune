@@ -325,6 +325,45 @@ void main() {
     await close(t);
   });
 
+  testWidgets('BUG-699: «Done» of the system\'s keyboard goes to what is under '
+      'the field, which stands over the keys', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    await t.pumpWidget(
+      testApp(await demoServices(), formFactor: FormFactor.tv),
+    );
+    await settle(t);
+    await show(
+      t,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: Column(
+            children: [
+              const SizedBox(height: 300),
+              const TextField(key: ValueKey('name'), autofocus: true),
+              for (var i = 0; i < 12; i++)
+                TextButton(
+                  key: ValueKey('b$i'),
+                  onPressed: () {},
+                  child: Text('$i'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await settle(t, 20);
+    expect(t.getRect(find.byKey(const ValueKey('name'))).bottom, lessThan(270));
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t);
+    expect(
+      FocusManager.instance.primaryFocus!.context!
+          .findAncestorWidgetOfExactType<TextButton>()!
+          .key,
+      const ValueKey('b0'),
+    );
+    await close(t);
+  });
+
   test('the rows: twelve letters each, and nothing twice', () {
     for (final kind in TvKeysKind.values) {
       for (final a in TvAlphabet.values) {
