@@ -6,6 +6,8 @@
 // TV; en, ru, uk.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -309,6 +311,10 @@ void main() {
           await settle(t, 65);
           expect(find.text(l.tourCheckNone), findsOneWidget);
           expect(find.text(l.tourHintNetwork), findsOneWidget);
+          // BUG-812: the owner of the system is the owner of its server.
+          final os = way == TourWay.os ? findsOneWidget : findsNothing;
+          expect(find.text(l.tourOsSignIn), os);
+          expect(find.text(l.tourOsMedia), os);
           await capture(t, 'tour-all-${form.name}-$locale-${way.name}-none');
           Navigator.of(t.element(find.byType(ServerTourScreen))).pop();
           await settle(t, 8);
@@ -374,6 +380,20 @@ void main() {
     expect(s.managedSources, hasLength(1));
     expect(_focusIn('tour-done'), isTrue);
   });
+
+  test(
+    'BUG-812: the app names the pages of Kinolune OS as the system does',
+    () {
+      for (final lang in ['en', 'ru', 'uk']) {
+        final os = jsonDecode(
+          File('../../../distro/i18n/$lang.json').readAsStringSync(),
+        ) as Map<String, dynamic>;
+        final words = lookupAppLocalizations(Locale(lang)).tourOsMedia;
+        expect(words, contains(os['tree.library']), reason: lang);
+        expect(words, contains(os['library.add']), reason: lang);
+      }
+    },
+  );
 
   testWidgets('nothing answers: what to look at, and a new search', (t) async {
     final (s, network) = await _services();
