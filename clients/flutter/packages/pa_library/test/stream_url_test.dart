@@ -19,4 +19,10 @@ void main() {
       'http://h/t/1/a.mkv',
     );
   });
+
+  test('a cover inside a song is known by its name (BUG-766)', () {
+    expect(RustLibrary.isCoverInside('Music/A/01.flac/!cover'), isTrue);
+    expect(RustLibrary.isCoverInside('Music/A/cover.jpg'), isFalse);
+    expect(RustLibrary.isCoverInside(null), isFalse);
+  });
 }

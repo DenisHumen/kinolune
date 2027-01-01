@@ -1091,7 +1091,11 @@ pub(crate) async fn image(
             let (remote, local) = match kind {
                 ImageKind::Poster => (
                     item.poster_url.clone(),
-                    item.local_poster.clone().map(|p| (item.source_id, p)),
+                    // A picture inside a song is taken out of the song.
+                    item.local_poster.as_deref().map(|p| {
+                        let file = pa_catalog::embedded_cover_of(p).unwrap_or(p);
+                        (item.source_id, file.to_owned())
+                    }),
                 ),
                 ImageKind::Backdrop => (item.backdrop_url.clone(), None),
                 ImageKind::Logo => {
@@ -1171,11 +1175,31 @@ pub(crate) async fn provider_image(
     found_image(found).await
 }
 
-/// The image file at `path`, if it is one.
-async fn image_response(path: &std::path::Path) -> Result<Response, AuthError> {
-    let body = tokio::fs::read(path)
-        .await
-        .map_err(|_| AuthError::NotFound("no such image"))?;
+/// The cover inside the song at `path`.
+fn song_cover(path: &Path) -> Option<Vec<u8>> {
+    let folder = pa_vfs::LocalFs::new(path.parent()?).ok()?;
+    let name = pa_vfs::VfsPath::parse(path.file_name()?.to_str()?).ok()?;
+    let art = pa_scanner::read_embedded_art(&folder, &name).ok()??;
+    Some(art.data)
+}
+
+/// The image file at `path`, or the cover inside it if it is a song.
+async fn image_response(path: &Path) -> Result<Response, AuthError> {
+    let missing = || AuthError::NotFound("no such image");
+    let song = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| pa_scanner::AUDIO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+    let body = if song {
+        let path = path.to_owned();
+        tokio::task::spawn_blocking(move || song_cover(&path))
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(missing)?
+    } else {
+        tokio::fs::read(path).await.map_err(|_| missing())?
+    };
     let Some(ext) = pa_imagecache::sniff_image(&body) else {
         return Err(AuthError::NotFound("no such image"));
     };
