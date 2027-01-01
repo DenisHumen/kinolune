@@ -27,6 +27,9 @@ log "Starting systemd of ${BASE_IMAGE%%@*} in ${NAME}"
     -v "${DISTRO_DIR}:/src/distro:ro" "${BASE_IMAGE}" /sbin/init >/dev/null
 "${ENGINE}" exec -i "${NAME}" bash -s <<'EOS'
 set -euo pipefail
+# What docker starts here stands in the topmost cgroup; while anybody does,
+# systemd cannot hand limits down, and Podman finds no "memory" and "pids".
+echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs
 timeout 60 systemctl is-system-running --wait >/dev/null || true
 dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel python3 btrfs-progs podman crun netavark aardvark-dns nftables iproute curl >/dev/null
 # The machine of the test shares its few inotify instances with all others.
@@ -86,5 +89,5 @@ done
 systemctl start alpha-admin-apps.socket
 EOS
 log "The helper and two pools are up; running checks"
-"${ENGINE}" exec -i "${NAME}" python3 - < "${DISTRO_DIR}/admin/tests/apps_check.py"
+"${ENGINE}" exec -i "${NAME}" sh -c 'echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs; exec python3 -' < "${DISTRO_DIR}/admin/tests/apps_check.py"
 log "ALL CHECKS PASSED"
