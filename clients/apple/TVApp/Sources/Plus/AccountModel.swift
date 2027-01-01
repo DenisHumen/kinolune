@@ -134,6 +134,9 @@ final class AccountModel: ObservableObject {
         await refresh()
     }
 
+    /// What a lost poll answers: nothing about the sign-in itself.
+    private static let passing: Set = ["network", "server", "not_configured", "rate_limited"]
+
     /// Shows a page for a phone and waits until the user finished there.
     func signIn(_ provider: AccountProvider) {
         guard let backend, phase == .signedOut, signingIn == nil else { return }
@@ -153,8 +156,11 @@ final class AccountModel: ObservableObject {
                     guard ContinuousClock.now < deadline else { throw AccountError(code: "expired") }
                     try await Task.sleep(for: page.interval)
                     do { session = try await backend.pollSignIn(page) }
-                    // The network may blink while the user types on the phone.
-                    catch let e as AccountError where e.code == "network" { continue }
+                    // The network or the backend may blink while the user types
+                    // on the phone (BUG-800): the same page goes on.
+                    catch let e as AccountError where Self.passing.contains(e.code) {
+                        if e.code == "rate_limited" { try await Task.sleep(for: page.interval * 2) }
+                    }
                 }
                 try Task.checkCancellation()
                 if let session { await signedIn(session) }

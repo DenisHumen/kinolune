@@ -143,6 +143,8 @@ struct AccountView: View {
                     }
                 }
                 .focusSection()
+            } else if !cloud.status.enabled, let joining {
+                line(Text(joining)).accessibilityIdentifier("account-step-note")
             }
             VStack(alignment: .leading, spacing: 16) {
                 Toggle("Sync through the cloud", isOn: Binding(
@@ -153,7 +155,7 @@ struct AccountView: View {
                 .focused($cloudFocused)
                 .accessibilityIdentifier("account-cloud")
                 if cloud.status.enabled {
-                    Text(Self.text(of: cloud.status, blocked: cloud.blocked, busy: cloud.busy))
+                    Text(Self.text(of: cloud.status, blocked: cloud.blocked, busy: cloud.busy, joining: joining))
                         .font(.system(size: 26)).foregroundStyle(p.text.opacity(0.85))
                         .accessibilityIdentifier("account-cloud-status")
                 }
@@ -173,6 +175,18 @@ struct AccountView: View {
             // Down from the switch lands on «Sign out», not on the nearer «Delete».
             .defaultFocus($exitFocus, .signOut, priority: .userInitiated)
         }
+    }
+
+    private var joining: String? {
+        Self.joinLine(cloud.step, joining: cloud.joining, failed: cloud.joinFailed)
+    }
+
+    /// BUG-798: how joining by the account goes while its first answer is
+    /// missing; nil: it is known, or nobody asks.
+    static func joinLine(_ step: FamilyAccount?, joining: Bool, failed: Bool) -> String? {
+        guard step == nil else { return nil }
+        if failed { return String(localized: "Could not reach the cloud; we will try again") }
+        return joining ? String(localized: "Syncing…") : nil
     }
 
     /// BUG-712: a sign-in begun on Home goes back there by itself once nothing
@@ -260,9 +274,12 @@ struct AccountView: View {
         return String(localized: "Kinolune+ is active until \(until.formatted(date: .long, time: .omitted))")
     }
 
-    static func text(of cloud: FamilyCloud, blocked: String?, busy: Bool) -> String {
+    /// `joining`: ``joinLine(_:joining:failed:)``.
+    static func text(of cloud: FamilyCloud, blocked: String?, busy: Bool, joining: String? = nil) -> String {
         if blocked == "plus_required" { return String(localized: "Needs Kinolune+") }
         if cloud.lastError == "unpaired" {
+            // BUG-798: nothing to do on the phone while it joins by itself.
+            if let joining { return joining }
             return String(localized: "Set up this Apple TV from your phone first")
         }
         if blocked != nil || cloud.lastError != nil {

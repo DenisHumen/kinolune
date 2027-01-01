@@ -1327,60 +1327,63 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           else if (total == 0)
             EmptySliver(
               // The scan goes on while the page is open.
-              child: ListenableBuilder(
-                listenable: _services,
-                builder: (context, _) {
-                  final why =
-                      _filter.isEmpty && !_services.profileControl.restricted
-                      ? whyLibraryEmpty(_services, l)
-                      : null;
-                  // Without trouble it may have only the other kind.
-                  final told = why != null && (why.trouble || why.searching)
-                      ? why
-                      : null;
-                  return EmptyState(
-                    icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
-                    art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
-                    title:
-                        told?.title ??
-                        (_filter.isEmpty
-                            ? (movies ? l.libraryNoMovies : l.libraryNoShows)
-                            : l.libraryNoMatches),
-                    message:
-                        told?.message ??
-                        (!_filter.isEmpty
-                            ? null
-                            : (_services.profileControl.restricted
-                                  ? l.profilesKidEmptyHint
-                                  : why != null
-                                  ? l.homeEmptyNothingHint
-                                  : l.libraryEmptyHint)),
-                    // UI-042: back to what was found on the network.
-                    action:
-                        !(told?.searching ?? false) &&
-                            _filter.isEmpty &&
-                            !_services.profileControl.restricted
-                        ? Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 20,
-                            runSpacing: 10,
-                            children: [
-                              // The one thing to do from a sofa is said whole.
-                              if (d.isTv)
-                                KButton(
-                                  key: const ValueKey('library-add-source'),
-                                  label: l.homeAddSource,
-                                  icon: Icons.add_rounded,
-                                  onPressed: () => showAddSourceDialog(context),
+              child: CloudSaid(
+                builder: (context) => ListenableBuilder(
+                  listenable: _services,
+                  builder: (context, _) {
+                    final why =
+                        _filter.isEmpty && !_services.profileControl.restricted
+                        ? whyLibraryEmpty(_services, l)
+                        : null;
+                    // Without trouble it may have only the other kind.
+                    final told = why != null && (why.trouble || why.searching)
+                        ? why
+                        : null;
+                    return EmptyState(
+                      icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
+                      art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
+                      title:
+                          told?.title ??
+                          (_filter.isEmpty
+                              ? (movies ? l.libraryNoMovies : l.libraryNoShows)
+                              : l.libraryNoMatches),
+                      message:
+                          told?.message ??
+                          (!_filter.isEmpty
+                              ? null
+                              : (_services.profileControl.restricted
+                                    ? l.profilesKidEmptyHint
+                                    : why != null
+                                    ? l.homeEmptyNothingHint
+                                    : l.libraryEmptyHint)),
+                      // UI-042: back to what was found on the network.
+                      action:
+                          !(told?.searching ?? false) &&
+                              _filter.isEmpty &&
+                              !_services.profileControl.restricted
+                          ? Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 20,
+                              runSpacing: 10,
+                              children: [
+                                // The one thing to do from a sofa is said whole.
+                                if (d.isTv)
+                                  KButton(
+                                    key: const ValueKey('library-add-source'),
+                                    label: l.homeAddSource,
+                                    icon: Icons.add_rounded,
+                                    onPressed: () =>
+                                        showAddSourceDialog(context),
+                                  ),
+                                const FindSourcesButton(
+                                  key: ValueKey('library-find-sources'),
                                 ),
-                              const FindSourcesButton(
-                                key: ValueKey('library-find-sources'),
-                              ),
-                            ],
-                          )
-                        : null,
-                  );
-                },
+                              ],
+                            )
+                          : null,
+                    );
+                  },
+                ),
               ),
             )
           else

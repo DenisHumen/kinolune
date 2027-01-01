@@ -369,6 +369,78 @@ final class AccountTests: XCTestCase {
         XCTAssertFalse(cloud.status.enabled)
     }
 
+    /// BUG-798: linked at home before the sign-in, or closed right after it
+    /// joined: the core answers «ready», and the cloud was never switched on.
+    func testReadyTurnsTheCloudSyncOn() async throws {
+        plus()
+        let account = try await signedIn()
+        let cloud = CloudSync(account: account, pace: pace)
+        let service = FixtureSetup(hasPhone: false, paired: true)
+        service.accountAnswer = .ready
+        await cloud.open(service)
+        XCTAssertEqual(cloud.step, .ready)
+        XCTAssertTrue(cloud.status.enabled)
+        XCTAssertGreaterThanOrEqual(service.rounds, 1)
+        await cloud.setEnabled(false)
+        XCTAssertFalse(cloud.status.enabled)
+        cloud.hide()
+
+        // On already: no round beyond the one of every start.
+        let again = CloudSync(account: account, pace: pace)
+        let on = FixtureSetup(hasPhone: false)
+        _ = on.setCloudSync(true)
+        on.accountAnswer = .ready
+        await again.open(on)
+        XCTAssertEqual(again.step, .ready)
+        XCTAssertEqual(on.rounds, 1)
+        await again.setEnabled(false)
+
+        // Switched off by the person: it stays so.
+        let kept = CloudSync(account: account, pace: pace)
+        let off = FixtureSetup(hasPhone: false, paired: true)
+        off.accountAnswer = .off
+        await kept.open(off)
+        XCTAssertFalse(kept.status.enabled)
+        XCTAssertEqual(off.rounds, 0)
+        kept.hide()
+    }
+
+    /// BUG-798: a lost first step is said, and it goes away by itself.
+    func testALostAccountStepIsSaid() async throws {
+        plus()
+        FakeAccountServer.answer("POST /v1/service-token", .init(status: 500))
+        let account = try await signedIn()
+        let cloud = CloudSync(
+            account: account, pace: .init(every: .seconds(60), look: .milliseconds(50), retry: .milliseconds(100))
+        )
+        let service = FixtureSetup(hasPhone: false)
+        service.accountAnswer = .joined
+        await cloud.open(service)
+        XCTAssertNil(cloud.step)
+        XCTAssertTrue(cloud.joinFailed)
+        plus()
+        try await until("joined") { cloud.step == .joined && cloud.status.enabled }
+        XCTAssertFalse(cloud.joinFailed)
+        XCTAssertFalse(cloud.roundFailed)
+        await cloud.setEnabled(false)
+    }
+
+    func testTheTextsWhileItJoins() {
+        let failed = AccountView.joinLine(nil, joining: true, failed: true)
+        let runs = AccountView.joinLine(nil, joining: true, failed: false)
+        XCTAssertNotNil(failed)
+        XCTAssertNotNil(runs)
+        XCTAssertNotEqual(failed, runs)
+        XCTAssertNil(AccountView.joinLine(nil, joining: false, failed: false))
+        XCTAssertNil(AccountView.joinLine(.ready, joining: true, failed: true), "the step is known")
+        // No «from your phone» while nothing has to be done there.
+        var unpaired = CloudSync.off
+        unpaired.enabled = true
+        unpaired.lastError = "unpaired"
+        XCTAssertEqual(AccountView.text(of: unpaired, blocked: nil, busy: false, joining: failed), failed)
+        XCTAssertNotEqual(AccountView.text(of: unpaired, blocked: nil, busy: false), failed)
+    }
+
     func testARemovedAppleTVJoinsAgainWhenTold() async throws {
         plus()
         let account = try await signedIn()
@@ -392,6 +464,32 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(account.account?.banReason, "made up")
         XCTAssertFalse(account.cloudAllowed)
         XCTAssertFalse(account.entitlements.allows(.cloudSync))
+    }
+
+    /// BUG-800: the page with the code outlives a backend that restarts.
+    func testAPassingAnswerKeepsTheCodeOnTheScreen() async throws {
+        plus()
+        let poll = "POST /v1/auth/browser/poll"
+        FakeAccountServer.answer(
+            poll, .init(status: 503), .init(status: 502), .init(status: 429),
+            .init(body: #"{"session":"s1","account_id":"a1"}"#)
+        )
+        let account = model()
+        account.signIn(.apple)
+        try await until("the third answer") { FakeAccountServer.count(poll) == 3 }
+        guard case .waiting = account.phase else { return XCTFail("the code is gone") }
+        try await until("signed in") { account.phase == .signedIn && !account.busy }
+        XCTAssertNil(account.error)
+        XCTAssertEqual(FakeAccountServer.count("POST /v1/auth/apple/browser"), 1, "the same page")
+    }
+
+    func testARefusalEndsTheSignIn() async throws {
+        plus()
+        FakeAccountServer.answer("POST /v1/auth/browser/poll", .init(status: 403))
+        let account = model()
+        account.signIn(.apple)
+        try await until("refused") { account.error == "denied" }
+        XCTAssertEqual(account.phase, .signedOut)
     }
 
     func testLeavingTheScreenStopsTheSignIn() async throws {

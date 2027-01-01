@@ -6,30 +6,35 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `install`, `server_answer`
+// These functions are ignored because they are not marked as `pub`: `install`, `server_answer`, `size_in_library`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 /// The way to the own server while a film plays (SRV-031).
 class CoreAway {
+  /// Which way leads to the server is known. Without it `away` says
+  /// nothing: the connection was lost and not made again yet (BUG-791).
+  final bool known;
+
   /// Not in the home network: by a direct address or a tunnel.
   final bool away;
 
   /// How fast the server has been sending lately; `None`: little was read.
   final int? linkKbps;
 
-  const CoreAway({required this.away, this.linkKbps});
+  const CoreAway({required this.known, required this.away, this.linkKbps});
 
   static Future<CoreAway> default_() =>
       RustLib.instance.api.crateApiRemoteAccessCoreAwayDefault();
 
   @override
-  int get hashCode => away.hashCode ^ linkKbps.hashCode;
+  int get hashCode => known.hashCode ^ away.hashCode ^ linkKbps.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is CoreAway &&
           runtimeType == other.runtimeType &&
+          known == other.known &&
           away == other.away &&
           linkKbps == other.linkKbps;
 }

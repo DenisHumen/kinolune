@@ -16,6 +16,7 @@ import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_smb_server.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
@@ -105,6 +106,7 @@ Future<AppServices> _services({
   FakeLibrary? library,
   // Nobody else has Kinolune yet.
   DeviceSync? sync,
+  LibraryProfiles? profiles,
 }) async {
   final lib = library ?? FakeLibrary(scanStepDelay: Duration.zero);
   final manager = FakeSourceManager(lib);
@@ -117,6 +119,7 @@ Future<AppServices> _services({
     sourceManager: manager,
     discovery: discovery,
     sync: sync ?? FakeDeviceSync(id: 'knew', name: 'New one'),
+    profileStore: profiles,
     clock: () => demoNow,
     imageCache: demoImageCache(),
   );
@@ -210,6 +213,94 @@ void main() {
     expect(cloud.step, AccountStep.joined);
     expect(find.byType(OnboardingScreen), findsNothing);
     expect(services.onboardingPending, isFalse);
+  });
+
+  CloudSyncController cloudOf(FakeDeviceSync sync) {
+    final cloud = CloudSyncController(
+      sync: sync,
+      accountId: () => 'acc-1',
+      syncToken: () async => 'svc',
+      baseUrl: () => Uri.parse('https://api.example.org'),
+      preferences: MemoryPreferences(),
+    );
+    cloudSyncOfApp.value = cloud;
+    addTearDown(() {
+      cloudSyncOfApp.value = null;
+      cloud.dispose();
+    });
+    return cloud;
+  }
+
+  testWidgets('let in by the account, the other people come later: who is '
+      'watching (BUG-795)', (tester) async {
+    final sync = FakeDeviceSync(id: 'knew', name: 'New one')
+      ..accountSteps = [AccountStep.joined];
+    final store = FakeProfiles();
+    final services = await _services(sync: sync, profiles: store);
+    final cloud = cloudOf(sync);
+    await _start(tester, services);
+    await cloud.byItself();
+    await settle(tester);
+    final picker = find.byKey(const ValueKey('profile-picker-start'));
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(picker, findsNothing);
+    await store.createProfile(const ProfileSettings(name: 'Sam'));
+    await services.arrivedForTest();
+    await settle(tester);
+    expect(picker, findsOneWidget);
+  });
+
+  testWidgets('opened again after joining, the setup stays (BUG-796)', (
+    tester,
+  ) async {
+    final sync = FakeDeviceSync(id: 'knew', name: 'New one')
+      ..accountSteps = [AccountStep.joined];
+    final services = await _services(
+      prefs: MemoryPreferences()..values[Preferences.onboardingDone] = 'true',
+      sync: sync,
+    );
+    final cloud = cloudOf(sync);
+    await cloud.byItself();
+    expect(cloud.step, AccountStep.joined);
+    await _start(tester, services);
+    final setup = find.byType(OnboardingScreen);
+    await tester.tap(find.byKey(const ValueKey('home-find-sources')));
+    await settle(tester);
+    expect(setup, findsOneWidget);
+    // The controller tells its listeners something else.
+    cloud.later();
+    await settle(tester);
+    expect(cloud.step, AccountStep.joined);
+    expect(setup, findsOneWidget);
+
+    tester.widget<OnboardingScreen>(setup).onFinish();
+    await settle(tester);
+    expect(setup, findsNothing);
+    unawaited(openOnboarding(tester.element(find.byType(AppShell))));
+    await settle(tester);
+    expect(setup, findsOneWidget);
+  });
+
+  testWidgets('joined while it is open again: the setup goes away (BUG-796)', (
+    tester,
+  ) async {
+    final sync = FakeDeviceSync(id: 'knew', name: 'New one')
+      ..accountSteps = [AccountStep.waiting, AccountStep.joined];
+    final services = await _services(
+      prefs: MemoryPreferences()..values[Preferences.onboardingDone] = 'true',
+      sync: sync,
+    );
+    final cloud = cloudOf(sync);
+    await _start(tester, services);
+    await cloud.byItself();
+    expect(cloud.step, AccountStep.waiting);
+    unawaited(openOnboarding(tester.element(find.byType(AppShell))));
+    await settle(tester);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    await cloud.byItself();
+    await settle(tester);
+    expect(cloud.step, AccountStep.joined);
+    expect(find.byType(OnboardingScreen), findsNothing);
   });
 
   group('an iPhone that was signed in before the app was taken off', () {

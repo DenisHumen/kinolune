@@ -555,11 +555,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   Future<List<String>> itemTags({required String itemId});
 
   /// How the server of source `source_id` is reached now and how fast it
-  /// sends. Asks nothing over the network; for other sources, not away.
+  /// sends. Asks nothing over the network, except that after the device
+  /// changed networks it may connect again; for other sources, not known.
   Future<CoreAway> kinoluneAway({required PlatformInt64 sourceId});
 
   /// Size of film `rel_path` of the own server `source_id` in bytes, as
-  /// the server lists it; `None` for other sources or files.
+  /// the library knows it, else as the server lists it; `None` for other
+  /// sources or files.
   Future<BigInt?> kinoluneFileSize({
     required PlatformInt64 sourceId,
     required String relPath,

@@ -300,10 +300,21 @@ class AccountController extends ChangeNotifier {
   String? get pendingCode => _pending?.userCode;
   bool get busy => _busy;
 
+  AccountProvider? _signingInWith;
+
+  /// The way of the sign-in that runs; null: none does. It outlives the page
+  /// it was started on (BUG-794).
+  AccountProvider? get signingInWith => _signingInWith;
+
   Set<AccountProvider>? _offered;
 
+  /// Whether the backend said which ways it takes, be it that it is too old
+  /// to know; false: asked, but the answer was lost; null: not asked yet.
+  bool? _waysAnswered;
+
   /// SUB-040: the ways to sign in, in the order to draw them.
-  List<SignInWay> get signInWays => signInWaysHere(_offered);
+  List<SignInWay> get signInWays =>
+      signInWaysHere(_offered, lost: _waysAnswered == false);
 
   /// Asks the backend which ways it takes; call it when the sign-in is
   /// shown. Never throws: without an answer the last known ways stay.
@@ -313,19 +324,26 @@ class AccountController extends ChangeNotifier {
     try {
       final offered = await (backend as SignInProvidersSource)
           .signInProviders();
-      if (_disposed || setEquals(offered, _offered)) return;
+      if (_disposed) return;
+      final same = _waysAnswered != false && setEquals(offered, _offered);
+      _waysAnswered = true;
+      if (same) return;
       _offered = offered;
       notifyListeners();
     } on AccountException catch (e) {
       debugPrint('Ways to sign in not known: $e');
+      if (_disposed || _waysAnswered != null || !_lost(e)) return;
+      _waysAnswered = false;
+      notifyListeners();
     }
   }
 
   bool _reconnecting = false;
   bool _disposed = false;
 
-  /// While [phase] is [AccountPhase.waitingForBrowser]: the backend does not
-  /// answer now, the app keeps asking.
+  /// While a sign-in waits for the browser, or for the session after the
+  /// window of the system: the backend does not answer now, the app keeps
+  /// asking.
   bool get reconnecting => _reconnecting;
 
   /// Code of the last failure (see [AccountException.code]), until the
@@ -571,6 +589,7 @@ class AccountController extends ChangeNotifier {
     final backend = _backend;
     if (backend == null || _phase == AccountPhase.signedIn) return false;
     var attempt = ++_attempt;
+    _signingInWith = provider;
     _error = null;
     _busy = true;
     notifyListeners();
@@ -578,7 +597,10 @@ class AccountController extends ChangeNotifier {
       // The account may still be there, behind the question of the Mac: no
       // browser over it.
       await _readKept();
-      if (_phase == AccountPhase.signedIn) return true;
+      if (_phase == AccountPhase.signedIn) {
+        _signingInWith = null;
+        return true;
+      }
       if (attempt != _attempt) {
         // It was there, but ended at the backend: a new one, then.
         if (_error != 'unauthorized') return false;
@@ -945,6 +967,7 @@ class AccountController extends ChangeNotifier {
   void cancelSignIn() {
     if (_phase != AccountPhase.waitingForBrowser && !_busy) return;
     _attempt++;
+    _signingInWith = null;
     _pending = null;
     _busy = false;
     _reconnecting = false;
@@ -954,6 +977,7 @@ class AccountController extends ChangeNotifier {
   }
 
   void _failSignIn(String code) {
+    _signingInWith = null;
     _pending = null;
     _busy = false;
     _reconnecting = false;
@@ -1024,6 +1048,7 @@ class AccountController extends ChangeNotifier {
     _account = session.account;
     avatar.begin(session.token);
     _pending = null;
+    _signingInWith = null;
     _phase = AccountPhase.signedIn;
     _busy = false;
     _reconnecting = false;

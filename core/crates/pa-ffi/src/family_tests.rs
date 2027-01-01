@@ -859,6 +859,85 @@ fn a_source_that_does_not_open_is_not_kept() {
     assert!(!format!("{added:?}").contains(PASSWORD));
     assert_ne!(added.check, crate::PlayCheck::Ready);
     assert!(lib.sources().unwrap().is_empty());
+    // BUG-793: the others keep the same share of theirs.
+    let conn = pa_library::open(dir.path().join("kinolune-core.db")).unwrap();
+    assert!(!pa_sources::sync_leave::has_pending(&conn).unwrap());
+}
+
+/// A WebDAV server with one empty folder; its address.
+fn dav_server() -> String {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    const XML: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
+        <D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>/dav/</D:href><D:propstat>\
+        <D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>\
+        <D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>";
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/dav", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut line, mut length) = (String::new(), 0);
+            while reader.read_line(&mut line).unwrap_or(0) > 2 {
+                let header = line.to_ascii_lowercase();
+                if let Some(n) = header.strip_prefix("content-length:") {
+                    length = n.trim().parse().unwrap();
+                }
+                line.clear();
+            }
+            let _ = std::io::copy(&mut reader.take(length), &mut std::io::sink());
+            let _ = write!(
+                stream,
+                "HTTP/1.1 207 Multi-Status\r\nContent-Type: application/xml\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{XML}",
+                XML.len()
+            );
+        }
+    });
+    address
+}
+
+/// BUG-793: a source typed in on the TV after it joined stayed on the TV.
+#[test]
+fn a_source_added_on_the_tv_reaches_the_phone() {
+    let (phone_dir, tv_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let db = phone_dir.path().join("library.db");
+    let catalog = Arc::new(Catalog::open(&db).unwrap());
+    let secrets = store(phone_dir.path());
+    catalog.set_source_secrets(Arc::clone(&secrets));
+    let sources = SourceManager::open(&db, Arc::clone(&secrets)).unwrap();
+    let phone = SyncService::open(
+        offline(phone_dir.path(), "Phone", DeviceClass::Mobile),
+        secrets,
+        Arc::new(Library(Arc::clone(&catalog))),
+    )
+    .unwrap();
+    let (lib, family) = tv(tv_dir.path());
+    let code = phone.invite().unwrap().qr;
+    family.service.join(&code).unwrap();
+
+    let added = lib
+        .add_source(crate::NewSourceForm {
+            kind: crate::NewSourceKind::WebDav,
+            address: dav_server(),
+            username: "viewer".into(),
+            password: PASSWORD.into(),
+        })
+        .unwrap();
+    assert_eq!(added.check, crate::PlayCheck::Ready);
+    let id = added.source_id.unwrap();
+    let here = lib.manager().unwrap().get(id).unwrap();
+    assert_eq!(here.sync, SourceSync::WithPassword);
+    wait("the source and its password reach the phone", || {
+        // Each hears of the other from Bonjour.
+        if let (Some(a), Some(b)) = (family.service.sync_addr(), phone.sync_addr()) {
+            phone.peer_up(family.service.device_id(), DeviceClass::Tv, a);
+            family
+                .service
+                .peer_up(phone.device_id(), DeviceClass::Mobile, b);
+        }
+        let there = sources.list().unwrap();
+        there.iter().any(|s| s.uri == here.uri && s.has_password)
+    });
 }
 
 /// A made-up phone on the real network, for a look at the app in the
