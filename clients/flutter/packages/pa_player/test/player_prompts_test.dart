@@ -146,6 +146,40 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('BUG-691: the lit skip button is round without glass', (t) async {
+    // No blur, as on a TV box.
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(highContrast: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final (_, state) = await _open(t, size: const Size(960, 540), tv: true);
+    state.osd.hide();
+    await _wait(t);
+    final button = _key('osd-skip-segment');
+    final at = t.getRect(
+      find.descendant(of: button, matching: find.byType(ClipRRect)).first,
+    );
+    final box = t.renderObject<RenderRepaintBoundary>(
+      find.ancestor(of: button, matching: find.byType(RepaintBoundary)).last,
+    );
+    await t.runAsync(() async {
+      final image = await box.toImage();
+      final px = (await image.toByteData())!;
+      int red(Offset p) =>
+          px.getUint8((p.dy.floor() * image.width + p.dx.floor()) * 4);
+      expect(red(at.centerLeft + const Offset(8, 0)), greaterThan(200));
+      for (final corner in [
+        at.topLeft + const Offset(2, 2),
+        at.topRight + const Offset(-3, 2),
+        at.bottomLeft + const Offset(2, -3),
+        at.bottomRight + const Offset(-3, -3),
+      ]) {
+        expect(red(corner), lessThan(80), reason: '$corner');
+      }
+      image.dispose();
+    });
+    await _close(t);
+  });
+
   for (final (name, size, tv, text) in [
     ('phone', const Size(390, 844), false, 1.0),
     // Wider than a real one: the letters of the test font are square.
