@@ -459,21 +459,23 @@ void main() {
           }
           return d.step();
         case 'nas_add':
-          // A network folder with a password, shared to the other devices.
+          // A network folder with a password, shared to the other devices;
+          // a real one for a check by hand, with what is in it.
           final nas = await (await d.openSources(dir)).create(
             input: CoreSourceInput(
               kind: 'smb',
               name: 'NAS',
-              address: 'smb://nas.invalid/films',
-              username: 'anna',
+              address: '${c['address'] ?? 'smb://nas.invalid/films'}',
+              username: '${c['user'] ?? 'anna'}',
               password: '${c['password']}',
               options: await CoreSourceOptions.default_(),
-              scanIntoLibrary: false,
+              scanIntoLibrary: c['address'] != null,
               autoScan: false,
               enabled: true,
               sync_: 'password',
             ),
           );
+          if (c['address'] != null) await d.library.scan().last;
           return nas.id;
         case 'nas':
           final all = await (await d.openSources(dir)).list();

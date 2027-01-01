@@ -391,14 +391,15 @@ def accounts(r: Run) -> None:
 
 
 def family(r: Run) -> None:
-    """The family key comes from pairing, never through the backend."""
+    """The account's two devices become a family by themselves (SUB-051)."""
     phone, tv = r.device("Phone"), r.device("TV")
     # Watched before there was any sync: must reach the others too.
     phone("watch", film=1, ms=1111000)
+    for d in (phone, tv):
+        until(f"{d.name}: the account lets devices in", lambda d=d: d("step")["keys"], 30)
     s = phone("cloud", on=True)
-    check("cloud sync without a family says so", s["cloud"]["error"] == "unpaired", s)
-    check("nothing was written without a key", phone.proxy.count("/v1/sync/file?") == 0)
-    tv("join", qr=phone("invite")["qr"])
+    check("cloud sync has its key", s["cloud"]["error"] is None, s)
+    until("the phone knows the TV", lambda: phone("round") and len(phone("family")) == 2, 30, 1)
     check("one family", sorted(tv("family")) == ["Phone", "TV"], tv("family"))
 
 
@@ -450,9 +451,9 @@ def twitch(r: Run) -> None:
 def restore(r: Run) -> None:
     """A clean device: signs in, joins the family, gets everything."""
     phone, new = r.device("Phone"), r.device("New")
-    new.sign_in(r.login)
-    new("join", qr=phone("invite")["qr"])
     phone.stop()
+    new.sign_in(r.login)
+    until("it joined by itself", lambda: new("step")["keys"], 30)
     s = new("cloud", on=True)
     check("the new device reads the cloud", s["cloud"]["error"] is None, s)
     check("profiles restored", "Телевизорная Анна" in new("profiles"), new("profiles"))
@@ -639,7 +640,7 @@ def chat(r: Run) -> None:
     fresh = r.device("Fresh")
     fresh.sign_in(r.login)
     fresh("chat_sync", on=True)
-    fresh("join", qr=tv("invite")["qr"])
+    until("it joined by itself", lambda: fresh("step")["keys"], 30)
     fresh("cloud", on=True)
     fresh("round")
     got = fresh("chat")
@@ -770,7 +771,9 @@ def ban(r: Run) -> None:
     r.banned = (r.banned[0], time.time())
     s = phone("refresh")
     check("after the ban everything is back", "cloud_sync" in s["features"] and s["ban"] is None, s)
-    tv("refresh")
+    # As when the app comes to the front: one that saw the ban asks again.
+    for d in (tv, *(x for x in r.devices.values() if x.process and x not in (phone, tv))):
+        d("refresh")
     until("and the change made meanwhile arrives", lambda: tv("progress", film=0) == 7000001, 45)
 
 
@@ -782,7 +785,8 @@ def removed(r: Run) -> None:
     phone("round")
     # Never on one network: the new key comes through the cloud, too.
     until("the TV reads on with the new key", lambda: "После удаления" in tv("profiles"), 20)
-    until("the removed device leaves the family", lambda: new("family") == [], 20)
+    # Its stream may be waiting for its next try, a minute at most (retryMax).
+    until("the removed device leaves the family", lambda: new("family") == [], 75)
     check("and has nothing new", "После удаления" not in new("profiles"), new("profiles"))
     tv("watch", film=1, ms=8000000)
     until("the two left go on", lambda: phone("progress", film=1) == 8000000, 10)
@@ -797,7 +801,9 @@ def no_plus(r: Run) -> None:
     free("watch", film=0, ms=10)
     free("round")
     time.sleep(6)
-    check("no requests without the subscription", free.proxy.count(since=since) == 0, free.proxy.log[-5:])
+    # The account itself may be read: its photo is looked for after a sign-in.
+    asked = [x for x in free.proxy.log if x[0] >= since and (x[1], x[2]) != ("GET", "/v1/account")]
+    check("no requests without the subscription", not asked, asked)
     check("and it says what is missing", free("state")["cloud"]["blocked"] == "plus_required", free("state"))
 
 
