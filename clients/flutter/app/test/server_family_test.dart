@@ -185,6 +185,10 @@ class _SlowPosters extends NoServerFamilyLink {
   }
 }
 
+/// The system goes through these one by one.
+void _lifecycle(WidgetTester t, List<AppLifecycleState> states) =>
+    states.forEach(t.binding.handleAppLifecycleStateChanged);
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -366,12 +370,20 @@ void main() {
 
     // Music goes on with the phone locked.
     link.calls.clear();
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    _lifecycle(t, const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]);
     await t.pump(const Duration(minutes: 5));
     expect(link.calls, isEmpty);
 
     // Back: at once, not a minute later.
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    _lifecycle(t, const [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]);
     await t.pump();
     expect(link.calls, ['catalog movie', 'catalog show']);
     family.dispose();

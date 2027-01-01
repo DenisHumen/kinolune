@@ -543,6 +543,10 @@
   "@accountPrivacy": {
     "description": "Link under the sign-in buttons"
   },
+  "accountPurchaseNotLinked": "This subscription could not be linked to your account.",
+  "@accountPurchaseNotLinked": {
+    "description": "The store subscription of this device was refused for the signed-in Kinolune account, e.g. it belongs to another one"
+  },
   "accountReconnecting": "No connection to the account service. Still trying, your sign-in is not lost.",
   "@accountReconnecting": {
     "description": "While waiting for the browser sign-in, the backend cannot be reached"
@@ -6567,6 +6571,10 @@
   },
   "onboardingDoneLaterTitle": "Your movies can wait",
   "onboardingDoneTitle": "All set",
+  "onboardingFileWaits": "Your file opens after setup",
+  "@onboardingFileWaits": {
+    "description": "First setup page: a film or song opened from the file manager waits until the setup is done"
+  },
   "onboardingFindAdd": "Add",
   "onboardingFindAdded": "Added",
   "onboardingFindAddress": "Enter an address",
@@ -11695,12 +11703,20 @@
       }
     }
   },
+  "sourcesRelinkOtherServer": "This is another server. Sign in to the one this source uses.",
+  "@sourcesRelinkOtherServer": {
+    "description": "Signing in again to a Plex, Jellyfin or Emby source led to another server than the one of the source"
+  },
   "sourcesRemoveDownloads": "Copies downloaded from it to this device will be deleted.",
   "sourcesRemoveEverywhere": "It will also disappear from your other devices.",
   "@sourcesRemoveEverywhere": {
     "description": "Added to the confirmation of removing a source that syncs between devices."
   },
   "sourcesRescan": "Rescan",
+  "sourcesScanQueued": "This source will be scanned after the current scan.",
+  "@sourcesScanQueued": {
+    "description": "Short message: Rescan of one source was pressed while another source is being scanned"
+  },
   "sourcesSecretFallback": "Passwords are stored in an encrypted file because the system keychain {why}. To keep them in the keychain, turn it on or unlock it and restart {appName}.",
   "@sourcesSecretFallback": {
     "description": "Sources screen: why passwords are in the encrypted file and the one fix (BUG-013). {why} is one of secretsWhy*; the core's own message is folded under Details.",
@@ -15901,21 +15917,5 @@
   "webUploadTitle": "Upload from a computer",
   "@webUploadTitle": {
     "description": "Title of the web upload screen."
-  },
-  "onboardingFileWaits": "Your file opens after setup",
-  "@onboardingFileWaits": {
-    "description": "First setup page: a film or song opened from the file manager waits until the setup is done"
-  },
-  "sourcesRelinkOtherServer": "This is another server. Sign in to the one this source uses.",
-  "@sourcesRelinkOtherServer": {
-    "description": "Signing in again to a Plex, Jellyfin or Emby source led to another server than the one of the source"
-  },
-  "accountPurchaseNotLinked": "This subscription could not be linked to your account.",
-  "@accountPurchaseNotLinked": {
-    "description": "The store subscription of this device was refused for the signed-in Kinolune account, e.g. it belongs to another one"
-  },
-  "sourcesScanQueued": "This source will be scanned after the current scan.",
-  "@sourcesScanQueued": {
-    "description": "Short message: Rescan of one source was pressed while another source is being scanned"
   }
 }

@@ -401,7 +401,11 @@ Future<void> showLibraryItemMenu(
   if (chosen == null || !context.mounted) return;
   // BUG-731: a write that failed is told.
   Future<void> told(Future<void> Function() action) =>
-      runDetailAction(context, 'Menu action of ${item.id}', action);
+      runDetailAction(
+        context,
+        'Menu action of ${item.id}', // l10n-ignore
+        action,
+      );
   switch (chosen) {
     case LibraryItemAction.play:
       await playLibraryItem(context, item);

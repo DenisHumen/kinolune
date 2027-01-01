@@ -20,6 +20,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/screens/media_delete_ui.dart'
     show mediaDeletePermanentKey;
+import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
 import 'package:kinolune/widgets/cards.dart' show PosterCard;
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +28,15 @@ import 'support/test_app.dart';
 
 LibraryItem _item(String id) =>
     LibraryItem(id: id, kind: ItemKind.movie, title: id, filePath: '/m/$id');
+
+/// A notice about a new title without a picture would wait for one.
+const _pictured = LibraryItem(
+  id: 'new',
+  kind: ItemKind.movie,
+  title: 'new',
+  filePath: '/m/new',
+  posterUrl: '${kDemoArtScheme}poster/new',
+);
 
 SearchSource _source(
   SearchSection section,
@@ -338,7 +348,7 @@ void main() {
       await settle(t, 6);
       final card = find.byKey(const ValueKey('search-offer-new'));
       expect(card, findsNothing);
-      library.addItems([_item('new')]);
+      library.addItems([_pictured]);
       // At most one read a second while a scan runs.
       await settle(t, 20);
       expect(card, findsOneWidget);
@@ -366,7 +376,7 @@ void main() {
         root.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
       );
       await settle(t, 8);
-      library.addItems([_item('new')]);
+      library.addItems([_pictured]);
       await settle(t, 20);
       const key = ValueKey('search-offer-new');
       expect(find.byKey(key, skipOffstage: false), findsNothing);

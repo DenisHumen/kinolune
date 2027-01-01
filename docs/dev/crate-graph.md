@@ -16,6 +16,7 @@ flowchart LR
     pa_ai["pa-ai"]
     pa_anime_mappings["pa-anime-mappings"]
     pa_audio["pa-audio"]
+    pa_away["pa-away"]
     pa_catalog["pa-catalog"]
     pa_cloud["pa-cloud"]
     pa_discovery["pa-discovery"]
@@ -86,6 +87,12 @@ flowchart LR
   pa_ai --> pa_runtime
   pa_audio --> pa_probe
   pa_audio --> pa_vfs
+  pa_away --> pa_iroh
+  pa_away --> pa_remote
+  pa_away --> pa_runtime
+  pa_away --> pa_secrets
+  pa_away --> pa_sources
+  pa_away --> pa_vfs
   pa_catalog --> pa_achievements
   pa_catalog --> pa_ai
   pa_catalog --> pa_anime_mappings
@@ -117,6 +124,7 @@ flowchart LR
   pa_eval --> pa_recognition
   pa_eval --> pa_recognition_eval
   pa_eval --> pa_scanner
+  pa_ffi --> pa_away
   pa_ffi --> pa_catalog
   pa_ffi --> pa_discovery
   pa_ffi -. build .-> pa_flavor
@@ -141,13 +149,13 @@ flowchart LR
   pa_ffi --> pa_vfs
   pa_ffi --> pa_vfs_smb
   pa_frb --> pa_audio
+  pa_frb --> pa_away
   pa_frb --> pa_catalog
   pa_frb --> pa_discovery
   pa_frb --> pa_ffi
   pa_frb -. build .-> pa_flavor
   pa_frb --> pa_flavor
   pa_frb --> pa_imagecache
-  pa_frb --> pa_iroh
   pa_frb --> pa_jobs
   pa_frb --> pa_library
   pa_frb --> pa_log
@@ -348,6 +356,7 @@ flowchart LR
 | `pa-ai` | `core/crates/pa-ai` | 3 | AiProvider: the one seam for AI features (SUB-007, ADR-0136 §2): off by default, the user's own key, a local OpenAI-compatible model, later our service behind Entitlements; names leave the device only with consent, paths never |
 | `pa-anime-mappings` | `core/crates/pa-anime-mappings` | 5 | Anime cross-ID and episode mappings: bundled ODbL data plus runtime-downloaded upstream lists (META-008) |
 | `pa-audio` | `core/crates/pa-audio` | 5 | Own music engine (MUS-008): LGPL FFmpeg decoding through pa-probe, rubato resampling, a lock-free ring buffer to a pluggable output; sample-exact gapless, crossfade outside albums, ReplayGain and R128 |
+| `pa-away` | `core/crates/pa-away` | 1 | The ways of an app to the person's own server away from home (SUB-053): the tunnel, our relay and its grant, shared by pa-frb and pa-ffi |
 | `pa-catalog` | `core/crates/pa-catalog` | 10 | Client media library on the Rust core: scan pipeline (pa-scanner, music tags, fingerprints, local recognition with pa-recognition), provider metadata (pa-metadata), item views, progress and the pa_library v0 import (UI-024), change watcher (LIB-005), sources through pa-vfs connectors and the playback opener (LIB-018) |
 | `pa-cloud` | `core/crates/pa-cloud` | 12 | Cloud storages as pa-vfs sources (NET-017): MEGA (own client of the JSON API, end-to-end decryption with AES-CTR at any offset, public links), Google Drive, OneDrive and Dropbox (OAuth 2.0 with PKCE as a public client, loopback redirect, read-only scopes) |
 | `pa-discovery` | `core/crates/pa-discovery` | 7 | LAN discovery over mDNS/DNS-SD: own servers, sync peers, SMB, WebDAV and NFS shares; platform browser hook (NET-009) |

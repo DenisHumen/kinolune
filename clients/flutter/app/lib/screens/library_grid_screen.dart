@@ -185,7 +185,10 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _searchFocus.addListener(_onSearchFocus);
     _badgeSub = _queries
         .badges(widget.kind)
-        .listen((b) => setState(() => _badges = b));
+        .listen(
+          (b) => setState(() => _badges = b),
+          onError: (Object e) => debugPrint('Badges not read: $e'),
+        );
     // LIB-028: the empty state gives way to the first card on its way.
     _services.liveUploads.addListener(_onLive);
     // UI-069: «Просмотренное в конце списка» re-sorts the open grid.
