@@ -114,8 +114,7 @@ pub fn servable(root: &Path, path: &Path) -> bool {
         && (pa_scanner::media_kind(name).is_some()
             || SUBTITLE_EXTENSIONS.contains(&ext)
             || IMAGE_EXTENSIONS.contains(&ext)
-            || ext == "nfo"
-            || ext == "lrc")
+            || matches!(ext, "nfo" | "lrc"))
 }
 
 /// Whether the server lacks the rights to list `dir` or to go into it.
@@ -637,6 +636,7 @@ mod tests {
             "b/c.srt",
             "poster.jpg",
             "movie.nfo",
+            "01 - One.LRC",
             "x.flac",
             "d.iso",
         ] {
@@ -648,6 +648,7 @@ mod tests {
             ".env",
             "keys.kdbx",
             ".hidden.mkv",
+            ".hidden.lrc",
             ".git/a.mkv",
             "logins.json",
             "list.m3u8",

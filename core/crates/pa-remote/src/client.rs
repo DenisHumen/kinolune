@@ -894,6 +894,21 @@ impl Client {
         }
     }
 
+    /// The picture of a provider at `url`, as the server has it (API 1.34);
+    /// `None` when it does not, and for a server that does not tell.
+    pub fn picture(&self, url: &str) -> Result<Option<Vec<u8>>> {
+        let at = self.url(&format!("/api/v1/metadata/picture?url={}", encode(url)));
+        let response = self.send(&|h| h.get(&at))?;
+        if response.status().is_success() {
+            return read_body(response, MAX_IMAGE).map(Some);
+        }
+        // 502: the provider does not answer the server; maybe it does us.
+        if matches!(response.status().as_u16(), 400 | 404 | 405 | 502) {
+            return Ok(None);
+        }
+        Err(status_error(response))
+    }
+
     /// A request whose answer has no body.
     pub(crate) fn done(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<()> {
         let response = self.send(build)?;

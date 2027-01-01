@@ -947,6 +947,7 @@ impl CoreLibrary {
         let catalog = Arc::new(c::Catalog::open(path)?);
         let pending = Arc::new(c::PendingConnector::new(c::PendingConnector::WAIT));
         catalog.set_connector(pending.clone());
+        crate::api::images::ask_servers_of(&catalog);
         Ok(Self {
             _lock: lock,
             pending,
