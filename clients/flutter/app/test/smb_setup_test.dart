@@ -710,28 +710,30 @@ void main() {
       expect(_focused(find.byKey(const ValueKey('smb-server'))), isTrue);
     });
 
-    testWidgets('TV: a wrong password leaves its words in sight (BUG-681)', (
-      t,
-    ) async {
-      final services = await _open(
-        t,
-        size: const Size(1920, 1080),
-        formFactor: FormFactor.tv,
-        discovery: _nas,
-      );
-      _fake(services).smbDelay = const Duration(milliseconds: 300);
-      await _startSmb(t, en);
-      await t.sendKeyEvent(LogicalKeyboardKey.select);
-      await settle(t, 6);
-      await _enter(t, 'smb-user', 'alex');
-      await _enter(t, 'smb-password', 'wrong');
-      // «Done» of the keyboard, not the button.
-      await t.testTextInput.receiveAction(TextInputAction.done);
-      await settle(t, 6);
-      expect(find.text(en.sourcesSmbErrorAuth), findsOneWidget);
-      expect(_focused(find.byKey(const ValueKey('smb-connect'))), isTrue);
-      expect(t.testTextInput.isVisible, isFalse);
-    });
+    // A server at home refuses within a frame, one far away takes its time.
+    for (final wait in const [Duration.zero, Duration(milliseconds: 300)]) {
+      testWidgets('TV: a wrong password leaves its words in sight (BUG-681), '
+          '${wait.inMilliseconds} ms', (t) async {
+        final services = await _open(
+          t,
+          size: const Size(1920, 1080),
+          formFactor: FormFactor.tv,
+          discovery: _nas,
+        );
+        _fake(services).smbDelay = wait;
+        await _startSmb(t, en);
+        await t.sendKeyEvent(LogicalKeyboardKey.select);
+        await settle(t, 6);
+        await _enter(t, 'smb-user', 'alex');
+        await _enter(t, 'smb-password', 'wrong');
+        // «Done» of the keyboard, not the button.
+        await t.testTextInput.receiveAction(TextInputAction.done);
+        await settle(t, 6);
+        expect(find.text(en.sourcesSmbErrorAuth), findsOneWidget);
+        expect(_focused(find.byKey(const ValueKey('smb-connect'))), isTrue);
+        expect(t.testTextInput.isVisible, isFalse);
+      });
+    }
 
     testWidgets('TV: the remote picks a server and a folder', (t) async {
       final services = await _open(

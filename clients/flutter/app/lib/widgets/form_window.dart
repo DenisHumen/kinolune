@@ -220,18 +220,7 @@ class _FormWindowState extends State<FormWindow> {
   void didUpdateWidget(FormWindow old) {
     super.didUpdateWidget(old);
     if (old.place != widget.place && _scroll.hasClients) _scroll.jumpTo(0);
-    final was = old.main, now = widget.main;
-    if (old.place == widget.place &&
-        was is FormAction &&
-        now is FormAction &&
-        was.busy &&
-        !now.busy) {
-      _tries++;
-    }
   }
-
-  /// How many times the action came back without leading on.
-  int _tries = 0;
 
   @override
   void dispose() {
@@ -378,7 +367,6 @@ class _FormWindowState extends State<FormWindow> {
       canPop: !widget.locked && widget.onBack == null && widget.onUp == null,
       onPopInvokedWithResult: _deviceBack,
       child: TvFormFocus(
-        tries: _tries,
         child: Material(
           type: MaterialType.transparency,
           child: Semantics(
