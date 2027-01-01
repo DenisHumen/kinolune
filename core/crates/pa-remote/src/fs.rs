@@ -35,6 +35,7 @@ use pa_vfs::{
 };
 
 use crate::client::{Client, MAX_IMAGE};
+use crate::fill::{Body, Filling};
 use crate::live::{self, Live, Meter};
 use crate::model::{File, FileWork, Sidecar, StreamLink};
 use crate::{Error, vfs_error};
@@ -519,10 +520,10 @@ impl Vfs for ServerFs {
     }
 
     fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
-        if let Some(bytes) = self.live_bytes(path)? {
+        if let Some(piece) = self.live_piece(path)? {
             return Ok(Metadata {
                 kind: EntryKind::File,
-                size: bytes.len() as u64,
+                size: piece.size(),
                 modified_ms: None,
             });
         }
@@ -538,39 +539,19 @@ impl Vfs for ServerFs {
     }
 
     fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
-        if let Some(bytes) = self.live_bytes(path)? {
-            return Ok(Box::new(Memory(Arc::from(bytes))));
+        if let Some(piece) = self.live_piece(path)? {
+            return Ok(Box::new(piece));
         }
         if let Some((id, kbps)) = self.optimized_path(path)? {
             let size = self.ready_size(id, kbps)?;
-            return Ok(Box::new(RemoteFile {
-                client: Arc::clone(&self.client),
-                id,
-                size,
-                block: AtomicU64::new(self.read_ahead as u64),
-                cache: Mutex::new(VecDeque::new()),
-                link: Mutex::new(None),
-                legacy: AtomicBool::new(false),
-                optimized: Some(kbps),
-                meter: Arc::clone(&self.meter),
-            }));
+            return Ok(Box::new(self.remote_file(id, size, Some(kbps))));
         }
         match self.node(path)?.1 {
             Node::Dir(_) => Err(VfsError::new(
                 ErrorKind::IsADirectory,
                 format!("{path}: is a folder"),
             )),
-            Node::Media { id, size, .. } => Ok(Box::new(RemoteFile {
-                client: Arc::clone(&self.client),
-                id,
-                size,
-                block: AtomicU64::new(self.read_ahead as u64),
-                cache: Mutex::new(VecDeque::new()),
-                link: Mutex::new(None),
-                legacy: AtomicBool::new(false),
-                optimized: None,
-                meter: Arc::clone(&self.meter),
-            })),
+            Node::Media { id, size, .. } => Ok(Box::new(self.remote_file(id, size, None))),
             Node::Sidecar { id, .. } => {
                 let bytes = self
                     .client
@@ -665,7 +646,7 @@ fn optimized_path(path: &VfsPath, kbps: u32) -> pa_vfs::Result<VfsPath> {
 
 impl ServerFs {
     /// Bytes of a film at a lower bit rate (SRV-031); `None`: another path.
-    fn live_bytes(&self, path: &VfsPath) -> pa_vfs::Result<Option<Vec<u8>>> {
+    fn live_piece(&self, path: &VfsPath) -> pa_vfs::Result<Option<Filling>> {
         let Some(p) = live::parse(path)? else {
             return Ok(None);
         };
@@ -675,9 +656,7 @@ impl ServerFs {
                 format!("{path}: not a film"),
             ));
         };
-        self.meter
-            .measure(|| self.live.read(&self.client, id, &p))
-            .map(Some)
+        self.live.open(&self.client, id, &p, &self.meter).map(Some)
     }
 
     /// The media file id and bit rate of an optimized copy's path.
@@ -697,6 +676,22 @@ impl ServerFs {
         match self.node(&original)?.1 {
             Node::Media { id, .. } => Ok(Some((id, kbps))),
             _ => Err(not_found()),
+        }
+    }
+
+    fn remote_file(&self, id: i64, size: u64, optimized: Option<u32>) -> RemoteFile {
+        RemoteFile {
+            from: Arc::new(Origin {
+                client: Arc::clone(&self.client),
+                id,
+                link: Mutex::new(None),
+                legacy: AtomicBool::new(false),
+                optimized,
+            }),
+            size,
+            block: AtomicU64::new(self.read_ahead as u64),
+            cache: Mutex::new(VecDeque::new()),
+            meter: Arc::clone(&self.meter),
         }
     }
 
@@ -736,17 +731,10 @@ impl ByteSource for Memory {
     }
 }
 
-/// A media file read with HTTP ranges, a block at a time, through a
-/// stream link (SRV-007): playback does not depend on the access token,
-/// and the server counts the stream as playback while it runs.
-struct RemoteFile {
+/// Where the bytes of a [`RemoteFile`] come from.
+struct Origin {
     client: Arc<Client>,
     id: i64,
-    size: u64,
-    /// Bytes per request; smaller after [`ByteSource::hint_random_access`].
-    block: AtomicU64,
-    /// (offset, bytes), most recent last.
-    cache: Mutex<VecDeque<(u64, Arc<[u8]>)>>,
     /// The current stream link.
     link: Mutex<Option<StreamLink>>,
     /// The server has no stream links (API before 1.4): read with the
@@ -755,6 +743,19 @@ struct RemoteFile {
     /// The optimized copy at this bit rate (SRV-012), read with the access
     /// token, instead of the file.
     optimized: Option<u32>,
+}
+
+/// A media file read with HTTP ranges, a block at a time, through a
+/// stream link (SRV-007): playback does not depend on the access token,
+/// and the server counts the stream as playback while it runs. The bytes of
+/// a block are read as they arrive ([`Filling`]).
+struct RemoteFile {
+    from: Arc<Origin>,
+    size: u64,
+    /// Bytes per request; smaller after [`ByteSource::hint_random_access`].
+    block: AtomicU64,
+    /// (offset, block), most recent last.
+    cache: Mutex<VecDeque<(u64, Arc<Filling>)>>,
     /// Shared by everything read from this server.
     meter: Arc<Meter>,
 }
@@ -762,7 +763,7 @@ struct RemoteFile {
 impl fmt::Debug for RemoteFile {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RemoteFile")
-            .field("id", &self.id)
+            .field("id", &self.from.id)
             .field("size", &self.size)
             .finish_non_exhaustive()
     }
@@ -770,30 +771,35 @@ impl fmt::Debug for RemoteFile {
 
 impl RemoteFile {
     /// Block `index` of blocks of `size` bytes.
-    fn block(&self, index: u64, size: u64) -> pa_vfs::Result<Arc<[u8]>> {
+    fn block(&self, index: u64, size: u64) -> Arc<Filling> {
         let start = index * size;
-        {
-            let mut cache = lock(&self.cache);
-            if let Some(pos) = cache.iter().position(|(i, _)| *i == start) {
-                let hit = cache.remove(pos).expect("position is valid");
-                let bytes = Arc::clone(&hit.1);
-                cache.push_back(hit);
-                return Ok(bytes);
-            }
-        }
-        let len = size.min(self.size.saturating_sub(start));
-        let bytes = self.meter.measure(|| self.fetch(start, len));
-        let bytes: Arc<[u8]> = Arc::from(bytes.map_err(|e| vfs_error(&e))?);
         let mut cache = lock(&self.cache);
-        cache.push_back((start, Arc::clone(&bytes)));
+        let found = cache.iter().position(|(i, _)| *i == start);
+        let block = if let Some((_, b)) = found.and_then(|at| cache.remove(at)) {
+            b
+        } else {
+            let len = size.min(self.size.saturating_sub(start));
+            let from = Arc::clone(&self.from);
+            let open = move |at: u64| from.open(start + at, len - at).map_err(|e| vfs_error(&e));
+            Arc::new(Filling::new(
+                len,
+                Box::new(open),
+                None,
+                Arc::clone(&self.meter),
+            ))
+        };
+        for (_, other) in cache.iter() {
+            other.leave();
+        }
+        cache.push_back((start, Arc::clone(&block)));
         while cache.len() > CACHE_BLOCKS {
             cache.pop_front();
         }
-        Ok(bytes)
+        block
     }
 }
 
-impl RemoteFile {
+impl Origin {
     /// A link valid for at least another minute (`fresh`: a new one).
     fn link(&self, fresh: bool) -> Result<StreamLink, Error> {
         let mut link = lock(&self.link);
@@ -808,9 +814,9 @@ impl RemoteFile {
         Ok(new)
     }
 
-    fn fetch(&self, start: u64, len: u64) -> Result<Vec<u8>, Error> {
+    fn open(&self, start: u64, len: u64) -> Result<Body, Error> {
         if let Some(kbps) = self.optimized {
-            return self.client.read_optimized(self.id, kbps, start, len);
+            return self.client.open_optimized(self.id, kbps, start, len);
         }
         if !self.legacy.load(Ordering::Relaxed) {
             for fresh in [false, true] {
@@ -823,14 +829,14 @@ impl RemoteFile {
                     }
                     Err(e) => return Err(e),
                 };
-                match self.client.read_stream(&link, start, len) {
+                match self.client.open_stream(&link, start, len) {
                     // Expired (a long pause) or restarted server: new link.
                     Err(Error::Unauthorized(_)) if !fresh => {}
                     other => return other,
                 }
             }
         }
-        self.client.read_file(self.id, start, len)
+        self.client.open_file(self.id, start, len)
     }
 }
 
@@ -857,14 +863,7 @@ impl ByteSource for RemoteFile {
         }
         let size = self.block.load(Ordering::Relaxed);
         let index = offset / size;
-        let bytes = self.block(index, size)?;
-        let at = usize::try_from(offset - index * size).unwrap_or(usize::MAX);
-        if at >= bytes.len() {
-            return Ok(0);
-        }
-        let n = buf.len().min(bytes.len() - at);
-        buf[..n].copy_from_slice(&bytes[at..at + n]);
-        Ok(n)
+        self.block(index, size).read_at(offset - index * size, buf)
     }
 
     /// Two ends of 64 KiB for a hash, a header for the probe: not 2 MiB of

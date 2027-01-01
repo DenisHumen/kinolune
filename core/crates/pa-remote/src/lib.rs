@@ -47,6 +47,7 @@ pub mod away;
 mod client;
 mod deletion;
 pub mod family;
+mod fill;
 pub mod fs;
 pub mod jobs;
 pub mod live;
