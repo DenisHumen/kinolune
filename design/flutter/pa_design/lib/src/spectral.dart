@@ -15,6 +15,9 @@
 // The rim of a PaGlass or PaGlassDrops has the same line already, drawn by
 // the lens shader: never lay a second one over it.
 //
+// Until the lens of the glass is there ([PaLiquidGlass.strength], UI-076) the
+// line is a plain one and its light comes up together with the lens.
+//
 // Quieter versions of the same: Reduce Motion keeps the light where it is;
 // without the shader, on a weak device, with «Reduce transparency» or high
 // contrast, and on a light scheme, the line is a plain one.
@@ -26,6 +29,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'glass.dart';
+import 'liquid_glass.dart' show PaLiquidGlass;
 import 'motion.dart';
 import 'tokens.g.dart';
 
@@ -40,7 +44,8 @@ abstract final class PaSpectral {
   static Future<void> _load() async {
     try {
       _program = await ui.FragmentProgram.fromAsset(
-          'packages/pa_design/shaders/spectral_edge.frag');
+        'packages/pa_design/shaders/spectral_edge.frag',
+      );
     } on Object catch (e) {
       debugPrint('spectral edge: shader not loaded ($e); a plain rim instead');
     }
@@ -96,10 +101,7 @@ class PaLight extends ChangeNotifier {
       final v = p - box.center;
       // Inside the box the light is under the pointer; outside it stays on
       // the rim and fades to the resting place with the distance.
-      final unit = Offset(
-        v.dx / (box.width / 2),
-        v.dy / (box.height / 2),
-      );
+      final unit = Offset(v.dx / (box.width / 2), v.dy / (box.height / 2));
       final near = unit.distance > 1 ? unit / unit.distance : unit;
       final gap = Offset(
         math.max(v.dx.abs() - box.width / 2, 0),
@@ -171,12 +173,12 @@ class _PaLightScopeState extends State<PaLightScope>
 
   @override
   Widget build(BuildContext context) => Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerHover: (e) {
-          if (e.kind == ui.PointerDeviceKind.mouse) _move(e.position);
-        },
-        child: _LightScope(light: _light, child: widget.child),
-      );
+    behavior: HitTestBehavior.translucent,
+    onPointerHover: (e) {
+      if (e.kind == ui.PointerDeviceKind.mouse) _move(e.position);
+    },
+    child: _LightScope(light: _light, child: widget.child),
+  );
 }
 
 class _LightScope extends InheritedWidget {
@@ -423,7 +425,8 @@ class _PaMoonRingState extends State<PaMoonRing>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _still = PaMotion.of(context).reduceMotion;
-    _weak = PaGlassSettings.maybeOf(context)?.performance ==
+    _weak =
+        PaGlassSettings.maybeOf(context)?.performance ==
         PaPerformanceProfile.reduced;
     if (!_met) widget.awake?.addListener(_pressed);
     if (_weak && _lives) _ticker.stop();
@@ -470,8 +473,9 @@ class _PaMoonRingState extends State<PaMoonRing>
 
   @override
   Widget build(BuildContext context) {
-    final p =
-        widget.busy ? (_still ? null : .62) : widget.progress?.clamp(0.0, 1.0);
+    final p = widget.busy
+        ? (_still ? null : .62)
+        : widget.progress?.clamp(0.0, 1.0);
     final gain = widget.gain * (widget.active ? 1.2 : 1);
     Widget edge = _Edge(
       radius: 9999,
@@ -561,22 +565,22 @@ class PaSpectralDecoration extends Decoration {
   @override
   PaSpectralDecoration? lerpFrom(Decoration? a, double t) =>
       a is PaSpectralDecoration
-          ? PaSpectralDecoration(
-              radius: radius,
-              // While it goes out it stays the line it was.
-              light: opacity > 0 ? light : a.light,
-              opacity: a.opacity + (opacity - a.opacity) * t,
-              gap: opacity > 0 ? gap : a.gap,
-              scale: scale,
-              towards: Offset.lerp(a.towards, towards, t)!,
-              quiet: quiet,
-              dark: dark,
-            )
-          : null;
+      ? PaSpectralDecoration(
+          radius: radius,
+          // While it goes out it stays the line it was.
+          light: opacity > 0 ? light : a.light,
+          opacity: a.opacity + (opacity - a.opacity) * t,
+          gap: opacity > 0 ? gap : a.gap,
+          scale: scale,
+          towards: Offset.lerp(a.towards, towards, t)!,
+          quiet: quiet,
+          dark: dark,
+        )
+      : null;
 
   @override
   BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
-      _SpectralBoxPainter(this);
+      _SpectralBoxPainter(this, onChanged);
 
   @override
   bool operator ==(Object other) =>
@@ -596,7 +600,11 @@ class PaSpectralDecoration extends Decoration {
 }
 
 class _SpectralBoxPainter extends BoxPainter {
-  _SpectralBoxPainter(this.d);
+  _SpectralBoxPainter(this.d, super.onChanged) {
+    if (onChanged case final changed? when PaLiquidGlass.strength.value < 1) {
+      PaLiquidGlass.strength.addListener(changed);
+    }
+  }
 
   final PaSpectralDecoration d;
   ui.FragmentShader? _shader;
@@ -611,17 +619,37 @@ class _SpectralBoxPainter extends BoxPainter {
         math.min(d.radius, math.min(size.width, size.height) / 2) + d.gap;
     final look = _Look.of(d.light, d.scale, t);
     final program = PaSpectral._program;
-    if (d.quiet || program == null) {
-      _Look.plain(canvas, box, radius, look, 0,
-          d.dark ? _Edge.dark : PaTokens.spectralCore);
-    } else {
-      look.paint(canvas, box, radius, _shader ??= program.fragmentShader(),
-          d.towards, 0);
+    final k = d.quiet || program == null ? 0.0 : _Look._light;
+    if (k < 1) {
+      _Look.plain(
+        canvas,
+        box,
+        radius,
+        look,
+        0,
+        d.dark ? _Edge.dark : PaTokens.spectralCore,
+        1 - k,
+      );
+    }
+    if (k > 0) {
+      look
+          ._lit(k)
+          .paint(
+            canvas,
+            box,
+            radius,
+            _shader ??= program!.fragmentShader(),
+            d.towards,
+            0,
+          );
     }
   }
 
   @override
   void dispose() {
+    if (onChanged case final changed?) {
+      PaLiquidGlass.strength.removeListener(changed);
+    }
     _shader?.dispose();
     super.dispose();
   }
@@ -644,35 +672,45 @@ class _Look {
 
   /// The look of [light], [t] of it there.
   static _Look of(PaEdgeLight light, double scale, double t) => switch (light) {
-        PaEdgeLight.faint => _Look(
-            width: .5 * scale,
-            spread: .35 * scale,
-            gain: .3 * t,
-            base: .09 * t,
-            reach: 1.1),
-        PaEdgeLight.quiet => _Look(
-            width: .55 * scale,
-            spread: .5 * scale,
-            gain: .62 * t,
-            base: .10 * t,
-            reach: 1.5),
-        PaEdgeLight.lit => _Look(
-            width: .85 * scale,
-            spread: .8 * scale,
-            gain: 1.05 * t,
-            base: .16 * t,
-            reach: 1.35),
-        PaEdgeLight.focus => _Look(
-            width: 1.15 * scale,
-            spread: .8 * scale,
-            gain: .8 * t,
-            base: .86 * t,
-            reach: 1.6),
-      };
+    PaEdgeLight.faint => _Look(
+      width: .5 * scale,
+      spread: .35 * scale,
+      gain: .3 * t,
+      base: .09 * t,
+      reach: 1.1,
+    ),
+    PaEdgeLight.quiet => _Look(
+      width: .55 * scale,
+      spread: .5 * scale,
+      gain: .62 * t,
+      base: .10 * t,
+      reach: 1.5,
+    ),
+    PaEdgeLight.lit => _Look(
+      width: .85 * scale,
+      spread: .8 * scale,
+      gain: 1.05 * t,
+      base: .16 * t,
+      reach: 1.35,
+    ),
+    PaEdgeLight.focus => _Look(
+      width: 1.15 * scale,
+      spread: .8 * scale,
+      gain: .8 * t,
+      base: .86 * t,
+      reach: 1.6,
+    ),
+  };
 
   /// The line of light on the rim of [box].
-  void paint(Canvas canvas, Rect box, double r, ui.FragmentShader shader,
-      Offset light, double turn) {
+  void paint(
+    Canvas canvas,
+    Rect box,
+    double r,
+    ui.FragmentShader shader,
+    Offset light,
+    double turn,
+  ) {
     var i = 0;
     void f(double v) => shader.setFloat(i++, v);
     f(box.left);
@@ -702,10 +740,35 @@ class _Look {
     }
   }
 
-  /// The quiet edge: one even line, an arc of it for a progress.
+  /// How much of the light is there, 0..1: it comes with the lens of the
+  /// glass.
+  static double get _light => PaLiquidGlass.strength.value.clamp(0.0, 1.0);
+
+  /// The same with [k] of its light.
+  _Look _lit(double k) => k == 1
+      ? this
+      : _Look(
+          width: width,
+          spread: spread,
+          gain: gain * k,
+          base: base * k,
+          reach: reach,
+          arc: arc,
+          inset: inset,
+        );
+
+  /// The quiet edge: one even line, an arc of it for a progress. [k]: how
+  /// much of it is left while the light comes up.
   static void plain(
-      Canvas canvas, Rect box, double r, _Look look, double turn, Color plain) {
-    final strong = (look.base + look.gain * .16).clamp(0.0, 1.0);
+    Canvas canvas,
+    Rect box,
+    double r,
+    _Look look,
+    double turn,
+    Color plain,
+    double k,
+  ) {
+    final strong = (look.base + look.gain * .16).clamp(0.0, 1.0) * k;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(1, look.width * 2)
@@ -716,20 +779,22 @@ class _Look {
     if (arc == null) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-            inner, Radius.circular(math.max(r - look.inset, 0))),
+          inner,
+          Radius.circular(math.max(r - look.inset, 0)),
+        ),
         paint,
       );
       return;
     }
     canvas
-      ..drawOval(inner, paint..color = plain.withValues(alpha: .2))
+      ..drawOval(inner, paint..color = plain.withValues(alpha: .2 * k))
       ..drawArc(
         inner,
         -math.pi / 2 + turn * 2 * math.pi,
         math.pi * 2 * arc,
         false,
         paint
-          ..color = plain.withValues(alpha: .95)
+          ..color = plain.withValues(alpha: .95 * k)
           ..strokeCap = StrokeCap.round,
       );
   }
@@ -778,14 +843,14 @@ class _Edge extends LeafRenderObjectWidget {
 
   @override
   _RenderEdge createRenderObject(BuildContext context) => _RenderEdge(
-        radius: radius,
-        look: look,
-        turn: turn,
-        turnsArc: turnsArc,
-        light: PaLightScope.maybeOf(context),
-        plain: _plain(context),
-        quiet: _quiet(context),
-      );
+    radius: radius,
+    look: look,
+    turn: turn,
+    turnsArc: turnsArc,
+    light: PaLightScope.maybeOf(context),
+    plain: _plain(context),
+    quiet: _quiet(context),
+  );
 
   @override
   void updateRenderObject(BuildContext context, _RenderEdge r) => r
@@ -809,13 +874,13 @@ class _RenderEdge extends RenderBox {
     required PaLight? light,
     required Color plain,
     required bool quiet,
-  })  : _radius = radius,
-        _look = look,
-        _turn = turn,
-        _turnsArc = turnsArc,
-        _light = light,
-        _plain = plain,
-        _quiet = quiet;
+  }) : _radius = radius,
+       _look = look,
+       _turn = turn,
+       _turnsArc = turnsArc,
+       _light = light,
+       _plain = plain,
+       _quiet = quiet;
 
   double _radius;
   set radius(double v) {
@@ -878,8 +943,9 @@ class _RenderEdge extends RenderBox {
   }
 
   Offset _towards() =>
-      _light?.towards(MatrixUtils.transformRect(
-          getTransformTo(null), Offset.zero & size)) ??
+      _light?.towards(
+        MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size),
+      ) ??
       PaLight.rest;
 
   @override
@@ -887,12 +953,14 @@ class _RenderEdge extends RenderBox {
     super.attach(owner);
     _light?.addListener(_moved);
     _turn?.addListener(markNeedsPaint);
+    PaLiquidGlass.strength.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
     _light?.removeListener(_moved);
     _turn?.removeListener(markNeedsPaint);
+    PaLiquidGlass.strength.removeListener(markNeedsPaint);
     super.detach();
   }
 
@@ -918,17 +986,34 @@ class _RenderEdge extends RenderBox {
     final r = math.min(_radius, size.shortestSide / 2);
     final program = PaSpectral._program;
     final turn = _turn?.value ?? 0;
-    if (_quiet || program == null) {
-      return _Look.plain(
-          context.canvas, box, r, _look, _turnsArc ? turn : 0, _plain);
+    final k = _quiet || program == null ? 0.0 : _Look._light;
+    if (k < 1) {
+      _Look.plain(
+        context.canvas,
+        box,
+        r,
+        _look,
+        _turnsArc ? turn : 0,
+        _plain,
+        1 - k,
+      );
     }
+    if (k <= 0) return;
     _drawn = _towards();
     var light = _drawn;
     if (!_turnsArc && turn != 0) {
       final a = turn * 2 * math.pi, c = math.cos(a), s = math.sin(a);
       light = Offset(light.dx * c - light.dy * s, light.dx * s + light.dy * c);
     }
-    _look.paint(context.canvas, box, r, _shader ??= program.fragmentShader(),
-        light, _turnsArc ? turn : 0);
+    _look
+        ._lit(k)
+        .paint(
+          context.canvas,
+          box,
+          r,
+          _shader ??= program!.fragmentShader(),
+          light,
+          _turnsArc ? turn : 0,
+        );
   }
 }
