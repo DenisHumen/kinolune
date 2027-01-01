@@ -32,4 +32,28 @@ inline RECT PlaceInWork(const RECT& wanted, const RECT& work) {
   return placed;
 }
 
+// UI-088: |kept| is where the window was closed. It stays there, also partly
+// off the screen, as long as it can be taken by its title bar and is not
+// larger than |work|; else (another monitor, another size of it) it is put in
+// the middle.
+inline RECT PlaceInSight(const RECT& kept, const RECT& work) {
+  // Windows draws a frame of some pixels that nobody sees around a window.
+  constexpr LONG kFrame = 24;
+  constexpr LONG kHandle = 120;
+  const LONG width = kept.right - kept.left;
+  const LONG height = kept.bottom - kept.top;
+  const LONG from = kept.left > work.left ? kept.left : work.left;
+  const LONG to = kept.right < work.right ? kept.right : work.right;
+  const bool handle = to - from >= kHandle && kept.top >= work.top - kFrame &&
+                      kept.top <= work.bottom - kFrame * 2;
+  if (handle && width <= work.right - work.left + kFrame * 2 &&
+      height <= work.bottom - work.top + kFrame * 2) {
+    return kept;
+  }
+  // Out of |work| on purpose, so that it is centred.
+  const RECT away{work.left - 1, work.top - 1, work.left - 1 + width,
+                  work.top - 1 + height};
+  return PlaceInWork(away, work);
+}
+
 #endif  // RUNNER_WINDOW_PLACE_H_

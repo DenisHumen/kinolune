@@ -7,6 +7,7 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,7 @@
 #include "display_wake.h"
 #include "graphics_watch.h"
 #include "mini_window.h"
+#include "start_again.h"
 #include "system_media.h"
 #include "video_window.h"
 #include "win32_window.h"
@@ -23,7 +25,10 @@
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  // |place|: where the copy that starts this one again was (BUG-427), or
+  // nullptr. |tv|: it opens over the whole screen (`--tv`).
+  FlutterWindow(const flutter::DartProject& project,
+                const start_again::Place* place, bool tv);
   virtual ~FlutterWindow();
 
  protected:
@@ -34,6 +39,17 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  // UI-088: the window is on the screen before there is anything to draw in
+  // it, with the icon in the middle. |Ready|: the first picture is there.
+  void ShowEarly();
+  void Ready();
+  void PaintWaiting(HWND window);
+  std::optional<start_again::Place> place_;
+  bool tv_ = false;
+  bool waiting_ = true;
+  // The mouse holds the window: its place is kept when it lets go.
+  bool held_ = false;
+
   // The project to run.
   flutter::DartProject project_;
 

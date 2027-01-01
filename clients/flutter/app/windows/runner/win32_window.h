@@ -7,6 +7,10 @@
 #include <memory>
 #include <string>
 
+// The app's background (#0B0B0F, as the Linux runner's): the title bar, and
+// the window until the first picture.
+constexpr COLORREF kWindowBackground = RGB(0x0B, 0x0B, 0x0F);
+
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
 // inherited from by classes that wish to specialize with custom
 // rendering and input handling
