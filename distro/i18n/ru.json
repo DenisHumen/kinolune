@@ -384,6 +384,7 @@
   "task.k.backup_change": "Настройки копии",
   "task.k.backup_delete": "Удаление копии",
   "task.k.backup_key": "Новый ключ восстановления",
+  "task.k.pool_key": "Новый ключ хранилища",
   "task.k.power": "Питание сервера",
   "task.k.update_check": "Проверка обновлений",
   "task.k.update_download": "Загрузка обновления",

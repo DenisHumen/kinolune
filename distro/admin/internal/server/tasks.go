@@ -62,6 +62,7 @@ var taskOf = map[string]taskRule{
 	"POST /api/v1/storage/pools/{name}/change/cancel":  {kind: "pool_change_cancel", object: "{name}", job: "change-pool/{name}"},
 	"POST /api/v1/storage/pools/{name}/change/retry":   {kind: "pool_change", object: "{name}", job: "change-pool/{name}"},
 	"POST /api/v1/storage/pools/{name}/detach":         {kind: "pool_detach", object: "{name}"},
+	"POST /api/v1/storage/pools/{name}/recovery-key":   {kind: "pool_key", object: "{name}"},
 	"POST /api/v1/storage/attach":                      {kind: "pool_attach", object: "name"},
 	"POST /api/v1/storage/archives/attach":             {kind: "pool_attach", object: "name"},
 	"PUT /api/v1/storage/archives/{name}":              {kind: "pool_rename", object: "title"},

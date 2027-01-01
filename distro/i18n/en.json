@@ -384,6 +384,7 @@
   "task.k.backup_change": "Backup settings changed",
   "task.k.backup_delete": "Backup removed",
   "task.k.backup_key": "New recovery key",
+  "task.k.pool_key": "New storage key",
   "task.k.power": "Server power",
   "task.k.update_check": "Update check",
   "task.k.update_download": "Update download",
