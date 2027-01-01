@@ -835,7 +835,7 @@
   "findDevicesNoOthers": "Других устройств нет",
   "findDevicesNobody": "Откройте Kinolune на другом своём устройстве",
   "findDevicesNobodyHome": "Оба должны быть в одной домашней сети.",
-  "findDevicesNobodyPlus": "Один раз, с последней версией Kinolune. Дальше всё придёт само.",
+  "findDevicesNobodyPlus": "Нужна последняя версия. Если там спросят о новых устройствах, нажмите «Включить».",
   "findDevicesNotMine": "Это не моё",
   "findDevicesRefused": "На другом устройстве ответили «Нет»",
   "findDevicesRefusedHint": "Нажали случайно? Откройте Kinolune там: «Устройства», «Не впустили».",

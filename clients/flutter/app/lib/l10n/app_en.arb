@@ -3484,7 +3484,7 @@
   "@findDevicesNobodyHome": {
     "description": "SUB-043: under findDevicesNobody without Kinolune+."
   },
-  "findDevicesNobodyPlus": "Once, with the latest Kinolune. Then everything comes by itself.",
+  "findDevicesNobodyPlus": "It needs the latest version. If it asks about new devices, choose Turn on.",
   "@findDevicesNobodyPlus": {
     "description": "SUB-043: under findDevicesNobody with Kinolune+."
   },

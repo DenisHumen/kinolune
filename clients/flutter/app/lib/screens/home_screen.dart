@@ -534,6 +534,9 @@ class _HomeScreenState extends State<HomeScreen> {
             shownAbove: live != null && _tvEntries().isEmpty,
           ),
         ),
+        // SUB-043: a source the other devices removed, cloud sync on. Before
+        // what only informs: a new device waits for the answer (BUG-721).
+        const GrownUpsOnly(child: HomeOwnDevices()),
         // UI-085: why some of the cards have no colour.
         ServerOffNotice(
           margin: EdgeInsets.fromLTRB(
@@ -559,8 +562,6 @@ class _HomeScreenState extends State<HomeScreen> {
         const GrownUpsOnly(child: ServerFoundBanner()),
         // BUG-072: another device of the user's is on the LAN.
         const GrownUpsOnly(child: HomeFamilyBanner()),
-        // SUB-043: a source the other devices removed, cloud sync on.
-        const GrownUpsOnly(child: HomeOwnDevices()),
         ValueListenableBuilder<List<ContinueEntry>>(
           key: const ValueKey('home-continue'),
           valueListenable: _continue,
