@@ -71,7 +71,7 @@ void main() {
     await settle(t, 4);
   }
 
-  for (final section in [Section.settings, Section.movies, Section.home]) {
+  for (final section in Section.values) {
     testWidgets('the remote has a place to start from: ${section.name} '
         '(BUG-762)', (t) async {
       final mode = await open(t);
