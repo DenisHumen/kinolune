@@ -9,10 +9,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/screens/playback.dart' show playVideo;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show PlayerScreen;
+import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
 
@@ -153,6 +156,37 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     await t.pump();
     expect(row(), last);
+    await close(t);
+  });
+
+  testWidgets('the gamepad in use is gone: the film waits, the screen says '
+      'why; another one says nothing', (t) async {
+    final engine = FakePlayerEngine(loadedDuration: const Duration(hours: 1));
+    final s = await demoServices(
+      engineFactory: ({bool video = true}) => engine,
+    );
+    await open(t, s, tv: true);
+    final said = find.byKey(const ValueKey('tv-message'));
+    // Never touched: a stick that trembles is no use of it.
+    await _send(t, 'analog', 'leftThumbstickX', .05, id: 'two');
+    await _lost(t, 'two');
+    await settle(t, 2);
+    expect(said, findsNothing);
+
+    final film = (await s.library.movies().first).first;
+    playVideo(t.element(find.byType(AppShell)), film);
+    await settle(t, 14);
+    expect(PlayerScreen.anyOpen.value, isTrue);
+    expect(engine.state.value.playing, isTrue);
+    await _press(t, 'dpadDown');
+    await _lost(t, 'one');
+    await settle(t, 4);
+    expect(engine.state.value.playing, isFalse);
+    expect(said, findsOneWidget);
+    await capture(t, 'dsn-074-pad-lost');
+    await t.pump(const Duration(seconds: 8));
+    await settle(t, 2);
+    expect(said, findsNothing);
     await close(t);
   });
 
