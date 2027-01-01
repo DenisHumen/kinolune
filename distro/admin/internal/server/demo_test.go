@@ -35,6 +35,10 @@ import (
 // anna / "correct horse". Plain HTTP: open it as http://localhost:<port>
 // (an SSH tunnel), where browsers keep Secure cookies.
 //
+// ALPHA_ADMIN_DEMO_STATIC=<distro/admin/internal/webui/static> reads the pages
+// and the strings from disk, ALPHA_ADMIN_DEMO_FONT=<InterVariable.ttf> gives the
+// font (demoWeb), ALPHA_ADMIN_DEMO_PLAIN=1 has fewer things in it.
+//
 //	ALPHA_ADMIN_DEMO=127.0.0.1:8790 go test ./internal/server -run TestDemoServer -timeout 0
 func TestDemoServer(t *testing.T) {
 	addr := os.Getenv("ALPHA_ADMIN_DEMO")
@@ -42,17 +46,23 @@ func TestDemoServer(t *testing.T) {
 		t.Skip("ALPHA_ADMIN_DEMO is not set")
 	}
 	e := demoEnv(t)
-	// Only here: the fixtures of the console and its screens are made without them.
-	store := e.srv.Notices
-	_, _, _ = store.Add(notify.Notice{Key: "backup:d1d1d1d1d1", Code: notify.CodeBackupFailed, Level: notify.Critical,
-		Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "error": "restic: write data/3f: no space left on device (exit 1)"}})
-	_, _, _ = store.Add(notify.Notice{Key: "clock", Code: notify.CodeClockWrong, Level: notify.Critical,
-		Params: map[string]string{"now": "2029-12-24 10:00", "last": "2026-12-24"}})
-	_, _, _ = store.Add(notify.Notice{Key: "floor:media", Code: notify.CodePoolFullOfFiles, Level: notify.Warning,
-		Params: map[string]string{"pool": "media", "percent": "91"}})
-	_, _, _ = store.Add(notify.Notice{Key: "key:b2b2b2b2b2", Code: notify.CodeBackupKeyWaits, Level: notify.Warning,
-		Params: map[string]string{"name": "B2", "id": "b2b2b2b2b2"}})
-	demoArchives(e)
+	if !demoPlain() {
+		// Only here: the fixtures of the console and its screens are made without them.
+		store := e.srv.Notices
+		_, _, _ = store.Add(notify.Notice{Key: "backup:d1d1d1d1d1", Code: notify.CodeBackupFailed, Level: notify.Critical,
+			Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "error": "restic: write data/3f: no space left on device (exit 1)"}})
+		_, _, _ = store.Add(notify.Notice{Key: "clock", Code: notify.CodeClockWrong, Level: notify.Critical,
+			Params: map[string]string{"now": "2029-12-24 10:00", "last": "2026-12-24"}})
+		_, _, _ = store.Add(notify.Notice{Key: "floor:media", Code: notify.CodePoolFullOfFiles, Level: notify.Warning,
+			Params: map[string]string{"pool": "media", "percent": "91"}})
+		_, _, _ = store.Add(notify.Notice{Key: "key:b2b2b2b2b2", Code: notify.CodeBackupKeyWaits, Level: notify.Warning,
+			Params: map[string]string{"name": "B2", "id": "b2b2b2b2b2"}})
+		demoArchives(e)
+	}
+	if os.Getenv("ALPHA_ADMIN_DEMO_CONSOLE") == "" { // its script counts disks and pools
+		demoRich(t, e)
+	}
+	web := demoWeb(e.srv)
 	// Shorter than a minute for container-e2e.sh.
 	if ttl, err := time.ParseDuration(os.Getenv("ALPHA_ADMIN_DEMO_ADDRESS_TTL")); err == nil {
 		e.srv.Network.(*system.NetworkManager).AddressTTL = ttl
@@ -79,7 +89,7 @@ func TestDemoServer(t *testing.T) {
 	t.Fatal(http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Del("Origin")
 		r.Header.Del("Referer")
-		e.srv.ServeHTTP(w, r)
+		web.ServeHTTP(w, r)
 	})))
 }
 
@@ -309,6 +319,11 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 	if req.ActorPassword == "wrong" {
 		return r, privhelper.ErrDenied
 	}
+	if demoState != nil {
+		if r, ok, err := demoState.do(req, d.arch); ok {
+			return r, err
+		}
+	}
 	if d.arch != nil && strings.HasPrefix(req.Op, "archive") {
 		return d.arch.Do(req)
 	}
@@ -317,6 +332,8 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 		r.Health = map[string]storage.Health{"media": {
 			State: storage.HealthDegraded, Rebuild: -1,
 			Members: []storage.Member{{Device: "/dev/sdb1", Devid: 1, State: storage.MemberOK}, {Devid: 2, State: storage.MemberMissing}},
+		}, "safe": {State: storage.HealthOK, Rebuild: -1,
+			Members: []storage.Member{{Device: "/dev/sde1", Devid: 1, State: storage.MemberOK}, {Device: "/dev/sdf1", Devid: 2, State: storage.MemberOK}},
 		}}
 	case privhelper.OpSnapshots:
 		r.Snapshots = d.subs
@@ -359,6 +376,12 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 		if t := d.target(req.Backup.ID); t != nil {
 			t.Status.Running, t.Status.Error, t.Status.Details = false, backup.FailCanceled, ""
 		}
+	case privhelper.OpBackupScan:
+		r.Folders = []string{"old-server", "kinolune"}
+	case privhelper.OpBackupConnect:
+		v := backup.View{Target: backup.Target{ID: "d4d4d4d4d4", Spec: *req.Backup.Spec, Confirmed: true, Created: time.Now()}, Status: d.bk.Targets[0].Status}
+		d.bk.Targets = append(d.bk.Targets, v)
+		r.Backup = &v
 	case privhelper.OpBackupInspect:
 		r.Inspection = &backup.Inspection{Copy: d.bk.Targets[0].Status.Copies[0], Missing: []backup.Person{{Name: "boris"}}}
 	case privhelper.OpBackupRestore:

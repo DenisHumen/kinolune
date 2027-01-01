@@ -50,7 +50,7 @@ func TestEveryCatalogAppIsWhole(t *testing.T) {
 			}
 		}
 		for _, l := range []string{"en", "ru", "uk"} {
-			if e.About[l] == "" || len(e.First) > 0 && e.First[l] == "" {
+			if e.About[l] == "" || e.What[l] == "" || len(e.First) > 0 && e.First[l] == "" {
 				t.Errorf("%s: no %s text", e.ID, l)
 			}
 		}
@@ -433,4 +433,51 @@ func TestKeepAndHide(t *testing.T) {
 
 func sscan(s string, a, b, n *int) (int, error) {
 	return fmt.Sscanf(strings.TrimPrefix(s, "@"), "%d-%d-%d", a, b, n)
+}
+
+func TestChooseAtTheInstallation(t *testing.T) {
+	e, _ := Find("qbittorrent")
+	if m := e.Folders["downloads"].Mounts; len(m) != 1 || m[0] != (FolderMount{Service: "main", Target: "/downloads"}) {
+		t.Errorf("the place of the folder: %+v", m)
+	}
+	c, err := e.Make(map[string]string{"downloads": "/var/srv/media/tank/new"}, 990)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.App.Choose(8100, 1<<30)
+	s := c.App.Services[0]
+	i := slices.IndexFunc(s.Env, func(e Env) bool { return e.Name == "WEBUI_PORT" })
+	if c.App.Web.Port != 8100 || s.Ports[0].Host != 8100 || s.Ports[0].Container != 8100 || s.Env[i].Value != "8100" || s.Memory != 1<<30 {
+		t.Errorf("%+v %+v", c.App.Web, s)
+	}
+	e, _ = Find("immich")
+	c, _ = e.Make(nil, 990)
+	c.App.Choose(0, 2<<30)
+	if c.App.Web.Port != 2283 {
+		t.Errorf("the port moved by itself: %+v", c.App.Web)
+	}
+	for _, s := range c.App.Services {
+		if (s.Memory == 2<<30) != (s.Name == "server") {
+			t.Errorf("%s: %d", s.Name, s.Memory)
+		}
+	}
+}
+
+func TestAdviceOfAFile(t *testing.T) {
+	c := compose(t, `
+services:
+  web:
+    image: nginx
+    ports: ["443:80", "8080:80"]
+    volumes:
+      - /var/srv/media/tank/films:/films
+      - /var/srv/users/anna:/home
+`, nil)
+	var got []string
+	for _, p := range c.Advice(testRoots) {
+		got = append(got, p.Where+" "+p.Code)
+	}
+	if want := []string{"services.web.ports.0 port_system", "services.web.mounts.1 folder_closed"}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
 }

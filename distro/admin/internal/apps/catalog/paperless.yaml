@@ -26,6 +26,10 @@ x-kinolune:
   site: https://docs.paperless-ngx.com
   web: { port: 8010 }
   memory: 2g
+  what:
+    en: Documents
+    ru: Документы
+    uk: Документи
   about:
     en: Scanned documents and bills that you can find by their text.
     ru: Сканы документов и счетов, которые находятся по тексту.

@@ -98,14 +98,36 @@ export const post = (p, b, o) => api('POST', p, b, o);
 export const put = (p, b, o) => api('PUT', p, b, o);
 export const del = (p, b, o) => api('DELETE', p, b, o);
 
+/** Sends raw bytes, a part of a file (DIST-049): send(path, blob, { onProgress(bytes), signal }). Errors are those of api(). */
+export function send(path, blob, { onProgress, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', path);
+    x.setRequestHeader('X-CSRF-Token', csrf);
+    x.setRequestHeader('Content-Type', 'application/octet-stream');
+    x.upload.onprogress = (ev) => { if (onProgress) onProgress(ev.loaded); };
+    x.onerror = () => reject(new ApiError(0, 'network', 'network'));
+    x.onabort = () => reject(new ApiError(0, 'aborted', 'aborted'));
+    x.onload = () => {
+      let data = {};
+      try { data = JSON.parse(x.responseText); } catch { /* an answer without a body */ }
+      if (x.status >= 200 && x.status < 300) { resolve(data); return; }
+      if (x.status === 401) for (const fn of listeners) fn();
+      reject(new ApiError(x.status, data.error || `http_${x.status}`, data.message, data));
+    };
+    if (signal) signal.addEventListener('abort', () => x.abort(), { once: true });
+    x.send(blob);
+  });
+}
+
 /** The unauthenticated /api/v1/info (hostname and install language once the server sends them). */
 export async function info() {
   try { return await call('GET', '/api/v1/info', undefined, { quiet401: true, timeout: 5000 }); } catch { return {}; }
 }
 
-/** Logs in; returns the session ({user, role, csrf_token}). */
+/** Logs in; returns the session ({user, role, csrf_token}). Who is no administrator gets role "user": only their own files. */
 export async function login(username, password) {
-  const s = await post('/api/v1/session', { username, password });
+  const s = await post('/api/v1/session', { username, password, files: true });
   setCsrf(s.csrf_token);
   return s;
 }
@@ -129,8 +151,8 @@ export async function logout() {
 
 let features = null;
 /**
- * Optional parts of the API, detected from /api/v1/openapi.yaml: users, sharing and SSH
- * come with DIST-018. Returns {users, sharing, ssh, backups}.
+ * Optional parts of the API, detected from /api/v1/openapi.yaml:
+ * {users, sharing, ssh, backups, apps, files, media, libraryMove}.
  */
 export async function detectFeatures() {
   if (features) return features;
@@ -140,7 +162,8 @@ export async function detectFeatures() {
     if (res.ok) doc = await res.text();
   } catch { /* offline: no optional pages */ }
   const has = (p) => doc.includes(`\n  ${p}:\n`);
-  features = { users: has('/api/v1/users'), sharing: has('/api/v1/sharing'), ssh: has('/api/v1/ssh'), backups: has('/api/v1/backups') };
+  features = { users: has('/api/v1/users'), sharing: has('/api/v1/sharing'), ssh: has('/api/v1/ssh'), backups: has('/api/v1/backups'),
+    apps: has('/api/v1/apps'), files: has('/api/v1/files'), media: doc.includes('\n  /api/v1/media'), libraryMove: has('/api/v1/library-move') };
   return features;
 }
 

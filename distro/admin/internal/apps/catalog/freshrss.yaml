@@ -14,6 +14,10 @@ x-kinolune:
   license: AGPL-3.0
   site: https://freshrss.org
   web: { port: 8082 }
+  what:
+    en: News
+    ru: Новости
+    uk: Новини
   about:
     en: News and blogs you choose, in one list.
     ru: Новости и блоги, которые выбрали вы, одним списком.

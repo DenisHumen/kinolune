@@ -14,6 +14,10 @@ x-kinolune:
   license: MPL-2.0
   site: https://syncthing.net
   web: { port: 8384 }
+  what:
+    en: Same folders everywhere
+    ru: Одинаковые папки
+    uk: Однакові папки
   about:
     en: Keeps folders the same on your computers and phones, without a cloud.
     ru: Держит папки одинаковыми на компьютерах и телефонах, без облака.

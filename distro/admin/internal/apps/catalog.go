@@ -7,6 +7,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -32,8 +33,10 @@ type Entry struct {
 		Path string `json:"path,omitempty"`
 	} `json:"web"`
 	// Memory it works well with, for the hint; not a limit.
-	Memory string            `json:"memory,omitempty"`
-	About  map[string]string `json:"about"`
+	Memory string `json:"memory,omitempty"`
+	// What it is, in two or three words.
+	What  map[string]string `json:"what"`
+	About map[string]string `json:"about"`
 	// First: what to do at the first sign-in.
 	First map[string]string `json:"first,omitempty"`
 	// PasswordInLog: it writes its first password into its log.
@@ -47,6 +50,14 @@ type FolderField struct {
 	Optional bool              `json:"optional,omitempty"`
 	Write    bool              `json:"write,omitempty"`
 	About    map[string]string `json:"about" yaml:",inline"`
+	// Mounts: where the app looks for it, to give the folder later too.
+	Mounts []FolderMount `json:"mounts,omitempty" yaml:"-"`
+}
+
+// FolderMount is the place of a folder in one container.
+type FolderMount struct {
+	Service string `json:"service"`
+	Target  string `json:"target"`
 }
 
 // Categories of the catalog, in the order of the page.
@@ -64,14 +75,27 @@ var loadCatalog = sync.OnceValues(func() ([]Entry, error) {
 			return nil, err
 		}
 		var file struct {
-			Name string `yaml:"name"`
-			Meta Entry  `yaml:"x-kinolune"`
+			Name     string `yaml:"name"`
+			Meta     Entry  `yaml:"x-kinolune"`
+			Services map[string]struct {
+				Volumes []string `yaml:"volumes"`
+			} `yaml:"services"`
 		}
 		if err := yaml.Unmarshal(b, &file); err != nil {
 			return nil, fmt.Errorf("%s: %w", f.Name(), err)
 		}
 		e := file.Meta
 		e.ID, e.Title, e.compose = strings.TrimSuffix(f.Name(), path.Ext(f.Name())), file.Name, b
+		for _, service := range slices.Sorted(maps.Keys(file.Services)) {
+			for _, v := range file.Services[service].Volumes {
+				key, rest, ok := strings.Cut(strings.TrimPrefix(v, "${folder:"), "}:")
+				if f, known := e.Folders[key]; ok && known {
+					target, _, _ := strings.Cut(rest, ":")
+					f.Mounts = append(f.Mounts, FolderMount{Service: service, Target: target})
+					e.Folders[key] = f
+				}
+			}
+		}
 		out = append(out, e)
 	}
 	slices.SortStableFunc(out, func(a, b Entry) int {
@@ -122,6 +146,27 @@ func (e Entry) Make(folders map[string]string, people int) (Composed, error) {
 	c.out.App.Catalog = e.ID
 	c.out.App.Web = &Web{Port: e.Web.Port, Path: e.Web.Path}
 	return c.out, nil
+}
+
+// Choose the port of the page and the memory of the container behind it, 0:
+// as the entry says. A port that is taken still becomes the next free one.
+func (a *App) Choose(port int, memory int64) {
+	if a.Web == nil {
+		return
+	}
+	for i := range a.Services {
+		s := &a.Services[i]
+		j := slices.IndexFunc(s.Ports, func(p Port) bool { return p.Host == a.Web.Port && p.Protocol() == "tcp" })
+		if j < 0 {
+			continue
+		}
+		s.Memory = memory
+		if port != 0 {
+			s.Ports[j].Host, a.Web.Port = port, port
+			a.follow()
+		}
+		return
+	}
 }
 
 // password of 32 letters and digits: what every database and address takes.
