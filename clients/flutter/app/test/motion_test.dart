@@ -205,10 +205,11 @@ void main() {
 
     testWidgets('slides and fades over motion.page', (t) async {
       await push(t, reduce: false);
-      // The pushed page (the first route has one too, settled).
+      // The pushed page (the first route has one too, settled); the inner
+      // one is of a TV and stands here.
       final page = find.byKey(const ValueKey('page-transition')).last;
       expect(
-        find.descendant(of: page, matching: find.byType(SlideTransition)),
+        find.descendant(of: page, matching: find.byType(SlideTransition)).first,
         findsOneWidget,
       );
       // Done within motion.page.

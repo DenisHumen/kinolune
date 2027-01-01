@@ -12439,6 +12439,14 @@
   "@tvCaptionsAfterSkip": {
     "description": "TV mode, settings: subtitles for the part that is played again after a skip back."
   },
+  "tvDisplay": "Screen",
+  "@tvDisplay": {
+    "description": "Settings of the TV mode: the monitor it is shown on."
+  },
+  "tvDisplayGone": "The television is off: the TV mode is closed",
+  "@tvDisplayGone": {
+    "description": "Message in the window after the chosen television was switched off."
+  },
   "tvEmptyTitle": "Show us where your films are",
   "@tvEmptyTitle": {
     "description": "TV mode, Home without a library: the title of the page."
@@ -12601,6 +12609,10 @@
   "tvNotices": "Notifications",
   "@tvNotices": {
     "description": "TV mode, quick menu: opens the list of notifications."
+  },
+  "tvNoticesEmpty": "Nothing new",
+  "@tvNoticesEmpty": {
+    "description": "Quick menu of the TV mode, under «Notifications»: none came."
   },
   "tvOpenSettings": "Open settings",
   "@tvOpenSettings": {
