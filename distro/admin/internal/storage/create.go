@@ -341,46 +341,9 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	}
 	c.waitForUUID(ctx, uuid, devices)
 
-	tmp := filepath.Join(c.Paths.Work, name)
-	if err := os.MkdirAll(tmp, 0o700); err != nil {
+	if err := c.furnish(ctx, devices[0], name); err != nil {
 		return Plan{}, err
 	}
-	if _, err := run("mount", "-o", "subvolid=5", devices[0], tmp); err != nil {
-		return Plan{}, err
-	}
-	for _, sv := range Subvolumes {
-		if _, err := run("btrfs", "subvolume", "create", filepath.Join(tmp, sv)); err != nil {
-			_, _ = run("umount", tmp)
-			return Plan{}, err
-		}
-	}
-	// The media subvolume as the media folder is: group alpha-users may
-	// write, new files keep the group (setgid), like /var/srv/media.
-	if st, err := os.Stat(c.Paths.Media); err == nil {
-		if sys, ok := statOwner(st); ok && c.Chown != nil {
-			_ = c.Chown(filepath.Join(tmp, "media"), sys.uid, sys.gid)
-		}
-		// Not its mode: with a storage the media folder itself may be closed.
-		_ = os.Chmod(filepath.Join(tmp, "media"), 0o775|os.ModeSetgid)
-	}
-	// SELinux labels live on the filesystem (one superblock cannot be
-	// mounted twice with different context= options): the subvolumes are
-	// what Samba and the media server read; new files inherit the label.
-	if _, err := run("chcon", "system_u:object_r:var_t:s0", tmp); err != nil {
-		_, _ = run("umount", tmp)
-		return Plan{}, err
-	}
-	for _, sv := range Subvolumes {
-		if _, err := run("chcon", MediaContext, filepath.Join(tmp, sv)); err != nil {
-			_, _ = run("umount", tmp)
-			return Plan{}, err
-		}
-	}
-	if _, err := run("umount", tmp); err != nil {
-		return Plan{}, err
-	}
-	_ = os.Remove(tmp)
-
 	return plan, c.bringIn(ctx, Pool{Name: name, UUID: uuid, Layout: plan.Layout.Describe(), Crypt: crypt})
 }
 
@@ -424,6 +387,13 @@ func (c *Creator) bringIn(ctx context.Context, x Pool) error {
 	}
 	if x.Crypt != "" {
 		pool = strings.Replace(pool, "[Unit]\n", "[Unit]\n"+cryptKey+x.Crypt+"\n", 1)
+	}
+	if x.System {
+		how := "open"
+		if x.Encrypted {
+			how = "encrypted"
+		}
+		pool = strings.Replace(pool, "[Unit]\n", "[Unit]\n"+systemKey+how+"\n", 1)
 	}
 	units := map[string]string{
 		c.unitPath(poolDir): pool,
@@ -545,6 +515,8 @@ type Pool struct {
 	// Encrypted: its disks are; Crypt is the id of its key.
 	Encrypted bool   `json:"encrypted"`
 	Crypt     string `json:"-"`
+	// System: a part of the disk of the system (DIST-077).
+	System bool `json:"system,omitempty"`
 	// Mounted: its top level is mounted now.
 	Mounted bool `json:"mounted"`
 	// Size and Free of the filesystem, bytes (0 when not mounted).
@@ -561,7 +533,7 @@ func List(p Paths) []Pool {
 		if err != nil {
 			continue
 		}
-		var where, desc, uuid, title, crypt string
+		var where, desc, uuid, title, crypt, system string
 		for _, l := range strings.Split(string(data), "\n") {
 			if v, ok := strings.CutPrefix(l, "Where="); ok {
 				where = v
@@ -575,11 +547,14 @@ func List(p Paths) []Pool {
 			if v, ok := strings.CutPrefix(l, cryptKey); ok && cryptIDRE.MatchString(v) {
 				crypt = v
 			}
+			if v, ok := strings.CutPrefix(l, systemKey); ok {
+				system = v
+			}
 			if v, ok := strings.CutPrefix(l, "What=/dev/disk/by-uuid/"); ok {
 				uuid = v
 			}
 		}
-		pool := Pool{Name: filepath.Base(where), Title: title, UUID: uuid, Crypt: crypt, Encrypted: crypt != ""}
+		pool := Pool{Name: filepath.Base(where), Title: title, UUID: uuid, Crypt: crypt, System: system != "", Encrypted: crypt != "" || system == "encrypted"}
 		if _, layout, ok := strings.Cut(desc, "("); ok {
 			pool.Layout = strings.TrimSuffix(layout, ")")
 		}

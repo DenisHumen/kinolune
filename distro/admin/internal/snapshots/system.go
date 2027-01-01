@@ -24,6 +24,8 @@ const (
 	SystemDir   = "/var/srv/system"
 	UsersUnit   = "kinolune-personal-folders.service"
 	usersVolume = "@users"
+
+	timeMachineVolume = "@timemachine"
 )
 
 // MountUsers mounts the personal folders, moving them out of /var first if
@@ -74,6 +76,31 @@ func (m *Manager) MountUsers(ctx context.Context) error {
 
 // mountSystem mounts @users of the system disk, made if it is not there.
 func (m *Manager) mountSystem(ctx context.Context, dev string) error {
+	if m.Disk != "" {
+		// Where they are already they stay: an older system made them there.
+		there, err := m.hasVolume(ctx, m.Disk, usersVolume)
+		if err != nil {
+			return err
+		}
+		here, err := m.hasVolume(ctx, dev, usersVolume)
+		if err != nil {
+			return err
+		}
+		if there || !here {
+			dev = m.Disk
+		}
+	}
+	if err := m.makeVolume(ctx, dev, usersVolume); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(m.System, 0o755); err != nil {
+		return err
+	}
+	return m.mountVolume(ctx, dev, usersVolume, m.System)
+}
+
+// atTop does f with the top level of the filesystem on dev.
+func (m *Manager) atTop(ctx context.Context, dev string, f func(top string) error) error {
 	top, err := os.MkdirTemp("", "kinolune-system-")
 	if err != nil {
 		return err
@@ -82,20 +109,63 @@ func (m *Manager) mountSystem(ctx context.Context, dev string) error {
 	if _, err := m.run(ctx, "mount", "-t", "btrfs", "-o", "subvolid=5", dev, top); err != nil {
 		return err
 	}
-	if at := filepath.Join(top, usersVolume); !exists(at) {
-		_, err = m.run(ctx, "btrfs", "subvolume", "create", at)
-	}
+	err = f(top)
 	if _, e := m.run(context.WithoutCancel(ctx), "umount", top); err == nil {
 		err = e
 	}
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(m.System, 0o755); err != nil {
-		return err
-	}
-	_, err = m.run(ctx, "mount", "-t", "btrfs", "-o", "noatime,compress=zstd:1,subvol=/"+usersVolume, dev, m.System)
 	return err
+}
+
+func (m *Manager) hasVolume(ctx context.Context, dev, name string) (has bool, err error) {
+	err = m.atTop(ctx, dev, func(top string) error { has = exists(filepath.Join(top, name)); return nil })
+	return has, err
+}
+
+func (m *Manager) makeVolume(ctx context.Context, dev, name string) error {
+	return m.atTop(ctx, dev, func(top string) error {
+		at := filepath.Join(top, name)
+		if exists(at) {
+			return nil
+		}
+		_, err := m.run(ctx, "btrfs", "subvolume", "create", at)
+		return err
+	})
+}
+
+func (m *Manager) mountVolume(ctx context.Context, dev, name, at string) error {
+	_, err := m.run(ctx, "mount", "-t", "btrfs", "-o", "noatime,compress=zstd:1,subvol=/"+name, dev, at)
+	return err
+}
+
+// MountTimeMachine puts the copies of Macs, which take all the room there is,
+// beside the other files too. What lies in dir already stays where it is.
+func (m *Manager) MountTimeMachine(ctx context.Context, dir string) error {
+	if m.Disk == "" {
+		return nil
+	}
+	if _, _, mounted := m.usage(dir); mounted {
+		return nil
+	}
+	if in, err := os.ReadDir(dir); err != nil || len(in) > 0 {
+		return err
+	}
+	if err := m.makeVolume(ctx, m.Disk, timeMachineVolume); err != nil {
+		return err
+	}
+	// As the folder is that it covers: owner, mode and label.
+	return m.atTop(ctx, m.Disk, func(top string) error {
+		at := filepath.Join(top, timeMachineVolume)
+		like := [][]string{{"chown", "--reference=" + dir, at}, {"chmod", "--reference=" + dir, at}}
+		if selinux() {
+			like = append(like, []string{"chcon", "--reference=" + dir, at})
+		}
+		for _, c := range like {
+			if _, err := m.run(ctx, c[0], c[1:]...); err != nil {
+				return err
+			}
+		}
+		return m.mountVolume(ctx, m.Disk, timeMachineVolume, dir)
+	})
 }
 
 // moveUsers takes over what lies in /var: everything at the first boot, and

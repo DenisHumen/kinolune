@@ -331,7 +331,11 @@ check "unsigned payload: plain registry transport, not ostree-image-signed (BUG-
 check "hostname" test "$(vm hostname)" = kinolune-test
 check "/ is btrfs" test "$(vm findmnt -no FSTYPE /sysroot)" = btrfs
 check "/var is the @var subvolume" grep -q "subvol=/@var" <<< "$(vm findmnt -no OPTIONS /var)"
-check "data partition mounted" test "$(vm findmnt -no FSTYPE /var/srv/data/media)" = btrfs
+source_of() { vm "findmnt -no SOURCE $1" | sed 's/\[.*//'; }
+check "the rest of the disk is a storage" test "$(vm findmnt -no FSTYPE /var/srv/pools/media)" = btrfs
+check "its media folder is in Media" test "$(source_of /var/srv/media/media)" = "$(source_of /var/srv/pools/media)"
+check "the personal folders are on it" test "$(source_of /var/srv/users)" = "$(source_of /var/srv/pools/media)"
+check "the copies of Macs are on it" test "$(source_of /var/srv/timemachine)" = "$(source_of /var/srv/pools/media)"
 check "/boot is ext4" test "$(vm findmnt -no FSTYPE /boot)" = ext4
 # BUG-310: with an automount over it, /boot can go away before the update is written.
 check "no automount over /boot" test "$(vm 'systemctl is-enabled boot.automount; systemctl is-active boot.automount' | tr '\n' ' ')" = "masked inactive "
@@ -384,9 +388,8 @@ fi
 # --- the encrypted disk (DIST-022) ------------------------------------------------------------
 if [[ "${VM_ENCRYPT}" == 1 ]]; then
     # It came up over SSH without anybody at the console: the TPM opened the disk.
-    source_of() { vm "findmnt -no SOURCE $1" | sed 's/\[.*//'; }
     check "the system is on the encrypted volume" test "$(source_of /sysroot) $(source_of /var)" = "/dev/mapper/kinolune-root /dev/mapper/kinolune-root"
-    check "the data partition is encrypted too" test "$(source_of /var/srv/data/media)" = /dev/mapper/kinolune-data
+    check "the data partition is encrypted too" test "$(source_of /var/srv/pools/media)" = /dev/mapper/kinolune-data
     check "both partitions are LUKS" test "$(vm "blkid -s TYPE -o value /dev/nvme0n1p3 /dev/nvme0n1p4" | tr '\n' ' ')" = "crypto_LUKS crypto_LUKS "
     check "TRIM goes through to the disk" vm "dmsetup table kinolune-root | grep -q allow_discards"
     check "the key files are for root alone" test "$(vm "stat -c '%a %U' /etc/cryptsetup-keys.d /etc/cryptsetup-keys.d/*" | tr '\n' ' ')" = "700 root 600 root 600 root "
@@ -417,7 +420,7 @@ if [[ "${VM_ENCRYPT}" == 1 ]]; then
     }
     after_key() {
         check "$1: started with the recovery key" test "$(source_of /sysroot)" = /dev/mapper/kinolune-root
-        check "$1: the data partition is there too" test "$(source_of /var/srv/data/media)" = /dev/mapper/kinolune-data
+        check "$1: the data partition is there too" test "$(source_of /var/srv/pools/media)" = /dev/mapper/kinolune-data
         check "$1: the TPM has got its key again" grep -q "opens it at the start" <<< "$(vm /usr/libexec/alpha/kinolune-disk-key status)"
         vm systemctl reboot || true
         sleep 20

@@ -8,7 +8,7 @@ Kinolune OS makes a home server of a spare computer: an old laptop, a mini PC. I
 
 ## 1. Take a computer you can erase
 
-Everything on its disk will be gone. It needs an Intel or AMD processor and 4 GB of memory. The disk is 20 GB or more.
+Everything on its disk will be gone. It needs an Intel or AMD processor and 4 GB of memory. The disk is 40 GB or more.
 
 **What appears:** nothing yet. Copy what you need from that computer now.
 
@@ -66,7 +66,7 @@ The arrows move, Enter goes on, Esc goes back. It is so on every page of the ins
 
 ## 7. Choose the disk
 
-The size helps to recognise it. Remember its name, such as `sda`: you will type it later. On the next page, "Disk layout", just press Enter.
+The size helps to recognise it. Remember its name, such as `sda`: you will type it later. The next page, "Disk layout", is filled in already: press Enter until it changes.
 
 ![The list of disks in the installer](../../screenshots/steps/en/os-disk.svg)
 

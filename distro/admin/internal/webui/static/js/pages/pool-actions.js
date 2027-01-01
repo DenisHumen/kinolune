@@ -301,7 +301,7 @@ export const swapItem = (p, devid) => {
   return { id: 'replace', label: t('pool.replace'), hint: why ? undefined : t('pools.hint_swap'), icon: 'swap', why, testid: `pool-replace-${p.name}`, run: () => guarded(p, () => swapDisk(cur(p), devid)) };
 };
 export const addItem = (p, ids) => ({
-  id: 'add-disk', label: t('archive.add'), hint: free().length ? t('pools.hint_add') : t('pools.no_free_short'), icon: 'add', why: notNow(p), testid: 'pool-act-change', run: () => guarded(p, () => addDisk(cur(p), ids)),
+  id: 'add-disk', label: t('archive.add'), hint: free().length ? t('pools.hint_add') : t('pools.no_free_short'), icon: 'add', why: notNow(p) || (p.system && p.encrypted ? t('poolact.no_system_encrypted') : undefined), testid: 'pool-act-change', run: () => guarded(p, () => addDisk(cur(p), ids)),
 });
 const folderItem = (ctx, p) => (store.get('sharing').enabled ? {
   id: 'folder', label: t('folder.create'), hint: t('create.share_hint'), icon: 'folder', why: p.mounted ? undefined : t('poolact.no_away'), testid: `pool-share-${p.name}`, run: () => createFolder(ctx, p.name),
@@ -319,10 +319,10 @@ register('pool', (ctx, p) => {
       act('guard', t('pools.guard_change'), 'shield', guard, { hint: guardText(keeps(p)), why: off || (isArray(p) ? t('poolact.no_parity_goal') : undefined) })],
     [folderItem(ctx, p), ctx.features.backups ? { id: 'versions', label: t('folder.versions'), hint: t('pools.hint_versions'), icon: 'history', href: poolHref(p.name, 'versions') } : null],
     [act('rename', t('poolact.rename'), 'edit', (x) => renameWindow(x, urlOf(x), `/var/srv/pools/${x.name}`, 'pool')),
-      p.encrypted ? act('key', t('pools.key_renew'), 'key', renewKey, { hint: t('pools.hint_key'), why: keyWaits(p) }) : null],
-    [act('detach', t('poolact.detach'), 'eject', (x) => leave(ctx, x, false), { hint: t('pools.hint_detach'), why: !p.mounted ? t('poolact.no_away') : p.health?.change ? t('poolact.no_busy') : undefined })],
-    [act('erase', t('pools.delete'), 'delete', (x) => leave(ctx, x, true), { danger: true, hint: p.mounted && p.size ? t('pools.hint_delete', { size: bytes(p.size - p.free, { zero: true }) }) : undefined })],
-  ];
+      p.encrypted && !p.system ? act('key', t('pools.key_renew'), 'key', renewKey, { hint: t('pools.hint_key'), why: keyWaits(p) }) : null],
+    p.system ? null : [act('detach', t('poolact.detach'), 'eject', (x) => leave(ctx, x, false), { hint: t('pools.hint_detach'), why: !p.mounted ? t('poolact.no_away') : p.health?.change ? t('poolact.no_busy') : undefined })],
+    p.system ? null : [act('erase', t('pools.delete'), 'delete', (x) => leave(ctx, x, true), { danger: true, hint: p.mounted && p.size ? t('pools.hint_delete', { size: bytes(p.size - p.free, { zero: true }) }) : undefined })],
+  ].filter(Boolean);
 });
 
 // --- connecting ------------------------------------------------------------------------------

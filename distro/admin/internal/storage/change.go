@@ -262,7 +262,11 @@ const (
 // rotates: one of the disks has platters.
 func rotates(devs []string) bool {
 	for _, d := range devs {
-		b, err := os.ReadFile(filepath.Join("/sys/class/block", filepath.Base(Backing(d)), "queue/rotational"))
+		at, _ := filepath.EvalSymlinks(filepath.Join("/sys/class/block", filepath.Base(Backing(d))))
+		b, err := os.ReadFile(filepath.Join(at, "queue/rotational"))
+		if err != nil { // a partition: the disk is the folder above
+			b, err = os.ReadFile(filepath.Join(filepath.Dir(at), "queue/rotational"))
+		}
 		if err != nil || strings.TrimSpace(string(b)) != "0" {
 			return true
 		}
@@ -289,6 +293,8 @@ func (c *Creator) PlanChange(ctx context.Context, pool string, w Wish) (ChangePl
 	switch {
 	case !x.Mounted || h.ReadOnly:
 		return ChangePlan{Refuse: RefuseAway}, nil
+	case x.System && x.Encrypted && len(w.Add) > 0:
+		refuse = RefuseSystemOpen
 	case h.Change != nil, h.State == HealthRebuilding, h.State == HealthChecking:
 		refuse = RefuseBusy
 	case h.State != HealthOK:

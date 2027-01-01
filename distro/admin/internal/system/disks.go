@@ -97,7 +97,7 @@ type DiskReport struct {
 // "system" and their file systems are never mounted/unmounted by the UI.
 var systemMounts = []string{"/", "/sysroot", "/boot", "/boot/efi", "/usr", "/etc", "/var", "/var/home", "/home", "/root", "/opt"}
 
-// DataRoots are where data pools live (05 §3, DIST-005: /var/srv/data/<pool>)
+// DataRoots are where data pools live (05 §3, /var/srv/pools/<pool>)
 // and where UDisks mounts by default; only mounts below them can be undone.
 var DataRoots = []string{"/var/srv", "/srv", "/run/media", "/media"}
 

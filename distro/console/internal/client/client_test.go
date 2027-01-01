@@ -25,6 +25,7 @@ import (
 // was checked against the Go types of distro/admin and distro/updated.
 var absent = map[string]string{
 	"storage: pools.title":                   "sent only for a pool that a person has named (DIST-046)",
+	"storage: pools.system":                  "sent only for the pool on the system disk (DIST-077)",
 	"storage: pools.health.change.phase":     "sent only while a pool is changed (DIST-046)",
 	"storage: pools.health.change.back":      "sent only while a pool is changed (DIST-046)",
 	"storage: pools.health.change.progress":  "sent only while a pool is changed (DIST-046)",

@@ -1728,6 +1728,8 @@
   "poolact.hours.few": "{n} hours",
   "poolact.hours.many": "{n} hours",
   "poolact.hours.other": "{n} hours",
+  "poolact.no_system": "The storage is on the system disk: it cannot be disconnected or deleted.",
+  "poolact.no_system_encrypted": "The system disk is encrypted, and a new disk would be open. Make a storage of its own on it.",
   "pool.goal_archive": "Media archive",
   "pool.goal_archive_text": "Disks of different sizes, added one by one. Survives the loss of one disk. New files are protected once a day, at night. For films and music, not for documents.",
   "archive.title_one": "Media archive",
@@ -2917,6 +2919,11 @@
   "pools.filter_all": "All",
   "pools.only_other": "There are no Kinolune folders here, but {size} is used. Check for yourself what these files are.",
   "pools.encrypt_off": "Off. It can be turned on only when a storage is made",
+  "pools.backup_none_single": "None. If the disk breaks, the files are gone: set up a copy on a USB disk or another NAS",
+  "pools.system_row": "On the system disk",
+  "pools.system_text": "The system and the files share one disk, so the storage cannot be disconnected or deleted",
+  "pools.disk_system_files": "The system and your files are on this disk.",
+  "pools.disk_both": "System and files",
   "build.as_was": "Undo the changes",
   "build.asks": "The file asks for values",
   "build.asks_text": "The app needs them. If it is a password, make a new one.",
@@ -3638,5 +3645,6 @@
   "setup.s_storage": "Disks",
   "setup.s_films": "Films",
   "setup.s_folder": "Folder",
-  "setup.s_phone": "Device"
+  "setup.s_phone": "Device",
+  "setup.storage_done_system": "Films, photos and documents will be on this disk, next to the system. If it breaks, they are gone, so set up a copy on a USB disk or another NAS later."
 }

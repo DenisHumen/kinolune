@@ -21,7 +21,7 @@ If you already have a NAS or a Linux computer, you don't need this system: [your
 |---|---|
 | Computer | x86-64 (Intel or AMD) with UEFI. Old BIOS-only machines are not supported |
 | Memory | 4 GB |
-| System disk | 20 GB or more, preferably SSD or NVMe. It will be erased |
+| System disk | 40 GB or more, preferably SSD or NVMe. It will be erased. A second disk is optional: files can live next to the system |
 | Network | a cable. Wi-Fi can be turned on later in the admin page, but a server is better on a cable |
 | USB stick | 4 GB or more, it will be erased too |
 
@@ -48,7 +48,7 @@ New virtual machines often come with the old BIOS, and Kinolune OS needs UEFI. T
 - **Proxmox:** when creating the machine, on the "System" tab choose "BIOS: OVMF (UEFI)" and a storage for "EFI Storage". For an existing machine: "Hardware" → "BIOS" → "OVMF (UEFI)", then "Add" → "EFI Disk".
 - **VirtualBox:** "Settings" → "System" → "Enable EFI".
 
-Give the machine 4 GB of memory and a disk of 20 GB or more, and attach the ISO as a CD. Choose a bridged network, or the devices at home will not see the server.
+Give the machine 4 GB of memory and a disk of 40 GB or more, and attach the ISO as a CD. Choose a bridged network, or the devices at home will not see the server.
 
 ## Installing
 
@@ -60,7 +60,7 @@ Give the machine 4 GB of memory and a disk of 20 GB or more, and attach the ISO 
 |---|---|
 | Language | Ukrainian, English or Russian |
 | Disk | the disk for the system. The installer shows its model, size and what is on it now. It does not offer the USB stick or disks that are too small |
-| Layout | "whole disk for the system" or "rest for data": the system takes the size you set (20 GB or more), the rest becomes a partition for your films. "Encrypt the disk" is here too ([below](#encrypting-the-disk)) |
+| Layout | the system takes a part of the disk (up to 64 GiB), the rest becomes a storage: films, shared folders, apps. Usually there is nothing to change. If you have other disks for files, turn off "Keep files on this disk too". "Encrypt the disk" is here too ([below](#encrypting-the-disk)) |
 | Name | the computer's name on the network, `kinolune` by default. The admin page will then open at `https://kinolune.local` |
 | Administrator | a name (`admin` by default) and a password of at least 8 characters. The same password opens the shared folders |
 | Network | usually DHCP. A static address if your network needs one |
@@ -142,6 +142,8 @@ The admin page → Shared folders → Create a shared folder (the page of a stor
 - **Remove.** The admin page asks what to do with the files: keep them on the server or erase them. Erasing needs the administrator's password. Kept files come back when you create a folder with the same name.
 
 ## Disks
+
+**Only one disk.** You have a storage already: the installer made it next to the system. Everything works on it: shared folders, apps, earlier versions, personal folders. It cannot be disconnected or deleted. If the disk breaks, the files are gone, so set up a copy on a USB disk or another NAS: "Backups" in the admin.
 
 The admin page → Disks lists every disk, its health (SMART: temperature, hours on, bad sectors) and its partitions. A data disk can be mounted or unmounted. The admin page never touches the system's own partitions.
 

@@ -129,6 +129,7 @@ export function refusal(code) {
     copying: t('poolact.no_copying'), restoring: t('poolact.no_copying'), name_taken: t('poolact.no_name_taken'), title: t('poolact.no_title'),
     disk_missing: t('poolact.no_disk_missing'), two_same: t('poolact.no_two_same'), disk_older: t('poolact.no_disk_older'), refused: t('poolact.no_refused'),
     key_needed: t('pools.no_key_needed'), key_wrong: t('pools.no_key_wrong'), key_exposed: t('pools.no_key_exposed'),
+    system_disk: t('poolact.no_system'), system_encrypted: t('poolact.no_system_encrypted'),
     archive_few_disks: t('archive.no_few'), archive_many_disks: t('archive.no_many'), archive_disk_larger: t('archive.no_larger'), archive_disk_smaller: t('archive.no_smaller'),
     archive_busy: t('archive.no_busy'), archive_disk_missing: t('archive.no_disk_missing'), archive_not_protected: t('archive.no_not_protected'),
   })[code] || '';
