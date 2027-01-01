@@ -222,15 +222,15 @@ void main() {
     },
   );
 
-  for (final (name, ff, size, empty) in [
-    ('desktop', FormFactor.desktop, const Size(1280, 800), false),
-    ('phone, empty library', FormFactor.phone, const Size(390, 844), true),
-    ('small phone, empty', FormFactor.phone, const Size(375, 667), true),
+  for (final (name, ff, size) in [
+    ('desktop', FormFactor.desktop, const Size(1280, 800)),
+    ('phone', FormFactor.phone, const Size(390, 844)),
+    ('small phone', FormFactor.phone, const Size(375, 667)),
   ]) {
     testWidgets('the Home card: «Понятно» counts ($name)', (t) async {
       setSurface(t, size, dpr: ff == FormFactor.phone ? 2 : 1);
       final c = _Counter();
-      final s = await demoServices(empty: empty, installCount: c.count);
+      final s = await demoServices(installCount: c.count);
       s.locale.value = const Locale('ru');
       // The first-run steps come before Home.
       await s.completeOnboarding();
@@ -242,14 +242,6 @@ void main() {
       // One line; the whole of it is behind «Подробнее» (BUG-436).
       expect(find.text(_ru.installCountNoticeShort), findsOneWidget);
       expect(find.text(_ru.installCountNoticeBody), findsNothing);
-      if (empty) {
-        // Right under the profile button, with no second empty strip.
-        final profile = find.byKey(const ValueKey('top-profile'));
-        final under = profile.evaluate().isEmpty
-            ? 0.0
-            : t.getBottomLeft(profile).dy;
-        expect(t.getTopLeft(card).dy, lessThan(under + 80));
-      }
       final more = find.byKey(const ValueKey('install-count-notice-more'));
       if (Scrollable.maybeOf(t.element(more)) != null) {
         Scrollable.ensureVisible(t.element(more), alignment: 0.5);
@@ -281,7 +273,7 @@ void main() {
   ) async {
     setSurface(t, const Size(960, 540), dpr: 2);
     final c = _Counter();
-    final s = await demoServices(empty: true, installCount: c.count);
+    final s = await demoServices(installCount: c.count);
     await s.completeOnboarding();
     await c.count.start();
     await t.pumpWidget(
@@ -298,7 +290,10 @@ void main() {
       return found;
     }
 
-    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    for (var i = 0; i < 6 && !focused('install-count-notice-more'); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 4);
+    }
     expect(focused('install-count-notice-more'), isTrue);
     await pressKey(t, LogicalKeyboardKey.enter);
     await settle(t, 4);

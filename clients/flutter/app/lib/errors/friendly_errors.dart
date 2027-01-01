@@ -137,6 +137,7 @@ ErrorFix sourceErrorFix(SourceErrorCode code) => switch (code) {
   SourceErrorCode.certificateUnknown ||
   SourceErrorCode.notEncrypted ||
   SourceErrorCode.signedOut ||
+  SourceErrorCode.serverOld ||
   SourceErrorCode.rsaDisabled ||
   SourceErrorCode.pathNotFound ||
   SourceErrorCode.shareNotFound ||

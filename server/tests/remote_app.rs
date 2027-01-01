@@ -11,9 +11,11 @@ use std::time::Duration;
 use pa_iroh::{IrohTunnel, Options, Relays};
 use pa_remote::access::{Transport, Tunnel};
 use pa_remote::{Client, Trust};
+use pa_runtime::availability::ProbeOutcome;
 use pa_secrets::SecretString;
 use pa_server::config::{MetadataConfig, RelayServerConfig, RemoteConfig};
 use pa_server::{Config, Server};
+use pa_sources::availability::SourceProber;
 use pa_sources::remote::{self, RelayChoice, RemoteHooks, RemoteProblem, RemoteSettings};
 use pa_sources::{SourceManager, SourceUpdate};
 use pa_vfs::{Vfs, VfsPath};
@@ -84,6 +86,7 @@ async fn a_source_reaches_its_server_through_the_relay_away_from_home() {
             .setup("Admin", PASSWORD, None)
             .unwrap();
         let manager = SourceManager::open(&db, Arc::new(pa_secrets::MemoryStore::new())).unwrap();
+        let manager = Arc::new(manager);
         let account = pa_sources::kinolune_sign_in(
             &home,
             Some(&pin.to_string()),
@@ -135,6 +138,11 @@ async fn a_source_reaches_its_server_through_the_relay_away_from_home() {
                 },
             )
             .unwrap();
+        // BUG-716: a server that answers the other way is not down, also
+        // when nobody said that the device left the home.
+        let prober = SourceProber::new(Arc::clone(&manager));
+        let outcome = prober.probe_source(id);
+        assert!(matches!(outcome, ProbeOutcome::Ok { .. }), "{outcome:?}");
         remote::network_changed();
         let fs = manager.kinolune(id).unwrap();
         let root = fs.list(&VfsPath::root()).unwrap();
@@ -143,6 +151,9 @@ async fn a_source_reaches_its_server_through_the_relay_away_from_home() {
         assert_eq!(route.transport, Transport::Relay);
         assert!(route.relayed);
         assert_eq!(route.max_bitrate_kbps, Some(4000));
+        // BUG-716: a server whose films come this way is there.
+        let outcome = prober.probe_source(id);
+        assert!(matches!(outcome, ProbeOutcome::Ok { .. }), "{outcome:?}");
         // What the server said at home is still known.
         let status = manager.kinolune_remote(id).unwrap();
         assert_eq!(status.options.server.unwrap().node_id, node);

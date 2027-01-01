@@ -69,6 +69,9 @@ contents:
     dst: /usr/share/icons/hicolor/scalable/apps/app.kinolune.svg
   - src: ${PA_PKG_STAGE}/icons/hicolor/symbolic/apps/app.kinolune-symbolic.svg
     dst: /usr/share/icons/hicolor/symbolic/apps/app.kinolune-symbolic.svg
+  # BUG-682: rpm removes only the folders that belong to the package.
+  - dst: /usr/share/kinolune
+    type: dir
   # Repository key: postinstall copies it to /etc/apt/keyrings (binary) or
   # points the .repo file at it (armored).
   - src: ${PA_PKG_STAGE}/kinolune.gpg

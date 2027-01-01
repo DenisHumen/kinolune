@@ -32,6 +32,21 @@ pub(crate) const MAX_JSON: u64 = 32 * 1024 * 1024;
 /// Largest image the client reads.
 pub const MAX_IMAGE: u64 = 24 * 1024 * 1024;
 /// Largest HLS part read whole (a segment of a remuxed 4K film).
+/// Why there is no session: nobody signed in here yet.
+const NOT_SIGNED_IN: &str = "not signed in";
+/// The app tells this one apart (`SourceErrorCode.serverOld`).
+const TOO_OLD: &str = "the server is too old to let this device in";
+
+/// `why` there is no session, of a server that cannot sign devices in
+/// (`old`): waiting for it is no use (BUG-717).
+fn told(why: String, old: bool) -> String {
+    if old && why == NOT_SIGNED_IN {
+        TOO_OLD.to_owned()
+    } else {
+        why
+    }
+}
+
 const MAX_PART: u64 = 128 * 1024 * 1024;
 
 /// Called with every new refresh token, so the caller can store it in place
@@ -376,6 +391,8 @@ struct Session {
     /// When the sign-in with the device key last did not work
     /// ([`crate::away::DEVICE_RETRY`]).
     device_refused: Option<Instant>,
+    /// It is a server from before the sign-in with a device key.
+    device_unknown: bool,
     /// Nothing more to do: the session ends with this device
     /// ([`Client::bind_to_device`]), or the server cannot do that.
     bound: bool,
@@ -714,7 +731,7 @@ impl Client {
             return Ok(access.clone());
         }
         let Some(refresh) = s.refresh.clone() else {
-            return self.sign_in_device(s, "not signed in".into());
+            return self.sign_in_device(s, NOT_SIGNED_IN.into());
         };
         let response = self
             .http
@@ -744,16 +761,17 @@ impl Client {
             .device_refused
             .is_some_and(|at| at.elapsed() < crate::away::DEVICE_RETRY);
         let Some(device) = self.device.as_ref().filter(|_| !waits) else {
-            return Err(Error::Unauthorized(why));
+            return Err(Error::Unauthorized(told(why, s.device_unknown)));
         };
         match self.device_tokens(device)? {
-            Some(tokens) => {
+            Ok(tokens) => {
                 s.device_refused = None;
                 Ok(self.renew(s, tokens))
             }
-            None => {
+            Err(refused) => {
                 s.device_refused = Some(Instant::now());
-                Err(Error::Unauthorized(why))
+                s.device_unknown = refused.too_old;
+                Err(Error::Unauthorized(told(why, s.device_unknown)))
             }
         }
     }
@@ -1361,6 +1379,14 @@ fn ring_provider() -> rustls::crypto::CryptoProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// BUG-717: only a device that never signed in waits for the server.
+    #[test]
+    fn a_server_too_old_for_devices_says_so() {
+        assert_eq!(told(NOT_SIGNED_IN.into(), true), TOO_OLD);
+        assert_eq!(told(NOT_SIGNED_IN.into(), false), NOT_SIGNED_IN);
+        assert_eq!(told("session revoked".into(), true), "session revoked");
+    }
 
     #[test]
     fn addresses() {
