@@ -461,15 +461,16 @@ pub(crate) fn run_query(
     })
 }
 
-/// The works of a query in order, with the sort key of the title. Credits are
-/// not in the index: few queries ask for people.
+/// The works of a query in order, with the sort key of the title.
 fn select<'a>(
     conn: &Connection,
     index: &'a Index,
     query: &LibraryQuery,
 ) -> Result<Vec<(i64, &'a str)>, Error> {
     let mut hits = index.select(query);
-    if let Some(works) = crate::people::works_of(conn, &query.filter)? {
+    let people = &query.filter.people;
+    if !people.is_empty() {
+        let works = index.people(conn)?.works(people);
         hits.retain(|(id, _)| works.contains(id));
     }
     Ok(hits)

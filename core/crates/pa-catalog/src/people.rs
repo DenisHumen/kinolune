@@ -11,7 +11,6 @@ use std::collections::{HashMap, HashSet};
 use pa_library::rusqlite::Connection;
 use pa_recognition::title::normalize::fold;
 
-use crate::query::LibraryFilter;
 use crate::{Catalog, Error};
 
 /// One person of the library.
@@ -57,22 +56,102 @@ fn matches(query: &[String], name: &[String]) -> Option<u8> {
     )
 }
 
-/// Works of the people of `filter`; `None` when it asks for nobody.
-pub(crate) fn works_of(
-    conn: &Connection,
-    filter: &LibraryFilter,
-) -> Result<Option<HashSet<i64>>, Error> {
-    if filter.people.is_empty() {
-        return Ok(None);
-    }
-    let mut stmt = conn.prepare_cached("SELECT work_id FROM work_credits WHERE name = ?1")?;
-    let mut out = HashSet::new();
-    for name in &filter.people {
-        for id in stmt.query_map([name], |r| r.get(0))? {
-            out.insert(id?);
+/// The people of an index, read with the first question about them: half a
+/// million credits take a quarter of a second, every letter typed after that
+/// a few milliseconds.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct People {
+    known: Vec<Known>,
+    by_name: HashMap<String, usize>,
+}
+
+#[derive(Debug, Clone)]
+struct Known {
+    name: String,
+    words: Vec<String>,
+    photo: Option<String>,
+    /// Works of the index, each once.
+    works: Vec<i64>,
+    /// Those the person acts in.
+    acts: Vec<i64>,
+}
+
+impl People {
+    /// Of the works `open` holds.
+    pub(crate) fn read(conn: &Connection, open: &HashSet<i64>) -> Result<Self, Error> {
+        let mut stmt = conn
+            .prepare_cached("SELECT name, work_id, role = 'cast', profile_url FROM work_credits")?;
+        let mut rows = stmt.query([])?;
+        let mut out = Self::default();
+        while let Some(r) = rows.next()? {
+            let work: i64 = r.get(1)?;
+            if !open.contains(&work) {
+                continue;
+            }
+            let name = r.get_ref(0)?.as_str().unwrap_or_default();
+            let at = if let Some(at) = out.by_name.get(name) {
+                *at
+            } else {
+                out.by_name.insert(name.to_owned(), out.known.len());
+                out.known.push(Known {
+                    name: name.to_owned(),
+                    words: words(name),
+                    photo: None,
+                    works: Vec::new(),
+                    acts: Vec::new(),
+                });
+                out.known.len() - 1
+            };
+            let known = &mut out.known[at];
+            known.works.push(work);
+            if r.get(2)? {
+                known.acts.push(work);
+            }
+            if known.photo.is_none() {
+                known.photo = r.get(3)?;
+            }
         }
+        // Two providers name one person, and a director may act.
+        for known in &mut out.known {
+            for works in [&mut known.works, &mut known.acts] {
+                works.sort_unstable();
+                works.dedup();
+            }
+        }
+        Ok(out)
     }
-    Ok(Some(out))
+
+    /// Works with any of the people `names`.
+    pub(crate) fn works(&self, names: &[String]) -> HashSet<i64> {
+        names
+            .iter()
+            .filter_map(|n| self.by_name.get(n))
+            .flat_map(|at| self.known[*at].works.iter().copied())
+            .collect()
+    }
+
+    fn find(&self, query: &[String], limit: usize) -> Vec<Person> {
+        let mut out: Vec<(u8, &Known)> = self
+            .known
+            .iter()
+            .filter_map(|k| Some((matches(query, &k.words)?, k)))
+            .collect();
+        out.sort_by(|(ra, a), (rb, b)| {
+            ra.cmp(rb)
+                .then(b.works.len().cmp(&a.works.len()))
+                .then(b.acts.len().cmp(&a.acts.len()))
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        out.truncate(limit);
+        out.into_iter()
+            .map(|(_, k)| Person {
+                name: k.name.clone(),
+                profile_url: k.photo.clone(),
+                titles: k.works.len(),
+                acts: k.acts.len(),
+            })
+            .collect()
+    }
 }
 
 impl Catalog {
@@ -84,68 +163,9 @@ impl Catalog {
         if query.iter().map(|w| w.chars().count()).sum::<usize>() < 2 {
             return Ok(Vec::new());
         }
-        struct Found {
-            rank: u8,
-            photo: Option<String>,
-            titles: HashSet<i64>,
-            acts: HashSet<i64>,
-        }
         let conn = self.lock();
-        let open = self.index(&conn)?.work_ids();
-        let mut stmt = conn
-            .prepare_cached("SELECT name, work_id, role = 'cast', profile_url FROM work_credits")?;
-        let mut rows = stmt.query([])?;
-        // Names come again and again: each is compared once.
-        let mut seen: HashMap<String, Option<Found>> = HashMap::new();
-        while let Some(r) = rows.next()? {
-            let work: i64 = r.get(1)?;
-            if !open.contains(&work) {
-                continue;
-            }
-            let name = r.get_ref(0)?.as_str().unwrap_or_default();
-            if !seen.contains_key(name) {
-                let found = matches(&query, &words(name)).map(|rank| Found {
-                    rank,
-                    photo: None,
-                    titles: HashSet::new(),
-                    acts: HashSet::new(),
-                });
-                seen.insert(name.to_owned(), found);
-            }
-            let Some(Some(found)) = seen.get_mut(name) else {
-                continue;
-            };
-            found.titles.insert(work);
-            if r.get(2)? {
-                found.acts.insert(work);
-            }
-            if found.photo.is_none() {
-                found.photo = r.get(3)?;
-            }
-        }
-        let mut out: Vec<(u8, Person)> = seen
-            .into_iter()
-            .filter_map(|(name, found)| {
-                let f = found?;
-                Some((
-                    f.rank,
-                    Person {
-                        name,
-                        profile_url: f.photo,
-                        titles: f.titles.len(),
-                        acts: f.acts.len(),
-                    },
-                ))
-            })
-            .collect();
-        out.sort_by(|(ra, a), (rb, b)| {
-            ra.cmp(rb)
-                .then(b.titles.cmp(&a.titles))
-                .then(b.acts.cmp(&a.acts))
-                .then_with(|| a.name.cmp(&b.name))
-        });
-        out.truncate(limit);
-        Ok(out.into_iter().map(|(_, p)| p).collect())
+        let index = self.index(&conn)?;
+        Ok(index.people(&conn)?.find(&query, limit))
     }
 }
 

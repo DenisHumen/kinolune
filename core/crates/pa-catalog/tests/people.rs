@@ -3,6 +3,7 @@
 //! the active profile may not see.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use pa_catalog::{
     Catalog, FolderAccess, ItemKind, LibraryFilter, LibraryQuery, Person, ProfileSettings,
@@ -47,7 +48,7 @@ fn titles(cat: &Catalog, kind: ItemKind, who: &str) -> Vec<String> {
         ..LibraryQuery::new(kind)
     };
     let page = cat.query(&query, 0, 50).unwrap();
-    assert_eq!(page.total, page.items.len());
+    assert_eq!(page.total.min(50), page.items.len());
     let letters: usize = cat
         .alphabet_index(&query)
         .unwrap()
@@ -132,4 +133,70 @@ fn people_are_found_with_the_titles_of_the_profile() {
         ["Garden Friends"]
     );
     assert!(titles(&cat, ItemKind::Movie, "Penélope Stone").is_empty());
+}
+
+const WORKS: i64 = 25_000;
+const CAST: i64 = 20;
+const NAMES: i64 = 40_000;
+
+/// Half a million credits: the search of people is asked with every letter.
+#[test]
+fn people_of_25_000_films_are_found_fast() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    let cat = Catalog::open(&path).unwrap();
+    let mut conn = pa_library::open(&path).unwrap();
+    let tx = conn.transaction().unwrap();
+    tx.execute_batch(&format!(
+        "INSERT INTO sources (id, kind, name, uri, created_at_ms)
+             VALUES (1, 'local', 'Media', 'file:///srv/media', 0);
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {WORKS})
+         INSERT INTO works (id, kind, title, year, created_at_ms, updated_at_ms)
+             SELECT i, 'movie', 'Film ' || i, 1950 + i % 75, 0, 0 FROM n;
+         INSERT INTO files (id, source_id, path, size_bytes, added_at_ms)
+             SELECT id, 1, 'Movies/' || id || '.mkv', 1000, id FROM works;
+         INSERT INTO matches (id, file_id, work_id, confidence, state, decided_by,
+                              created_at_ms, updated_at_ms)
+             SELECT id, id, id, 0.9, 'auto', 'rule', 0, 0 FROM works;
+         WITH RECURSIVE c(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM c WHERE i < {CAST} - 1)
+         INSERT INTO work_credits (work_id, provider, role, position, name)
+             SELECT w.id, 'tmdb', 'cast', c.i,
+                    'Anna Maria Person' || ((w.id * 7919 + c.i * 104729) % {NAMES})
+             FROM works w, c;"
+    ))
+    .unwrap();
+    tx.commit().unwrap();
+    drop(conn);
+    cat.movies().unwrap();
+
+    // The first question reads the credits, the others are asked of memory.
+    let (first, bound) = if cfg!(debug_assertions) {
+        (Duration::from_secs(20), Duration::from_secs(1))
+    } else {
+        (Duration::from_secs(1), Duration::from_millis(50))
+    };
+    let t = Instant::now();
+    assert!(cat.people("zz", 20).unwrap().is_empty());
+    println!("the credits are read in {:?}", t.elapsed());
+    assert!(t.elapsed() < first, "{:?}", t.elapsed());
+    let mut worst = Duration::ZERO;
+    for q in ["an", "ann", "anna mar", "person12345", "nobody at all"] {
+        let t = Instant::now();
+        let found = cat.people(q, 20).unwrap();
+        let took = t.elapsed();
+        println!("{q:>14}: {:>2} people, {took:?}", found.len());
+        worst = worst.max(took);
+    }
+    let one = &cat.people("person12345", 1).unwrap()[0];
+    let t = Instant::now();
+    let films = titles(&cat, ItemKind::Movie, &one.name);
+    println!(
+        "{:>14}: {} films, {:?}",
+        "their films",
+        films.len(),
+        t.elapsed()
+    );
+    worst = worst.max(t.elapsed());
+    assert_eq!(films.len().min(50), one.titles.min(50));
+    assert!(worst < bound, "slowest took {worst:?}");
 }
