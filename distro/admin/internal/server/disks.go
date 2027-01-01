@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"slices"
 
@@ -13,7 +14,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
-// describeDisks adds what people gave to the disks, and their last check
+// describeDisks adds what people gave to the disks, and the last work with each
 // (DIST-070).
 func (s *Server) describeDisks(rep *system.DiskReport) {
 	file := s.DiskSettings
@@ -34,16 +35,31 @@ func (s *Server) describeDisks(rep *system.DiskReport) {
 		if ref == "" && len(d.Devices) > 0 {
 			ref = d.Devices[0]
 		}
+		s.rememberDisk(*d)
 		if d.HasBay {
 			d.Bay = set.Bays[d.Names.Port]
 		}
 		// One that somebody uses now waits for nothing.
 		d.Spare = slices.Contains(set.Spares, ref) && !slices.ContainsFunc(d.Blocks, func(b system.Block) bool { return b.FSType != "" })
-		if k := slices.IndexFunc(all, func(t tasks.Task) bool { return t.Kind == "disk_check" && t.Disk == ref }); k >= 0 {
-			t := all[k] // newest first
-			d.Check = &t
+		last := func(kind string) *tasks.Task {
+			for _, t := range all { // newest first
+				if t.Kind == kind && t.Disk == ref {
+					return &t
+				}
+			}
+			return nil
 		}
+		d.Check, d.Erase = last("disk_check"), last("disk_erase")
 	}
+}
+
+// listDisks are the disks with what describeDisks knows of them.
+func (s *Server) listDisks(ctx context.Context) (system.DiskReport, error) {
+	rep, err := s.Disks.List(ctx)
+	if err == nil {
+		s.describeDisks(&rep)
+	}
+	return rep, err
 }
 
 // driveOf finds the disk with this id; the name of a device may have gone over

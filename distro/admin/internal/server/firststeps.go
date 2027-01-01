@@ -22,7 +22,7 @@ import (
 // done is found out, not ticked off: the steps can be left and gone on with
 // from any device, and count when they were done on other pages too.
 const (
-	StepStorage = "storage" // a pool of the disks
+	StepStorage = "storage" // a pool of the disks, or a media archive
 	StepFilms   = "films"   // a library with files
 	StepFolder  = "folder"  // a shared folder to put them in from a computer
 	StepPhone   = "phone"   // a phone or a TV that is signed in
@@ -93,10 +93,10 @@ func (s *Server) lookAtStep(r *http.Request, sess *auth.Session, id string) Firs
 	defer cancel()
 	switch id {
 	case StepStorage:
-		if len(s.poolList()) > 0 {
+		if len(s.poolList()) > 0 || len(s.knownArchives()) > 0 {
 			return done(true, nil)
 		}
-		rep, err := s.Disks.List(ctx)
+		rep, err := s.listDisks(ctx)
 		if err != nil {
 			return done(false, err)
 		}
@@ -110,7 +110,7 @@ func (s *Server) lookAtStep(r *http.Request, sess *auth.Session, id string) Firs
 				Files int64 `json:"files"`
 			} `json:"libraries"`
 		}
-		err := s.askMedia(ctx, sess.User, "libraries", &l)
+		err := s.askMedia(ctx, sess.User, "libraries/status", &l)
 		for _, x := range l.Libraries {
 			if x.Files > 0 {
 				return done(true, err)

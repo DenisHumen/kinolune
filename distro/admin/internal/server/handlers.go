@@ -381,12 +381,11 @@ func (s *Server) setOpening(w http.ResponseWriter, r *http.Request, sess *auth.S
 var deviceRE = regexp.MustCompile(`^[a-z][a-z0-9]{1,31}$`)
 
 func (s *Server) disks(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
-	rep, err := s.Disks.List(r.Context())
+	rep, err := s.listDisks(r.Context())
 	if err != nil {
 		s.systemError(w, err)
 		return
 	}
-	s.describeDisks(&rep)
 	writeJSON(w, http.StatusOK, rep)
 }
 

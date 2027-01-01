@@ -9,11 +9,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 )
@@ -44,7 +46,7 @@ var taskOf = map[string]taskRule{
 	"POST /api/v1/network/wifi/connect":                {kind: "wifi_connect"},
 	"DELETE /api/v1/network/wifi/saved/{uuid}":         {kind: "wifi_forget"},
 	"PUT /api/v1/firewall/openings/{name}":             {kind: "firewall", object: "{name}"},
-	"POST /api/v1/users":                               {kind: "user_create", object: "name"},
+	"POST /api/v1/users":                               {kind: "user_create", object: "username"},
 	"PUT /api/v1/users/{name}/password":                {kind: "user_password", object: "{name}"},
 	"PUT /api/v1/users/{name}/admin":                   {kind: "user_admin", object: "{name}"},
 	"DELETE /api/v1/users/{name}":                      {kind: "user_delete", object: "{name}"},
@@ -115,12 +117,12 @@ var taskOf = map[string]taskRule{
 
 // noTask: these change nothing a person would look for later.
 var noTask = []string{
+	"POST /api/v1/backups/host",                      // only looks at another NAS
 	"POST /api/v1/session", "DELETE /api/v1/session", // the log of the service has them
 	"POST /api/v1/network/address-change/confirm",                                  // belongs to net_address
 	"POST /api/v1/network/wifi/trial/confirm", "DELETE /api/v1/network/wifi/trial", // belong to wifi_connect
 	"POST /api/v1/network/wifi/scan", "POST /api/v1/network/check", // change nothing
 	"DELETE /api/v1/sessions", "DELETE /api/v1/sessions/{id}", // so are these
-	"POST /api/v1/network/address-change/confirm", // belongs to net_address
 	"POST /api/v1/notices/{id}/read",
 	"DELETE /api/v1/library-move", // the task itself says so
 	// Files of people are theirs: other administrators do not read here what
@@ -223,10 +225,11 @@ func (s *Server) taskObject(w http.ResponseWriter, r *http.Request, object strin
 	}
 	if name, ok := strings.CutPrefix(object, "{"); ok {
 		v := r.PathValue(strings.TrimSuffix(name, "}"))
-		if name == "id}" {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			return s.names[v]
+		s.mu.Lock()
+		known := s.names[v]
+		s.mu.Unlock()
+		if name == "id}" || name == "device}" && known != "" {
+			return known
 		}
 		return cut(v)
 	}
@@ -282,6 +285,24 @@ func (s *Server) remember(resp privhelper.Response) {
 			s.names[t.ID] = t.Name
 		}
 	}
+}
+
+// rememberDisk by the name that the jobs of the helper write into the history
+// too (diskTitle there): what is printed on it, not sdb.
+func (s *Server) rememberDisk(d system.Drive) {
+	name := strings.TrimSpace(d.Model)
+	if n := strings.TrimSpace(d.Serial); n != "" {
+		name += " …" + n[max(0, len(n)-4):]
+	}
+	if name == "" || len(d.Devices) == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.names == nil {
+		s.names = map[string]string{}
+	}
+	s.names[filepath.Base(d.Devices[0])] = name
 }
 
 // recorder sees how a request ended.

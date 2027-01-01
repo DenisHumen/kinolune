@@ -172,6 +172,7 @@ components:
         language: {type: string, enum: [ru, uk, en]}
         network_time: {type: boolean, description: the clock is set from the network}
         synced: {type: boolean, readOnly: true}
+        now: {type: string, format: date-time, readOnly: true, description: what the clock of the server shows}
     Step:
       type: object
       required: [kind, state]
@@ -179,7 +180,7 @@ components:
         kind: {type: string, enum: [server, person, sharing, folder, versions, notify, ups, updates, backup, app, ssh]}
         name: {type: string}
         state: {type: string, enum: [done, already, hand, failed], description: "already: it was here and stays; hand: a person has to do it"}
-        why: {type: string, enum: [denied, bad_request, not_found, conflict, unavailable, failed, password, place, app]}
+        why: {type: string, enum: [denied, bad_request, not_found, conflict, unavailable, failed, password, phone, place, app]}
         detail: {type: string}
         password: {type: string, description: "of a new person, told this once"}
     NotifyError:
@@ -364,6 +365,7 @@ components:
         id: {type: string}
         kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, machine, settings_restore, reset, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings, wifi_connect, wifi_forget, ssh_key_add, ssh_key_remove, user_folders, user_sign_out]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
+        disk: {type: string, description: "The disk it is about, by-id or by-path"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
         end: {type: string, format: date-time}
@@ -374,8 +376,10 @@ components:
     SnapshotSubvolume:
       type: object
       properties:
-        pool: {type: string}
-        subvolume: {type: string, enum: [media, photos, shares]}
+        pool:
+          type: string
+          description: The name of a pool, or `@system` for the personal folders (subvolume `users`) on the system disk.
+        subvolume: {type: string, enum: [media, photos, shares, users]}
         policy: {$ref: "#/components/schemas/SnapshotPolicy"}
         default_policy: {$ref: "#/components/schemas/SnapshotPolicy"}
         paused:
@@ -400,20 +404,25 @@ components:
       required: [pool, subvolume]
       properties:
         pool: {type: string}
-        subvolume: {type: string, enum: [media, photos, shares]}
+        subvolume: {type: string, enum: [media, photos, shares, users]}
         snapshot: {type: string}
     BackupPlan:
       type: object
       required: [name, kind, sources, every, at, enabled]
       properties:
         name: {type: string, maxLength: 40}
-        kind: {type: string, enum: [usb, s3]}
+        kind: {type: string, enum: [usb, sftp, s3]}
         disk: {type: string, description: "usb: filesystem UUID from GET /api/v1/backups/disks"}
         folder: {type: string, description: "usb: the NAS's folder on the disk; the host name by default"}
         endpoint: {type: string, example: "https://s3.eu-central-003.backblazeb2.com"}
         bucket: {type: string}
         prefix: {type: string, description: Folder in the bucket}
         region: {type: string}
+        host: {type: string, description: "sftp: another NAS"}
+        port: {type: integer, description: "22 by default"}
+        user: {type: string}
+        path: {type: string, description: "sftp: folder from the user's home, or from the root with a slash"}
+        host_key: {type: string, description: "sftp: from POST /api/v1/backups/host, after the owner compared the fingerprint"}
         sources: {type: array, items: {type: string}, description: "`users`, `<pool>/photos`, `<pool>/media`, `<pool>/shares`"}
         every: {type: string, enum: [daily, weekly]}
         at: {type: string, example: "03:00"}
@@ -426,6 +435,7 @@ components:
           properties:
             access_key: {type: string, description: "s3; never returned"}
             secret_key: {type: string, format: password}
+            password: {type: string, format: password, description: "sftp: used once to add our key there; never stored"}
             admin_password: {type: string, format: password}
     BackupCopy:
       type: object
@@ -451,7 +461,7 @@ components:
                 id: {type: string}
                 since: {type: string, format: date-time}
             retired_keys: {type: array, items: {type: string}, description: Replaced keys that still work; removed with the next copy}
-            warnings: {type: array, items: {type: string, enum: [http, unversioned, can_delete_versions]}}
+            warnings: {type: array, items: {type: string, enum: [http, unversioned, can_delete_versions, can_delete_copies]}}
             status:
               type: object
               properties:
@@ -460,7 +470,7 @@ components:
                 percent: {type: number}
                 started: {type: string, format: date-time}
                 success: {type: string, format: date-time, description: The last good copy}
-                error: {type: string, enum: [full, auth, network, disk, key, missing, partial, stopped, canceled, damaged, mismatch, other]}
+                error: {type: string, enum: [full, auth, network, disk, key, missing, partial, stopped, canceled, damaged, mismatch, host_key, no_shell, other]}
                 details: {type: string}
                 checked: {type: string, format: date-time}
                 data_checked: {type: string, format: date-time}
@@ -576,7 +586,7 @@ components:
             move_closed: {type: boolean, description: "the last look of the move: read-only for a moment"}
             carry: {type: object, description: "the folder is in its new place, its previous versions are still on their way from `pool`", properties: {pool: {type: string}}}
             move_error: {type: string, enum: [no_room, failed], description: "why the last move did not happen"}
-    FolderAccess:
+    PersonAccess:
       type: object
       description: Access by the id of a folder; empty is "like everybody". Folders that are not named stay as they are
       additionalProperties: {type: string, enum: ["", none, read, write]}
@@ -865,6 +875,7 @@ components:
               bay: {type: integer, description: the number a person gave to the bay}
               spare: {type: boolean, description: takes the place of a broken disk by itself}
               check: {$ref: "#/components/schemas/Task"}
+              erase: {$ref: "#/components/schemas/Task"}
               health:
                 type: object
                 properties:
@@ -1428,7 +1439,7 @@ paths:
                 full_name: {type: string, maxLength: 64}
                 password: {type: string, minLength: 8}
                 admin: {type: boolean, default: false}
-                folders: {$ref: "#/components/schemas/FolderAccess"}
+                folders: {$ref: "#/components/schemas/PersonAccess"}
                 admin_password: {$ref: "#/components/schemas/AdminPassword"}
       responses:
         "201":
@@ -1479,7 +1490,7 @@ paths:
               type: object
               required: [folders]
               properties:
-                folders: {$ref: "#/components/schemas/FolderAccess"}
+                folders: {$ref: "#/components/schemas/PersonAccess"}
       responses:
         "200":
           description: The shares as they are now
@@ -3318,6 +3329,24 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/host:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "The key of another NAS, to be compared by the owner, and ours to put there"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [host], properties: {host: {type: string}, port: {type: integer}}}
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {host_key: {type: string}, fingerprint: {type: string, example: "SHA256:..."}, public_key: {type: string}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "502": {$ref: "#/components/responses/Error"}
   /api/v1/backups/connect:
     post:
       security: [{session: [], csrf: []}]

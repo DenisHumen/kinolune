@@ -178,6 +178,23 @@ func TestUnitsKeepNamesAndTime(t *testing.T) {
 			t.Error("two time zones")
 		}
 	}
+	// s6, the base of many images, has to be the first process (paperless,
+	// linuxserver.io): the small init comes only when the file asks for it.
+	for _, on := range []bool{false, true} {
+		b := good()
+		b.Services[0].Init = on
+		text := ""
+		for _, f := range testRender.Render(b) {
+			text += f.Text
+		}
+		if strings.Contains(text, "RunInit") != on {
+			t.Errorf("init %v: %s", on, text)
+		}
+		file, _ := WriteCompose(nil, b)
+		if strings.Contains(string(file), "init: true") != on || !sameServices(file, b) {
+			t.Errorf("init %v: %s", on, file)
+		}
+	}
 	a.Title = `Files\`
 	a.Services[0].WorkDir = `/a\`
 	if p := codes(a.Check(testRoots)); !slices.Equal(p, []string{`path /a\`, "title"}) {

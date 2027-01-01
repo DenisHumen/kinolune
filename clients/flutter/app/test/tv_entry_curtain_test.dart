@@ -71,6 +71,34 @@ void main() {
     await settle(t, 4);
   }
 
+  for (final section in Section.values) {
+    testWidgets('the remote has a place to start from: ${section.name} '
+        '(BUG-762)', (t) async {
+      final mode = await open(t);
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+      shell.select(section);
+      await settle(t, 8);
+      // Somebody clicked «TV mode» with the mouse.
+      FocusManager.instance.primaryFocus?.unfocus();
+      mode.enter();
+      await over(t, 4000);
+      final focus = FocusManager.instance.primaryFocus;
+      expect(focus, isNot(isA<FocusScopeNode>()));
+      expect(focus?.context, isNotNull);
+      final before = focus;
+      // The shows of the demo are one row: «Down» has nowhere to go there.
+      for (final key in [
+        LogicalKeyboardKey.arrowDown,
+        if (section == Section.shows) LogicalKeyboardKey.arrowRight,
+      ]) {
+        await t.sendKeyEvent(key);
+        await over(t, 400);
+      }
+      expect(FocusManager.instance.primaryFocus, isNot(same(before)));
+      await close(t);
+    });
+  }
+
   testWidgets('DSN-062: the trial is under the curtain, once', (t) async {
     setSurface(t, const Size(1440, 900));
     final mode = TvMode(

@@ -6,6 +6,7 @@ import { levels, store } from '../store.js';
 import {
   art, blank, button, bytes, driveName, driveWord, facts, h, kv, linkButton, live, num, page, panel, poolWord, say, shareTitle, t, table, tailOf, usage, when, sourceWord, nameCell,
 } from '../ui.js';
+import { spareRow } from './disk-actions.js';
 import { createFolder } from './folders.js';
 import { changeView, memberName, needsDisk, notNow, progress, swapItem, wornMembers } from './pool-actions.js';
 import { contentsOf, keptContents, partsOf } from './storage-contents.js';
@@ -90,6 +91,9 @@ function care(ctx, p) {
       linkButton({ label: list.length ? t('act.open') : t('pools.set_up'), href: list.length === 1 ? `#/backups/to/${enc(list[0].id)}` : '#/backups', small: true })]);
   }
   if (p.encrypted) rows.push(['lock', t('pool.encryption'), t('pools.encrypted_text'), button({ label: t('pools.key_renew'), small: true, testid: 'pool-key-new', held: keyWaits(p), onClick: () => exclusive(`act:${p.name}`, () => renewKey(p)) })]);
+  else if (store.data('storage')?.can_encrypt) rows.push(['lock', t('pool.encryption'), t('pools.encrypt_off')]);
+  const spare = spareRow(p);
+  if (spare) rows.unshift(spare);
   return rows.length ? panel({ title: t('pools.care') }, facts(rows)) : null;
 }
 
@@ -110,7 +114,7 @@ function memberSay(m) {
 const membersTable = () => table({
   testid: 'pool-members', label: t('pool.disks'),
   columns: [
-    { key: 'name', label: t('disk.model'), primary: true, render: (m) => { const d = driveOf(m.device); return nameCell({ name: d ? driveName(d) : memberName(m), note: d ? [tailOf(d) && `…${tailOf(d)}`, shortDev(m.device)].filter(Boolean).join(', ') : m.devid ? t('pool.disk_id', { id: m.devid }) : '', sign: 'disk', level: memberLevel(m), href: d ? `#/storage/drive/${enc(d.id)}` : undefined }); } },
+    { key: 'name', label: t('disk.model'), primary: true, render: (m) => { const d = driveOf(m.device); return nameCell({ name: d ? driveName(d) : memberName(m), note: d ? [d.bay ? t('disk.bay_n', { n: d.bay }) : '', tailOf(d) && `…${tailOf(d)}`, shortDev(m.device)].filter(Boolean).join(', ') : m.devid ? t('pool.disk_id', { id: m.devid }) : '', sign: 'disk', level: memberLevel(m), href: d ? `#/storage/drive/${enc(d.id)}` : undefined }); } },
     { key: 'state', label: t('disk.state'), status: true, render: memberSay },
     { key: 'errors', label: t('pools.errors'), num: true, opt: true, render: (m) => (m.errors ? num(m.errors) : t('pools.no_errors')) },
     { key: 'size', label: t('disk.size'), num: true, render: (m) => bytes(driveOf(m.device)?.size) },

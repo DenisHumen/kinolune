@@ -207,7 +207,7 @@ func backupDisksOf(rep system.DiskReport, pools []storage.Pool) []BackupDisk {
 // backupDisks is GET /api/v1/backups/disks: ready ones, and whole free disks
 // that can be formatted.
 func (s *Server) backupDisks(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
-	rep, err := s.Disks.List(r.Context())
+	rep, err := s.listDisks(r.Context())
 	if err != nil {
 		s.systemError(w, err)
 		return
@@ -229,7 +229,7 @@ func (s *Server) formatBackupDisk(w http.ResponseWriter, r *http.Request, sess *
 	if !readJSON(w, r, &b) {
 		return
 	}
-	rep, err := s.Disks.List(r.Context())
+	rep, err := s.listDisks(r.Context())
 	if err != nil {
 		s.systemError(w, err)
 		return
@@ -263,6 +263,22 @@ func (s *Server) scanBackupDisk(w http.ResponseWriter, r *http.Request, sess *au
 		folders = []string{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"folders": folders})
+}
+
+// backupHost is POST /api/v1/backups/host: the key of another NAS, to be
+// compared by the owner, and ours to put there.
+func (s *Server) backupHost(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	var b struct {
+		Host string `json:"host"`
+		Port int    `json:"port"`
+	}
+	if !readJSON(w, r, &b) {
+		return
+	}
+	if resp, ok := s.ask(w, r, sess, s.Backups, privhelper.Request{Op: privhelper.OpBackupHost,
+		Backup: &privhelper.BackupRequest{Host: b.Host, Port: b.Port}}, false); ok {
+		writeJSON(w, http.StatusOK, resp.Host)
+	}
 }
 
 type targetBody struct {

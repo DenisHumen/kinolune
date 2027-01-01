@@ -33,6 +33,7 @@
 // an element plays the select sound ([UiSounds] decides whether to play).
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/rendering.dart'
@@ -524,7 +525,9 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       _ => ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     };
     if (to == null) {
-      final moved = _insidePage(from, intent.direction);
+      final moved =
+          !TvFocus._onlyPagesAbove(from, intent.direction) &&
+          _insidePage(from, intent.direction);
       final above = _above();
       if (!moved &&
           intent.direction == TraversalDirection.up &&
@@ -768,6 +771,39 @@ abstract final class TvFocus {
     return list != null;
   }
 
+  /// Up from the menu: what was scrolled away over the screen is a page under
+  /// the menu, not a place over it (BUG-764).
+  static bool _onlyPagesAbove(FocusNode from, TraversalDirection dir) {
+    final scope = from.nearestScope;
+    final context = from.context;
+    if (dir != TraversalDirection.up ||
+        scope == null ||
+        context == null ||
+        !context.mounted) {
+      return false;
+    }
+    final route = ModalRoute.of(context);
+    var pages = false;
+    for (final n in scope.traversalDescendants) {
+      if (identical(n, from) ||
+          n is FocusScopeNode ||
+          !(n.context?.mounted ?? false) ||
+          n.rect.isEmpty ||
+          n.rect.center.dy >= from.rect.top) {
+        continue;
+      }
+      if (identical(ModalRoute.of(n.context!), route)) return false;
+      pages = true;
+    }
+    return pages;
+  }
+
+  /// Right over or under [r]: no more than its own height away. Right from a
+  /// song went past a whole row, up to the tabs of the music (BUG-763).
+  static bool _beside(Rect r, Rect n) =>
+      math.max(n.top - r.bottom, r.top - n.bottom) <=
+      math.max(r.height, n.height);
+
   /// Where Left or Right goes from [from]: the nearest element of the same
   /// line, as on tvOS and Leanback, never a diagonal jump to another row
   /// (Flutter's fallback when the line ends). At the end of the line focus
@@ -827,6 +863,7 @@ abstract final class TvFocus {
               _shown(n) &&
               identical(n.nearestScope, scope) &&
               !n.rect.isEmpty &&
+              _beside(r, n.rect) &&
               (right
                   ? n.rect.left >= r.right - slack
                   : n.rect.right <= r.left + slack))

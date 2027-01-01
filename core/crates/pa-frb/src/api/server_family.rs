@@ -16,10 +16,10 @@
 //!
 //! Every call blocks on the network.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use pa_remote::model::{ImageKind, ItemKind, ListKind};
@@ -88,6 +88,8 @@ pub struct CoreFamilyServer {
     /// `online`, `offline` (left out silently) or `sign_in` (the user has
     /// to sign it in again).
     pub state: String,
+    /// What the server calls itself (API 1.31); `None`: not known.
+    pub own_name: Option<String>,
 }
 
 /// The united catalog of the user's servers.
@@ -104,6 +106,24 @@ struct Member {
     name: String,
     address: String,
     fs: Option<Arc<pa_remote::ServerFs>>,
+}
+
+/// How long the name a server said counts: the catalog is read every minute
+/// and for two kinds at once.
+const NAME_FOR: Duration = Duration::from_secs(50);
+
+/// What the server of `m` calls itself (BUG-761).
+fn own_name(m: &Member) -> Option<String> {
+    static SAID: Mutex<BTreeMap<String, (Instant, Option<String>)>> = Mutex::new(BTreeMap::new());
+    let said = || SAID.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((at, name)) = said().get(&m.address)
+        && at.elapsed() < NAME_FOR
+    {
+        return name.clone();
+    }
+    let name = m.fs.as_ref()?.client().server_name().ok()?;
+    said().insert(m.address.clone(), (Instant::now(), name.clone()));
+    name
 }
 
 fn members(sources: &CoreSources) -> AdminResult<Vec<Member>> {
@@ -286,6 +306,7 @@ fn assemble(
                 "offline"
             };
             CoreFamilyServer {
+                own_name: server_id.as_ref().and_then(|_| own_name(m)),
                 source_id: m.source_id,
                 name: m.name.clone(),
                 address: m.address.clone(),
@@ -492,5 +513,6 @@ mod tests {
         assert!(out.items.is_empty());
         assert_eq!(out.servers[0].state, "sign_in");
         assert_eq!(out.servers[0].server_id, None);
+        assert_eq!(out.servers[0].own_name, None);
     }
 }

@@ -185,3 +185,6 @@ main[data-page="network"] .facts small { overflow-wrap: anywhere; }
   .s-two { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .up .pb.run i { width: 100%; animation: none; opacity: .5; } }
+.b-print { font-family: var(--mono, ui-monospace, monospace); color: var(--ink-on); overflow-wrap: anywhere; }
+.picks .s-own { margin: 8px 0 12px; }
+.picks .s-own label { display: block; min-height: 0; padding: 0; background: none; cursor: default; }

@@ -13,13 +13,13 @@ import { sourceWord } from '../words.js';
 import { addBackup, changeBackup, connectBackup, renewKey, runNow, stopNow } from './backup-new.js';
 import { restoreTab } from './backup-past.js';
 import { restoreCopy, restores } from './backup-restore.js';
-import { enc, folders, folderWord, kindWord, placeWord, reasonWord, secured, sourcesWord, stateOf, targetHref, targets, versionsHref, whenWord } from './backup-words.js';
+import { enc, folders, folderWord, hostWord, kindWord, placeWord, reasonWord, secured, sourcesWord, stateOf, targetHref, targets, versionsHref, whenWord } from './backup-words.js';
 
 export { versions } from './backup-past.js';
 
 const posters = { photos: 'photo', media: 'movie', users: 'person' };
 const folderArt = (list) => art.folder([], posters[list[0]?.split('/').pop()] || '');
-const placeArt = (b) => (b.kind === 's3' ? art.globe() : art.disk({ kind: 'usb' }));
+const placeArt = (b) => (b.kind === 's3' ? art.globe() : b.kind === 'sftp' ? art.server() : art.disk({ kind: 'usb' }));
 const uncovered = () => { const have = new Set(targets().flatMap((b) => b.sources)); return (store.data('backups')?.sources || []).filter((s) => !have.has(s)); };
 
 async function forget(ctx, b) {
@@ -100,7 +100,7 @@ function copiesTab(body, ctx) {
 /** Copies on other disks and in the cloud, and those of a server that is gone. */
 function elsewhere(ctx) {
   return panel({ title: t('bk.elsewhere'), testid: 'elsewhere' }, live(ctx, ['backups'], () => facts([
-    ...targets().filter((b) => b.status.copies.length).map((b) => [obj(b.kind === 's3' ? 'network' : 'disk', 'ok', 'x24'), b.name, `${kindWord(b)}. ${t('bk.last_copy', { time: dateTime(b.status.copies[0].time) })}`,
+    ...targets().filter((b) => b.status.copies.length).map((b) => [obj({ s3: 'network', sftp: 'server' }[b.kind] || 'disk', 'ok', 'x24'), b.name, `${kindWord(b)}. ${t('bk.last_copy', { time: dateTime(b.status.copies[0].time) })}`,
       linkButton({ label: t('act.open'), href: targetHref(b.id), small: true, testid: `from-${b.id}` })]),
     ['server', t('bk.connect'), t('bk.connect_hint'), button({ label: t('bk.connect_do'), small: true, testid: 'from-connect', onClick: () => connectBackup(ctx) })],
   ]), { title: t('bk.load_failed'), text: t('files.safe') }));
@@ -123,7 +123,7 @@ export function group(main, ctx, tab = '') {
 
 // --- #/backups/to/<id> -----------------------------------------------------------------------------
 
-const warningWord = (w) => ({ http: t('bk.warn_http'), unversioned: t('bk.warn_unversioned'), can_delete_versions: t('bk.warn_can_delete') }[w] || w);
+const warningWord = (w) => ({ http: t('bk.warn_http'), unversioned: t('bk.warn_unversioned'), can_delete_versions: t('bk.warn_can_delete'), can_delete_copies: t('bk.warn_can_delete_copies') }[w] || w);
 
 /** What is wrong and what to do about it. */
 function causes(b) {
@@ -149,7 +149,7 @@ export function target(main, ctx) {
       const st = b.status;
       const fix = !b.confirmed || b.pending_key;
       return {
-        art: withMark(b.kind === 's3' ? art.globe() : art.disk({ kind: 'usb' }), levels.backup(b)), name: b.name, level: levels.backup(b), state: stateOf(b),
+        art: withMark(placeArt(b), levels.backup(b)), name: b.name, level: levels.backup(b), state: stateOf(b),
         text: [t('bk.holds', { what: sourcesWord(b.sources, 3) }), st.success ? t('bk.last', { time: relTime(st.success) }) : ''].filter(Boolean).join('. '),
         main: st.running ? button({ label: t('bk.stop'), testid: 'backup-stop-main', onClick: () => stopNow(b) })
           : st.check_error ? button({ label: t('bk.make_new'), kind: 'primary', testid: 'backup-new-main', onClick: () => addBackup(ctx) })
@@ -182,7 +182,7 @@ export function target(main, ctx) {
       back ? panel({ title: t('bk.restores'), testid: 'restores-panel' }, back) : null, list,
       panel({ title: t('bk.about'), testid: 'backup-summary' }, kv([
         [t('bk.contents'), b.sources.map(sourceWord).join(', ')], [t('bk.when'), whenWord(b)], [t('bk.last_good'), at(st.success)], [t('bk.checked'), at(st.checked)], [t('bk.trial'), at(st.trial)],
-        [t('bk.place'), placeWord(b), { mono: true }], b.kind === 's3' ? [t('bk.s3_endpoint'), b.endpoint, { mono: true }] : null,
+        [t('bk.place'), placeWord(b), { mono: true }], b.kind === 's3' ? [t('bk.s3_endpoint'), b.endpoint, { mono: true }] : b.kind === 'sftp' ? [t('bk.sftp_host'), hostWord(b), { mono: true }] : null,
       ].filter(Boolean), { testid: 'backup-kv' })));
   }, { title: t('bk.load_failed'), text: t('files.safe'), rows: 5 }));
 }

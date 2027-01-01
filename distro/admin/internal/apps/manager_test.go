@@ -880,3 +880,36 @@ func TestNewerStaysWhenNobodyAnswers(t *testing.T) {
 		t.Error("forgotten")
 	}
 }
+
+// "user: 1000:1000" in a file: that user has to be able to write the new data.
+func TestNewDataIsOfTheUserOfTheFile(t *testing.T) {
+	s := newSystem(t)
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	asked := ""
+	s.m.Owner = func(uid, gid int) (int, int) {
+		asked = fmt.Sprintf("%d:%d", uid, gid)
+		return os.Getuid(), os.Getgid()
+	}
+	service := func(name, user string, readOnly bool) Service {
+		return Service{Name: name, Image: "nginx", Digest: digest("a"), User: user, Mounts: []Mount{{Data: "x", Target: "/none", Write: !readOnly, ReadOnly: readOnly}}}
+	}
+	for i, c := range []struct {
+		services []Service
+		want     string
+	}{
+		{[]Service{service("a", "1000:1001", false)}, "1000:1001"},
+		{[]Service{service("a", "472", false)}, "472:0"},
+		{[]Service{service("a", "", false)}, "0:0"},
+		{[]Service{service("a", "node", false)}, "0:0"},
+		{[]Service{service("a", "7", true), service("b", "8:9", false)}, "8:9"},
+	} {
+		if err := s.m.seed(context.Background(), App{Services: c.services}, "x", root, fmt.Sprint("d", i)); err != nil || asked != c.want {
+			t.Errorf("%d: %s, want %s, %v", i, asked, c.want, err)
+		}
+	}
+}

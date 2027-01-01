@@ -60,6 +60,7 @@ function aboutNotice(n, { disk, pool }) {
     backup_failed: 'health', backup_check_failed: 'health', backup_stale: 'health', backup_key_waits: 'health', restore_failed: 'restore',
   }[n.code] || n.code;
   if (n.code === 'disk_smart' && disk(p.disk)) return [`disk/${disk(p.disk).id}`, family];
+  if (n.code === 'disk_check_failed' && disk(p.disk)) return [`disk/${disk(p.disk).id}`, 'health'];
   if (n.code === 'raid_disk_failed' && disk(p.disk)) return [`disk/${disk(p.disk).id}`, family];
   if (p.pool || p.array) return [pool(p.pool || p.array), family];
   if (n.code.startsWith('space_')) return [pool(String(p.path || '').split('/').pop()), family];
@@ -86,8 +87,13 @@ export function examine(slots) {
   const pools = data('storage')?.pools || [];
   const archives = data('storage')?.archives || [];
   const bare = (x) => String(x || '').replace(/^\/dev\//, '');
-  const disk = (dev) => (dev ? drives.find((d) => [d.id, ...(d.devices || []), ...(d.blocks || []).map((b) => b.device)].some((x) => bare(x) === bare(dev))) : undefined);
-  const pool = (name) => (archives.some((a) => a.name === name) ? `archive/${name}` : pools.some((p) => p.name === name) ? `pool/${name}` : 'group/pools');
+  const said = (d) => `${[d.vendor, d.model].filter(Boolean).join(' ')} …${String(d.serial || '').slice(-4)}`; // the name a notice has for a disk
+  const disk = (dev) => (dev ? drives.find((d) => String(dev).includes('…') && said(d).endsWith(dev) || [d.id, ...(d.devices || []), ...(d.blocks || []).map((b) => b.device)].some((x) => bare(x) === bare(dev))) : undefined);
+  const pool = (name) => {
+    const is = (x) => x.name === name || x.title === name; // a notice may have the name people gave
+    const a = archives.find(is), p = pools.find(is);
+    return a ? `archive/${a.name}` : p ? `pool/${p.name}` : 'group/pools';
+  };
 
   for (const d of drives) {
     const level = levels.drive(d);

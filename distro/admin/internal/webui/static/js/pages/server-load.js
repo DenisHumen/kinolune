@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-// How hard the server works: the processor and the memory of the last hour (network and disks on
-// the page of the server), and who takes the memory.
+// How hard the server works: the processor, the memory, the network and the disks of the last hour.
+// The day, and who it was: server-day.js.
 
-import { hrefOf, levelOf, nameOf } from '../objects.js';
 import { store } from '../store.js';
-import { bar, bytes, chart, errText, h, keepFocus, obj, panel, percent, rate, t, time, tn } from '../ui.js';
+import { bytes, chart, errText, h, panel, percent, rate, t, time, tn } from '../ui.js';
 
 const pointsOf = () => (store.data('history')?.points || []).filter((p) => Number.isFinite(p.t));
 const size = (v) => bytes(v || 0, { zero: true });
@@ -70,29 +69,6 @@ export function waves(ctx, kinds) {
     }
     const mins = pts.length > 1 ? Math.max(1, Math.round((pts.at(-1).t - pts[0].t) / 60000)) : 0;
     title.textContent = !mins || mins >= 55 ? t('node.load_hour') : tn('node.load_min', mins);
-  });
-  return box;
-}
-
-const SHOWN = 6;
-/** Who takes the memory: running applications and the system itself, the hungriest first. Hidden until both are known. */
-export function eaters(ctx) {
-  const list = h('ul.s-eat');
-  const box = panel({ title: t('srv.eaters'), testid: 'eaters' }, list);
-  box.hidden = true;
-  ctx.watch(['apps', 'system'], (s) => {
-    const m = memory();
-    const apps = (s.data('apps')?.apps || []).map((a) => ({ ref: `container/${a.id}`, v: a.status?.memory || 0 })).filter((x) => x.v).sort((a, b) => b.v - a.v);
-    box.hidden = !m || !apps.length;
-    if (box.hidden) return;
-    const own = Math.max(0, m.used - apps.reduce((n, x) => n + x.v, 0));
-    const rest = apps.slice(SHOWN);
-    const rows = [
-      ...apps.slice(0, SHOWN).map((x) => [hrefOf(x.ref), 'container', levelOf(x.ref), nameOf(x.ref), x.v]),
-      rest.length ? ['#/apps', 'container', 'ok', tn('srv.more_apps', rest.length), rest.reduce((n, x) => n + x.v, 0)] : null,
-      own ? ['#/services', 'system', 'ok', t('srv.system_itself'), own] : null,
-    ].filter(Boolean).sort((a, b) => b[4] - a[4]);
-    keepFocus(list, () => list.replaceChildren(...rows.map(([href, sign, lv, name, v]) => h('li', h('a', { href }, obj(sign, lv, 'x24'), h('b', name), bar(v / rows[0][4]), h('span', bytes(v)))))));
   });
   return box;
 }

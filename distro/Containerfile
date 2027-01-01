@@ -398,7 +398,7 @@ RUN set -eux; \
         smb.service wsdd.service avahi-daemon.service firewalld.service smartd.service \
         chronyd.service sshd.service cockpit.socket greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
         alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer kinolune-boot-progress.service kinolune-disk-key.service kinolune-update-screen.service \
-        alpha-admin-backup.socket alpha-snapshots.timer alpha-backups.timer kinolune-archives.timer kinolune-notify.path kinolune-notify.timer kinolune-ups.service kinolune-console@tty1.service \
+        alpha-admin-backup.socket kinolune-personal-folders.service alpha-snapshots.timer alpha-backups.timer kinolune-archives.timer kinolune-notify.path kinolune-notify.timer kinolune-ups.service kinolune-console@tty1.service \
         alpha-admin-apps.socket alpha-apps.service alpha-apps-newer.timer podman-auto-update.timer podman.socket; \
     # NUT: our own service runs its drivers (DIST-076).
     systemctl mask nut-driver-enumerator.service nut-driver-enumerator.path nut-server.service nut.target; \

@@ -72,3 +72,22 @@ refused ".snapshots was removed" 'cd tank; rmdir .snapshots'
 refused "wrote into a version" 'put v1 tank/@GMT-2026.12.20-10.00.00/docs/evil.txt'
 [[ -d "${media}/.snapshots/20261220T100000Z" ]] || die "the versions are gone"
 echo "OK a client can neither see, rename, remove nor write the versions' folder"
+
+# The personal folders: everybody sees the versions of their own only.
+id boris >/dev/null 2>&1 || useradd -m -G alpha-users boris
+printf 'pw\npw\n' | smbpasswd -a -s boris >/dev/null
+home=/var/srv/users
+versions=/var/srv/system/snapshots/users
+install -d -m 0700 -o anna -g anna "${home}/anna"
+mkdir -p "${versions}"
+mine() { smbclient -m SMB3 -U "$1%pw" //127.0.0.1/Users -c "$2" 2>&1; }
+mine anna 'put v1 anna/diary.txt' >/dev/null
+cp -a "${home}" "${versions}/20261222T100000Z"
+mine anna 'put v2 anna/diary.txt' >/dev/null
+[[ "$(mine anna 'allinfo anna/diary.txt')" == *@GMT-2026.12.22-10.00.00* ]] || die "no version of a personal file: $(mine anna 'allinfo anna/diary.txt')"
+mine anna 'get anna/@GMT-2026.12.22-10.00.00/diary.txt back3' >/dev/null || true
+mine anna 'get @GMT-2026.12.22-10.00.00/anna/diary.txt back3' >/dev/null || true
+[[ "$(cat back3)" == "$(cat v1)" ]] || die "the personal version came back different"
+out="$(mine boris 'get @GMT-2026.12.22-10.00.00/anna/diary.txt stolen' || true)"
+[[ ! -s stolen && "${out}" == *NT_STATUS* ]] || die "boris reads the old diary of anna: ${out}"
+echo "OK personal folders have versions, each person only their own"

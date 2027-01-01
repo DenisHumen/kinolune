@@ -12,6 +12,7 @@ import { best, byEar, few, norm, otherLayouts, rank } from './match.js';
 import { closeMenus } from './menu.js';
 import { hrefOf, levelOf, nameOf, parse, refs, signOf } from './objects.js';
 import { store } from './store.js';
+import { tasks } from './tasks.js';
 import { fail } from './toast.js';
 
 /* People type the word they know, in any of the three languages: these are not texts of the interface. */
@@ -20,13 +21,16 @@ const WORDS = {
   'pool/folder': 'smb самба samba создать папку', 'pool/versions': 'снапшот снимок snapshot знімок', 'pool/rename': 'имя назвать name', 'pool/erase': 'стереть удалить delete wipe', 'pool/key': 'шифрование пароль encryption password', 'pool/detach': 'отключить извлечь eject',
   'archive/sync': 'snapraid parity четность', 'archive/replace': 'сломался поломка замена broken зламався', 'archive/add': 'расширить место expand',
   'disk/replace': 'сломался поломка замена broken зламався заміна', 'disk/create': 'raid рейд пул pool', 'disk/out': 'вынуть remove',
+  'disk/blink': 'найти лампа светодиод lamp led locate find лампа знайти', 'disk/check': 'тест smart самопроверка test перевірка', 'disk/bays': 'номер слот slot bay отсек відсік', 'disk/spare': 'резервный hot spare резерв', 'disk/erase': 'очистить затереть форматировать wipe format очистити', 'server/bays': 'номер слот slot bay відсік',
   'share/access': 'права пользователь разрешение permissions rights', 'share/versions': 'снапшот снимок snapshot удалил undelete видалив', 'share/move': 'переезд move', 'share/remove': 'стереть delete', 'share/files': 'загрузить скачать upload download',
   'container/open-web': 'сайт web', 'container/port': 'порт port', 'container/limits': 'память ram процессор cpu memory памʼять', 'container/log': 'лог logs ошибка', 'container/settings': 'docker докер yaml compose переменные', 'container/update': 'версия version', 'container/stop': 'выключить off вимкнути',
   'container/start': 'включить on увімкнути', 'container/restart': 'reboot рестарт', 'container/remove': 'удалить delete uninstall', 'container/undo': 'откат rollback',
-  'person/device': 'телефон телевизор вход phone tv', 'person/password': 'забыл сменить пароль password forgot reset забув', 'person/admin': 'права админ root rights', 'person/delete': 'убрать remove прибрати',
+  'person/device': 'телефон телевизор вход phone tv', 'person/password': 'забыл сменить пароль password forgot reset забув', 'person/admin': 'права админ root rights', 'person/folders': 'права доступ permissions rights', 'person/out': 'выйти сеансы устройства logout sign out sessions devices вийти', 'person/delete': 'убрать remove прибрати',
   'backup/run': 'бэкап бекап backup now', 'backup/change': 'бэкап бекап backup расписание schedule', 'backup/renew': 'пароль шифрование password', 'versions/now': 'снапшот снимок snapshot', 'versions/policy': 'снапшот снимок snapshot',
-  'network/address': 'айпи ip dhcp static', 'network/doors': 'порт port firewall брандмауэр', 'device/address': 'айпи ip dhcp static', 'device/down': 'выключить off',
-  'server/poweroff': 'выключить shutdown off вимкнути', 'server/reboot': 'перезагрузить reboot restart рестарт', 'server/updates': 'версия обновить version update', 'service/restart': 'reboot рестарт', 'service/log': 'лог logs журнал',
+  'network/address': 'айпи ip dhcp static', 'network/doors': 'порт port firewall брандмауэр', 'network/wifi': 'вайфай вай фай wi-fi wifi wlan сеть пароль wireless', 'network/check': 'нет интернета не работает пинг диагностика ping test diagnose інтернет перевірити', 'device/choose': 'вайфай wifi wlan',
+  'system/ssh-key': 'ссш ssh ключ key терминал authorized_keys', 'system/sign-out': 'сеансы сессии выйти logout sessions devices вийти сеанси', 'device/address': 'айпи ip dhcp static', 'device/down': 'выключить off',
+  'server/poweroff': 'выключить shutdown off вимкнути', 'server/reboot': 'перезагрузить reboot restart рестарт', 'server/updates': 'версия обновить version update', 'server/rename': 'имя назвать адрес hostname name rename імʼя', 'system/notify-setup': 'почта письмо телефон пуш push ntfy mail email gmail тихие часы ночь пошта', 'system/settings-save': 'экспорт export backup config конфиг переустановка', 'system/support': 'поддержка логи журнал помощь support logs help допомога', 'service/restart': 'reboot рестарт', 'service/log': 'лог logs журнал',
+  'task/stop': 'отменить прервать cancel abort скасувати',
   'library/scan': 'сканировать новые фильмы scan refresh films', 'library/add': 'загрузить фильмы кино upload movies films', 'library/move': 'переезд фильмы move films',
 };
 const MAKE = {
@@ -42,16 +46,18 @@ const PLACES = [
   ['#/apps', 'container', 'tree.containers', 'docker докер podman программы приложения apps', 'apps'], ['#/catalog', 'container', 'cat.title', 'docker докер магазин установить приложения store install apps встановити', 'apps'],
   ['#/build', 'container', 'find.build', 'docker докер yaml compose образ image', 'apps'],
   ['#/storage', 'pool', 'tree.pools', 'raid btrfs zfs массив место space'], ['#/storage/drives', 'disk', 'tree.drives', 'smart смарт температура hdd ssd nvme disk'],
-  ['#/shares', 'folder', 'tree.shares', 'smb самба samba nfs', 'sharing'], ['#/people', 'person', 'tree.people', 'пользователь юзер user аккаунт account права користувач', 'users'],
+  ['#/shares', 'folder', 'tree.shares', 'smb самба samba nfs', 'sharing'], ['#/setup', 'server', 'setup.title', 'мастер настройка начало wizard setup start first steps майстер налаштування', 'firstSteps'], ['#/people', 'person', 'tree.people', 'пользователь юзер user аккаунт account права користувач', 'users'],
   ['#/backups', 'backup', 'tree.backups', 'бэкап бекап backup', 'backups'], ['#/backups/restore', 'backup', 'find.restore', 'снапшот снимок snapshot корзина версия восстановить restore undelete удалил видалив', 'backups'],
-  ['#/services/access', 'system', 'tab.access', 'ssh терминал ключ cockpit terminal key термінал'], ['#/network/doors', 'network', 'net.doors', 'порт port firewall брандмауэр'],
+  ['#/services/access', 'system', 'tab.access', 'ssh терминал ключ cockpit terminal key термінал кто входил входы журнал logins sessions сеансы сеанси'], ['#/network/doors', 'network', 'net.doors', 'порт port firewall брандмауэр'],
   ['#/services/services', 'system', 'tree.services', 'процесс systemd лог logs журнал ошибка process'], ['#/services/updates', 'system', 'tab.updates', 'версия обновить update version откат rollback оновити'],
-  ['#/services/notices', 'system', 'notice.title', 'почта telegram телеграм письмо mail email пошта'], ['#/node', 'server', 'find.load', 'память ram процессор cpu температура тормозит memory slow памʼять'],
+  ['#/services/notices', 'system', 'notice.title', 'почта telegram телеграм письмо mail email пошта ntfy push тихие часы ночь quiet'], ['#/services/settings', 'system', 'set.tab', 'имя часы время часовой пояс язык ups ибп бесперебойник батарея свет сброс сбросить заводские настройки hostname clock time zone language reset factory restore import час годинник скинути світло'],
+  ['#/node/load', 'server', 'find.load', 'память ram процессор cpu температура тормозит график memory slow памʼять'],
   ['#/files', 'folder', 'files.title', 'загрузить скачать upload download', 'files'], ['#/tasks', 'system', 'task.title', 'история журнал history'],
 ];
 const THINGS = ['library', 'network', 'server', 'system', 'pool', 'archive', 'disk', 'share', 'container', 'person', 'backup', 'versions', 'service', 'device'];
 
-const objects = () => THINGS.flatMap((k) => { try { return refs(k); } catch { return []; } }).filter((r) => nameOf(r));
+/** Of the tasks only what runs: nobody looks for a copy of last month here. */
+const objects = () => [...THINGS.flatMap((k) => { try { return refs(k); } catch { return []; } }), ...tasks.running().map((x) => `task/${x.id}`)].filter((r) => nameOf(r));
 const thing = (ref) => ({ key: hrefOf(ref), sign: signOf(ref), level: levelOf(ref), name: nameOf(ref), note: kindName(ref), href: hrefOf(ref) });
 const kindName = (ref) => { const [kind, id] = parse(ref); return id === 'all' ? '' : t(`find.kind.${kind}`); };
 const makers = () => createItems().filter((x) => !x.why).map((x) => ({ ...x, key: `make/${x.id}`, name: x.long || t('find.make', { what: x.label }), note: x.hint }));

@@ -76,6 +76,7 @@ export function dialog({ title, body, buttons = [], testid, wide = false }) {
             if (!b.onClick) { close(b.value ?? null); return; }
             const r = await b.onClick();
             if (r) close(r === true ? (b.value ?? true) : r);
+            else wrap.querySelector('.alert.bad:not([hidden]), .er:not(:empty)')?.scrollIntoView({ block: 'nearest' }); // in a long window on a phone
           },
         }));
         const wrap = h('div.dialog-content', h('div.dialog-body', body), h('div.barrow', btns));
@@ -147,7 +148,7 @@ export async function confirmDialog({ title, text, points: list, ok, danger = fa
  * formDialog({title, intro, fields, submit: {label, kind, testid}, testid, wide, onSubmit}).
  * fields: [{name, label, type ('text'|'password'|'number'|'select'|'checkbox'|'textarea'),
  *   value, hint, placeholder, autocomplete, required, options, validate(value, values) → error text|'',
- *   testid, attrs, show(values) → false hides the field and leaves it unchecked}].
+ *   testid, attrs, show(values) → false hides the field and leaves it unchecked} or {node: an element of the caller}].
  * onSubmit(values, {setError(name, text), formError(text)}) may be async; return false (or throw) to keep it open.
  * Resolves with onSubmit's result (or the values when it returns undefined/true), or null when cancelled.
  */
@@ -156,15 +157,14 @@ export function formDialog({ title, intro, fields, submit, testid, wide, onSubmi
   const controls = {};
   const formErr = h('div.alert.bad', { hidden: true, role: 'alert' });
   const nodes = fields.map((f) => {
+    if (f.node) return f.node;
     let c;
     if (f.type === 'select') c = select({ options: f.options || [], value: f.value, testid: f.testid });
     else if (f.type === 'textarea') c = h('textarea', { placeholder: f.placeholder, 'data-testid': f.testid, ...(f.attrs || {}) }, f.value || '');
     else if (f.type === 'checkbox') {
       c = h('input', { type: 'checkbox', checked: f.value, 'data-testid': f.testid, ...(f.attrs || {}) });
-      const id = uid('cb');
-      c.id = id;
       controls[f.name] = c;
-      return h('div.field.check', c, h('label', { for: id }, f.label), f.hint ? h('div.field-hint', f.hint) : null);
+      return h('div.field.check', h('label', c, h('span', f.label)), f.hint ? h('div.field-hint', f.hint) : null);
     } else {
       c = h('input', {
         type: f.type || 'text', value: f.value ?? '', placeholder: f.placeholder, autocomplete: f.autocomplete || 'off',
@@ -176,6 +176,7 @@ export function formDialog({ title, intro, fields, submit, testid, wide, onSubmi
     wraps[f.name] = w;
     return w;
   });
+  fields = fields.filter((f) => !f.node);
   const shown = (f, v) => !f.show || f.show(v);
   const values = () => Object.fromEntries(fields.map((f) => [f.name, f.type === 'checkbox' ? controls[f.name].checked : controls[f.name].value]));
   const sync = () => { const v = values(); for (const f of fields) if (f.show) wraps[f.name].hidden = !shown(f, v); };

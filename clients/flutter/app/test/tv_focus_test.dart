@@ -155,6 +155,54 @@ void main() {
     setUp(() => rows = _Rows());
     tearDown(() => rows.dispose());
 
+    testWidgets('Right at the end of a line takes what is beside it, never '
+        'over a row (BUG-763)', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final tab = FocusNode(debugLabel: 'tab');
+      final play = FocusNode(debugLabel: 'play');
+      final song = FocusNode(debugLabel: 'song');
+      final near = FocusNode(debugLabel: 'near');
+      addTearDown(() {
+        for (final n in [tab, play, song, near]) {
+          n.dispose();
+        }
+      });
+      Widget at(FocusNode n, double x, double y, double w, double h) =>
+          Positioned(
+            left: x,
+            top: y,
+            width: w,
+            height: h,
+            child: Focus(focusNode: n, child: const SizedBox.expand()),
+          );
+      Future<void> page({required bool aside}) => t.pumpWidget(
+        MaterialApp(
+          home: TvFocusEngine(
+            child: Scaffold(
+              body: Stack(
+                children: [
+                  at(tab, 600, 100, 80, 36),
+                  at(play, 300, 320, 160, 54),
+                  at(song, 50, 500, 480, 76),
+                  if (aside) at(near, 600, 600, 160, 54),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await page(aside: false);
+      song.requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pumpAndSettle();
+      expect(song.hasPrimaryFocus, isTrue);
+      await page(aside: true);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pumpAndSettle();
+      expect(near.hasPrimaryFocus, isTrue);
+    });
+
     testWidgets('Down never skips a short row', (t) async {
       setSurface(t, const Size(800, 600));
       await t.pumpWidget(rows.build());

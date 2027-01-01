@@ -211,6 +211,9 @@ func (m *Manager) copyAndCheck(ctx context.Context, t Target, env []string, st *
 	if t.Kind == KindS3 {
 		// Reading back costs traffic: the whole copy once a year.
 		parts, part = 52, st.DataPart%52+1
+	} else if t.Kind == KindSFTP {
+		// It may be in another house: the whole copy in half a year.
+		parts, part = 26, st.DataPart%26+1
 	}
 	data := now.Sub(st.DataChecked) >= dataEvery
 	if data {
@@ -348,6 +351,17 @@ func (m *Manager) mountSources(ctx context.Context, t Target) (done func(), err 
 			}
 			continue
 		}
+		if s == SourceServer {
+			stage := m.mediaStage(t.ID)
+			undo = append(undo, func() { _ = os.RemoveAll(stage) })
+			if err := m.copyMediaServer(ctx, stage); err != nil {
+				return done, err
+			}
+			if err := bind(stage, SourceServer); err != nil {
+				return done, err
+			}
+			continue
+		}
 		pool, sv, _ := strings.Cut(s, "/")
 		if !slices.Contains(m.Sources(), s) {
 			return done, failed(FailOther, "pool %q is not there", pool)
@@ -440,7 +454,7 @@ func (m *Manager) restoring(id string) bool {
 func (m *Manager) sweep(ctx context.Context) error {
 	var errs []error
 	pools := m.Snapshots.Paths.Pools
-	for _, glob := range []string{filepath.Join(pools, "*", "snapshots", ".backup-*"), filepath.Join(pools, "*", ".restore-*"), filepath.Join(filepath.Dir(m.Users), ".restore-*")} {
+	for _, glob := range []string{filepath.Join(pools, "*", "snapshots", ".backup-*"), filepath.Join(pools, "*", ".restore-*"), filepath.Join(filepath.Dir(m.Users), ".restore-*"), m.mediaLeft()} {
 		fs, _ := filepath.Glob(glob)
 		for _, f := range fs {
 			x := leftRE.FindStringSubmatch(filepath.Base(f))
@@ -577,6 +591,9 @@ func (m *Manager) RestoreJob(ctx context.Context, id string) error {
 // writes as root and would follow a link planted among live files. Then they
 // are moved in by reflink through os.Root, their owners matched by name.
 func (m *Manager) restore(ctx context.Context, env []string, r *Restore) error {
+	if r.Source == SourceServer {
+		return m.restoreMediaServer(ctx, env, r)
+	}
 	mf, err := m.manifest(ctx, env, r.Copy)
 	if err != nil {
 		return err

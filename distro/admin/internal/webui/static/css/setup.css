@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+
+/* The first steps: one page without the frame. At the left what to do, at the right the server as it is now. */
+.app:has(main[data-page="setup"]) { display: block; }
+.app:has(main[data-page="setup"]) > :is(.rail, .top, .dockbar, .dock, .skip) { display: none; }
+main[data-page="setup"] { padding: 0; max-width: none; margin: 0; }
+.setup { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.lft { display: flex; flex-direction: column; padding: 32px 64px 24px; min-width: 0; }
+.lft > header { display: flex; align-items: center; gap: 12px; font-size: 17px; }
+.lft > header b { font-weight: 600; }
+.lft > .live { flex: 1; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 480px; margin: 0 auto; padding: 32px 0; }
+.lft > footer { width: 100%; max-width: 480px; min-height: 32px; margin: 0 auto; }
+.setup h1 { font-size: 26px; line-height: 34px; text-wrap: balance; }
+.setup h2 { margin-bottom: 4px; }
+.setup .lead { margin-top: 8px; color: var(--ink-on); font-size: 15px; line-height: 22px; text-wrap: pretty; }
+.fields { display: flex; flex-direction: column; gap: 20px; margin: 28px 0 32px; }
+.fields:empty { margin: 0 0 32px; }
+.setup .go .btn { height: 44px; padding: 0 22px; border-radius: 22px; }
+.dots { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 28px; }
+.dots a { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; border-bottom: 2px solid transparent; color: var(--ink-2); }
+.dots a:hover { color: var(--ink); }
+.dots [aria-current] { color: var(--ink); font-weight: 500; border-color: var(--ink); }
+.dots .i { width: 16px; height: 16px; }
+.wait { display: flex; gap: 10px; color: var(--ink-on); }
+.wait .i { flex: none; color: var(--ink-2); margin-top: 1px; }
+.bare .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 8px; margin: 0 -8px; text-align: left; border-radius: 12px; }
+.bare .row:hover { background: var(--hover); }
+.bare .row > span { flex: 1; min-width: 0; }
+.bare .row b, .bare .row small { display: block; }
+.bare .row > i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--ink-2); margin: 0 5px; }
+.bare .row .i:last-child { width: 14px; height: 14px; color: var(--ink-2); }
+
+.setup > div:last-child { background: var(--well); min-width: 0; }
+.rgt { display: grid; place-items: center; min-height: 100vh; padding: 32px; position: sticky; top: 0; }
+.rig { width: 100%; max-width: 560px; }
+.rig .case .inside { grid-template-columns: minmax(0, 1fr); }
+.rig .boxes, .rig .noapps .btn { display: none; }
+.shelf2 { display: flex; align-items: center; gap: 12px; margin-top: 24px; }
+.shelf2 > span { width: 96px; flex: none; }
+.shelf2 .art { display: block; width: 100%; }
+.shelf2 img { width: 56px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; }
+
+/* ---- the line on the first page ---- */
+.firstline { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.firstline .steps a { display: flex; align-items: center; gap: 8px; border-radius: 6px; }
+.firstline .steps a:hover { color: var(--ink); }
+
+@media (max-width: 1099px) {
+  .lft { padding: 24px 32px; }
+  .rgt { padding: 20px; }
+}
+@media (max-width: 899px) {
+  .setup { grid-template-columns: minmax(0, 1fr); }
+  .setup > div:last-child { display: none; }
+  .lft { padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .lft > .live { justify-content: flex-start; padding: 16px 0; }
+  .dots { justify-content: space-between; gap: 0 12px; margin-bottom: 20px; }
+  .dots a { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; }
+  .setup .go { flex-direction: column; }
+  .setup .go .btn { height: 48px; width: 100%; border-radius: 24px; }
+  .firstline { align-items: flex-start; }
+  .firstline .steps { gap: 0 20px; }
+  .firstline .steps a { min-height: 44px; }
+}

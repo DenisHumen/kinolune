@@ -10,6 +10,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // DIST-015: a pool may only be built on whole disks that hold no part of
@@ -27,6 +28,7 @@ func TestStorageCandidates(t *testing.T) {
 		{ID: "ata-in-array", Devices: []string{"/dev/sde"}, Size: 8 * gib,
 			Blocks: []system.Block{{Device: "/dev/sde", Usage: "raid"}}},
 		{ID: "usb-stick", Devices: []string{"/dev/sdf"}, Size: 16 * gib, Removable: true},
+		{ID: "ata-wiped-now", Devices: []string{"/dev/sdi"}, Size: 8 * gib, Erase: &tasks.Task{State: tasks.Running}},
 		{ID: "ata-tiny", Devices: []string{"/dev/sdg"}, Size: 512 << 20},
 		// The second disk of a btrfs mirror: its filesystem, not mounted here.
 		{ID: "ata-mirror-2", Devices: []string{"/dev/sdh"}, Size: 8 * gib,

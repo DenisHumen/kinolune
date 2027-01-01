@@ -266,7 +266,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(crate::activity::system_activity))
         .routes(routes!(crate::machine::machine))
         .routes(routes!(crate::logging::log))
-        .routes(routes!(crate::name::set))
+        .routes(routes!(crate::name::get, crate::name::set))
         .routes(routes!(
             crate::night_update::status,
             crate::night_update::set

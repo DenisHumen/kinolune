@@ -387,6 +387,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/backups/disks", s.admin(s.backupDisks))
 	m.HandleFunc("POST /api/v1/backups/disks/format", s.admin(s.formatBackupDisk))
 	m.HandleFunc("POST /api/v1/backups/disks/scan", s.admin(s.scanBackupDisk))
+	m.HandleFunc("POST /api/v1/backups/host", s.admin(s.backupHost))
 	m.HandleFunc("POST /api/v1/backups/connect", s.admin(s.connectBackup))
 	m.HandleFunc("PUT /api/v1/backups/{id}", s.admin(s.changeBackup))
 	m.HandleFunc("DELETE /api/v1/backups/{id}", s.admin(s.deleteBackup))

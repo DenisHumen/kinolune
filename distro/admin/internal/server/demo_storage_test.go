@@ -29,6 +29,7 @@ type demoPools struct {
 	size   map[string]uint64 // of a disk by its device
 	free   []string          // devices a pool may take
 	found  []storage.Found
+	wiped  map[string]bool // by a disk action
 }
 
 var demoState *demoPools

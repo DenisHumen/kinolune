@@ -353,9 +353,16 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 		r.Backups = &st
 	case privhelper.OpBackupCreate:
 		v := backup.View{Target: backup.Target{ID: "c3c3c3c3c3", Spec: *req.Backup.Spec, Created: time.Now()}, Status: backup.Status{Copies: []backup.Copy{}}}
-		v.Folder = "kinolune"
+		if v.Kind == backup.KindUSB {
+			v.Folder = "kinolune"
+		} else if v.Kind == backup.KindSFTP {
+			v.Warnings = []string{backup.WarnCanDeleteAll}
+		}
 		d.bk.Targets = append(d.bk.Targets, v)
 		r.Backup, r.RecoveryKey = &v, "KINO-LUNE-DEMO-ONLY-NOTA-REAL-KEY2"
+	case privhelper.OpBackupHost:
+		r.Host = &backup.OtherHost{HostKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+			Fingerprint: "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU", PublicKey: "ssh-ed25519 AAAAC3NzaDemoOnlyNotARealKey kinolune-backup"}
 	case privhelper.OpBackupConfirm:
 		if !strings.EqualFold(req.Backup.Key, "KEY2") {
 			return r, fmt.Errorf("%w: this is not the last group of the key", privhelper.ErrBadRequest)
@@ -446,10 +453,10 @@ func demoLoad() *metrics.Load {
 			photos = 1
 		}
 		use := map[string]metrics.Use{
-			metrics.GroupMedia:  {CPU: 0.01 + film*(0.16+0.05*wave), Memory: uint64((0.4 + 0.7*film) * 1e9), Cache: uint64(film * 2e9)},
+			metrics.GroupMedia:  {CPU: 0.01 + film*(0.04+0.03*wave), Memory: uint64((0.4 + 0.7*film) * 1e9), Cache: uint64(film * 2e9)},
 			metrics.GroupFiles:  {CPU: 0.004 + 0.01*wave, Memory: 9e7, Cache: 6e8},
 			metrics.GroupSystem: {CPU: 0.02 + 0.01*wave, Memory: uint64((1.1 + 0.1*wave) * 1e9)},
-			"app:immich":        {CPU: 0.01 + 0.45*photos, Memory: uint64((1.9 + 1.2*photos) * 1e9), Cache: 4e8},
+			"app:immich":        {CPU: 0.01 + 0.45*photos, Memory: uint64((1.3 + 1.2*photos) * 1e9), Cache: 4e8},
 		}
 		if i > 12*60 {
 			use["app:nextcloud"] = metrics.Use{CPU: 0.015 * wave, Memory: 776e6, Cache: 2e8}

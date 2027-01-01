@@ -371,9 +371,11 @@
 			</array>
 		</dict>
 	</dict>
-	<!-- BUG-481: no ITSAppUsesNonExemptEncryption. With `true` App Store Connect
-	     takes a build only with the code of approved documents; without the key
-	     the owner answers its questions (docs/legal/export-compliance.md). -->
+	<!-- PKG-013: standard algorithms only and no sale in France, so Apple asks
+	     for no documents. Holds only while both are true
+	     (docs/legal/export-compliance.md). -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
