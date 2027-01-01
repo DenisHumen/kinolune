@@ -31,6 +31,7 @@
 //! ```
 
 pub mod backups;
+pub mod closed;
 mod container;
 pub mod fingerprints;
 pub mod genre;
@@ -60,8 +61,8 @@ use std::time::{Duration, Instant};
 
 pub use migrations::{MIGRATIONS, MigrationFile};
 pub use repair::{
-    RepairReport, Restored, file_problems, open_repairing, pre_migration_copy, quick_check,
-    repair_file, repair_open, restore_pre_migration,
+    Opened, RepairReport, Restored, file_problems, open_known, open_repairing, pre_migration_copy,
+    quick_check, repair_file, repair_open, restore_pre_migration,
 };
 pub use rusqlite;
 

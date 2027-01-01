@@ -490,3 +490,147 @@ fn the_copy_from_before_migrations_can_be_put_back() {
         pa_library::latest_version()
     );
 }
+
+/// Breaks the root page of `table` the way a bad disk does: the size and the
+/// time of the file stay.
+fn break_unseen(db: &Path, table: &str) {
+    let changed = std::fs::metadata(db).unwrap().modified().unwrap();
+    let (page_size, root): (i64, i64) = {
+        let conn =
+            Connection::open_with_flags(db, pa_library::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .unwrap();
+        (
+            conn.query_row("PRAGMA page_size", [], |r| r.get(0))
+                .unwrap(),
+            conn.query_row(
+                "SELECT rootpage FROM sqlite_schema WHERE name = ?1",
+                [table],
+                |r| r.get(0),
+            )
+            .unwrap(),
+        )
+    };
+    let mut f = std::fs::OpenOptions::new().write(true).open(db).unwrap();
+    f.seek(SeekFrom::Start(((root - 1) * page_size) as u64))
+        .unwrap();
+    f.write_all(&[0x42, 0xff, 0xff, 0xff]).unwrap();
+    f.sync_all().unwrap();
+    f.set_modified(changed).unwrap();
+}
+
+/// A library with a profile, closed the way the app closes it or dropped.
+fn closed_library(db: &Path, in_order: bool) {
+    let cat = Catalog::open(db).unwrap();
+    cat.create_profile(
+        &ProfileSettings {
+            name: "Sam".into(),
+            ..ProfileSettings::default()
+        },
+        None,
+    )
+    .unwrap();
+    if in_order {
+        assert!(cat.checkpoint().unwrap());
+    }
+}
+
+/// UI-076: a library closed in order opens without the check of the whole
+/// file; the check comes after the first screen and repairs what it finds.
+#[test]
+fn a_library_closed_in_order_is_checked_after_it_is_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    closed_library(&db, true);
+    break_unseen(&db, "file_content_kinds");
+
+    let cat = Catalog::open(&db).unwrap();
+    assert!(cat.take_repair().is_none(), "opened, not read whole");
+    assert!(kept_copies(dir.path(), ".corrupt-").is_empty());
+    assert!(cat.profiles().unwrap().iter().any(|p| p.name == "Sam"));
+
+    let report = cat.check_integrity(false).unwrap().expect("due at once");
+    assert!(report.kept.exists(), "the damaged copy is kept");
+    assert!(cat.profiles().unwrap().iter().any(|p| p.name == "Sam"));
+    assert!(cat.check_integrity(false).unwrap().is_none(), "once a day");
+}
+
+/// A healthy one gets its daily copy with the late check.
+#[test]
+fn the_late_check_makes_the_daily_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    closed_library(&db, true);
+    let copies = || pa_library::backups::list(&db).len();
+    let cat = Catalog::open(&db).unwrap();
+    assert_eq!(copies(), 0, "nothing before the first screen");
+    assert!(cat.check_integrity(false).unwrap().is_none());
+    assert_eq!(copies(), 1);
+}
+
+/// Whatever is not exactly the file that was closed in order is read whole
+/// before it is opened.
+#[test]
+fn any_doubt_checks_the_library_first() {
+    let mark = |db: &Path| db.with_file_name("library.db.closed");
+    let checked_first = |db: &Path| {
+        break_unseen(db, "file_content_kinds");
+        Catalog::open(db).unwrap().take_repair().is_some()
+    };
+
+    // The app was ended: no mark.
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    closed_library(&db, false);
+    assert!(!mark(&db).exists());
+    assert!(checked_first(&db));
+
+    // Ended after an opening that trusted the mark.
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    closed_library(&db, true);
+    drop(Catalog::open(&db).unwrap());
+    assert!(!mark(&db).exists(), "an opening takes the mark away");
+    assert!(checked_first(&db));
+
+    // Written to since.
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    closed_library(&db, true);
+    let kept = std::fs::read(mark(&db)).unwrap();
+    drop(Catalog::open(&db).unwrap());
+    let f = std::fs::OpenOptions::new().write(true).open(&db).unwrap();
+    f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5))
+        .unwrap();
+    drop(f);
+    std::fs::write(mark(&db), &kept).unwrap();
+    assert!(checked_first(&db));
+
+    // Not checked for too long.
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    closed_library(&db, true);
+    let text = std::fs::read_to_string(mark(&db)).unwrap();
+    let (state, _) = text.rsplit_once(' ').unwrap();
+    let old = pa_library::closed::now_ms() - pa_library::closed::TRUSTED_MS;
+    std::fs::write(mark(&db), format!("{state} {old}")).unwrap();
+    assert!(checked_first(&db));
+}
+
+/// A mark of a file that cannot be opened any more does not keep the library
+/// closed: it is repaired like any other.
+#[test]
+fn a_trusted_file_that_does_not_open_is_repaired() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    closed_library(&db, true);
+    {
+        // The day's copy, to go back to.
+        let cat = Catalog::open(&db).unwrap();
+        cat.check_integrity(false).unwrap();
+        assert!(cat.checkpoint().unwrap());
+    }
+    break_unseen(&db, "profiles");
+    let cat = Catalog::open(&db).unwrap();
+    assert!(cat.take_repair().is_some());
+    assert!(cat.profiles().unwrap().iter().any(|p| p.name == "Sam"));
+}

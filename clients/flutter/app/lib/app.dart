@@ -161,6 +161,10 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   final _tvRoot = GlobalKey<TvRootState>();
   final _videoOpening = VideoOpeningWatch();
   final _rootRoutes = RootRoutes();
+
+  /// Where the focus was when App Lock covered the app (BUG-742).
+  FocusNode? _beforeLock;
+  bool _wasLocked = false;
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
   /// UI-040: the Continue row on the home screen of an iPhone or iPad.
@@ -727,6 +731,48 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     child: UpdateBanner(controller: updates, navigatorKey: _navigatorKey),
   );
 
+  /// App Lock takes the focus off the whole app. Nobody gave it back: a
+  /// remote or a keyboard then had nothing to press and no way to move on
+  /// (BUG-742).
+  void _lockSeen(bool locked) {
+    if (locked == _wasLocked) return;
+    _wasLocked = locked;
+    if (locked) {
+      _beforeLock = FocusManager.instance.primaryFocus;
+    } else {
+      _focusAfterLock();
+    }
+  }
+
+  /// In the second frame: in the first the app is only given its focus back.
+  void _focusAfterLock([int frames = 2]) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || _wasLocked) return;
+        if (frames > 1) return _focusAfterLock(frames - 1);
+        final before = _beforeLock;
+        _beforeLock = null;
+        final now = FocusManager.instance.primaryFocus;
+        // Somebody has it already. A navigator that holds it for its pages
+        // is a plain node, not a scope, and is nobody.
+        if (now != null && now is! FocusScopeNode && now.children.isEmpty) {
+          return;
+        }
+        if (before != null &&
+            before is! FocusScopeNode &&
+            (before.context?.mounted ?? false) &&
+            before.canRequestFocus) {
+          return before.requestFocus();
+        }
+        if (_formFactor != FormFactor.tv) return;
+        final top = _rootRoutes.top;
+        if (top == null || top.isFirst && AppShell.focusTvMenu()) return;
+        final at = top is ModalRoute ? top.subtreeContext : null;
+        if (at != null) TvFocus.firstIn(FocusScope.of(at))?.requestFocus();
+      })
+      ..scheduleFrame();
+  }
+
   Widget _app(bool tv, Locale? locale) => MaterialApp(
     title: kAppName,
     navigatorKey: _navigatorKey,
@@ -737,8 +783,8 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: kLocalizationsDelegates,
     debugShowCheckedModeBanner: false,
+    // Always dark, so there is no second theme: making one takes a moment.
     theme: buildKinoluneTheme(_formFactor),
-    darkTheme: buildKinoluneTheme(_formFactor),
     themeMode: ThemeMode.dark,
     scrollBehavior: KScrollBehavior(_formFactor),
     shortcuts: {
@@ -813,6 +859,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                   final locked = _services.loaded && profiles.locked;
                   // UI-081: nor do the menus and shortcuts reach it.
                   AppMenuModel.instance.locked = locked;
+                  _lockSeen(locked);
                   if (locked) {
                     return Stack(
                       children: [
