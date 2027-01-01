@@ -46,6 +46,25 @@ final class AccountUITests: XCTestCase {
         XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
     }
 
+    // BUG-712: an empty Home starts with the sign-in; the ways without an
+    // account are below it.
+    func testSigningInFromAnEmptyHome() {
+        app = XCUIApplication()
+        app.launchArguments += ["-fixture-library-empty", "-fixture-account"]
+        app.launch()
+        let apple = app.buttons["home-empty-apple"]
+        XCTAssertTrue(apple.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["home-empty-google"].exists)
+        XCTAssertLessThan(apple.frame.maxY, app.buttons["home-empty-sources"].frame.minY)
+        press(.down)
+        go(.left, to: apple, most: 2)
+        shot("account-home-empty")
+        press(.select)
+        XCTAssertTrue(app.staticTexts["account-code"].waitForExistence(timeout: 5))
+        press(.menu)
+        XCTAssertTrue(apple.waitForExistence(timeout: 5))
+    }
+
     func testSigningInTheCloudAndDeleting() {
         openSettings(["-fixture-account"])
         press(.down)
