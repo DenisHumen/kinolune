@@ -689,6 +689,19 @@ impl pa_catalog::pa_metadata::http::HttpTransport for Asked {
     }
 }
 
+const PICTURE: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0, 0];
+
+struct OnePicture;
+
+impl pa_imagecache::ImageFetcher for OnePicture {
+    fn fetch(&self, _: &str) -> Result<pa_imagecache::Fetched, pa_imagecache::FetchError> {
+        Ok(pa_imagecache::Fetched {
+            status: 200,
+            body: PICTURE.to_vec(),
+        })
+    }
+}
+
 /// SRV-032: the second device of the household. The server has recognized the
 /// library; the app shows the same and asks no provider anything.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -747,6 +760,13 @@ async fn a_new_device_gets_the_ready_library() {
         .unwrap()
     };
 
+    // SRV-036: a picture the server keeps; nothing here may ask TMDB.
+    let poster = "https://image.tmdb.org/t/p/w342/dune.jpg";
+    let images = data.join(pa_server::media::IMAGE_CACHE_DIR);
+    pa_imagecache::ImageCache::open(&images, Default::default(), Arc::new(OnePicture))
+        .unwrap()
+        .get(poster, None)
+        .unwrap();
     let server = Server::bind(&config, &data).await.unwrap();
     let pin = server.fingerprint().unwrap();
     let catalog = server.media().catalog().clone();
@@ -815,6 +835,13 @@ async fn a_new_device_gets_the_ready_library() {
         assert_eq!(dune.overview.as_deref(), Some("Пустынная планета."));
         assert!(dune.poster_url.is_some());
         assert!(!own.is_empty(), "kept for when the server is off");
+
+        // So does the picture, and no other address is asked for anybody.
+        let app = Arc::new(app);
+        let pictures = pa_catalog::ServerPictures::new(&app);
+        assert_eq!(pictures.get(poster).as_deref(), Some(PICTURE));
+        let picture = |url: &str| manager.kinolune(source.id).unwrap().client().picture(url);
+        assert_eq!(picture("https://127.0.0.1/a.jpg").unwrap(), None);
 
         // Only what is about films leaves the server.
         let client = manager.kinolune(source.id).unwrap();
