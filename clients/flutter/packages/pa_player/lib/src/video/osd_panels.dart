@@ -26,6 +26,7 @@ import '../ui/focus_button.dart';
 import '../ui/focus_look.dart';
 import '../ui/min_tap_target.dart';
 import '../ui/tokens.dart';
+import '../ui/whole_words.dart';
 import 'osd_controller.dart';
 import 'osd_model.dart';
 import 'osd_overlays.dart' show OsdSidePanelLabels;
@@ -551,9 +552,8 @@ class OsdSidePanel extends StatelessWidget {
               valueKey: const ValueKey('audio-delay-value'),
               moreKey: const ValueKey('audio-delay-later'),
               label: l.audioDelay,
-              value: PlayerBarStrings.of(
-                context,
-              ).shift(s.audioDelay, digits: 2),
+              value: PlayerBarStrings.of(context)
+                  .shift(s.audioDelay, digits: 2),
               lessTooltip: l.soundEarlier,
               moreTooltip: l.soundLater,
               onLess: () => set(s.audioDelay - audioDelayStep),
@@ -1661,10 +1661,9 @@ class _Stepper extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: WholeWords(
               label,
               maxLines: 2,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(color: PaTokens.text, fontSize: 15),
             ),
           ),
@@ -1815,9 +1814,8 @@ class _TrackTabsState extends State<_TrackTabs> {
         children: [
           if (at >= 0)
             AnimatedPositionedDirectional(
-              duration: PaMotion.of(
-                context,
-              ).duration(const Duration(milliseconds: 280)),
+              duration: PaMotion.of(context)
+                  .duration(const Duration(milliseconds: 280)),
               curve: Curves.easeOutCubic,
               start: starts[at],
               width: words[at] + 2 * _pad,

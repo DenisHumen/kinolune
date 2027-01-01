@@ -4,6 +4,7 @@ import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../ui/focus_button.dart';
 import '../ui/tokens.dart';
+import '../ui/whole_words.dart';
 import 'player_prompts.dart';
 import 'sleep_timer.dart';
 import 'sleep_timer_strings.dart';
@@ -105,10 +106,9 @@ class _AskStepper extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: WholeWords(
               l.askAfter,
               maxLines: 2,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(color: PaTokens.text, fontSize: 15),
             ),
           ),
@@ -244,9 +244,8 @@ class StillWatchingPrompt extends StatelessWidget {
                 Text(
                   l.askDetail(l.episodes(controller.autoplaysInRow), seconds),
                   key: const ValueKey('still-watching-detail'),
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: PaTokens.textSecondary,
-                  ),
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: PaTokens.textSecondary),
                 ),
                 const SizedBox(height: 20),
                 Wrap(
