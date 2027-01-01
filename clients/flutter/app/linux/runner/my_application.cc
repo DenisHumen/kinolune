@@ -177,6 +177,15 @@ static gboolean use_header_bar() {
 static void links_method_cb(FlMethodChannel* channel, FlMethodCall* call,
                             gpointer user_data) {
   MyApplication* self = MY_APPLICATION(user_data);
+  if (g_strcmp0(fl_method_call_get_name(call), "front") == 0) {
+    // SUB-052: signed in in the browser. Under Wayland the desktop may say
+    // that the window is ready instead of raising it.
+    if (self->window != nullptr) {
+      gtk_window_present(self->window);
+    }
+    fl_method_call_respond_success(call, nullptr, nullptr);
+    return;
+  }
   if (g_strcmp0(fl_method_call_get_name(call), "take") != 0) {
     fl_method_call_respond_not_implemented(call, nullptr);
     return;

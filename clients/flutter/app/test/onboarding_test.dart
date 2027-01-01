@@ -157,6 +157,24 @@ void main() {
     expect(find.byKey(const ValueKey('onboarding-back')), findsNothing);
   });
 
+  testWidgets('let in by the own devices and closed before «Watch»: the next '
+      'start does not ask again (BUG-715)', (tester) async {
+    final prefs = MemoryPreferences();
+    final sync = FakeDeviceSync(id: 'knew', name: 'New one');
+    final services = await _services(prefs: prefs, sync: sync);
+    await _start(tester, services);
+    expect(prefs.values[Preferences.onboardingDone], isNull);
+    await sync.connectServer(
+      address: 'https://192.168.1.50:8487',
+      serverId: 'nas',
+      code: '123456',
+    );
+    await settle(tester, 6);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(prefs.values[Preferences.onboardingDone], 'true');
+    expect((await _services(prefs: prefs)).onboardingPending, isFalse);
+  });
+
   testWidgets('Skip ends the setup and it is not shown again', (tester) async {
     final prefs = MemoryPreferences();
     final services = await _services(prefs: prefs);

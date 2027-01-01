@@ -490,6 +490,9 @@ class _Busy extends StatelessWidget {
 /// A view of the system lies over the picture of Flutter: a window opened on
 /// the page neither blurs it nor covers it evenly (BUG-499). So under a
 /// window a picture of the same button stands in its place.
+///
+/// On a Mac the picture stands there always: VoiceOver sees only the view of
+/// the system there and nothing else of the page (BUG-714).
 class _AppleOwnButton extends StatefulWidget {
   const _AppleOwnButton({
     required this.height,
@@ -510,6 +513,9 @@ class _AppleOwnButton extends StatefulWidget {
 class _AppleOwnButtonState extends State<_AppleOwnButton> {
   Uint8List? _picture;
 
+  /// The system gave no picture.
+  bool _none = false;
+
   /// What [_picture] was asked for.
   (Size, double, double, Locale?)? _asked;
 
@@ -522,12 +528,17 @@ class _AppleOwnButtonState extends State<_AppleOwnButton> {
       radius: widget.radius,
       scale: scale,
     );
-    if (mounted && asked == _asked) setState(() => _picture = picture);
+    if (!mounted || asked != _asked) return;
+    setState(() {
+      _picture = picture;
+      _none = picture == null;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final covered = !(ModalRoute.isCurrentOf(context) ?? true);
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
     final scale = MediaQuery.devicePixelRatioOf(context);
     final language = Localizations.maybeLocaleOf(context);
     return SizedBox(
@@ -549,7 +560,8 @@ class _AppleOwnButtonState extends State<_AppleOwnButton> {
                       fit: BoxFit.fill,
                       gaplessPlayback: true,
                     ),
-                  if (picture == null || !covered) _system(context),
+                  if (mac ? _none : picture == null || !covered)
+                    _system(context),
                   if (widget.busy)
                     const Align(
                       alignment: AlignmentDirectional.centerEnd,
