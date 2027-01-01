@@ -153,8 +153,15 @@ impl CoreTrickplay {
         duration_ms: Option<u64>,
     ) -> Result<CoreTrickplaySession, TrickplayError> {
         let media = self.media(source_id, &rel_path, duration_ms)?;
+        // BUG-750: outside the home the film needs the link for itself;
+        // previews that are there already cost next to nothing.
+        let found_only = self.opener.pace(source_id) == pa_sources::film_first::Pace::NotNow;
         Ok(CoreTrickplaySession {
-            inner: self.service.prepare(media),
+            inner: if found_only {
+                self.service.prepare_found(media)
+            } else {
+                self.service.prepare(media)
+            },
         })
     }
 

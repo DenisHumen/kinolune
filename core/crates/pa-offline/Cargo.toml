@@ -18,6 +18,7 @@ pa-catalog = { path = "../pa-catalog" }
 pa-jobs = { path = "../pa-jobs" }
 pa-library = { path = "../pa-library" }
 pa-storage = { path = "../pa-storage" }
+pa-sources = { path = "../pa-sources" }
 pa-vfs = { path = "../pa-vfs" }
 serde.workspace = true
 serde_json.workspace = true
@@ -26,5 +27,4 @@ thiserror.workspace = true
 [dev-dependencies]
 pa-proxy = { path = "../pa-proxy" }
 pa-secrets = { path = "../pa-secrets" }
-pa-sources = { path = "../pa-sources" }
 tempfile.workspace = true

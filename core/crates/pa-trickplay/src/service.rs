@@ -416,6 +416,24 @@ impl Trickplay {
     /// last release stops an unfinished generation.
     #[must_use]
     pub fn prepare(&self, media: Media) -> Arc<Session> {
+        self.prepare_with(media, self.options())
+    }
+
+    /// As [`prepare`](Self::prepare), but only previews that are there
+    /// already: nothing is generated (BUG-750: a film outside the home needs
+    /// its link for itself).
+    #[must_use]
+    pub fn prepare_found(&self, media: Media) -> Arc<Session> {
+        self.prepare_with(
+            media,
+            TrickplayOptions {
+                generate: false,
+                ..self.options()
+            },
+        )
+    }
+
+    fn prepare_with(&self, media: Media, options: TrickplayOptions) -> Arc<Session> {
         let mut sessions = self
             .sessions
             .lock()
@@ -435,7 +453,6 @@ impl Trickplay {
 
         let worker = Arc::clone(&session);
         let cache = Arc::clone(&self.cache);
-        let options = self.options();
         let ffmpeg = self.ffmpeg;
         let spawned = std::thread::Builder::new()
             .name("trickplay".into())

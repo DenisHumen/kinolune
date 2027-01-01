@@ -22,6 +22,7 @@ import 'api/entitlements.dart';
 import 'api/episodes.dart';
 import 'api/events.dart';
 import 'api/files.dart';
+import 'api/film_first.dart';
 import 'api/folder_rules.dart';
 import 'api/for_you.dart';
 import 'api/franchise.dart';

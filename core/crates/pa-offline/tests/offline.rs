@@ -597,6 +597,35 @@ fn wifi_only_waits_on_a_metered_network() {
     wait_for(&env, job, JobState::Done);
 }
 
+/// BUG-750. What the app tells is of the whole process: a process of its
+/// own, so that the other tests do not wait.
+#[test]
+fn a_film_watched_outside_goes_before_a_download() {
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "film_child_entry", "--ignored", "--nocapture"])
+        .status()
+        .unwrap();
+    assert!(child.success());
+}
+
+#[test]
+#[ignore = "run by a_film_watched_outside_goes_before_a_download"]
+fn film_child_entry() {
+    let (_dir, env, _) = movie_env(200_000);
+    pa_sources::film_first::tell(true, true);
+    let job = env
+        .offline
+        .download(&Selection::Item(movie(&env)), &DownloadOptions::default())
+        .unwrap()[0];
+    env.queue.run_until_idle(Duration::from_secs(1)).unwrap();
+    let waiting = env.queue.get(job).unwrap();
+    pa_sources::film_first::tell(false, true);
+    assert_ne!(waiting.state, JobState::Done);
+    assert_eq!(waiting.error, None, "waiting is not a failure");
+    // The film is over: the download goes on by itself.
+    wait_for(&env, job, JobState::Done);
+}
+
 #[test]
 fn the_folder_does_not_move_under_copies_and_local_items_are_refused() {
     let (dir, env, _) = movie_env(100_000);

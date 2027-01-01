@@ -20,6 +20,7 @@ pub mod entitlements;
 pub mod episodes;
 pub mod events;
 pub mod files;
+pub mod film_first;
 pub mod folder_rules;
 pub mod for_you;
 pub mod franchise;
