@@ -146,7 +146,10 @@ browser() {
 
 # Below a storage: beside them is the system disk.
 film_sum() { vm "find /var/srv/media -mindepth 3 -name '${FILM}' -not -path '*/.*' -exec sha256sum {} + | cut -d' ' -f1"; }
-browser ui_first_film.py || die "the way to the first film failed (screenshots in ${OUT})"
+browser ui_first_film.py || {
+    vm "journalctl -b -o short-precise --no-pager" > "${OUT}/first-journal.txt" || true
+    die "the way to the first film failed (screenshots and the journal in ${OUT})"
+}
 SUM="$(sha256sum "${OUT}/${FILM}" | cut -d' ' -f1)"
 [[ "$(film_sum)" == "${SUM}" ]] || die "the film is not in the storage as it was sent"
 # The browser of the test is Ukrainian (BUG-771).
