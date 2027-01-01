@@ -9,12 +9,13 @@ max_gb="${WARM_MAX_GB:-30}"
 
 for d in target hook; do
   dir="$KR_CACHE/pr-$d"
-  used=$(($(du -sk "$dir" 2>/dev/null | cut -f1) / 1048576))
+  mkdir -p "$dir"
+  used=$(($(du -sk "$dir" | cut -f1) / 1048576))
   if [ "$used" -gt "$max_gb" ]; then
     echo "$dir: $used GiB, dropped"
     rm -rf "${dir:?}"
+    mkdir -p "$dir"
   fi
-  mkdir -p "$dir"
 done
 echo "CARGO_TARGET_DIR=$KR_CACHE/pr-target" >> "$GITHUB_ENV"
 
