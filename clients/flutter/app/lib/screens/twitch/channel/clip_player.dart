@@ -23,6 +23,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:pa_player/pa_player.dart' show PhoneTurn;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../integration/player.dart' show SystemPip;
@@ -266,12 +267,7 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
       if (!mounted) return;
       _phone = FormFactorScope.of(context) == FormFactor.phone;
       if (_phone) {
-        unawaited(
-          SystemChrome.setPreferredOrientations(const [
-            DeviceOrientation.landscapeLeft,
-            DeviceOrientation.landscapeRight,
-          ]),
-        );
+        PhoneTurn.hold(PhoneTurn.onSide, MediaQuery.sizeOf(context));
       }
     });
   }
@@ -314,7 +310,7 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
   @override
   void dispose() {
     SystemPip.instance.dismissals.removeListener(_onWindowClosed);
-    if (_phone) unawaited(SystemChrome.setPreferredOrientations(const []));
+    if (_phone) PhoneTurn.release();
     _surface?.dispose();
     super.dispose();
   }

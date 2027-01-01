@@ -28,12 +28,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
     show
+        formatSleepRemaining,
+        PhoneTurn,
         SleepTimerController,
         SleepTimerHost,
         SleepTimerMenu,
         SleepTimerStrings,
-        SleepTimerWarning,
-        formatSleepRemaining;
+        SleepTimerWarning;
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
@@ -326,12 +327,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
       // Twitch: the embed is at least 400×300; a phone shows it landscape.
       _phone = FormFactorScope.of(context) == FormFactor.phone;
       if (_phone) {
-        unawaited(
-          SystemChrome.setPreferredOrientations(const [
-            DeviceOrientation.landscapeLeft,
-            DeviceOrientation.landscapeRight,
-          ]),
-        );
+        PhoneTurn.hold(PhoneTurn.onSide, MediaQuery.sizeOf(context));
       }
     });
   }
@@ -668,7 +664,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
     final twitch = _services.twitch;
     unawaited(_session.close().then((_) => twitch.progressChanged()));
     _surface.dispose();
-    if (_phone) unawaited(SystemChrome.setPreferredOrientations(const []));
+    if (_phone) PhoneTurn.release();
     // Not now: its listeners may not rebuild while the tree is locked.
     scheduleMicrotask(() => unawaited(closeWindowFullscreen(this)));
     // The panel owns the chat controller; the feed is ours.
