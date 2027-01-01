@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS (DIST-027): the personal folders have a btrfs subvolume of their
+# own on the system disk, with versions. It is mounted here at every boot,
+# made and filled from /var the first time. Without it (no btrfs, an error)
+# the folders are plain ones in /var, and the next boot takes them over.
+[Unit]
+Description=Kinolune OS: personal folders
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/admin
+RequiresMountsFor=/var/srv
+After=systemd-tmpfiles-setup.service
+Before=alpha-samba-config.service smb.service alpha-media.service alpha-admin.service alpha-snapshots.service alpha-backups.service
+Wants=systemd-tmpfiles-setup.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/alpha/alpha-admin-priv personal-folders
+# A restore of all the folders stops it and starts it again.
+ExecStop=-/usr/bin/umount /var/srv/users
+TimeoutStartSec=6h
+
+[Install]
+WantedBy=multi-user.target

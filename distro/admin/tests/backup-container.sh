@@ -15,7 +15,7 @@
 # numbers. Then Samba shows the versions
 # (tests/previous_versions.sh, smbclient). 15 to 40 minutes, mostly waiting for
 # disks.
-# RUN=regexp runs only those Go tests.
+# RUN=regexp runs only those Go tests, SAMBA=1 the Samba part after them too.
 # ENGINE=docker|podman, NAME=container name, KEEP=1 leaves the container.
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
@@ -27,7 +27,7 @@ NAME="${NAME:-alpha-admin-backup-test}"
 log "Starting ${BASE_IMAGE%%@*} container ${NAME}"
 # btrfs images need a real filesystem under them, not overlayfs.
 "${ENGINE}" run -d --name "${NAME}" --privileged -v "${DISTRO_DIR}:/src/distro:ro" -v /var/lab "${BASE_IMAGE}" sleep infinity >/dev/null
-"${ENGINE}" exec -i -e "RUN=${RUN:-.}" "${NAME}" bash -s <<'EOF'
+"${ENGINE}" exec -i -e "RUN=${RUN:-.}" -e "SAMBA=${SAMBA:-0}" "${NAME}" bash -s <<'EOF'
 set -euo pipefail
 # The tests take more loop devices than the container saw when it started.
 for i in $(seq 0 63); do [[ -e "/dev/loop$i" ]] || mknod "/dev/loop$i" b 7 "$i"; done
@@ -58,7 +58,7 @@ ALPHA_BTRFS_TEST=1 ALPHA_S3_TEST="http://127.0.0.1:8098 bucket AKTEST kinolune-l
 if grep -q -- '^--- SKIP\|FAIL' /var/lab/go.log; then exit 1; fi
 # Our key is for files only, and it is there once.
 [[ "$(grep -c '^restrict ssh-ed25519 ' /home/backup-lab/.ssh/authorized_keys)" == "$(wc -l </home/backup-lab/.ssh/authorized_keys)" ]]
-[[ "${RUN}" == . ]] || exit 0
+[[ "${RUN}" == . || "${SAMBA}" == 1 ]] || exit 0
 bash tests/previous_versions.sh /src/distro/rootfs
 EOF
 log "ALL CHECKS PASSED"

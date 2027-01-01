@@ -30,6 +30,7 @@ enable alpha-notify.service
 enable alpha-pool-health.timer
 # DIST-027: versions of files and backups.
 enable alpha-admin-backup.socket
+enable kinolune-personal-folders.service
 enable alpha-snapshots.timer
 enable alpha-backups.timer
 enable kinolune-archives.timer

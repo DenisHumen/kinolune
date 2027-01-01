@@ -24,7 +24,7 @@ const at = (x) => (x ? dateTime(x) : '—');
 
 /** "users", "tank/photos" → words. */
 export function sourceWord(src) {
-  if (src === 'users') return t('bk.src_users');
+  if (src === 'users' || src === '@system/users') return t('bk.src_users');
   const [name, sv] = String(src).split('/');
   const pool = poolTitle(name);
   return ({ media: t('bk.src_media', { pool }), photos: t('bk.src_photos', { pool }), shares: t('bk.src_shares', { pool }) })[sv] || src;

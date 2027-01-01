@@ -876,6 +876,7 @@
   "bk.title": "Backups",
   "bk.one": "Backup",
   "bk.versions": "Versions of files",
+  "pool.system": "System disk",
   "bk.src_users": "Personal folders",
   "bk.src_media": "Media · {pool}",
   "bk.src_photos": "Photos · {pool}",

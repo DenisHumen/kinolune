@@ -205,6 +205,8 @@ def first(m, state):
     need(not m.sh("ls -A /var/srv/pools/tank /var/srv/media/tank /var/lib/alpha/backup | grep -E 'kinolune-restore|-new-|pending-'", False), "a restore left something")
     ok("the web admin restores a file beside the new one, replaces a folder and puts the whole folder back; the state before stays a version")
 
+    personal(m)
+
     # Data for the backups: people, photos, a film.
     m.put("letter of anna\n", "anna/letter.txt", "Users")
     m.put("plan of boris\n", "boris/plan.txt", "Users", "boris")
@@ -232,8 +234,81 @@ def first(m, state):
         ok(f"{kind}: {st['copies'][0]['files']} files copied, checked and tried; warnings {t.get('warnings', [])}; the disk is not mounted")
     need(m.backup(state["s3"]["id"])["warnings"] == ["http", "can_delete_versions"], "warnings about the S3 key")
     state["disk"] = uuid
+    other_nas(m, state, plan)
     in_doubt(m, state, disk)
     m.no_denials()
+
+
+def gmt_of(snap):
+    return re.sub(r"(....)(..)(..)T(..)(..)(..)Z", r"@GMT-\1.\2.\3-\4.\5.\6", snap)
+
+
+def personal(m):
+    """The personal folders have a subvolume and versions of their own."""
+    need(m.sh("systemctl is-active kinolune-personal-folders.service") == "active", m.sh("systemctl status kinolune-personal-folders.service --no-pager", False))
+    need("@users" in m.sh("findmnt -no SOURCE /var/srv/users") and "samba_share_t" in m.sh("ls -Zd /var/srv/users"), "the personal folders are not on their subvolume")
+    need(m.sh("stat -c %a /var/srv/system/users") == m.sh("stat -c %a /var/srv/users"), "rights of the folder")
+    m.put("dear diary\n", "anna/diary.txt", "Users")
+    m.sh("systemctl start alpha-snapshots.service")
+    subs = {s["pool"]: s for s in m.api.call("GET", "/api/v1/snapshots", want=200)["subvolumes"]}
+    need(subs.get("@system", {}).get("snapshots"), f"no version of the personal folders: {subs}")
+    snap = subs["@system"]["snapshots"][0]["id"]
+    m.put("another diary\n", "anna/diary.txt", "Users")
+    _, out = m.smb("allinfo anna/diary.txt", "Users")
+    need(gmt_of(snap) in out, f"no previous version of a personal file: {out}")
+    need(m.get(f"{gmt_of(snap)}/anna/diary.txt", "Users") == "dear diary\n", "another previous version")
+    code, out = m.smb(f'get "{gmt_of(snap)}/anna/diary.txt" /dev/null', "Users", "boris")
+    need(code != 0 and "NT_STATUS" in out, f"boris reads an old file of anna: {out}")
+    r = m.api.call("POST", "/api/v1/restore/subvolume", {"pool": "@system", "subvolume": "users", "snapshot": snap, "admin_password": PW}, 200)
+    need(m.get("anna/diary.txt", "Users") == "dear diary\n" and r["saved"], "the personal folders were not put back")
+    need(m.sh("systemctl is-active kinolune-personal-folders smb alpha-media").split() == ["active"] * 3, "services after putting back")
+    ok("personal folders: a version every hour, seen by their owner only, all of them put back")
+
+
+SERVER_CERT = "for i in $(seq 30); do c=$(openssl s_client -connect 127.0.0.1:8487 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256) && break; sleep 2; done; echo $c"
+
+
+def other_nas(m, state, plan):
+    """A copy to another NAS over SFTP, with what the media server knows."""
+    host, port = m.a.sftp.rsplit(":", 1)
+    with open(m.a.sftp_password, encoding="utf-8") as f:
+        password = f.read().strip()
+    at = {"kind": "sftp", "host": host, "port": int(port), "user": "backup-lab", "path": "kinolune"}
+    key = m.api.call("POST", "/api/v1/backups/host", {"host": host, "port": int(port)}, 200)
+    need(key["fingerprint"].startswith("SHA256:"), f"{key}")
+    m.sh("echo kept > /var/lib/alpha-media/e2e-marker && chown --reference=/var/lib/alpha-media/. /var/lib/alpha-media/e2e-marker")
+    state["cert"] = m.sh(SERVER_CERT)
+    need("=" in state["cert"], "the media server does not answer")
+    r = m.api.call("POST", "/api/v1/backups", {"name": "nas", **at, "host_key": key["host_key"], "password": password, **plan, "sources": ["users", "server"]}, 201)
+    t, code = r["target"], r["recovery_key"]
+    m.api.call("POST", f"/api/v1/backups/{t['id']}/confirm", {"group": code[-4:].lower()}, 204)
+    st = m.run(t["id"])
+    need(not st.get("error") and len(st["copies"]) == 1, f"sftp: {st}")
+    need(not m.sh(f"grep -rlF {password} /var/lib/alpha /var/log 2>/dev/null; journalctl -b | grep -F {password}", False), "the password of the other NAS stayed here")
+    state["sftp"] = {"id": t["id"], "key": code, "at": at}
+    ok(f"another NAS over SFTP: {st['copies'][0]['files']} files with the media server's; its password is not kept")
+
+
+def from_other_nas(m, state, plan):
+    """The media server of the lost machine comes back from the other NAS."""
+    at = state["sftp"]["at"]
+    need(m.sh(SERVER_CERT) != state["cert"], "the new media server has the old certificate: nothing is proved")
+    key = m.api.call("POST", "/api/v1/backups/host", {"host": at["host"], "port": at["port"]}, 200)["host_key"]
+    with open(m.a.sftp_password, encoding="utf-8") as f:
+        password = f.read().strip()
+    t = m.api.call("POST", "/api/v1/backups/connect", {**plan, **at, "name": "nas", "host_key": key, "password": password, "recovery_key": state["sftp"]["key"]}, 201)["target"]
+    rid = m.api.call("POST", "/api/v1/restore/backup", {"target": t["id"], "copy": t["status"]["copies"][0]["id"], "source": "server", "admin_password": PW}, 202)["id"]
+    for _ in range(150):
+        r = next(x for x in m.api.call("GET", "/api/v1/backups", want=200)["restores"] if x["id"] == rid)
+        if r["state"] in ("done", "failed"):
+            break
+        time.sleep(2)
+    need(r["state"] == "done", f"{r} " + m.sh(f"journalctl -u alpha-restore@{rid} -u alpha-media --no-pager | tail -40", False))
+    need(m.sh("cat /var/lib/alpha-media/e2e-marker") == "kept" and m.sh(SERVER_CERT) == state["cert"], "another media server")
+    need(m.sh("systemctl is-active alpha-media") == "active", "the media server is down")
+    m.sh("systemctl restart alpha-media")
+    need(m.sh(SERVER_CERT) == state["cert"], "the media server lost its keys after a restart")
+    ok("the media server is back from the other NAS on a new machine, with its own certificate")
 
 
 def in_doubt(m, state, disk):
@@ -346,12 +421,13 @@ def second(m, state):
     need(code != 0, "anna reads the restored folder of boris")
     need(m.notices().get("restore_done"), "no notice about the restore")
     ok("the owners read their files over SMB, others do not")
+    from_other_nas(m, state, plan)
     m.no_denials()
 
 
 def main():
     p = argparse.ArgumentParser()
-    for x in ("--admin", "--smb-port", "--s3", "--state", "--ssh"):
+    for x in ("--admin", "--smb-port", "--s3", "--sftp", "--sftp-password", "--state", "--ssh"):
         p.add_argument(x, required=True)
     p.add_argument("step", choices=["first", "s3-down", "s3-up", "second"])
     a = p.parse_args()

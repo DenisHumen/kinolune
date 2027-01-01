@@ -10,6 +10,9 @@
 //	                               users' folders (alpha-samba-config.service)
 //	alpha-admin-priv snapshots     make due snapshots, clean old ones
 //	                               (alpha-snapshots.timer, DIST-027)
+//	alpha-admin-priv personal-folders  mount the personal folders, which
+//	                               have versions of their own
+//	                               (kinolune-personal-folders.service)
 //	alpha-admin-priv backups       start due backups (alpha-backups.timer)
 //	alpha-admin-priv backup ID     one backup job (alpha-backup@ID.service)
 //	alpha-admin-priv restore ID    one restore (alpha-restore@ID.service)
@@ -103,6 +106,9 @@ var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string)
 	"snapshots": func(ctx context.Context, h *privhelper.Helper, _ string) error {
 		h.TidyFolders(ctx)
 		return h.SnapshotManager(ctx).Tick(ctx)
+	},
+	"personal-folders": func(ctx context.Context, h *privhelper.Helper, _ string) error {
+		return h.SnapshotManager(ctx).MountUsers(ctx)
 	},
 	// Shared folders (DIST-047).
 	"move-folder":  func(ctx context.Context, h *privhelper.Helper, id string) error { return h.MoveFolder(ctx, id) },

@@ -906,7 +906,9 @@ func (m *Manager) Sources() []string {
 		out = append(out, SourceServer)
 	}
 	for _, s := range m.Snapshots.List() {
-		out = append(out, s.Pool+"/"+s.Subvolume)
+		if s.Pool != snapshots.SystemPool { // SourceUsers
+			out = append(out, s.Pool+"/"+s.Subvolume)
+		}
 	}
 	return out
 }

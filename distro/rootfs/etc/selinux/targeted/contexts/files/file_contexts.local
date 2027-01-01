@@ -2,4 +2,5 @@
 # Kinolune OS (DIST-018): the Samba shares. /srv is a symlink to var/srv.
 /var/srv/media(/.*)?	system_u:object_r:samba_share_t:s0
 /var/srv/users(/.*)?	system_u:object_r:samba_share_t:s0
+/var/srv/system(/.*)?	system_u:object_r:samba_share_t:s0
 /var/srv/timemachine(/.*)?	system_u:object_r:samba_share_t:s0

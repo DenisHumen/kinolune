@@ -11,6 +11,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 )
@@ -122,7 +123,7 @@ func (h *Helper) SnapshotManager(ctx context.Context) *snapshots.Manager {
 	if h.Snapshots != nil {
 		return h.Snapshots
 	}
-	return &snapshots.Manager{Run: h.Run, Paths: h.Storage, Dir: snapshots.DefaultDir, Log: h.log(), Notices: notices(ctx, h.log())}
+	return &snapshots.Manager{Run: h.Run, Paths: h.Storage, Dir: snapshots.DefaultDir, System: snapshots.SystemDir, Users: samba.UsersDir, Log: h.log(), Notices: notices(ctx, h.log())}
 }
 
 // BackupManager of the real system.
@@ -152,7 +153,7 @@ func (h *Helper) snapshotOp(ctx context.Context, req Request) (resp Response, er
 		}
 		err = m.Locked(ctx, func() error { return m.SetPolicy(req.Pool, req.Subvolume, *req.Policy) })
 	case OpSnapshotResume:
-		if err := storage.ValidName(req.Pool); err != nil {
+		if err := storage.ValidName(req.Pool); err != nil && req.Pool != snapshots.SystemPool {
 			return resp, fail(CodeBadRequest, "%v", err)
 		}
 		err = m.Locked(ctx, func() error { return m.Resume(req.Pool) })

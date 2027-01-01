@@ -876,6 +876,7 @@
   "bk.title": "Резервные копии",
   "bk.one": "Резервная копия",
   "bk.versions": "Версии файлов",
+  "pool.system": "Системный диск",
   "bk.src_users": "Личные папки",
   "bk.src_media": "Медиатека · {pool}",
   "bk.src_photos": "Фото · {pool}",
