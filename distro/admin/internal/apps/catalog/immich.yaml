@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Immich
+services:
+  server:
+    image: ghcr.io/immich-app/immich-server:v4
+    ports: ["2283:2283"]
+    environment:
+      DB_HOSTNAME: database
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${password:db}
+      DB_DATABASE_NAME: immich
+      REDIS_HOSTNAME: cache
+      IMMICH_MACHINE_LEARNING_URL: http://learning:3003
+    volumes:
+      - photos:/data
+      - ${folder:photos}:/mnt/photos:ro
+    depends_on:
+      database: { condition: service_healthy }
+      cache: { condition: service_started }
+  learning:
+    image: ghcr.io/immich-app/immich-machine-learning:v4
+    volumes: ["models:/cache"]
+  cache:
+    image: docker.io/valkey/valkey:9
+  database:
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+    environment:
+      POSTGRES_PASSWORD: ${password:db}
+      POSTGRES_USER: postgres
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: --data-checksums
+    volumes: ["database:/var/lib/postgresql"]
+    shm_size: 128mb
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "immich"]
+      interval: 10s
+      start_period: 300s
+x-kinolune:
+  category: photos
+  license: AGPL-3.0
+  site: https://immich.app
+  web: { port: 2283 }
+  memory: 4g
+  about:
+    en: Photos and videos from your phones, with search by people and places.
+    ru: Фото и видео с телефонов, поиск по людям и местам.
+    uk: Фото та відео з телефонів, пошук за людьми та місцями.
+  folders:
+    photos:
+      optional: true
+      en: Photos you already have. Immich shows them and changes nothing.
+      ru: Фотографии, которые у вас уже есть. Immich их показывает и ничего не меняет.
+      uk: Фотографії, які у вас уже є. Immich їх показує й нічого не змінює.
