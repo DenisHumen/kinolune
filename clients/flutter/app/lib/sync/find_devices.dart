@@ -253,6 +253,8 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
   }
 
   void _joined() {
+    // SUB-051: the account let it in, whoever heard of it first.
+    if (widget.cloudSync?.keys ?? false) _home = false;
     _turn++;
     _patience?.cancel();
     widget.cloudSync?.searching = false;

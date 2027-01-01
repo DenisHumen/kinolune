@@ -95,7 +95,7 @@ class _HomeOwnDevicesState extends State<HomeOwnDevices> {
       listenable: Listenable.merge([cloud]),
       builder: (context, _) {
         final Widget card;
-        if (cloud != null && cloud.asks) {
+        if (cloud != null && (cloud.asks || cloud.waits)) {
           card = AccountStepCard(cloud: cloud);
         } else if (cloud != null && cloud.news != CloudNews.none) {
           card = CloudNewsCard(cloud: cloud);
@@ -162,6 +162,21 @@ class AccountStepCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    if (cloud.step == AccountStep.waiting) {
+      return _Card(
+        key: const ValueKey('account-waits'),
+        icon: Icons.devices_rounded,
+        title: l.findDevicesNobody,
+        body: l.findDevicesNobodyPlus,
+        actions: [
+          KButton(
+            key: const ValueKey('account-step-later'),
+            label: l.familyJoinOfferLater,
+            onPressed: cloud.later,
+          ),
+        ],
+      );
+    }
     final move = cloud.step == AccountStep.separate;
     return _Card(
       key: ValueKey(move ? 'account-move' : 'account-keys-ask'),

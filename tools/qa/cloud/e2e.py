@@ -592,7 +592,7 @@ def chat(r: Run) -> None:
     until("the account has the key again", lambda: tv("step")["keys"], 30)
 
     # Another account, with Kinolune+ and a family of its own.
-    other = r.device("Stranger")
+    other = r.device("Outsider")
     other.sign_in(f"{r.login}-other")
     other("redeem", code=r.stand("gift", "1"))
     other("chat_sync", on=True)
@@ -807,7 +807,8 @@ def no_plus(r: Run) -> None:
     free("round")
     time.sleep(6)
     # The account itself may be read: its photo is looked for after a sign-in.
-    asked = [x for x in free.proxy.log if x[0] >= since and (x[1], x[2]) != ("GET", "/v1/account")]
+    asked = [x for x in free.proxy.log if x[0] >= since
+             and not (x[1] == "GET" and (x[2] == "/v1/account" or x[2].startswith("/v1/account/avatar/")))]
     check("no requests without the subscription", not asked, asked)
     check("and it says what is missing", free("state")["cloud"]["blocked"] == "plus_required", free("state"))
 
