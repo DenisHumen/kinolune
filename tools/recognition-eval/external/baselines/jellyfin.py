@@ -60,12 +60,12 @@ def is_film(work):
     return work.get("kind") == "movie" or tmdb.startswith("movie:")
 
 
-def layout(cases):
+def layout(cases, kind_of=library_type):
     """(case, layer, type) with no two cases of a layer sharing a path."""
     layers = []  # list of sets of "type/path"
     out = []
     for case in cases:
-        lib = library_type(case)
+        lib = kind_of(case)
         keys = {f"{lib}/{f['path']}" for f in case["input"]["files"]}
         for n, used in enumerate(layers):
             if not (used & keys):
@@ -108,22 +108,26 @@ def ffmpeg_cmd(dest, file, ext, srt):
     return cmd
 
 
-def cmd_stubs(args):
-    rows = layout(read_cases(args.corpus))
+def plan_stubs(cases, kind_of=library_type):
+    """(manifest, [(stub path, corpus file, extension)]) for the layout above."""
     manifest = {"files": {}, "libraries": set()}
     jobs = []
-    for case, n, lib in rows:
+    for case, n, lib in layout(cases, kind_of):
         for file in case["input"]["files"]:
             rel = f"L{n}/{lib}/{file['path']}"
             manifest["files"][rel] = {"case": case["id"], "path": file["path"]}
             manifest["libraries"].add((f"L{n}", lib, file["path"].split("/", 1)[0]))
-            dest = os.path.join(args.out, rel)
             ext = file["path"].rsplit(".", 1)[-1].lower() if "." in file["path"] else ""
-            jobs.append((dest, file, ext))
+            jobs.append((rel, file, ext))
     manifest["libraries"] = [
         {"name": f"{layer}-{lib}-{root}", "type": lib, "path": f"{layer}/{lib}/{root}"}
         for layer, lib, root in sorted(manifest["libraries"])
     ]
+    return manifest, jobs
+
+
+def cmd_stubs(args):
+    manifest, jobs = plan_stubs(read_cases(args.corpus))
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1, sort_keys=True)
@@ -132,7 +136,8 @@ def cmd_stubs(args):
         f.write("1\n00:00:00,000 --> 00:00:01,000\n.\n")
 
     def make(job):
-        dest, file, ext = job
+        rel, file, ext = job
+        dest = os.path.join(args.out, rel)
         if args.dry_run or os.path.exists(dest):
             return 0
         os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -320,22 +325,23 @@ def convert(manifest, dump):
     return cases
 
 
+def write_predictions(out, corpus, manifest, dump):
+    cases = convert(manifest, dump)
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        for case in read_cases(corpus):
+            # Corpus order of files inside each case.
+            preds = {p["path"]: p for p in cases.get(case["id"], [])}
+            files = [preds.get(x["path"], {"path": x["path"]}) for x in case["input"]["files"]]
+            f.write(json.dumps({"case": case["id"], "files": files},
+                               ensure_ascii=False, sort_keys=True) + "\n")
+
+
 def cmd_convert(args):
     with open(args.manifest, encoding="utf-8") as f:
         manifest = json.load(f)
     with open(args.items, encoding="utf-8") as f:
         dump = json.load(f)
-    cases = convert(manifest, dump)
-    # Restore corpus order of files inside each case.
-    order = {}
-    for case in read_cases(args.corpus):
-        order[case["id"]] = [f["path"] for f in case["input"]["files"]]
-    with open(args.out, "w", encoding="utf-8") as f:
-        for case_id, paths in order.items():
-            preds = {p["path"]: p for p in cases.get(case_id, [])}
-            files = [preds.get(p, {"path": p}) for p in paths]
-            f.write(json.dumps({"case": case_id, "files": files},
-                               ensure_ascii=False, sort_keys=True) + "\n")
+    write_predictions(args.out, args.corpus, manifest, dump)
 
 
 def main(argv=None):
