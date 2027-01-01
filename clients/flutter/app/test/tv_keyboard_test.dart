@@ -9,6 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart' as made;
+import 'package:kinolune/profiles/pin_pad.dart';
+import 'package:kinolune/profiles/profile_controller.dart' show PinCheck;
+import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/keyboard/tv_keyboard.dart';
@@ -324,6 +327,111 @@ void main() {
     expect(_panel, findsNothing);
     await close(t);
   });
+
+  testWidgets('BUG-699: «Done» of the system\'s keyboard goes to what is under '
+      'the field, which stands over the keys', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    await t.pumpWidget(
+      testApp(await demoServices(), formFactor: FormFactor.tv),
+    );
+    await settle(t);
+    await show(
+      t,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: Column(
+            children: [
+              const SizedBox(height: 300),
+              const TextField(key: ValueKey('name'), autofocus: true),
+              for (var i = 0; i < 12; i++)
+                TextButton(
+                  key: ValueKey('b$i'),
+                  onPressed: () {},
+                  child: Text('$i'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await settle(t, 20);
+    expect(t.getRect(find.byKey(const ValueKey('name'))).bottom, lessThan(270));
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t);
+    expect(
+      FocusManager.instance.primaryFocus!.context!
+          .findAncestorWidgetOfExactType<TextButton>()!
+          .key,
+      const ValueKey('b0'),
+    );
+    await close(t);
+  });
+
+  testWidgets('BUG-699: the name of a new profile stands over the keys', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    await t.pumpWidget(
+      testApp(await demoServices(), formFactor: FormFactor.tv),
+    );
+    await settle(t);
+    await show(t, const ProfileEditorScreen(kid: true));
+    await settle(t, 20);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 30);
+    final name = find.byKey(const ValueKey('profile-name'));
+    expect(t.testTextInput.hasAnyClients, isTrue);
+    expect(t.getRect(name).bottom, lessThan(270));
+
+    // What is no field stands clear of the lower edge, as before.
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t);
+    for (var i = 0; i < 4; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t, 20);
+    }
+    expect(
+      FocusManager.instance.primaryFocus!.rect.bottom,
+      lessThanOrEqualTo(540 - 10),
+    );
+    await close(t);
+  });
+
+  for (final ff in const [FormFactor.tv, FormFactor.desktop]) {
+    testWidgets('BUG-741: «OK» twice at once opens one window ($ff)', (
+      t,
+    ) async {
+      setSurface(t, const Size(960, 540), dpr: 2);
+      await t.pumpWidget(testApp(await demoServices(), formFactor: ff));
+      await settle(t);
+      var opened = 0;
+      await show(
+        t,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              autofocus: true,
+              onPressed: () {
+                opened++;
+                showPinDialog(
+                  context,
+                  title: 'PIN',
+                  check: (_) async => PinCheck.wrong,
+                ).ignore();
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t, 10);
+      expect(opened, 1);
+      expect(find.byKey(const ValueKey('pin-dialog')), findsOneWidget);
+      await close(t);
+    });
+  }
 
   test('the rows: twelve letters each, and nothing twice', () {
     for (final kind in TvKeysKind.values) {
