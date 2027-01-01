@@ -1030,13 +1030,16 @@ class RowShapes extends StatelessWidget {
 
 /// The lines of a chat that is being read, the newest at the bottom.
 class ChatShapes extends StatelessWidget {
-  const ChatShapes({super.key});
+  const ChatShapes({super.key, this.label});
+
+  /// What screen readers hear; by default that the chat is connecting.
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodyMedium;
     return PaWaiting(
-      label: context.l10n.twitchChatConnecting,
+      label: label ?? context.l10n.twitchChatConnecting,
       child: SingleChildScrollView(
         primary: false,
         reverse: true,

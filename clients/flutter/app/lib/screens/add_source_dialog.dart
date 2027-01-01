@@ -40,6 +40,7 @@ import '../widgets/k_overlays.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/k_window.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/waiting.dart' show WaitingFields;
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
 import 'kinolune_source_form.dart';
@@ -485,14 +486,13 @@ class _WhenJoined extends StatelessWidget {
       onBack: onBack,
       onCancel: () => Navigator.of(context).pop(),
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Center(
-            child: badge == null
-                ? const KWaiting(key: ValueKey('source-form-waits'), size: 28)
-                : Text(badge),
+        if (badge == null)
+          const WaitingFields(key: ValueKey('source-form-waits'))
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: Text(badge)),
           ),
-        ),
       ],
     );
   }

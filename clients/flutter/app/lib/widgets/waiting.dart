@@ -8,6 +8,7 @@
 // - [WaitingShape], [WaitingLine]: a picture, a line of words.
 // - [WaitingCard], [WaitingRow], [WaitingWall]: cards as [MediaRow] and the
 //   grids lay them out.
+// - [WaitingFields], [WaitingQr]: a form, a code to sign in with.
 // - [WaitingWords]: a name, its facts and the main button over a picture.
 // - [WaitingRows]: what a search will bring.
 // Rows of a working page are `WorkWaiting` (work_page.dart).
@@ -372,6 +373,38 @@ class WaitingQr extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The fields of a form (`KField`), each with its name over it.
+class WaitingFields extends StatelessWidget {
+  const WaitingFields({super.key, this.fields = 2});
+
+  final int fields;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final text = Theme.of(context).textTheme;
+    return PaWaiting(
+      label: context.l10n.commonLoading,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < fields; i++) ...[
+            WaitingLine(width: 110.0 + i % 2 * 40, style: text.titleSmall),
+            const SizedBox(height: 7),
+            WaitingShape(
+              width: double.infinity,
+              height: 48,
+              radius: d.controlRadius,
+            ),
+            const SizedBox(height: 18),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// The rows of posters a search will bring.

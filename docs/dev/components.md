@@ -208,6 +208,7 @@
 | `WaitingSliver` | `app/widgets/waiting.dart` | Остаток экрана под тем, что уже видно |
 | `WaitingPage` | `app/widgets/waiting.dart` | Страница целиком |
 | `WaitingRows` | `app/widgets/waiting.dart` | Ответ поиска |
+| `WaitingFields` | `app/widgets/waiting.dart` | Форма с `KField` |
 | `WaitingQr` | `app/widgets/waiting.dart` | Код входа и его QR-код |
 | `WorkWaiting` | `app/widgets/work_page.dart` | `ThingRow`: источники, папки, файлы |
 | `SettingsWaiting` | `app/widgets/settings_tiles.dart` | `SettingsTile` |
