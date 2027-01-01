@@ -46,6 +46,7 @@ import 'platform/carplay.dart';
 import 'platform/continue_widget.dart';
 import 'platform/device_fold.dart';
 import 'platform/form_factor.dart';
+import 'platform/graphics_lost.dart';
 import 'platform/outside_start.dart' show RootRoutes;
 import 'platform/reduce_motion.dart';
 import 'platform/session_cover.dart';
@@ -157,6 +158,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   /// UI-040: the Continue row on the home screen of an iPhone or iPad.
   /// UI-078: on the desktop of a Mac and in the menu of the app's icon.
   late ContinueWidget _continueWidget = _newContinueWidget(_services);
+  late final _graphicsLost = GraphicsLost(() => _services);
 
   static ContinueWidget _newContinueWidget(AppServices services) {
     final account = AppConfig.demo || AppConfig.accountBackendUrl.isEmpty
@@ -267,6 +269,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _noticeFeeds.start();
     _sessionCover.start();
     _continueWidget.start().ignore();
+    _graphicsLost.start();
     if (!AppConfig.demo) {
       _systemIndex.start().ignore();
       _appleLanguage.start();
@@ -460,6 +463,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _systemIndex.dispose();
     _appleLanguage.dispose();
     _titleHandoff.dispose();
+    _graphicsLost.dispose();
     _gamepad?.stop();
     _lifecycle.dispose();
     _leaveDemoFocus.dispose();

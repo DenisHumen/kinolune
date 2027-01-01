@@ -211,6 +211,13 @@ sealed class AppLink {
     queryParameters: {'q': query},
   ).toString();
 
+  /// The link to the live stream of Twitch channel [login].
+  static String twitchLive(String login) => Uri(
+    scheme: kLinkScheme,
+    host: 'twitch',
+    pathSegments: ['live', login],
+  ).toString();
+
   /// The link resuming Twitch VOD [videoId] at [startMs].
   static String twitchVod(String videoId, int startMs) => Uri(
     scheme: kLinkScheme,

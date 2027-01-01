@@ -13,6 +13,7 @@
 #include "display_mode.h"
 #include "displays.h"
 #include "display_wake.h"
+#include "graphics_watch.h"
 #include "mini_window.h"
 #include "system_media.h"
 #include "video_window.h"
@@ -81,6 +82,21 @@ class FlutterWindow : public Win32Window {
 
   // BUG-403: the picture again when the monitors are back.
   std::unique_ptr<DisplayWake> display_wake_;
+
+  // BUG-427: the graphics device is gone and Flutter cannot draw any more:
+  // the app starts again where it was. Dart says with what
+  // (`app.kinolune/graphics`, `lost`), then a card that draws is waited for.
+  void OnGraphicsLost();
+  void AwaitCard();
+  std::unique_ptr<GraphicsWatch> graphics_watch_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      graphics_channel_;
+  bool graphics_lost_ = false;
+  // The arguments of the next start, once Dart has answered or is late.
+  bool again_ready_ = false;
+  std::vector<std::string> again_args_;
+  int card_looks_ = 0;
+  int card_works_ = 0;
 
   // Made with the first playback.
   std::unique_ptr<SystemMedia> system_media_;

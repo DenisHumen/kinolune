@@ -701,6 +701,7 @@
   "familyJoinYes": "Так, це я",
   "familyJoinedNews": "«{device}» тепер серед ваших пристроїв",
   "familyJoinedNewsBy": "Його впустили на «{device}».",
+  "familyJoinedNewsMany": "{count, plural, one{{count} новий ваш пристрій} few{{count} нові ваші пристрої} many{{count} нових ваших пристроїв} other{{count} нового вашого пристрою}}",
   "familyJoinedNotMe": "Це не я",
   "familyJoinedTitle": "Одна медіатека на всіх",
   "familyLag": "{count, plural, one{Відстає на {count} зміну} few{Відстає на {count} зміни} many{Відстає на {count} змін} other{Відстає на {count} зміни}}",

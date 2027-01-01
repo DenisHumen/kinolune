@@ -287,7 +287,10 @@ final class AppleSignInButtonFactory: NSObject, FlutterPlatformViewFactory {
 
   #if os(macOS)
     func create(withViewIdentifier viewId: Int64, arguments args: Any?) -> NSView {
-      Self.button(args)
+      // The button of the page speaks for it (BUG-714).
+      let button = Self.button(args)
+      button.setAccessibilityElement(false)
+      return button
     }
 
     func createArgsCodec() -> (FlutterMessageCodec & NSObjectProtocol)? {
