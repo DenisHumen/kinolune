@@ -166,6 +166,8 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
     }
     if (step == AccountStep.created) {
       _turn++;
+      // Told again while the page goes away, it would take the next one too.
+      widget.cloudSync?.removeListener(_stepped);
       Navigator.of(context).pop();
     }
   }

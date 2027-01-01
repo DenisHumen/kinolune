@@ -6,6 +6,8 @@
 // core/crates/pa-catalog/tests/account_key.rs.
 //   flutter test test/account_step_test.dart
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -208,8 +210,12 @@ void main() {
       expect(_key('find-devices'), findsOneWidget);
       expect(sync.accountAsked.first, 'forgive');
       for (var i = 0; i < 12; i++) {
-        await t.pump(const Duration(milliseconds: 100));
+        await t.pump(const Duration(milliseconds: 30));
+        // Rounds tell their news while the page goes away.
+        unawaited(cloud.setEnabled(true));
+        await t.pump(const Duration(milliseconds: 70));
       }
+      expect(find.text('go', skipOffstage: false), findsOneWidget);
       if (step == AccountStep.joined) {
         expect(find.text(en.findDevicesDone), findsOneWidget);
         // It is the person's own account: no «Это не моё».
