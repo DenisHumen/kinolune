@@ -50,6 +50,7 @@ on:
       - "docs/legal/privacy-policy.md"
       - "tools/ci/flutter_impacted.py"
       - "tools/ci/flutter_shard.py"
+      - "tools/ci/flutter-check.sh"
       - ".github/workflows/flutter.yml"
   push:
     branches: [main]
@@ -104,7 +105,7 @@ jobs:
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr-light"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
-      projects: ${{ steps.find.outputs.projects }}
+      groups: ${{ steps.find.outputs.groups }}
       has_projects: ${{ steps.find.outputs.has_projects }}
       has_app: ${{ steps.find.outputs.has_app }}
       # App tests: full (everything), some (app_files only) or none.
@@ -161,8 +162,17 @@ jobs:
             # A PR checks only the projects its change reaches (format, analyze, own tests).
             projects=$(jq -cn --argjson all "$projects" --argjson hit "$IMPACTED_PROJECTS" '$all - ($all - $hit)')
           fi
+          # Small packages share a machine (CI-023): getting one and setting it
+          # up took longer than their checks. Those that build the Rust core or
+          # have many tests keep their own.
+          groups=$(jq -cn --argjson all "$projects" --arg app "$APP_DIR" '
+            ["pa_core", "pa_library", "pa_platform_secrets", "pa_player"] as $big
+            | def own: . == $app or ((split("/") | last) as $n | $big | index($n) != null);
+            [$all[] | select(own) | {name: ., projects: .}]
+            + ([$all[] | select(own | not)] | if . == [] then [] else
+                [{name: (if length == 1 then .[0] else "small packages" end), projects: join(" ")}] end)')
           {
-            echo "projects=$projects"
+            echo "groups=$groups"
             echo "has_projects=$([ "$projects" != "[]" ] && echo true || echo false)"
             echo "has_app=$([ -f "$APP_DIR/pubspec.yaml" ] && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
@@ -197,7 +207,7 @@ jobs:
           echo "### Flutter app tests: $SUMMARY, $n shard(s) per flavor; build smoke: $BUILD" >> "$GITHUB_STEP_SUMMARY"
 
   check:
-    name: check (${{ matrix.project }})
+    name: check (${{ matrix.group.name }})
     needs: discover
     if: ${{ (needs.discover.outputs.has_projects == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-24.04
@@ -207,10 +217,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(needs.discover.outputs.projects) }}
-    defaults:
-      run:
-        working-directory: ${{ matrix.project }}
+        group: ${{ fromJSON(needs.discover.outputs.groups) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -227,48 +234,20 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - run: flutter pub get
-      - name: dart format
-        # Generated files (*.g.dart, *.freezed.dart) are checked by their own
-        # generators' freshness checks, not by the formatter.
-        run: |
-          find . -name '*.dart' -not -path './.dart_tool/*' -not -path './build/*' \
-            -not -name '*.g.dart' -not -name '*.freezed.dart' -print0 \
-            | xargs -0 -r dart format --output=none --set-exit-if-changed
-      - name: flutter analyze
-        run: flutter analyze
-      - name: Tests
+      - name: Format, analyze, tests
         env:
-          PROJECT: ${{ matrix.project }}
-        run: |
-          if [ "$PROJECT" = "$APP_DIR" ]; then
-            # The app's tests run in the app-tests shards, both flavors.
-            echo "app tests: see the app-tests jobs"
-          elif [ ! -d test ]; then
-            echo "::warning::$PWD has no test/ directory"
-          elif grep -Eq '^\s*flutter_test:' pubspec.yaml; then
-            # Known flaky test files (tools/ci/quarantine.txt) get one retry.
-            mkdir -p build
-            python3 "$GITHUB_WORKSPACE/tools/ci/quarantine.py" flutter \
-              --suite "flutter:$PROJECT" --report build/test-report.json -- \
-              flutter test --concurrency="$TEST_CONCURRENCY" --file-reporter "json:build/test-report.json"
-          elif grep -rq 'RustLib.init' test; then
-            # `dart test` runs all files in one process. With the core in two
-            # isolates at a time Dart now and then stops handing native
-            # messages to one of them, and the test waits forever (BUG-433).
-            rc=0
-            for f in test/*_test.dart; do dart test "$f" || rc=1; done
-            exit "$rc"
-          else
-            dart test
-          fi
+          PROJECTS: ${{ matrix.group.projects }}
+        # shellcheck disable=SC2086 # a list of folders without spaces
+        run: tools/ci/flutter-check.sh $PROJECTS
       # Failed goldens: the Linux-rendered images, to review or adopt.
       - name: Upload golden failures
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: golden-failures-${{ strategy.job-index }}
-          path: ${{ matrix.project }}/test/**/failures/
+          path: |
+            clients/flutter/**/test/**/failures/
+            design/flutter/**/test/**/failures/
           if-no-files-found: ignore
           retention-days: 7
 
