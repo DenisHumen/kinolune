@@ -3385,8 +3385,9 @@ class PlayerScreenState extends State<PlayerScreen>
         showFeedback(
           OsdFeedback(
             icon: Icons.zoom_in_rounded,
-            label: PaPlayerStrings.of(context)
-                .times((pinchScale.value * 10).round() / 10),
+            label: PaPlayerStrings.of(
+              context,
+            ).times((pinchScale.value * 10).round() / 10),
           ),
         );
         return;
@@ -3934,8 +3935,9 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: PaTokens.textSecondary);
+    final style = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: PaTokens.textSecondary);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -4865,8 +4867,9 @@ class _ChapterLine extends StatelessWidget {
               ),
             if (ends)
               Text(
-                PlayerBarStrings.of(context)
-                    .endsAt(endsAtLabel(context, state.now.value, s)),
+                PlayerBarStrings.of(
+                  context,
+                ).endsAt(endsAtLabel(context, state.now.value, s)),
                 key: const ValueKey('osd-ends-at'),
                 style: style,
               ),
