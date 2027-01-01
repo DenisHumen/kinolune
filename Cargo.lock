@@ -4182,6 +4182,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-dsd"
+version = "0.1.0"
+dependencies = [
+ "pa-vfs",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "pa-endpoints"
 version = "0.1.0"
 dependencies = [
