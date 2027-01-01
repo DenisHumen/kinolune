@@ -19,6 +19,10 @@ CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_AUDIT_WRITE
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=-/run/faillock
+# The key of the tickets for the files helper (DIST-049).
+RuntimeDirectory=kinolune-login
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 ProtectHome=read-only
 PrivateTmp=yes
 PrivateDevices=yes

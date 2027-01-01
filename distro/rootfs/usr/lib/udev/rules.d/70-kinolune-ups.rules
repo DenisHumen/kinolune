@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# Anything new on USB may be a power supply with a battery: the service asks
+# NUT's scanner, which knows them (DIST-076). Hubs are none.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{bDeviceClass}!="09", TAG+="systemd", ENV{SYSTEMD_WANTS}+="kinolune-ups.service"

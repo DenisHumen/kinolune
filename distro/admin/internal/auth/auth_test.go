@@ -30,7 +30,7 @@ func TestIsAdmin(t *testing.T) {
 func TestSessionLifecycle(t *testing.T) {
 	c := newClock()
 	s := storeWith(c)
-	tok, sess := s.Create("anna", 1000, RoleAdmin, "10.0.0.2")
+	tok, sess := s.Create("anna", 1000, RoleAdmin, "10.0.0.2", "")
 	if len(tok) < 40 || sess.CSRF == "" {
 		t.Fatalf("weak token %q", tok)
 	}
@@ -62,7 +62,7 @@ func TestSessionLifecycle(t *testing.T) {
 func TestSessionMaxAgeAndLogout(t *testing.T) {
 	c := newClock()
 	s := storeWith(c)
-	tok, _ := s.Create("anna", 1000, RoleAdmin, "")
+	tok, _ := s.Create("anna", 1000, RoleAdmin, "", "")
 	for i := 0; i < 12*3; i++ { // keep it busy for 12 h
 		c.add(20 * time.Minute)
 		s.Get(tok)
@@ -71,7 +71,7 @@ func TestSessionMaxAgeAndLogout(t *testing.T) {
 	if _, ok := s.Get(tok); ok {
 		t.Fatal("session must end after MaxAge")
 	}
-	tok2, _ := s.Create("anna", 1000, RoleAdmin, "")
+	tok2, _ := s.Create("anna", 1000, RoleAdmin, "", "")
 	s.Delete(tok2)
 	if _, ok := s.Get(tok2); ok {
 		t.Fatal("logout did not end the session")
@@ -82,12 +82,12 @@ func TestSessionsPerUserBounded(t *testing.T) {
 	c := newClock()
 	s := storeWith(c)
 	s.MaxPerUser = 3
-	first, _ := s.Create("anna", 1000, RoleAdmin, "")
+	first, _ := s.Create("anna", 1000, RoleAdmin, "", "")
 	for i := 0; i < 3; i++ {
 		c.add(time.Second)
-		s.Create("anna", 1000, RoleAdmin, "")
+		s.Create("anna", 1000, RoleAdmin, "", "")
 	}
-	s.Create("boris", 1001, RoleAdmin, "")
+	s.Create("boris", 1001, RoleAdmin, "", "")
 	if _, ok := s.Get(first); ok {
 		t.Fatal("oldest session must be dropped")
 	}

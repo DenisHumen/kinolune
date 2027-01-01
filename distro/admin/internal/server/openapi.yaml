@@ -89,6 +89,37 @@ components:
               expires_in: {type: integer}
               inhibitors: {type: array, items: {$ref: "#/components/schemas/Inhibitor"}}
   schemas:
+    FilePlace:
+      type: object
+      properties:
+        id: {type: string, description: "home, media or the id of a shared folder"}
+        kind: {type: string, enum: [home, media, folder]}
+        name: {type: string, description: "Of a shared folder"}
+        write: {type: boolean}
+        trash: {type: boolean, description: "What is deleted can be taken back for 30 days"}
+        versions: {type: boolean}
+        moving: {type: boolean, description: "On its way to another pool: read only"}
+    FileEntry:
+      type: object
+      properties:
+        name: {type: string}
+        dir: {type: boolean}
+        size: {type: integer, format: int64}
+        time: {type: string, format: date-time}
+        hidden: {type: boolean}
+    FileTask:
+      type: object
+      properties:
+        id: {type: string}
+        op: {type: string}
+        to: {type: string}
+        dir: {type: string}
+        path: {type: string, description: "In work now"}
+        number: {type: integer}
+        count: {type: integer}
+        progress: {type: object, properties: {name: {type: string}, done: {type: integer, format: int64}, total: {type: integer, format: int64}}}
+        failed: {type: array, items: {type: object, properties: {path: {type: string}, error: {type: string}}}}
+        ended: {type: string, format: date-time}
     MediaArchive:
       type: object
       description: Disks with files and the disk "parity" that protects them (DIST-023)
@@ -181,12 +212,31 @@ components:
         daily: {type: integer, minimum: 1, maximum: 90}
         weekly: {type: integer, minimum: 0, maximum: 104}
         protect: {type: integer, minimum: 1, maximum: 30}
+    UPS:
+      type: object
+      required: [ups, settings]
+      properties:
+        ups:
+          type: [object, "null"]
+          description: "Null: no UPS is connected. Numbers are missing if it does not tell them."
+          properties:
+            state: {type: string, enum: [online, battery, low, lost], description: "`low`: the server is being turned off"}
+            model: {type: string}
+            charge: {type: integer, description: percent}
+            load: {type: integer, description: percent}
+            runtime: {type: integer, description: seconds left}
+            since: {type: string, format: date-time}
+            battery_old: {type: boolean}
+        settings:
+          type: object
+          properties:
+            shutdown_charge: {type: integer, minimum: 10, maximum: 90}
     Task:
       type: object
       required: [id, kind, start, state]
       properties:
         id: {type: string}
-        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
@@ -685,6 +735,7 @@ paths:
               properties:
                 username: {type: string}
                 password: {type: string, format: password}
+                files: {type: boolean, description: "Let in any NAS user, with the role user: their files only (DIST-049)"}
       responses:
         "200":
           description: Logged in; sets the session cookie
@@ -1188,6 +1239,34 @@ paths:
         "400": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/ups:
+    get:
+      summary: The uninterruptible power supply and the charge at which the server turns off
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UPS"}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: The charge at which the server turns off in a power cut
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shutdown_charge]
+              properties:
+                shutdown_charge: {type: integer, minimum: 10, maximum: 90}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UPS"}
+        "400": {$ref: "#/components/responses/Error"}
   /api/v1/ssh:
     get:
       summary: SSH server state (off by default, keys only)
@@ -1298,7 +1377,7 @@ paths:
                       properties:
                         id: {type: string}
                         key: {type: string}
-                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change]}
+                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change, ups_on_battery, ups_power_back, ups_shutdown, ups_battery_old, ups_lost]}
                         level: {type: string, enum: [info, warning, critical]}
                         params: {type: object, additionalProperties: {type: string}}
                         first: {type: string, format: date-time}
@@ -1326,6 +1405,7 @@ paths:
                 properties:
                   goals: {type: array, items: {type: string, enum: [max_space, mirror, balanced, safe, archive]}, description: "archive: a media archive of disks of different sizes (DIST-023)"}
                   archives: {type: array, items: {$ref: "#/components/schemas/MediaArchive"}}
+                  can_encrypt: {type: boolean, description: "The system disk is encrypted, so it can keep the keys of encrypted pools (DIST-063)"}
                   pools:
                     type: array
                     items:
@@ -1334,6 +1414,7 @@ paths:
                         name: {type: string}
                         title: {type: string, description: "What people call it; absent: the name (DIST-046)"}
                         layout: {type: string, example: "mdadm raid5, btrfs single/dup"}
+                        encrypted: {type: boolean, description: "Its disks are encrypted (DIST-063)"}
                         mounted: {type: boolean}
                         size: {type: integer}
                         free: {type: integer}
@@ -1464,6 +1545,18 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/pools/{name}/recovery-key:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Another recovery key for an encrypted pool; the old one stops working (DIST-063)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}}}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {recovery_key: {type: string}}}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/storage/pools/{name}/detach:
     post:
       security: [{session: [], csrf: []}]
@@ -1570,7 +1663,7 @@ paths:
       security: [{session: []}]
       summary: "Pools on the disks that are not connected (DIST-046)"
       responses:
-        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {pools: {type: array, items: {type: object}}}}}}}
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {pools: {type: array, items: {type: object, properties: {uuid: {type: string}, name: {type: string}, encrypted: {type: boolean}, locked: {type: boolean, description: "Nobody knows yet what is on the disks (DIST-063)"}, needs_key: {type: boolean, description: "This computer does not have its key"}}}}}}}}}
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
@@ -1579,7 +1672,8 @@ paths:
     post:
       security: [{session: [], csrf: []}]
       summary: "Connect a pool that was found (DIST-046)"
-      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [uuid, name, admin_password], properties: {uuid: {type: string}, name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}, admin_password: {type: string, format: password}}}}}}
+      description: "409 of an encrypted pool: key_needed, key_wrong, key_exposed (the system disk is not encrypted; exposed: true connects it anyway)"
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [uuid, name, admin_password], properties: {uuid: {type: string}, name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}, recovery_key: {type: string, format: password}, exposed: {type: boolean}, admin_password: {type: string, format: password}}}}}}
       responses:
         "201": {description: Connected}
         "400": {$ref: "#/components/responses/Error"}
@@ -1653,6 +1747,7 @@ paths:
                   properties:
                     name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}
                     erase_copies: {type: boolean, description: "The disks may hold backup copies of Kinolune (409 otherwise)"}
+                    encrypt: {type: boolean, description: "Encrypt the disks (DIST-063); 409 key_exposed when the system disk is not encrypted. Not for an archive"}
                     admin_password: {type: string, format: password}
       responses:
         "201":
@@ -1664,6 +1759,7 @@ paths:
                 properties:
                   pool: {type: string}
                   plan: {$ref: "#/components/schemas/PoolPlan"}
+                  recovery_key: {type: string, description: "Of an encrypted pool; it is told only here"}
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "409": {$ref: "#/components/responses/Error"}
@@ -1762,6 +1858,218 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/files:
+    get:
+      security: [{session: []}]
+      summary: "Files in the browser (DIST-049): places of this person, as in Samba. Any NAS user"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {places: {type: array, items: {$ref: "#/components/schemas/FilePlace"}}}}
+        "401": {$ref: "#/components/responses/Error"}
+  /api/v1/files/{place}/list:
+    get:
+      security: [{session: []}]
+      summary: "What is in a folder"
+      parameters:
+        - {name: place, in: path, required: true, description: "An id of GET /api/v1/files", schema: {type: string}}
+        - {name: path, in: query, description: "From the top of the place, without a leading slash; empty: the place itself", schema: {type: string}}
+        - {name: trash, in: query, description: "1: of this person's trash there", schema: {type: string}}
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {entries: {type: array, items: {$ref: "#/components/schemas/FileEntry"}}, more: {type: boolean, description: "There are too many to tell all"}}}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/files/{place}/file:
+    get:
+      security: [{session: []}]
+      summary: "A file, or a part of it (Range). Pictures, films, sound and plain text are shown, the rest is only saved"
+      parameters:
+        - {name: place, in: path, required: true, description: "An id of GET /api/v1/files", schema: {type: string}}
+        - {name: path, in: query, description: "From the top of the place, without a leading slash; empty: the place itself", schema: {type: string}}
+        - {name: version, in: query, description: "An id of versions", schema: {type: string}}
+        - {name: download, in: query, description: "1: save, do not show", schema: {type: string}}
+        - {name: Range, in: header, schema: {type: string}}
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/files/{place}/zip:
+    get:
+      security: [{session: []}]
+      summary: "Files and folders as one archive"
+      parameters:
+        - {name: place, in: path, required: true, description: "An id of GET /api/v1/files", schema: {type: string}}
+        - {name: path, in: query, description: "From the top of the place, without a leading slash; empty: the place itself", schema: {type: string}}
+        - {name: name, in: query, required: true, description: "Names in path", schema: {type: array, items: {type: string}}}
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/zip:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/files/{place}/versions:
+    get:
+      security: [{session: []}]
+      summary: "Older versions of a file, from the snapshots"
+      parameters:
+        - {name: place, in: path, required: true, description: "An id of GET /api/v1/files", schema: {type: string}}
+        - {name: path, in: query, description: "From the top of the place, without a leading slash; empty: the place itself", schema: {type: string}}
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {versions: {type: array, items: {type: object, properties: {id: {type: string}, time: {type: string, format: date-time}, size: {type: integer, format: int64}}}}}}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/files/{place}/folder:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Make a folder"
+      parameters:
+        - {name: place, in: path, required: true, description: "An id of GET /api/v1/files", schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [name], properties: {path: {type: string}, name: {type: string}}}
+      responses:
+        "201":
+          description: "Made"
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /api/v1/files/{place}/upload:
+    get:
+      security: [{session: []}]
+      summary: "How much of a file is here already; go on from there"
+      parameters:
+        - {name: place, in: path, required: true, description: "An id of GET /api/v1/files", schema: {type: string}}
+        - {name: path, in: query, required: true, schema: {type: string}}
+        - {name: size, in: query, required: true, description: "Bytes of the whole file", schema: {type: integer, format: int64}}
+        - {name: time, in: query, description: "Last change, ms since 1970", schema: {type: integer, format: int64}}
+        - {name: taken, in: query, description: "A file of that name is there: empty: 409 exists; keep: another name; replace: the old one goes to the trash", schema: {type: string, enum: ["", keep, replace]}}
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {have: {type: integer, format: int64}, done: {type: boolean}, path: {type: string, description: "Where it is, when done"}}}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: "The next bytes of a file. Nobody sees it until it is whole"
+      parameters:
+        - {name: place, in: path, required: true, description: "An id of GET /api/v1/files", schema: {type: string}}
+        - {name: path, in: query, required: true, schema: {type: string}}
+        - {name: size, in: query, required: true, description: "Bytes of the whole file", schema: {type: integer, format: int64}}
+        - {name: time, in: query, description: "Last change, ms since 1970", schema: {type: integer, format: int64}}
+        - {name: taken, in: query, description: "A file of that name is there: empty: 409 exists; keep: another name; replace: the old one goes to the trash", schema: {type: string, enum: ["", keep, replace]}}
+        - {name: offset, in: query, required: true, description: "Must be have, or 409 offset with the right have", schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {have: {type: integer, format: int64}, done: {type: boolean}, path: {type: string, description: "Where it is, when done"}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "507": {$ref: "#/components/responses/Error"}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: "Forget what has arrived"
+      parameters:
+        - {name: place, in: path, required: true, description: "An id of GET /api/v1/files", schema: {type: string}}
+        - {name: path, in: query, required: true, schema: {type: string}}
+        - {name: size, in: query, required: true, description: "Bytes of the whole file", schema: {type: integer, format: int64}}
+        - {name: time, in: query, description: "Last change, ms since 1970", schema: {type: integer, format: int64}}
+        - {name: taken, in: query, description: "A file of that name is there: empty: 409 exists; keep: another name; replace: the old one goes to the trash", schema: {type: string, enum: ["", keep, replace]}}
+      responses:
+        "204":
+          description: "Forgotten"
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/files/{place}/do/{action}:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Delete (to the trash), take back from the trash, erase there (an empty path: all), move or copy, or bring back a version"
+      parameters:
+        - {name: place, in: path, required: true, description: "An id of GET /api/v1/files", schema: {type: string}}
+        - {name: action, in: path, required: true, schema: {type: string, enum: [delete, restore, erase, move, revert]}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [paths], properties: {paths: {type: array, maxItems: 5000, items: {type: string}}, to: {type: string, description: "Place to move to"}, dir: {type: string, description: "Folder there"}, name: {type: string, description: "New name; of one path"}, copy: {type: boolean}, taken: {type: string, enum: ["", keep, replace]}, version: {type: string}}}
+      responses:
+        "200":
+          description: "Ended; what did not work is in failed"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FileTask"}
+        "202":
+          description: "Goes on; see /api/v1/file-tasks"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FileTask"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+  /api/v1/file-tasks:
+    get:
+      security: [{session: []}]
+      summary: "Works of this person, also those ended in the last 10 minutes"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {tasks: {type: array, items: {$ref: "#/components/schemas/FileTask"}}}}
+        "401": {$ref: "#/components/responses/Error"}
+  /api/v1/file-tasks/{id}:
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: "Stop a work"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: "Stopping"
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
   /api/v1/restore/file:
     post:
       security: [{session: [], csrf: []}]

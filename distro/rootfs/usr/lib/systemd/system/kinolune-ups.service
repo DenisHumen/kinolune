@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS (DIST-076): watches the uninterruptible power supply and turns
+# the server off in time. Started at boot and by udev when something is
+# plugged in; without a UPS it ends at once.
+[Unit]
+Description=Kinolune OS: power supply with a battery
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/admin
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/alpha/alpha-admin-priv ups
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=kinolune-ups
+RuntimeDirectoryMode=0755
+# The last step of the shutdown reads it (system-shutdown/kinolune-ups).
+RuntimeDirectoryPreserve=yes
+# NUT's drivers give up root for the user nut and keep their socket here.
+ExecStartPre=/usr/bin/install -d -o nut -g nut -m 0770 /run/kinolune-ups/state
+
+[Install]
+WantedBy=multi-user.target
