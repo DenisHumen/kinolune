@@ -642,6 +642,33 @@ void main() {
     });
   });
 
+  // BUG-727: nobody touches the phone after the sign-in.
+  group('a request lost right after the sign-in', () {
+    for (final call in ['GET v1/account', 'POST v1/devices']) {
+      test('$call: the library still comes', () async {
+        final server = await FakeAccountServer.start();
+        addTearDown(server.close);
+        server
+          ..pendingPolls = 0
+          ..entitlement = {'plan': 'plus', 'until_ms': 4102444800000}
+          ..lost[call] = 1;
+        final account = AccountController(
+          backend: HttpAccountBackend(server.baseUrl),
+          store: MemorySecureStore(),
+          entitlements: MemoryEntitlements(plan: const ['cloud_sync']),
+          deviceKeys: FakeDeviceKeys(),
+          askAgain: const Duration(milliseconds: 20),
+        );
+        addTearDown(account.dispose);
+        final sync = FakeDeviceSync.demo()..accountSteps = [AccountStep.ready];
+        final c = CloudSyncController.forAccount(sync, account);
+        addTearDown(c.dispose);
+        await account.signIn(AccountProvider.google, (_) async => true);
+        await _until('the account step', () => c.keys);
+      });
+    }
+  });
+
   group('another device wrote', () {
     late FakeAccountServer server;
     late AccountController account;

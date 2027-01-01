@@ -12,6 +12,22 @@ class FakeJellyfinLink implements JellyfinLink {
   int pollsUntilApproved = 2;
   bool quickConnectOff = false;
 
+  /// So many polls do not reach the server.
+  int lostPolls = 0;
+
+  /// So many finishes of an approved code do not reach the server.
+  int lostFinishes = 0;
+
+  /// The server is not the one of the source that signs in again.
+  bool otherServer = false;
+
+  void _again(String sourceId) {
+    calls.add('relink $sourceId');
+    if (otherServer) {
+      throw const SourceException(SourceErrorCode.invalidSettings, 'other');
+    }
+  }
+
   ManagedSource _added(String name, [SourceType type = SourceType.jellyfin]) =>
       ManagedSource(
         id: '42',
@@ -36,6 +52,7 @@ class FakeJellyfinLink implements JellyfinLink {
     required String password,
     required String deviceName,
     String? name,
+    String? sourceId,
   }) async {
     final kind = server == SourceType.jellyfin ? '' : '${server.name} ';
     calls.add(
@@ -47,6 +64,7 @@ class FakeJellyfinLink implements JellyfinLink {
         'jellyfin: authentication failed',
       );
     }
+    if (sourceId != null) _again(sourceId);
     return _added(name ?? 'Home', server);
   }
 
@@ -69,6 +87,10 @@ class FakeJellyfinLink implements JellyfinLink {
   @override
   Future<bool> quickConnectPoll(BigInt handle) async {
     calls.add('qcPoll');
+    if (lostPolls > 0) {
+      lostPolls--;
+      throw const SourceException(SourceErrorCode.unreachable, 'no network');
+    }
     return --pollsUntilApproved <= 0;
   }
 
@@ -76,8 +98,14 @@ class FakeJellyfinLink implements JellyfinLink {
   Future<ManagedSource> quickConnectFinish(
     BigInt handle, {
     String? name,
+    String? sourceId,
   }) async {
     calls.add('qcFinish');
+    if (lostFinishes > 0) {
+      lostFinishes--;
+      throw const SourceException(SourceErrorCode.unreachable, 'no network');
+    }
+    if (sourceId != null) _again(sourceId);
     return _added(name ?? 'Home');
   }
 

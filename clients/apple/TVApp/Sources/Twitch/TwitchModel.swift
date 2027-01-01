@@ -20,6 +20,8 @@ final class TwitchModel: ObservableObject {
     @Published private(set) var channels: [TwitchChannel] = []
     /// Whether Twitch could be asked who is live.
     @Published private(set) var liveKnown = false
+    /// When the channels were read: the version of the live pictures.
+    @Published private(set) var fetchedAt: Date?
     @Published private(set) var loaded = false
     @Published private(set) var account: String?
     @Published private(set) var allowed = true
@@ -92,6 +94,7 @@ final class TwitchModel: ObservableObject {
             account = read.account
             switch read.home {
             case let .success(home):
+                fetchedAt = Date()
                 channels = home.channels
                 liveKnown = home.liveKnown
                 errorText = nil

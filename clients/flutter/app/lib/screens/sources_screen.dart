@@ -954,7 +954,8 @@ class _SourceCard extends StatelessWidget {
               key: const ValueKey('source-menu-rescan'),
               icon: Icons.sync,
               label: l.sourcesRescan,
-              enabled: !services.scanning,
+              // During a scan of another source it waits for its turn.
+              enabled: !services.scanningSources.contains(source.id),
             ),
           LongPressMenuAction(
             value: _SourceAction.check,
@@ -990,7 +991,6 @@ class _SourceCard extends StatelessWidget {
             key: const ValueKey('source-menu-remove'),
             icon: Icons.delete_outline,
             label: l.settingsRemove,
-            enabled: !services.scanning,
             destructive: true,
           ),
         ],
@@ -999,7 +999,7 @@ class _SourceCard extends StatelessWidget {
     if (chosen == null || !context.mounted) return;
     switch (chosen) {
       case _SourceAction.rescan:
-        unawaited(services.scan(sourceId: source.id));
+        rescanSource(context, source.id);
       case _SourceAction.check:
         onCheck();
       case _SourceAction.speed:
@@ -1482,6 +1482,17 @@ void _showSourceError(BuildContext context, SourceException e) =>
         child: SourceErrorView(code: e.code, detail: e.detail),
       ),
     );
+
+/// Scans source [id] now, or after the scan that runs, and says so then.
+void rescanSource(BuildContext context, String id) {
+  final services = Services.read(context);
+  if (services.scanning) {
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(context.l10n.sourcesScanQueued)));
+  }
+  unawaited(services.scan(sourceId: id));
+}
 
 /// Asks whether to remove [source] and removes it.
 Future<void> askRemoveSource(BuildContext context, ManagedSource source) async {

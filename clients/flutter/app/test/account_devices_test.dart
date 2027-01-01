@@ -12,12 +12,14 @@ import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/account_devices_screen.dart';
 import 'package:kinolune/account/account_screen.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/test_app.dart' show loadAppFonts, setSurface;
+import 'support/test_app.dart' show demoServices, loadAppFonts, setSurface;
 
 final _now = DateTime(2026, 12, 29, 12);
 final _account = CloudAccount.fromJson(const {
@@ -113,20 +115,25 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester t, {bool tv = false}) async {
+  Future<void> open(
+    WidgetTester t, {
+    bool tv = false,
+    AppServices? services,
+  }) async {
     tv
         ? setSurface(t, const Size(1920, 1080), dpr: 1)
         : setSurface(t, const Size(390, 844), dpr: 2);
-    await t.pumpWidget(
-      MaterialApp(
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: kLocalizationsDelegates,
-        builder: (context, child) => FormFactorScope(
-          formFactor: tv ? FormFactor.tv : FormFactor.phone,
-          child: child!,
-        ),
-        home: const Scaffold(body: Text('before')),
+    final app = MaterialApp(
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: kLocalizationsDelegates,
+      builder: (context, child) => FormFactorScope(
+        formFactor: tv ? FormFactor.tv : FormFactor.phone,
+        child: child!,
       ),
+      home: const Scaffold(body: Text('before')),
+    );
+    await t.pumpWidget(
+      services == null ? app : Services(services: services, child: app),
     );
     t
         .state<NavigatorState>(find.byType(Navigator))
@@ -153,6 +160,15 @@ void main() {
       lessThan(t.getTopLeft(find.text('Android')).dy),
     );
     expect(key('account-device-out-me'), findsNothing);
+  });
+
+  testWidgets('this device is called by its own name', (t) async {
+    final sync = FakeDeviceSync.demo();
+    await open(t, services: await demoServices(sync: sync));
+    expect(find.text(sync.name), findsOneWidget);
+    expect(find.text('Windows'), findsNothing);
+    expect(find.text('Android'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('a lost phone: a question, then it is gone', (t) async {

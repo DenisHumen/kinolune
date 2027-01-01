@@ -254,7 +254,7 @@ class _ChatViewerCardState extends State<ChatViewerCard> {
                         child: Text.rich(
                           TextSpan(
                             children: [
-                              if (chatTime(m.timeMs) case final t?)
+                              if (chatTime(context, m.timeMs) case final t?)
                                 TextSpan(text: '$t  ', style: small),
                               if (m.fate == ChatLineFate.shown)
                                 TextSpan(text: m.plainText)

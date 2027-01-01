@@ -11,6 +11,8 @@ final class FakeAccountServer: URLProtocol {
     struct Answer {
         var status = 200
         var body = "{}"
+        /// No answer comes, as without a network.
+        var lost = false
     }
 
     struct Seen {
@@ -58,7 +60,7 @@ final class FakeAccountServer: URLProtocol {
             if list.count > 1 { Self.answers[call] = Array(list.dropFirst()) }
             return first
         }
-        guard let answer else {
+        guard let answer, !answer.lost else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
         }
@@ -105,14 +107,15 @@ final class AccountTests: XCTestCase {
 
     override func setUp() async throws { FakeAccountServer.reset() }
 
-    private func model() -> AccountModel {
+    private func model(pauses: [Duration] = [.seconds(60)]) -> AccountModel {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FakeAccountServer.self]
         let backend = HTTPAccountBackend(baseURL: URL(string: "https://account.invalid")!, configuration: configuration)
         let box = box
         return AccountModel(
             backend: backend, keys: keys,
-            store: SessionStore(load: { box.value }, save: { box.value = $0 })
+            store: SessionStore(load: { box.value }, save: { box.value = $0 }),
+            pauses: pauses
         )
     }
 
@@ -197,6 +200,28 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(FakeAccountServer.count("POST /v1/devices"), 0)
     }
 
+    /// SUB-053: its own token; the one of the cloud stays.
+    func testTheTokenForOurRelayIsItsOwn() async throws {
+        plus()
+        FakeAccountServer.answer(
+            "POST /v1/service-token", .init(body: #"{"token":"t1","aud":"sync","exp_ms":4102444800000}"#),
+            .init(body: #"{"token":"t2","aud":"relay","exp_ms":4102444800000}"#)
+        )
+        let account = try await signedIn()
+        let sync = try await account.cloudToken()
+        let relay = try await account.relayToken()
+        let again = try await account.cloudToken()
+        XCTAssertEqual([sync, relay, again], ["t1", "t2", "t1"])
+        let asked = FakeAccountServer.seen.filter { $0.path == "/v1/service-token" }
+        XCTAssertEqual(asked.map { $0.body["aud"] }, ["sync", "relay"])
+        XCTAssertNotNil(asked.last?.proof)
+        await account.signOut()
+        do {
+            _ = try await account.relayToken()
+            XCTFail("signed out")
+        } catch let e as AccountError { XCTAssertEqual(e.code, "not_configured") }
+    }
+
     func testAnEndedSubscriptionOnlyReadsTheCloud() async throws {
         plus(#"{"plan":"free","read_only":true}"#)
         let account = try await signedIn()
@@ -232,6 +257,132 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(account.error, "unauthorized")
         XCTAssertFalse(account.entitlements.allows(.cloudSync))
         try await until("forgotten") { self.box.value == nil }
+    }
+
+    /// BUG-727: nobody presses anything after the sign-in.
+    func testALostAnswerAfterTheSignInIsAskedForAgain() async throws {
+        for call in ["GET /v1/account", "POST /v1/devices", "GET /v1/entitlement"] {
+            FakeAccountServer.reset()
+            plus()
+            let good = switch call {
+            case "GET /v1/account": #"{"account_id":"a1"}"#
+            case "POST /v1/devices": #"{"device_id":"d1","thumbprint":"print1"}"#
+            default: #"{"plan":"plus","until_ms":4102444800000}"#
+            }
+            FakeAccountServer.answer(call, .init(status: 500), .init(status: 500), .init(body: good))
+            let account = model(pauses: [.milliseconds(50)])
+            let cloud = CloudSync(account: account, pace: pace)
+            let service = FixtureSetup(hasPhone: false)
+            service.accountAnswer = .joined
+            await cloud.open(service)
+            account.signIn(.apple)
+            try await until("joined after \(call)") { cloud.step == .joined }
+            XCTAssertNil(account.error)
+            XCTAssertEqual(FakeAccountServer.count(call), 3, call)
+            // And then it is quiet.
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(FakeAccountServer.count(call), 3, call)
+            await cloud.setEnabled(false)
+            await account.signOut()
+        }
+    }
+
+    /// BUG-727: the same for a registration lost long after the sign-in.
+    func testALostNewRegistrationIsAskedForAgain() async throws {
+        for why in ["device_revoked", "device_unknown"] {
+            FakeAccountServer.reset()
+            plus()
+            let account = model(pauses: [.milliseconds(50)])
+            account.signIn(.apple)
+            try await until("signed in") { account.phase == .signedIn && !account.busy }
+            XCTAssertNil(account.error)
+            FakeAccountServer.answer(
+                "GET /v1/entitlement", .init(status: 403, body: "{\"error\":\"\(why)\"}"),
+                .init(body: #"{"plan":"plus","until_ms":4102444800000}"#)
+            )
+            FakeAccountServer.answer("POST /v1/devices", .init(lost: true), .init(body: #"{"device_id":"d1"}"#))
+            await account.refresh()
+            XCTAssertEqual(account.error, "network")
+            try await until("registered after \(why)") { account.error == nil && !account.busy }
+            XCTAssertEqual(FakeAccountServer.count("POST /v1/devices"), 3, why)
+            let token = try await account.cloudToken()
+            XCTAssertEqual(token, "t1")
+            // And then it is quiet.
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(FakeAccountServer.count("POST /v1/devices"), 3, why)
+            await account.signOut()
+        }
+    }
+
+    func testBeforeTheFirstAnswerNobodyIsWithoutASubscription() async throws {
+        plus(#"{"plan":"free"}"#)
+        FakeAccountServer.answer(
+            "GET /v1/account", .init(status: 500), .init(body: #"{"account_id":"a1"}"#)
+        )
+        let account = try await signedIn()
+        XCTAssertEqual(account.error, "server")
+        XCTAssertFalse(account.checked)
+        await account.refresh()
+        XCTAssertTrue(account.checked)
+        XCTAssertFalse(account.cloudAllowed)
+        await account.signOut()
+        XCTAssertFalse(account.checked)
+    }
+
+    func testAnEmptyHomeSaysWhatTheAccountWaitsFor() {
+        for step in [FamilyAccount.off, .removed, .unsupported] {
+            XCTAssertNotNil(AccountView.held(step, synced: true))
+            XCTAssertEqual(AccountView.homeLine(step, later: true, synced: true), AccountView.held(step, synced: true))
+        }
+        for step in [FamilyAccount.ask, .separate] {
+            XCTAssertNil(AccountView.held(step, synced: true), "a question of its own")
+            XCTAssertNotNil(AccountView.homeLine(step, later: false, synced: true))
+            XCTAssertNil(AccountView.homeLine(step, later: true, synced: true), "said «Not now»")
+            XCTAssertTrue(AccountView.isAsked(step, later: false, synced: true))
+        }
+        XCTAssertTrue(AccountView.isAsked(.removed, later: false, synced: true))
+        XCTAssertFalse(AccountView.isAsked(.off, later: false, synced: true))
+        let quiet: [FamilyAccount?] = [nil, .ready, .joined, .created, .waiting]
+        for step in quiet {
+            XCTAssertNil(AccountView.homeLine(step, later: false, synced: true))
+        }
+        // Perhaps only the switch here is off: the text names it, Home leads to it.
+        XCTAssertNotEqual(AccountView.held(.off, synced: false), AccountView.held(.off, synced: true))
+        XCTAssertEqual(AccountView.homeLine(.off, later: false, synced: false), AccountView.held(.off, synced: false))
+        XCTAssertTrue(AccountView.isAsked(.off, later: false, synced: false))
+    }
+
+    /// BUG-727: the switch was off here at the start, so the core did not join.
+    func testTurningTheCloudSyncOnJoins() async throws {
+        plus()
+        let account = try await signedIn()
+        let cloud = CloudSync(account: account, pace: pace)
+        let service = FixtureSetup(hasPhone: false)
+        service.accountAnswer = .off
+        await cloud.open(service)
+        XCTAssertEqual(cloud.step, .off)
+        service.accountAnswer = .joined
+        await cloud.setEnabled(true)
+        XCTAssertEqual(cloud.step, .joined)
+        XCTAssertTrue(cloud.status.enabled)
+        await cloud.setEnabled(false)
+        XCTAssertFalse(cloud.status.enabled)
+    }
+
+    func testARemovedAppleTVJoinsAgainWhenTold() async throws {
+        plus()
+        let account = try await signedIn()
+        let cloud = CloudSync(account: account, pace: pace)
+        let service = FixtureSetup(hasPhone: false)
+        service.accountAnswer = .removed
+        await cloud.open(service)
+        XCTAssertEqual(cloud.step, .removed)
+        XCTAssertEqual(service.forgiven, 0)
+        service.accountAnswer = .joined
+        await cloud.signedIn()
+        XCTAssertEqual(service.forgiven, 1)
+        XCTAssertEqual(cloud.step, .joined)
+        await cloud.setEnabled(false)
     }
 
     func testABannedAccountHasNoCloud() async throws {

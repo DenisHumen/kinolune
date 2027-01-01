@@ -204,7 +204,20 @@ impl Catalog {
     /// module). Passwords, PINs and tokens are sealed with `seal`, as in the
     /// outbox; what may go to the cloud the journal decides.
     pub(crate) fn synced_state(&self, me: &str, seal: &SealKey) -> Result<Vec<Op>, Error> {
-        let secrets = self.source_secrets();
+        let all = {
+            let conn = self.lock();
+            pa_sources::sync::passwords_due(&conn, Some(seal), true)
+                .map_err(|e| Error::Sync(e.to_string()))?
+        };
+        self.with_secrets(all, |secrets| self.synced_state_with(me, seal, secrets))
+    }
+
+    fn synced_state_with(
+        &self,
+        me: &str,
+        seal: &SealKey,
+        secrets: Option<&dyn pa_secrets::SecretStore>,
+    ) -> Result<Vec<Op>, Error> {
         let mut conn = self.lock();
         let mut out = State {
             me,
@@ -263,7 +276,7 @@ impl Catalog {
                 record(&tx, body)?;
             }
             pa_sources::sync::reset(&tx).map_err(|e| Error::Sync(e.to_string()))?;
-            pa_sources::sync::reconcile(&tx, secrets.as_deref(), Some(seal), &mut record)
+            pa_sources::sync::reconcile(&tx, secrets, Some(seal), &mut record)
                 .map_err(|e| Error::Sync(e.to_string()))?;
             tx.rollback()?;
         }

@@ -16,6 +16,8 @@
 //!   connections at once (more get `503`); idle connections close after
 //!   [`ProxyOptions::idle_timeout`].
 //! - Blocking, one thread per connection (ADR-0013: the VFS is blocking).
+//! - The port and the token stay for the life of the proxy, also when the
+//!   system takes the listener of a suspended app ([`Loopback`], BUG-726).
 //! - A player in the same process can skip the socket: [`open_local`]
 //!   turns a URL of a running proxy into the [`ByteSource`] the proxy would
 //!   serve (PLAY-AND-003, the Media3 `DataSource` of ADR-0127).
@@ -65,18 +67,21 @@
 
 mod http;
 mod local;
+mod loopback;
 
 pub use local::{is_local, open_local};
+pub use loopback::Loopback;
 
 use std::fmt;
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use pa_vfs::ByteSource;
+use tokio::sync::Notify;
 
 /// Opens what a proxy URL names.
 ///
@@ -120,6 +125,8 @@ pub(crate) struct Shared {
     pub(crate) options: ProxyOptions,
     pub(crate) token: String,
     pub(crate) stop: AtomicBool,
+    /// Ends the accept loop.
+    wake: Notify,
     pub(crate) connections: AtomicUsize,
 }
 
@@ -143,8 +150,15 @@ impl fmt::Debug for Proxy {
 impl Proxy {
     /// Binds `127.0.0.1` on a free port and starts serving.
     pub fn start(opener: Arc<dyn Opener>, options: ProxyOptions) -> io::Result<Self> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
-        let addr = listener.local_addr()?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()?;
+        let listener = {
+            let _inside = runtime.enter();
+            Loopback::bind()?
+        };
+        let addr = listener.local_addr();
         let shared = Arc::new(Shared {
             opener,
             options: ProxyOptions {
@@ -154,13 +168,14 @@ impl Proxy {
             },
             token: uuid::Uuid::new_v4().simple().to_string(),
             stop: AtomicBool::new(false),
+            wake: Notify::new(),
             connections: AtomicUsize::new(0),
         });
         local::register(&shared, addr.port());
         let accept_shared = Arc::clone(&shared);
         let accept = std::thread::Builder::new()
             .name("pa-proxy".into())
-            .spawn(move || accept_loop(&listener, &accept_shared))?;
+            .spawn(move || runtime.block_on(accept_loop(listener, &accept_shared)))?;
         Ok(Self {
             shared,
             addr,
@@ -202,20 +217,32 @@ impl Drop for Proxy {
     fn drop(&mut self) {
         local::unregister(&self.shared);
         self.shared.stop.store(true, Ordering::Relaxed);
-        // Wake the blocking accept.
-        let _ = TcpStream::connect_timeout(&self.addr, Duration::from_millis(200));
+        self.shared.wake.notify_one();
         if let Some(t) = self.accept.take() {
             let _ = t.join();
         }
     }
 }
 
-fn accept_loop(listener: &TcpListener, shared: &Arc<Shared>) {
-    for stream in listener.incoming() {
+/// The connection threads read and write blocking.
+fn blocking(stream: tokio::net::TcpStream) -> io::Result<TcpStream> {
+    let stream = stream.into_std()?;
+    stream.set_nonblocking(false)?;
+    Ok(stream)
+}
+
+async fn accept_loop(mut listener: Loopback, shared: &Arc<Shared>) {
+    loop {
+        let stream = tokio::select! {
+            () = shared.wake.notified() => return,
+            stream = listener.accept() => stream,
+        };
         if shared.stop.load(Ordering::Relaxed) {
             return;
         }
-        let Ok(stream) = stream else { continue };
+        let Ok(stream) = blocking(stream) else {
+            continue;
+        };
         let busy =
             shared.connections.fetch_add(1, Ordering::AcqRel) >= shared.options.max_connections;
         let conn_shared = Arc::clone(shared);

@@ -379,3 +379,119 @@ fn reading_a_password_holds_nobody_up() {
 fn a_missing_password_holds_nobody_up() {
     assert_eq!(send_sources(false), (true, 0));
 }
+
+/// The keychain of a phone: it answers on the interface thread, and that
+/// thread asks the library something first (BUG-735).
+#[derive(Debug, Default)]
+struct Phone {
+    store: MemoryStore,
+    cat: std::sync::OnceLock<std::sync::Weak<Catalog>>,
+    stuck: AtomicBool,
+}
+
+impl Phone {
+    fn interface(&self) {
+        // Time for a second device of the family to come with the same change.
+        std::thread::sleep(Duration::from_millis(20));
+        let Some(cat) = self.cat.get().and_then(std::sync::Weak::upgrade) else {
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            cat.push_key();
+            cat.outbox_len().unwrap();
+            // Another part of the app writes, too.
+            let db = pa_library::open(cat.path()).unwrap();
+            db.execute("UPDATE profiles SET name = name", []).unwrap();
+            let _ = tx.send(());
+        });
+        if rx.recv_timeout(Duration::from_secs(5)).is_err() {
+            self.stuck.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+impl SecretStore for Phone {
+    fn get(&self, key: &SecretKey) -> Result<Option<SecretString>, SecretError> {
+        self.interface();
+        self.store.get(key)
+    }
+    fn set(&self, key: &SecretKey, value: &SecretString) -> Result<(), SecretError> {
+        self.interface();
+        self.store.set(key, value)
+    }
+    fn delete(&self, key: &SecretKey) -> Result<bool, SecretError> {
+        self.interface();
+        self.store.delete(key)
+    }
+    fn backend(&self) -> Backend {
+        self.store.backend()
+    }
+}
+
+/// A source with a password arrives, gets another password and leaves: the
+/// keychain is never asked while the library is held.
+#[test]
+fn the_keychain_and_the_interface_do_not_wait_for_each_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let device = |name: &str| {
+        let phone = Arc::new(Phone::default());
+        let cat = Arc::new(Catalog::open(dir.path().join(name)).unwrap());
+        cat.set_source_secrets(Arc::clone(&phone) as Arc<dyn SecretStore>);
+        cat.set_seal_key(Some(SealKey::new("fam", 1, &[7; 32])))
+            .unwrap();
+        cat.enable_sync(name).unwrap();
+        let manager =
+            SourceManager::open(cat.path(), Arc::clone(&phone) as Arc<dyn SecretStore>).unwrap();
+        phone.cat.set(Arc::downgrade(&cat)).unwrap();
+        (cat, phone, manager)
+    };
+    let (from, sends, ours) = device("from");
+    let (to, takes, theirs) = device("to");
+    let pass = || {
+        from.sync_sources().unwrap();
+        for op in from.pending_ops(10).unwrap() {
+            // Over the LAN and through the cloud at once.
+            std::thread::scope(|s| {
+                for _ in 0..2 {
+                    s.spawn(|| to.apply_remote(&op).unwrap());
+                }
+            });
+            from.ack_op(op.op_id).unwrap();
+        }
+    };
+    let password = || {
+        let db = Connection::open(to.path()).unwrap();
+        let key: String = db
+            .query_row("SELECT credential_ref FROM sources", [], |r| r.get(0))
+            .unwrap();
+        let key = SecretKey::new(key).unwrap();
+        let value = takes.store.get(&key).unwrap().unwrap();
+        (key, value.expose().to_owned())
+    };
+
+    let mut new = NewSource::new(SourceKind::Smb, "nas", "smb://nas.local/media")
+        .with_login("anna", SecretString::new("first"));
+    new.sync = SourceSync::WithPassword;
+    let source = ours.create(new).unwrap();
+    pass();
+    let (old, value) = password();
+    assert_eq!(value, "first");
+
+    let update = SourceUpdate {
+        password: pa_sources::PasswordChange::Set(SecretString::new("second")),
+        ..SourceUpdate::default()
+    };
+    ours.update(source.id, update).unwrap();
+    pass();
+    let (key, value) = password();
+    assert_eq!(value, "second");
+    assert_eq!(takes.store.get(&old).unwrap(), None, "the old one is gone");
+
+    ours.delete(source.id).unwrap();
+    pass();
+    assert!(theirs.list().unwrap().is_empty());
+    assert_eq!(takes.store.get(&key).unwrap(), None);
+    assert!(!sends.stuck.load(Ordering::Relaxed), "sending");
+    assert!(!takes.stuck.load(Ordering::Relaxed), "taking");
+}

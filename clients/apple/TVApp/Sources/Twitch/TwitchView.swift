@@ -79,7 +79,7 @@ struct TwitchView: View {
             } else {
                 if !twitch.live.isEmpty {
                     MusicRow(title: String(localized: "Live now"), id: "row-twitch-live", items: twitch.live) { channel in
-                        LiveCard(channel: channel) { router.open(.twitchChannel(channel)) }
+                        LiveCard(channel: channel, fetchedAt: twitch.fetchedAt) { router.open(.twitchChannel(channel)) }
                     }
                 } else if twitch.liveKnown {
                     note(String(localized: "Nobody is live now"), "twitch-nobody")
@@ -122,6 +122,8 @@ struct LiveCard: View {
     static let width: CGFloat = 410
 
     let channel: TwitchChannel
+    /// When it was read (``LivePreview``).
+    let fetchedAt: Date?
     let action: () -> Void
     @FocusState private var focused: Bool
 
@@ -129,7 +131,7 @@ struct LiveCard: View {
         VStack(alignment: .leading, spacing: 22) {
             Button(action: action) {
                 ArtworkImage(
-                    url: TVItem.imageURL(channel.stream?.previewUrl), placeholderIcon: .live,
+                    url: LivePreview.url(channel.stream?.previewUrl, fetchedAt: fetchedAt), placeholderIcon: .live,
                     title: channel.stream?.title
                 )
                 .frame(width: Self.width, height: Self.width * 9 / 16)

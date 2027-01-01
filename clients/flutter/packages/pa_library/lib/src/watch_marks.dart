@@ -103,7 +103,11 @@ class _RustWatchMarks implements LibraryWatchMarks {
       watched: watched,
       updatedAtMs: _now(),
     );
-    if (before.isNotEmpty) _library.notifyExternalChange();
+    if (before.isNotEmpty) {
+      watched
+          ? _library.notifyMarkedWatched()
+          : _library.notifyExternalChange();
+    }
     return [
       for (final m in before)
         WatchMarkState(

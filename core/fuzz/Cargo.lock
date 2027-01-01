@@ -2541,6 +2541,7 @@ name = "pa-proxy"
 version = "0.1.0"
 dependencies = [
  "pa-vfs",
+ "tokio",
  "uuid",
 ]
 

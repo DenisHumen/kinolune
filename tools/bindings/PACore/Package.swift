@@ -21,7 +21,16 @@ let package = Package(
             name: "PACore",
             dependencies: ["PACoreFFI"],
             path: "Sources/PACore",
-            exclude: [".gitkeep"]
+            exclude: [".gitkeep"],
+            // A static library does not carry its frameworks: these are for
+            // the tunnel to the own server (iroh, SUB-053).
+            linkerSettings: [
+                .linkedFramework("SystemConfiguration"),
+                .linkedFramework("Network"),
+                .linkedFramework("Security"),
+                .linkedFramework("CoreFoundation"),
+                .linkedLibrary("resolv"),
+            ]
         ),
         .testTarget(name: "PACoreTests", dependencies: ["PACore"], path: "Tests/PACoreTests"),
     ]

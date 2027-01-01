@@ -8,7 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'remote_config.dart';
 import 'twitch_live.dart';
 
-// These functions are ignored because they are not marked as `pub`: `alert_gate`, `alerts_allowed`, `auth_parts`, `broadcaster_type`, `cached_vod`, `call`, `category_of`, `chat_access`, `clip_result`, `db_path`, `db`, `failed`, `link_vod`, `live_api`, `live_profile`, `model_streamer`, `new`, `non_empty`, `now_ms`, `remember_categories`, `runtime`, `signed_api`, `signed`, `start_login_with`, `store_gql_chapters`, `stream_of`, `twitch_code`, `video_of`
+// These functions are ignored because they are not marked as `pub`: `alert_gate`, `alerts_allowed`, `auth_parts`, `broadcaster_type`, `cached_vod`, `call`, `category_of`, `chat_access`, `clip_result`, `db_path`, `db`, `failed`, `file_of`, `link_vod`, `live_api`, `live_profile`, `model_streamer`, `new`, `non_empty`, `now_ms`, `remember_categories`, `runtime`, `signed_api`, `signed`, `start_login_with`, `store_gql_chapters`, `stream_of`, `twitch_code`, `video_of`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Api`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `with_helix`
@@ -18,8 +18,9 @@ abstract class CoreTwitch implements RustOpaqueInterface {
   /// The signed-in account, if any (no network).
   CoreTwitchAccount? account();
 
-  /// A cached channel.
-  CoreTwitchUser? cachedUser({required String userId});
+  /// A cached channel. Not `sync`: a batch of writes may hold the
+  /// database (BUG-735).
+  Future<CoreTwitchUser?> cachedUser({required String userId});
 
   /// Cached VODs of a channel (newest first) with progress and expiry.
   Future<List<CoreTwitchVideo>> cachedVideos({
@@ -134,7 +135,7 @@ abstract class CoreTwitch implements RustOpaqueInterface {
 
   /// Whether the active profile may get "X is live" notifications: not a
   /// kid profile and no parental filter (UI-015 hides Twitch for them).
-  bool liveNotificationsAllowed();
+  Future<bool> liveNotificationsAllowed();
 
   /// Live streams of these channels (≤ 100 per call).
   Future<List<CoreTwitchStream>> liveStreams({required List<String> userIds});

@@ -7,9 +7,16 @@
 #[path = "support/family.rs"]
 mod family;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use pa_catalog::pa_sync::seal::SealKey;
 use pa_catalog::{Catalog, ProfileSettings};
-use pa_vfs::LocalFs;
+use pa_secrets::{Backend, MemoryStore, SecretError, SecretKey, SecretStore, SecretString};
+use pa_sources::{NewSource, SourceKind, SourceManager, SourceSync};
+use pa_vfs::{
+    ByteSource, DirEntry, ErrorKind, LocalFs, Metadata, Vfs, VfsError, VfsPath, VfsWrite,
+};
 
 struct Device {
     id: &'static str,
@@ -37,7 +44,7 @@ fn named(name: &str) -> ProfileSettings {
 }
 
 impl Device {
-    fn round(&self, cloud: &LocalFs, key: &SealKey) -> pa_catalog::CloudSyncRun {
+    fn round(&self, cloud: &dyn Vfs, key: &SealKey) -> pa_catalog::CloudSyncRun {
         self.catalog.set_seal_key(Some(key.clone())).unwrap();
         self.catalog
             .run_cloud_sync(self.id, family::trust(self.id), cloud)
@@ -502,4 +509,226 @@ fn an_upgrade_asks_where_the_cloud_may_have_been_switched_off() {
         ),
         "ask"
     );
+}
+
+/// The storage without room for another byte.
+#[derive(Debug)]
+struct Full(LocalFs);
+
+impl Vfs for Full {
+    fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
+        self.0.list(dir)
+    }
+    fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        self.0.stat(path)
+    }
+    fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        self.0.open(path)
+    }
+    fn as_write(&self) -> Option<&dyn VfsWrite> {
+        Some(self)
+    }
+}
+
+impl VfsWrite for Full {
+    fn create_dir(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.0.create_dir(path)
+    }
+    fn write_file(
+        &self,
+        _: &VfsPath,
+        _: u64,
+        _: &mut dyn std::io::Read,
+        _: u64,
+    ) -> pa_vfs::Result<u64> {
+        Err(VfsError::new(ErrorKind::StorageFull, "full"))
+    }
+    fn rename(&self, from: &VfsPath, to: &VfsPath) -> pa_vfs::Result<()> {
+        self.0.rename(from, to)
+    }
+    fn remove_file(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.0.remove_file(path)
+    }
+    fn remove_dir(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.0.remove_dir(path)
+    }
+}
+
+fn cursors(d: &Device) -> String {
+    let conn = pa_library::open(d.catalog.path()).unwrap();
+    conn.query_row("SELECT cursors FROM sync_cloud WHERE id = 1", [], |r| {
+        r.get(0)
+    })
+    .unwrap()
+}
+
+/// BUG-725: a device whose ops the cloud has no room for still gets those of
+/// the others, and says what is wrong.
+#[test]
+fn a_full_cloud_still_gives_what_the_others_wrote() {
+    let cloud_dir = tempfile::tempdir().unwrap();
+    let cloud = LocalFs::new(cloud_dir.path()).unwrap();
+    let full = Full(LocalFs::new(cloud_dir.path()).unwrap());
+    let key = SealKey::new("fam", 1, &[3; 32]);
+    let (phone, tv) = (device("phone"), device("tv"));
+    tv.round(&cloud, &key);
+    phone.catalog.create_profile(&named("Teen"), None).unwrap();
+    phone.round(&cloud, &key);
+    tv.catalog.create_profile(&named("Guest"), None).unwrap();
+    let before = cursors(&tv);
+
+    let run = tv.round(&full, &key);
+    assert!(tv.has("Teen"));
+    assert!(run.changed > 0);
+    assert_eq!(run.status.last_error.as_deref(), Some("full"));
+    assert!(run.status.pending > 0, "the own op waits");
+    assert_ne!(cursors(&tv), before, "read once, not every round");
+
+    let run = tv.round(&cloud, &key);
+    assert_eq!((run.status.last_error, run.status.pending), (None, 0));
+    phone.round(&cloud, &key);
+    assert!(phone.has("Guest"));
+}
+
+/// A keychain that is locked for the next writes.
+#[derive(Debug)]
+struct Locked {
+    store: MemoryStore,
+    left: AtomicUsize,
+}
+
+impl SecretStore for Locked {
+    fn get(&self, key: &SecretKey) -> Result<Option<SecretString>, SecretError> {
+        self.store.get(key)
+    }
+    fn set(&self, key: &SecretKey, value: &SecretString) -> Result<(), SecretError> {
+        let taken = |n: usize| n.checked_sub(1);
+        let left = self
+            .left
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, taken);
+        if left.is_ok() {
+            return Err(SecretError::Locked("test".into()));
+        }
+        self.store.set(key, value)
+    }
+    fn delete(&self, key: &SecretKey) -> Result<bool, SecretError> {
+        self.store.delete(key)
+    }
+    fn backend(&self) -> Backend {
+        self.store.backend()
+    }
+}
+
+/// A device whose keychain refuses the next `left` writes.
+fn locked(id: &'static str, left: usize) -> (Device, Arc<Locked>) {
+    let d = device(id);
+    let store = lock_keychain(&d, left);
+    (d, store)
+}
+
+fn lock_keychain(d: &Device, left: usize) -> Arc<Locked> {
+    let store = Arc::new(Locked {
+        store: MemoryStore::new(),
+        left: AtomicUsize::new(left),
+    });
+    d.catalog
+        .set_source_secrets(Arc::clone(&store) as Arc<dyn SecretStore>);
+    store
+}
+
+/// Adds a source that syncs with its password.
+fn add_nas(d: &Device, store: Arc<dyn SecretStore>) {
+    SourceManager::open(d.catalog.path(), store)
+        .unwrap()
+        .create(
+            NewSource::new(SourceKind::Smb, "NAS", "smb://nas.test/films")
+                .with_login("anna", SecretString::new("test-password"))
+                .with_sync(SourceSync::WithPassword),
+        )
+        .unwrap();
+    d.catalog.sync_sources().unwrap();
+}
+
+fn has_nas(d: &Device) -> bool {
+    let sources = d.catalog.sources().unwrap();
+    sources.iter().any(|s| s.name == "NAS")
+}
+
+/// BUG-725: an op that failed for a passing reason was behind the cursor and
+/// never came again: here a source with its password.
+#[test]
+fn an_op_a_locked_keychain_refused_comes_again() {
+    let cloud_dir = tempfile::tempdir().unwrap();
+    let cloud = LocalFs::new(cloud_dir.path()).unwrap();
+    let key = SealKey::new("fam", 1, &[3; 32]);
+    let phone = device("phone");
+    let store: Arc<dyn SecretStore> = Arc::new(MemoryStore::new());
+    phone.catalog.set_source_secrets(Arc::clone(&store));
+    phone.catalog.set_seal_key(Some(key.clone())).unwrap();
+    add_nas(&phone, store);
+    phone.catalog.create_profile(&named("Teen"), None).unwrap();
+    phone.round(&cloud, &key);
+
+    // Locked for a moment: the same round tries again.
+    let (tv, _) = locked("tv", 1);
+    let run = tv.round(&cloud, &key);
+    assert_eq!(run.status.last_error, None);
+    assert!(has_nas(&tv));
+
+    // For longer: the rest is taken, and the next round reads the op again.
+    let (laptop, store) = locked("laptop", usize::MAX);
+    let run = laptop.round(&cloud, &key);
+    assert_eq!(run.status.last_error.as_deref(), Some("other"));
+    assert!(run.changed > 0 && laptop.has("Teen") && !has_nas(&laptop));
+    store.left.store(0, Ordering::SeqCst);
+    let run = laptop.round(&cloud, &key);
+    assert_eq!(run.status.last_error, None);
+    assert!(has_nas(&laptop));
+    assert_eq!(run.status.skipped, 0);
+}
+
+/// BUG-725: a library back on a copy, whose keychain refuses the password of
+/// an own source: the op stays in the journal for later, and meanwhile the
+/// device and the others hear of each other.
+#[test]
+fn a_locked_keychain_after_a_rollback_does_not_stop_the_cloud() {
+    let cloud_dir = tempfile::tempdir().unwrap();
+    let cloud = LocalFs::new(cloud_dir.path()).unwrap();
+    let old = SealKey::new("fam", 1, &[3; 32]);
+    let new = SealKey::new("fam", 2, &[4; 32]);
+    let (mut laptop, store) = locked("laptop", 0);
+    laptop.round(&cloud, &old);
+    copy(&laptop);
+    laptop.round(&cloud, &new);
+    add_nas(&laptop, store);
+    let run = laptop.round(&cloud, &new);
+    assert_eq!((run.status.last_error, run.status.pending), (None, 0));
+    let phone = device("phone");
+    phone.catalog.create_profile(&named("Teen"), None).unwrap();
+    phone.round(&cloud, &new);
+
+    assert!(roll_back(&mut laptop).restored.is_some());
+    assert!(!has_nas(&laptop));
+    let store = lock_keychain(&laptop, usize::MAX);
+    laptop
+        .catalog
+        .create_profile(&named("Guest"), None)
+        .unwrap();
+    for _ in 0..2 {
+        let run = laptop.round(&cloud, &new);
+        assert_eq!(run.status.last_error.as_deref(), Some("other"));
+        assert_eq!(run.status.pending, 0);
+        assert!(laptop.has("Teen") && !has_nas(&laptop));
+    }
+    phone.round(&cloud, &new);
+    assert!(phone.has("Guest"));
+
+    store.left.store(0, Ordering::SeqCst);
+    let run = laptop.round(&cloud, &new);
+    assert_eq!(run.status.last_error, None);
+    assert!(has_nas(&laptop));
+    // The journal written anew has it, too.
+    let (tv, _) = locked("tv", 0);
+    tv.round(&cloud, &new);
+    assert!(has_nas(&tv) && tv.has("Guest"));
 }

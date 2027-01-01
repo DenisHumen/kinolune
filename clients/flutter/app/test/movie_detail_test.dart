@@ -517,6 +517,21 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('the badges follow the default version', (t) async {
+    final s = await _services();
+    await _open(t, s, 'Arrival');
+    expect(find.text('Dolby Vision'), findsWidgets);
+    await t.tap(find.byKey(detailPlayKey));
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('version-default-v-hd')));
+    await settle(t, 6);
+    await t.tap(find.text('Cancel'));
+    await settle(t, 6);
+    expect(find.text('Dolby Vision'), findsNothing);
+    expect(find.text('1080p'), findsWidgets);
+    await _close(t);
+  });
+
   testWidgets('demo collection row opens the other film', (t) async {
     final s = await demoServices();
     setSurface(t, const Size(1280, 800));
