@@ -29,6 +29,7 @@ SCANNED = ("core/", "clients/", "server/", "distro/")
 ALLOWED = frozenset(
     {
         "core/crates/pa-endpoints/src/lib.rs",
+        "clients/apple/TVApp/Sources/Settings/KinoluneSite.swift",
         "clients/flutter/app/lib/endpoints.dart",
         "clients/flutter/app/test/endpoints_test.dart",
     }

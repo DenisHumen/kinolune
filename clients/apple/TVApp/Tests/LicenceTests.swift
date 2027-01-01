@@ -19,11 +19,11 @@ final class LicenceTests: XCTestCase {
     }
 
     func testThePolicyIsInTheLanguageOfTheApp() {
-        XCTAssertEqual(KinoluneSite.privacyPolicy(language: "ru"), "https://kinolune.com/ru/privacy/")
-        XCTAssertEqual(KinoluneSite.privacyPolicy(language: "uk-UA"), "https://kinolune.com/uk/privacy/")
-        XCTAssertEqual(KinoluneSite.privacyPolicy(language: "de"), "https://kinolune.com/en/privacy/")
-        XCTAssertEqual(KinoluneSite.privacyPolicy(language: nil), "https://kinolune.com/en/privacy/")
-        XCTAssertEqual(KinoluneSite.readable("https://kinolune.com/en/privacy/"), "kinolune.com/en/privacy")
+        XCTAssertEqual(KinoluneSite.privacyPolicy(language: "ru"), KinoluneSite.base + "/ru/privacy/")
+        XCTAssertEqual(KinoluneSite.privacyPolicy(language: "uk-UA"), KinoluneSite.base + "/uk/privacy/")
+        XCTAssertEqual(KinoluneSite.privacyPolicy(language: "de"), KinoluneSite.base + "/en/privacy/")
+        XCTAssertEqual(KinoluneSite.privacyPolicy(language: nil), KinoluneSite.base + "/en/privacy/")
+        XCTAssertEqual(KinoluneSite.readable("https://example.org/en/privacy/"), "example.org/en/privacy")
     }
 
     /// The texts are in the bundle (project.yml), also without the files of

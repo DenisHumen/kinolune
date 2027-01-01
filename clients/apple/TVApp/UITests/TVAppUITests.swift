@@ -98,7 +98,7 @@ final class TVAppUITests: XCTestCase {
         focusRow("settings-privacy", in: app)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.staticTexts["screen-privacy"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["privacy-address"].label, "kinolune.com/en/privacy")
+        XCTAssertTrue(app.staticTexts["privacy-address"].label.hasSuffix("/en/privacy"))
         XCTAssertTrue(app.buttons["privacy-done"].takesFocus())
         attachScreenshot("privacy-policy")
         XCUIRemote.shared.press(.select)

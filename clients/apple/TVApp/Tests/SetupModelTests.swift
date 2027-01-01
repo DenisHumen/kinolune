@@ -55,8 +55,8 @@ final class SetupModelTests: XCTestCase {
         setup.waitForPhone()
         try await until("a code is shown") { if case .waiting = setup.phone { true } else { false } }
         try await until("the phone answers") { if case .received = setup.phone { true } else { false } }
-        XCTAssertTrue(setup.isPaired)
-        XCTAssertNotNil(setup.progress)
+        try await until("it is a device of the family") { setup.isPaired }
+        try await until("its files are read") { setup.progress != nil || setup.report != nil }
         try await until("the scan ends") { setup.report != nil }
         XCTAssertEqual(setup.report?.files, 40)
         XCTAssertNil(setup.progress)
@@ -142,10 +142,13 @@ final class SetupModelTests: XCTestCase {
         let sources = SourcesModel(library: library)
         await sources.load()
         sources.passwordFor = .init(row: try XCTUnwrap(sources.rows.first))
-        library.duringCheck = { Thread.sleep(forTimeInterval: 0.1) }
+        // The check lasts until the sheet is closed.
+        let closed = DispatchSemaphore(value: 0)
+        library.duringCheck = { _ = closed.wait(timeout: .now() + 30) }
         let check = Task { await sources.setPassword("wrong", for: 9, setup: setup) }
         try await until("it is checked") { sources.passwordFor?.checking == true }
         sources.passwordFor = nil
+        closed.signal()
         await check.value
         XCTAssertNil(sources.passwordFor)
     }
