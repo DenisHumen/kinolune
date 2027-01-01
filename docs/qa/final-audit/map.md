@@ -29,6 +29,7 @@
 | `core/crates/pa-discovery/` | Поиск серверов и папок в домашней сети (mDNS) | — | — | — | — | — |
 | `core/crates/pa-disc-drive/` | Диск в приводе: Windows, Linux, macOS | — | — | — | — | — |
 | `core/crates/pa-dlna/` | Серверы DLNA как источник | — | — | — | — | — |
+| `core/crates/pa-dsd/` | Музыка DSD: PCM и DoP | — | — | — | — | — |
 | `core/crates/pa-endpoints/` | Адреса наших служб в одном месте | — | — | — | — | — |
 | `core/crates/pa-ffi/` | Мост ядра для Kotlin и Swift | — | — | — | — | — |
 | `core/crates/pa-flavor/` | Сборки store и full | — | — | — | — | — |
