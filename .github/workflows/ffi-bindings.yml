@@ -68,13 +68,8 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - ".github/workflows/ffi-bindings.yml"
-  push:
-    branches: [main]
-    paths:
-      - "core/crates/pa-ffi/**"
-      - "core/justfile"
-      - "Cargo.toml"
-      - "Cargo.lock"
+  schedule: # the whole set, once a night (CI-023)
+    - cron: "30 4 * * *"
 
 permissions:
   contents: read
@@ -87,7 +82,7 @@ concurrency:
 
 jobs:
   bindings:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

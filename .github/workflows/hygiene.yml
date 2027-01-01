@@ -27,8 +27,8 @@ on:
     # Cheap checks (seconds): they run on draft PRs too, on every push
     # (CI-015); the per-PR concurrency group cancels the superseded run.
     types: [opened, reopened, synchronize, ready_for_review]
-  push:
-    branches: [main]
+  schedule: # the whole set, once a night (CI-023)
+    - cron: "50 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -143,7 +143,7 @@ jobs:
 
   links:
     needs: hygiene
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.hygiene.outputs.links != 'false') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.hygiene.outputs.links != 'false' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

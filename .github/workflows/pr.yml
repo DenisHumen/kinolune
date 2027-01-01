@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# The check of our own pull requests (CI-023): one job on our server tests what
+# the change touches in Rust, in the server and in Flutter. GitHub gave a
+# machine after an hour, and a change of a screen asked for 45 of them.
+#
+# Everything else (Windows, macOS, Android, packages, images) runs once a night
+# on main and before a release, on GitHub's machines. For one branch:
+#   gh workflow run flutter.yml --ref <branch>
+# Pull requests from forks and Dependabot run the workflows of the night
+# instead of this one: their code never comes to our server (ADR-0197).
+name: PR check
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+    # The inputs of rust.yml and flutter.yml without those of the builds.
+    paths:
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "**/rustfmt.toml"
+      - "**/.rustfmt.toml"
+      - "**/clippy.toml"
+      - "**/.clippy.toml"
+      - ".cargo/**"
+      - ".config/nextest.toml"
+      - "core/crates/**"
+      - "server/**"
+      - "tools/crates/**"
+      - "tools/recognition-eval/**"
+      - "clients/apple/TVApp/project.yml"
+      - "config/**"
+      - "tools/remote-config/**"
+      - "tools/hash-dataset/tests/votes.txt"
+      - "tools/qa/media/**"
+      - "docs/dev/db.md"
+      - "tools/ci/rust_impacted.py"
+      - "tools/ci/affected.py"
+      - "tools/ci/quarantine.py"
+      - "tools/ci/quarantine.txt"
+      - "clients/flutter/**"
+      - "design/flutter/**"
+      - "design/fonts/**"
+      - "design/scripts/fonts-fetch.mjs"
+      - "clients/apple/WatchApp/WatchRemoteKit/Sources/**"
+      - "docs/legal/privacy-policy.md"
+      - "tools/ci/flutter_impacted.py"
+      - "tools/ci/flutter_shard.py"
+      - "tools/ci/flutter-check.sh"
+      - "docs/api/**"
+      - "tools/ci/wait-for-room.sh"
+      - ".github/workflows/pr.yml"
+      - "!core/fuzz/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.50.4"
+  FRB_VERSION: "2.13.0"
+  APP_DIR: clients/flutter/app
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  RUST_BACKTRACE: short
+  # The server is shared, and linking tests takes memory.
+  CARGO_BUILD_JOBS: "8"
+  NEXTEST_TEST_THREADS: "8"
+  TEST_CONCURRENCY: "6"
+
+jobs:
+  check:
+    name: Rust, server, Flutter
+    if: ${{ github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
+    # With the runner switched off this is one machine of GitHub.
+    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge with main; its first parent is main.
+          fetch-depth: 2
+      - name: What the change touches
+        id: plan
+        run: tools/ci/pr-plan.sh
+      - name: Wait for room on the server
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: tools/ci/wait-for-room.sh
+      - name: Builds of earlier checks
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: tools/ci/warm-target.sh
+
+      # --- Rust and the server -----------------------------------------------
+      - name: Rust toolchain
+        if: ${{ steps.plan.outputs.rust == 'true' || steps.plan.outputs.flutter == 'true' }}
+        run: rustup toolchain install && rustup show active-toolchain
+      - name: cargo fmt
+        if: ${{ !cancelled() && steps.plan.outputs.rust == 'true' }}
+        run: cargo fmt --all --check
+      - name: cargo clippy
+        if: ${{ !cancelled() && steps.plan.outputs.crates != '' }}
+        env:
+          CRATES: ${{ steps.plan.outputs.crates }}
+        run: cargo clippy $CRATES --all-targets --all-features --locked -- -D warnings
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        if: ${{ !cancelled() && steps.plan.outputs.crates != '' }}
+        with:
+          tool: cargo-nextest
+      - name: Rust tests
+        if: ${{ !cancelled() && steps.plan.outputs.crates != '' }}
+        env:
+          CRATES: ${{ steps.plan.outputs.crates }}
+        run: |
+          python3 tools/ci/quarantine.py nextest --junit "${CARGO_TARGET_DIR:-target}/nextest/default/junit.xml" -- \
+            cargo nextest run $CRATES --all-features --locked --no-tests=pass --no-fail-fast
+      - name: The contract of the server API
+        if: ${{ !cancelled() && steps.plan.outputs.contract == 'true' }}
+        run: cargo test --locked -p pa-server --test contract
+
+      # --- Flutter -----------------------------------------------------------
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() && steps.plan.outputs.flutter == 'true' }}
+        with:
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        if: ${{ !cancelled() && steps.plan.outputs.flutter == 'true' }}
+        run: node design/scripts/fonts-fetch.mjs
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: ${{ !cancelled() && (steps.plan.outputs.flutter == 'true' || steps.plan.outputs.bindings == 'true') }}
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: ${{ runner.environment == 'github-hosted' }}
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        if: ${{ !cancelled() && steps.plan.outputs.bindings == 'true' }}
+        with:
+          tool: just,flutter_rust_bridge_codegen@${{ env.FRB_VERSION }}
+      - name: FRB bindings up to date
+        if: ${{ !cancelled() && steps.plan.outputs.bindings == 'true' }}
+        run: just core frb-check
+      - name: Format, analyze, tests of the packages
+        if: ${{ !cancelled() && steps.plan.outputs.flutter == 'true' }}
+        env:
+          PROJECTS: ${{ steps.plan.outputs.projects }}
+        run: tools/ci/flutter-check.sh $PROJECTS
+      - name: App tests, store flavor
+        if: ${{ !cancelled() && steps.plan.outputs.app != 'none' }}
+        env:
+          APP_MODE: ${{ steps.plan.outputs.app }}
+          APP_FILES: ${{ steps.plan.outputs.files }}
+        run: tools/ci/flutter-app-tests.sh store
+      # The whole suite in both flavors is for the night.
+      - name: App tests, full flavor
+        if: ${{ !cancelled() && steps.plan.outputs.app == 'some' }}
+        env:
+          APP_MODE: some
+          APP_FILES: ${{ steps.plan.outputs.files }}
+        run: tools/ci/flutter-app-tests.sh full
+      - name: Upload golden failures
+        if: ${{ failure() && steps.plan.outputs.flutter == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: golden-failures
+          path: |
+            clients/flutter/**/test/**/failures/
+            design/flutter/**/test/**/failures/
+          if-no-files-found: ignore
+          retention-days: 7

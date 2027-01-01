@@ -102,18 +102,9 @@ on:
       - ".github/workflows/server.yml"
       - "!**/*.md"
   push:
-    branches: [main]
     tags: ["server-v*"]
-    paths:
-      - "server/**"
-      - "core/crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - "packaging/server/**"
-      - "tools/ffmpeg/**"
-      - ".github/workflows/server.yml"
-      - "!**/*.md"
+  schedule: # the whole set, once a night (CI-023)
+    - cron: "5 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -134,7 +125,7 @@ env:
 jobs:
   meta:
     name: version
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -193,7 +184,7 @@ jobs:
           else
             version="$crate-dev.$(git rev-parse --short=8 HEAD)"
           fi
-          if [[ $REPO == DenisHumen/kinolune && $EVENT == push ]]; then push=true; fi
+          if [[ $REPO == DenisHumen/kinolune && ( $EVENT == push || $EVENT == schedule ) ]]; then push=true; fi
           { echo "version=$version"; echo "push=$push"; echo "release=$release"; } >> "$GITHUB_OUTPUT"
           echo "version $version, push $push, release $release" >> "$GITHUB_STEP_SUMMARY"
 

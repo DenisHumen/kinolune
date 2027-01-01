@@ -24,20 +24,8 @@ on:
       - tools/qa/catalog_allowlist.txt
       - clients/flutter/app/lib/**
       - clients/flutter/packages/pa_player/lib/**
-  push:
-    branches: [main]
-    paths:
-      - docs/ROADMAP.md
-      - docs/roadmap/**
-      - docs/tasks/**
-      - tools/roadmap/**
-      - tools/hash-dataset/**
-      - docs/qa/test-catalog.md
-      - tools/qa/check_catalog.py
-      - tools/qa/catalog_allowlist.txt
-      - tools/qa/e2e/*.py
-      - clients/flutter/app/lib/**
-      - clients/flutter/packages/pa_player/lib/**
+  schedule: # the whole set, once a night (CI-023)
+    - cron: "55 4 * * *"
 
 permissions:
   contents: read

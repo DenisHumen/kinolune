@@ -5,12 +5,23 @@
 #
 #   tools/ci/flutter-check.sh clients/flutter/packages/pa_haptics design/flutter/pa_design …
 #
+#   tools/ci/flutter-check.sh --list     every project there is
+#
 # APP_DIR: the app; its tests run in the app-tests shards of both flavors.
 # TEST_CONCURRENCY: test files at the same time.
 set -uo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 APP_DIR="${APP_DIR:-clients/flutter/app}"
+
+# media_kit_video is upstream code kept as is (a local override with one Linux
+# fix, BUG-001): not ours to reformat or lint.
+if [ "${1:-}" = --list ]; then
+    cd "$root" && find clients/flutter design/flutter -name pubspec.yaml \
+        -not -path '*/.*' -not -path '*/build/*' -not -path '*/example/*' \
+        -not -path '*/packages/media_kit_video/*' -printf '%h\n' | sort
+    exit
+fi
 
 tests() {
     local project="$1" rc=0

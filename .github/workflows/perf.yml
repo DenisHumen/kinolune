@@ -17,14 +17,6 @@ on:
   # every Flutter PR and the landing waited for it. It runs on every push to
   # main that touches the app, nightly, and by hand on a branch:
   # gh workflow run perf.yml --ref <branch>.
-  push:
-    branches: [main]
-    paths:
-      - "clients/flutter/**"
-      - "design/flutter/**"
-      - "core/crates/pa-library/**"
-      - "core/crates/pa-frb/**"
-      - ".github/workflows/perf.yml"
   schedule:
     - cron: "23 2 * * *"
   workflow_dispatch:

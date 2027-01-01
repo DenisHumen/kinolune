@@ -18,11 +18,8 @@ on:
     paths:
       - 'docs/api/**'
       - '.github/workflows/openapi.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'docs/api/**'
-      - '.github/workflows/openapi.yml'
+  schedule: # the whole set, once a night (CI-023)
+    - cron: "25 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -41,7 +38,7 @@ env:
 jobs:
   contract:
     name: spec and contract tests
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# Keeps the builds of pr.yml on the cache volume of the runner slot: a new
+# container would compile every dependency again. Our own crates are compiled
+# anew each time, the files of a fresh checkout are newer.
+set -euo pipefail
+: "${KR_CACHE:?only on our runner}"
+max_gb="${WARM_MAX_GB:-30}"
+
+for d in target hook; do
+  dir="$KR_CACHE/pr-$d"
+  used=$(($(du -sk "$dir" 2>/dev/null | cut -f1) / 1048576))
+  if [ "$used" -gt "$max_gb" ]; then
+    echo "$dir: $used GiB, dropped"
+    rm -rf "${dir:?}"
+  fi
+  mkdir -p "$dir"
+done
+echo "CARGO_TARGET_DIR=$KR_CACHE/pr-target" >> "$GITHUB_ENV"
+
+# The build hook of pa_core compiles the core for the tests of these.
+for p in app packages/pa_core packages/pa_library packages/pa_player; do
+  shared="clients/flutter/$p/.dart_tool/hooks_runner/shared/pa_core"
+  mkdir -p "$shared"
+  ln -sfn "$KR_CACHE/pr-hook" "$shared/build"
+done

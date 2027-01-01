@@ -10,11 +10,6 @@ name: distro-iso
 
 on:
   # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
-  push:
-    branches: [main]
-    paths:
-      - "distro/**"
-      - ".github/workflows/distro-iso.yml"
   workflow_dispatch:
   schedule:
     - cron: "15 1 * * *"

@@ -52,30 +52,8 @@ on:
       - "tools/ci/flutter_shard.py"
       - "tools/ci/flutter-check.sh"
       - ".github/workflows/flutter.yml"
-  push:
-    branches: [main]
-    paths:
-      - "clients/flutter/**"
-      - "design/flutter/**"
-      - "design/fonts/**"
-      - "design/scripts/fonts-fetch.mjs"
-      - "packaging/app/**"
-      - "clients/apple/MPVLGPL/scripts/**"
-      - "clients/apple/WatchApp/WatchRemoteKit/Sources/**"
-      - ".github/workflows/libmpv.yml"
-      - "tools/mpv/**"
-      - "tools/ffmpeg/**"
-      # BUG-156: the iOS app embeds libsmb2.
-      - "tools/libsmb2/**"
-      - "tools/ci/prebuilt.sh"
-      - ".github/workflows/flutter.yml"
-      # Rust core only: the real-core tests (see the header). Not on PRs.
-      - "core/crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - ".cargo/**"
-      - "!**/*.md"
+  schedule: # the whole set, once a night (CI-023)
+    - cron: "20 3 * * *"
   merge_group:
   workflow_dispatch:
 
@@ -99,7 +77,7 @@ env:
 
 jobs:
   discover:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) }}
     name: Discover Flutter projects
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr-light"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
@@ -147,13 +125,7 @@ jobs:
         run: |
           # pa_design is included because the app depends on it; its heavier
           # token/icon checks stay in design.yml.
-          # media_kit_video is upstream code kept as is (a local override with
-          # one Linux fix, BUG-001): not ours to reformat or lint.
-          roots=(); for d in clients/flutter design/flutter; do [ -d "$d" ] && roots+=("$d"); done
-          projects=$(find "${roots[@]}" -name pubspec.yaml \
-              -not -path '*/.*' -not -path '*/build/*' -not -path '*/example/*' \
-              -not -path '*/packages/media_kit_video/*' \
-              -printf '%h\n' | sort | jq -R . | jq -cs .)
+          projects=$(tools/ci/flutter-check.sh --list | sort | jq -R . | jq -cs .)
           if [ "$RUST_ONLY" = true ] && [ "$IMPACTED_MODE" = some ]; then
             # A Rust-only push checks the packages whose tests load the real core.
             projects=$(jq -cn --argjson all "$projects" \
@@ -209,7 +181,7 @@ jobs:
   check:
     name: check (${{ matrix.group.name }})
     needs: discover
-    if: ${{ (needs.discover.outputs.has_projects == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ (needs.discover.outputs.has_projects == 'true') && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))) }}
     runs-on: ubuntu-24.04
     # Format, analyze and the packages' tests; the app's tests are in app-tests.
     # pa_core and pa_library build the Rust core in their hook: ~6-7 min.
@@ -256,7 +228,7 @@ jobs:
     needs: discover
     # PRs: only when a build input changed (pubspec, platform runners, CMake,
     # Gradle, the FRB/native core); otherwise after merge.
-    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))) }}
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
@@ -313,7 +285,7 @@ jobs:
   android:
     name: Android build smoke
     needs: discover
-    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))) }}
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 40
@@ -373,7 +345,7 @@ jobs:
     # On a PR only the impacted files (discover: app_mode/app_files), in 1-4 shards.
     name: app tests (${{ matrix.flavor }} ${{ matrix.shard }}/${{ needs.discover.outputs.shard_count }})
     needs: discover
-    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.app_mode != 'none' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.app_mode != 'none' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -470,7 +442,7 @@ jobs:
   # cached by recipe hash (ADR-0119): unchanged recipes only re-check licences.
   libmpv-ios:
     needs: discover
-    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))) }}
     uses: ./.github/workflows/libmpv.yml
     with:
       ios_only: true
@@ -481,7 +453,7 @@ jobs:
     # UI-038: the iOS and iPadOS runner builds for a device without signing,
     # both flavors. Same gate as the Linux and Android smokes. BUG-094: with
     # our libmpv as Mpv.xcframework (media_kit_libs_ios_video).
-    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))) }}
     # Xcode 26 (iOS 26 SDK): workmanager_apple 0.9 uses BGContinuedProcessingTask,
     # which Xcode 16 on macos-15 does not have (same reason as release-app.yml).
     runs-on: macos-26
@@ -575,7 +547,7 @@ jobs:
 
   flutter-green:
     name: flutter-green
-    if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ (always()) && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))) }}
     needs: [discover, check, app-tests, linux, android, libmpv-ios, ios]
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr-light"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}

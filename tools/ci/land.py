@@ -35,7 +35,7 @@ REPO = "DenisHumen/kinolune"
 # on main (docs/dev/ci-affected.md). "Discover" and "Plan" come before jobs
 # that are not listed until they are done. The last line: no run on main.
 QUICK = re.compile(
-    r"^(DCO|check \(|clippy|rustfmt|FRB bindings|Hygiene|links$|Roadmap|Workflow lint|Discover|Plan "
+    r"^(DCO|Rust, server, Flutter$|check \(|clippy|rustfmt|FRB bindings|Hygiene|links$|Roadmap|Workflow lint|Discover|Plan "
     r"|bindings$|Build and check the website|corpus )|GPL"
 )
 MUST = ("DCO", "Hygiene")
@@ -44,7 +44,7 @@ BAD = {"failure", "timed_out", "startup_failure", "action_required"}
 SUMMARIES = {"flutter-green", "all-green"}
 # Seconds long and different for every pull request: never stopped.
 CHEAP_WORKFLOWS = {"DCO"}
-# A push to main runs them in full: the last pull request needs them no more.
+# Every night they run in full on main: the last pull request needs them no more.
 ON_MAIN = {"Flutter", "Rust", "Flavors"}
 # Publishes a page of main and tests nothing; waits for all pull requests.
 NOT_CHECKS = {"Progress page"}

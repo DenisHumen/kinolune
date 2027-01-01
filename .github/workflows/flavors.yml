@@ -55,14 +55,8 @@ on:
       - "tools/ci/gradle-network.sh"
       - ".github/workflows/flavors.yml"
       - "!**/*.md"
-  push:
-    branches: [main]
-    paths:
-      - "core/crates/**"
-      - "clients/flutter/**"
-      - "tools/flavor/**"
-      - "Cargo.lock"
-      - ".github/workflows/flavors.yml"
+  schedule: # the whole set, once a night (CI-023)
+    - cron: "35 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -82,7 +76,7 @@ env:
 jobs:
   # Pull requests only: which of the two checks the change reaches.
   plan:
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    if: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) }}
     name: Plan flavor checks
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -133,7 +127,7 @@ jobs:
   rust:
     needs: plan
     # Outside PRs always; on a PR when the plan says so (or the plan failed: fail open).
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.result != 'success' || needs.plan.outputs.rust == 'true'))) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || ((github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && (needs.plan.result != 'success' || needs.plan.outputs.rust == 'true'))) }}
     name: Rust core, store vs full
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
@@ -199,7 +193,7 @@ jobs:
 
   android:
     needs: plan
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.result != 'success' || needs.plan.outputs.android == 'true'))) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || ((github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && (needs.plan.result != 'success' || needs.plan.outputs.android == 'true'))) }}
     name: Android store bundle
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
