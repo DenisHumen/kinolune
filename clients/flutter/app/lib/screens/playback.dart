@@ -1091,6 +1091,7 @@ Future<Future<UpNextItem?> Function()?> _nextLoader(
         then: rest?.sublist(1),
       ),
       franchiseTitle: other?.title.title,
+      episode: next.kind == ItemKind.episode,
       picture: _nextPicture(services, next),
     );
   };

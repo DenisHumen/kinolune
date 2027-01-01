@@ -106,6 +106,39 @@ UpNextItem _next({bool picture = true}) => UpNextItem(
 );
 
 void main() {
+  for (final tv in [false, true]) {
+    testWidgets('a film after a film is not an episode (BUG-689), tv: $tv', (
+      t,
+    ) async {
+      final (_, state) = await _open(t, size: const Size(1280, 720), tv: tv);
+      const l = PaPlayerStrings.en;
+      for (final (episode, said) in [
+        (true, l.nextEpisode),
+        (false, l.upNext),
+      ]) {
+        state.upNext.show(
+          UpNextItem(
+            request: const PlayRequest(uri: '/m/2.mkv', title: 'Two'),
+            onProgress: (_, _) {},
+            episode: episode,
+          ),
+        );
+        await _wait(t);
+        if (tv) {
+          expect(
+            t.widget<TvNextCapsule>(find.byType(TvNextCapsule)).heading,
+            said,
+          );
+        }
+        expect(
+          find.text(l.nextEpisode),
+          tv && episode ? findsWidgets : findsNothing,
+        );
+      }
+      await _close(t);
+    });
+  }
+
   testWidgets('a TV: the sign on «Skip» is of what is in the hands', (t) async {
     final gamepad = ValueNotifier(false);
     addTearDown(gamepad.dispose);
