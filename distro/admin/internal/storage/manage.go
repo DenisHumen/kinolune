@@ -152,6 +152,15 @@ func (c *Creator) TakeOff(ctx context.Context, pool string, erase bool) error {
 		return fmt.Errorf("no pool %q", pool)
 	}
 	disks, md := c.members(ctx, x), mdName(pool)
+	var volumes []Disk
+	var under []string
+	for _, v := range c.Paths.volumes(x.Crypt) {
+		at := filepath.Join(c.Paths.Mapper, v.Name)
+		volumes = append(volumes, Disk{Path: at})
+		if d := Backing(at); d != "" {
+			under = append(under, d)
+		}
+	}
 	for _, u := range []string{"kinolune-check-", "kinolune-change-", "kinolune-mirror-", "kinolune-replace-"} {
 		if u == "kinolune-change-" {
 			if _, _, mounted := Usage(filepath.Join(c.Paths.Pools, pool)); mounted {
@@ -212,9 +221,21 @@ func (c *Creator) TakeOff(ctx context.Context, pool string, erase bool) error {
 		if md == "" && len(disks) > 0 {
 			_, _ = c.Run.Run(ctx, "", "btrfs", append([]string{"device", "scan", "--forget"}, disks...)...)
 		}
+		// The key stays: on this computer the pool comes back without asking.
+		c.forgetVolumes(ctx, x.Crypt, volumes)
 		return nil
 	}
 	var errs []error
+	if x.Crypt != "" {
+		c.forgetVolumes(ctx, x.Crypt, volumes)
+		for _, d := range under {
+			// Without its key slots nobody reads the disk, with any key.
+			_, err := c.cryptsetup(ctx, "luksErase", "--batch-mode", d)
+			errs = append(errs, err)
+		}
+		_ = os.Remove(c.Paths.keyFile(x.Crypt))
+		disks = under
+	}
 	for _, d := range disks {
 		if out, err := c.Run.Run(ctx, "", "wipefs", "-a", d); err != nil {
 			errs = append(errs, fmt.Errorf("wipefs %s: %w: %s", d, err, strings.TrimSpace(out)))
@@ -274,8 +295,15 @@ type Found struct {
 	Disks []OldDisk `json:"disks"`
 	// Problem: why it cannot be connected (disk_missing, …), or "".
 	Problem string `json:"problem,omitempty"`
+	// Encrypted; Locked: nobody knows yet what is on the disks (UUID is the id
+	// of the pool's key then); NeedsKey: this computer does not have it.
+	Encrypted bool `json:"encrypted,omitempty"`
+	Locked    bool `json:"locked,omitempty"`
+	NeedsKey  bool `json:"needs_key,omitempty"`
 
-	device string // the array, if it runs
+	device string   // the array, if it runs
+	crypt  string   // id of the key
+	parts  []string // the disks as they are used: the opened volumes
 }
 
 type scanned struct {
@@ -289,6 +317,9 @@ type scanned struct {
 	Serial      string    `json:"serial"`
 	MountPoints []string  `json:"mountpoints"`
 	Children    []scanned `json:"children"`
+
+	under *scanned // the disk of an opened volume
+	crypt string
 }
 
 const labelPrefix = "kinolune-"
@@ -314,6 +345,11 @@ func FindPools(ctx context.Context, run Runner, p Paths) ([]Found, error) {
 			by[id] = &Found{UUID: id, Name: name, Array: array}
 			order = append(order, id)
 		}
+		by[id].parts = append(by[id].parts, d.Path)
+		if d.under != nil {
+			d.Path, d.Model, d.Serial, d.Size = d.under.Path, d.under.Model, d.under.Serial, d.under.Size
+			by[id].Encrypted, by[id].crypt = true, d.crypt
+		}
 		by[id].Disks = append(by[id].Disks, OldDisk{Device: d.Path, Model: strings.TrimSpace(d.Model), Serial: d.Serial, Size: d.Size})
 		return by[id]
 	}
@@ -325,6 +361,21 @@ func FindPools(ctx context.Context, run Runner, p Paths) ([]Found, error) {
 	for _, d := range r.Devices {
 		if d.Type != "disk" {
 			continue
+		}
+		if m := cryptLabelRE.FindStringSubmatch(d.Label); m != nil && d.FSType == "crypto_LUKS" {
+			if len(d.Children) == 0 {
+				if !slices.ContainsFunc(List(p), func(x Pool) bool { return x.Crypt == m[2] }) {
+					disk := d
+					d.under, d.crypt = &disk, m[2]
+					f := add(m[2], m[1], false, d)
+					_, err := os.Stat(p.keyFile(m[2]))
+					f.Locked, f.NeedsKey = true, err != nil
+				}
+				continue
+			}
+			disk := d
+			d = d.Children[0]
+			d.under, d.crypt = &disk, m[2]
 		}
 		if name, ok := ours(d); ok {
 			add(d.UUID, name, false, d)
@@ -347,7 +398,7 @@ func FindPools(ctx context.Context, run Runner, p Paths) ([]Found, error) {
 	out := []Found{}
 	for _, id := range order {
 		f := by[id]
-		if !f.Array {
+		if !f.Array && !f.Locked {
 			f.Problem = look(ctx, run, p, f.UUID).Problem
 		}
 		out = append(out, *f)
@@ -364,9 +415,7 @@ func arrayKnown(p Paths, name string) bool {
 var mdLevelRE = regexp.MustCompile(`^raid[56]$`)
 
 // BringIn connects a pool that FindPools has found, under name.
-func (c *Creator) BringIn(ctx context.Context, uuid, name string) (Pool, Card, error) {
-	var x Pool
-	var card Card
+func (c *Creator) BringIn(ctx context.Context, uuid, name string) (x Pool, card Card, err error) {
 	if err := ValidName(name); err != nil {
 		return x, card, err
 	}
@@ -382,22 +431,39 @@ func (c *Creator) BringIn(ctx context.Context, uuid, name string) (Pool, Card, e
 		return x, card, fmt.Errorf("no pool with the UUID %q on the disks", uuid)
 	}
 	f := list[i]
+	if f.Locked {
+		opened, err := c.unlock(ctx, f)
+		if err != nil {
+			return x, card, err
+		}
+		id := f.crypt
+		defer func() {
+			if info(c.Paths, name).Name == "" {
+				c.forgetVolumes(context.WithoutCancel(ctx), id, opened)
+			}
+		}()
+		if list, err = FindPools(ctx, c.Run, c.Paths); err != nil {
+			return x, card, err
+		}
+		i := slices.IndexFunc(list, func(f Found) bool { return f.crypt == id && !f.Locked })
+		if i < 0 {
+			return x, card, &RefusedError{ProblemRefused}
+		}
+		f = list[i]
+	}
 	if f.Problem != "" {
 		return x, card, &RefusedError{f.Problem}
 	}
-	src, level := f.Disks[0].Device, ""
+	src, level := f.parts[0], ""
 	if f.Array {
 		if src, level, err = c.startArray(ctx, f, name); err != nil {
 			return x, card, err
 		}
 	} else {
-		var devs []string
-		for _, d := range f.Disks {
-			devs = append(devs, d.Device)
-		}
-		_, _ = c.Run.Run(ctx, "", "btrfs", append([]string{"device", "scan"}, devs...)...)
+		_, _ = c.Run.Run(ctx, "", "btrfs", append([]string{"device", "scan"}, f.parts...)...)
 	}
 	x, card, err = c.inspect(ctx, src, name, level)
+	x.Crypt = f.crypt
 	if err == nil {
 		c.waitForUUID(ctx, x.UUID, []string{src})
 		err = c.bringIn(ctx, x)
@@ -424,9 +490,7 @@ func (c *Creator) startArray(ctx context.Context, f Found, name string) (md, lev
 	}
 	md = "/dev/md/" + name
 	args := []string{"--assemble", md, "--no-degraded", "--update=name", "--name=" + name}
-	for _, d := range f.Disks {
-		args = append(args, d.Device)
-	}
+	args = append(args, f.parts...)
 	if run(args...) != nil {
 		return "", "", &RefusedError{ProblemMissing}
 	}

@@ -1286,6 +1286,7 @@ paths:
                 properties:
                   goals: {type: array, items: {type: string, enum: [max_space, mirror, balanced, safe, archive]}, description: "archive: a media archive of disks of different sizes (DIST-023)"}
                   archives: {type: array, items: {$ref: "#/components/schemas/MediaArchive"}}
+                  can_encrypt: {type: boolean, description: "The system disk is encrypted, so it can keep the keys of encrypted pools (DIST-063)"}
                   pools:
                     type: array
                     items:
@@ -1294,6 +1295,7 @@ paths:
                         name: {type: string}
                         title: {type: string, description: "What people call it; absent: the name (DIST-046)"}
                         layout: {type: string, example: "mdadm raid5, btrfs single/dup"}
+                        encrypted: {type: boolean, description: "Its disks are encrypted (DIST-063)"}
                         mounted: {type: boolean}
                         size: {type: integer}
                         free: {type: integer}
@@ -1424,6 +1426,18 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/pools/{name}/recovery-key:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Another recovery key for an encrypted pool; the old one stops working (DIST-063)"
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}}}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {recovery_key: {type: string}}}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/storage/pools/{name}/detach:
     post:
       security: [{session: [], csrf: []}]
@@ -1530,7 +1544,7 @@ paths:
       security: [{session: []}]
       summary: "Pools on the disks that are not connected (DIST-046)"
       responses:
-        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {pools: {type: array, items: {type: object}}}}}}}
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {pools: {type: array, items: {type: object, properties: {uuid: {type: string}, name: {type: string}, encrypted: {type: boolean}, locked: {type: boolean, description: "Nobody knows yet what is on the disks (DIST-063)"}, needs_key: {type: boolean, description: "This computer does not have its key"}}}}}}}}}
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
@@ -1539,7 +1553,8 @@ paths:
     post:
       security: [{session: [], csrf: []}]
       summary: "Connect a pool that was found (DIST-046)"
-      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [uuid, name, admin_password], properties: {uuid: {type: string}, name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}, admin_password: {type: string, format: password}}}}}}
+      description: "409 of an encrypted pool: key_needed, key_wrong, key_exposed (the system disk is not encrypted; exposed: true connects it anyway)"
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [uuid, name, admin_password], properties: {uuid: {type: string}, name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}, recovery_key: {type: string, format: password}, exposed: {type: boolean}, admin_password: {type: string, format: password}}}}}}
       responses:
         "201": {description: Connected}
         "400": {$ref: "#/components/responses/Error"}
@@ -1613,6 +1628,7 @@ paths:
                   properties:
                     name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}
                     erase_copies: {type: boolean, description: "The disks may hold backup copies of Kinolune (409 otherwise)"}
+                    encrypt: {type: boolean, description: "Encrypt the disks (DIST-063); 409 key_exposed when the system disk is not encrypted. Not for an archive"}
                     admin_password: {type: string, format: password}
       responses:
         "201":
@@ -1624,6 +1640,7 @@ paths:
                 properties:
                   pool: {type: string}
                   plan: {$ref: "#/components/schemas/PoolPlan"}
+                  recovery_key: {type: string, description: "Of an encrypted pool; it is told only here"}
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "409": {$ref: "#/components/responses/Error"}

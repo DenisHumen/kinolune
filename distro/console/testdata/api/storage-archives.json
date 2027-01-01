@@ -107,6 +107,7 @@
       "title": "Music"
     }
   ],
+  "can_encrypt": false,
   "disks": [
     {
       "copies": false,

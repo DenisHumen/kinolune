@@ -1,5 +1,6 @@
 {
   "archives": [],
+  "can_encrypt": false,
   "disks": [
     {
       "copies": false,
