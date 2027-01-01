@@ -348,7 +348,11 @@ func (c *composer) service(name string, n *yaml.Node) {
 			switch {
 			case slices.Contains(ignored, k) || strings.HasPrefix(k, "x-"):
 			case slices.Contains(refused, k):
-				c.problem(where, "refused", strings.TrimSpace(k+" "+scalar(v).Value), true)
+				what := scalar(v).Value
+				if v.Kind == yaml.SequenceNode {
+					what = strings.Join(c.list(where, v), ", ") // all at once, not one after another
+				}
+				c.problem(where, "refused", strings.TrimSpace(k+" "+what), true)
 			case k == "build":
 				c.problem(where, "build", "", true)
 			default:
@@ -790,6 +794,9 @@ func (c *composer) volumes(where string, n *yaml.Node, s *Service) {
 			continue
 		case from == "/etc/localtime" || from == "/etc/timezone":
 			continue // the time zone comes with TZ
+		case ofSystem(from):
+			c.problem(where, "refused", from, true)
+			continue
 		case strings.HasPrefix(from, "/var/srv/"):
 			m.Folder = path.Clean(from)
 		case strings.HasPrefix(from, "/") || strings.HasPrefix(from, "~"):
@@ -969,6 +976,14 @@ func (c *composer) health(where string, n *yaml.Node) *Health {
 	return h
 }
 
+// ofSystem is a folder of the system itself: there is no other one to point at.
+func ofSystem(p string) bool {
+	first, _, _ := strings.Cut(strings.TrimPrefix(path.Clean(p), "/"), "/")
+	return strings.HasPrefix(p, "/") && (path.Clean(p) == "/" ||
+		slices.Contains([]string{"bin", "boot", "dev", "etc", "lib", "lib64", "proc", "run", "sbin", "sys", "usr"}, first)) ||
+		path.Clean(p) == "/var/run" || strings.HasPrefix(path.Clean(p), "/var/run/")
+}
+
 func (c *composer) deploy(where string, n *yaml.Node, s *Service) {
 	if lim := get(get(n, "resources"), "limits"); lim != nil {
 		if m := get(lim, "memory"); m != nil {
@@ -979,7 +994,8 @@ func (c *composer) deploy(where string, n *yaml.Node, s *Service) {
 		}
 	}
 	if d := get(get(get(n, "resources"), "reservations"), "devices"); d != nil {
-		c.problem(where, "refused", "devices", true)
+		// Software for a card works on the processor without one.
+		c.problem(where, "left_out", "devices", false)
 	}
 	if r := get(get(n, "restart_policy"), "condition"); r != nil {
 		c.restart(where, c.text(where, r))

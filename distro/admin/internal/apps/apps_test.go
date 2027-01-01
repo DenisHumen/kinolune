@@ -209,7 +209,7 @@ services:
 secrets: {}
 `, nil)
 	got := strings.Join(codes(c.Problems), "; ")
-	want := "build; device /dev/sda; env_file .env; folder_pick /; folder_pick ~/x; refused /var/run/docker.sock; refused apparmor=unconfined; refused cap_add SYS_ADMIN; refused network_mode host; refused pid host; refused privileged; refused userns_mode host; unsupported made_up; unsupported secrets"
+	want := "build; device /dev/sda; env_file .env; folder_pick ~/x; refused /; refused /var/run/docker.sock; refused apparmor=unconfined; refused cap_add SYS_ADMIN; refused network_mode host; refused pid host; refused privileged; refused userns_mode host; unsupported made_up; unsupported secrets"
 	if got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
