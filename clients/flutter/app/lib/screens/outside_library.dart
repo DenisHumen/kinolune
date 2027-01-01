@@ -6,6 +6,7 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../services/app_services.dart';
+import '../tv_mode/quick_menu/quick_menu.dart' show quickMenuOverFilm;
 import 'playback.dart'
     show claimPausedMusic, isLastVideo, offerMusicResume, pauseMusicForVideo;
 import 'video_opening.dart';
@@ -50,6 +51,7 @@ Future<void> playOutsideLibrary(
     await passthrough.prepare();
     if (context.mounted && mine.wanted) {
       Widget player(BuildContext context) => PlayerScreen(
+        loudness: Services.read(context).loudness,
         filmHaptics: true,
         request: request,
         onProgress: onProgress ?? (_, _) {},
@@ -72,6 +74,7 @@ Future<void> playOutsideLibrary(
         seekStep: Duration(seconds: services.skipSeconds.value),
         sleepTimer: services.sleepTimer,
         tvLayout: tv,
+        onQuickMenu: quickMenuOverFilm(context),
       );
       await navigator.push(
         route?.call(player) ??

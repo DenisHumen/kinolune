@@ -29,6 +29,7 @@ import 'package:kinolune/twitch/twitch_archive.dart' show TwitchArchive;
 import 'package:kinolune/twitch/twitch_models.dart';
 import 'package:kinolune/twitch/twitch_native.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
+import 'package:kinolune/tv_mode/quick_menu/quick_menu.dart' show TvQuickMenu;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/testing.dart';
@@ -796,7 +797,10 @@ void main() {
       // Its column, less the margin of a TV that cuts the edges: 14 points
       // of the canvas (DSN-061).
       final margin = 14 * TvModeScale.scaleOn(_tv);
-      expect(chat.width, closeTo(_tv.width * 0.28 - margin, 1));
+      expect(
+        chat.width,
+        closeTo(twitchTvChatWidth * TvModeScale.scaleOn(_tv) - margin, 1),
+      );
       expect(chat.right, lessThan(_tv.width - 12));
       await _close(t);
     });
@@ -856,6 +860,112 @@ void main() {
       expect(embedded.single.videoId, '9101');
       await settle(t, 8);
       expect(find.byType(TwitchPlayerScreen), findsNothing);
+      await _close(t);
+    });
+  });
+
+  // DSN-072 (docs/design/tv-mode.md 10.8): a stream on a TV has the panel of
+  // a film.
+  group('the panel of a TV', () {
+    setUpAll(loadAppFonts);
+
+    Future<_Harness> open(WidgetTester t, TwitchPlayTarget target) async {
+      setSurface(t, _tv);
+      final h = await _harness();
+      await h.services.setLocale(const Locale('ru'));
+      await _play(t, h, target, formFactor: FormFactor.tv);
+      t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
+      await settle(t, 6);
+      return h;
+    }
+
+    Finder word(String text) => find.descendant(
+      of: find.byKey(const ValueKey('tv-panel')),
+      matching: find.text(text),
+    );
+    Finder key(String k) => find.byKey(ValueKey(k));
+
+    testWidgets('on air: its own choices, each with a word', (t) async {
+      await open(t, const TwitchPlayTarget.live('pixelheron'));
+      expect(key('tv-panel'), findsOneWidget);
+      expect(word('Чат'), findsOneWidget);
+      expect(word('Качество'), findsOneWidget);
+      // Neither is there in a stream, nor a time when it ends.
+      expect(key('osd-subtitles'), findsNothing);
+      expect(key('osd-audio'), findsNothing);
+      expect(key('osd-scrubber'), findsNothing);
+      expect(key('osd-ends-at'), findsNothing);
+      expect(key('twitch-live-bar'), findsOneWidget);
+      // At the edge there is nowhere to go back to.
+      expect(key('twitch-go-live'), findsNothing);
+      await capture(t, 'tv-stream-live');
+      await _close(t);
+    });
+
+    testWidgets('behind the broadcast «К эфиру» comes first', (t) async {
+      final h = await open(t, const TwitchPlayTarget.live('pixelheron'));
+      h.source.telemetry.next = _report(latency: 14);
+      await settle(t, 8);
+      t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
+      await settle(t, 6);
+      expect(word('К эфиру'), findsOneWidget);
+      expect(
+        t.getCenter(key('twitch-go-live')).dx,
+        lessThan(t.getCenter(key('twitch-chat-toggle')).dx),
+      );
+      await capture(t, 'tv-stream-behind');
+      await _close(t);
+    });
+
+    testWidgets('the remote: from the ring to the chat and back', (t) async {
+      await open(t, const TwitchPlayTarget.live('pixelheron'));
+      final player = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      player.osd.hide();
+      await settle(t, 4);
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+      await settle(t, 4);
+      Element inside(String k) => find
+          .descendant(of: key(k), matching: find.byType(Icon))
+          .evaluate()
+          .first;
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+      await settle(t, 4);
+      expect(Focus.of(inside('twitch-chat-toggle')).hasFocus, isTrue);
+      await pressKey(t, LogicalKeyboardKey.enter);
+      await settle(t, 6);
+      expect(key('twitch-player-chat'), findsOneWidget);
+      await capture(t, 'tv-stream-chat');
+      await _close(t);
+    });
+
+    testWidgets('«More»: only what a stream has, and the quick menu', (
+      t,
+    ) async {
+      await open(t, const TwitchPlayTarget.live('pixelheron'));
+      final player = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      player.osd.openPanel(OsdPanel.settings);
+      await settle(t, 10);
+      await capture(t, 'tv-stream-more');
+      final menu = key('osd-quick-menu');
+      expect(menu, findsOneWidget);
+      expect(find.text('Субтитры'), findsNothing);
+      expect(find.text('Аудио'), findsNothing);
+      await t.ensureVisible(menu);
+      await settle(t, 6);
+      await t.tap(menu);
+      await settle(t, 12);
+      expect(player.osd.panel, OsdPanel.none);
+      expect(find.byType(TvQuickMenu), findsOneWidget);
+      await _close(t);
+    });
+
+    testWidgets('a recording keeps the line of time', (t) async {
+      await open(t, const TwitchPlayTarget.vod('9101', login: 'pixelheron'));
+      expect(key('tv-panel'), findsOneWidget);
+      expect(key('osd-scrubber'), findsOneWidget);
+      expect(word('Качество'), findsOneWidget);
+      expect(key('osd-subtitles'), findsNothing);
+      await capture(t, 'tv-stream-vod');
       await _close(t);
     });
   });

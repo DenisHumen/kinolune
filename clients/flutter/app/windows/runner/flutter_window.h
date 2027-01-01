@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "display_mode.h"
+#include "displays.h"
 #include "display_wake.h"
 #include "graphics_watch.h"
 #include "mini_window.h"
@@ -68,6 +69,10 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       display_channel_;
   std::unique_ptr<DisplayMode> display_mode_;
+  // DSN-063: which monitor the TV mode is on (`app.kinolune/displays`).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      displays_channel_;
+  std::unique_ptr<Displays> displays_;
 
   // PLAY-DSK-003: HDR video under the window.
   std::unique_ptr<VideoWindow> video_window_;

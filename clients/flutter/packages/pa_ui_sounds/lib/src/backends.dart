@@ -19,7 +19,7 @@ abstract class UiSoundsBackend {
   Future<void> play(UiSound sound, int variant);
 }
 
-/// Desktops, iOS, web, tests: nothing.
+/// Linux, macOS, iOS, web, tests: nothing.
 class NoopUiSoundsBackend extends UiSoundsBackend {
   const NoopUiSoundsBackend();
 
@@ -72,6 +72,52 @@ class MethodChannelUiSoundsBackend extends UiSoundsBackend {
   }
 }
 
+/// Windows (DSN-073): the native part mixes with XAudio2 and is given the files
+/// themselves, so it does not have to know where the app keeps them.
+class BytesUiSoundsBackend extends UiSoundsBackend {
+  BytesUiSoundsBackend({AssetBundle? bundle}) : _bundle = bundle;
+
+  final AssetBundle? _bundle;
+  Future<bool>? _loaded;
+
+  @override
+  bool get available => true;
+
+  @override
+  Future<void> preload() => _loaded ??= _load();
+
+  Future<bool> _load() async {
+    final bundle = _bundle ?? rootBundle;
+    try {
+      final files = {
+        for (final s in UiSound.values)
+          s.name: [
+            for (final f in s.files)
+              Uint8List.sublistView(
+                await bundle.load('packages/pa_ui_sounds/${UiSound.asset(f)}'),
+              ),
+          ],
+      };
+      return await MethodChannelUiSoundsBackend.channel.invokeMethod<bool>(
+            'load',
+            files,
+          ) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } catch (e) {
+      debugPrint('UiSounds: load: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<void> play(UiSound sound, int variant) async {
+    if (!await (_loaded ??= _load())) return;
+    await const MethodChannelUiSoundsBackend().play(sound, variant);
+  }
+}
+
 /// Records what would be played: for tests.
 class FakeUiSoundsBackend extends UiSoundsBackend {
   FakeUiSoundsBackend({this.available = true});
@@ -99,6 +145,7 @@ UiSoundsBackend platformUiSoundsBackend() {
   if (kIsWeb) return const NoopUiSoundsBackend();
   return switch (defaultTargetPlatform) {
     TargetPlatform.android => const MethodChannelUiSoundsBackend(),
+    TargetPlatform.windows => BytesUiSoundsBackend(),
     _ => const NoopUiSoundsBackend(),
   };
 }

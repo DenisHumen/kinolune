@@ -32,6 +32,7 @@ import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
 import '../subtitles/subtitle_style.dart';
 import '../system/hdr_window.dart';
+import '../system/loudness.dart';
 import '../system/media_session.dart';
 import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
@@ -56,6 +57,7 @@ import 'screen_brightness.dart';
 import 'sleep_timer.dart';
 import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
+import 'tv/tv_captions.dart';
 import 'tv/tv_next.dart';
 import 'tv/tv_panel.dart';
 import 'tv/tv_thread.dart';
@@ -166,9 +168,15 @@ class PlayerScreen extends StatefulWidget {
     this.onGoLive,
     this.liveSkips,
     this.mediaSession,
+    this.loudness,
+    this.captionsAfterSkip = false,
+    this.onQuickMenu,
     this.pip,
     this.pauseInBackground,
     this.tvLayout = false,
+    this.tvActions,
+    this.tvChanges,
+    this.gamepad,
     this.onSubtitleSettings,
     this.arrowChapters = false,
     this.onArrowDown,
@@ -278,6 +286,17 @@ class PlayerScreen extends StatefulWidget {
   /// The system media session; default [SystemMediaSession.instance].
   final SystemMediaSession? mediaSession;
 
+  /// How loud the person set the app: the film starts so and says what they
+  /// change; null: every film starts at 100.
+  final PlayerLoudness? loudness;
+
+  /// DSN-075: on a TV, subtitles for the part heard again after a skip back.
+  final bool captionsAfterSkip;
+
+  /// DSN-064: opens the quick menu of the TV mode over the film, from the
+  /// last tab of the TV sheet. Null: no such line.
+  final VoidCallback? onQuickMenu;
+
   /// Picture-in-picture; default [SystemPip.instance].
   final SystemPip? pip;
 
@@ -289,6 +308,17 @@ class PlayerScreen extends StatefulWidget {
   /// remote reaches; otherwise beside the picture, or as a bottom sheet
   /// on a phone-sized screen.
   final bool tvLayout;
+
+  /// With [tvLayout]: the app's own choices on the panel, first from the
+  /// left, in place of the subtitles and the sound (a stream has neither,
+  /// DSN-072).
+  final List<Widget> Function(BuildContext context, TvChoose choose)? tvActions;
+
+  /// Whether a gamepad is what the person presses now; null: there is none.
+  final ValueListenable<bool>? gamepad;
+
+  /// When [tvActions] may be others.
+  final Listenable? tvChanges;
 
   /// The quick style of the subtitles tab changed the subtitle style; the
   /// app stores it and updates [subtitleSettings]. Null: no quick style.
@@ -436,12 +466,37 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// DSN-075: null where nobody asked for it.
+  late final CaptionsAfterSkip? _captions =
+      !widget.captionsAfterSkip || !_tvPanel
+      ? null
+      : CaptionsAfterSkip(
+          pick: (s) => captionsAfterSkipTrack(
+            s.subtitleTracks,
+            audioLanguage: s.audioTrack?.language,
+            languages: subtitlePreferences.languages,
+            sdhFirst: subtitlePreferences.sdhFirst,
+          ),
+          select: (track) => unawaited(engine.setSubtitleTrack(track)),
+        );
+
+  Future<void> _seekEngine(Duration target) {
+    // Subtitles drawn into the picture are there already.
+    // In a lower quality a track may be another stream of the server: a pause
+    // in the middle of the line would be worse than the line missed.
+    if (drawnSubtitle == null && _governor?.kbps == null) {
+      _captions?.skip(engine.state.value, target);
+    }
+    final sought = engine.seek(target);
+    _progress?.onSeek(target);
+    return sought;
+  }
+
   /// [seekTo] without the controls coming up.
   void _seekQuietly(Duration target) {
     if (_engineUnavailable || widget.canSeek?.call() == false) return;
     if (_endHandled && target >= engine.state.value.position) return;
-    engine.seek(target);
-    _progress?.onSeek(target);
+    _seekEngine(target);
   }
 
   final FocusNode _rootFocus = FocusNode(debugLabel: 'player-root');
@@ -608,6 +663,12 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     request = widget.request;
     _onProgress = widget.onProgress;
+    if (widget.loudness case final loud?) {
+      // A film muted before is no reason for this one to be silent.
+      if (loud.value == 0) loud.value = loud.heard;
+      if (loud.value != 100) engine.setVolume(loud.value);
+      loud.addListener(_onLoudness);
+    }
     _sessionClaim = (widget.mediaSession ?? SystemMediaSession.instance).claim(
       _onSessionCommand,
       debugLabel: 'video',
@@ -703,7 +764,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// The low panel of a TV instead of the bar (DSN-068). A broadcast has its
   /// own line of time and keeps the bar.
-  bool get _tvPanel => widget.tvLayout && !_live;
+  bool get _tvPanel => widget.tvLayout;
 
   /// A phone's sheet and a window's panel stand where the prompts do: while
   /// one is open the prompts are away and the next episode waits (BUG-480).
@@ -714,7 +775,9 @@ class PlayerScreenState extends State<PlayerScreen>
   bool get _cardWaits => _promptsWait || sleepTimer.asking;
 
   /// The page of choices that was open last, while this film plays.
-  OsdPanel _tvLast = OsdPanel.subtitles;
+  late OsdPanel _tvLast = widget.tvActions == null
+      ? OsdPanel.subtitles
+      : OsdPanel.settings;
 
   /// The first thing to choose on it, right of the ring.
   final _tvActions = FocusNode(debugLabel: 'osd-tv-actions');
@@ -986,6 +1049,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Opens [request] in the engine with its subtitle delay, at [at] or
   /// where the request starts.
   Future<void> _openCurrent({Duration? at}) {
+    _captions?.forget();
     _subtitleGeneration++;
     _autoSelectTimer?.cancel();
     _autoSelectPending = false;
@@ -1462,6 +1526,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The user picked a subtitle track (or off) in the panel.
   Future<void> selectSubtitle(MediaTrack track) async {
     if (_engineUnavailable) return;
+    _captions?.forget();
     if (drawnSubtitle case final drawn?) {
       if (track == drawn) return;
       // Chosen again when the film opens without the drawn ones.
@@ -1623,6 +1688,7 @@ class PlayerScreenState extends State<PlayerScreen>
     osd.playing = s.playing && !failed;
     if (_failed && !failed) _focusAfterFrame();
     _failed = failed;
+    _captions?.tick(s);
     _syncFilmHaptics();
     _syncSystem(s);
     if (!_subtitlesLoaded && s.duration > Duration.zero) {
@@ -2043,6 +2109,7 @@ class PlayerScreenState extends State<PlayerScreen>
   @override
   void dispose() {
     _qualityTimer?.cancel();
+    widget.loudness?.removeListener(_onLoudness);
     if (_engineUnavailable) {
       _disposeUnavailable();
       return;
@@ -2192,9 +2259,8 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     // The end stopped it, not the viewer: back from there it plays on.
     final back = _endHandled && !engine.state.value.playing;
-    final sought = engine.seek(target);
+    final sought = _seekEngine(target);
     if (back) sought.then((_) => _playOn());
-    _progress?.onSeek(target);
     osd.show();
   }
 
@@ -2405,12 +2471,21 @@ class PlayerScreenState extends State<PlayerScreen>
     _feedbackTimer = Timer(time, () => feedback.value = null);
   }
 
+  /// Changed elsewhere: the quick menu of a TV over the film.
+  void _onLoudness() {
+    final to = widget.loudness!.value;
+    if ((to - _userVolume).abs() > .01) _loud(to);
+  }
+
+  /// While the film is quieter, the new level is the user's, and the fade
+  /// goes on from it.
+  void _loud(double value) => _applyVolume(value);
+
   void setVolume(double v) {
     if (_engineUnavailable) return;
     final value = v.clamp(0.0, 100.0);
-    // While the film is quieter, the new level is the user's, and the fade
-    // goes on from it.
-    _applyVolume(value);
+    _loud(value);
+    widget.loudness?.value = value;
     final l = PaPlayerStrings.of(context);
     showFeedback(
       OsdFeedback(
@@ -2551,11 +2626,12 @@ class PlayerScreenState extends State<PlayerScreen>
         OsdPanel.audio || OsdPanel.chapters => osd.panel,
         _ when osd.panel.isSettingsPage => OsdPanel.settings,
         OsdPanel.settings || OsdPanel.video => OsdPanel.settings,
-        _ => OsdPanel.subtitles,
+        _ => widget.tvActions == null ? OsdPanel.subtitles : OsdPanel.settings,
       };
     }
     osd.closePanel();
-    _scrubberFocus.requestFocus();
+    // A broadcast has no line of time.
+    (_tvPanel && _live ? _playFocus : _scrubberFocus).requestFocus();
   }
 
   /// Back/Esc: back from a subtitle page to the subtitles tab, else close
@@ -2934,6 +3010,19 @@ class PlayerScreenState extends State<PlayerScreen>
         return KeyEventResult.handled;
       }
       osd.show();
+      if (_tvPanel && _live && wasVisible && p != _rootFocus && p != null) {
+        // Between the buttons and what stands on the line of a broadcast;
+        // below it is what the app shows with «down».
+        final way = k == LogicalKeyboardKey.arrowDown
+            ? TraversalDirection.down
+            : TraversalDirection.up;
+        if (!p.focusInDirection(way) &&
+            way == TraversalDirection.down &&
+            !repeat) {
+          down?.call();
+        }
+        return KeyEventResult.handled;
+      }
       if (_tvPanel && k == LogicalKeyboardKey.arrowDown) {
         // Down from the line, or with nothing over the film: what to choose.
         if (!wasVisible || p == _scrubberFocus) {
@@ -3484,6 +3573,7 @@ class _SkipButtonLayer extends StatelessWidget {
         state.barHeight,
         state.sleepTimer,
         state.skipOffer,
+        ?state.widget.gamepad,
       ]),
       builder: (context, _) {
         final tv = state._tvPanel;
@@ -3516,6 +3606,7 @@ class _SkipButtonLayer extends StatelessWidget {
             onSkip: state.skipSegment,
             focusNode: state._skipFocus,
             lit: tv,
+            gamepad: state.widget.gamepad?.value ?? false,
           ),
         );
       },
@@ -4168,6 +4259,8 @@ class _Osd extends StatelessWidget {
                     request: req,
                     osd: state.osd,
                     onClose: state.closePanel,
+                    onQuickMenu: state.widget.onQuickMenu,
+                    tracks: state.widget.tvActions == null,
                     onSelectSubtitle: state.selectSubtitle,
                     drawnSubtitle: state.drawnSubtitle,
                     onSubtitleFile: state.addSubtitleFile,
@@ -4350,6 +4443,7 @@ class _BottomBar extends StatelessWidget {
         engine.state,
         state.zoom,
         state.sleepTimer,
+        ?state.widget.tvChanges,
       ]),
       builder: (context, _) {
         final s = engine.state.value;
@@ -4537,6 +4631,16 @@ class _BottomBar extends StatelessWidget {
   ) {
     final next = state.nextTitleAction(context);
     final chapter = chapterIndexAt(chapters, s.position);
+    final liveBar = state.widget.liveBar;
+    final own = state.widget.tvActions;
+    // The arrow goes from the ring to the first of them.
+    var first = own != null;
+    FocusNode? firstNode() {
+      if (!first) return null;
+      first = false;
+      return state._tvActions;
+    }
+
     TvPanelAction choose(
       Key key,
       IconData icon,
@@ -4556,6 +4660,32 @@ class _BottomBar extends StatelessWidget {
         onPressed: onPressed,
       ),
     );
+    Widget ofApp(
+      Key key,
+      IconData icon,
+      String word,
+      VoidCallback onPressed, {
+      bool active = false,
+      Widget? badge,
+    }) {
+      final choice = choose(
+        key,
+        icon,
+        word,
+        onPressed,
+        active: active,
+        node: firstNode(),
+      );
+      return badge == null
+          ? choice
+          : Stack(
+              children: [
+                choice,
+                PositionedDirectional(end: 8, top: 0, child: badge),
+              ],
+            );
+    }
+
     void open(OsdPanel p) {
       state._tvLast = p;
       state.osd.openPanel(p);
@@ -4570,7 +4700,7 @@ class _BottomBar extends StatelessWidget {
         title: state.request.title,
         facts: [
           if (chapter >= 0) chapterTitle(chapters, chapter, l),
-          if (s.duration > Duration.zero)
+          if (liveBar == null && s.duration > Duration.zero)
             bar.endsAt(endsAtLabel(context, state.now.value, s)),
         ].join(' · '),
         ring: transportButton(
@@ -4578,7 +4708,10 @@ class _BottomBar extends StatelessWidget {
           s.playing ? PlayerGlyph.pause : PlayerGlyph.play,
           key: const ValueKey('osd-play'),
           focusNode: state._playFocus,
-          progress: s.duration <= Duration.zero
+          // On air there is always all of it.
+          progress: liveBar != null
+              ? 1
+              : s.duration <= Duration.zero
               ? null
               : s.position.inMilliseconds / s.duration.inMilliseconds,
           tooltip: s.playing ? l.pause : l.play,
@@ -4593,26 +4726,31 @@ class _BottomBar extends StatelessWidget {
               state.skipSegment,
               node: state._tvSkip,
             ),
-          choose(
-            const ValueKey('osd-subtitles'),
-            Icons.subtitles_outlined,
-            l.subtitles,
-            () => open(OsdPanel.subtitles),
-            active: s.subtitleTrack != null && !s.subtitleTrack!.isOff,
-            node: state._tvActions,
-          ),
-          choose(
-            const ValueKey('osd-audio'),
-            Icons.graphic_eq_rounded,
-            l.audio,
-            () => open(OsdPanel.audio),
-          ),
-          if (chapters.length > 1)
+          if (own != null)
+            ...own(context, ofApp)
+          else ...[
+            choose(
+              const ValueKey('osd-subtitles'),
+              Icons.subtitles_outlined,
+              l.subtitles,
+              () => open(OsdPanel.subtitles),
+              active: s.subtitleTrack != null && !s.subtitleTrack!.isOff,
+              node: state._tvActions,
+            ),
+            choose(
+              const ValueKey('osd-audio'),
+              Icons.graphic_eq_rounded,
+              l.audio,
+              () => open(OsdPanel.audio),
+            ),
+          ],
+          if (liveBar == null && chapters.length > 1)
             choose(
               const ValueKey('osd-chapters'),
               Icons.video_library_outlined,
               l.chapters,
               () => open(OsdPanel.chapters),
+              node: firstNode(),
             ),
           if (next != null)
             choose(
@@ -4620,12 +4758,14 @@ class _BottomBar extends StatelessWidget {
               Icons.skip_next_rounded,
               next.tooltip,
               next.run,
+              node: firstNode(),
             ),
           choose(
             const ValueKey('osd-settings'),
             Icons.more_horiz_rounded,
             bar.more,
             () => open(OsdPanel.settings),
+            node: firstNode(),
             active:
                 s.rate != 1.0 ||
                 state.zoom.value != VideoZoom.fit ||
@@ -4633,28 +4773,30 @@ class _BottomBar extends StatelessWidget {
           ),
           ...?state.widget.osdActions?.call(context),
         ],
-        line: Scrubber(
-          key: const ValueKey('osd-scrubber'),
-          inline: true,
-          scale: layout.scale,
-          focusNode: state._scrubberFocus,
-          showFocus: PlayerFocusLook.of(context),
-          position: s.position,
-          duration: s.duration,
-          buffer: s.buffer,
-          onSeek: state.seekTo,
-          step: state.widget.seekStep,
-          // A mouse on a computer in the TV mode.
-          trickplay: state.request.trickplay,
-          previewBottom: state.barHeight.value == null
-              ? null
-              : state.barHeight.value! -
-                    layout.margin(MediaQuery.sizeOf(context)).bottom -
-                    TvPlayerPanel.under +
-                    8,
-          chapters: chapters,
-          chapterName: (i) => chapterTitle(chapters, i, l),
-        ),
+        line:
+            liveBar?.call(context) ??
+            Scrubber(
+              key: const ValueKey('osd-scrubber'),
+              inline: true,
+              scale: layout.scale,
+              focusNode: state._scrubberFocus,
+              showFocus: PlayerFocusLook.of(context),
+              position: s.position,
+              duration: s.duration,
+              buffer: s.buffer,
+              onSeek: state.seekTo,
+              step: state.widget.seekStep,
+              // A mouse on a computer in the TV mode.
+              trickplay: state.request.trickplay,
+              previewBottom: state.barHeight.value == null
+                  ? null
+                  : state.barHeight.value! -
+                        layout.margin(MediaQuery.sizeOf(context)).bottom -
+                        TvPlayerPanel.under +
+                        8,
+              chapters: chapters,
+              chapterName: (i) => chapterTitle(chapters, i, l),
+            ),
       ),
     );
   }
