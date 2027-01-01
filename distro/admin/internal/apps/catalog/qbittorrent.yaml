@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MPL-2.0
+name: qBittorrent
+services:
+  main:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    ports: ["8090:8090", "6881:6881/tcp", "6881:6881/udp"]
+    environment:
+      PUID: "1000"
+      PGID: ${people}
+      UMASK: "002"
+      WEBUI_PORT: "8090"
+      TORRENTING_PORT: "6881"
+    volumes:
+      - config:/config
+      - ${folder:downloads}:/downloads
+x-kinolune:
+  category: downloads
+  license: GPL-2.0
+  site: https://www.qbittorrent.org
+  web: { port: 8090 }
+  password_in_log: true
+  about:
+    en: Downloads torrents into a folder of your library.
+    ru: Скачивает торренты в папку вашей медиатеки.
+    uk: Завантажує торенти в папку вашої медіатеки.
+  folders:
+    downloads:
+      write: true
+      en: Where downloads go.
+      ru: Куда складывать загрузки.
+      uk: Куди складати завантаження.

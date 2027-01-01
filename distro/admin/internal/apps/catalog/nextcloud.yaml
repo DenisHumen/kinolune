@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Nextcloud
+services:
+  web:
+    image: docker.io/library/nextcloud:34-apache
+    ports: ["8081:80"]
+    environment: &settings
+      MYSQL_HOST: database
+      MYSQL_DATABASE: nextcloud
+      MYSQL_USER: nextcloud
+      MYSQL_PASSWORD: ${password:db}
+      REDIS_HOST: cache
+      PHP_MEMORY_LIMIT: 1G
+      PHP_UPLOAD_LIMIT: 16G
+    volumes: &files
+      - html:/var/www/html
+    depends_on:
+      database: { condition: service_healthy }
+      cache: { condition: service_started }
+  tasks:
+    image: docker.io/library/nextcloud:34-apache
+    entrypoint: /cron.sh
+    environment: *settings
+    volumes: *files
+    depends_on: [web]
+  cache:
+    image: docker.io/valkey/valkey:9
+  database:
+    image: docker.io/library/mariadb:12.3
+    command: --transaction-isolation=READ-COMMITTED
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      MARIADB_AUTO_UPGRADE: "1"
+      MARIADB_DATABASE: nextcloud
+      MARIADB_USER: nextcloud
+      MARIADB_PASSWORD: ${password:db}
+    volumes: ["database:/var/lib/mysql"]
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      start_period: 300s
+x-kinolune:
+  category: files
+  license: AGPL-3.0
+  site: https://nextcloud.com
+  web: { port: 8081 }
+  memory: 2g
+  about:
+    en: Files, calendar and contacts for the family, on every device.
+    ru: Файлы, календарь и контакты семьи на всех устройствах.
+    uk: Файли, календар і контакти родини на всіх пристроях.
