@@ -42,6 +42,10 @@ x-kinolune:
   site: https://immich.app
   web: { port: 2283 }
   memory: 4g
+  what:
+    en: Photos from phones
+    ru: Фото с телефонов
+    uk: Фото з телефонів
   about:
     en: Photos and videos from your phones, with search by people and places.
     ru: Фото и видео с телефонов, поиск по людям и местам.

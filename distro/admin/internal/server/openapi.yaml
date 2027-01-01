@@ -3055,7 +3055,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [pool], properties: {pool: {type: string}, title: {type: string}, catalog: {type: string}, folders: {type: object, additionalProperties: {type: string}}, app: {$ref: "#/components/schemas/App"}, left: {type: string}}}
+            schema: {type: object, required: [pool], properties: {pool: {type: string}, title: {type: string}, catalog: {type: string}, folders: {type: object, additionalProperties: {type: string}}, port: {type: integer, description: "with catalog: where the page opens; taken, it becomes the next free one"}, memory: {type: integer, description: "with catalog: limit of the container behind the page, bytes"}, app: {$ref: "#/components/schemas/App"}, left: {type: string}}}
       responses:
         "202":
           description: Taken
@@ -3080,14 +3080,15 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {type: object, properties: {apps: {type: array, items: {type: object}}, categories: {type: array, items: {type: string}}}}
+              schema: {type: object, properties: {apps: {type: array, items: {type: object, properties: {id: {type: string}, title: {type: string}, what: {type: object, description: "what it is, in two or three words, by language", additionalProperties: {type: string}}, folders: {type: object, additionalProperties: {type: object, properties: {optional: {type: boolean}, write: {type: boolean}, about: {type: object, additionalProperties: {type: string}}, mounts: {type: array, description: "where the app looks for the folder", items: {type: object, properties: {service: {type: string}, target: {type: string}}}}}}}}}}, categories: {type: array, items: {type: string}}}}
         "403": {$ref: "#/components/responses/Forbidden"}
   /api/v1/apps/compose:
     post:
       security: [{session: [], csrf: []}]
       summary: Read a Docker Compose file; nothing is installed
       description: |
-        `asks`: variables of the file without a value, give them in `values` and ask again.
+        `asks`: variables of the file without a value, give them in `values` and ask again. `problems` has also
+        what would stop the installation: ports of the system, closed folders. Taken ports are not checked here.
       requestBody:
         required: true
         content:

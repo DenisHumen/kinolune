@@ -10,6 +10,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/apps"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 )
 
 // Apps in containers (DIST-050). The catalog and Compose files are read here,
@@ -50,6 +51,7 @@ func (s *Server) readCompose(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 		writeError(w, http.StatusBadRequest, "not_compose", err.Error())
 		return
 	}
+	c.Problems = append(c.Problems, c.Advice(apps.FolderRoots{Media: samba.MediaDir, Pools: samba.PoolsDir})...)
 	if c.Problems == nil {
 		c.Problems = []apps.Problem{}
 	}
@@ -106,6 +108,8 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request, sess *auth.S
 		Title   string            `json:"title"`
 		Pool    string            `json:"pool"`
 		Folders map[string]string `json:"folders"`
+		Port    int               `json:"port"`
+		Memory  int64             `json:"memory"`
 		App     *apps.App         `json:"app"`
 		Left    string            `json:"left"`
 	}
@@ -133,6 +137,7 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request, sess *auth.S
 			return
 		}
 		q.App = &c.App
+		q.App.Choose(req.Port, req.Memory)
 		if req.Title != "" {
 			q.App.Title = req.Title
 		}

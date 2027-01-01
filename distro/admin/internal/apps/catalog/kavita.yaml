@@ -12,6 +12,10 @@ x-kinolune:
   license: GPL-3.0
   site: https://www.kavitareader.com
   web: { port: 5000 }
+  what:
+    en: Books and comics
+    ru: Книги и комиксы
+    uk: Книжки й комікси
   about:
     en: A reader for your books, comics and manga.
     ru: Читалка для ваших книг, комиксов и манги.

@@ -21,6 +21,10 @@ x-kinolune:
   site: https://www.qbittorrent.org
   web: { port: 8090 }
   password_in_log: true
+  what:
+    en: Downloads
+    ru: Загрузки
+    uk: Завантаження
   about:
     en: Downloads torrents into a folder of your library.
     ru: Скачивает торренты в папку вашей медиатеки.

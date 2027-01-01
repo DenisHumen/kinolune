@@ -109,25 +109,30 @@ def run(page):
     shot(page, "rolled-back")
     log(f"booted {V1} again, previous {V2}")
 
-    # 5. The other pages open without errors (English this time).
+    pages(page)
+
+
+def pages(page):
+    """5. The other pages open without errors (English this time)."""
     page.get_by_test_id("user-menu").click()  # language and sign-out live in the user menu
     page.get_by_test_id("lang").select_option("en")
-    # The resource tree and the node tabs (DIST-040): (test id, main[data-page]).
-    for tid, pid in [("tree-node", "node"), ("tab-users", "node"), ("tab-access", "node"),
+    # The tree of objects and the tabs of the server: (test id, main[data-page]).
+    for tid, pid in [("tree-node", "node"), ("tab-access", "node"), ("tree-people", "people"),
                      ("tree-storage", "storage"), ("tree-shares", "shares"),
-                     ("tree-services", "services"), ("tree-network", "network")]:
+                     ("tree-services", "services"), ("tree-network", "network"),
+                     ("tree-backups", "backups"), ("tree-apps", "apps")]:
         nav = page.get_by_test_id(tid)
         if nav.count() == 0:
             log(f"{tid} not offered (API has no such part)")
             continue
         nav.first.click()
-        page.wait_for_selector(f'main[data-page="{pid}"] section.panel', timeout=60_000)
+        page.wait_for_selector(f'main[data-page="{pid}"] h1', timeout=60_000)
         page.wait_for_timeout(500)
         if page.locator("main .alert.bad").count():
             shot(page, f"{tid}-error")
             raise AssertionError(f"{tid}: {page.locator('main .alert.bad').first.inner_text()}")
         shot(page, f"page-{tid}")
-    # Narrow window (phone): the resource tree is the first screen, "menu" is the back button.
+    # Narrow window (phone): "All" in the bar below opens the list of everything.
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_test_id("menu").click()
     page.get_by_test_id("tree-node").click()
