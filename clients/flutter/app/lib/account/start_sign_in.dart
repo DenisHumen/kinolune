@@ -26,18 +26,20 @@ class SignInFirst extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
-    if (!accountOffered ||
-        KDensity.of(context).isTv ||
-        !services.sync.available ||
-        services.sync.paired) {
-      return builder(context, false);
-    }
-    final account = sharedAccountController(services.secureStore);
+    final account =
+        !accountOffered ||
+            KDensity.of(context).isTv ||
+            !services.sync.available ||
+            services.sync.paired
+        ? null
+        : sharedAccountController(services.secureStore);
+    // BUG-495: one shape in every case. A page that is let in by another
+    // device keeps its state, or nobody would hear that it is done.
     return ListenableBuilder(
-      listenable: account,
-      builder: (context, _) => builder(context, switch (account.phase) {
+      listenable: account ?? const AlwaysStoppedAnimation<double>(0),
+      builder: (context, _) => builder(context, switch (account?.phase) {
         AccountPhase.signedOut || AccountPhase.waitingForBrowser => true,
-        AccountPhase.signedIn || AccountPhase.unavailable => false,
+        AccountPhase.signedIn || AccountPhase.unavailable || null => false,
       }),
     );
   }
@@ -46,10 +48,16 @@ class SignInFirst extends StatelessWidget {
 /// The two buttons. Our backend is not asked which of them it takes before
 /// one is pressed: nothing leaves the device for looking at a page.
 class StartSignIn extends StatelessWidget {
-  const StartSignIn({super.key, this.onWatch, this.maxWidth = 360});
+  const StartSignIn({
+    super.key,
+    this.onWatch,
+    this.onAlone,
+    this.maxWidth = 360,
+  });
 
   /// See [openAccount].
   final VoidCallback? onWatch;
+  final VoidCallback? onAlone;
   final double maxWidth;
 
   @override
@@ -60,7 +68,8 @@ class StartSignIn extends StatelessWidget {
         AccountProvider.apple,
         AccountProvider.google,
       }),
-      onSignIn: (way) => openAccount(context, onWatch: onWatch, start: way),
+      onSignIn: (way) =>
+          openAccount(context, onWatch: onWatch, onAlone: onAlone, start: way),
     ),
   );
 }

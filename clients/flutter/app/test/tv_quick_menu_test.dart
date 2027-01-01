@@ -12,13 +12,16 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/system_transparency.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/theme/kinolune_theme.dart' show KColors;
 import 'package:kinolune/tv_mode/quick_menu/quick_menu.dart';
 import 'package:kinolune/tv_mode/pad_actions.dart';
 import 'package:kinolune/tv_mode/tv_root.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlassSettings;
 import 'package:pa_player/pa_player.dart' show SleepTimerOption;
 
 import 'support/test_app.dart' hide pressKey;
@@ -72,6 +75,19 @@ void main() {
     }
     return s;
   }
+
+  testWidgets('BUG-669: the panel is of the glass of the app', (t) async {
+    final s = await open(t, box: true);
+    await t.tap(_key('nav-tv-clock'));
+    await settle(t, 8);
+    PaGlassSettings glass() => PaGlassSettings.maybeOf(t.element(_menu))!;
+    // The spare scheme has a white veil: white words were lost on it.
+    expect(glass().scheme, KColors.glass);
+    expect(glass().scheme.thick.tint.computeLuminance(), lessThan(.1));
+    await s.setReduceTransparencyMode(ReduceTransparencyMode.on);
+    await settle(t);
+    expect(glass().reduceTransparency, isTrue);
+  });
 
   testWidgets('from the clock, on the way out, and back to the clock', (
     t,

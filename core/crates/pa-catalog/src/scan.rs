@@ -575,6 +575,9 @@ impl Catalog {
         {
             let tx = conn.transaction()?;
             crate::recognize::remove_orphans(&tx)?;
+            // BUG-711: hearts and ratings of other devices came before the
+            // films.
+            crate::label_sync::retry_parked(&tx)?;
             tx.commit()?;
         }
         pa_library::search::sync(&conn)?;
@@ -805,6 +808,7 @@ impl Catalog {
             {
                 let tx = conn.transaction()?;
                 crate::recognize::remove_orphans(&tx)?;
+                crate::label_sync::retry_parked(&tx)?;
                 tx.commit()?;
             }
             pa_library::search::sync(&conn)?;

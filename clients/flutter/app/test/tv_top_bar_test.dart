@@ -272,6 +272,41 @@ void main() {
     expect(asked, contains('SystemNavigator.pop'));
   });
 
+  testWidgets('BUG-668: «Back» leaves the app from the menu, not from a card', (
+    t,
+  ) async {
+    final asked = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        asked.add(call.method);
+        return null;
+      },
+    );
+    Future<void> back() async {
+      _send<KeyDownEvent>(LogicalKeyboardKey.goBack);
+      _send<KeyUpEvent>(LogicalKeyboardKey.goBack);
+      await settle(t);
+    }
+
+    await open(t);
+    final home = _shell(t).menuFocus[Section.home]!;
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t);
+    expect(home.hasFocus, isFalse);
+    // A page over Home and back: the card again.
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(t, 8);
+    await back();
+    expect(asked, isNot(contains('SystemNavigator.pop')));
+    expect(home.hasFocus, isFalse);
+    await back();
+    expect(asked, isNot(contains('SystemNavigator.pop')));
+    expect(home.hasFocus, isTrue);
+    await back();
+    expect(asked, contains('SystemNavigator.pop'));
+  });
+
   testWidgets('leaving the bar before the time opens nothing', (t) async {
     await open(t);
     await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);

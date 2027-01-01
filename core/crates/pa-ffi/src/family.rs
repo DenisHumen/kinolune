@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use pa_catalog as c;
-use pa_catalog::cloud_rounds::{CloudAccess, CloudRounds};
+use pa_catalog::cloud_rounds::{AccountStep, AccountWish, CloudAccess, CloudRounds};
 use pa_catalog::folder_loop::FolderSyncer;
 use pa_discovery::DeviceClass;
 use pa_model::MediaKey;
@@ -532,6 +532,45 @@ impl SyncLibrary for Library {
     }
 }
 
+/// How the account and the devices of the person stand (SUB-051).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FamilyAccount {
+    /// Whoever signs in next gets everything.
+    Ready,
+    /// This device has just joined the others.
+    Joined,
+    /// This device has just made room for the others.
+    Created,
+    /// One of the other devices has to be opened (and updated) once.
+    Waiting,
+    /// The person has to agree first: the key goes to our backend.
+    Ask,
+    /// They do not want that, or keep this device out of the cloud.
+    Off,
+    /// This device has others of its own; it moves only when told to.
+    Separate,
+    /// This device was removed; it comes back only when told to.
+    Removed,
+    /// The backend does not know of it.
+    Unsupported,
+}
+
+impl From<AccountStep> for FamilyAccount {
+    fn from(s: AccountStep) -> Self {
+        match s {
+            AccountStep::Ready => Self::Ready,
+            AccountStep::Joined => Self::Joined,
+            AccountStep::Created => Self::Created,
+            AccountStep::Waiting => Self::Waiting,
+            AccountStep::Ask => Self::Ask,
+            AccountStep::Off => Self::Off,
+            AccountStep::Separate => Self::Separate,
+            AccountStep::Removed => Self::Removed,
+            AccountStep::Unsupported => Self::Unsupported,
+        }
+    }
+}
+
 /// Pairing and sync of one library.
 #[derive(uniffi::Object)]
 pub struct FamilySync {
@@ -592,6 +631,22 @@ impl FamilySync {
             store,
             answers: Arc::default(),
         }))
+    }
+
+    fn cloud_access(
+        &self,
+        base_url: String,
+        account_id: String,
+        service_token: String,
+    ) -> CloudAccess {
+        CloudAccess {
+            base_url,
+            account_id,
+            service_token,
+            store: Arc::clone(&self.store),
+            heard: None,
+            changed: None,
+        }
     }
 
     fn received(&self, r: &pa_sync::lan::service::SetupReceived) -> Result<FamilySetupReceived> {
@@ -659,8 +714,40 @@ impl FamilySync {
         Self::with_config(library, config, store)
     }
 
+    /// Whether this device has other devices.
     pub fn is_paired(&self) -> bool {
-        self.service.is_paired()
+        self.service.has_devices()
+    }
+
+    /// SUB-051: brings this device to the others of the account, or makes
+    /// room for them. Call it with Kinolune+ after the sign-in, at start and
+    /// again while it answers [`FamilyAccount::Waiting`]; cloud sync goes on
+    /// next after `Joined` and `Created`. `agreed`: the person was told that
+    /// the key goes to our backend; `moves`: they leave
+    /// [`FamilyAccount::Separate`] devices for the account's.
+    pub fn account_step(
+        &self,
+        base_url: String,
+        account_id: String,
+        service_token: String,
+        agreed: bool,
+        moves: bool,
+    ) -> Result<FamilyAccount> {
+        let access = self.cloud_access(base_url, account_id, service_token);
+        let wish = AccountWish {
+            agreed,
+            moves,
+            ..AccountWish::default()
+        };
+        let step = self
+            .cloud
+            .account(&self.library.catalog, &*self.service, access, wish);
+        Ok(step.map_err(FamilyError::failed)?.into())
+    }
+
+    /// The person signed in here: a device that was removed may come back.
+    pub fn account_forgive(&self) {
+        self.service.account_forgive();
     }
 
     /// Runs the sync if this device has a family; returns whether it runs.
@@ -705,14 +792,7 @@ impl FamilySync {
         account_id: String,
         service_token: String,
     ) -> Result<FamilyCloud> {
-        let access = CloudAccess {
-            base_url,
-            account_id,
-            service_token,
-            store: Arc::clone(&self.store),
-            heard: None,
-            changed: None,
-        };
+        let access = self.cloud_access(base_url, account_id, service_token);
         let status = self
             .cloud
             .round(&self.library.catalog, &*self.service, access);

@@ -8,6 +8,8 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var browse: BrowseModel
+    @EnvironmentObject private var cloud: CloudSync
+    @EnvironmentObject private var account: AccountModel
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var profiles: ProfileModel
     @StateObject private var dwell = FocusDwell()
@@ -59,6 +61,28 @@ struct HomeView: View {
         }
     }
 
+    /// BUG-712: the sign-in starts here, its page (QR code) opens over Home.
+    private func signIn(_ provider: AccountProvider) {
+        router.open(.account, in: .home)
+        account.signIn(provider)
+    }
+
+    /// A kid's profile does not sign in, as it does not open Settings.
+    private var signInOffered: Bool { account.phase == .signedOut && !profiles.settingsLocked }
+
+    /// Why Home is empty and what fills it.
+    private var emptyDetail: String {
+        // SUB-051: they come from the person's other devices.
+        if cloud.step == .waiting {
+            return String(localized: "Open Kinolune once on another device of yours, with the latest version. Then everything comes by itself.")
+        }
+        if signInOffered {
+            return String(localized: "Sign in: with Kinolune+ the library of your other devices comes by itself.")
+        }
+        if account.phase == .signedIn, cloud.busy { return String(localized: "Syncing…") }
+        return String(localized: "Movies and shows appear here after a source is scanned.")
+    }
+
     private func startDemo() {
         Task { await browse.startDemo() }
     }
@@ -85,8 +109,9 @@ struct HomeView: View {
         case .ready where browse.home.isEmpty:
             EmptyLibraryNote(
                 title: String(localized: "Your library is empty"),
-                detail: String(localized: "Movies and shows appear here after a source is scanned."),
+                detail: emptyDetail,
                 id: "home-empty",
+                signIn: signInOffered ? signIn : nil,
                 openSources: openSources,
                 openDemo: browse.demoOffered ? startDemo : nil
             ) { reload() }
@@ -183,6 +208,8 @@ struct EmptyLibraryNote: View {
     let title: String
     let detail: String
     let id: String
+    /// BUG-712: the account comes first, the ways without one below; nil: no buttons.
+    var signIn: ((AccountProvider) -> Void)?
     /// Where the sources of the library are (DSN-045); nil: no button.
     var openSources: (() -> Void)?
     /// PKG-013: the demo library; nil: no button.
@@ -202,12 +229,25 @@ struct EmptyLibraryNote: View {
                 .font(.system(size: 29))
                 .foregroundStyle(V2.palette.accent2)
                 .frame(maxWidth: 1000, alignment: .leading)
+            if let signIn {
+                HStack(spacing: 24) {
+                    Button("Sign in with Apple") { signIn(.apple) }
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                        .accessibilityIdentifier(id + "-apple")
+                        .prefersDefaultFocus(in: focusScope)
+                    Button("Sign in with Google") { signIn(.google) }
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                        .accessibilityIdentifier(id + "-google")
+                }
+                .focusSection()
+                .padding(.top, 8)
+            }
             HStack(spacing: 24) {
                 if let openSources {
                     Button("Add a source", action: openSources)
-                        .buttonStyle(PillButtonStyle(kind: .primary))
+                        .buttonStyle(PillButtonStyle(kind: signIn == nil ? .primary : .secondary))
                         .accessibilityIdentifier(id + "-sources")
-                        .prefersDefaultFocus(in: focusScope)
+                        .prefersDefaultFocus(signIn == nil, in: focusScope)
                 }
                 if let openDemo {
                     Button("Try the demo", action: openDemo)
@@ -218,6 +258,7 @@ struct EmptyLibraryNote: View {
                     .buttonStyle(PillButtonStyle(kind: openSources == nil ? .primary : .secondary))
                     .accessibilityIdentifier(id + "-refresh")
             }
+            .focusSection()
             .padding(.top, 8)
         }
         .focusScope(focusScope)
@@ -231,4 +272,5 @@ struct EmptyLibraryNote: View {
     HomeView()
         .environmentObject(BrowseModel { FixtureLibrary() })
         .environmentObject(AppRouter())
+        .environmentObject(AccountModel())
 }

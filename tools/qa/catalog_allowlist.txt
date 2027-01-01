@@ -19,6 +19,7 @@ achievements-count  # SUB-023: «Открыто N из M» text
 achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
 app-lock-*  # dynamic prefix; light of the person on the app lock (DSN-054)
 app-pages  # BUG-275: slot of the pages under the banners
+apple-button-picture   # the still picture of the system button under a window, takes no taps
 art-placeholder  # decoration: what is drawn without art
 audiobooks-grid  # audiobooks grid sliver container
 audiobooks-screen  # audiobooks page scroll view
@@ -134,6 +135,7 @@ network-wired  # cable status text of the network panel
 notice-media-page-*  # DSN-032: switcher child of one page of the banner, the page is cited as NAV-33
 np-history  # history list view container
 np-queue  # queue list scroll view container
+onboarding-family  # keeps the state of the join card when the page changes (BUG-495)
 onboarding-film-*  # dynamic prefix; decorative poster round the moon (DSN-054), cited as ONB-49
 os-update-failure  # DIST-036: refusal text of the update menu (HOME-645)
 os-update-headline  # DIST-036: what goes on, in the update menu

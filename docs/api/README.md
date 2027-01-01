@@ -10,6 +10,7 @@
 | [`sync-protocol.md`](sync-protocol.md) | протокол синхронизации устройств: версии, кадры, совместимость | SYNC-002 |
 | [`remote-away.md`](remote-away.md) | пульт вне дома: почтовый ящик аккаунта Kinolune+ (SUB-039) | `core/crates/pa-sync/src/lan/service/away.rs`; сервер — наш бэкенд |
 | [`join-away.md`](join-away.md) | вход нового устройства в семью вне дома (SUB-043) | `core/crates/pa-sync/src/lan/join_away.rs`; сервер — наш бэкенд |
+| [`account-key.md`](account-key.md) | ключи аккаунта у бэкенда: вход нового устройства, пока остальные выключены (SUB-051) | `core/crates/pa-cloud/src/kinolune.rs`; сервер — наш бэкенд |
 | [`remote-config.schema.json`](remote-config.schema.json) | подписанный удалённый конфиг `config/remote-config.json` (флаги Twitch, kill-switch'и, ключ релизов) | `core/crates/pa-remote-config/src/model.rs` |
 | [`releases.schema.json`](releases.schema.json) | поля ответа GitHub Releases API, которые читает встроенное обновление приложения | `clients/flutter/app/lib/features/updates/releases.dart` |
 | [`channels.schema.json`](channels.schema.json) | **черновик** манифеста канала обновлений Kinolune OS | ещё не реализован (SITE-004) |

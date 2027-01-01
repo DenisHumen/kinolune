@@ -568,6 +568,81 @@ void main() {
       expect(quit, 1);
     });
 
+    test('a found update that was not put in place is looked for at the next '
+        'start, not hours later (BUG-703)', () async {
+      final first = controller(
+        windows,
+        installer: WindowsSetupInstaller(launch: (_, _) async {}),
+      );
+      await first.start();
+      await first.tick();
+      expect(first.phase, UpdatePhase.restartNeeded);
+
+      // Opened again a moment later, still the old version.
+      now = now.add(const Duration(seconds: 30));
+      final again = controller(
+        windows,
+        installer: WindowsSetupInstaller(launch: (_, _) async {}),
+      );
+      await again.start();
+      await again.tick();
+      expect(again.phase, UpdatePhase.restartNeeded);
+
+      // The new version runs: nothing is pending, the answer still lasts.
+      now = now.add(const Duration(seconds: 30));
+      final asked = host.requests;
+      final next = controller(windows, current: '0.1.0-alpha.12');
+      await next.start();
+      await next.tick();
+      expect(host.requests, asked);
+    });
+
+    test(
+      'without an answer it is not asked for at every step (BUG-703)',
+      () async {
+        await prefs.write(UpdatePrefs.found, '0.1.0-alpha.12');
+        await prefs.write(
+          UpdatePrefs.lastCheck,
+          '${now.millisecondsSinceEpoch}',
+        );
+        final c = controller(windows);
+        await c.start();
+        await host.close();
+        await c.tick();
+        int failed() => logs
+            .where((l) => l.contains('Scheduled update check failed'))
+            .length;
+        expect(failed(), 1);
+        now = now.add(UpdateSchedule.tick);
+        await c.tick();
+        expect(failed(), 1);
+        // Half an hour after the try it is time again, step by step: a longer
+        // gap would mean that the computer slept.
+        for (var i = 0; i < 2; i++) {
+          now = now.add(UpdateSchedule.tick);
+          await c.tick();
+        }
+        expect(failed(), 2);
+      },
+    );
+
+    test('Windows: the installer of the last run still holds its file: the '
+        'download goes on beside it (BUG-703)', () async {
+      final dir = Directory('${cache.path}/updates')
+        ..createSync(recursive: true);
+      // Windows does not let an open file be deleted; elsewhere it goes.
+      final held = File('${dir.path}/$setup')..writeAsStringSync('old');
+      final handle = held.openSync();
+      addTearDown(handle.closeSync);
+      final installer = WindowsSetupInstaller(launch: (_, _) async {});
+      final c = controller(windows, installer: installer);
+      await c.start();
+      await c.tick();
+      expect(c.phase, UpdatePhase.restartNeeded);
+      expect(installer.staged?.readAsBytesSync(), good[setup]);
+      expect(installer.staged?.path, endsWith(setup));
+    });
+
     test('Windows: the installer leaves a reopened app alone (BUG-235)', () {
       // No Inno Setup here: the script's own words. The behaviour is
       // checked by the installer smoke test of release-app.yml.

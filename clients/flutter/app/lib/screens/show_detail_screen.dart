@@ -714,6 +714,8 @@ class _ShowDetailState extends State<_ShowDetail> {
               final busy = network.any(
                 (id) => offline.stateOf(id)?.state.isActive ?? false,
               );
+              // BUG-486: all of it is on its way: the entry says how.
+              final underWay = offlineUnderWay(offline, network);
               return DetailMenuEntry(
                 key: const ValueKey('show-season-download'),
                 icon: done
@@ -722,11 +724,16 @@ class _ShowDetailState extends State<_ShowDetail> {
                           ? Icons.downloading_rounded
                           : Icons.download_outlined),
                 label: done ? l.offlineDownloaded : l.offlineDownloadSeason,
-                enabled: !done,
-                onPick: () => runOfflineDownload(
-                  context,
-                  (o) => o.downloadItems(network),
-                ),
+                note: underWay == null
+                    ? null
+                    : offlineStateText(
+                        l,
+                        Localizations.localeOf(context),
+                        underWay,
+                        offline.settings,
+                      ),
+                enabled: !done && underWay == null,
+                onPick: () => runOfflineDownloads(context, network),
               );
             }(),
         ]),

@@ -48,6 +48,22 @@ class NoticeCard extends StatefulWidget {
 
 class _NoticeCardState extends State<NoticeCard> {
   late bool _more = widget.short == null;
+  final _moreFocus = FocusNode(debugLabel: 'notice-more');
+  final _okFocus = FocusNode(debugLabel: 'notice-ok');
+
+  @override
+  void dispose() {
+    _moreFocus.dispose();
+    _okFocus.dispose();
+    super.dispose();
+  }
+
+  void _showMore() {
+    // The button goes away: the focus moves on instead of getting lost
+    // (BUG-666).
+    if (_moreFocus.hasFocus) _okFocus.requestFocus();
+    setState(() => _more = true);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,9 +95,10 @@ class _NoticeCardState extends State<NoticeCard> {
                       if (!_more)
                         RowButton(
                           key: widget.moreKey,
+                          focusNode: _moreFocus,
                           icon: Icons.expand_more_rounded,
                           label: l.frameSearchNoticeMore,
-                          onPressed: () => setState(() => _more = true),
+                          onPressed: _showMore,
                         ),
                     ],
                   ),
@@ -99,6 +116,7 @@ class _NoticeCardState extends State<NoticeCard> {
                     children: [
                       KButton(
                         key: widget.okKey,
+                        focusNode: _okFocus,
                         label: l.frameSearchNoticeOk,
                         // On a phone the two stand in one line (BUG-456).
                         icon: d.isPhone ? null : Icons.check_rounded,

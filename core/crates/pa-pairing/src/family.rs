@@ -345,6 +345,12 @@ impl Family {
         Ok(revs)
     }
 
+    /// Vouches for every active device whose sponsor is out of the family
+    /// ([`Roster::vouch_again`]).
+    pub(crate) fn vouch_again(&mut self) -> Result<()> {
+        self.roster.vouch_again(&self.identity)
+    }
+
     /// The update for `device_id`: the roster and the key sealed to its
     /// newest active record.
     pub fn update_for(&self, device_id: &str) -> Result<FamilyUpdate> {

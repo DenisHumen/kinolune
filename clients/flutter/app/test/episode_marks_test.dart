@@ -21,6 +21,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/focusable.dart' show kLongSelect;
+import 'package:kinolune/widgets/long_press_menu.dart' show LongPressMenuEntry;
 import 'package:kinolune/widgets/watched_art.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
@@ -150,6 +151,44 @@ Future<void> _choose(WidgetTester t, EpisodeMarkAction a) async {
 }
 
 void main() {
+  testWidgets('BUG-486: a season on its way is not offered again', (t) async {
+    final backend = FakeOfflineBackend(titles: const {});
+    final s = AppServices(
+      library: FakeLibrary.items([
+        _show,
+        for (var e = 1; e <= 2; e++)
+          LibraryItem(
+            id: 'e-1-$e',
+            kind: ItemKind.episode,
+            title: 'Episode 1.$e',
+            showId: _showId,
+            season: 1,
+            episode: e,
+            filePath: 'smb://nas/Shows/Harbor.S01E0$e.mkv',
+            streamUri: 'http://127.0.0.1:1/t/1/Harbor.S01E0$e.mkv',
+            durationMs: 40 * _minute,
+            addedAt: _now,
+          ),
+      ]),
+      secureStore: MemorySecureStore(),
+      playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+      clock: () => _now,
+      offline: OfflineController(backend),
+    );
+    await s.init();
+    await _open(t, s);
+    const entry = ValueKey('show-season-download');
+    await _tapKey(t, detailMoreKey);
+    await _tapKey(t, entry);
+    expect(backend.requested, hasLength(2));
+
+    await _tapKey(t, detailMoreKey);
+    final row = t.widget<LongPressMenuEntry>(find.byKey(entry));
+    expect(row.enabled, isFalse);
+    expect(row.action.note, anyOf('Queued', 'Downloading'));
+    await _close(t);
+  });
+
   testWidgets('one episode is downloaded from its menu (BUG-507)', (t) async {
     final backend = FakeOfflineBackend(titles: {'e-1-1': 'Episode 1.1'});
     final s = AppServices(

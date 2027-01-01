@@ -393,36 +393,34 @@ fn a_device_that_never_got_the_pin_does_not_remove_it_elsewhere() {
     assert_eq!(tv.catalog.sync_profiles().unwrap(), 0);
 }
 
-/// A cloud journal begun before the PINs went there gets them once, without
-/// being written anew.
+/// A cloud journal of a version before the PINs went there (SUB-032), or
+/// sealed with the cipher iOS does not have (BUG-710), is written anew once:
+/// a device that joins then reads all of it.
 #[test]
-fn a_journal_begun_without_pins_gets_them() {
+fn a_journal_of_an_older_form_is_written_anew_once() {
     let (phone, kid) = long_used();
     let (dir, cloud) = account();
     phone.link();
     phone.round(&cloud);
-    // As the version before left it: its name, and a journal of no PINs.
     let journal = dir.path().join(".kinolune/state/phone.jsonl");
-    let without = {
-        let pin = pin_hash(&phone, &kid);
-        let db = phone.db();
-        db.execute("UPDATE profiles SET pin_hash = NULL", [])
-            .unwrap();
-        db.execute("UPDATE sync_cloud SET family = 'other:1'", [])
-            .unwrap();
-        phone.round(&cloud);
-        db.execute(
-            "UPDATE profiles SET pin_hash = ?2 WHERE sync_id = ?1",
-            (&kid, pin),
-        )
-        .unwrap();
-        db.execute("UPDATE sync_cloud SET family = 'fam:1'", [])
-            .unwrap();
-        std::fs::read(&journal).unwrap()
+    let lines = || -> Vec<String> {
+        let text = std::fs::read_to_string(&journal).unwrap();
+        text.lines().map(str::to_owned).collect()
     };
-    assert_eq!(phone.round(&cloud), 1, "only the profile with a PIN");
-    assert!(std::fs::read(&journal).unwrap().starts_with(&without));
-    assert_eq!(phone.round(&cloud), 0, "and once");
+    for name in ["fam:1", "fam:1:pins"] {
+        let before = lines();
+        phone
+            .db()
+            .execute("UPDATE sync_cloud SET family = ?1", [name])
+            .unwrap();
+        assert!(phone.round(&cloud) > 0, "{name}");
+        let after = lines();
+        assert!(
+            after.iter().all(|l| !before.contains(l)),
+            "{name}: all anew"
+        );
+        assert_eq!(phone.round(&cloud), 0, "{name}: once");
+    }
 
     let tv = Device::joining("tv");
     tv.round(&cloud);

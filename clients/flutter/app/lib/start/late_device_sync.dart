@@ -271,6 +271,39 @@ class LateDeviceSync implements DeviceSync {
       (await _late.future).cloudByItself(signedIn: signedIn);
 
   @override
+  Future<AccountStep> accountStep({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    bool agreed = false,
+    bool alone = false,
+    bool moves = false,
+  }) async => (await _late.future).accountStep(
+    baseUrl: baseUrl,
+    accountId: accountId,
+    serviceToken: serviceToken,
+    agreed: agreed,
+    alone: alone,
+    moves: moves,
+  );
+
+  @override
+  Future<AccountStep> setAccountKeys({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    required bool on,
+  }) async => (await _late.future).setAccountKeys(
+    baseUrl: baseUrl,
+    accountId: accountId,
+    serviceToken: serviceToken,
+    on: on,
+  );
+
+  @override
+  Future<void> accountForgive() async => (await _late.future).accountForgive();
+
+  @override
   Future<void> heartbeat(
     String itemId, {
     required int positionMs,

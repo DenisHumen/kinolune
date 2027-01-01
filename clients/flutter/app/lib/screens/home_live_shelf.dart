@@ -581,8 +581,9 @@ class _LiveShelfState extends State<_LiveShelf>
     _planCheck();
   }
 
-  void _seeAll(BuildContext context) =>
-      context.findAncestorStateOfType<AppShellState>()?.select(Section.twitch);
+  void _seeAll(BuildContext context) => context
+      .findAncestorStateOfType<AppShellState>()
+      ?.openSection(Section.twitch);
 
   @override
   Widget build(BuildContext context) {

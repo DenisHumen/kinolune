@@ -27,7 +27,7 @@ pub enum CloudNews {
 }
 
 impl Catalog {
-    fn cloud_choice(&self) -> Result<String, Error> {
+    pub(crate) fn cloud_choice(&self) -> Result<String, Error> {
         Ok(self
             .lock()
             .query_row(

@@ -357,9 +357,13 @@ class _MusicScreenState extends State<MusicScreen> {
                   children: [
                     Padding(
                       padding: EdgeInsets.only(bottom: d.isTv ? 6 : 10),
-                      child: Text(
-                        l.musicFrequentlyPlayed,
-                        style: Theme.of(context).textTheme.titleLarge,
+                      child: Semantics(
+                        container: true,
+                        header: true,
+                        child: Text(
+                          l.musicFrequentlyPlayed,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
                       ),
                     ),
                     _TrackColumns(tracks: frequent, columns: d.isPhone ? 1 : 2),
@@ -442,7 +446,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 books: Services.of(context).audiobooks.books,
                 onSeeAll: () => context
                     .findAncestorStateOfType<AppShellState>()
-                    ?.select(Section.audiobooks),
+                    ?.openSection(Section.audiobooks),
               ),
             ),
         ],

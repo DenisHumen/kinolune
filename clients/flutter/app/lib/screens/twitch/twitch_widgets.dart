@@ -1120,11 +1120,15 @@ class TwitchRowTitle extends StatelessWidget {
         right: d.pageInsets.right,
         bottom: 10,
       ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.titleLarge,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      child: Semantics(
+        container: true,
+        header: true,
+        child: Text(
+          text,
+          style: Theme.of(context).textTheme.titleLarge,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
     );
   }

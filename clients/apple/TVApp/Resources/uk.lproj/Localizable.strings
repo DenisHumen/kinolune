@@ -58,6 +58,7 @@
 "Close Kinolune and open it again. If that does not help, restart the Apple TV." = "Закрийте Kinolune і відкрийте знову. Якщо не допоможе, перезавантажте Apple TV.";
 "Your library is empty" = "Медіатека порожня";
 "Movies and shows appear here after a source is scanned." = "Фільми й серіали з’являться тут після перевірки джерела.";
+"Sign in: with Kinolune+ the library of your other devices comes by itself." = "Увійдіть: з Kinolune+ медіатека з інших ваших пристроїв прийде сама.";
 "Continue Watching" = "Продовжити перегляд";
 "Recently Added Movies" = "Нові фільми";
 "Recently Added Shows" = "Нові серіали";
@@ -356,3 +357,11 @@
 "The session has ended. Sign in again." = "Сеанс завершився. Увійдіть знову.";
 "This way to sign in is not available now." = "Цей спосіб входу зараз недоступний.";
 "The account service answered with an error. Try later." = "Сервіс облікових записів відповів із помилкою. Спробуйте пізніше.";
+"Let new devices join by themselves?" = "Підключати нові пристрої самим?";
+"Sign in on a new device and your library, history and folder passwords are there. We will keep a key to them, too." = "Увійдіть в акаунт на новому пристрої — медіатека, історія і паролі папок уже там. Ключ від них зберігатиметься й у нас.";
+"Turn on" = "Увімкнути";
+"Not now" = "Не зараз";
+"Your other devices are apart from this one" = "Решта ваших пристроїв — окремо";
+"Join them? The library and the history will come from there." = "Об’єднати? Медіатека й історія прийдуть звідти.";
+"Join" = "Об’єднати";
+"Open Kinolune once on another device of yours, with the latest version. Then everything comes by itself." = "Відкрийте Kinolune один раз на іншому своєму пристрої, з останньою версією. Далі все прийде само.";
