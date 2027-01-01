@@ -30,10 +30,11 @@ import 'account_screen.dart';
 /// Whether this build has accounts at all.
 bool get accountOffered => kinolunePlusLaunched || kinolunePlusActive;
 
-/// [onWatch]: see [AccountScreen.onWatch], [start]: [AccountScreen.start].
+/// [onWatch], [onAlone]: see [AccountScreen], [start]: [AccountScreen.start].
 void openAccount(
   BuildContext context, {
   VoidCallback? onWatch,
+  VoidCallback? onAlone,
   AccountProvider? start,
 }) {
   final services = Services.read(context);
@@ -45,6 +46,7 @@ void openAccount(
       builder: (page) => AccountScreen(
         controller: account,
         onWatch: onWatch,
+        onAlone: onAlone,
         start: start,
         subscribe: billing == null
             ? null
@@ -58,11 +60,15 @@ void openAccount(
 /// SUB-043: whoever has Kinolune on another device: signs in, or goes
 /// straight on to those devices when signed in already (a reinstalled iPhone
 /// app still has its account).
-void openOwnDevices(BuildContext context, {VoidCallback? onWatch}) {
+void openOwnDevices(
+  BuildContext context, {
+  VoidCallback? onWatch,
+  VoidCallback? onAlone,
+}) {
   final services = Services.read(context);
   final account = sharedAccountController(services.secureStore);
   if (!canFindDevices(services, account)) {
-    return openAccount(context, onWatch: onWatch);
+    return openAccount(context, onWatch: onWatch, onAlone: onAlone);
   }
   unawaited(
     openFindDevices(
@@ -70,6 +76,7 @@ void openOwnDevices(BuildContext context, {VoidCallback? onWatch}) {
       account: account,
       cloudSync: sharedCloudSyncController(services.sync, account),
       onWatch: onWatch,
+      onAlone: onAlone,
     ),
   );
 }

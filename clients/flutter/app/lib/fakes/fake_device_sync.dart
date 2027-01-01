@@ -794,10 +794,15 @@ class FakeDeviceSync implements DeviceSync {
     lanChanged();
   }
 
+  /// SUB-051: nobody but the account in the family.
+  bool onlyAccount = false;
+
   @override
   Future<void> findOwn() async {
     if (!available) throw const SyncException(SyncErrorCode.unavailable);
-    if (paired) throw const SyncException(SyncErrorCode.alreadyPaired);
+    if (paired || onlyAccount) {
+      throw const SyncException(SyncErrorCode.alreadyPaired);
+    }
     if (accountId == null) throw const SyncException(SyncErrorCode.noAccount);
     _ownForget();
     _ownLooks = true;

@@ -4,6 +4,8 @@
 //! Real sync services and libraries, a fake of the backend's sync API, no
 //! network between the devices.
 
+// Shared with the rounds, which use all of it.
+#[allow(dead_code)]
 #[path = "support/sync_api.rs"]
 mod sync_api;
 

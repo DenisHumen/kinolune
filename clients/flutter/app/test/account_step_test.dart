@@ -6,6 +6,8 @@
 // core/crates/pa-catalog/tests/account_key.rs.
 //   flutter test test/account_step_test.dart
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -208,8 +210,12 @@ void main() {
       expect(_key('find-devices'), findsOneWidget);
       expect(sync.accountAsked.first, 'forgive');
       for (var i = 0; i < 12; i++) {
-        await t.pump(const Duration(milliseconds: 100));
+        await t.pump(const Duration(milliseconds: 30));
+        // Rounds tell their news while the page goes away.
+        unawaited(cloud.setEnabled(true));
+        await t.pump(const Duration(milliseconds: 70));
       }
+      expect(find.text('go', skipOffstage: false), findsOneWidget);
       if (step == AccountStep.joined) {
         expect(find.text(en.findDevicesDone), findsOneWidget);
         // It is the person's own account: no «Это не моё».
@@ -222,5 +228,40 @@ void main() {
       account.dispose();
       await t.pump(const Duration(seconds: 20));
     }
+  });
+
+  testWidgets('the first device of the account is not told it joined', (
+    t,
+  ) async {
+    debugKinolunePlusLaunched = true;
+    addTearDown(() => debugKinolunePlusLaunched = null);
+    setSurface(t, const Size(390, 844));
+    final sync = FakeDeviceSync(id: 'phone', name: 'Phone')
+      ..onlyAccount = true
+      ..accountSteps = [AccountStep.ready];
+    final cloud = _cloud(sync);
+    final account = signInController(_Backend());
+    await account.signIn(AccountProvider.google, (_) async => true);
+    await t.pumpWidget(
+      _around(
+        await demoServices(sync: sync),
+        Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () =>
+                  openFindDevices(context, account: account, cloudSync: cloud),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('go'));
+    await settle(t);
+    expect(find.text(en.findDevicesDone), findsNothing);
+    expect(find.text('go'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    cloud.dispose();
+    account.dispose();
   });
 }

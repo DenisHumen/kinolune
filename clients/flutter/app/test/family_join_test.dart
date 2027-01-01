@@ -317,6 +317,9 @@ void main() {
     await t.tap(join);
     await settle(t);
     expect(phone.requests, hasLength(1));
+    // What was asked waits for an answer a little longer.
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('BUG-043: the code shows once a trusted device answered', (

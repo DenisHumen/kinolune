@@ -4992,7 +4992,15 @@ impl Catalog {
         if cancel.is_cancelled() {
             report.stopped = true;
         }
-        pa_library::search::sync(&self.lock())?;
+        {
+            let mut conn = self.lock();
+            // BUG-711: what other devices said of a title by an id this one
+            // learned just now.
+            let tx = conn.transaction()?;
+            crate::label_sync::retry_parked(&tx)?;
+            tx.commit()?;
+            pa_library::search::sync(&conn)?;
+        }
         let left = {
             let conn = self.lock();
             pending(&conn, &language, options, crate::now_ms())?.len()

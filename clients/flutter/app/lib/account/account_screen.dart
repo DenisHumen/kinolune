@@ -77,6 +77,7 @@ class AccountScreen extends StatefulWidget {
     this.pickPhoto = pickPhotoFile,
     this.subscribe,
     this.onWatch,
+    this.onAlone,
     this.start,
     this.giftCodes = StorePayments.giftCodes,
   });
@@ -86,6 +87,9 @@ class AccountScreen extends StatefulWidget {
 
   /// SUB-043: «Смотреть» once the other devices let this one in.
   final VoidCallback? onWatch;
+
+  /// The first run goes on: the account has no other devices (SUB-051).
+  final VoidCallback? onAlone;
 
   /// BUG-488: pressed on a page before this one: the sign-in begins at once.
   final AccountProvider? start;
@@ -183,6 +187,11 @@ class _AccountScreenState extends State<AccountScreen> {
     final before = _phase;
     _phase = _c.phase;
     if (_phase != AccountPhase.signedIn || before == _phase || !mounted) return;
+    // Nobody to look for in an account made just now.
+    if (_c.isNew && widget.onAlone != null) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      return widget.onAlone!();
+    }
     final services = Services.maybeOf(context);
     if (services != null && canFindDevices(services, _c)) _findDevices();
   }
@@ -193,6 +202,7 @@ class _AccountScreenState extends State<AccountScreen> {
       account: _c,
       cloudSync: widget.cloudSync,
       onWatch: widget.onWatch,
+      onAlone: widget.onAlone,
     ),
   );
 

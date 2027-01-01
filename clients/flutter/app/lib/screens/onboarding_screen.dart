@@ -717,7 +717,8 @@ class _WelcomeStep extends StatelessWidget {
       icon: Icons.devices_rounded,
       label: l.findDevicesAction,
       detail: known,
-      onPressed: () => openOwnDevices(context, onWatch: onSetupDone),
+      onPressed: () =>
+          openOwnDevices(context, onWatch: onSetupDone, onAlone: onStart),
     );
     final second = signIn || known != null;
     KButton start({required bool expand}) => KButton(
@@ -748,7 +749,8 @@ class _WelcomeStep extends StatelessWidget {
             icon: Icons.devices_rounded,
             label: l.onboardingHaveDevices,
             selected: false,
-            onTap: () => openOwnDevices(context, onWatch: onSetupDone),
+            onTap: () =>
+                openOwnDevices(context, onWatch: onSetupDone, onAlone: onStart),
           );
     if (!fit.wide) {
       final side = math
@@ -792,6 +794,7 @@ class _WelcomeStep extends StatelessWidget {
                           key: const ValueKey('onboarding-sign-in'),
                           maxWidth: double.infinity,
                           onWatch: onSetupDone,
+                          onAlone: onStart,
                         ),
                         const SizedBox(height: 14),
                         family,
@@ -869,6 +872,7 @@ class _WelcomeStep extends StatelessWidget {
                         StartSignIn(
                           key: const ValueKey('onboarding-sign-in'),
                           onWatch: onSetupDone,
+                          onAlone: onStart,
                         ),
                         const SizedBox(height: 20),
                       ],
@@ -885,8 +889,11 @@ class _WelcomeStep extends StatelessWidget {
                               key: const ValueKey('onboarding-have-devices'),
                               icon: Icons.devices_rounded,
                               label: l.onboardingHaveDevices,
-                              onPressed: () =>
-                                  openOwnDevices(context, onWatch: onSetupDone),
+                              onPressed: () => openOwnDevices(
+                                context,
+                                onWatch: onSetupDone,
+                                onAlone: onStart,
+                              ),
                             ),
                           if (demo != null)
                             KButton(
