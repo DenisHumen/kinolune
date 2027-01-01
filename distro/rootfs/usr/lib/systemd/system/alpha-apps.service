@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-050: at every start, units of the apps as this version of the system
+# writes them, and the work that a power cut has stopped.
+[Unit]
+Description=Kinolune OS: apps after a start
+After=local-fs.target
+ConditionDirectoryNotEmpty=/var/lib/alpha/apps
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/alpha-admin-priv apps-boot
+TimeoutStartSec=3min
+
+[Install]
+WantedBy=multi-user.target

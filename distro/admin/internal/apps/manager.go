@@ -50,6 +50,11 @@ type Manager struct {
 	Busy  func() map[string]bool
 	// Settle: how long an app must run to count as started.
 	Settle time.Duration
+	// Policy of signatures for the images of apps: the one of the system lets
+	// only signed Kinolune OS through (DIST-002).
+	Policy string
+	// Ranges are /etc/subuid and /etc/subgid.
+	Ranges []string
 	// Images is where Podman keeps them (/var/lib/containers): its room.
 	Images string
 	Log    *slog.Logger
@@ -1036,7 +1041,7 @@ func (m *Manager) fetch(ctx context.Context, a App, services []Service, fresh bo
 		}
 		at := repository(s.Image) + "@" + digest
 		if _, err := m.Run.Run(ctx, "", "podman", "image", "exists", at); err != nil {
-			if _, err := m.Run.Run(ctx, "", "podman", "pull", "--quiet", "--retry=5", at); err != nil {
+			if _, err := m.Run.Run(ctx, "", "podman", "pull", "--quiet", "--retry=5", "--signature-policy="+m.Policy, at); err != nil {
 				return false, why(ErrImage, err)
 			}
 		}
@@ -1056,7 +1061,31 @@ func repository(image string) string {
 	return full
 }
 
+// ranges of user numbers for containers. The files are of the computer, not of
+// the image: a system that was installed before has them without our line.
+func (m *Manager) ranges() error {
+	for _, p := range m.Ranges {
+		b, err := os.ReadFile(p)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if slices.ContainsFunc(strings.Split(string(b), "\n"), func(l string) bool { return strings.HasPrefix(l, "containers:") }) {
+			continue
+		}
+		if len(b) > 0 && b[len(b)-1] != '\n' {
+			b = append(b, '\n')
+		}
+		if err := samba.WriteAtomic(p, append(b, "containers:2147483647:2147483648\n"...), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (m *Manager) install(ctx context.Context, a *App) error {
+	if err := m.ranges(); err != nil {
+		return err
+	}
 	services := slices.Clone(a.Services)
 	if _, err := m.fetch(ctx, *a, services, false); err != nil {
 		return err
@@ -1490,6 +1519,11 @@ func (m *Manager) remove(ctx context.Context, a App) error {
 func (m *Manager) Tidy(ctx context.Context) {
 	for _, a := range m.All() {
 		if a.Phase == "" {
+			if m.stale(a) {
+				if err := m.write(ctx, a); err != nil {
+					m.log().Error("units of an app", "app", a.ID, "err", err)
+				}
+			}
 			continue
 		}
 		if out, _ := m.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState", "--value", jobUnit(a.ID)); strings.TrimSpace(out) == "inactive" {
@@ -1501,6 +1535,13 @@ func (m *Manager) Tidy(ctx context.Context) {
 	for _, p := range m.Pools() {
 		m.tidyPool(ctx, p)
 	}
+}
+
+func (m *Manager) stale(a App) bool {
+	return slices.ContainsFunc(m.Render.Render(a), func(f File) bool {
+		b, err := os.ReadFile(f.Path)
+		return err != nil || string(b) != f.Text
+	})
 }
 
 // tidyPool drops subvolumes that no record knows.

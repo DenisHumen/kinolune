@@ -121,7 +121,7 @@ func (c RenderConfig) Render(a App) []File {
 			where = append(where, f)
 		}
 	}
-	fmt.Fprintf(&b, "%s[Unit]\nDescription=Kinolune OS app: %s, folders\nPartOf=%s\n", header, title, a.Target())
+	fmt.Fprintf(&b, "%s[Unit]\nDescription=Kinolune OS app: %s, folders\nPartOf=%s\nAfter=alpha-apps.service\n", header, title, a.Target())
 	for _, w := range where {
 		fmt.Fprintf(&b, "RequiresMountsFor=%s\n", word(w))
 	}
@@ -170,7 +170,7 @@ func (c RenderConfig) service(a App, s Service, folders []string) string {
 		}
 		image += "@" + s.Digest
 	}
-	p("Image=%s\nPull=missing", image)
+	p("Image=%s\nPull=never", image)
 	p("UserNS=auto:size=%d\nUMask=0002", 2*ids)
 	p("Network=%s.network\nNetworkAlias=%s", a.unit(), s.Name)
 	p("NoNewPrivileges=true\nSecurityLabelLevel=s0\nRunInit=true\nLogDriver=journald")

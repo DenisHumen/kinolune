@@ -36,6 +36,15 @@ snapraid
 # systems is not needed, a disk is formatted with btrfs.
 restic
 
+# Apps in containers (DIST-050): systemd starts them from Quadlet files; nft
+# loads /usr/share/alpha/apps.nft.
+podman
+crun
+netavark
+aardvark-dns
+container-selinux
+nftables
+
 # Health checks for automatic rollback (wired up in DIST-011)
 greenboot
 greenboot-default-health-checks

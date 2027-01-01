@@ -59,6 +59,7 @@ func newSystem(t *testing.T) *system {
 		Busy:       func() map[string]bool { return map[string]bool{"8080/tcp": true} },
 		Settle:     time.Millisecond,
 		Images:     "images",
+		Ranges:     []string{filepath.Join(dir, "subuid")},
 	}
 	return s
 }
@@ -226,6 +227,17 @@ func TestInstall(t *testing.T) {
 		t.Error(err, fi)
 	}
 	s.tidy("tank/web")
+	if b, _ := os.ReadFile(s.m.Ranges[0]); string(b) != "containers:2147483647:2147483648\n" {
+		t.Errorf("%q", b)
+	}
+	// A new version of the system writes another unit: it is renewed at the start.
+	unit := filepath.Join(s.m.Render.Quadlets, "web", "kinolune-app-web.main.container")
+	was, _ := os.ReadFile(unit)
+	_ = os.WriteFile(unit, []byte("old"), 0o644)
+	s.m.Tidy(context.Background())
+	if b, _ := os.ReadFile(unit); string(b) != string(was) {
+		t.Error("the unit stays old")
+	}
 	// The same port again; then the one of a program of the system.
 	for _, port := range []int{8081, 8080} {
 		b := good()
