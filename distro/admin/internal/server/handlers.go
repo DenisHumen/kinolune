@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 )
@@ -64,6 +66,9 @@ const NotAdminMessage = "Нет прав администратора"
 type loginRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
+	// Files: a log-in of somebody who is no administrator is welcome, for
+	// their own files (DIST-049).
+	Files bool `json:"files,omitempty"`
 }
 
 type sessionResponse struct {
@@ -118,15 +123,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(CookieName); err == nil {
 		s.Sessions.Delete(c.Value)
 	}
-	// The admin UI is for administrators only: a right password of an
-	// ordinary user gets a clear answer, not a session.
+	// The system is managed by administrators only: a right password of an
+	// ordinary user opens their files, or gets a clear answer.
+	role := auth.RoleAdmin
 	if !auth.IsAdmin(id.Groups, s.AdminGroups) {
+		role = auth.RoleUser
+	}
+	if role == auth.RoleUser && !(req.Files && slices.Contains(id.Groups, samba.UsersGroup)) {
 		s.log().Warn("login refused: not an administrator", "user", id.User, "addr", addr)
 		writeError(w, http.StatusForbidden, NotAdminCode, NotAdminMessage)
 		return
 	}
-	role := auth.RoleAdmin
-	token, sess := s.Sessions.Create(id.User, id.UID, role, addr)
+	token, sess := s.Sessions.Create(id.User, id.UID, role, addr, id.Ticket)
 	http.SetCookie(w, &http.Cookie{
 		Name: CookieName, Value: token, Path: "/",
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,

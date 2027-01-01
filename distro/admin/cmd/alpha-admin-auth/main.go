@@ -24,6 +24,7 @@ import (
 func main() {
 	allowUser := flag.String("allow-user", "alpha-admin", "the only non-root user that may ask (the web daemon)")
 	minUID := flag.Int("min-uid", authhelper.DefaultPolicy.MinUID, "lowest UID that may log in")
+	keyPath := flag.String("ticket-key", authhelper.TicketKeyPath, "key of the tickets for the files helper")
 	timeout := flag.Duration("timeout", 10*time.Second, "time limit for the whole check")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
@@ -38,7 +39,11 @@ func main() {
 		os.Exit(1)
 	}
 	defer conn.Close()
-	if err := serve(conn, authhelper.NewSystem(), *allowUser, authhelper.Policy{MinUID: *minUID}, *timeout, log); err != nil {
+	policy := authhelper.Policy{MinUID: *minUID}
+	if policy.TicketKey, err = authhelper.TicketKey(*keyPath); err != nil {
+		log.Error("files in the browser will not open", "err", err) // the log-in itself goes on
+	}
+	if err := serve(conn, authhelper.NewSystem(), *allowUser, policy, *timeout, log); err != nil {
 		log.Error("auth helper", "err", err)
 		os.Exit(1)
 	}

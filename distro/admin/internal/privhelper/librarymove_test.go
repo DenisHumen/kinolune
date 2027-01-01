@@ -3,11 +3,14 @@
 package privhelper
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // libraryHelper: a library "Films" on tank with two films and the trash.
@@ -228,4 +231,33 @@ func TestLibraryMoveGoesOn(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 	_ = old
+}
+
+// The copying of a library is a task of the one who asked; erasing the old
+// files is not another one, and a refusal of the media server is told.
+func TestLibraryMoveIsATask(t *testing.T) {
+	h, _, _, _, _ := libraryHelper(t)
+	h.Tasks = &tasks.Store{Dir: t.TempDir(), Live: t.TempDir()}
+	job := func(id string) {
+		must(t, h.RunJob(ctx, "move-library", id, func(ctx context.Context) error { return h.MoveLibrary(ctx, id) }))
+	}
+	m := libraryMove(t, h, OpLibraryMoveStart, films)
+	job(m.ID)
+	m.Error = "refused"
+	libraryMove(t, h, OpLibraryMoveStop, *m)
+	libraryMove(t, h, OpLibraryMoveStop, LibraryMove{ID: m.ID}) // the result was seen
+	m = libraryMove(t, h, OpLibraryMoveStart, films)
+	job(m.ID)
+	libraryMove(t, h, OpLibraryMoveSwitched, *m)
+	job(m.ID)
+	l, err := h.Tasks.List()
+	must(t, err)
+	if len(l) != 3 || l[0].State != tasks.OK || l[1].State != tasks.Failed || l[1].Error != "refused" || l[2].State != tasks.OK {
+		t.Fatalf("%+v", l)
+	}
+	for _, x := range l {
+		if x.Kind != "library_move" || x.Object != "Films" || x.User != "anna" {
+			t.Errorf("%+v", x)
+		}
+	}
 }

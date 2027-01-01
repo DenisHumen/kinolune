@@ -20,6 +20,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // A library of the media server goes to another pool (DIST-048). The films
@@ -247,6 +248,10 @@ func (h *Helper) stopLibraryMove(ctx context.Context, m LibraryMove, why string)
 		m.Phase, m.Error, m.To = PhaseFailed, why, ""
 		if err := h.saveLibraryMove(m); err != nil {
 			return nil, err
+		}
+		// The copying was done, and then the media server did not take it.
+		if a, err := h.history().Begin(libraryTask(m)); err == nil {
+			_ = a.End(tasks.Failed, why)
 		}
 	} else if err := os.Remove(h.Paths.LibraryMove); err != nil {
 		return nil, err

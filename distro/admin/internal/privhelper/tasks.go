@@ -13,6 +13,17 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
+func libraryTask(m LibraryMove) tasks.Task {
+	return tasks.Task{Kind: "library_move", Object: m.Title, User: m.By}
+}
+
+func (h *Helper) history() *tasks.Store {
+	if h.Tasks != nil {
+		return h.Tasks
+	}
+	return tasks.Default()
+}
+
 // RunJob does the job name with id as a task of the history (DIST-066). Jobs
 // that only look around or tidy up every hour are not in it.
 func (h *Helper) RunJob(ctx context.Context, name, id string, f func(context.Context) error) error {
@@ -44,6 +55,21 @@ func (h *Helper) RunJob(ctx context.Context, name, id string, f func(context.Con
 			}
 		}
 		progress = func(context.Context) float64 { return m.Progress(id) }
+	case "move-library":
+		m, err := h.loadLibraryMove()
+		if err != nil || m == nil || m.ID != id || m.Phase != PhaseCopying {
+			return f(ctx) // erasing the old files is no work of its own
+		}
+		t, key = libraryTask(*m), ""
+		progress = func(context.Context) float64 { return h.moved(m.progressName()) }
+		job := f
+		f = func(ctx context.Context) error {
+			err := job(ctx)
+			if now, e := h.loadLibraryMove(); ctx.Err() != nil && e == nil && (now == nil || now.ID != id || now.Phase != PhaseCopying) {
+				return errors.Join(err, tasks.ErrStopped) // given up by a person
+			}
+			return err
+		}
 	case "move-folder":
 		t.Kind, t.Object, t.CanStop = "folder_move", "", true
 		if s, i, err := h.folderByID(id); err == nil && i >= 0 {
@@ -62,9 +88,5 @@ func (h *Helper) RunJob(ctx context.Context, name, id string, f func(context.Con
 	default:
 		return f(ctx)
 	}
-	s := h.Tasks
-	if s == nil {
-		s = tasks.Default()
-	}
-	return s.Run(ctx, key, t, progress, f)
+	return h.history().Run(ctx, key, t, progress, f)
 }
