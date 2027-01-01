@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: there is a new notice (DIST-073)
+
+[Path]
+PathChanged=/var/lib/alpha/notify/notices.json
+
+[Install]
+WantedBy=multi-user.target

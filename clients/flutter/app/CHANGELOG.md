@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.1.0-alpha.33](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.32...app-v0.1.0-alpha.33) (2027-01-01)
+
+
+### Новое · Features
+
+* **app:** a lost graphics device starts the app again at the same place [BUG-427] ([#1648](https://github.com/DenisHumen/kinolune/issues/1648)) ([be697f2](https://github.com/DenisHumen/kinolune/commit/be697f266757649e2620c0a77e94c114f6e1e2d6))
+* **app:** the app comes over the browser after the sign-in [SUB-052] ([#1642](https://github.com/DenisHumen/kinolune/issues/1642)) ([2e879a5](https://github.com/DenisHumen/kinolune/commit/2e879a563e53fbfb821db1cbd58fbacfca2635bc))
+* **app:** the window on Windows is there at once, where it was closed [UI-088] [UI-076] ([#1674](https://github.com/DenisHumen/kinolune/issues/1674)) ([9932aaf](https://github.com/DenisHumen/kinolune/commit/9932aaf5bb4f630b58e091305160e1164c32afd2))
+* **app:** thirteen finished pieces in one tree [BUG-750] [BUG-751] [SRV-035] [BUG-752] [UI-087] [DSN-074] [DSN-070] [DSN-073] [DSN-062] [UI-058] [SITE-011] [PKG-007] [PKG-006] [DSN-021] [DSN-010] [PLAY-020] [UI-048] [MUS-010] ([#1701](https://github.com/DenisHumen/kinolune/issues/1701)) ([48598a6](https://github.com/DenisHumen/kinolune/commit/48598a657359e8a6715daee99650686153150d66))
+* **sync:** a ready library comes from the other devices and the cloud [SYNC-027] [BUG-721] ([#1668](https://github.com/DenisHumen/kinolune/issues/1668)) ([24f09f6](https://github.com/DenisHumen/kinolune/commit/24f09f67e18e7ee7c4b8601826cc15b242842f05))
+* **sync:** several new devices are told of in one window [BUG-706] ([#1643](https://github.com/DenisHumen/kinolune/issues/1643)) ([9404335](https://github.com/DenisHumen/kinolune/commit/94043352c285c7f0589929952f396fc6eae98b80))
+* **tv:** the next part of the TV mode on a computer [DSN-064] [DSN-061] [DSN-062] [DSN-063] [DSN-065] [DSN-067] [DSN-068] [DSN-072] [DSN-073] [DSN-074] [DSN-075] ([#1645](https://github.com/DenisHumen/kinolune/issues/1645)) ([4b148a8](https://github.com/DenisHumen/kinolune/commit/4b148a816e85886a6c2cf3dec5aedfd8e1cd2f69))
+
+
+### Исправления · Bug Fixes
+
+* **app:** a device among its own does not start with the setup again [BUG-715] ([#1649](https://github.com/DenisHumen/kinolune/issues/1649)) ([0e624da](https://github.com/DenisHumen/kinolune/commit/0e624dad44df5a3817b4577295d3012d2898cd7a))
+* **app:** An account without room for a device says so [BUG-679] ([#1633](https://github.com/DenisHumen/kinolune/issues/1633)) ([ffea5f7](https://github.com/DenisHumen/kinolune/commit/ffea5f72fc13373c178b8502cdafa437bb7b1785))
+* **app:** Linux without an open keyring keeps the sign-in over a restart [BUG-677] ([#1631](https://github.com/DenisHumen/kinolune/issues/1631)) ([daa019c](https://github.com/DenisHumen/kinolune/commit/daa019c8f3e1ecb5ef17b45b73bb7c1946250455))
+* **app:** sign-in, sync, playback and polish on Apple devices [BUG-723] [BUG-724] [BUG-725] [BUG-726] [BUG-727] [BUG-728] [BUG-729] [BUG-730] [BUG-731] [BUG-732] [BUG-733] [BUG-734] [BUG-735] [BUG-753] [SUB-053] ([#1693](https://github.com/DenisHumen/kinolune/issues/1693)) ([07c58c7](https://github.com/DenisHumen/kinolune/commit/07c58c765d4009b7c45d58c82097b67eb834c5cc))
+* **app:** The app comes back after the sign-in page on Android [BUG-676] ([#1635](https://github.com/DenisHumen/kinolune/issues/1635)) ([c2841c5](https://github.com/DenisHumen/kinolune/commit/c2841c52c3df5b9e58bcff7a073bf57868b4007b))
+* **app:** the home server away from home and the first setup on a phone [BUG-716] [BUG-717] [BUG-718] [BUG-719] [BUG-720] ([#1657](https://github.com/DenisHumen/kinolune/issues/1657)) ([f5868ed](https://github.com/DenisHumen/kinolune/commit/f5868ed7930abc45a3adcc6e21b98a91c60dc13d))
+* **app:** the name of the subscription has one place, the test knows the short notice [SUB-051] [BUG-402] ([#1705](https://github.com/DenisHumen/kinolune/issues/1705)) ([2f5251d](https://github.com/DenisHumen/kinolune/commit/2f5251dd03d8bc10b236a3ca406bc625ae4b1045))
+* **app:** VoiceOver on a Mac sees the whole sign-in page [BUG-714] ([#1641](https://github.com/DenisHumen/kinolune/issues/1641)) ([fd7dd38](https://github.com/DenisHumen/kinolune/commit/fd7dd38ac3b268f415a9ba7ce6a8e555cd3546cd))
+* **lib:** A moved playlist row keeps the focus [BUG-688] ([#1652](https://github.com/DenisHumen/kinolune/issues/1652)) ([a13e3f4](https://github.com/DenisHumen/kinolune/commit/a13e3f4446eba348ebe4a84707069fd090975153))
+* **play:** A film after a film is not called an episode [BUG-689] ([#1653](https://github.com/DenisHumen/kinolune/issues/1653)) ([42d7e97](https://github.com/DenisHumen/kinolune/commit/42d7e97861206ad98b1cf595c7f2095fe39f87d9))
+* **play:** a film from home starts on a slow mobile network [BUG-722] ([#1672](https://github.com/DenisHumen/kinolune/issues/1672)) ([43dbdc8](https://github.com/DenisHumen/kinolune/commit/43dbdc80201df9d50cde4336bdf766ad8d317d6f))
+* **play:** the check of online subtitles asks the services [BUG-634] ([#1663](https://github.com/DenisHumen/kinolune/issues/1663)) ([079143c](https://github.com/DenisHumen/kinolune/commit/079143c8aa5ed0e7c291c6ce30efa35c1c7ec9da))
+* **tv:** A remote sees all the facts of a file [BUG-690] ([#1664](https://github.com/DenisHumen/kinolune/issues/1664)) ([8965dbf](https://github.com/DenisHumen/kinolune/commit/8965dbfc84625eba5e7807b96d8bd4e3a1edee95))
+* **tv:** a TV that nobody touches draws nothing [DSN-074] ([#1655](https://github.com/DenisHumen/kinolune/issues/1655)) ([d82b280](https://github.com/DenisHumen/kinolune/commit/d82b2800096802edf7dca617487a74d6f1cd1658))
+* **tv:** All episodes opens with the focus on the next one [BUG-692] ([#1667](https://github.com/DenisHumen/kinolune/issues/1667)) ([0db62a9](https://github.com/DenisHumen/kinolune/commit/0db62a950277179faf9e185567a8e49e47829ac7))
+* **tv:** All the filters of a wall go at once [BUG-686] ([#1651](https://github.com/DenisHumen/kinolune/issues/1651)) ([370fa66](https://github.com/DenisHumen/kinolune/commit/370fa667fc094f01b9fa70132bb97da748e47ff7))
+* **tv:** the action of a message waits in the quick menu [BUG-687] ([#1658](https://github.com/DenisHumen/kinolune/issues/1658)) ([dcb294f](https://github.com/DenisHumen/kinolune/commit/dcb294f180ebafab9ee183600c46a458a51e3a00))
+* **tv:** The focus comes back to Home after a finished episode [BUG-685] ([#1650](https://github.com/DenisHumen/kinolune/issues/1650)) ([d88ca9d](https://github.com/DenisHumen/kinolune/commit/d88ca9d835bbfa6670e375f48b68f4e5a95bbfb8))
+* **tv:** the focus stays where the remote is [BUG-694] [BUG-695] [BUG-696] ([#1671](https://github.com/DenisHumen/kinolune/issues/1671)) ([dffca2f](https://github.com/DenisHumen/kinolune/commit/dffca2f8aac11d2c13456cf5f16f8251f297fe3d))
+* **tv:** the menu bar of a Mac stays in the TV mode [BUG-736] ([#1698](https://github.com/DenisHumen/kinolune/issues/1698)) ([2d4e226](https://github.com/DenisHumen/kinolune/commit/2d4e22647c698ec4ac61059de2e0e747e6044cff))
+* **tv:** The remote goes to the action when the keyboard closes [BUG-681] ([#1634](https://github.com/DenisHumen/kinolune/issues/1634)) ([26f50fe](https://github.com/DenisHumen/kinolune/commit/26f50feaafcab33b864023ec5be9d39fd4d848be))
+* **tv:** the remote keeps its place in forms, PIN pages and after App Lock [BUG-697] [BUG-698] [BUG-699] [BUG-740] [BUG-741] [BUG-742] ([#1678](https://github.com/DenisHumen/kinolune/issues/1678)) ([810bc4d](https://github.com/DenisHumen/kinolune/commit/810bc4dcebc5ce6739ee027f6b8cfb96d169bd60))
+* **ui:** a screen reader sees the settings pages scroll on Windows [BUG-713] ([#1644](https://github.com/DenisHumen/kinolune/issues/1644)) ([85a0e3b](https://github.com/DenisHumen/kinolune/commit/85a0e3b2a30144f273d7956d88829f23edac7d61))
+* **ui:** An empty Home says what is wrong with the source [BUG-683] ([#1639](https://github.com/DenisHumen/kinolune/issues/1639)) ([8a24864](https://github.com/DenisHumen/kinolune/commit/8a2486458803ee806ff9de586d7615cbc89277b9))
+
+
+### Производительность · Performance
+
+* **ui:** Home on Windows is there in less than a second [UI-076] ([#1703](https://github.com/DenisHumen/kinolune/issues/1703)) ([4e0da3c](https://github.com/DenisHumen/kinolune/commit/4e0da3c1c7f75859ef6d0a5329971dc5caf564d5))
+
 ## [0.1.0-alpha.32](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.31...app-v0.1.0-alpha.32) (2026-12-29)
 
 

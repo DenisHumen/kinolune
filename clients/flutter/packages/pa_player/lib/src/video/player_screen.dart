@@ -34,6 +34,7 @@ import '../subtitles/subtitle_style.dart';
 import '../system/hdr_window.dart';
 import '../system/loudness.dart';
 import '../system/media_session.dart';
+import '../system/phone_turn.dart';
 import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
 import '../tracks/track_policy.dart';
@@ -2684,15 +2685,9 @@ class PlayerScreenState extends State<PlayerScreen>
     final size = MediaQuery.sizeOf(context);
     if (!_canTurn(size)) return;
     _turnedBy = this;
-    unawaited(
-      SystemChrome.setPreferredOrientations(
-        size.width > size.height
-            ? const [DeviceOrientation.portraitUp]
-            : const [
-                DeviceOrientation.landscapeLeft,
-                DeviceOrientation.landscapeRight,
-              ],
-      ),
+    PhoneTurn.hold(
+      size.width > size.height ? PhoneTurn.upright : PhoneTurn.onSide,
+      size,
     );
   }
 
@@ -2701,7 +2696,7 @@ class PlayerScreenState extends State<PlayerScreen>
   void letTurn() {
     if (!identical(_turnedBy, this)) return;
     _turnedBy = null;
-    unawaited(SystemChrome.setPreferredOrientations(const []));
+    PhoneTurn.release();
   }
 
   void _onWindowFullscreen() {

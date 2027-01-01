@@ -60,7 +60,9 @@ type Response struct {
 	User   string   `json:"user,omitempty"`
 	UID    int      `json:"uid,omitempty"`
 	Groups []string `json:"groups,omitempty"`
-	Error  string   `json:"error,omitempty"`
+	// Ticket opens the files of this person (see NewTicket).
+	Ticket string `json:"ticket,omitempty"`
+	Error  string `json:"error,omitempty"`
 }
 
 // Identity is a checked user.
@@ -68,6 +70,7 @@ type Identity struct {
 	User   string
 	UID    int
 	Groups []string
+	Ticket string
 }
 
 // Authenticator checks a password and returns the user's identity.
@@ -86,6 +89,8 @@ func ValidUserName(name string) bool { return userNameRE.MatchString(name) }
 type Policy struct {
 	// MinUID is the lowest UID of a human account (UID_MIN, 1000).
 	MinUID int
+	// TicketKey signs tickets for the files helper; without it there are none.
+	TicketKey []byte
 }
 
 // DefaultPolicy refuses root and system accounts.
@@ -124,7 +129,11 @@ func handle(r io.Reader, a Authenticator, policy Policy) Response {
 	if err != nil || !policy.allows(id) {
 		return denied
 	}
-	return Response{OK: true, User: id.User, UID: id.UID, Groups: id.Groups}
+	resp := Response{OK: true, User: id.User, UID: id.UID, Groups: id.Groups}
+	if policy.TicketKey != nil {
+		resp.Ticket = NewTicket(policy.TicketKey, id.User, id.UID, time.Now())
+	}
+	return resp
 }
 
 // Client asks the helper over its unix socket.
@@ -175,5 +184,5 @@ func (c *Client) Verify(ctx context.Context, user, password string) (Identity, e
 	if resp.User != user {
 		return Identity{}, fmt.Errorf("%w: answer for another user", ErrUnavailable)
 	}
-	return Identity{User: resp.User, UID: resp.UID, Groups: resp.Groups}, nil
+	return Identity{User: resp.User, UID: resp.UID, Groups: resp.Groups, Ticket: resp.Ticket}, nil
 }

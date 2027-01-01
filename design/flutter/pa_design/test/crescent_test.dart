@@ -34,6 +34,40 @@ void main() {
     expect(t.hasRunningAnimations, isFalse);
   });
 
+  // UI-076: the first frame on Windows has no lens, no shader, no blur.
+  testWidgets('before the lens the moon is unlit, then its light comes up',
+      (t) async {
+    addTearDown(PaLiquidGlass.reset);
+    final moon = find.descendant(
+        of: find.byType(PaCrescent), matching: find.byType(CustomPaint));
+    PaLiquidGlass.strength.value = 0;
+    await t.pumpWidget(app());
+    await t.pump(const Duration(seconds: 2));
+    expect(t.hasRunningAnimations, isFalse, reason: 'it waits');
+    expect(moon, paints..path());
+    expect(moon, isNot(paints..arc()), reason: 'the light is made of arcs');
+
+    PaLiquidGlass.strength.value = 1;
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 16));
+    expect(t.hasRunningAnimations, isTrue);
+    await t.pumpAndSettle();
+    expect(moon, paints..arc());
+  });
+
+  testWidgets('Reduce Motion: the light is there with the lens', (t) async {
+    addTearDown(PaLiquidGlass.reset);
+    final moon = find.descendant(
+        of: find.byType(PaCrescent), matching: find.byType(CustomPaint));
+    PaLiquidGlass.strength.value = 0;
+    await t.pumpWidget(app(still: true));
+    expect(moon, isNot(paints..arc()));
+    PaLiquidGlass.strength.value = 1;
+    await t.pump();
+    expect(moon, paints..arc());
+    expect(t.hasRunningAnimations, isFalse);
+  });
+
   testWidgets('without rise it is simply there', (t) async {
     await t.pumpWidget(app(rise: false));
     expect(t.hasRunningAnimations, isFalse);

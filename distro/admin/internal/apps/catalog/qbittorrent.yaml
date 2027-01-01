@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MPL-2.0
+name: qBittorrent
+services:
+  main:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    # It refuses a page that is opened on another port than it knows, and
+    # tells its port to others: both go along when the port is taken.
+    ports: ["${port:8090}:${port:8090}", "${port:6881}:${port:6881}/tcp", "${port:6881}:${port:6881}/udp"]
+    environment:
+      PUID: "1000"
+      PGID: ${people}
+      UMASK: "002"
+      WEBUI_PORT: ${port:8090}
+      TORRENTING_PORT: ${port:6881}
+    volumes:
+      - config:/config
+      - ${folder:downloads}:/downloads
+x-kinolune:
+  category: downloads
+  license: GPL-2.0
+  site: https://www.qbittorrent.org
+  web: { port: 8090 }
+  password_in_log: true
+  about:
+    en: Downloads torrents into a folder of your library.
+    ru: Скачивает торренты в папку вашей медиатеки.
+    uk: Завантажує торенти в папку вашої медіатеки.
+  folders:
+    downloads:
+      write: true
+      en: Where downloads go.
+      ru: Куда складывать загрузки.
+      uk: Куди складати завантаження.

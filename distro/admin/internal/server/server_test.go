@@ -37,6 +37,8 @@ type fakeVerifier struct {
 	mu    sync.Mutex
 	down  bool
 	calls int
+	// ticket of the files helper, where a test has one.
+	ticket func(user string, uid int) string
 }
 
 var accounts = map[string]struct {
@@ -71,7 +73,11 @@ func (v *fakeVerifier) Verify(_ context.Context, user, pass string) (authhelper.
 	if !ok || a.pass != pass {
 		return authhelper.Identity{}, authhelper.ErrDenied
 	}
-	return a.id, nil
+	id := a.id
+	if v.ticket != nil {
+		id.Ticket = v.ticket(id.User, id.UID)
+	}
+	return id, nil
 }
 
 // fakeUpdated is alpha-updated on a unix socket: records requests, answers
@@ -438,7 +444,7 @@ func TestNonAdminCannotLogIn(t *testing.T) {
 // still refused everywhere.
 func TestNonAdminSessionRefused(t *testing.T) {
 	e := newEnv(t)
-	token, sess := e.srv.Sessions.Create("boris", 1001, auth.Role("guest"), "127.0.0.1")
+	token, sess := e.srv.Sessions.Create("boris", 1001, auth.Role("guest"), "127.0.0.1", "")
 	c := e.client()
 	c.csrf = sess.CSRF
 	c.hc.Jar.SetCookies(mustURL(e.ts.URL), []*http.Cookie{{Name: CookieName, Value: token, Path: "/", Secure: true}})
@@ -680,9 +686,12 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 		"/api/v1/network/connections:", "/api/v1/network/connections/{uuid}/up:", "/api/v1/network/connections/{uuid}/down:",
 		"/api/v1/network/connections/{uuid}/address:", "/api/v1/network/address-change:", "/api/v1/network/address-change/confirm:",
 		"/api/v1/network/wireless:", "/api/v1/firewall:", "/api/v1/firewall/openings/{name}:", "/api/v1/disks:",
+		"/api/v1/notify:", "/api/v1/notify/test:",
+		"/api/v1/disks/bays:", "/api/v1/disks/{device}/check:", "/api/v1/disks/{device}/lamp:", "/api/v1/disks/{device}/spare:", "/api/v1/disks/{device}/erase:", "/api/v1/disks/{device}/overwrite:",
 		"/api/v1/disks/{device}/mount:", "/api/v1/disks/{device}/unmount:", "/api/v1/power:", "/api/v1/power/{action}:",
 		"/api/v1/users:", "/api/v1/users/{name}:", "/api/v1/users/{name}/password:", "/api/v1/users/{name}/admin:",
-		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/ssh:",
+		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/media/{path}:", "/api/v1/library-move:", "/api/v1/ssh:",
+		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/ssh:", "/api/v1/ups:",
 		"/api/v1/storage/pools/{name}:", "/api/v1/storage/pools/{name}/contents:", "/api/v1/storage/pools/{name}/plan:",
 		"/api/v1/storage/pools/{name}/change:", "/api/v1/storage/pools/{name}/change/cancel:", "/api/v1/storage/pools/{name}/change/retry:",
 		"/api/v1/storage/pools/{name}/detach:", "/api/v1/storage/found:", "/api/v1/storage/archives/found:", "/api/v1/storage/archives/attach:", "/api/v1/storage/archives/{name}:",

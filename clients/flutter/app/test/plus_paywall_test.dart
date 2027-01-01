@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/account/account_entry.dart';
 import 'package:kinolune/branding.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -23,11 +24,11 @@ import 'package:kinolune/plus/plus_paywall.dart';
 import 'package:kinolune/plus/plus_purchase_controller.dart';
 import 'package:kinolune/plus/plus_store.dart';
 import 'package:kinolune/services/external_links.dart';
+import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/glass_pill.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
-import 'package:kinolune/services/secure_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
 
@@ -779,6 +780,39 @@ void main() {
         expect(_key('plus-paywall-plan-annual'), findsOneWidget);
       },
     );
+
+    testWidgets('one card: the account, under it the subscription (DSN-076)', (
+      t,
+    ) async {
+      if (AppFlavor.isFull) return;
+      debugKinolunePlusLaunched = true;
+      debugPlusBillingFactory = () => store;
+      addTearDown(plusEntitlements.clear);
+      await pumpSlot(t);
+      final row = _key('kinolune-plus-open');
+      Finder within(String s) =>
+          find.descendant(of: row, matching: find.text(s));
+      expect(
+        find.ancestor(of: row, matching: find.byType(AccountCard)),
+        findsOneWidget,
+      );
+      expect(find.byType(KButton), findsNothing);
+      // What it gives; for who has it, until when.
+      expect(within(ru.plusPaywallFeatureRemote), findsOneWidget);
+      plusEntitlements.applyStore(
+        PlusStatus(active: true, expiresAt: DateTime(2099, 2, 3)),
+      );
+      await t.pumpAndSettle();
+      expect(within(kPlusName), findsOneWidget);
+      final until = ru.plusPaywallActive('|').split('|').first;
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.textContaining(RegExp('^$until.*2099')),
+        ),
+        findsOneWidget,
+      );
+    });
 
     testWidgets('the prices stay when the page is built again (SUB-016)', (
       t,

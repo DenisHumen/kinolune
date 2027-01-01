@@ -23,6 +23,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // Retention of copies: by age, and by the number of days, weeks and months
@@ -43,6 +44,15 @@ const (
 func (m *Manager) progress(id, phase string, percent float64) {
 	b, _ := json.Marshal(progress{phase, percent})
 	_ = os.WriteFile(filepath.Join(m.RunDir, "progress-"+id), b, 0o600)
+}
+
+// Progress of the job or the restore id, 0–1; -1: not known.
+func (m *Manager) Progress(id string) float64 {
+	var p progress
+	if !ValidID(id) || readJSON(filepath.Join(m.RunDir, "progress-"+id), &p) != nil {
+		return -1
+	}
+	return p.Percent
 }
 
 func (m *Manager) raise(key, code, level string, params map[string]string) {
@@ -85,7 +95,7 @@ func (m *Manager) Job(ctx context.Context, id string) error {
 		})
 		if jobErr != nil && ctx.Err() != nil {
 			code := FailStopped
-			if os.Remove(m.stopFile(id)) == nil {
+			if os.Remove(m.stopFile(id)) == nil || errors.Is(context.Cause(ctx), tasks.ErrStopped) {
 				code = FailCanceled
 			}
 			jobErr = failed(code, "the job was stopped: %w", jobErr)

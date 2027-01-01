@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MPL-2.0
+# Password check for the media server (DIST-048), one helper process per
+# connection. The account of the server is there only while it runs
+# (DynamicUser=), so the socket belongs to a group it is in; the helper hears
+# nobody but the server itself (SO_PEERCRED), not the people of that group.
+[Unit]
+Description=Kinolune OS password check socket for the media server
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/admin
+
+[Socket]
+ListenStream=/run/alpha-media-auth.sock
+Accept=yes
+SocketUser=root
+SocketGroup=alpha-admin
+SocketMode=0660
+MaxConnections=8
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

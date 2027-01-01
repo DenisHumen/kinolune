@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: are there newer versions of the apps (DIST-050)
+ConditionDirectoryNotEmpty=/var/lib/alpha/apps
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/alpha-admin-priv apps-newer
+TimeoutStartSec=15min

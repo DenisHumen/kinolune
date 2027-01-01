@@ -404,7 +404,9 @@ build_libdisplay_info() {
 # check_dop.c against the header our patch 0010 adds (native targets only).
 run_check_dop() { # <mpv source>
     local exe="$BUILD_DIR/check_dop"
-    "$CC" -I"$1" "$PA_MPV_ROOT/check_dop.c" -o "$exe" || die "failed to compile check_dop.c"
+    # T_CFLAGS names the SDK on macOS: without it clang has no <stdio.h> there.
+    # shellcheck disable=SC2086 # intentional word splitting of flag lists
+    "$CC" $T_CFLAGS -I"$1" "$PA_MPV_ROOT/check_dop.c" -o "$exe" || die "failed to compile check_dop.c"
     "$exe" >&2 || die "DoP check failed"
 }
 
