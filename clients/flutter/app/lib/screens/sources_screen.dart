@@ -656,6 +656,8 @@ class _SourceCard extends StatelessWidget {
         holds.nothing &&
         // Nobody could look (BUG-508).
         rawError == null &&
+        // Nor while the own server has not let this device in (BUG-717).
+        services.sessionScans[source.id]?.error == null &&
         !scanning &&
         lastScan != null &&
         source.scanIntoLibrary &&
