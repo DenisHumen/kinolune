@@ -65,6 +65,17 @@ func ParseCompose(text []byte, values map[string]string) (Composed, error) {
 	return c.out, nil
 }
 
+// Advice is what Check would say about a file that was just read, so that a
+// person sees it while writing. The folders of a pool are also seen inside the
+// media folder: which of them may be written to, only the manager knows.
+func (c Composed) Advice(roots FolderRoots) []Problem {
+	a := c.App
+	a.ID, a.Title = "app", "app"
+	return slices.DeleteFunc(a.Check(roots), func(p Problem) bool {
+		return slices.Contains(c.Problems, p) || p.Code == "folder_read_only" && p.Value != roots.Media
+	})
+}
+
 func parseCompose(text []byte, values map[string]string) (*composer, error) {
 	doc, err := composeDoc(text)
 	if err != nil {
