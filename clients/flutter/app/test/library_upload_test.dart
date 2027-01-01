@@ -369,6 +369,7 @@ void main() {
       Size size = const Size(1280, 800),
       bool second = false,
       bool kid = false,
+      bool locked = false,
     }) async {
       setSurface(t, size);
       files = FakeSourceFiles(
@@ -381,8 +382,9 @@ void main() {
         sourceManager: (lib) => FakeSourceManager(lib, numericIds: true),
         files: files,
         preferences: MemoryPreferences()
-          ..values[Preferences.profilesPickerOnStart] = 'false',
-        profiles: kid ? FakeProfiles.demo(kidActive: true) : null,
+          ..values[Preferences.profilesPickerOnStart] = 'false'
+          ..values[Preferences.profilesAppLock] = '$locked',
+        profiles: kid || locked ? FakeProfiles.demo(kidActive: kid) : null,
       );
       s.locale.value = const Locale('ru');
       final made = await s.createSource(
@@ -409,8 +411,9 @@ void main() {
       await settle(t);
     }
 
-    LibraryDropZoneState zone(WidgetTester t) =>
-        t.state<LibraryDropZoneState>(find.byType(LibraryDropZone));
+    LibraryDropZoneState zone(WidgetTester t) => t.state<LibraryDropZoneState>(
+      find.byType(LibraryDropZone, skipOffstage: false),
+    );
 
     testWidgets('a source kept out of the library is not offered '
         '(BUG-186)', (t) async {
@@ -486,6 +489,44 @@ void main() {
       unawaited(zone(t).drop(['/home/u/Видео/Dune.2021.mkv']));
       await settle(t, 20);
       expect(_key('library-upload-source-dialog'), findsNothing);
+      expect(files.exists(nas, 'Фильмы/Dune.2021.mkv'), isTrue);
+    });
+
+    testWidgets('a covered window takes no files (BUG-733)', (t) async {
+      await open(t);
+      libraryLocalFs = _Fs();
+      Future<void> dropped(Matcher there) async {
+        unawaited(zone(t).drop(['/home/u/Видео/Dune.2021.mkv']));
+        await settle(t, 20);
+        expect(files.exists(nas, 'Фильмы/Dune.2021.mkv'), there);
+      }
+
+      // A page over the shell, as the player is.
+      final nav = Navigator.of(t.element(find.byType(LibraryDropZone)));
+      unawaited(
+        nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
+      );
+      await settle(t, 4);
+      await dropped(isFalse);
+      nav.pop();
+      await settle(t, 4);
+      await dropped(isTrue);
+    });
+
+    testWidgets('App Lock takes no files (BUG-733)', (t) async {
+      await open(t, locked: true);
+      libraryLocalFs = _Fs();
+      expect(s.profileControl.locked, isTrue);
+      Future<void> drop() async {
+        unawaited(zone(t).drop(['/home/u/Видео/Dune.2021.mkv']));
+        await settle(t, 20);
+      }
+
+      await drop();
+      expect(files.exists(nas, 'Фильмы/Dune.2021.mkv'), isFalse);
+      await s.profileControl.unlockApp('1234');
+      await settle(t);
+      await drop();
       expect(files.exists(nas, 'Фильмы/Dune.2021.mkv'), isTrue);
     });
 

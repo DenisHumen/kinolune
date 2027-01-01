@@ -12,7 +12,6 @@
 //! answers through a Dart callback (see `secrets`).
 
 use flutter_rust_bridge::frb;
-use pa_secrets::SecretStore;
 use pa_sources::device_key::{self, DeviceKeyError, DeviceKeyInfo, ProofRequest};
 
 /// Error of a device key call; Dart receives it as an exception. Never
@@ -74,22 +73,6 @@ impl From<DeviceKeyInfo> for CloudDeviceKeyInfo {
         }
     }
 }
-
-/// This device's node for our relay (SUB-011): derived from the account's
-/// device key, so it is known before any connection and changes with a
-/// rotation of the key. `None` before the key exists.
-pub(crate) fn relay_node_key_in(
-    store: &dyn SecretStore,
-    account_id: &str,
-) -> DeviceResult<Option<pa_iroh::NodeKey>> {
-    Ok(store
-        .get(&device_key::key_name(account_id)?)
-        .map_err(DeviceKeyError::from)?
-        .map(|secret| pa_iroh::NodeKey::derive(secret.expose().as_bytes(), RELAY_NODE_CONTEXT)))
-}
-
-/// HKDF context of [`relay_node_key_in`].
-const RELAY_NODE_CONTEXT: &str = "kinolune relay endpoint v1";
 
 /// The device key of `account_id` on this device: the stored one, or a new
 /// one made and stored now (`created`). An unreadable stored key is

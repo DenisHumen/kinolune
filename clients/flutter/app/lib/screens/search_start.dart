@@ -89,6 +89,28 @@ Future<List<SearchGenre>> loadGenres(Library library, int count) async {
   return genres;
 }
 
+/// Calls back after changes of the library, at most once a second: a scan
+/// makes many of them.
+class LibraryTicks {
+  LibraryTicks(Stream<void> changes, this._onTick) {
+    _sub = changes.listen((_) => again(), onError: (Object _) {});
+  }
+
+  final VoidCallback _onTick;
+  late final StreamSubscription<void> _sub;
+  Timer? _timer;
+
+  void again() => _timer ??= Timer(const Duration(seconds: 1), () {
+    _timer = null;
+    _onTick();
+  });
+
+  void dispose() {
+    _timer?.cancel();
+    unawaited(_sub.cancel());
+  }
+}
+
 /// The start of Search under the field: [history] when there is one, then
 /// the library. [empty] stands alone when there is nothing to offer.
 class SearchStart extends StatefulWidget {
@@ -119,27 +141,71 @@ class _SearchStartState extends State<SearchStart> {
   /// that there is nothing.
   bool _read = false;
 
+  Library? _library;
+  LibraryTicks? _ticks;
+  bool _shown = true;
+
+  /// The library changed while this page was not on screen.
+  bool _stale = false;
+
+  /// Reads started, those still running, and the newest one that is shown.
+  int _reads = 0, _running = 0, _newest = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_offer != null) return;
-    final library = Services.of(context).library;
-    _offer = _known[library] ?? _nothing;
-    _read = _known[library] != null;
-    unawaited(_load(library));
+    // Tickers are off in a hidden section and under a page or a player that
+    // covers this one: a film saves its place every couple of seconds.
+    _shown = TickerMode.valuesOf(context).enabled;
+    final services = Services.of(context);
+    final library = services.library;
+    if (!identical(library, _library)) {
+      _library = library;
+      _offer = _known[library] ?? _nothing;
+      _read = _known[library] != null;
+      _stale = false;
+      _ticks?.dispose();
+      _ticks = LibraryTicks(services.libraryChanges(), _libraryChanged);
+      unawaited(_load(library));
+    } else if (_shown && _stale) {
+      _libraryChanged();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticks?.dispose();
+    super.dispose();
+  }
+
+  /// BUG-731: the shell keeps this page while the library fills.
+  void _libraryChanged() {
+    final library = _library;
+    if (!mounted || library == null) return;
+    _stale = !_shown;
+    if (_stale) return;
+    // What is being read now may have missed the change.
+    _running > 0 ? _ticks?.again() : unawaited(_load(library));
   }
 
   Future<void> _load(Library library) async {
+    final read = ++_reads;
+    bool current() => mounted && identical(library, _library);
     SearchOffer offer;
+    _running++;
     try {
       offer = await loadSearchOffer(library);
     } catch (e) {
       debugPrint('Search offer not read: $e');
-      if (mounted) setState(() => _read = true);
+      if (current()) setState(() => _read = true);
       return;
+    } finally {
+      _running--;
     }
+    if (read < _newest) return;
+    _newest = read;
     _known[library] = offer;
-    if (!mounted) return;
+    if (!current()) return;
     setState(() {
       _offer = offer;
       _read = true;

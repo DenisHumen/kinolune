@@ -347,6 +347,12 @@ class RustLibrary
   /// database (progress from another device, UI-019).
   void notifyExternalChange() => _notify();
 
+  /// Items were marked watched past [saveProgress] (BUG-731).
+  void notifyMarkedWatched() {
+    if (!_closed) _achievementsDue.add(null);
+    _notify();
+  }
+
   /// The views' reload signal: a scan, a metadata run, a decision, a
   /// change from another device. The review inbox listens to it (BUG-012).
   Stream<void> get dataChanges => _changes.stream;

@@ -301,7 +301,17 @@ class MemoryLibraryQueries implements LibraryQueries {
       _items(kind),
       badges(kind),
       (i, b) => (i, b),
-    ).listen(h.set);
+    ).listen(
+      h.set,
+      onError: (Object e, StackTrace s) {
+        // Nothing was read yet: the next question reads anew.
+        if (h.value == null) {
+          if (identical(_hot[kind], h)) _hot.remove(kind);
+          unawaited(h.sub?.cancel());
+        }
+        h.fail(e, s);
+      },
+    );
     return h;
   });
 
@@ -319,7 +329,10 @@ class MemoryLibraryQueries implements LibraryQueries {
         final h = _hotFor(kind);
         final v = h.value;
         if (v != null) c.add(v);
-        final s = h.changes.stream.listen(c.add);
+        final s = h.changes.stream.listen(
+          c.add,
+          onError: c.addError,
+        );
         c.onCancel = s.cancel;
       });
 
@@ -462,6 +475,14 @@ class _HotState {
     }
     waiters.clear();
     changes.add(v);
+  }
+
+  void fail(Object error, StackTrace stack) {
+    for (final w in waiters) {
+      w.completeError(error, stack);
+    }
+    waiters.clear();
+    if (changes.hasListener) changes.addError(error, stack);
   }
 }
 

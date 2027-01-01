@@ -127,6 +127,7 @@ class _MovieDetailState extends State<_MovieDetail> {
     if (_cw != null) return;
     final library = Services.of(context).library;
     _cw = library.continueWatching().asyncMap((cw) async {
+      unawaited(_followVersion(library));
       Progress? progress;
       for (final (i, p) in cw) {
         if (i.id == _item.id) progress = p;
@@ -208,6 +209,21 @@ class _MovieDetailState extends State<_MovieDetail> {
       _collection = collection;
       _probes = library is LibraryDetails;
     });
+  }
+
+  /// Another version became the default one: the badges and the facts of the
+  /// file are its own.
+  Future<void> _followVersion(Library library) async {
+    if (_versions.length < 2) return;
+    if (library case final LibraryLists lists) {
+      try {
+        final now = await lists.versions(_item.id);
+        final id = now.where((v) => v.isDefault).firstOrNull?.id;
+        if (mounted && id != _defaultVersion?.id) await _load();
+      } catch (e) {
+        debugPrint('Versions of ${_item.id} not read: $e');
+      }
+    }
   }
 
   /// LIB-029: after the delete the page of the gone item closes.

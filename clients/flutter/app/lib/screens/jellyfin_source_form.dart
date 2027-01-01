@@ -4,8 +4,8 @@
 // other addresses tried when it does not answer), then sign-in with a
 // password or, on Jellyfin, Quick Connect. Emby has no local code sign-in
 // (its codes go through Emby Connect, Emby's cloud): password only.
-// Editing changes the name and addresses; the sign-in stays. A server
-// found on the network (NET-010) prefills the address and the name.
+// Editing changes the name and addresses, or signs the source in again. A
+// server found on the network (NET-010) prefills the address and the name.
 
 import 'dart:async';
 import 'dart:io' show Platform;
@@ -21,6 +21,7 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
 import '../widgets/calm_error.dart';
+import '../widgets/focusable.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/form_window.dart';
 
@@ -92,16 +93,21 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
   final _alt = TextEditingController();
   final _user = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode(debugLabel: 'source-password');
   final _name = TextEditingController();
   _Mode _mode = _Mode.password;
   bool _submitted = false;
   bool _busy = false;
+  bool _relinking = false;
   SourceException? _error;
   QuickConnectTicket? _ticket;
   Timer? _poll;
   JellyfinLink? _link;
 
-  bool get _editing => widget.initial != null;
+  bool get _editing => widget.initial != null && !_relinking;
+
+  /// The source that signs in again (BUG-732); null: a new one is added.
+  String? get _again => _relinking ? widget.initial?.id : null;
 
   /// Emby: password sign-in only.
   bool get _emby => widget.server == SourceType.emby;
@@ -114,6 +120,7 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
       _address.text = s.address;
       _alt.text = s.altAddresses.join('\n');
       _name.text = s.name;
+      _user.text = s.username ?? '';
     } else if (widget.discovered case final d?) {
       // The core builds the address on the IP that answered.
       _address.text = d.url ?? d.host;
@@ -132,6 +139,7 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
   @override
   void dispose() {
     _cancelQuickConnect();
+    _passwordFocus.dispose();
     for (final c in [_address, _alt, _user, _password, _name]) {
       c.dispose();
     }
@@ -162,6 +170,9 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
           ? e
           : SourceException(SourceErrorCode.other, '$e');
     });
+    if (_error?.code == SourceErrorCode.authFailed) {
+      selectRefusedPassword(context, _password, _passwordFocus);
+    }
   }
 
   Future<void> _done(ManagedSource added) async {
@@ -216,6 +227,7 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
               password: _password.text,
               deviceName: jellyfinDeviceName(),
               name: _nameOrNull,
+              sourceId: _again,
             ),
           );
         case _Mode.quickConnect:
@@ -237,6 +249,9 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
 
   bool _checking = false;
 
+  /// The code is approved, the source is being added.
+  bool _finishing = false;
+
   Future<void> _check(JellyfinLink link) async {
     final t = _ticket;
     if (t == null || _checking) return;
@@ -245,19 +260,34 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
       if (!await link.quickConnectPoll(t.handle)) return;
       // Left in the meantime.
       if (_ticket != t) return;
+      setState(() => _finishing = true);
+      final added = await link.quickConnectFinish(
+        t.handle,
+        name: _nameOrNull,
+        sourceId: _again,
+      );
       _poll?.cancel();
       _poll = null;
       _ticket = null;
-      await _done(await link.quickConnectFinish(t.handle, name: _nameOrNull));
+      await _done(added);
     } catch (e) {
       if (_ticket != null && _ticket != t) return;
       if (_ticket == null && _poll == null && !_busy) return;
+      if (mounted) setState(() => _finishing = false);
+      // The code can still be approved, or is and waits to be used.
+      if (_ticket != null && e is SourceException && e.passes) return;
       _cancelQuickConnect();
       _fail(e);
     } finally {
       _checking = false;
     }
   }
+
+  void _relink() => setState(() {
+    _relinking = true;
+    _submitted = false;
+    _error = null;
+  });
 
   /// The server refused to start Quick Connect: it is switched off there.
   bool _quickConnectOff(SourceException e) =>
@@ -288,12 +318,13 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
         maxLines: 3,
         help: l.sourcesJellyfinAltAddressesHelper,
       ),
-      KField(
-        fieldKey: const ValueKey('jellyfin-name'),
-        label: l.addSourceDisplayName,
-        controller: _name,
-        enabled: !_busy,
-      ),
+      if (!_relinking)
+        KField(
+          fieldKey: const ValueKey('jellyfin-name'),
+          label: l.addSourceDisplayName,
+          controller: _name,
+          enabled: !_busy,
+        ),
     ];
     return FormWindow(
       title: _editing
@@ -314,7 +345,7 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
               _cancelQuickConnect();
               widget.onBack!();
             },
-      locked: _busy && ticket == null,
+      locked: _finishing || _busy && ticket == null,
       onCancel: () {
         _cancelQuickConnect();
         Navigator.pop(context);
@@ -354,9 +385,21 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
             hint: l.sourcesJellyfinAddressHint,
             error: _addressError(),
           ),
-          if (_editing)
-            ...others
-          else ...[
+          if (_editing) ...[
+            ...others,
+            if (_link != null) ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: KButton(
+                  key: const ValueKey('jellyfin-relink'),
+                  onPressed: _busy ? null : _relink,
+                  icon: Icons.login_rounded,
+                  label: l.nextcloudRelink,
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ] else ...[
             if (!_emby)
               // The switch of the app, as over the seasons of a show.
               Align(
@@ -402,6 +445,7 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
                 fieldKey: const ValueKey('jellyfin-password'),
                 label: l.sourcesSmbSetupPassword,
                 controller: _password,
+                focusNode: _passwordFocus,
                 secret: true,
                 enabled: !_busy,
                 onSubmitted: (_) => _busy ? null : _submit(),
@@ -415,6 +459,12 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
                 ? CalmErrorText(
                     l.sourcesJellyfinQuickConnectUnavailable,
                     textKey: const ValueKey('jellyfin-quick-connect-off'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  )
+                : _relinking && e.code == SourceErrorCode.invalidSettings
+                ? CalmErrorText(
+                    l.sourcesRelinkOtherServer,
+                    textKey: const ValueKey('jellyfin-other-server'),
                     style: Theme.of(context).textTheme.bodyMedium,
                   )
                 : SourceErrorView(code: e.code, detail: e.detail),

@@ -591,6 +591,7 @@ abstract class RustLibApi extends BaseApi {
     required BigInt handle,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   });
 
   Future<bool> crateApiJellyfinCoreJellyfinQuickConnectPoll({
@@ -642,6 +643,7 @@ abstract class RustLibApi extends BaseApi {
     required String deviceName,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   });
 
   Future<void> crateApiJellyfinCoreJellyfinStopped({
@@ -2258,6 +2260,7 @@ abstract class RustLibApi extends BaseApi {
     required BigInt handle,
     required String serverId,
     String? name,
+    PlatformInt64? sourceId,
   });
 
   Future<CorePlex> crateApiPlexCorePlexOpen({
@@ -3347,7 +3350,7 @@ abstract class RustLibApi extends BaseApi {
     required CoreTwitchAuthSync that,
   });
 
-  CoreTwitchSharedState crateApiTwitchAuthSyncCoreTwitchAuthSyncState({
+  Future<CoreTwitchSharedState> crateApiTwitchAuthSyncCoreTwitchAuthSyncState({
     required CoreTwitchAuthSync that,
   });
 
@@ -3582,7 +3585,7 @@ abstract class RustLibApi extends BaseApi {
     required CoreTwitch that,
   });
 
-  CoreTwitchUser? crateApiTwitchCoreTwitchCachedUser({
+  Future<CoreTwitchUser?> crateApiTwitchCoreTwitchCachedUser({
     required CoreTwitch that,
     required String userId,
   });
@@ -3676,7 +3679,7 @@ abstract class RustLibApi extends BaseApi {
     required CoreTwitch that,
   });
 
-  bool crateApiTwitchCoreTwitchLiveNotificationsAllowed({
+  Future<bool> crateApiTwitchCoreTwitchLiveNotificationsAllowed({
     required CoreTwitch that,
   });
 
@@ -7439,6 +7442,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required BigInt handle,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -7451,6 +7455,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_64(handle, serializer);
           sse_encode_opt_String(name, serializer);
           sse_encode_list_String(libraries, serializer);
+          sse_encode_opt_box_autoadd_i_64(sourceId, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -7463,7 +7468,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_sources_error,
         ),
         constMeta: kCrateApiJellyfinCoreJellyfinQuickConnectFinishConstMeta,
-        argValues: [that, handle, name, libraries],
+        argValues: [that, handle, name, libraries, sourceId],
         apiImpl: this,
       ),
     );
@@ -7472,7 +7477,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiJellyfinCoreJellyfinQuickConnectFinishConstMeta =>
       const TaskConstMeta(
         debugName: "CoreJellyfin_quick_connect_finish",
-        argNames: ["that", "handle", "name", "libraries"],
+        argNames: ["that", "handle", "name", "libraries", "sourceId"],
       );
 
   @override
@@ -7761,6 +7766,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String deviceName,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -7777,6 +7783,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(deviceName, serializer);
           sse_encode_opt_String(name, serializer);
           sse_encode_list_String(libraries, serializer);
+          sse_encode_opt_box_autoadd_i_64(sourceId, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -7798,6 +7805,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           deviceName,
           name,
           libraries,
+          sourceId,
         ],
         apiImpl: this,
       ),
@@ -7816,6 +7824,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "deviceName",
           "name",
           "libraries",
+          "sourceId",
         ],
       );
 
@@ -19214,6 +19223,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required BigInt handle,
     required String serverId,
     String? name,
+    PlatformInt64? sourceId,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -19226,6 +19236,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_64(handle, serializer);
           sse_encode_String(serverId, serializer);
           sse_encode_opt_String(name, serializer);
+          sse_encode_opt_box_autoadd_i_64(sourceId, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -19238,7 +19249,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_sources_error,
         ),
         constMeta: kCrateApiPlexCorePlexFinishConstMeta,
-        argValues: [that, handle, serverId, name],
+        argValues: [that, handle, serverId, name, sourceId],
         apiImpl: this,
       ),
     );
@@ -19246,7 +19257,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiPlexCorePlexFinishConstMeta => const TaskConstMeta(
     debugName: "CorePlex_finish",
-    argNames: ["that", "handle", "serverId", "name"],
+    argNames: ["that", "handle", "serverId", "name", "sourceId"],
   );
 
   @override
@@ -27791,22 +27802,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  CoreTwitchSharedState crateApiTwitchAuthSyncCoreTwitchAuthSyncState({
+  Future<CoreTwitchSharedState> crateApiTwitchAuthSyncCoreTwitchAuthSyncState({
     required CoreTwitchAuthSync that,
   }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
             that,
             serializer,
           );
-          return pdeCallFfi(
+          pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
             funcId: 607,
-          )!;
+            port: port_,
+          );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_core_twitch_shared_state,
@@ -29622,24 +29634,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "CoreTwitch_account", argNames: ["that"]);
 
   @override
-  CoreTwitchUser? crateApiTwitchCoreTwitchCachedUser({
+  Future<CoreTwitchUser?> crateApiTwitchCoreTwitchCachedUser({
     required CoreTwitch that,
     required String userId,
   }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitch(
             that,
             serializer,
           );
           sse_encode_String(userId, serializer);
-          return pdeCallFfi(
+          pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
             funcId: 655,
-          )!;
+            port: port_,
+          );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_core_twitch_user,
@@ -30342,22 +30355,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  bool crateApiTwitchCoreTwitchLiveNotificationsAllowed({
+  Future<bool> crateApiTwitchCoreTwitchLiveNotificationsAllowed({
     required CoreTwitch that,
   }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitch(
             that,
             serializer,
           );
-          return pdeCallFfi(
+          pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
             funcId: 674,
-          )!;
+            port: port_,
+          );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -68030,16 +68044,20 @@ class CoreJellyfinImpl extends RustOpaque implements CoreJellyfin {
         handle: handle,
       );
 
-  /// Finishes an approved Quick Connect sign-in and adds the source.
+  /// Finishes an approved Quick Connect sign-in and adds the source, or
+  /// with `source_id` signs that source in again. The request ends unless
+  /// this fails.
   Future<CoreManagedSource> quickConnectFinish({
     required BigInt handle,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   }) => RustLib.instance.api.crateApiJellyfinCoreJellyfinQuickConnectFinish(
     that: this,
     handle: handle,
     name: name,
     libraries: libraries,
+    sourceId: sourceId,
   );
 
   /// Whether the code of `handle` has been approved.
@@ -68108,7 +68126,8 @@ class CoreJellyfinImpl extends RustOpaque implements CoreJellyfin {
 
   /// Signs in to a server of kind `server` (`jellyfin` or `emby`) with a
   /// user name and password and adds it as a source (`addresses`: the
-  /// main one first, then others to try).
+  /// main one first, then others to try), or with `source_id` signs that
+  /// source in again (its name and libraries stay).
   Future<CoreManagedSource> signIn({
     required String server,
     required List<String> addresses,
@@ -68117,6 +68136,7 @@ class CoreJellyfinImpl extends RustOpaque implements CoreJellyfin {
     required String deviceName,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   }) => RustLib.instance.api.crateApiJellyfinCoreJellyfinSignIn(
     that: this,
     server: server,
@@ -68126,6 +68146,7 @@ class CoreJellyfinImpl extends RustOpaque implements CoreJellyfin {
     deviceName: deviceName,
     name: name,
     libraries: libraries,
+    sourceId: sourceId,
   );
 
   /// The player closed at `position_ms`: the server stores the resume
@@ -70768,17 +70789,20 @@ class CorePlexImpl extends RustOpaque implements CorePlex {
       .crateApiPlexCorePlexCancel(that: this, handle: handle);
 
   /// Picks the connection of server `server_id` that answers and adds
-  /// the server as a source named `name` (default: the server's name).
-  /// The sign-in ends.
+  /// the server as a source named `name` (default: the server's name),
+  /// or with `source_id` signs that source in again. The sign-in ends
+  /// unless this fails.
   Future<CorePlexAdded> finish({
     required BigInt handle,
     required String serverId,
     String? name,
+    PlatformInt64? sourceId,
   }) => RustLib.instance.api.crateApiPlexCorePlexFinish(
     that: this,
     handle: handle,
     serverId: serverId,
     name: name,
+    sourceId: sourceId,
   );
 
   /// Whether the code of `handle` has been entered; once it has, the
@@ -70788,7 +70812,8 @@ class CorePlexImpl extends RustOpaque implements CorePlex {
 
   /// Starts a sign-in as a device named `device_name`: show the code
   /// and the link, then [`poll`](Self::poll). `hint`: the URL of a
-  /// server found on the LAN, preselected later.
+  /// server found on the LAN (or of the source that signs in again),
+  /// preselected later.
   Future<CorePlexPin> start({required String deviceName, String? hint}) =>
       RustLib.instance.api.crateApiPlexCorePlexStart(
         that: this,
@@ -72660,8 +72685,9 @@ class CoreTwitchAuthSyncImpl extends RustOpaque implements CoreTwitchAuthSync {
   Future<CoreTwitchSharedState> signOutHere() => RustLib.instance.api
       .crateApiTwitchAuthSyncCoreTwitchAuthSyncSignOutHere(that: this);
 
-  /// The shared sign-in as this device sees it (no network).
-  CoreTwitchSharedState state() => RustLib.instance.api
+  /// The shared sign-in as this device sees it (no network). Not `sync`:
+  /// a sync round may hold the family state through a write (BUG-735).
+  Future<CoreTwitchSharedState> state() => RustLib.instance.api
       .crateApiTwitchAuthSyncCoreTwitchAuthSyncState(that: this);
 }
 
@@ -72958,8 +72984,11 @@ class CoreTwitchImpl extends RustOpaque implements CoreTwitch {
   CoreTwitchAccount? account() =>
       RustLib.instance.api.crateApiTwitchCoreTwitchAccount(that: this);
 
-  /// A cached channel.
-  CoreTwitchUser? cachedUser({required String userId}) => RustLib.instance.api
+  /// A cached channel. Not `sync`: a batch of writes may hold the
+  /// database (BUG-735).
+  Future<CoreTwitchUser?> cachedUser({required String userId}) => RustLib
+      .instance
+      .api
       .crateApiTwitchCoreTwitchCachedUser(that: this, userId: userId);
 
   /// Cached VODs of a channel (newest first) with progress and expiry.
@@ -73129,7 +73158,7 @@ class CoreTwitchImpl extends RustOpaque implements CoreTwitch {
 
   /// Whether the active profile may get "X is live" notifications: not a
   /// kid profile and no parental filter (UI-015 hides Twitch for them).
-  bool liveNotificationsAllowed() => RustLib.instance.api
+  Future<bool> liveNotificationsAllowed() => RustLib.instance.api
       .crateApiTwitchCoreTwitchLiveNotificationsAllowed(that: this);
 
   /// Live streams of these channels (≤ 100 per call).
@@ -73326,7 +73355,8 @@ class CoreTwitchLiveImpl extends RustOpaque implements CoreTwitchLive {
   void setPower({required CoreLivePower power}) => RustLib.instance.api
       .crateApiTwitchLiveCoreTwitchLiveSetPower(that: this, power: power);
 
-  /// Stops the monitor; the stream ends.
+  /// Stops the monitor; the stream ends. Returns at once: a call the
+  /// monitor is in the middle of ends on its own thread (BUG-735).
   void stop() =>
       RustLib.instance.api.crateApiTwitchLiveCoreTwitchLiveStop(that: this);
 }

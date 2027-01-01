@@ -1983,9 +1983,8 @@ class _SourceTile extends StatelessWidget {
           ),
           IconButton(
             tooltip: l.settingsScanSource,
-            onPressed: services.scanning
-                ? null
-                : () => services.scan(sourceId: source.id),
+            // During a scan of another source it waits for its turn.
+            onPressed: scanning ? null : () => rescanSource(context, source.id),
             icon: scanning
                 ? const KWaiting(size: 24)
                 : const Icon(Icons.refresh),

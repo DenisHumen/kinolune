@@ -861,7 +861,7 @@ class SourceErrorView extends StatelessWidget {
     fixKey: fixKey,
     fixLabel: fixLabel,
     fixIcon: fixIcon,
-    details: detail,
+    details: sourceErrorDetail(detail),
     compact: true,
   );
 }
@@ -900,6 +900,7 @@ class _SourceFormState extends State<SourceForm> {
   String? _pickedPlaylist;
   final _user = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode(debugLabel: 'source-password');
   final _domain = TextEditingController();
   final _pin = TextEditingController();
   final _sshKey = TextEditingController();
@@ -1057,6 +1058,7 @@ class _SourceFormState extends State<SourceForm> {
     ]) {
       c.dispose();
     }
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -1327,6 +1329,9 @@ class _SourceFormState extends State<SourceForm> {
               ? draft.address
               : null;
         });
+        if (e.code == SourceErrorCode.authFailed) {
+          selectRefusedPassword(context, _password, _passwordFocus);
+        }
       }
     } catch (e) {
       // Never leave the form spinning (CORE-007): any other failure is
@@ -1583,6 +1588,7 @@ class _SourceFormState extends State<SourceForm> {
                 ? l.sourcesSmbSetupPassword
                 : l.addSourcePassword,
             controller: _password,
+            focusNode: _passwordFocus,
             secret: true,
             enabled: !_forgetPassword && !_busy,
             help: _editing && widget.initial!.hasPassword

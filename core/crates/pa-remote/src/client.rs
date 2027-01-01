@@ -429,8 +429,9 @@ pub struct Client {
     /// The server proved the setup code for its certificate
     /// ([`setup_proved`](Self::setup_proved)).
     proved: std::sync::atomic::AtomicBool,
-    /// The listings of the last look (SRV-032).
-    pub(crate) pages: crate::pages::Pages,
+    /// The listings of the last look (SRV-032), shared like the session: a
+    /// new route does not fetch them again (BUG-726).
+    pub(crate) pages: Arc<crate::pages::Pages>,
 }
 
 impl fmt::Debug for Client {
@@ -486,7 +487,7 @@ impl Client {
             route: None,
             device: None,
             proved: std::sync::atomic::AtomicBool::new(false),
-            pages: crate::pages::Pages::default(),
+            pages: Arc::default(),
         })
     }
 
@@ -514,7 +515,7 @@ impl Client {
         Self { sink, ..self }
     }
 
-    /// Goes on with the session of `other`, and its sink. A refresh token
+    /// Goes on with the session of `other`, its sink and its listings. A refresh token
     /// works once: a client made for another route takes the place of one
     /// that may still have requests under way, and two sessions with one
     /// token look like a stolen token to the server (BUG-642).
@@ -528,6 +529,7 @@ impl Client {
         Self {
             session: Arc::clone(&other.session),
             sink: other.sink.clone(),
+            pages: Arc::clone(&other.pages),
             ..self
         }
     }

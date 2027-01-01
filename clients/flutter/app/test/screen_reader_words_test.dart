@@ -107,7 +107,7 @@ void main() {
     for (final (lang, never) in [
       ('ru', ['без аккаунтов', 'облака', 'слежки']),
       ('en', ['no accounts', 'no cloud', 'no tracking']),
-      ('uk', ['без облікових', 'хмари', 'стеження']),
+      ('uk', ['без акаунтів', 'хмари', 'стеження']),
     ]) {
       final text = lookupAppLocalizations(Locale(lang))
           .aboutDescription('Kinolune');

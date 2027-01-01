@@ -446,6 +446,7 @@ void main() {
       bool mac = false,
       bool alreadyFullscreen = false,
       bool pushed = false,
+      Future<UpNextItem?> Function()? loadNext,
     }) async {
       final s = _System(
         window: window || mac,
@@ -468,6 +469,7 @@ void main() {
         mediaSession: s.media,
         pip: s.pip,
         liveBar: liveBar,
+        loadNext: loadNext,
         pauseInBackground: pauseInBackground,
       );
       await t.pumpWidget(MaterialApp(home: pushed ? const SizedBox() : player));
@@ -513,6 +515,28 @@ void main() {
         s.pipCalls.lastWhere((c) => c.method == 'configure').arguments,
         containsPair('autoEnter', false),
       );
+    });
+
+    testWidgets('BUG-729: «previous» comes with «next», never alone', (
+      t,
+    ) async {
+      final (film, _) = await open(t);
+      expect(film.lastUpdate['hasNext'], false);
+      expect(film.lastUpdate['hasPrevious'], false);
+      await t.pumpWidget(const SizedBox());
+
+      final (episode, engine) = await open(
+        t,
+        loadNext: () async => UpNextItem(
+          request: const PlayRequest(uri: '/media/e2.mkv', title: 'Episode 2'),
+          onProgress: (_, _) {},
+        ),
+      );
+      expect(episode.lastUpdate['hasNext'], true);
+      expect(episode.lastUpdate['hasPrevious'], true);
+      episode.media.dispatch(MediaSessionCommand.previous);
+      expect(engine.calls.last, 'seek:0');
+      await t.pumpWidget(const SizedBox());
     });
 
     testWidgets('UI-081: the menu bar jumps, opens the tracks and sets the '

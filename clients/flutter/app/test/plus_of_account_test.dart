@@ -358,6 +358,9 @@ void main() {
     expect(account.cloudAllowed, isFalse);
     expectShown(t, plus: false);
     expect(await relayGranted(), isFalse);
+    // It asks again until it is answered (BUG-727).
+    backend.offline = false;
+    await account.refresh();
   });
 
   test('a build where Kinolune+ does not work gives nothing', () async {

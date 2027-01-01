@@ -263,7 +263,7 @@ String serverFolderKindLabel(AppLocalizations l, ServerFolderKind k) =>
     };
 
 IconData serverFolderKindIcon(ServerFolderKind k) => switch (k) {
-  ServerFolderKind.auto => Icons.auto_awesome_outlined,
+  ServerFolderKind.auto => Icons.folder_outlined,
   ServerFolderKind.movies => Icons.movie_outlined,
   ServerFolderKind.shows => Icons.tv_outlined,
   ServerFolderKind.anime => Icons.animation,
@@ -1998,7 +1998,7 @@ class _FoundServerRow extends StatelessWidget {
                 setup ? 'found-server-setup-$id' : 'found-server-add-$id',
               ),
               primary: main,
-              icon: setup ? Icons.auto_awesome_rounded : Icons.add_rounded,
+              icon: setup ? Icons.settings_rounded : Icons.add_rounded,
               label: setup ? l.serverSetupFoundAction : l.serverSetupAddServer,
               onPressed: () async {
                 if (setup) {

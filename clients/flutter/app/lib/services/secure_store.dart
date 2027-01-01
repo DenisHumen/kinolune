@@ -13,9 +13,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// Android Keystore-backed storage, libsecret on Linux. If the keyring of
 /// Linux is missing, locked or silent, they go to the secret store of the
 /// core, which has an encrypted file for that (BUG-677). Without the core
-/// they are kept in memory for the session only. On iPhone and iPad ([KeychainSecureStore]) a call that
-/// fails throws [SecureStoreException] instead: the keychain is there, it
-/// only cannot answer now (BUG-259).
+/// they are kept in memory for the session only. On iPhone and iPad
+/// ([KeychainSecureStore]) and on a Mac a call that fails throws
+/// [SecureStoreException] instead: the keychain is there, it only cannot
+/// answer now (BUG-259, BUG-494).
 abstract class SecureStore {
   Future<String?> read(String key);
   Future<void> write(String key, String? value);
@@ -41,7 +42,8 @@ abstract class SecureStore {
 }
 
 /// The keychain did not give or take a secret. The secret itself is as it
-/// was. [code]: `locked` (the device is locked), `timeout`, `unavailable`
+/// was. [code]: `locked` (the device is locked), `timeout`, `denied` (the
+/// person pressed Deny on a Mac: not asked again by itself), `unavailable`
 /// (a build without a keychain) or `failed`.
 class SecureStoreException implements Exception {
   const SecureStoreException(this.code, [this.message]);
@@ -131,13 +133,19 @@ class KeychainSecureStore implements SecureStore {
 /// the front.
 class SecretLoads {
   final _missed = <String, Future<void> Function()>{};
+
+  /// Missed loads the person said no to: [again] does not ask once more.
+  final _denied = <String>{};
   int _fronts = 0;
 
   /// Whether the load [name] still waits for the keychain.
   bool isMissed(String name) => _missed.containsKey(name);
 
   /// The user has set [name] anew: nothing is left to read for it.
-  void settle(String name) => _missed.remove(name);
+  void settle(String name) {
+    _missed.remove(name);
+    _denied.remove(name);
+  }
 
   /// Runs [load]. A [SecureStoreException] keeps it for [again]; other
   /// errors go to the caller.
@@ -146,10 +154,15 @@ class SecretLoads {
       final fronts = _fronts;
       try {
         await load();
-        _missed.remove(name);
+        settle(name);
         return;
       } on SecureStoreException catch (e) {
         debugPrint('Secrets for $name not read: $e');
+        if (e.code == 'denied') {
+          _missed[name] = load;
+          _denied.add(name);
+          return;
+        }
         // The app came to the front while the keychain was refusing: that
         // [again] did not know this load yet.
         if (fronts != _fronts) continue;
@@ -162,8 +175,9 @@ class SecretLoads {
   /// Runs the missed loads; whether there were any.
   Future<bool> again() async {
     _fronts++;
-    final missed = Map.of(_missed);
-    _missed.clear();
+    final missed = Map.of(_missed)
+      ..removeWhere((name, _) => _denied.contains(name));
+    missed.keys.forEach(_missed.remove);
     for (final MapEntry(key: name, value: load) in missed.entries) {
       try {
         await run(name, load);
@@ -279,6 +293,19 @@ class PlatformSecureStore implements SecureStore {
   /// ad-hoc signed GitHub build does not have.
   final FlutterSecureStorage _storage;
   final Future<bool> Function() _keyringWorks;
+
+  /// On a Mac: the calls the keychain has not answered yet, or whose answer
+  /// nobody took. It waits while the person types the password, so a caller
+  /// that gave up finds the answer here, without a second question (BUG-494).
+  final _reads = <String, Future<String?>>{};
+  final _writes = <String, ({String? value, Future<void> done})>{};
+
+  /// Calls that are over their time and still not answered.
+  final _stuck = <Future<Object?>>{};
+
+  static bool get _mac =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
   final _memory = <String, String>{};
   bool _broken = false;
   Future<bool>? _probe;
@@ -386,8 +413,63 @@ class PlatformSecureStore implements SecureStore {
     }
   }
 
+  Future<String?> _readMac(String key) async {
+    // The keychain answers one call at a time: behind a stuck one there is
+    // nothing to wait for.
+    final wait = _stuck.isEmpty ? callTimeout : Duration.zero;
+    final asked = _reads[key] ??= _storage.read(key: key);
+    return _answer(asked, wait, () {
+      if (identical(_reads[key], asked)) _reads.remove(key);
+    });
+  }
+
+  Future<void> _writeMac(String key, String? value) async {
+    _reads.remove(key); // What was read before is old now.
+    var asked = _writes[key];
+    if (asked == null || asked.value != value) {
+      asked = _writes[key] = (
+        value: value,
+        done: value == null
+            ? _storage.delete(key: key)
+            : _storage.write(key: key, value: value),
+      );
+    }
+    final done = asked.done;
+    await _answer(done, callTimeout, () {
+      if (identical(_writes[key]?.done, done)) _writes.remove(key);
+    });
+  }
+
+  /// Waits for [asked]; [taken] runs once it has answered.
+  Future<T> _answer<T>(
+    Future<T> asked,
+    Duration wait,
+    VoidCallback taken,
+  ) async {
+    try {
+      final value = await asked.timeout(wait);
+      taken();
+      return value;
+    } on TimeoutException {
+      if (_stuck.add(asked)) {
+        void over(Object? _) => _stuck.remove(asked);
+        unawaited(asked.then<void>(over, onError: over));
+      }
+      throw const SecureStoreException('timeout');
+    } on PlatformException catch (e) {
+      taken();
+      // errSecUserCanceled, errSecAuthFailed.
+      final denied = e.details == -128 || e.details == -25293;
+      throw SecureStoreException(denied ? 'denied' : 'failed', e.message);
+    } catch (e) {
+      taken();
+      throw SecureStoreException('failed', '$e');
+    }
+  }
+
   @override
   Future<String?> read(String key) async {
+    if (_mac) return _readMac(key);
     final core = await _kept();
     // What the core has is newer: it came while the keyring was away.
     ({String? value, bool removed})? kept;
@@ -412,6 +494,7 @@ class PlatformSecureStore implements SecureStore {
 
   @override
   Future<void> write(String key, String? value) async {
+    if (_mac) return _writeMac(key, value);
     final core = await _kept();
     if (!_broken && await _available()) {
       try {

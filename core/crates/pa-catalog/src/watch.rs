@@ -122,6 +122,9 @@ pub enum WatchReason {
     /// The last scan of the source never finished, or videos wait for
     /// recognition.
     Unfinished,
+    /// Nothing was rescanned: films came from another device (BUG-725),
+    /// without posters and descriptions yet.
+    Ready,
 }
 
 /// A rescan done by the watcher.
@@ -173,6 +176,8 @@ enum Msg {
     News(i64),
     /// A disc was put into a drive of this source's server or taken out.
     Discs(i64),
+    /// Films came from another device.
+    Ready,
     Stop,
 }
 
@@ -256,6 +261,10 @@ impl LibraryWatcher {
         } else {
             catalog.sources_to_finish().unwrap_or_default()
         };
+        let ready_tx = tx.clone();
+        catalog.on_ready_undescribed(pa_sync::OnRecord::new(move || {
+            let _ = ready_tx.send(Msg::Ready);
+        }));
         let cancel = CancelToken::new();
         let connector = catalog.connector();
         let run = Run {
@@ -284,6 +293,8 @@ impl LibraryWatcher {
             .name("pa-library-watch".into())
             .spawn(move || run.run(&rx))
             .map_err(|e| Error::Io(e.to_string()))?;
+        // Also what came before this watcher.
+        let _ = tx.send(Msg::Ready);
         let deaf = Arc::new(AtomicBool::new(false));
         for s in remote {
             listen(connector.clone(), s, Arc::clone(&deaf), tx.clone());
@@ -461,6 +472,7 @@ impl Run {
                 Ok(Msg::Discs(id)) => {
                     (self.on_event)(WatchEvent::new(id, false, WatchReason::Discs));
                 }
+                Ok(Msg::Ready) => self.on_ready(),
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.rescan_due();
@@ -502,6 +514,16 @@ impl Run {
         let now = Instant::now();
         for s in self.sources.iter_mut().filter(|s| s.source.source_id == id) {
             mark(&mut s.pending, None, now, WatchReason::News);
+        }
+    }
+
+    /// The app fetches posters and descriptions after an event of the
+    /// watcher: films no scan has found need one of their own.
+    fn on_ready(&mut self) {
+        for (id, files) in self.catalog.take_ready_undescribed() {
+            let mut event = WatchEvent::new(id, false, WatchReason::Ready);
+            event.report.added = u64::try_from(files).unwrap_or(u64::MAX);
+            (self.on_event)(event);
         }
     }
 

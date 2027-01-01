@@ -25,6 +25,8 @@ base64.workspace = true
 flutter_rust_bridge.workspace = true
 # MUS-011: the own music engine on Apple systems (src/music_engine.rs).
 pa-audio = { path = "../pa-audio" }
+# SRV-013, SUB-053: the own server away from home (ADR-0225).
+pa-away = { path = "../pa-away" }
 pa-catalog = { path = "../pa-catalog", features = ["lan"] }
 pa-discovery = { path = "../pa-discovery" }
 # MUS-010: DSD files as PCM or DoP for libmpv.
@@ -43,8 +45,6 @@ pa-model = { path = "../pa-model" }
 pa-offline = { path = "../pa-offline" }
 # SUB-016: offline check of Kinolune+ entitlement tokens (ADR-0219).
 pa-plus-token = { path = "../pa-plus-token" }
-# SRV-013: the tunnel to the own server from outside the home (ADR-0225).
-pa-iroh = { path = "../pa-iroh", features = ["tunnel"] }
 pa-proxy = { path = "../pa-proxy" }
 pa-recognition = { path = "../pa-recognition" }
 # SRV-021: setting up the own server from the app.

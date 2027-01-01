@@ -18,6 +18,7 @@ import '../l10n/l10n.dart';
 import '../library/watch_recorder.dart';
 import '../offline/offline_downloads.dart' show OfflineState;
 import '../platform/form_factor.dart';
+import '../platform/subtitle_file_picker.dart';
 import '../services/app_services.dart';
 import '../services/server_quality.dart';
 import '../sources/jellyfin_link.dart';
@@ -486,6 +487,7 @@ Future<void> _playVideo(
           onSubtitleSettings: services.setSubtitleSettings,
           subtitleLanguages: services.subtitleLanguages,
           onSubtitleMemory: services.saveSubtitleMemory,
+          pickSubtitleFile: subtitleFilePicker,
           trackPolicy: services.trackPolicy.value,
           audioProcessing: services.audioProcessing,
           onAudioProcessing: services.setAudioProcessing,
@@ -639,11 +641,10 @@ Future<PlayRequest> _request(
   final picked = chosen?.uri;
   final base = picked ?? await playbackUriOf(services.library, item);
   final server = await _serverStream(services, item, startMs, transcode);
-  // SRV-013: through a relay the own server's copy at the relay cap plays.
-  final relay = server == null && base == item.playbackUri
-      ? await relayCopyOf(services.library, item)
-      : null;
-  final uri = server ?? relay ?? base;
+  // BUG-726: never the own server's ready copy at the relay cap. It has one
+  // audio track and no subtitles, and its quality cannot go down; [quality]
+  // below does all that with the file.
+  final uri = server ?? base;
   // PLAY-017: chapters, angles and stream languages of a disc title.
   final title = server == null ? chosen?.title ?? disc?.main : null;
   final angles = title?.angleUris ?? const <String>[];
@@ -722,34 +723,6 @@ List<PlaybackChapter> discChapters(DiscTitle title) => [
   for (final ms in title.chaptersMs)
     PlaybackChapter(start: Duration(milliseconds: ms)),
 ];
-
-/// `RELAY_MAX_BITRATE_KBPS` of the core.
-const relayCapKbps = 4000;
-
-/// The URI of the own server's copy of [item] at the relay cap when the
-/// server is reached through a relay now and the copy is ready (SRV-013);
-/// null otherwise (the file plays as is, and the server makes the copy for
-/// the next time).
-Future<String?> relayCopyOf(Library library, LibraryItem item) async {
-  if (library is! LibraryRemoteAccess) return null;
-  final remote = library as LibraryRemoteAccess;
-  try {
-    // BUG-722: a file below the cap gains nothing from a copy at the cap,
-    // and making one keeps the home server busy while the film plays.
-    final file = (await remote.liveQuality(item))?.fileKbps;
-    if (file != null && file <= relayCapKbps) return null;
-    final play = await remote.relayPlay(item);
-    if (play == null) return null;
-    debugPrint(
-      'Via relay (cap ${play.maxBitrateKbps} kbit/s): '
-      '${play.uri == null ? 'original, copy being made' : 'copy'}',
-    );
-    return play.uri;
-  } catch (e) {
-    debugPrint('Relay copy of ${item.id} not asked: $e');
-    return null;
-  }
-}
 
 /// The HLS URL of [item] when its Jellyfin server streams it for this
 /// device (DirectStream or Transcode), or its Plex server transcodes it

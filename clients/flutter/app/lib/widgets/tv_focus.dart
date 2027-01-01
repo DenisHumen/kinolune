@@ -472,7 +472,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       _ => ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     };
     if (to == null) {
-      final moved = from.focusInDirection(intent.direction);
+      final moved = _insidePage(from, intent.direction);
       final above = _above();
       if (!moved &&
           intent.direction == TraversalDirection.up &&
@@ -521,6 +521,30 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       _keepInView(now, 2);
     });
     WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// Flutter's move. Past the edge of a page that lies over another one it
+  /// would go on in the page under it, which scrolled back to its start and
+  /// called the top bar over this one (BUG-694). Up still leaves for the bar.
+  static bool _insidePage(FocusNode from, TraversalDirection direction) {
+    final context = from.context;
+    final scope = from.nearestScope;
+    final route = context != null && context.mounted
+        ? ModalRoute.of(context)
+        : null;
+    if (direction == TraversalDirection.up ||
+        scope == null ||
+        route == null ||
+        route.isFirst) {
+      return from.focusInDirection(direction);
+    }
+    final edge = scope.directionalTraversalEdgeBehavior;
+    scope.directionalTraversalEdgeBehavior = TraversalEdgeBehavior.stop;
+    try {
+      return from.focusInDirection(direction);
+    } finally {
+      scope.directionalTraversalEdgeBehavior = edge;
+    }
   }
 
   /// How many times the arrow that is held has repeated.

@@ -122,6 +122,18 @@ final class BrowseTests: XCTestCase {
         XCTAssertNil(missing)
     }
 
+    /// BUG-734: what the UI test of «From the beginning» stands on.
+    func testTheStartedFilmOfTheFixtureIsStartedEverywhere() throws {
+        var library = FixtureLibrary()
+        XCTAssertNil(try library.item(id: "m3")?.progress)
+        XCTAssertEqual(try FixturePlayback(askPassword: false, items: library).playTarget(itemID: "m3").startPositionMs, 0)
+        library.started = true
+        XCTAssertEqual(try library.item(id: "m3")?.isStarted, true)
+        XCTAssertNil(try library.item(id: "m1")?.progress)
+        let target = try FixturePlayback(askPassword: false, items: library).playTarget(itemID: "m3")
+        XCTAssertEqual(target.startPositionMs, target.durationMs / 5 * 2)
+    }
+
     @MainActor
     func testModelReportsALibraryThatCannotOpen() async {
         struct Broken: Error {}

@@ -4427,6 +4427,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_quick_connect_finish_impl(
             let api_handle = <u64>::sse_decode(&mut deserializer);
             let api_name = <Option<String>>::sse_decode(&mut deserializer);
             let api_libraries = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_source_id = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourcesError>((move || {
@@ -4449,6 +4450,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_quick_connect_finish_impl(
                         api_handle,
                         api_name,
                         api_libraries,
+                        api_source_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -4869,6 +4871,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_sign_in_impl(
             let api_device_name = <String>::sse_decode(&mut deserializer);
             let api_name = <Option<String>>::sse_decode(&mut deserializer);
             let api_libraries = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_source_id = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourcesError>((move || {
@@ -4895,6 +4898,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_sign_in_impl(
                         api_device_name,
                         api_name,
                         api_libraries,
+                        api_source_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -20500,6 +20504,7 @@ fn wire__crate__api__plex__CorePlex_finish_impl(
             let api_handle = <u64>::sse_decode(&mut deserializer);
             let api_server_id = <String>::sse_decode(&mut deserializer);
             let api_name = <Option<String>>::sse_decode(&mut deserializer);
+            let api_source_id = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourcesError>((move || {
@@ -20522,6 +20527,7 @@ fn wire__crate__api__plex__CorePlex_finish_impl(
                         api_handle,
                         api_server_id,
                         api_name,
+                        api_source_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -32343,15 +32349,16 @@ fn wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_sign_out_here_impl(
     )
 }
 fn wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_state_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "CoreTwitchAuthSync_state",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -32367,26 +32374,28 @@ fn wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_state_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreTwitchAuthSync>,
             >>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let mut api_that_guard = None;
-                let decode_indices_ =
-                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                            &api_that, 0, false,
-                        ),
-                    ]);
-                for i in decode_indices_ {
-                    match i {
-                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                        _ => unreachable!(),
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
                     }
-                }
-                let api_that_guard = api_that_guard.unwrap();
-                let output_ok = Ok::<_, ()>(
-                    crate::api::twitch_auth_sync::CoreTwitchAuthSync::state(&*api_that_guard),
-                )?;
-                std::result::Result::Ok(output_ok)
-            })())
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = Ok::<_, ()>(
+                        crate::api::twitch_auth_sync::CoreTwitchAuthSync::state(&*api_that_guard),
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -34834,15 +34843,16 @@ fn wire__crate__api__twitch__CoreTwitch_account_impl(
     )
 }
 fn wire__crate__api__twitch__CoreTwitch_cached_user_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "CoreTwitch_cached_user",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -34859,25 +34869,27 @@ fn wire__crate__api__twitch__CoreTwitch_cached_user_impl(
             >>::sse_decode(&mut deserializer);
             let api_user_id = <String>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::twitch::TwitchApiError>((move || {
-                let mut api_that_guard = None;
-                let decode_indices_ =
-                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                            &api_that, 0, false,
-                        ),
-                    ]);
-                for i in decode_indices_ {
-                    match i {
-                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                        _ => unreachable!(),
+            move |context| {
+                transform_result_sse::<_, crate::api::twitch::TwitchApiError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
                     }
-                }
-                let api_that_guard = api_that_guard.unwrap();
-                let output_ok =
-                    crate::api::twitch::CoreTwitch::cached_user(&*api_that_guard, api_user_id)?;
-                std::result::Result::Ok(output_ok)
-            })())
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::twitch::CoreTwitch::cached_user(&*api_that_guard, api_user_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -35826,15 +35838,16 @@ fn wire__crate__api__twitch__CoreTwitch_live_monitor_impl(
     )
 }
 fn wire__crate__api__twitch__CoreTwitch_live_notifications_allowed_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "CoreTwitch_live_notifications_allowed",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -35850,25 +35863,28 @@ fn wire__crate__api__twitch__CoreTwitch_live_notifications_allowed_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreTwitch>,
             >>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::twitch::TwitchApiError>((move || {
-                let mut api_that_guard = None;
-                let decode_indices_ =
-                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                            &api_that, 0, false,
-                        ),
-                    ]);
-                for i in decode_indices_ {
-                    match i {
-                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                        _ => unreachable!(),
+            move |context| {
+                transform_result_sse::<_, crate::api::twitch::TwitchApiError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
                     }
-                }
-                let api_that_guard = api_that_guard.unwrap();
-                let output_ok =
-                    crate::api::twitch::CoreTwitch::live_notifications_allowed(&*api_that_guard)?;
-                std::result::Result::Ok(output_ok)
-            })())
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::twitch::CoreTwitch::live_notifications_allowed(
+                        &*api_that_guard,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -54977,6 +54993,12 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
+        607 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_state_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
         615 => wire__crate__api__twitch_chat__CoreTwitchChat_events_impl(
             port,
             ptr,
@@ -55121,6 +55143,9 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
+        655 => {
+            wire__crate__api__twitch__CoreTwitch_cached_user_impl(port, ptr, rust_vec_len, data_len)
+        }
         656 => wire__crate__api__twitch__CoreTwitch_cached_videos_impl(
             port,
             ptr,
@@ -55182,6 +55207,12 @@ fn pde_ffi_dispatcher_primary_impl(
         671 => {
             wire__crate__api__twitch__CoreTwitch_followed_impl(port, ptr, rust_vec_len, data_len)
         }
+        674 => wire__crate__api__twitch__CoreTwitch_live_notifications_allowed_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
         675 => wire__crate__api__twitch__CoreTwitch_live_streams_impl(
             port,
             ptr,
@@ -55767,11 +55798,6 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         600 => wire__crate__api__trickplay__CoreTrickplay_usage_impl(ptr, rust_vec_len, data_len),
-        607 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_state_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
         608 => wire__crate__api__twitch_chat__CoreTwitchChat_anonymous_impl(
             ptr,
             rust_vec_len,
@@ -55857,7 +55883,6 @@ fn pde_ffi_dispatcher_sync_impl(
             wire__crate__api__twitch_play__CoreTwitchPlayback_open_impl(ptr, rust_vec_len, data_len)
         }
         654 => wire__crate__api__twitch__CoreTwitch_account_impl(ptr, rust_vec_len, data_len),
-        655 => wire__crate__api__twitch__CoreTwitch_cached_user_impl(ptr, rust_vec_len, data_len),
         657 => {
             wire__crate__api__twitch__CoreTwitch_can_make_clips_impl(ptr, rust_vec_len, data_len)
         }
@@ -55869,11 +55894,6 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         673 => wire__crate__api__twitch__CoreTwitch_live_monitor_impl(ptr, rust_vec_len, data_len),
-        674 => wire__crate__api__twitch__CoreTwitch_live_notifications_allowed_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
         695 => wire__crate__api__twitch_archive__archive_default_templates_impl(
             ptr,
             rust_vec_len,

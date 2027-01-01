@@ -199,6 +199,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
   final _path = TextEditingController();
   final _user = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode(debugLabel: 'source-password');
   final _domain = TextEditingController();
   SmbSettings _smb = const SmbSettings();
 
@@ -278,6 +279,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
   void dispose() {
     _patience?.cancel();
     _firstFound.dispose();
+    _passwordFocus.dispose();
     for (final c in [_server, _path, _user, _password, _domain]) {
       c.dispose();
     }
@@ -367,6 +369,9 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
         _busy = false;
         _error = e;
       });
+      if (e.code == SourceErrorCode.authFailed) {
+        selectRefusedPassword(context, _password, _passwordFocus);
+      }
     }
   }
 
@@ -631,6 +636,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
           fieldKey: const ValueKey('smb-password'),
           label: l.sourcesSmbSetupPassword,
           controller: _password,
+          focusNode: _passwordFocus,
           secret: true,
           enabled: !_busy,
           onSubmitted: (_) => _connect(),
@@ -639,7 +645,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
       if (error != null)
         _ErrorBox(
           sourcesSmbErrorText(l, error.code, guest: _guest),
-          detail: error.detail,
+          detail: sourceErrorDetail(error.detail) ?? '',
         ),
       FormMore(
         rowKey: const ValueKey('smb-advanced'),

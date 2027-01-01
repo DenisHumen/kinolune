@@ -84,6 +84,45 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["status-flavor"].label.contains("store"))
     }
 
+    // BUG-734: App Store 5.1.1(i): the policy and the licences are in the app.
+    func testAboutHasThePolicyAndTheLicences() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        let tab = app.tabBars.buttons["Settings"]
+        for _ in 0 ..< tabs.count where !tab.hasFocus {
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(tab.takesFocus())
+        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
+        focusRow("settings-privacy", in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.staticTexts["screen-privacy"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["privacy-address"].label, "kinolune.com/en/privacy")
+        XCTAssertTrue(app.buttons["privacy-done"].takesFocus())
+        attachScreenshot("privacy-policy")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.buttons["settings-licences"].waitForExistence(timeout: 10))
+
+        focusRow("settings-licences", in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.buttons["licences-tmdb"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["licences-tmdb"].label.contains("not endorsed or certified by TMDB"))
+        attachScreenshot("licences")
+        focusRow("licences-musicbrainz", in: app)
+        XCTAssertTrue(app.buttons["licences-musicbrainz"].label.contains("CC BY-NC-SA 3.0"))
+        focusRow("licence-mpv", in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.staticTexts["licence-title"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["licence-title"].label, "libmpv")
+        XCTAssertTrue(app.staticTexts["licence-text-0"].waitForExistence(timeout: 10))
+        XCUIRemote.shared.press(.down)
+        XCUIRemote.shared.press(.down)
+        attachScreenshot("licence-text")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.buttons["licence-mpv"].waitForExistence(timeout: 10))
+    }
+
     // TV-007: Home shows Continue Watching and the recently added rows; Select
     // on the focused card opens Detail, Menu returns to Home.
     func testHomeRowsOpenDetail() {
@@ -560,6 +599,8 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(demo.takesFocus())
         remote.press(.select)
         XCTAssertTrue(app.buttons["card-demo-fixture"].waitForExistence(timeout: 10))
+        // BUG-723: films came to an empty page, the first one has the focus.
+        XCTAssertTrue(app.buttons["card-demo-fixture"].takesFocus(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.staticTexts["demo-line"].exists)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "demo"

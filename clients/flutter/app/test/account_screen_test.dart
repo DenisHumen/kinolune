@@ -27,7 +27,8 @@ import 'package:kinolune/sync/cloud_sync_controller.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_purchases/pa_purchases.dart' show FakePurchaseBackend;
+import 'package:pa_purchases/pa_purchases.dart'
+    show FakePurchaseBackend, StoreReceipt;
 
 import 'support/test_app.dart'
     show demoServices, loadAppFonts, setSurface, settle, testApp;
@@ -138,7 +139,9 @@ class _Backend implements AccountBackend, SignInProvidersSource {
     String token, {
     required String source,
     required String id,
-  }) async => const PurchaseClaim(status: 'applied');
+  }) async => PurchaseClaim(status: claimStatus);
+
+  String claimStatus = 'applied';
 
   @override
   Future<ServiceToken> serviceToken(
@@ -203,6 +206,7 @@ void main() {
 
   Widget screen({
     VoidCallback? subscribe,
+    VoidCallback? manage,
     String locale = 'en',
     bool giftCodes = true,
   }) => _app(
@@ -211,6 +215,7 @@ void main() {
       controller: controller,
       openUrl: open,
       subscribe: subscribe,
+      manage: manage,
       giftCodes: giftCodes,
       saveExport: (_, bytes) async {
         exported.add(bytes);
@@ -572,17 +577,41 @@ void main() {
     t,
   ) async {
     backend.storeContinues = true;
-    await t.pumpWidget(screen());
+    var managed = 0;
+    await t.pumpWidget(screen(manage: () => managed++));
     await _press(t, 'account-sign-in-google');
     await t.pumpAndSettle();
     await _press(t, 'account-delete');
     await t.pumpAndSettle();
     await _press(t, 'account-delete-confirm');
     await t.pumpAndSettle();
-    expect(
-      find.textContaining('Cancel the Kinolune+ subscription in the store'),
-      findsOneWidget,
+    final note = find.textContaining('until you cancel it in the store');
+    expect(note, findsOneWidget);
+    // BUG-732: money goes on, so it stays until it is closed.
+    await t.pump(const Duration(seconds: 30));
+    expect(note, findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('account-deleted-manage')));
+    expect(managed, 1);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('account-deleted-close')));
+    await t.pumpAndSettle();
+    expect(note, findsNothing);
+  });
+
+  testWidgets('a purchase of another account is explained (BUG-732)', (
+    t,
+  ) async {
+    backend.claimStatus = 'refused';
+    await t.pumpWidget(screen(subscribe: () {}));
+    await _press(t, 'account-sign-in-google');
+    await t.pumpAndSettle();
+    final line = find.text(
+      'This subscription could not be linked to your account.',
     );
+    expect(line, findsNothing);
+    await controller.claimPurchase(const StoreReceipt.appStoreSigned('a.b.c'));
+    await t.pumpAndSettle();
+    expect(line, findsOneWidget);
   });
 
   testWidgets('the slot is empty before the launch', (t) async {

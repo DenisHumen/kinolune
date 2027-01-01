@@ -1163,13 +1163,16 @@ class AppServices extends ChangeNotifier {
   /// UI-068): one shared lookup, read again after every library change.
   late final WatchedEpisodes watchedEpisodes = WatchedEpisodes(
     library.progress,
-    () => switch (library) {
-      final RustLibrary lib => lib.dataChanges,
-      // Other libraries: "Continue watching" is read again on every
-      // change; its first value is the current state, not a change.
-      final lib => lib.continueWatching().skip(1),
-    },
+    libraryChanges,
   );
+
+  /// Something in the library changed.
+  Stream<void> libraryChanges() => switch (library) {
+    final RustLibrary lib => lib.dataChanges,
+    // Other libraries: "Continue watching" is read again on every
+    // change; its first value is the current state, not a change.
+    final lib => lib.continueWatching().skip(1),
+  };
 
   /// Settings groups whose «Дополнительно» is open (DSN-029, ADR-0232):
   /// a group shows only its simple sections until its own switch is on;
@@ -2033,42 +2036,68 @@ class AppServices extends ChangeNotifier {
   /// Passwords and keys the user saved, before the first scan.
   Future<void> _applySavedKeys() async {
     await migrateLegacySmbPasswords();
-    await _secretLoads.run('TMDB', () async {
-      final key = await secureStore.read(SecureStore.tmdbKey);
-      if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
+    await _secretLoads.run(_tmdb, () async {
+      await _useTmdbKey(await secureStore.read(SecureStore.tmdbKey));
     });
     // META-012: the optional TheTVDB and Fanart.tv keys.
     final lib = library;
     if (lib is RustLibrary) {
-      await _secretLoads.run('TheTVDB and Fanart.tv', () async {
-        final extra = await extraProviderKeys();
-        if (extra.tvdb != null || extra.fanart != null) {
-          await lib.setExtraProviderKeys(
-            tvdb: extra.tvdb,
-            tvdbPin: extra.tvdbPin,
-            fanart: extra.fanart,
-          );
-        }
+      await _secretLoads.run(_tvdbAndFanart, () async {
+        await _useExtraKeys(await extraProviderKeys());
       });
       // META-011: the AniDB account (desktops only).
       if (anidbAvailable) {
-        await _secretLoads.run('AniDB', () async {
-          final anidb = await anidbAccount();
-          if (anidb.user != null && anidb.password != null) {
-            await lib.setAnidbAccount(
-              user: anidb.user,
-              password: anidb.password,
-            );
-          }
+        await _secretLoads.run(_anidb, () async {
+          await _useAnidbAccount(await anidbAccount());
         });
       }
     }
+  }
+
+  Future<void> _useTmdbKey(String? key) async {
+    if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
+  }
+
+  Future<void> _useExtraKeys(
+    ({String? tvdb, String? tvdbPin, String? fanart}) extra,
+  ) async {
+    final lib = library;
+    if (lib is RustLibrary && (extra.tvdb != null || extra.fanart != null)) {
+      await lib.setExtraProviderKeys(
+        tvdb: extra.tvdb,
+        tvdbPin: extra.tvdbPin,
+        fanart: extra.fanart,
+      );
+    }
+  }
+
+  Future<void> _useAnidbAccount(({String? user, String? password}) a) async {
+    final lib = library;
+    if (lib is RustLibrary && a.user != null && a.password != null) {
+      await lib.setAnidbAccount(user: a.user, password: a.password);
+    }
+  }
+
+  /// BUG-494: the keys page has read what the load [name] could not, such as
+  /// after a Deny: [use] gives it to the library without another question.
+  Future<void> _useMissed(String name, Future<void> Function() use) async {
+    if (!_secretLoads.isMissed(name)) return;
+    _secretLoads.settle(name);
+    try {
+      await use();
+    } catch (e) {
+      debugPrint('Secrets for $name not used: $e');
+    }
+    notifyListeners();
   }
 
   /// BUG-259: secrets a locked keychain refused, read at every coming of
   /// the app to the front until it gives them.
   final _secretLoads = SecretLoads();
   static const _aiHelper = 'the AI helper';
+  static const _tmdb = 'TMDB';
+  static const _tvdbAndFanart = 'TheTVDB and Fanart.tv';
+  static const _anidb = 'AniDB';
 
   /// The app came to the front: whatever could not read its secrets (the
   /// app was started on a locked iPhone) reads them now.
@@ -2695,6 +2724,10 @@ class AppServices extends ChangeNotifier {
   /// the old way in is not kept, and they are scanned once more (BUG-422).
   final _correctedInScan = <String>{};
 
+  /// Sources removed while a scan runs: its end says nothing about them
+  /// (BUG-732).
+  final _removedInScan = <String>{};
+
   void _forgetOldWayIn(String id) {
     forgetScanResult(id);
     if (scanningSources.contains(id)) {
@@ -2751,7 +2784,13 @@ class AppServices extends ChangeNotifier {
   /// and the copies downloaded from it.
   Future<void> deleteSource(String id) async {
     final gone = managedSource(id);
-    await sourceManager.delete(id);
+    if (_scanRunning) _removedInScan.add(id);
+    try {
+      await sourceManager.delete(id);
+    } catch (_) {
+      _removedInScan.remove(id);
+      rethrow;
+    }
     if (gone != null && gone.type == SourceType.local) {
       final path = displayLocalPath(gone.address);
       if (!await _folderInUse(path, gone: id)) {
@@ -2898,6 +2937,10 @@ class AppServices extends ChangeNotifier {
         await reopenFolders();
       }
       for (final s in targets) {
+        if (_removedInScan.contains(s.id)) {
+          scanningSources.remove(s.id);
+          continue;
+        }
         String? sourceError;
         // The source that did not let in or answer (BUG-230): told before the
         // last update, which has no error of its own then.
@@ -2926,6 +2969,10 @@ class AppServices extends ChangeNotifier {
           failed = '${s.name}: $e';
         }
         scanningSources.remove(s.id);
+        if (_removedInScan.contains(s.id)) {
+          _correctedInScan.remove(s.id);
+          continue;
+        }
         // Corrected meanwhile: its turn comes again, with the new way in.
         if (_correctedInScan.remove(s.id)) continue;
         if (failed != null) errors.add(failed);
@@ -2944,6 +2991,7 @@ class AppServices extends ChangeNotifier {
     _scanRunning = false;
     scanningSources.clear();
     _correctedInScan.clear();
+    _removedInScan.clear();
     await _loadManaged();
     _scan = ScanProgress(
       phase: ScanPhase.done,
@@ -2962,7 +3010,11 @@ class AppServices extends ChangeNotifier {
     _scanArrived();
   }
 
-  Future<String?> tmdbKey() => secureStore.read(SecureStore.tmdbKey);
+  Future<String?> tmdbKey() async {
+    final key = await secureStore.read(SecureStore.tmdbKey);
+    await _useMissed(_tmdb, () => _useTmdbKey(key));
+    return key;
+  }
 
   Future<void> setTmdbKey(String? key) async {
     final k = (key == null || key.trim().isEmpty) ? null : key.trim();
@@ -2974,11 +3026,15 @@ class AppServices extends ChangeNotifier {
   /// The user's own TheTVDB key (and subscriber PIN) and personal
   /// Fanart.tv key (META-012).
   Future<({String? tvdb, String? tvdbPin, String? fanart})>
-  extraProviderKeys() async => (
-    tvdb: await secureStore.read(SecureStore.tvdbKey),
-    tvdbPin: await secureStore.read(SecureStore.tvdbPin),
-    fanart: await secureStore.read(SecureStore.fanartKey),
-  );
+  extraProviderKeys() async {
+    final keys = (
+      tvdb: await secureStore.read(SecureStore.tvdbKey),
+      tvdbPin: await secureStore.read(SecureStore.tvdbPin),
+      fanart: await secureStore.read(SecureStore.fanartKey),
+    );
+    await _useMissed(_tvdbAndFanart, () => _useExtraKeys(keys));
+    return keys;
+  }
 
   Future<void> setExtraProviderKeys({
     String? tvdb,
@@ -3004,10 +3060,14 @@ class AppServices extends ChangeNotifier {
       Platform.isLinux || Platform.isMacOS || Platform.isWindows;
 
   /// The user's AniDB account from the secure store (META-011).
-  Future<({String? user, String? password})> anidbAccount() async => (
-    user: await secureStore.read(SecureStore.anidbUser),
-    password: await secureStore.read(SecureStore.anidbPassword),
-  );
+  Future<({String? user, String? password})> anidbAccount() async {
+    final account = (
+      user: await secureStore.read(SecureStore.anidbUser),
+      password: await secureStore.read(SecureStore.anidbPassword),
+    );
+    await _useMissed(_anidb, () => _useAnidbAccount(account));
+    return account;
+  }
 
   /// Saves (or, empty, removes) the AniDB account; the password goes only
   /// to the secure store and the core, never to logs.

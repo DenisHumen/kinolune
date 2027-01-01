@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use pa_twitch::SentChatMessage;
 use tokio::sync::{Notify, mpsc};
+use tokio::task::JoinSet;
 
 use crate::assets::{ChannelAssets, ImagePrefs};
 use crate::filters::ChatFilters;
@@ -26,8 +27,12 @@ use crate::model::{ChatEvent, ChatMessage, SourceStatus};
 use crate::render::RenderedMessage;
 use crate::source::{ChatError, ChatSource};
 
-/// How long [`ChatSession::send`] waits for Helix.
+/// How long [`ChatSender::send`] waits for Helix.
 const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long a stopped session still waits for messages on their way to
+/// Helix (BUG-735): the user wrote one and left the chat at once.
+const SEND_GRACE: Duration = Duration::from_secs(10);
 
 /// Image keys remembered as requested; beyond this the set restarts (a
 /// key asked again is served from the disk cache).
@@ -110,7 +115,7 @@ pub enum Tapped<'a> {
 /// the session's thread and must not wait.
 pub type ChatTap = Arc<dyn Fn(Tapped<'_>) + Send + Sync>;
 
-/// A request from [`ChatSession::send`] to the session thread.
+/// A request from [`ChatSender::send`] to the session thread.
 struct SendRequest {
     broadcaster_id: String,
     text: String,
@@ -258,6 +263,42 @@ impl ChatSession {
     }
 
     /// Sends `text` to the channel `broadcaster_id` through the session's
+    /// source and waits for the answer, see [`ChatSender::send`].
+    pub fn send(
+        &self,
+        broadcaster_id: &str,
+        text: &str,
+        reply_to: Option<&str>,
+    ) -> Result<SentChatMessage, ChatError> {
+        self.sender().send(broadcaster_id, text, reply_to)
+    }
+
+    /// Sends through this session without borrowing it: whoever keeps the
+    /// session behind a lock must not hold the lock while Twitch answers
+    /// (BUG-735).
+    pub fn sender(&self) -> ChatSender {
+        ChatSender {
+            sends: self.sends.clone(),
+        }
+    }
+
+    /// Stops the session; the sink gets no more batches after the current
+    /// one. Returns at once. Messages on their way still have a moment to
+    /// reach Twitch, on the session's thread.
+    pub fn stop(&self) {
+        self.stop.notify_one();
+    }
+}
+
+/// The sending half of a [`ChatSession`]. It does not keep the session
+/// alive.
+#[derive(Debug, Clone)]
+pub struct ChatSender {
+    sends: mpsc::UnboundedSender<SendRequest>,
+}
+
+impl ChatSender {
+    /// Sends `text` to the channel `broadcaster_id` through the session's
     /// source (Helix `POST /chat/messages` for the signed-in source) and
     /// waits for the answer. Blocks: do not call it on the session's
     /// runtime. A message Twitch dropped (slow mode, sub-only, duplicate…)
@@ -285,12 +326,6 @@ impl ChatSession {
             Err(std_mpsc::RecvTimeoutError::Disconnected) => Err(ChatError::Closed),
         }
     }
-
-    /// Stops the session; the sink gets no more batches after the current
-    /// one.
-    pub fn stop(&self) {
-        self.stop.notify_one();
-    }
 }
 
 impl Drop for ChatSession {
@@ -313,6 +348,24 @@ struct Pumped {
     filters: SharedFilters,
     tap: Option<ChatTap>,
     sends: mpsc::UnboundedReceiver<SendRequest>,
+}
+
+/// Sends one message as a task of its own: the feed keeps flowing while
+/// Helix answers.
+fn spawn_send(sending: &mut JoinSet<()>, source: &Arc<dyn ChatSource>, request: SendRequest) {
+    // Forget the finished ones.
+    while sending.try_join_next().is_some() {}
+    let source = Arc::clone(source);
+    sending.spawn(async move {
+        let result = source
+            .send_message(
+                &request.broadcaster_id,
+                &request.text,
+                request.reply_to.as_deref(),
+            )
+            .await;
+        let _ = request.reply.send(result);
+    });
 }
 
 async fn pump<F, S>(make_source: F, pumped: Pumped, mut sink: S, stop: Arc<Notify>)
@@ -341,25 +394,13 @@ where
     let mut requested: HashSet<String> = HashSet::new();
     let mut tick = tokio::time::interval(config.flush_interval);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut sending = JoinSet::new();
     let mut ended = false;
     while !ended {
         tokio::select! {
             biased;
             () = stop.notified() => break,
-            Some(request) = sends.recv() => {
-                let source = Arc::clone(&source);
-                // Its own task: the feed keeps flowing while Helix answers.
-                tokio::spawn(async move {
-                    let result = source
-                        .send_message(
-                            &request.broadcaster_id,
-                            &request.text,
-                            request.reply_to.as_deref(),
-                        )
-                        .await;
-                    let _ = request.reply.send(result);
-                });
-            }
+            Some(request) = sends.recv() => spawn_send(&mut sending, &source, request),
             _ = tick.tick() => {
                 while let Ok(e) = done_rx.try_recv() {
                     batch.push(e);
@@ -416,6 +457,22 @@ where
         }
     }
     drop(downloads);
+    // The stream ends and the listener writes its rest now, not after the
+    // wait below.
+    drop(sink);
+    drop(tap);
+    // What was written before the end still goes out (BUG-735); dropping
+    // the set cancels what takes longer.
+    sends.close();
+    // `recv`, not `try_recv`: it also waits for a message that is being
+    // queued right now. It ends at once, no sender can add another.
+    while let Some(request) = sends.recv().await {
+        spawn_send(&mut sending, &source, request);
+    }
+    let _ = tokio::time::timeout(SEND_GRACE, async {
+        while sending.join_next().await.is_some() {}
+    })
+    .await;
 }
 
 /// Events of one flush with a cap on lines.

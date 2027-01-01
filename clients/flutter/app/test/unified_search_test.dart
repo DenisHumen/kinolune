@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -20,6 +21,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/screens/media_delete_ui.dart'
     show mediaDeletePermanentKey;
+import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
 import 'package:kinolune/widgets/cards.dart' show PosterCard;
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +29,15 @@ import 'support/test_app.dart';
 
 LibraryItem _item(String id) =>
     LibraryItem(id: id, kind: ItemKind.movie, title: id, filePath: '/m/$id');
+
+/// A notice about a new title without a picture would wait for one.
+const _pictured = LibraryItem(
+  id: 'new',
+  kind: ItemKind.movie,
+  title: 'new',
+  filePath: '/m/new',
+  posterUrl: '${kDemoArtScheme}poster/new',
+);
 
 SearchSource _source(
   SearchSection section,
@@ -132,6 +143,31 @@ void main() {
       for (final g in search.groups) {
         expect(g.items.toString(), contains('xyz'));
       }
+    });
+
+    test('a change of the library is found again, the network is not asked '
+        'twice', () async {
+      var titles = ['a'];
+      var asked = 0;
+      final search = UnifiedSearch([
+        _source(
+          SearchSection.movies,
+          (q) => [for (final t in titles) _item(t)],
+        ),
+        _source(SearchSection.channels, (q) {
+          asked++;
+          return ['channel'];
+        }, delay: const Duration(milliseconds: 1)),
+      ]);
+      addTearDown(search.dispose);
+      await search.submit('x');
+      titles = ['a', 'b'];
+      await search.refresh();
+      expect(search.groups.first.items, hasLength(2));
+      titles = [];
+      await search.refresh();
+      expect(search.groups.map((g) => g.section), [SearchSection.channels]);
+      expect(asked, 1);
     });
 
     testWidgets('an error only when the library failed and nothing was '
@@ -300,6 +336,90 @@ void main() {
       await settle(t, 10);
       expect(find.byKey(ValueKey('search-offer-$id')), findsNothing);
       await settle(t, 60);
+    });
+
+    testWidgets('BUG-731: the start page follows the library', (t) async {
+      setSurface(t, const Size(402, 1600));
+      final library = FakeLibrary.items(const []);
+      await t.pumpWidget(
+        testApp(
+          await demoServices(library: library),
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(t, 6);
+      final card = find.byKey(const ValueKey('search-offer-new'));
+      expect(card, findsNothing);
+      library.addItems([_pictured]);
+      // At most one read a second while a scan runs.
+      await settle(t, 20);
+      expect(card, findsOneWidget);
+    });
+
+    testWidgets('BUG-731: the start page under a player waits with reading', (
+      t,
+    ) async {
+      setSurface(t, const Size(402, 1600));
+      final library = FakeLibrary.items(const []);
+      await t.pumpWidget(
+        testApp(
+          await demoServices(library: library),
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(t, 6);
+      // The player opens over the whole shell, not inside the section.
+      final root = Navigator.of(
+        t.element(find.byType(SearchScreen)),
+        rootNavigator: true,
+      );
+      unawaited(
+        root.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
+      );
+      await settle(t, 8);
+      library.addItems([_pictured]);
+      await settle(t, 20);
+      const key = ValueKey('search-offer-new');
+      expect(find.byKey(key, skipOffstage: false), findsNothing);
+      root.pop();
+      await settle(t, 8);
+      expect(find.byKey(key), findsOneWidget);
+    });
+
+    testWidgets('BUG-731: «Все» that was not read says so and can be read '
+        'again', (t) async {
+      setSurface(t, const Size(402, 900));
+      await t.pumpWidget(
+        testApp(
+          await demoServices(),
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(t, 6);
+      var reads = 0;
+      unawaited(
+        Navigator.of(t.element(find.byType(SearchScreen))).push(
+          MaterialPageRoute<void>(
+            builder: (_) => SearchAllScreen(
+              section: SearchSection.movies,
+              query: 'x',
+              load: () async {
+                if (reads++ == 0) throw StateError('offline');
+                return SearchHits(SearchSection.movies, [_item('Found one')]);
+              },
+            ),
+          ),
+        ),
+      );
+      await settle(t, 8);
+      expect(find.text('Search failed'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('search-all-retry')));
+      await settle(t, 6);
+      expect(find.text('Search failed'), findsNothing);
+      expect(find.text('Found one'), findsWidgets);
     });
 
     testWidgets('music artists and albums are groups of their own', (t) async {

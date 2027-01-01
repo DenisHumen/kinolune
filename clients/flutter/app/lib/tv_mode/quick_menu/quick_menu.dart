@@ -334,7 +334,7 @@ class TvQuickMenuState extends State<TvQuickMenu> {
           title: l.navSettings,
           row: rows,
           autofocus: autofocus,
-          onTap: () => _leave(() => shell.select(Section.settings)),
+          onTap: () => _leave(() => shell.openSection(Section.settings)),
         ),
     ];
     final gap = SizedBox.square(dimension: tvPx(16));

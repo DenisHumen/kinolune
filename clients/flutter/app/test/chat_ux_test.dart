@@ -270,6 +270,21 @@ void main() {
       expect(find.text(en.twitchChatUxFirstMessage), findsOne);
       expect(shownTexts(tester).any((t) => t.startsWith('21:07 ')), isTrue);
     });
+
+    testWidgets('the time before lines follows a clock of twelve hours', (
+      tester,
+    ) async {
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = false;
+      final ts = DateTime(2026, 12, 2, 21, 7).millisecondsSinceEpoch;
+      final c = await pumpPanel(
+        tester,
+        signedIn(),
+        settings: const ChatSettings(showTimestamps: true),
+      );
+      c.apply([LineAdded(line('hello all', ts: ts))]);
+      await tester.pump();
+      expect(shownTexts(tester).any((t) => t.startsWith('9:07')), isTrue);
+    });
   });
 
   group('replies', () {
