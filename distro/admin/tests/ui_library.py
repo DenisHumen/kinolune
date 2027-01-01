@@ -88,6 +88,7 @@ def main():
         page.set_default_timeout(60_000)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("requestfailed", lambda r: log(f"lost: {r.url} {r.failure}"))
         try:
             run(page)
             if errors:
