@@ -19,13 +19,16 @@ enum SourceAnswer {
 /// Asks the source of the network file at [uri] for one byte (BUG-417). mpv
 /// says «Failed to recognize file format» also when the server went away
 /// after the first lines of its answer: only the source knows better.
+/// [end]: the last byte instead. Of a song that broke off the beginning may
+/// still be in memory here; its end never came (BUG-803).
 Future<SourceAnswer> askSource(
   String uri, {
   Duration timeout = const Duration(seconds: 8),
+  bool end = false,
 }) async {
   final client = HttpClient()..connectionTimeout = timeout;
   try {
-    return await _ask(client, Uri.parse(uri)).timeout(timeout);
+    return await _ask(client, Uri.parse(uri), end).timeout(timeout);
   } on Object {
     return SourceAnswer.away;
   } finally {
@@ -33,9 +36,9 @@ Future<SourceAnswer> askSource(
   }
 }
 
-Future<SourceAnswer> _ask(HttpClient client, Uri uri) async {
+Future<SourceAnswer> _ask(HttpClient client, Uri uri, bool end) async {
   final request = await client.getUrl(uri);
-  request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
+  request.headers.set(HttpHeaders.rangeHeader, end ? 'bytes=-1' : 'bytes=0-0');
   final response = await request.close();
   final status = response.statusCode;
   if (status >= 500) return SourceAnswer.away;

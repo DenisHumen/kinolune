@@ -7,6 +7,7 @@ import '../engine/audio_profile.dart';
 import '../engine/dsd_output.dart';
 import '../engine/media_kit_engine.dart';
 import '../engine/player_engine.dart';
+import '../engine/source_check.dart';
 import '../play_request.dart';
 import '../system/loudness.dart';
 import '../system/media_session.dart';
@@ -125,9 +126,13 @@ class MusicPlayerController extends ChangeNotifier {
   EngineState get _s => _engine?.state.value ?? const EngineState();
 
   PlayRequest? get current => queue.current;
-  bool get playing => _loaded && _s.playing;
-  bool get buffering => _loaded && _s.buffering;
-  Duration get position => _loaded ? _s.position : _pendingStart;
+  bool get playing => _waits || (_loaded && _s.playing);
+  bool get buffering => _waits || _asking || (_loaded && _s.buffering);
+  Duration get position => !_loaded
+      ? _pendingStart
+      : _asking
+      ? _heard ?? Duration.zero
+      : _s.position;
   Duration get duration {
     final d = _loaded ? _s.duration : Duration.zero;
     if (d > Duration.zero) return d;
@@ -196,17 +201,159 @@ class MusicPlayerController extends ChangeNotifier {
             s.playlistIndex == queue.position)) {
       _staleIndexes.clear();
     }
-    if (_loaded &&
-        _editing == 0 &&
-        _loading == 0 &&
-        _staleIndexes.isEmpty &&
-        s.playlistIndex != queue.position &&
-        s.playlistIndex >= 0 &&
-        s.playlistIndex < queue.length) {
-      queue.moveTo(s.playlistIndex);
+    if (_loaded && _editing == 0 && _loading == 0 && _staleIndexes.isEmpty) {
+      if (s.playlistIndex == queue.position) _listen(s);
+      final moved =
+          s.playlistIndex != queue.position &&
+          s.playlistIndex >= 0 &&
+          s.playlistIndex < queue.length;
+      if (moved || s.completed || s.error != null) {
+        if (!_asking && _brokeOff) unawaited(_askLost());
+        if (moved && !_asking) queue.moveTo(s.playlistIndex);
+      }
     }
     _noteCurrent();
     if (!_disposed) notifyListeners();
+  }
+
+  // -- a lost connection (BUG-803) -------------------------------------------
+
+  /// How the source of a track is asked whether it is there.
+  @visibleForTesting
+  static Future<SourceAnswer> Function(String uri) ask = (uri) =>
+      askSource(uri, end: true);
+  static const _askEvery = Duration(seconds: 5);
+
+  /// Longer than this nobody expects the music to start by itself.
+  static const _waitFor = Duration(minutes: 10);
+
+  /// A track that says nothing for so long may have no source.
+  static const _silence = Duration(seconds: 15);
+
+  /// A track may end this much before its stated length.
+  static const _short = Duration(seconds: 5);
+
+  /// The track [_heard] is about, and where it was heard last; null: not yet.
+  PlayRequest? _heardOf;
+  Duration? _heard;
+  Duration _heardLength = Duration.zero;
+
+  /// What the engine said of the place when the track became the current one:
+  /// it may still be that of the track before.
+  Duration? _leftAt;
+  Timer? _silent;
+
+  /// The engine went on, and the source of the current track is asked why.
+  bool _asking = false;
+
+  /// The source was there: it is the file that broke off.
+  PlayRequest? _answered;
+
+  /// The network took the music away: the current track waits for it.
+  bool get waitsForSource => _waits;
+  bool _waits = false;
+  bool _pausedByHand = false;
+  Timer? _again;
+  Duration _waited = Duration.zero;
+
+  void _listen(EngineState s) {
+    final t = queue.current;
+    if (!identical(t, _heardOf)) {
+      _heardOf = t;
+      _heard = null;
+      _heardLength = Duration.zero;
+      _leftAt = s.position;
+      _silent?.cancel();
+      if (_fromNetwork(t)) _silent = Timer(_silence, _onSilence);
+    }
+    if (_heard == null && s.position == _leftAt) return;
+    if (s.duration <= Duration.zero) return;
+    _silent?.cancel();
+    // A drop to the start is the next track, whose number is not here yet.
+    final before = _heard;
+    if (before != null &&
+        s.position < const Duration(seconds: 1) &&
+        before - s.position > _short) {
+      return;
+    }
+    _heard = s.position;
+    _heardLength = s.duration;
+  }
+
+  void _onSilence() {
+    if (!_loaded || _asking || _heard != null || !_s.playing) return;
+    if (_fromNetwork(queue.current)) unawaited(_askLost());
+  }
+
+  static bool _fromNetwork(PlayRequest? t) => t?.uri.startsWith('http') ?? false;
+
+  /// The engine left the current track, and it was not at its end.
+  bool get _brokeOff {
+    final t = queue.current;
+    if (!_fromNetwork(t) || identical(t, _answered) || _pausedByHand) {
+      return false;
+    }
+    final heard = identical(t, _heardOf) ? _heard : null;
+    return heard == null || _heardLength - heard > _short;
+  }
+
+  /// The engine skips what it cannot open: without a network it ran through
+  /// the whole queue. Until the source has answered the queue stands still.
+  Future<void> _askLost() async {
+    final t = queue.current!;
+    _asking = true;
+    final SourceAnswer answer;
+    try {
+      answer = await ask(t.uri);
+    } finally {
+      _asking = false;
+    }
+    if (_disposed || !_loaded || !identical(t, queue.current)) return;
+    if (answer != SourceAnswer.away) {
+      if (_s.playlistIndex == queue.position && !_s.completed) {
+        // Only slow: looked at again.
+        _silent?.cancel();
+        _silent = Timer(_silence, _onSilence);
+      } else {
+        _answered = t;
+      }
+      return _onEngine();
+    }
+    // As after [restore]: the engine opens the queue anew from this place.
+    _loaded = false;
+    _pendingStart = identical(t, _heardOf) ? _heard ?? Duration.zero : Duration.zero;
+    unawaited(_engine?.pause());
+    _silent?.cancel();
+    _heardOf = null;
+    if (!_pausedByHand) {
+      _waits = true;
+      _waited = Duration.zero;
+      _again = Timer(_askEvery, _askAgain);
+    }
+    notifyListeners();
+  }
+
+  Future<void> _askAgain() async {
+    final t = queue.current;
+    if (!_waits || t == null) return;
+    final answer = await ask(t.uri);
+    if (_disposed || !_waits || !identical(t, queue.current)) return;
+    if (answer != SourceAnswer.away) {
+      await _ensureLoaded();
+      return notifyListeners();
+    }
+    _waited += _askEvery;
+    if (_waited >= _waitFor) {
+      _stopWaiting();
+      return notifyListeners();
+    }
+    _again = Timer(_askEvery, _askAgain);
+  }
+
+  void _stopWaiting() {
+    _waits = false;
+    _again?.cancel();
+    _again = null;
   }
 
   /// Adds the current track to [recent] once it plays.
@@ -218,6 +365,10 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   Future<void> _load({Duration start = Duration.zero, bool play = true}) async {
+    _stopWaiting();
+    _heardOf = null;
+    _answered = null;
+    _pausedByHand = !play;
     _loaded = true;
     _pendingStart = Duration.zero;
     await _whileLoading(
@@ -276,7 +427,13 @@ class MusicPlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void pause() => _engine?.pause();
+  void pause() {
+    _pausedByHand = true;
+    final waited = _waits;
+    _stopWaiting();
+    _engine?.pause();
+    if (waited) notifyListeners();
+  }
 
   /// Volume while another app's short sound plays over the music (audio
   /// focus "may duck", PLAY-AND-008), 0..100.
@@ -305,6 +462,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   void resume() {
     _interrupted = false;
+    _pausedByHand = false;
     if (!_loaded) {
       _ensureLoaded().then((_) => notifyListeners());
       return;
@@ -486,6 +644,8 @@ class MusicPlayerController extends ChangeNotifier {
   /// Stops and empties the queue (e.g. another profile became active).
   Future<void> stop() async {
     _interrupted = false;
+    _stopWaiting();
+    _silent?.cancel();
     if (_loaded) await _engine?.pause();
     _loaded = false;
     _pendingStart = Duration.zero;
@@ -542,6 +702,8 @@ class MusicPlayerController extends ChangeNotifier {
   }) async {
     if (!queue.restore(snapshot, resolve: resolve)) return false;
     _restored = queue.current;
+    _stopWaiting();
+    _silent?.cancel();
     // First on its own: the engine tells of its pause with the index of the
     // queue it had, and would move the one put back (BUG-454).
     final plays = _loaded;
@@ -580,6 +742,8 @@ class MusicPlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _stopWaiting();
+    _silent?.cancel();
     loudness?.removeListener(_onLoudness);
     _session.dispose();
     _engine?.state.removeListener(_onEngine);
