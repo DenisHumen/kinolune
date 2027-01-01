@@ -9,6 +9,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   flutter_secure_storage_windows
   gamepads_windows
   media_kit_libs_windows_video
+  pa_ui_sounds
   permission_handler_windows
   url_launcher_windows
   media_kit_video

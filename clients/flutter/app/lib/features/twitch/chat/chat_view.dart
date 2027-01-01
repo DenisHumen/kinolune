@@ -103,7 +103,8 @@ class ChatStyle {
   factory ChatStyle.of(BuildContext context) {
     final d = KDensity.of(context);
     final c = KColors.palette.dark;
-    final font = d.type.body;
+    // 29 px of a 1920 frame on a TV (docs/design/tv-mode.md 10.8).
+    final font = d.isTv ? 14.5 : d.type.body;
     final over = ChatOverPicture.of(context);
     final onPage = ChatOnPage.of(context) || over;
     return ChatStyle(

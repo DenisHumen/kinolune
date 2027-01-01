@@ -10,12 +10,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_sections.dart' show DetailHero;
 import 'package:kinolune/screens/home_feed.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/home/tv_dense.dart';
 import 'package:kinolune/tv_mode/home/tv_first_cards.dart';
 import 'package:kinolune/tv_mode/home/tv_first_row.dart';
+import 'package:kinolune/tv_mode/parts/tv_light.dart';
+import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -96,6 +101,184 @@ void main() {
     });
   }
 
+  for (final size in [1.0, 1.15, 1.3]) {
+    final percent = (size * 100).round();
+    testWidgets('more shelves: two are whole at $percent %', (t) async {
+      final s = await open(t, size: size);
+      // Changed in the settings, Home is there already.
+      await s.tvMode.setDenseHome(true);
+      await settle(t, 10);
+      await _press(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 6);
+      expect(t.takeException(), isNull);
+      await capture(t, 'dsn-073-dense-$percent');
+      final cards = t.widget<TvFirstRow>(_key('tv-home-first')).cards;
+      Rect card(int i) => t.getRect(_key('tv-first-${cards[i].id}'));
+      // Posters, all as large, seven beside each other.
+      expect(card(0).width, closeTo(card(1).width, .5));
+      expect(card(0).height / card(0).width, closeTo(1.5, .01));
+      expect(card(0).width * 7 + 6 * 40 * size, lessThan(1920 - 120 * size));
+      expect(card(0).top, closeTo(172 * size, 2));
+
+      // One «Down»: that shelf and the next one, whole.
+      await _press(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 10);
+      await capture(t, 'dsn-073-dense-$percent-shelves');
+      final whole = {
+        for (final e in find.byType(PosterCard).evaluate())
+          if (t.getRect(find.byWidget(e.widget)) case final r
+              when r.top >= 0 &&
+                  r.top + (r.width * 1.5) <= 1080 &&
+                  r.left >= 0 &&
+                  r.left < 1920)
+            r.top.round(),
+      };
+      expect(whole.length, greaterThanOrEqualTo(2), reason: '$whole');
+
+      // The words stand under the card in the focus only, and are whole up
+      // to the end of the shelf.
+      final name = find.byKey(const ValueKey('tv-dense-name'));
+      expect(name, findsOneWidget);
+      final names = <String>{};
+      for (var i = 0; i < 9; i++) {
+        names.add(t.widget<Text>(name).data!);
+        final r = t.getRect(name);
+        expect(r.left, greaterThanOrEqualTo(0));
+        expect(r.right, lessThanOrEqualTo(1920));
+        // The card and its ring are inside the margins of the page.
+        final card = t.getRect(
+          find.ancestor(of: name, matching: find.byType(PosterCard)).first,
+        );
+        expect(card.left, greaterThanOrEqualTo(70));
+        expect(card.right, lessThanOrEqualTo(1920 - 70));
+        await _press(t, LogicalKeyboardKey.arrowRight);
+        await settle(t, 6);
+        if (name.evaluate().isEmpty) break;
+      }
+      expect(names.length, greaterThan(5));
+      await capture(t, 'dsn-073-dense-$percent-end');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  }
+
+  testWidgets('more shelves: «Up» lights «Details» in the line of facts', (
+    t,
+  ) async {
+    final s = await open(t);
+    await s.tvMode.setDenseHome(true);
+    await settle(t, 10);
+    bool onWord() =>
+        _focus.context!.findAncestorWidgetOfExactType<KFocusable>()?.key ==
+        const ValueKey('tv-first-details');
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    final card = _card();
+    final facts = t.getRect(_key('tv-first-facts'));
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    expect(onWord(), isTrue);
+    await capture(t, 'dsn-065-dense-details');
+    // Beside the facts, and they stand where they were.
+    expect(t.getRect(_key('tv-first-facts')), facts);
+    final word = t.getRect(_key('tv-first-details'));
+    expect(word.left, greaterThan(facts.right));
+    expect(word.center.dy, closeTo(facts.center.dy, 3));
+    // Down is the card, to the side its neighbour.
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    expect(_card(), card);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    expect(_card(), isNot(card));
+    await _press(t, LogicalKeyboardKey.arrowLeft);
+    expect(_card(), card);
+    // Up twice is the menu, from there the card, past the word.
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    final AppShellState shell = t.state(find.byType(AppShell));
+    expect(shell.menuFocus[Section.home]!.hasFocus, isTrue);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    expect(_card(), card);
+    // The next shelf is one «Down» away, and one «Up» back.
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    expect(_card(), isNull);
+    expect(onWord(), isFalse);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    expect(_card(), isNotNull);
+    // «OK» on the word opens the page.
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    expect(onWord(), isTrue);
+    await _press(t, LogicalKeyboardKey.select);
+    await settle(t, 10);
+    expect(find.byType(DetailHero), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('more shelves: every kind of card has the one large name', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540));
+    final s = await demoServices();
+    Widget row(List<Widget> cards) => SizedBox(
+      height: 200,
+      child: ListView(scrollDirection: Axis.horizontal, children: cards),
+    );
+    await t.pumpWidget(
+      Services(
+        services: s,
+        child: FormFactorScope(
+          formFactor: FormFactor.tv,
+          child: MaterialApp(
+            localizationsDelegates: kLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: TvDense(
+                child: Column(
+                  children: [
+                    row([
+                      for (final n in ['A summer by the sea', 'Snow'])
+                        LandscapeCard(
+                          seed: n,
+                          title: n,
+                          subtitle: '12 min',
+                          width: 205,
+                          autofocus: n == 'Snow',
+                          onTap: () {},
+                        ),
+                    ]),
+                    row([
+                      for (final n in ['Night songs', 'Rain'])
+                        AlbumCard(
+                          seed: n,
+                          title: n,
+                          subtitle: 'Somebody',
+                          width: 130,
+                          onTap: () {},
+                        ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(t, 6);
+    final name = find.byKey(const ValueKey('tv-dense-name'));
+    expect(t.widget<Text>(name).data, 'Snow');
+    await _press(t, LogicalKeyboardKey.arrowLeft);
+    await settle(t, 6);
+    expect(t.widget<Text>(name).data, 'A summer by the sea');
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 6);
+    // One name on the page, of the album now.
+    expect(t.widget<Text>(name).data, anyOf('Night songs', 'Rain'));
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('«Up» is the capsule, then the menu; «Down» is the same card', (
     t,
   ) async {
@@ -120,6 +303,71 @@ void main() {
     // From the menu past the capsule.
     await _press(t, LogicalKeyboardKey.arrowDown);
     expect(_card(), card);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  for (final hide in [false, true]) {
+    testWidgets('a show without a picture: the still of the next episode'
+        '${hide ? ' is not shown to who asked not to be told' : ''}', (
+      t,
+    ) async {
+      setSurface(t, const Size(1920, 1080), dpr: 1);
+      final now = DateTime(2026, 11, 20, 12);
+      LibraryItem item(ItemKind kind, String id, [int? episode]) => LibraryItem(
+        id: id,
+        kind: kind,
+        title: 'Long Voyage $id',
+        showId: episode == null ? null : 'show',
+        season: episode == null ? null : 1,
+        episode: episode,
+        filePath: '/media/$id',
+        backdropUrl: episode == null ? null : 'demo:backdrop/$id',
+        durationMs: 44 * 60000,
+        addedAt: now,
+        matchConfidence: .97,
+      );
+      final s = await demoServices(
+        library: FakeLibrary.items(
+          [
+            item(ItemKind.show, 'show'),
+            item(ItemKind.episode, 'e1', 1),
+            item(ItemKind.episode, 'e2', 2),
+          ],
+          progress: [
+            Progress(
+              itemId: 'e1',
+              positionMs: 44 * 60000,
+              durationMs: 44 * 60000,
+              updatedAt: now,
+              watched: true,
+            ),
+          ],
+        ),
+      );
+      await s.setHideSpoilers(hide);
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+      await settle(t, 20);
+      final card = t.widget<TvFirstRow>(_key('tv-home-first')).cards.first;
+      expect(card.id, 'next-e2');
+      expect(card.wideUrl, hide ? isNull : 'demo:backdrop/e2');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  }
+
+  testWidgets('along the row there is one name in every frame', (t) async {
+    await open(t);
+    await _press(t, LogicalKeyboardKey.arrowDown);
+    final cards = t.widget<TvFirstRow>(_key('tv-home-first')).cards;
+    for (var i = 1; i < 4; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pump();
+      for (var f = 0; f < 12; f++) {
+        await t.pump(const Duration(milliseconds: 16));
+        expect(_text(t, 'tv-first-name'), cards[i].title);
+      }
+    }
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });
@@ -268,7 +516,10 @@ void main() {
     await settle(t, 10);
     await capture(t, 'dsn-065-all-card');
     // The picture of a film stays behind it.
-    expect(_key('tv-first-picture-all-started'), findsNothing);
+    expect(
+      t.widget<TvLargePicture>(find.byType(TvLargePicture)).seed,
+      cards[cards.length - 2].seed,
+    );
 
     await _press(t, LogicalKeyboardKey.select);
     await settle(t, 20);

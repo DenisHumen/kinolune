@@ -351,7 +351,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('TV: a quick walk across the tabs leaves the banner', (t) async {
+  testWidgets('TV: the banner is of the show on every tab', (t) async {
     final s = await _services();
     await _open(t, s, ff: FormFactor.tv, size: const Size(960, 540));
     final tab1 = find.byKey(const ValueKey('show-season-1'));
@@ -365,8 +365,8 @@ void main() {
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await t.pump(const Duration(milliseconds: 200));
-    expect(_backdrops(t), {'demo:s1-backdrop': 1.0});
-    // DSN-067: the season opens where the focus has stopped, without OK.
+    expect(_backdrops(t), {_showBackdrop: 1.0});
+    // DSN-067: Home showed it, and it stays; the stills are the episodes'.
     await settle(t, 12);
     await _scrollTop(t);
     expect(_backdrops(t), {_showBackdrop: 1.0});
