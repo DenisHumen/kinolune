@@ -190,7 +190,13 @@ class DetailFacts extends StatelessWidget {
     this.facts = const [],
     this.badges = const [],
     this.ratings = const [],
+    this.waits = false,
   });
+
+  /// Quality and ratings are being read: on a phone, where they are a line of
+  /// their own, its place is kept.
+  final bool waits;
+
   final Key factsKey;
   final List<String> facts;
   final List<String> badges;
@@ -198,12 +204,16 @@ class DetailFacts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (facts.isEmpty && badges.isEmpty && ratings.isEmpty) {
+    final compact = KDensity.of(context).isCompact(context);
+    if (facts.isEmpty &&
+        badges.isEmpty &&
+        ratings.isEmpty &&
+        !(waits && compact)) {
       return const SizedBox.shrink();
     }
     // UI-072: on a phone the facts are one line of text (two at most)
     // instead of up to four rows of chips; quality and ratings stay chips.
-    if (KDensity.of(context).isCompact(context)) {
+    if (compact) {
       return Column(
         key: factsKey,
         mainAxisSize: MainAxisSize.min,
@@ -225,6 +235,25 @@ class DetailFacts extends StatelessWidget {
                 for (final b in badges) TechBadge(b),
                 ...ratingChips(context, ratings),
               ],
+            ),
+          ] else if (waits) ...[
+            if (facts.isNotEmpty) const SizedBox(height: 8),
+            PaWaiting(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  for (var i = 0; i < 3; i++)
+                    const Stack(
+                      children: [
+                        WaitingRoom(
+                          child: TechBadge('1080p'), // l10n-ignore
+                        ),
+                        Positioned.fill(child: WaitingShape(radius: 6)),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ],
         ],

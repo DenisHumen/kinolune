@@ -147,6 +147,9 @@ class _ShowDetailState extends State<_ShowDetail> {
 
   /// Probe data and resume source of the target episode, by its id.
   String? _targetId;
+
+  /// The episode [_targetTech] was read for.
+  String? _techRead;
   TechInfo? _targetTech;
   String? _resumeDevice;
 
@@ -458,6 +461,7 @@ class _ShowDetailState extends State<_ShowDetail> {
       if (!mounted || _targetId != id) return;
       setState(() {
         _targetTech = tech;
+        _techRead = id;
         _resumeDevice = device;
       });
     }());
@@ -912,6 +916,10 @@ class _ShowDetailState extends State<_ShowDetail> {
             facts: meta,
             badges: badges,
             ratings: details.ratings,
+            waits:
+                waits ||
+                !_detailsRead ||
+                (target != null && _techRead != target.episode.item.id),
           ),
           // META-042: how a title nothing else knew was recognised.
           if (details.recognizedByFrames) ...[

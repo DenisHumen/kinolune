@@ -488,6 +488,7 @@ class _MovieDetailState extends State<_MovieDetail> {
             facts: meta,
             badges: badges,
             ratings: details.ratings,
+            waits: !_read,
           ),
           // META-042: how a title nothing else knew was recognised.
           if (details.recognizedByFrames) ...[
