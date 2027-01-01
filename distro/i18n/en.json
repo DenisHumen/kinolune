@@ -424,6 +424,8 @@
   "task.k.wifi_forget": "Wi-Fi network forgotten",
   "task.k.ssh_key_add": "Add an SSH key",
   "task.k.ssh_key_remove": "Remove an SSH key",
+  "task.k.user_folders": "Change a person's access to folders",
+  "task.k.user_sign_out": "Sign a person out everywhere",
   "task.k.power": "Server power",
   "task.k.update_check": "Update check",
   "task.k.update_download": "Update download",

@@ -424,6 +424,8 @@
   "task.k.wifi_forget": "Забуто мережу Wi-Fi",
   "task.k.ssh_key_add": "Додати ключ SSH",
   "task.k.ssh_key_remove": "Прибрати ключ SSH",
+  "task.k.user_folders": "Змінити доступ людини до папок",
+  "task.k.user_sign_out": "Вийти на всіх пристроях людини",
   "task.k.power": "Живлення сервера",
   "task.k.update_check": "Перевірка оновлень",
   "task.k.update_download": "Завантаження оновлення",

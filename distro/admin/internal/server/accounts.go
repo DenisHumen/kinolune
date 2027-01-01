@@ -169,12 +169,14 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request, sess *auth.S
 		Password      string `json:"password"`
 		Admin         bool   `json:"admin"`
 		AdminPassword string `json:"admin_password"`
+		// Folders: access by id, from the first minute (DIST-075).
+		Folders map[string]string `json:"folders"`
 	}
 	if !readJSON(w, r, &req) || !validName(w, req.Username) {
 		return
 	}
 	if _, ok := s.doAsAdmin(w, r, sess, privhelper.Request{Op: privhelper.OpUserCreate, ActorPassword: req.AdminPassword,
-		User: req.Username, FullName: req.FullName, Password: req.Password, Admin: &req.Admin}); !ok {
+		User: req.Username, FullName: req.FullName, Password: req.Password, Admin: &req.Admin, Access: req.Folders}); !ok {
 		return
 	}
 	u, ok := s.findUser(w, r, sess, req.Username)

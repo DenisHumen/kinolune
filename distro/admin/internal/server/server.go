@@ -270,6 +270,9 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/v1/users/{name}/password", s.admin(s.setUserPassword))
 	m.HandleFunc("PUT /api/v1/users/{name}/admin", s.admin(s.setUserAdmin))
 	m.HandleFunc("DELETE /api/v1/users/{name}", s.admin(s.deleteUser))
+	m.HandleFunc("PUT /api/v1/users/{name}/folders", s.admin(s.setUserFolders))
+	m.HandleFunc("GET /api/v1/users/{name}/computers", s.admin(s.userComputers))
+	m.HandleFunc("POST /api/v1/users/{name}/sign-out", s.admin(s.signOutUser))
 
 	m.HandleFunc("GET /api/v1/sharing", s.admin(s.sharing))
 	m.HandleFunc("PUT /api/v1/sharing", s.admin(s.setSharing))
