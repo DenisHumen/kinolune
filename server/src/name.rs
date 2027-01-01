@@ -147,7 +147,9 @@ pub(crate) async fn get(
     State(name): State<ServerName>,
     who: Option<Extension<Principal>>,
 ) -> Result<Json<ServerNameBody>, AuthError> {
-    who.ok_or(AuthError::Unauthorized("sign-in required"))?;
+    let Some(_) = who else {
+        return Err(AuthError::Unauthorized("sign-in required"));
+    };
     Ok(Json(ServerNameBody { name: name.get() }))
 }
 
