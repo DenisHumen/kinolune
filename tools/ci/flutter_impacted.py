@@ -131,6 +131,7 @@ GLOBAL_PATHS = (
     "clients/flutter/app/assets/",
     "tools/ci/flutter_impacted.py",
     "tools/ci/flutter_shard.py",
+    "tools/ci/flutter-check.sh",
     "tools/ci/flutter-test-timings.tsv",
     "tools/ci/quarantine.py",
     "tools/ci/quarantine.txt",

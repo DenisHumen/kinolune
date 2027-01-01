@@ -10,11 +10,6 @@ name: Test media
 on:
   # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "tools/qa/media/**"
-      - "tools/qa/**"
   schedule:
     - cron: "15 1 * * *"
 

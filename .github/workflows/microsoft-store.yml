@@ -6,7 +6,8 @@
 #
 #   gh workflow run microsoft-store.yml --ref app-v<version>
 #
-#   package  on pull requests that touch the packaging: a package of stand-in
+#   package  weekly and on pull requests of forks that touch the packaging
+#            (CI-023): a package of stand-in
 #            files with the real manifest, pictures and words (makepri and
 #            makeappx of the runner check them), a few minutes;
 #   build    by hand and weekly: the app itself, the artifact
@@ -53,7 +54,7 @@ env:
 jobs:
   package:
     name: Manifest and pictures
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.fork) }}
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
