@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // SUB-052: the person signed in in the browser of this computer. The app comes
-// over it, or its button on the taskbar asks for a look where the system does
-// not let a window jump up.
+// over it; where the system keeps the keyboard in the browser, its button on
+// the taskbar asks for a look.
 
 import 'dart:async';
 

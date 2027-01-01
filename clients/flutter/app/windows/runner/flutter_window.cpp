@@ -88,8 +88,9 @@ SystemMediaInfo MediaInfoOf(const flutter::EncodableMap& map) {
 }
 
 // The window over the browser the person has just signed in with. Windows
-// gives the foreground only to whoever was pressed last; then the button on
-// the taskbar blinks until somebody comes.
+// gives the foreground only to whoever was pressed last; then the window goes
+// over the others without taking the keyboard, and its button on the taskbar
+// blinks until somebody comes.
 void ComeForward(HWND window) {
   if (::IsIconic(window)) {
     ::ShowWindow(window, SW_RESTORE);
@@ -97,6 +98,12 @@ void ComeForward(HWND window) {
   if (::SetForegroundWindow(window) &&
       ::GetForegroundWindow() == window) {
     return;
+  }
+  // A small window over the others (PLAY-DSK-005) is there already.
+  if ((::GetWindowLongPtr(window, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0) {
+    constexpr UINT kStay = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    ::SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, kStay);
+    ::SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, kStay);
   }
   FLASHWINFO flash{};
   flash.cbSize = sizeof(flash);
