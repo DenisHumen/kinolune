@@ -417,6 +417,8 @@
   "task.k.disk_spare": "Запасной диск",
   "task.k.disk_bays": "Номера отсеков",
   "task.k.notify": "Настройки уведомлений",
+  "task.k.user_folders": "Изменить доступ человека к папкам",
+  "task.k.user_sign_out": "Выйти на всех устройствах человека",
   "task.k.power": "Питание сервера",
   "task.k.update_check": "Проверка обновлений",
   "task.k.update_download": "Загрузка обновления",

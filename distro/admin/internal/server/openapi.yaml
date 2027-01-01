@@ -344,7 +344,7 @@ components:
       required: [id, kind, start, state]
       properties:
         id: {type: string}
-        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, user_folders, user_sign_out, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
@@ -556,6 +556,10 @@ components:
             dir: {type: string, description: "folder in `<pool>/shares`; stays when the name changes"}
             move_to: {type: string, description: "the pool the files are being copied to; read-only meanwhile"}
             move_error: {type: string, enum: [no_room, failed], description: "why the last move did not happen"}
+    FolderAccess:
+      type: object
+      description: Access by the id of a folder; empty is "like everybody". Folders that are not named stay as they are
+      additionalProperties: {type: string, enum: ["", none, read, write]}
     SSH:
       type: object
       properties:
@@ -1151,6 +1155,7 @@ paths:
                 full_name: {type: string, maxLength: 64}
                 password: {type: string, minLength: 8}
                 admin: {type: boolean, default: false}
+                folders: {$ref: "#/components/schemas/FolderAccess"}
                 admin_password: {$ref: "#/components/schemas/AdminPassword"}
       responses:
         "201":
@@ -1183,6 +1188,81 @@ paths:
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/users/{name}/folders:
+    parameters:
+      - {name: name, in: path, required: true, schema: {type: string}}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Access of a person to many shared folders in one step (DIST-075)
+      description: |
+        Works at once, also in a folder that is open now - the computers of
+        this person are disconnected and connect again by themselves. A
+        mistake in one folder changes none.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folders]
+              properties:
+                folders: {$ref: "#/components/schemas/FolderAccess"}
+      responses:
+        "200":
+          description: The shares as they are now
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sharing"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/users/{name}/computers:
+    parameters:
+      - {name: name, in: path, required: true, schema: {type: string}}
+    get:
+      summary: The computers of a person that are connected to the shared folders now (DIST-075)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [computers]
+                properties:
+                  computers:
+                    type: array
+                    items:
+                      type: object
+                      required: [user, addr, folders]
+                      properties:
+                        user: {type: string}
+                        addr: {type: string}
+                        name: {type: string, description: as the computer calls itself}
+                        since: {type: string, format: date-time}
+                        folders: {type: array, items: {type: string}}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/users/{name}/sign-out:
+    parameters:
+      - {name: name, in: path, required: true, schema: {type: string}}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Sign a person out everywhere but in the browser that asks (DIST-075)
+      description: |
+        The web control, the shared folders and the devices of the media
+        server. A computer that keeps the password connects to the folders
+        again by itself; to keep somebody out, set a new password.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ended: {type: integer, description: sessions of the web control}
+                  media: {type: boolean, description: "false - the media server did not answer, its devices are still signed in"}
+        "404": {$ref: "#/components/responses/Error"}
   /api/v1/users/{name}/password:
     parameters:
       - {name: name, in: path, required: true, schema: {type: string}}

@@ -17,6 +17,7 @@ package privhelper
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode"
@@ -237,8 +239,16 @@ func (ExecRunner) Run(ctx context.Context, stdin, name string, args ...string) (
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin", "LANG=C.UTF-8"}
-	out, err := cmd.CombinedOutput()
+	// What a command says besides its answer must not get into the answer:
+	// smbstatus warns about the network this unit has not, and its JSON could
+	// not be read (DIST-075).
+	var answer, all bytes.Buffer
+	both := &lockedWriter{w: &all}
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&answer, both), both
+	err := cmd.Run()
+	out := answer.Bytes()
 	if err != nil {
+		out = all.Bytes()
 		msg := strings.TrimSpace(string(out))
 		if len(msg) > 400 {
 			msg = msg[:400]
@@ -246,6 +256,18 @@ func (ExecRunner) Run(ctx context.Context, stdin, name string, args ...string) (
 		return string(out), fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, msg)
 	}
 	return string(out), nil
+}
+
+// lockedWriter: the two outputs of a command come from two goroutines.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(b)
 }
 
 // Paths of the files the helper reads and writes.
@@ -595,6 +617,7 @@ func sessionPIDs(out, user string) []int {
 		} `json:"sessions"`
 	}
 	if err := json.Unmarshal([]byte(out), &st); err != nil {
+		slog.Warn("smbstatus: no answer that can be read, old connections go on", "err", err)
 		return nil
 	}
 	var pids []int

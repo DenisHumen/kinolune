@@ -417,6 +417,8 @@
   "task.k.disk_spare": "Spare disk",
   "task.k.disk_bays": "Numbers of the bays",
   "task.k.notify": "Settings of notices",
+  "task.k.user_folders": "Change a person's access to folders",
+  "task.k.user_sign_out": "Sign a person out everywhere",
   "task.k.power": "Server power",
   "task.k.update_check": "Update check",
   "task.k.update_download": "Update download",

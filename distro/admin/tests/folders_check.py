@@ -264,6 +264,63 @@ def main():
     testparm()
     ok("removal keeps the files, a new folder can take them; with the password they are erased")
 
+    # --- the page of a person (DIST-075) ------------------------------------------------------------
+    PW["dina"] = "Dina-pass-1"
+    for name in ("Albums", "Papers"):
+        good(ask(STORAGE, "folder_create", folder={**spec, "name": name, "everyone": "none", "people": {"carl": "read"}}), name)
+    albums, papers = folder("Albums")[0]["id"], folder("Papers")[0]["id"]
+    good(ask(PRIV, "user_create", user="dina", password=PW["dina"], admin=False, access={albums: "write"}, **ADMIN), "create dina")
+    may("dina", "put v1 album.txt", "a folder given with the account", "Albums")
+    may_not("dina", "ls", "a folder that was not given", "Papers")
+    # A folder that is open on a computer: smbclient stays connected.
+    def stays(user, share):
+        p = subprocess.Popen(["smbclient", f"//127.0.0.1/{share}", "-U", f"{user}%{PW[user]}", "-m", "SMB3"],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p.stdin.write("ls\n")
+        p.stdin.flush()
+        time.sleep(1.5)
+        return p
+
+    def goes_on(p, cmd):
+        try:
+            out = p.communicate(cmd + "\nexit\n", timeout=20)[0]
+        except BrokenPipeError:
+            return ""
+        return out
+
+    dina, carl = stays("dina", "Albums"), stays("carl", "Albums")
+    r = good(ask(PRIV, "user_smb", user="dina"), "user_smb")
+    if len(r["smb"]) != 1 or r["smb"][0]["folders"] != ["Albums"] or r["smb"][0]["addr"] != "127.0.0.1" or not r["smb"][0].get("since"):
+        fail(f"the computers of dina: {r}")
+    good(ask(PRIV, "user_folders", user="dina", access={albums: "none", papers: "read"}), "user_folders")
+    out = goes_on(dina, "get album.txt got-late")
+    if os.path.exists("got-late"):
+        fail(f"a folder that was open still gives its files: {out}")
+    out = goes_on(carl, "ls")
+    if "NT_STATUS" in out or "blocks" not in out:
+        fail(f"carl was disconnected too: {out}")
+    may_not("dina", "ls", "a folder that was taken away", "Albums")
+    may("dina", "ls", "a folder that was given", "Papers")
+    may_not("dina", "put v1 evil.txt", "only reading", "Papers")
+    if ask(PRIV, "user_folders", user="dina", access={papers: "write", "0123456789ab": "read"}).get("error") != "not_found" or folder("Papers")[0]["people"].get("dina") != "read":
+        fail("half of a wrong request was done")
+    dina = stays("dina", "Papers")
+    good(ask(PRIV, "user_smb_end", user="dina"), "user_smb_end")
+    if ask(PRIV, "user_smb", user="dina").get("smb"):
+        fail("dina is still connected")
+    goes_on(dina, "ls")
+    # A new password ends what was opened with the old one.
+    dina, before = stays("dina", "Papers"), PW["dina"]
+    PW["dina"] = "Dina-pass-2"
+    good(ask(PRIV, "user_password", user="dina", password=PW["dina"], **ADMIN), "user_password")
+    if ask(PRIV, "user_smb", user="dina").get("smb"):
+        fail("the connection of the old password goes on")
+    goes_on(dina, "ls")
+    may("dina", "ls", "the new password", "Papers")
+    PW["dina"] = before
+    may_not("dina", "ls", "the old password", "Papers")
+    ok("a new person has their folders at once; access taken away ends what is open, for nobody else")
+
     # --- a deleted user ----------------------------------------------------------------------------
     good(ask(STORAGE, "folder_create", folder={**spec, "everyone": "none", "people": {"boris": "write"}}), "one more")
     good(ask(PRIV, "user_delete", user="boris", **ADMIN), "delete boris")
