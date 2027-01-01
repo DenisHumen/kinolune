@@ -155,6 +155,12 @@ struct Me {
     method: String,
 }
 
+/// The server did not sign this device in.
+pub(crate) struct Refused {
+    /// It is of a version that cannot do it at all.
+    pub too_old: bool,
+}
+
 /// How a client signs in without a password.
 #[derive(Clone)]
 pub(crate) struct DeviceSignIn {
@@ -204,10 +210,13 @@ impl Client {
         }
     }
 
-    /// Tokens by the key of this device. `Ok(None)`: not in the server's
+    /// Tokens by the key of this device. `Ok(Err(_))`: not in the server's
     /// family, the account does not allow it, or an older server; the
     /// password is needed then.
-    pub(crate) fn device_tokens(&self, sign_in: &DeviceSignIn) -> Result<Option<Tokens>> {
+    pub(crate) fn device_tokens(
+        &self,
+        sign_in: &DeviceSignIn,
+    ) -> Result<std::result::Result<Tokens, Refused>> {
         let refused = |e: &Error| {
             matches!(
                 e,
@@ -218,11 +227,13 @@ impl Client {
             )
         };
         let asked: Challenge = match self.post_open("/api/v1/auth/challenge", String::new()) {
-            Err(e) if refused(&e) => return Ok(None),
+            Err(e) if refused(&e) => return Ok(Err(Refused { too_old: true })),
             other => other?,
         };
+        // A server that signs devices in proves its certificate first.
+        let too_old = asked.sig.is_none() && self.pinned.is_some();
         let Some(proof) = self.device_proof(&sign_in.prove, &asked, &sign_in.user) else {
-            return Ok(None);
+            return Ok(Err(Refused { too_old }));
         };
         let body = serde_json::json!({
             "device_id": proof.device_id,
@@ -233,8 +244,8 @@ impl Client {
             "user": sign_in.user,
         });
         match self.post_open("/api/v1/auth/device", body.to_string()) {
-            Err(e) if refused(&e) => Ok(None),
-            other => other.map(Some),
+            Err(e) if refused(&e) => Ok(Err(Refused { too_old })),
+            other => other.map(Ok),
         }
     }
 

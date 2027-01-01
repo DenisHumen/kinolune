@@ -44,6 +44,7 @@ import '../widgets/hero_scrim.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
 import '../widgets/k_panel.dart';
+import '../widgets/library_empty_reason.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/named_field.dart';
 import '../widgets/poster_art.dart';
@@ -1226,38 +1227,61 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             const SliverToBoxAdapter(child: SizedBox.shrink())
           else if (total == 0)
             EmptySliver(
-              child: EmptyState(
-                icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
-                art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
-                title: _filter.isEmpty
-                    ? (movies ? l.libraryNoMovies : l.libraryNoShows)
-                    : l.libraryNoMatches,
-                message: !_filter.isEmpty
-                    ? null
-                    : (_services.profileControl.restricted
-                          ? l.profilesKidEmptyHint
-                          : l.libraryEmptyHint),
-                // UI-042: back to what was found on the network.
-                action: _filter.isEmpty && !_services.profileControl.restricted
-                    ? Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 20,
-                        runSpacing: 10,
-                        children: [
-                          // The one thing to do from a sofa is said whole.
-                          if (d.isTv)
-                            KButton(
-                              key: const ValueKey('library-add-source'),
-                              label: l.homeAddSource,
-                              icon: Icons.add_rounded,
-                              onPressed: () => showAddSourceDialog(context),
-                            ),
-                          const FindSourcesButton(
-                            key: ValueKey('library-find-sources'),
-                          ),
-                        ],
-                      )
-                    : null,
+              // The scan goes on while the page is open.
+              child: ListenableBuilder(
+                listenable: _services,
+                builder: (context, _) {
+                  final why =
+                      _filter.isEmpty && !_services.profileControl.restricted
+                      ? whyLibraryEmpty(_services, l)
+                      : null;
+                  // Without trouble it may have only the other kind.
+                  final told = why != null && (why.trouble || why.searching)
+                      ? why
+                      : null;
+                  return EmptyState(
+                    icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
+                    art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
+                    title:
+                        told?.title ??
+                        (_filter.isEmpty
+                            ? (movies ? l.libraryNoMovies : l.libraryNoShows)
+                            : l.libraryNoMatches),
+                    message:
+                        told?.message ??
+                        (!_filter.isEmpty
+                            ? null
+                            : (_services.profileControl.restricted
+                                  ? l.profilesKidEmptyHint
+                                  : why != null
+                                  ? l.homeEmptyNothingHint
+                                  : l.libraryEmptyHint)),
+                    // UI-042: back to what was found on the network.
+                    action:
+                        !(told?.searching ?? false) &&
+                            _filter.isEmpty &&
+                            !_services.profileControl.restricted
+                        ? Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 20,
+                            runSpacing: 10,
+                            children: [
+                              // The one thing to do from a sofa is said whole.
+                              if (d.isTv)
+                                KButton(
+                                  key: const ValueKey('library-add-source'),
+                                  label: l.homeAddSource,
+                                  icon: Icons.add_rounded,
+                                  onPressed: () => showAddSourceDialog(context),
+                                ),
+                              const FindSourcesButton(
+                                key: ValueKey('library-find-sources'),
+                              ),
+                            ],
+                          )
+                        : null,
+                  );
+                },
               ),
             )
           else
