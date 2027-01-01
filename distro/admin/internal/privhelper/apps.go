@@ -5,6 +5,7 @@ package privhelper
 import (
 	"context"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/apps"
@@ -30,12 +31,14 @@ const (
 	OpAppLogs   = "app_logs"
 	// OpAppSecrets shows the passwords of an app to whoever gives theirs.
 	OpAppSecrets = "app_secrets"
+	// OpApp is the record of one app, with its Compose text.
+	OpApp = "app"
 )
 
 // AppOps are done by the apps helper: it writes units and asks systemd; the
 // containers themselves are started by systemd, and the long work is a job.
 var AppOps = []string{OpApps, OpAppInstall, OpAppAdopt, OpAppSet, OpAppPower, OpAppAutostart, OpAppUpdate, OpAppUndo, OpAppCancel,
-	OpAppMove, OpAppRemove, OpAppLogs, OpAppSecrets}
+	OpAppMove, OpAppRemove, OpAppLogs, OpAppSecrets, OpApp}
 
 // AppRequest are the arguments of AppOps.
 type AppRequest struct {
@@ -56,6 +59,7 @@ type AppState struct {
 
 // Apps is the manager of the apps.
 func (h *Helper) Apps() (*apps.Manager, error) {
+	_, localTime := os.Stat("/etc/localtime")
 	if h.AppManager != nil {
 		return h.AppManager, nil
 	}
@@ -68,6 +72,7 @@ func (h *Helper) Apps() (*apps.Manager, error) {
 		Render: apps.RenderConfig{
 			Quadlets: "/etc/containers/systemd/kinolune", Units: h.Storage.Units, State: "/var/lib/alpha/apps",
 			Pools: h.Storage.Pools, Folders: "/run/kinolune-apps", Helper: "/usr/libexec/alpha/alpha-admin-priv", PeopleID: people,
+			LocalTime: localTime == nil,
 		},
 		Roots:    apps.FolderRoots{Media: h.Storage.Media, Pools: h.Storage.Pools},
 		Lock:     "/run/alpha-admin/apps.lock",
@@ -106,6 +111,9 @@ func (h *Helper) appOp(ctx context.Context, req Request) (Response, error) {
 	var a apps.App
 	var resp Response
 	switch req.Op {
+	case OpApp:
+		a, err = m.Load(q.ID)
+		a = a.Hide()
 	case OpAppInstall:
 		a, err = m.Install(ctx, *q.App)
 	case OpAppAdopt:

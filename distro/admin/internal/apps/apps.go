@@ -30,6 +30,10 @@ type App struct {
 	Pool     string    `json:"pool"`
 	Services []Service `json:"services"`
 	Web      *Web      `json:"web,omitempty"`
+	// Source: the Compose file it was made from, without passwords (see
+	// Masked). Only what the form does not know is taken from it, comments and
+	// other lines: what runs is in Services.
+	Source string `json:"source,omitempty"`
 	// Secrets that stand in commands and health checks, as ${secret:NAME}.
 	Secrets []Env `json:"secrets,omitempty"`
 	// Machine it was installed on (a hash). A record on a disk of another
@@ -613,6 +617,25 @@ func (a App) Hide() App {
 		a.Services[i].Env = hidden(a.Services[i].Env)
 	}
 	return a
+}
+
+// Masked is the Compose text of an app without its passwords: those of text
+// too, which may stand in a comment.
+func (a App) Masked(text string) string {
+	out, whole := WriteCompose([]byte(text), a.Hide())
+	secret := slices.Clone(a.Secrets)
+	for _, s := range a.Services {
+		secret = append(secret, s.Env...)
+	}
+	for _, e := range secret {
+		if whole && e.Secret && len(e.Value) >= 4 && strings.Contains(string(out), e.Value) {
+			out, whole = WriteCompose(nil, a.Hide())
+		}
+	}
+	if !whole {
+		return "" // nothing to keep
+	}
+	return string(out)
 }
 
 func hidden(list []Env) []Env {

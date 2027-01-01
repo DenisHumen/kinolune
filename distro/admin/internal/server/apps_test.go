@@ -46,6 +46,23 @@ func TestAppsAPI(t *testing.T) {
 		t.Fatal("reading a file must not reach the helper")
 	}
 
+	// The form back into the text: the comment stays.
+	src := "services:\n  web:\n    image: docker.io/library/nginx:1 # mine\n"
+	form := map[string]any{"services": []any{map[string]any{"name": "web", "image": "docker.io/library/nginx:2"}}}
+	r = c.do("POST", "/api/v1/apps/compose/text", map[string]any{"text": src, "app": form})
+	want(t, r, 200, "")
+	if r.body["whole"] != true || r.body["text"] != strings.Replace(src, "nginx:1", "nginx:2", 1) {
+		t.Fatalf("%s", r.raw)
+	}
+	f.resp = privhelper.Response{App: &apps.App{ID: "notes", Source: src, Services: []apps.Service{{Name: "web", Image: "docker.io/library/nginx:3"}}}}
+	r = c.do("GET", "/api/v1/apps/notes/compose", nil)
+	want(t, r, 200, "")
+	if f.last.Op != privhelper.OpApp || r.body["text"] != strings.Replace(src, "nginx:1", "nginx:3", 1) {
+		t.Fatalf("%s", r.raw)
+	}
+	want(t, c.do("GET", "/api/v1/apps/-rf/compose", nil), 404, "not_found")
+	f.resp = privhelper.Response{App: &apps.App{ID: "notes"}}
+
 	// Installing: from the catalog, a record, and data that was left.
 	want(t, c.do("POST", "/api/v1/apps", map[string]any{"pool": "tank"}), 400, "bad_request")
 	want(t, c.do("POST", "/api/v1/apps", map[string]any{"pool": "tank", "catalog": "no-such"}), 404, "not_found")
@@ -53,11 +70,13 @@ func TestAppsAPI(t *testing.T) {
 	if q := f.last.App; f.last.Op != privhelper.OpAppInstall || q.App.Catalog != "uptime-kuma" || q.App.Pool != "tank" || q.App.Title != "Мои сайты" {
 		t.Fatalf("%+v", f.last.App)
 	}
-	own := map[string]any{"title": "Mine", "catalog": "immich", "pool": "other", "services": []any{map[string]any{"name": "web", "image": "docker.io/library/nginx:1",
+	own := map[string]any{"source": "services:\n  web: # page\n    image: docker.io/library/nginx:1\n    environment:\n      KEY: top-secret\n", "title": "Mine", "catalog": "immich", "pool": "other", "services": []any{map[string]any{"name": "web", "image": "docker.io/library/nginx:1",
 		"env": []any{map[string]any{"name": "KEY", "value": "top-secret", "secret": true}}}}}
 	want(t, c.do("POST", "/api/v1/apps", map[string]any{"pool": "tank", "app": own}), 202, "")
 	if q := f.last.App; q.App.Catalog != "" || q.App.Pool != "tank" || q.App.Services[0].Env[0].Value != "top-secret" {
 		t.Fatalf("a person's own app must not pass for one of the catalog: %+v", q.App)
+	} else if !strings.Contains(q.App.Source, "# page") || strings.Contains(q.App.Source, "top-secret") {
+		t.Fatalf("the kept text: %s", q.App.Source)
 	}
 	want(t, c.do("POST", "/api/v1/apps", map[string]any{"pool": "tank", "left": "notes"}), 202, "")
 	if f.last.Op != privhelper.OpAppAdopt || f.last.App.ID != "notes" || f.last.App.Pool != "tank" {
@@ -123,7 +142,7 @@ func TestAppsAPI(t *testing.T) {
 // Every route is described.
 func TestOpenAPICoversApps(t *testing.T) {
 	doc := string(OpenAPI())
-	for _, p := range []string{"/api/v1/apps", "/api/v1/apps/catalog", "/api/v1/apps/compose", "/api/v1/apps/{id}", "/api/v1/apps/{id}/{action}", "/api/v1/apps/{id}/log"} {
+	for _, p := range []string{"/api/v1/apps", "/api/v1/apps/catalog", "/api/v1/apps/compose", "/api/v1/apps/compose/text", "/api/v1/apps/{id}/compose", "/api/v1/apps/{id}", "/api/v1/apps/{id}/{action}", "/api/v1/apps/{id}/log"} {
 		if !regexp.MustCompile(`(?m)^  ` + regexp.QuoteMeta(p) + `:$`).MatchString(doc) {
 			t.Errorf("openapi.yaml lacks %s", p)
 		}
@@ -255,6 +274,7 @@ func (d *demoApps) Do(_ context.Context, req privhelper.Request) (privhelper.Res
 		}
 		work(v, "removing")
 		return privhelper.Response{}, nil
+	case privhelper.OpApp: // as it is
 	case privhelper.OpAppSecrets:
 		return privhelper.Response{Secrets: map[string]string{"database/POSTGRES_PASSWORD": "demo-only-password"}}, nil
 	case privhelper.OpAppLogs:

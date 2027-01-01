@@ -51,7 +51,7 @@ func newSystem(t *testing.T) *system {
 	}
 	s.m = &Manager{
 		Run:      s,
-		Render:   RenderConfig{Quadlets: filepath.Join(dir, "quadlets"), Units: filepath.Join(dir, "units"), State: filepath.Join(dir, "state"), Pools: filepath.Join(dir, "pools"), Folders: filepath.Join(dir, "run"), Helper: "helper", PeopleID: 990},
+		Render:   RenderConfig{Quadlets: filepath.Join(dir, "quadlets"), Units: filepath.Join(dir, "units"), State: filepath.Join(dir, "state"), Pools: filepath.Join(dir, "pools"), Folders: filepath.Join(dir, "run"), Helper: "helper", PeopleID: 990, LocalTime: true},
 		Roots:    FolderRoots{Media: filepath.Join(dir, "media"), Pools: filepath.Join(dir, "pools")},
 		Lock:     filepath.Join(dir, "lock"),
 		Registry: s,

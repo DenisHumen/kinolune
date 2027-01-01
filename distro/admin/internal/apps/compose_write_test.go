@@ -184,3 +184,37 @@ func TestBytesOf(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// The text beside an app has no password of it, wherever it stood.
+func TestMasked(t *testing.T) {
+	src := `# mine, the old password was hunter22
+services:
+  web:
+    image: x # keep
+    environment:
+      DATABASE_URL: postgres://u:${DB_PASSWORD}@db/x
+      API_KEY: abcdef
+    command: redis-server --requirepass r3d1s-pw
+    labels: [a.b=c]
+`
+	c, err := ParseCompose([]byte(src), map[string]string{"DB_PASSWORD": "s3cret-pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := c.App
+	out := a.Masked(src)
+	if strings.Contains(out, "abcdef") || strings.Contains(out, "s3cret") || !strings.Contains(out, "# keep") || !strings.Contains(out, "a.b=c") {
+		t.Errorf("%s", out)
+	}
+	// What comes back from it still has them.
+	again, err := ParseCompose([]byte(out), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := again.App; b.Keep(a) || b.Services[0].Env[1].Value != "abcdef" || b.Services[0].Env[0].Value != "postgres://u:s3cret-pw@db/x" {
+		t.Errorf("%+v", b)
+	}
+	if out := a.Masked(strings.Replace(src, "hunter22", "abcdef", 1)); out != "" {
+		t.Errorf("a password in a comment: %s", out)
+	}
+}

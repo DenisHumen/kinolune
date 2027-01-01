@@ -17,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 )
@@ -245,7 +246,9 @@ func (m *Manager) List(ctx context.Context) []View {
 	units := m.units(ctx, all)
 	out := make([]View, 0, len(all))
 	for _, a := range all {
-		out = append(out, View{App: a.Hide(), Status: m.status(a, units)})
+		v := View{App: a.Hide(), Status: m.status(a, units)}
+		v.Source = "" // long, and asked for every few seconds; see Load
+		out = append(out, v)
 	}
 	return out
 }
@@ -541,6 +544,9 @@ func (m *Manager) check(a *App) error {
 		}
 	}
 	problems := a.Check(m.Roots)
+	if len(a.Source) > maxCompose || !utf8.ValidString(a.Source) {
+		problems = append(problems, Problem{Where: "source", Code: "too_long", Fatal: true})
+	}
 	taken := m.taken(a.ID)
 	for _, s := range a.Services {
 		for j, p := range s.Ports {
@@ -893,6 +899,10 @@ type Line struct {
 
 // Logs are the last lines of an app, or of one service.
 func (m *Manager) Logs(ctx context.Context, id, service string, n int) ([]Line, error) {
+	return m.logs(ctx, id, service, n, time.Time{})
+}
+
+func (m *Manager) logs(ctx context.Context, id, service string, n int, since time.Time) ([]Line, error) {
 	a, err := m.Load(id)
 	if err != nil {
 		return nil, err
@@ -905,6 +915,9 @@ func (m *Manager) Logs(ctx context.Context, id, service string, n int) ([]Line, 
 	}
 	if len(args) == 3 {
 		return nil, refuse("not_found", "")
+	}
+	if !since.IsZero() {
+		args = append(args, fmt.Sprintf("--since=@%d", since.Unix()))
 	}
 	text, err := m.Run.Run(ctx, "", "journalctl", args...)
 	if err != nil {
@@ -1117,7 +1130,7 @@ func (m *Manager) lastWords(ctx context.Context, a App, st Status) string {
 		if st.Services[s.Name].State == "running" {
 			continue
 		}
-		lines, _ := m.Logs(ctx, a.ID, s.Name, 12)
+		lines, _ := m.logs(ctx, a.ID, s.Name, 12, a.Since) // not of an app that had this name before
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s:", s.Name)
 		for _, l := range lines {

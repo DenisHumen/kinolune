@@ -56,6 +56,34 @@ func (s *Server) readCompose(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 	writeJSON(w, http.StatusOK, c)
 }
 
+// writeCompose puts what was changed in the form into the text, and leaves
+// every other line of it as it is (DIST-054).
+func (s *Server) writeCompose(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
+	var req struct {
+		App  apps.App `json:"app"`
+		Text string   `json:"text"`
+	}
+	if !readLongJSON(w, r, &req, 2*maxCompose) {
+		return
+	}
+	out, whole := apps.WriteCompose([]byte(req.Text), req.App)
+	writeJSON(w, http.StatusOK, map[string]any{"text": string(out), "whole": whole})
+}
+
+// appCompose is an installed app as a Compose file.
+func (s *Server) appCompose(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	id, ok := appID(w, r)
+	if !ok {
+		return
+	}
+	resp, ok := s.ask(w, r, sess, s.Apps, privhelper.Request{Op: privhelper.OpApp, App: &privhelper.AppRequest{ID: id}}, false)
+	if !ok || resp.App == nil {
+		return
+	}
+	out, whole := apps.WriteCompose([]byte(resp.App.Source), *resp.App)
+	writeJSON(w, http.StatusOK, map[string]any{"app": resp.App, "text": string(out), "whole": whole})
+}
+
 // people is the group of those who use the shares.
 func people() int {
 	g, err := user.LookupGroup("alpha-users")
@@ -110,7 +138,7 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request, sess *auth.S
 		}
 	case req.App != nil:
 		q.App = req.App
-		q.App.Catalog = ""
+		q.App.Catalog, q.App.Source = "", req.App.Masked(req.App.Source)
 		if req.Title != "" {
 			q.App.Title = req.Title
 		}
@@ -154,6 +182,7 @@ func (s *Server) setApp(w http.ResponseWriter, r *http.Request, sess *auth.Sessi
 	if !ok || !readLongJSON(w, r, &req, maxCompose) {
 		return
 	}
+	req.Source = req.Masked(req.Source)
 	q := privhelper.Request{Op: privhelper.OpAppSet, App: &privhelper.AppRequest{ID: id, App: &req.App}, ActorPassword: req.AdminPassword}
 	s.appDo(w, r, sess, q, http.StatusAccepted)
 }

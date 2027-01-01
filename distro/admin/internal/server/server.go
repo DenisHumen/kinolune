@@ -281,6 +281,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/apps", s.admin(s.installApp))
 	m.HandleFunc("GET /api/v1/apps/catalog", s.admin(s.appCatalog))
 	m.HandleFunc("POST /api/v1/apps/compose", s.admin(s.readCompose))
+	m.HandleFunc("POST /api/v1/apps/compose/text", s.admin(s.writeCompose))
+	m.HandleFunc("GET /api/v1/apps/{id}/compose", s.admin(s.appCompose))
 	m.HandleFunc("PUT /api/v1/apps/{id}", s.admin(s.setApp))
 	m.HandleFunc("DELETE /api/v1/apps/{id}", s.admin(s.removeApp))
 	m.HandleFunc("POST /api/v1/apps/{id}/{action}", s.admin(s.appAction))

@@ -13,7 +13,7 @@ import (
 var testRoots = FolderRoots{Media: "/var/srv/media", Pools: "/var/srv/pools"}
 
 var testRender = RenderConfig{Quadlets: "/etc/containers/systemd/kinolune", Units: "/etc/systemd/system", State: "/var/lib/alpha/apps",
-	Pools: "/var/srv/pools", Folders: "/run/kinolune-apps", Helper: "/usr/libexec/alpha/alpha-admin-priv", PeopleID: 990}
+	Pools: "/var/srv/pools", Folders: "/run/kinolune-apps", Helper: "/usr/libexec/alpha/alpha-admin-priv", PeopleID: 990, LocalTime: true}
 
 func codes(list []Problem) []string {
 	var out []string

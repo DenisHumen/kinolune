@@ -88,7 +88,8 @@ web = {
     "services": [
         {
             "name": "web", "image": "busybox:1.36", "env": env,
-            "command": ["sh", "-c", "mkdir -p /data/www; echo \"it's $((40+2)) 100%\" > /data/www/index.html; exec httpd -f -p 80 -h /data/www"],
+            # 1.35 is the version that does not start.
+            "command": ["sh", "-c", "busybox | head -1 | grep -q v1.35 && exit 1; mkdir -p /data/www; echo \"it's $((40+2)) 100%\" > /data/www/index.html; exec httpd -f -p 80 -h /data/www"],
             "ports": [{"host": 8099, "container": 80}],
             "mounts": [
                 {"data": "site", "target": "/data", "write": True},
@@ -186,14 +187,14 @@ inside(W, "echo after > /data/x")
 ask("app_undo", app={"id": me})
 a = settled(me)
 ok("the update is undone, with the data of that time", not a.get("error") and a["services"][0]["digest"] == old and inside(W, "cat /data/x") == "x" and "1.36" in inside(W, "busybox | head -1"), a)
-image("hello-world")
+image("busybox:1.35")
 ask("app_update", app={"id": me})
 a = settled(me)
 ok("a version that does not start goes back by itself", a["error"] == "undone" and a["services"][0]["digest"] == old, a)
 ok("and the app works", get(8099).strip() == "it's 42 100%")
 image("busybox:1.36")
 ok("nothing is left of it", sorted(os.listdir(f"{POOLS}/one/apps")) == [me], os.listdir(f"{POOLS}/one/apps"))
-ok("images that nobody needs are gone", "hello-world" not in sh("podman images") and len(sh("podman images -q").split()) == 1, sh("podman images"))
+ok("images that nobody needs are gone", sh("podman images").count("library/busybox") == 1, sh("podman images"))
 
 # --- a move and a restart ---------------------------------------------------------------
 ask("app_move", app={"id": me, "pool": "two"})

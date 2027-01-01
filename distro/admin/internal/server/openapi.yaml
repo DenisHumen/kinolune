@@ -103,6 +103,7 @@ components:
         title: {type: string}
         catalog: {type: string}
         pool: {type: string}
+        source: {type: string, description: "the Compose text it was made from, without passwords; only in GET /api/v1/apps/{id}/compose"}
         autostart: {type: boolean}
         stopped: {type: boolean, description: "by a person"}
         created: {type: string, format: date-time}
@@ -1918,6 +1919,41 @@ paths:
               schema: {type: object, properties: {app: {$ref: "#/components/schemas/App"}, problems: {type: array, items: {$ref: "#/components/schemas/AppProblem"}}, asks: {type: array, items: {type: string}}}}
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Forbidden"}
+  /api/v1/apps/compose/text:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Write the form of an app as a Compose file (DIST-054)
+      description: |
+        Changes only the lines of `text` that the form has changed: comments and lines that the form does not
+        know stay. `whole` is false when that was not possible and the file is written anew.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [app], properties: {app: {$ref: "#/components/schemas/App"}, text: {type: string}}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {text: {type: string}, whole: {type: boolean}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/Error"}
+  /api/v1/apps/{id}/compose:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      security: [{session: []}]
+      summary: An installed app as a Compose file, without its passwords (DIST-054)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {app: {$ref: "#/components/schemas/App"}, text: {type: string}, whole: {type: boolean}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
   /api/v1/apps/{id}:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string}}

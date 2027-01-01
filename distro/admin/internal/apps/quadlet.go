@@ -26,13 +26,14 @@ const (
 
 // RenderConfig is where things are and who the people are.
 type RenderConfig struct {
-	Quadlets string // /etc/containers/systemd/kinolune
-	Units    string // /etc/systemd/system
-	State    string // /var/lib/alpha/apps
-	Pools    string // /var/srv/pools
-	Folders  string // /run/kinolune-apps
-	Helper   string // /usr/libexec/alpha/alpha-admin-priv
-	PeopleID int    // group alpha-users
+	Quadlets  string // /etc/containers/systemd/kinolune
+	Units     string // /etc/systemd/system
+	State     string // /var/lib/alpha/apps
+	Pools     string // /var/srv/pools
+	Folders   string // /run/kinolune-apps
+	Helper    string // /usr/libexec/alpha/alpha-admin-priv
+	LocalTime bool   // the computer has /etc/localtime
+	PeopleID  int    // group alpha-users
 }
 
 // File to be written.
@@ -198,7 +199,8 @@ func (c RenderConfig) service(a App, s Service, folders []string) string {
 	for _, n := range s.Aliases {
 		p("NetworkAlias=%s", n)
 	}
-	if !slices.ContainsFunc(s.Env, func(e Env) bool { return e.Name == "TZ" }) {
+	// Podman refuses "local" on a computer whose time zone was never chosen.
+	if c.LocalTime && !slices.ContainsFunc(s.Env, func(e Env) bool { return e.Name == "TZ" }) {
 		p("Timezone=local")
 	}
 	p("NoNewPrivileges=true\nSecurityLabelLevel=s0\nRunInit=true\nLogDriver=journald")
