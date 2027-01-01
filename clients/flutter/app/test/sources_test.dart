@@ -154,6 +154,21 @@ void main() {
       }
     });
 
+    test('what the system loader says is not shown under «Details»', () {
+      expect(
+        sourceErrorDetail(
+          'unsupported: libsmb2 not found (set PA_SMB2_LIB): cannot load '
+          'libsmb2.dylib: dlopen(libsmb2.dylib, 0x0005): tried: ...',
+        ),
+        isNull,
+      );
+      expect(
+        sourceErrorDetail('cannot load /opt/x/libsmb2.so.4: no such file'),
+        isNull,
+      );
+      expect(sourceErrorDetail('connection refused'), 'connection refused');
+    });
+
     test('stored status errors (check and scan)', () {
       expect(
         classifySourceMessage('authentication failed: bad password'),

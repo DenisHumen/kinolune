@@ -90,6 +90,17 @@ With the system "Remove animations" setting or Android battery saver, the header
 
 A [kid profile or a profile with limits](09-profiles.md) gets no internet trailers: the YouTube player offers other videos and a link to the site. Your own trailers and those of your server stay. If the profile hides artwork, there are no trailers at all.
 
+## A disc in the drive
+
+Put a Blu-ray or DVD into the drive of your computer (Windows, macOS, Linux) or of your [Kinolune server](13-server.md#a-disc-in-the-servers-drive). In a few seconds Kinolune says "Disc found" and offers **Watch**. A disc in the server is told about on every device of the family: the phone, the computer and the TV, where the button is in the quick menu → "Notifications".
+
+- The film plays straight from the disc with all its sound tracks, subtitles, chapters and angles. Nothing is copied.
+- While the disc is in, it has a row on Home and in Settings → Library & sources → Sources. Press it to go on, to start from the beginning or to open the extras.
+- Take the disc out at any moment: the player closes, your place is kept. Put it in again, even in another drive of yours, and Kinolune offers to go on from there.
+- **Most discs from a shop are copy-protected.** Kinolune says "This disc is protected" and does not play them. Discs you recorded yourself and discs released without protection play.
+- Audio CDs do not play yet. The menu of a disc is not shown when it plays from the drive: the film starts at once.
+- Away from home a disc in the server plays over a direct connection; through a relay it is too big. A child profile does not see discs.
+
 ## If a file does not play
 
-ISO disc images and some rare formats do not play yet; Kinolune shows "This file can't be played" with the reason. If the network or the drive is lost in the middle of a movie, it shows "Playback was interrupted": your place is saved, and "Try again" goes on from it. For everything else see [Troubleshooting](12-troubleshooting.md).
+Copy-protected discs and some rare formats do not play; Kinolune shows "This file can't be played" with the reason. If the network or the drive is lost in the middle of a movie, it shows "Playback was interrupted": your place is saved, and "Try again" goes on from it. For everything else see [Troubleshooting](12-troubleshooting.md).

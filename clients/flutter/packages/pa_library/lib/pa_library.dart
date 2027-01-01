@@ -53,6 +53,7 @@ export 'src/open_library.dart'
         freeLegacyV0BackupPath,
         newestLegacyV0Backup;
 export 'src/rust_library.dart' show RustLibrary;
+export 'src/people.dart';
 export 'src/personal_media.dart';
 export 'src/remote_access.dart';
 export 'src/source_files.dart';

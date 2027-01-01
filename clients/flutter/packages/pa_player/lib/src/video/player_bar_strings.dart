@@ -35,6 +35,16 @@ class PlayerBarStrings {
   String get waitingForNetwork =>
       _t('Waiting for the network', 'Ждём сеть', 'Чекаємо на мережу');
   String get skip => _t('Skip', 'Пропустить', 'Пропустити');
+
+  /// Turns the film on its side and back on a phone.
+  String get rotate => _t('Rotate', 'Повернуть', 'Повернути');
+  String get notSubtitles => _t(
+    'Not a subtitle file',
+    'Это не файл субтитров',
+    'Це не файл субтитрів',
+  );
+  String get fileNotOpened =>
+      _t('The file did not open', 'Файл не открылся', 'Файл не відкрився');
   String get more => _t('More', 'Ещё', 'Ще');
 
   /// A delay in few characters: "+0.3 s".

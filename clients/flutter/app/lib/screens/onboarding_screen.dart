@@ -10,7 +10,8 @@
 //    one-tap «Добавить», plus «Папка на этом устройстве» and «Ввести
 //    адрес» (the add flow of UI-005); no question about the content type
 //    (ADR-0099); an added source is scanned at once and the home screen
-//    fills while it runs;
+//    fills while it runs. Nothing there yet: «Фильмы на другом
+//    компьютере?» shows how to connect it (UI-058, server_tour_screen);
 // 3. done — the scan, and pairing with another device (UI-019) if wanted.
 // DSN-054: one glass moon is the lamp of all three. It stands beside the
 // hello, looks round while the network is searched and has the first films
@@ -36,6 +37,7 @@ import '../branding.dart';
 import '../integration/library.dart';
 import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
+import '../platform/app_links.dart' show AppLinkQueue, FileLink;
 import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
@@ -60,6 +62,7 @@ import 'detail_sections.dart' show heroTitleStyle;
 import 'devices_screen.dart';
 import 'new_device_screen.dart';
 import 'server_setup_screen.dart' show FoundKinoluneServers;
+import 'server_tour_screen.dart';
 
 /// Steps of the setup, in order.
 enum OnboardingStep { welcome, sources, done }
@@ -232,6 +235,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           onSkip: widget.onFinish,
                         ),
                       ),
+                    if (_step == OnboardingStep.welcome)
+                      _FileWaits(margin: fit.margin),
                     Expanded(
                       child: Semantics(
                         container: true,
@@ -336,6 +341,34 @@ class _Fit {
     final d = KDensity.of(context).pageInsets;
     return math.max(math.max(d.left, d.right), (width - 1240) / 2);
   }
+}
+
+/// A file opened from outside plays only after the setup: one line says so
+/// (BUG-733).
+class _FileWaits extends StatelessWidget {
+  const _FileWaits({required this.margin});
+
+  final double margin;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AppLinkQueue.instance,
+    builder: (context, _) =>
+        !AppLinkQueue.instance.pending.any((l) => l is FileLink)
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: EdgeInsets.fromLTRB(margin, 8, margin, 4),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                context.l10n.onboardingFileWaits,
+                key: const ValueKey('onboarding-file-waits'),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: KColors.textSecondary),
+              ),
+            ),
+          ),
+  );
 }
 
 /// The step, the language and the way out: quiet, in one row.
@@ -856,7 +889,7 @@ class _WelcomeStep extends StatelessWidget {
                           if (demo != null)
                             FilterPill(
                               key: const ValueKey('onboarding-demo'),
-                              icon: Icons.auto_awesome_outlined,
+                              icon: Icons.play_circle_outline_rounded,
                               label: l.onboardingTryDemo,
                               selected: false,
                               onTap: demo,
@@ -931,7 +964,7 @@ class _WelcomeStep extends StatelessWidget {
                             KButton(
                               tall: true,
                               key: const ValueKey('onboarding-demo'),
-                              icon: Icons.auto_awesome_outlined,
+                              icon: Icons.play_circle_outline_rounded,
                               label: l.onboardingTryDemo,
                               onPressed: demo,
                             ),
@@ -1042,6 +1075,10 @@ class _SourcesStepState extends State<_SourcesStep> {
   final _folder = FocusNode(debugLabel: 'onboarding-folder');
   final _address = FocusNode(debugLabel: 'onboarding-address');
 
+  /// The row of the tour goes down the list when something is found; the
+  /// remote on it goes along.
+  final _tour = FocusNode(debugLabel: 'onboarding-tour');
+
   /// Nothing was focused by the user yet.
   bool get _untouched {
     final now = FocusManager.instance.primaryFocus;
@@ -1082,6 +1119,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     _firstAdd.dispose();
     _folder.dispose();
     _address.dispose();
+    _tour.dispose();
     super.dispose();
   }
 
@@ -1186,6 +1224,22 @@ class _SourcesStepState extends State<_SourcesStep> {
     );
     void address() =>
         unawaited(_thenOnward(() => showAddSourceDialog(context)));
+    // UI-058: nobody is left at «nothing found» with an address to type.
+    Future<void> tour() async {
+      var ready = false;
+      await _thenOnward(() async => ready = await openServerTour(context));
+      if (ready) widget.onServerReady?.call();
+    }
+
+    final steps = SettingsTile(
+      key: const ValueKey('onboarding-tour'),
+      focusNode: _tour,
+      icon: Icons.live_help_outlined,
+      title: l.tourEntry,
+      subtitle: l.tourEntryHint,
+      subtitleLines: 2,
+      onTap: () => unawaited(tour()),
+    );
     final shown = {
       for (final d in found) ?_sourceOf(services.managedSources, d)?.id,
     };
@@ -1284,6 +1338,8 @@ class _SourcesStepState extends State<_SourcesStep> {
           ],
           _Panel(
             children: [
+              // Nothing to add in sight: how to get there comes first.
+              if (alone) steps,
               if (!alone || byAddress)
                 SettingsTile(
                   key: const ValueKey('onboarding-local'),
@@ -1304,6 +1360,7 @@ class _SourcesStepState extends State<_SourcesStep> {
                   subtitleLines: 2,
                   onTap: address,
                 ),
+              if (!alone) steps,
             ],
           ),
           if (widget.only && added.isNotEmpty) ...[
@@ -1789,6 +1846,9 @@ class _DoneStep extends StatelessWidget {
     final paired = sync.available
         ? sync.devices().where((d) => !d.thisDevice).length
         : 0;
+    final account = accountOffered
+        ? sharedAccountController(services.secureStore)
+        : null;
     final words = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: wide
@@ -1806,35 +1866,48 @@ class _DoneStep extends StatelessWidget {
         SizedBox(height: d.isTv ? 20 : 28),
         _ComeIn(
           order: 2,
-          child: _Panel(
-            children: [
-              SettingsTile(
-                key: const ValueKey('onboarding-pair'),
-                icon: Icons.devices,
-                title: paired > 0
-                    ? l.devicesTitle
-                    : l.onboardingDevicesTitle(kAppName),
-                subtitle: !sync.available
-                    ? l.devicesUnavailable
-                    : paired > 0
-                    ? l.settingsDevicesCount(paired)
-                    : l.onboardingDevicesPair,
-                subtitleLines: 2,
-                onTap: !sync.available
-                    ? null
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const DevicesScreen(),
-                        ),
-                      ),
-              ),
-              // Never in the way: «Открыть главную» goes on without it.
-              if (accountOffered)
-                const AccountEntry(
-                  key: ValueKey('onboarding-account'),
-                  firstRun: true,
-                ),
-            ],
+          child: ListenableBuilder(
+            listenable: Listenable.merge([account]),
+            builder: (context, _) {
+              // In the family or signed in there is nothing to pair: the
+              // devices of one account find each other.
+              final joined =
+                  sync.available && sync.paired ||
+                  account?.phase == AccountPhase.signedIn;
+              final devices = paired > 0 || !joined;
+              if (!devices && !accountOffered) return const SizedBox.shrink();
+              return _Panel(
+                children: [
+                  if (devices)
+                    SettingsTile(
+                      key: const ValueKey('onboarding-pair'),
+                      icon: Icons.devices,
+                      title: paired > 0
+                          ? l.devicesTitle
+                          : l.onboardingDevicesTitle(kAppName),
+                      subtitle: !sync.available
+                          ? l.devicesUnavailable
+                          : paired > 0
+                          ? l.settingsDevicesCount(paired)
+                          : l.onboardingDevicesPair,
+                      subtitleLines: 2,
+                      onTap: !sync.available
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const DevicesScreen(),
+                              ),
+                            ),
+                    ),
+                  // Never in the way: «Открыть главную» goes on without it.
+                  if (accountOffered)
+                    const AccountEntry(
+                      key: ValueKey('onboarding-account'),
+                      firstRun: true,
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ],

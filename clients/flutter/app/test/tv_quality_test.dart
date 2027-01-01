@@ -76,6 +76,49 @@ void main() {
     expect(quality.quiet, isFalse, reason: 'too few to say');
   });
 
+  /// The trial scene: [count] frames, every [every]th of them late.
+  Future<void> trial(int count, {int every = 0}) async {
+    final over = quality.tryOut();
+    for (var i = 0; i < count; i++) {
+      now += const Duration(milliseconds: 16);
+      quality.timed(every > 0 && i % every == 0 ? late_ : quick, now);
+    }
+    // Or it waits for the rest of its time.
+    if (count < TvTrialFrames.enough) quality.stop();
+    await over;
+  }
+
+  const all = TvTrialFrames.warmUp + TvTrialFrames.enough;
+
+  test('the trial: a computer in time is not asked again', () async {
+    expect(quality.untried, isTrue);
+    await trial(all, every: 40);
+    expect(quality.quiet, isFalse);
+    expect(quality.untried, isFalse);
+    final next = TvQuality(prefs);
+    addTearDown(next.dispose);
+    await next.load();
+    next.start(3840, 2160);
+    expect(next.untried, isFalse);
+    next.start(1920, 1080);
+    expect(next.untried, isTrue, reason: 'another screen');
+    await quality.forget();
+    expect(quality.untried, isTrue, reason: 'measured anew');
+  });
+
+  test('the trial: a slow one is quiet at once, and it is kept', () async {
+    await trial(all, every: 8);
+    expect(quality.quiet, isTrue);
+    expect(await prefs.read(Preferences.tvQuietScreens), '3840x2160');
+  });
+
+  test('the trial: a window that is not drawn says nothing', () async {
+    await trial(TvTrialFrames.warmUp + 3, every: 1);
+    quality.start(3840, 2160);
+    expect(quality.quiet, isFalse);
+    expect(quality.untried, isTrue);
+  });
+
   test('the frames of a film are not counted', () {
     quality.busy = () => true;
     for (var i = 0; i < 4; i++) {

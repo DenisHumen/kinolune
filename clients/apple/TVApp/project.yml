@@ -57,6 +57,24 @@ targets:
       # XcodeGen versions do not know the file type.
       - path: Privacy/PrivacyInfo.xcprivacy
         buildPhase: resources
+      # BUG-734: Settings → About → Licences. The texts of the repository and
+      # the generated table of the crates; those of libmpv and FFmpeg are in
+      # Libmpv.framework.
+      - path: ../../../LICENSES/LGPL-2.1-or-later.txt
+        group: Licences
+        buildPhase: resources
+      - path: ../../../LICENSES/MPL-2.0.txt
+        group: Licences
+        buildPhase: resources
+      - path: ../../../LICENSES/CC-BY-3.0.txt
+        group: Licences
+        buildPhase: resources
+      - path: ../../../design/icons/LICENSE-lucide.txt
+        group: Licences
+        buildPhase: resources
+      - path: ../../../docs/legal/dependency-licences.md
+        group: Licences
+        buildPhase: resources
       # PKG-013: the demo library (DemoLibrary.swift): its manifest and, when
       # `tools/demo/clips.py fetch` was run before the build, the clip. A
       # folder reference, so a clip that is not there breaks nothing; the

@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+@import "catalog.css";
+.win .er { color: var(--bad); } .addr2 { font-variant-numeric: tabular-nums; } .doors { border-top: 1px solid var(--seam); padding-top: 8px; margin: 0 -12px; } .doors .act { min-height: 52px; } .doors .act > span { flex: 1; } .win .doors small { color: var(--ink-on); font-size: 13px; line-height: 18px; }
+.begin { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; max-width: 620px; margin: 24px auto 0; } .begin > .pic { width: 120px; margin-bottom: 12px; } .begin .wall6 { width: 100%; margin: 16px 0 24px; } .begin .go { flex-direction: row; }
+@media (max-width: 899px) { .begin { margin-top: 0; } .begin > .pic { width: 88px; } .begin .go { width: 100%; } .begin .go .btn { flex: 1; padding: 0 12px; } }
+@media (max-width: 899px) { .s-containers .hero .quiet { display: none; } }
+
+.s-containers .tbl .first { min-width: 176px; } .s-containers .state .say { white-space: nowrap; }
+@media (min-width: 900px) and (max-width: 1199px) { .s-containers th:has(.cpu-h), .s-containers td:has(.cpu-c), .ipx { display: none; } .s-containers .tbl .first { min-width: 160px; } }

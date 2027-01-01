@@ -8,10 +8,14 @@ struct PlusScope: ViewModifier {
     final class Models: ObservableObject {
         let account: AccountModel
         let cloud: CloudSync
+        /// SUB-053: our relay to the own servers.
+        let away: HomeAway
 
         init() {
             account = .ofApp()
             cloud = CloudSync(account: account)
+            // After the cloud: it hears of the account through it.
+            away = HomeAway(account: account)
         }
     }
 
@@ -24,6 +28,7 @@ struct PlusScope: ViewModifier {
         content
             .environmentObject(account)
             .environmentObject(models.cloud)
+            .environmentObject(models.away)
             .environment(\.entitlements, account.entitlements)
             .task {
                 setup.onCloudPending = { [cloud = models.cloud] in cloud.changed() }
@@ -31,8 +36,14 @@ struct PlusScope: ViewModifier {
                 await account.start()
             }
             .onChange(of: scenePhase) { old, phase in
-                if phase == .background { models.cloud.hide() }
-                if phase == .active, old == .background { models.cloud.resume() }
+                if phase == .background {
+                    models.cloud.hide()
+                    models.away.hide()
+                }
+                if phase == .active, old == .background {
+                    models.cloud.resume()
+                    models.away.resume()
+                }
             }
     }
 }

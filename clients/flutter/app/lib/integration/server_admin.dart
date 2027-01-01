@@ -5,6 +5,7 @@
 
 export 'package:pa_core/pa_core.dart'
     show
+        CoreNightUpdate,
         CoreOsUpdate,
         CoreOsUpdateAction,
         CoreServerAdmin,

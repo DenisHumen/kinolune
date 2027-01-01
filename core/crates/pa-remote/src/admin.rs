@@ -659,6 +659,23 @@ impl OsUpdateAction {
     }
 }
 
+/// The nightly update of the server itself (SRV-035).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct NightUpdate {
+    /// Its timer is set up on that computer.
+    pub installed: bool,
+    pub enabled: bool,
+    /// `on`, `current`, `updated`, `failed`, `busy`, `unverified`,
+    /// `unreachable` or something newer.
+    #[serde(default)]
+    pub result: String,
+    /// The version it was about; empty when there was none.
+    #[serde(default)]
+    pub to: String,
+    #[serde(default)]
+    pub at_ms: i64,
+}
+
 /// `true` for `http(s)://` addresses of this machine.
 fn loopback(address: &str) -> bool {
     let rest = address.split_once("://").map_or(address, |(_, r)| r);
@@ -726,6 +743,27 @@ impl Client {
             Err(Error::NotFound(_)) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    /// What the last night brought (SRV-035, API 1.30); `None` for an older
+    /// server.
+    pub fn night_update(&self) -> Result<Option<NightUpdate>> {
+        match self.get_json("/api/v1/system/night-update") {
+            Ok(n) => Ok(Some(n)),
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Turns the nightly update on or off; the state after.
+    pub fn set_night_update(&self, enabled: bool) -> Result<NightUpdate> {
+        let url = self.url("/api/v1/system/night-update");
+        let body = serde_json::json!({ "enabled": enabled }).to_string();
+        read_json(self.send(&|h| {
+            h.put(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
     }
 
     /// Renames the server (UI-086); an empty name goes back to the one given

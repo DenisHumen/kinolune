@@ -405,7 +405,10 @@ impl CoreTrakt {
     /// Signs out and forgets the tokens.
     pub fn sign_out(&self) -> TraktResult<()> {
         *lock(&self.watchlist) = None;
-        if let Some(s) = lock(&self.session).clone() {
+        // A statement of its own releases the lock before the request: the
+        // sync calls (`account`, `is_configured`) wait for it (BUG-735).
+        let session = lock(&self.session).clone();
+        if let Some(s) = session {
             s.sign_out()?;
         }
         Ok(())

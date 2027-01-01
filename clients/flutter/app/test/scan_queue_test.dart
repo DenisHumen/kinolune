@@ -12,6 +12,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/settings_screen.dart';
+import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/k_waiting.dart';
@@ -95,6 +96,76 @@ void main() {
     await pumpEventQueue();
     expect(services.scanning, isFalse);
     expect(library.started, hasLength(3));
+  });
+
+  test('a source removed during its scan leaves no error (BUG-732)', () async {
+    final library = _Library();
+    final services = await demoServices(empty: true, library: library);
+    final nas = await services.createSource(
+      const SourceDraft(
+        type: SourceType.webdav,
+        name: 'NAS',
+        address: 'http://192.168.1.20:8080/dav/',
+      ),
+    );
+    unawaited(services.scan(sourceId: nas.id));
+    await pumpEventQueue();
+    await services.deleteSource(nas.id);
+    library
+      ..error = 'source not found'
+      ..finish();
+    await pumpEventQueue();
+    expect(services.scanning, isFalse);
+    expect(services.scanProgress?.error, isNull);
+    expect(services.sessionScans, isEmpty);
+  });
+
+  testWidgets('a running scan of one source holds no other (BUG-732)', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 900));
+    final en = lookupAppLocalizations(const Locale('en'));
+    final library = _Library();
+    final services = await demoServices(empty: true, library: library);
+    Future<String> add(String name, int host) async =>
+        (await services.createSource(
+          SourceDraft(
+            type: SourceType.webdav,
+            name: name,
+            address: 'http://192.168.1.$host/dav/',
+          ),
+        )).id;
+    final busy = await add('Busy', 20);
+    final other = await add('Other', 21);
+    await t.pumpWidget(testApp(services));
+    await settle(t, 4);
+    unawaited(
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(MaterialPageRoute<void>(builder: (_) => const SourcesScreen())),
+    );
+    await settle(t, 6);
+    unawaited(services.scan(sourceId: busy));
+    await settle(t, 2);
+
+    await t.tap(find.byKey(ValueKey('source-more-$other')));
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('source-menu-rescan')));
+    await settle(t, 6);
+    expect(find.text(en.sourcesScanQueued), findsOneWidget);
+    // And the one being scanned can go.
+    await t.tap(find.byKey(ValueKey('source-more-$busy')));
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('source-menu-remove')));
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('long-press-menu-confirm-ok')));
+    await settle(t, 6);
+    expect(services.managedSources.map((s) => s.id), [other]);
+    library.finish();
+    await settle(t, 4);
+    expect(library.started, [busy, other]);
+    library.finish();
+    await settle(t, 4);
   });
 
   test('a source corrected during its scan is scanned again', () async {

@@ -15,7 +15,6 @@ import '../sources/source_text.dart' show sourceTwinPlace;
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_window.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 import 'files_controller.dart';
 import '../widgets/k_overlays.dart';
@@ -173,10 +172,7 @@ class _StorageDialogState extends State<_StorageDialog> {
             subtitle: l.filesStorageAutoHint,
           ),
           if (sources == null)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: KWaiting(size: 26)),
-            )
+            const SettingsWaiting(rows: 2)
           else
             for (final s in sources)
               option(

@@ -409,7 +409,9 @@ jobs:
             sh -c 'apk add --no-cache musl-dev >/dev/null && cargo test --locked -p pa-server --test transcode --test optimize -- --nocapture'
       - name: docker compose up -d (SRV-020, /health and mDNS from a neighbour container)
         if: matrix.arch == 'amd64'
-        run: packaging/server/test/compose-smoke.sh kinolune-server:ci
+        run: |
+          packaging/server/test/compose-smoke.sh kinolune-server:ci
+          packaging/server/test/compose-update-smoke.sh kinolune-server:ci
       - name: First-run wizard in a browser (SRV-026, Playwright)
         if: matrix.arch == 'amd64'
         run: tools/qa/web-setup/run.sh kinolune-server:ci "$RUNNER_TEMP/web-setup" ru chromium
@@ -565,7 +567,8 @@ jobs:
           sed "s/^version=\$/version=$VERSION/" src/packaging/server/install-server.sh > dist/install-server.sh
           grep -qx "version=$VERSION" dist/install-server.sh
           cd dist
-          cat ./*.sha256 > SHA256SUMS
+          # The installer is in it too: the nightly update runs it (SRV-035).
+          { cat ./*.sha256; sha256sum install-server.sh; } > SHA256SUMS
           # The installer verifies this bundle when cosign is installed (SRV-020).
           cosign sign-blob --yes --bundle SHA256SUMS.cosign.bundle SHA256SUMS > /dev/null
           cosign verify-blob --bundle SHA256SUMS.cosign.bundle \

@@ -30,6 +30,25 @@ protocol PlaybackLibrary: Sendable {
     /// TV-008: the sources of the library and a connection check.
     func sources() throws -> [LibrarySource]
     func checkSource(id: Int64) -> PlayCheck
+    /// SUB-053: how the own server of a source is reached now; asks nothing
+    /// while a film plays.
+    func awayLink(sourceID: Int64) -> AwayLink
+    /// The size of a film on the own server; nil: another source, unknown.
+    func serverFileSize(_ target: PlayTarget) -> UInt64?
+    /// The film as the own server makes it at `kbps`, with the audio and
+    /// subtitle streams at these positions in the file; nil: it cannot now.
+    /// The address carries the proxy's token: never print it.
+    func liveURI(_ target: PlayTarget, kbps: UInt32, audio: UInt32?, subtitle: UInt32?) -> String?
+}
+
+/// Not on an own server away from home: demo, fixtures.
+extension PlaybackLibrary {
+    func awayLink(sourceID _: Int64) -> AwayLink {
+        AwayLink(away: false, relayed: false, capKbps: nil, linkKbps: nil)
+    }
+
+    func serverFileSize(_: PlayTarget) -> UInt64? { nil }
+    func liveURI(_: PlayTarget, kbps _: UInt32, audio _: UInt32?, subtitle _: UInt32?) -> String? { nil }
 }
 
 // MARK: - The core
@@ -66,6 +85,18 @@ extension CoreLibrary: PlaybackLibrary {
     func sources() throws -> [LibrarySource] { try browser.sources() }
 
     func checkSource(id: Int64) -> PlayCheck { browser.checkSource(sourceId: id) }
+
+    func awayLink(sourceID: Int64) -> AwayLink { browser.awayLink(sourceId: sourceID) }
+
+    func serverFileSize(_ target: PlayTarget) -> UInt64? {
+        browser.serverFileSize(sourceId: target.sourceId, relPath: target.relPath)
+    }
+
+    func liveURI(_ target: PlayTarget, kbps: UInt32, audio: UInt32?, subtitle: UInt32?) -> String? {
+        browser.liveUri(
+            sourceId: target.sourceId, relPath: target.relPath, kbps: kbps, audio: audio, subtitle: subtitle
+        )
+    }
 }
 
 /// Previews of the core: JPEG sheets decoded once per sheet, then cropped.
@@ -115,9 +146,14 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
     private let lock = NSLock()
     private var passwordStored: Bool
     private(set) var saved: [(itemID: String, positionMs: UInt64, watched: Bool)] = []
+    private let items: FixtureLibrary
 
-    init(askPassword: Bool = ProcessInfo.processInfo.arguments.contains(FixturePlayback.passwordArgument)) {
+    init(
+        askPassword: Bool = ProcessInfo.processInfo.arguments.contains(FixturePlayback.passwordArgument),
+        items: FixtureLibrary = FixtureLibrary()
+    ) {
         passwordStored = !askPassword
+        self.items = items
     }
 
     static let shared = FixturePlayback()
@@ -137,7 +173,7 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
     }
 
     func playTarget(itemID: String) throws -> PlayTarget {
-        guard let item = try FixtureLibrary().item(id: itemID), item.kind != .show else {
+        guard let item = try items.item(id: itemID), item.kind != .show else {
             throw LibraryBrowseError.Invalid(details: "no item \(itemID)")
         }
         var next: PlayNext?
@@ -158,7 +194,8 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
         // The demo films (DOC-014) have their own length: the clip is that long.
         let demoMs = DemoFilms.current == nil ? nil : item.durationMs
         if demoMs != nil { segments = [] }
-        let startMs = Double(demoMs ?? 0) * (item.progress ?? 0)
+        let lengthMs = demoMs ?? (item.kind == .episode || hasClip ? 20000 : 600_000)
+        let startMs = Double(lengthMs) * (item.progress ?? 0)
         return PlayTarget(
             itemId: item.id,
             kind: item.kind == .episode ? .episode : .movie,
@@ -172,8 +209,8 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
             media: clipURI(episode: item.kind == .episode).hasSuffix(".mp4")
                 ? AppleMediaFacts(container: "mov,mp4,m4a,3gp,3g2,mj2", videoCodec: "hevc", hdr: ["hdr10"])
                 : AppleMediaFacts(),
-            startPositionMs: demoMs != nil ? UInt64(startMs) : item.progress != nil ? 4000 : 0,
-            durationMs: demoMs.map(UInt64.init) ?? (item.kind == .episode || hasClip ? 20000 : 600_000),
+            startPositionMs: UInt64(startMs),
+            durationMs: UInt64(lengthMs),
             sourceId: 1,
             relPath: "Fixture/\(item.id).mkv",
             sourceName: "Fixture NAS",

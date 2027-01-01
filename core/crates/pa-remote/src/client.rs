@@ -11,7 +11,7 @@ use pa_discovery::{Fingerprint, PinnedVerifier};
 use reqwest::Method;
 use reqwest::StatusCode;
 use reqwest::blocking::{Client as Http, RequestBuilder, Response};
-use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, RANGE};
+use reqwest::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, RANGE};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
@@ -429,8 +429,9 @@ pub struct Client {
     /// The server proved the setup code for its certificate
     /// ([`setup_proved`](Self::setup_proved)).
     proved: std::sync::atomic::AtomicBool,
-    /// The listings of the last look (SRV-032).
-    pub(crate) pages: crate::pages::Pages,
+    /// The listings of the last look (SRV-032), shared like the session: a
+    /// new route does not fetch them again (BUG-726).
+    pub(crate) pages: Arc<crate::pages::Pages>,
 }
 
 impl fmt::Debug for Client {
@@ -486,7 +487,7 @@ impl Client {
             route: None,
             device: None,
             proved: std::sync::atomic::AtomicBool::new(false),
-            pages: crate::pages::Pages::default(),
+            pages: Arc::default(),
         })
     }
 
@@ -514,7 +515,7 @@ impl Client {
         Self { sink, ..self }
     }
 
-    /// Goes on with the session of `other`, and its sink. A refresh token
+    /// Goes on with the session of `other`, its sink and its listings. A refresh token
     /// works once: a client made for another route takes the place of one
     /// that may still have requests under way, and two sessions with one
     /// token look like a stolen token to the server (BUG-642).
@@ -528,6 +529,7 @@ impl Client {
         Self {
             session: Arc::clone(&other.session),
             sink: other.sink.clone(),
+            pages: Arc::clone(&other.pages),
             ..self
         }
     }
@@ -1183,6 +1185,52 @@ impl Client {
     /// Bytes `offset..offset + len` of sidecar `id` (fewer at the end).
     pub fn read_sidecar(&self, id: i64, offset: u64, len: u64) -> Result<Vec<u8>> {
         self.range(&format!("/api/v1/sidecars/{id}"), offset, len)
+    }
+
+    // --- the disc in a drive of the server (PLAY-020) --------------------------
+
+    /// The discs in the drives of the server; none from a server before
+    /// API 1.30.
+    pub fn discs(&self) -> Result<Vec<crate::model::Disc>> {
+        match self.get_json::<crate::model::DiscList>("/api/v1/discs") {
+            Ok(l) => Ok(l.discs),
+            Err(Error::NotFound(_)) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn disc_clip(id: &str, name: &str) -> String {
+        format!("/api/v1/discs/{}/clips/{}", encode(id), encode(name))
+    }
+
+    /// Size of clip `name` of disc `id`.
+    pub fn disc_clip_size(&self, id: &str, name: &str) -> Result<u64> {
+        let url = self.url(&Self::disc_clip(id, name));
+        let response = self.send(&|h| h.request(Method::HEAD, &url))?;
+        if !response.status().is_success() {
+            return Err(status_error(response));
+        }
+        response
+            .headers()
+            .get(CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok()?.parse().ok())
+            .ok_or_else(|| Error::Decode("no size of the clip".into()))
+    }
+
+    /// Bytes `offset..offset + len` of clip `name` of disc `id`.
+    pub fn read_disc_clip(&self, id: &str, name: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
+        self.range(&Self::disc_clip(id, name), offset, len)
+    }
+
+    /// [`read_disc_clip`](Self::read_disc_clip), the bytes as they come.
+    pub(crate) fn open_disc_clip(
+        &self,
+        id: &str,
+        name: &str,
+        offset: u64,
+        len: u64,
+    ) -> Result<Body> {
+        self.open_range(&Self::disc_clip(id, name), offset, len)
     }
 
     // --- optimized copies (SRV-012) ---------------------------------------------

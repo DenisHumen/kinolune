@@ -13,6 +13,24 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+/// Why listening gave no text though nobody cancelled it (DSN-070).
+enum VoiceFailure implements Exception {
+  /// Nothing was said, or it was not understood.
+  notHeard,
+
+  /// The recognizer may not use the microphone, or there is none.
+  microphone,
+
+  /// No recognizer, no network, its server does not answer.
+  failed;
+
+  static VoiceFailure of(String code) => switch (code) {
+    'not_heard' => notHeard,
+    'microphone' => microphone,
+    _ => failed,
+  };
+}
+
 /// Speech to text for one query.
 abstract class VoiceInput {
   const VoiceInput();
@@ -23,8 +41,9 @@ abstract class VoiceInput {
   /// Whether the device can listen (a system recognizer is installed).
   Future<bool> available();
 
-  /// Listens once; the recognized text, or null if the user said nothing
-  /// or cancelled. [language] is a BCP 47 tag (`ru-RU`), [prompt] is shown
+  /// Listens once; the recognized text, or null if the user cancelled.
+  /// Throws a [VoiceFailure] when there is no text for another reason.
+  /// [language] is a BCP 47 tag (`ru-RU`), [prompt] is shown
   /// on the listening screen.
   Future<String?> listen({String? language, String? prompt});
 }
@@ -62,7 +81,7 @@ class ChannelVoiceInput extends VoiceInput {
       return t == null || t.isEmpty ? null : t;
     } on PlatformException catch (e) {
       debugPrint('Voice input: ${e.code}');
-      return null;
+      throw VoiceFailure.of(e.code);
     } on MissingPluginException {
       return null;
     }

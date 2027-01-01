@@ -19,7 +19,7 @@
 #
 # Apple: the store xcframework is checked in apple-core.yml. The full
 # artifacts of GitHub Releases are checked in full mode in release-app.yml.
-# Windows: no store build yet.
+# Windows: the Microsoft Store package is built and checked in microsoft-store.yml.
 #
 # A release (release-app.yml, job `store-check`) starts this workflow on its
 # commit and is not published unless both jobs pass (PKG-014). It is not a

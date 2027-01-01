@@ -21,6 +21,7 @@ use pa_library::rusqlite::Connection;
 
 use crate::Error;
 use crate::items::ItemKind;
+use crate::people::People;
 use crate::progress::profile;
 use crate::query::{
     FacetValue, Facets, HdrFilter, LibraryFilter, LibraryQuery, Resolution, SortField, WatchState,
@@ -152,6 +153,8 @@ pub(crate) struct Index {
     genre_names: HashMap<u32, String>,
     /// Display form of an interned tag key.
     tag_names: HashMap<u32, String>,
+    /// Read when somebody asks for people (UI-087).
+    people: std::sync::OnceLock<People>,
 }
 
 /// Resolution class of `f.video_json`, `NULL` if unprobed or no video.
@@ -521,6 +524,17 @@ impl Index {
             .filter(|w| w.kind == kind)
             .filter_map(|w| Some((w.id, w.sort_value(field)?)))
             .collect()
+    }
+
+    /// The actors and the crew of these works: what the active profile may
+    /// see.
+    pub(crate) fn people(&self, conn: &Connection) -> Result<&People, Error> {
+        if let Some(known) = self.people.get() {
+            return Ok(known);
+        }
+        let open = self.works.iter().map(|w| w.id).collect();
+        let read = People::read(conn, &open)?;
+        Ok(self.people.get_or_init(|| read))
     }
 
     /// Filter values present among the works of `kind`.

@@ -23,6 +23,10 @@ struct State {
     key: Option<(String, String)>,
     /// Knows them ([`FakeApi::knows_keys`]).
     knows_keys: bool,
+    /// Keep the next key put there, but fail the answer.
+    lose_key_answer: bool,
+    /// The subscription ended: nothing is written.
+    read_only: bool,
     /// Answer 429 with this `Retry-After`.
     busy: Option<String>,
 }
@@ -112,6 +116,18 @@ impl FakeApi {
         self.state.lock().unwrap().key.clone()
     }
 
+    /// The next key of the account is kept, its answer is lost (BUG-724).
+    #[allow(dead_code)]
+    pub fn lose_key_answer(&self) {
+        self.state.lock().unwrap().lose_key_answer = true;
+    }
+
+    /// The month after the subscription ended, and back.
+    #[allow(dead_code)]
+    pub fn read_only(&self, on: bool) {
+        self.state.lock().unwrap().read_only = on;
+    }
+
     pub fn forget_files(&self) {
         self.state.lock().unwrap().files.clear();
     }
@@ -173,6 +189,9 @@ fn answer(
     if let Some(after) = &state.busy {
         return (429, format!("retry-after: {after}\r\n"), b"{}".to_vec());
     }
+    if state.read_only && method != "GET" {
+        return plain(403, "{}");
+    }
     match (method, path) {
         ("GET", "/v1/sync/key") if state.knows_keys => {
             let all = match &state.key {
@@ -192,6 +211,9 @@ fn answer(
                 } else {
                     (text("id"), text("key"))
                 });
+            }
+            if std::mem::take(&mut state.lose_key_answer) {
+                return plain(502, "");
             }
             plain(200, &serde_json::json!({ "taken": taken }).to_string())
         }

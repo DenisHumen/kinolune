@@ -101,7 +101,7 @@ enum PlayerBackends {
 
     private static let logger = Logger(subsystem: "app.kinolune.tv", category: "engine-choice")
 
-    /// `UserDefaults`: «Kinolune engine (beta)».
+    /// `UserDefaults`: «Kinolune engine».
     static let ownEngineKey = "player_own_engine"
 }
 

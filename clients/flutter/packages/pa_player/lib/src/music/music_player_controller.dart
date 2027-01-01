@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../engine/audio_profile.dart';
+import '../engine/dsd_output.dart';
 import '../engine/media_kit_engine.dart';
 import '../engine/player_engine.dart';
 import '../play_request.dart';
@@ -148,10 +149,20 @@ class MusicPlayerController extends ChangeNotifier {
   /// read from the file, with the codec the engine decodes where the
   /// library has none. Null when nothing is known.
   AudioFormat? get audioFormat {
+    // libmpv decodes the WAV file that was made of it.
+    if (dsdStream case final dsd?) {
+      return AudioFormat(codec: 'dsd', sampleRateHz: dsd.dsdRateHz);
+    }
     final codec = _loaded ? engineCodec(_s.audioTrack?.codec) : null;
     final live = codec == null ? null : AudioFormat(codec: codec);
     return current?.audioFormat?.orElse(live) ?? live;
   }
+
+  /// How the playing DSD file goes out (MUS-010); null for other music.
+  DsdStream? get dsdStream => switch (_engine) {
+    final DsdEngine e when _loaded => e.dsdStream,
+    _ => null,
+  };
 
   /// The samples reach the output device unchanged: the engine says so
   /// ([BitPerfectEngine]) and nothing here alters them (ReplayGain, ducking
@@ -159,6 +170,10 @@ class MusicPlayerController extends ChangeNotifier {
   bool get bitPerfect {
     final e = _engine;
     if (!_loaded || e is! BitPerfectEngine || _ducked) return false;
+    // ReplayGain leaves DoP alone; PCM made of DSD is no longer the file.
+    if (dsdStream case final dsd?) {
+      return dsd.dop && (e as BitPerfectEngine).bitPerfect;
+    }
     if (effectiveAudioProfile.replayGain != ReplayGainMode.off) return false;
     final f = audioFormat;
     if (f != null && !f.isLossless) return false; // MP3: nothing to keep
@@ -168,7 +183,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// «FLAC · 24/96 · bit-perfect» for the playing track; null if unknown.
   String? get formatLine =>
-      audioFormatLine(audioFormat, bitPerfect: bitPerfect);
+      audioFormatLine(audioFormat, bitPerfect: bitPerfect, dsd: dsdStream);
 
   /// Music was playing when a video started ([pauseForVideo]): the app
   /// offers to resume it when the video closes.

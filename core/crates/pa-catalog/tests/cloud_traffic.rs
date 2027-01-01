@@ -12,7 +12,7 @@ mod sync_api;
 
 use std::cell::Cell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
 use pa_catalog::cloud_rounds::{Changed, CloudAccess, CloudRounds};
 use pa_catalog::pa_sync::folder::{CloudPeer, FolderPeer, FolderTrust};
@@ -41,7 +41,8 @@ fn at_once(now: u64) -> u64 {
     now + TOLD
 }
 
-struct Peer(&'static str);
+/// The id, and how often it heard that the library changed.
+struct Peer(&'static str, AtomicUsize);
 
 /// The family's keys of the test, owned.
 struct Keys(&'static dyn FolderTrust);
@@ -73,7 +74,9 @@ impl FolderPeer for Peer {
     fn folder_trust(&self) -> Option<Box<dyn FolderTrust>> {
         Some(Box::new(Keys(family::trust(self.0)?)))
     }
-    fn library_changed(&self) {}
+    fn library_changed(&self) {
+        self.1.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 impl CloudPeer for Peer {
@@ -110,7 +113,7 @@ impl Device {
         catalog
             .set_seal_key(Some(SealKey::new("fam", 1, &[3; 32])))
             .unwrap();
-        let peer = Arc::new(Peer(id));
+        let peer = Arc::new(Peer(id, AtomicUsize::new(0)));
         let store: Arc<dyn SecretStore> = Arc::new(MemoryStore::new());
         device_key::ensure(store.as_ref(), "account").unwrap();
         Self {
@@ -770,4 +773,43 @@ fn an_event_older_than_the_listing_takes_nothing_back() {
         1
     );
     assert_eq!(tv.position(), 1_300_000);
+}
+
+/// BUG-725: films of a ready library are no ops, and the app was not told
+/// when a round brought nothing else.
+#[test]
+fn a_round_that_brings_only_a_ready_library_tells_the_app() {
+    let media = film();
+    let api = FakeApi::start();
+    let (pc, tv) = (
+        Device::new("laptop", media.path()),
+        Device::new("tv", media.path()),
+    );
+    let sql = |d: &Device, text: &str| {
+        let conn = pa_library::open(d.catalog.path()).unwrap();
+        conn.execute_batch(text).unwrap();
+    };
+    for d in [&pc, &tv] {
+        sql(d, "UPDATE sources SET sync_id = 'the-disk'");
+    }
+    sql(
+        &pc,
+        "UPDATE files SET container = 'matroska', duration_ms = 6000000,
+             video_json = '{\"codec\":\"hevc\"}', probed_at_ms = 1790000000000",
+    );
+    // Its disk has never been read.
+    sql(&tv, "DELETE FROM files");
+    for d in [&pc, &tv, &pc, &tv] {
+        d.round(&api, None);
+    }
+    let told = tv.peer.1.load(Ordering::SeqCst);
+    tv.round(&api, None);
+    assert_eq!(tv.peer.1.load(Ordering::SeqCst), told);
+
+    for d in [&pc, &tv] {
+        d.catalog.share_ready(&d._dir.path().join("cache")).unwrap();
+        d.round(&api, None);
+    }
+    assert_eq!(tv.catalog.movies().unwrap().len(), 1);
+    assert_eq!(tv.peer.1.load(Ordering::SeqCst), told + 1);
 }

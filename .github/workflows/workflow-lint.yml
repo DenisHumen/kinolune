@@ -33,6 +33,16 @@ on:
       - "tools/release/aur.py"
       - "tools/release/test_aur.py"
       - "packaging/aur/**"
+      # PKG-006, PKG-007: winget and the Microsoft Store.
+      - "tools/release/minisign.py"
+      - "tools/release/winget.py"
+      - "tools/release/test_winget.py"
+      - "tools/release/msix.py"
+      - "tools/release/test_msix.py"
+      - "tools/release/store_listing.py"
+      - "docs/store/**"
+      - "packaging/winget/**"
+      - "packaging/app/windows/msix/**"
       - "tools/release/r2-key.py"
       - "tools/release/test_publish_iso.py"
       - "distro/scripts/publish-iso.py"
@@ -128,6 +138,12 @@ jobs:
         # No Apple account and no Mac: stand-ins for codesign and the rest.
         if: ${{ !cancelled() }}
         run: python3 -B -m unittest tools/release/test_apple_signing.py tools/release/test_homebrew_cask.py tools/release/test_publish_iso.py tools/release/test_aur.py
+      - name: winget manifests, the Microsoft Store package and the store texts (PKG-006, PKG-007)
+        # No Windows SDK here: microsoft-store.yml builds the package itself.
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -B -m unittest tools/release/test_winget.py tools/release/test_msix.py
+          python3 -B tools/release/store_listing.py
       - name: Scripts of the Kinolune OS image (BUG-388, BUG-390)
         # By folder: the runner has a Python package `distro` of its own, and
         # `distro/tests/test_scripts.py` as a module name would look there.

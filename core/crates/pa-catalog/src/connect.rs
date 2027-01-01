@@ -29,6 +29,7 @@ use pa_metadata::shared::{AnswerSource, SharedCache};
 use pa_vfs::{ByteSource, ErrorKind, LocalFs, Vfs, VfsError, VfsPath};
 
 use crate::any_way::{AnyWay, Patience, Silent};
+use crate::drive::{DRIVE_SOURCE, DiscShelf, DriveDisc};
 use crate::news::{News, ServerNews};
 use crate::{Catalog, DeleteReport, Error, ItemRef, Source};
 
@@ -57,6 +58,12 @@ pub trait Connector: Send + Sync + fmt::Debug {
     /// (SRV-032); `None` (the default) for every other source. Asks nothing
     /// yet.
     fn answers(&self, _source: &Source) -> Option<Arc<dyn AnswerSource>> {
+        None
+    }
+
+    /// The discs in the drives of the server of `source` (PLAY-020). `None`
+    /// (the default): this source has no drives.
+    fn discs(&self, _source: &Source) -> Option<Result<Vec<DriveDisc>, Error>> {
         None
     }
 
@@ -184,6 +191,21 @@ impl Connector for SourcesConnector {
             Ok(Box::new(ServerNews::new(events, fs)) as Box<dyn News>)
         })
     }
+
+    fn discs(&self, source: &Source) -> Option<Result<Vec<DriveDisc>, Error>> {
+        (source.kind == "kinolune").then(|| {
+            let lost = |e: String| Error::Io(e);
+            let fs = self
+                .manager
+                .kinolune(source.id)
+                .map_err(|e| lost(e.to_string()))?;
+            let discs = fs.client().discs().map_err(|e| lost(e.to_string()))?;
+            Ok(discs
+                .into_iter()
+                .filter_map(crate::drive::of_server)
+                .collect())
+        })
+    }
 }
 
 /// Local folders at once; anything else waits for the connector that
@@ -267,6 +289,13 @@ impl Connector for PendingConnector {
             Some(c) => c.news(source),
             None => Some(Err(Error::Io("the secret store is not open yet".into()))),
         }
+    }
+
+    fn discs(&self, source: &Source) -> Option<Result<Vec<DriveDisc>, Error>> {
+        if source.kind != "kinolune" {
+            return None;
+        }
+        self.settled().discs(source)
     }
 }
 
@@ -413,6 +442,8 @@ pub struct SourceOpener {
     state: Arc<Mutex<OpenerState>>,
     idle: Duration,
     patience: Patience,
+    /// The discs in the drives of this computer (PLAY-020).
+    discs: Arc<RwLock<Option<Arc<DiscShelf>>>>,
 }
 
 #[derive(Default)]
@@ -554,7 +585,18 @@ impl SourceOpener {
             state: Arc::new(Mutex::new(OpenerState::default())),
             idle: FILE_IDLE,
             patience: Patience::default(),
+            discs: Arc::default(),
         }
+    }
+
+    /// Serves the discs of `shelf` as source
+    /// [`DRIVE_SOURCE`](crate::drive::DRIVE_SOURCE).
+    pub fn set_discs(&self, shelf: Arc<DiscShelf>) {
+        *self.discs.write().unwrap_or_else(|e| e.into_inner()) = Some(shelf);
+    }
+
+    pub(crate) fn discs(&self) -> Option<Arc<DiscShelf>> {
+        self.discs.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Closes a file nobody reads after `idle` instead of the default 5 s.
@@ -644,6 +686,17 @@ impl SourceOpener {
         Ok(lent)
     }
 
+    /// How a background reader of source `id` goes on beside a film
+    /// (BUG-750): the analysis of intros.
+    #[must_use]
+    pub fn pace(&self, id: i64) -> pa_sources::film_first::Pace {
+        let local = pa_library::open(self.catalog.path())
+            .map_err(Error::from)
+            .and_then(|conn| crate::sources::is_local(&conn, id))
+            .unwrap_or(false);
+        pa_sources::film_first::heavy(id, local)
+    }
+
     /// A handle of `path` of its own, for a reader that seeks a lot next to
     /// the player (trickplay): not shared and not kept.
     pub fn open_own(&self, id: i64, path: &VfsPath) -> pa_vfs::Result<Arc<dyn ByteSource>> {
@@ -700,6 +753,9 @@ impl SourceOpener {
     /// A file that is in several places (LIB-034) is read from `id` while it
     /// answers, then from the next best source.
     pub fn open_file(&self, id: i64, path: &VfsPath) -> pa_vfs::Result<Arc<dyn ByteSource>> {
+        if id == DRIVE_SOURCE {
+            return self.open_in_drive(path);
+        }
         if let Some((image, inner)) = pa_vfs::iso::split_image_path(path) {
             return Ok(Arc::from(self.image(id, &image)?.open(&inner)?));
         }
@@ -731,6 +787,19 @@ impl SourceOpener {
         let mut ways = vec![(id, path.clone())];
         ways.extend(others);
         Ok(Arc::new(AnyWay::open(self.clone(), ways, self.patience)?))
+    }
+
+    /// `/<disc id>/BDMV/STREAM/00010.m2ts` of a disc in a drive.
+    fn open_in_drive(&self, path: &VfsPath) -> pa_vfs::Result<Arc<dyn ByteSource>> {
+        let gone = || VfsError::new(ErrorKind::NotFound, "no disc in the drive");
+        let (disc, file) = path
+            .as_str()
+            .trim_start_matches('/')
+            .split_once('/')
+            .ok_or_else(gone)?;
+        self.discs()
+            .ok_or_else(gone)?
+            .open(disc, &VfsPath::parse(file)?)
     }
 
     /// The file `path` of source `id` itself, reusing a recent open of it.

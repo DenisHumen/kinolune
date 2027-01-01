@@ -296,7 +296,7 @@ class CoreTwitchBackend implements TwitchBackend {
     final out = <TwitchChannel>[];
     for (final h in hits) {
       if (h.kind != 'streamer') continue;
-      final u = _core.cachedUser(userId: h.twitchId);
+      final u = await _core.cachedUser(userId: h.twitchId);
       if (u != null) out.add(_channel(u));
     }
     return out;

@@ -410,6 +410,12 @@ impl Catalog {
         let sent = match backend.send(device_id, &pending, now_u) {
             Ok(s) => s,
             Err(e) => {
+                // BUG-725: a full folder may have compacted the journal; the
+                // next round must not do it again for nothing.
+                self.lock().execute(
+                    "UPDATE sync_folder SET snapshot_size = ?1 WHERE id = 1",
+                    [i64::try_from(backend.snapshot_size()).unwrap_or(i64::MAX)],
+                )?;
                 self.folder_failed(e.code())?;
                 return Ok(FolderSyncRun {
                     status: self.folder_sync_status()?,

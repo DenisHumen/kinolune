@@ -1076,6 +1076,10 @@ impl SyncLibrary for CatalogSync {
         self.0.chat_receive(body).map_err(|e| e.to_string())
     }
 
+    fn chat_brought(&self) -> bool {
+        self.0.take_ready_shown()
+    }
+
     fn refuse_device(
         &self,
         key: &str,

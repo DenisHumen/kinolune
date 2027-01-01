@@ -162,6 +162,7 @@ const diagnosticsConfigKeys = [
   Preferences.musicGapless,
   Preferences.musicReplayGain,
   Preferences.musicExclusive,
+  Preferences.musicDsdToDac,
   Preferences.lyricsOnline,
   Preferences.imageCacheMaxBytes,
   Preferences.takeoverPause,

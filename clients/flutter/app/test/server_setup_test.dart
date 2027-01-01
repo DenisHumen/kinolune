@@ -107,6 +107,14 @@ class FakeSession implements ServerSession {
   @override
   Future<String> renameServer(String name) async => name;
 
+  // No timer for the night (SRV-035: server_machine_test.dart).
+  @override
+  Future<ServerNightUpdate?> nightUpdate() async => null;
+
+  @override
+  Future<ServerNightUpdate?> setNightUpdate({required bool enabled}) async =>
+      null;
+
   // Not Kinolune OS (DIST-035: server_os_test.dart).
   @override
   Future<ServerOsUpdate?> osUpdate() async => null;

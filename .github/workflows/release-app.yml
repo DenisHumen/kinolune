@@ -167,14 +167,21 @@ jobs:
             exit 0
           fi
           before="$(runs '.event == "workflow_dispatch"')"
-          gh workflow run flavors.yml --ref "$REF"
-          id=
+          # A run starts on the tip of a branch. While this one built, the tip of
+          # main may have moved (BUG-674): gh names the run it started.
+          id="$(gh workflow run flavors.yml --ref "$REF" | sed -n 's|.*/actions/runs/\([0-9][0-9]*\).*|\1|p' | head -n1)"
           for _ in $(seq 30); do
+            [ -z "$id" ] || break
             sleep 10
             id="$(runs '.event == "workflow_dispatch"' | grep -vxF "${before:-none}" | head -n1 || true)"
-            [ -z "$id" ] || break
           done
           [ -n "$id" ] || { echo "::error::flavors.yml did not start for $GITHUB_SHA"; exit 1; }
+          sha="$(gh api "repos/$GH_REPO/actions/runs/$id" -q .head_sha)"
+          if [ "$sha" != "$GITHUB_SHA" ]; then
+            # Never for a release: the store builds must be of what it ships.
+            [ "$GITHUB_REF_TYPE" != tag ] || { echo "::error::The store builds are of $sha, not of $GITHUB_SHA"; exit 1; }
+            echo "::notice::The store builds are of $sha: $REF moved on from $GITHUB_SHA"
+          fi
           echo "https://github.com/$GH_REPO/actions/runs/$id" >> "$GITHUB_STEP_SUMMARY"
           gh run watch "$id" --exit-status --interval 60 >/dev/null
 
@@ -2058,6 +2065,37 @@ jobs:
           name: aur-${{ needs.meta.outputs.version }}
           path: aur/
           include-hidden-files: true # .SRCINFO
+          if-no-files-found: error
+
+  winget:
+    # PKG-006: the winget manifests of the published release, checked and kept
+    # as an artifact. Nothing waits for it and nothing is sent from here:
+    # packaging/winget/submit.sh does that from the owner's account
+    # (packaging/winget/README.md).
+    name: winget manifests
+    needs: [meta, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.meta.outputs.dry_run == 'false' }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-signature-${{ needs.meta.outputs.version }}
+          path: signature
+      - name: Manifests from the signed releases.json, winget validate
+        run: python -B tools/release/winget.py --releases signature/releases.json --out winget
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-${{ needs.meta.outputs.version }}
+          path: winget/
           if-no-files-found: error
 
   linux-repo:

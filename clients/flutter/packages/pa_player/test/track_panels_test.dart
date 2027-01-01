@@ -6,6 +6,7 @@
 // getting stuck, Back leaves a subtitle page for its tab, the video tab
 // switches video streams, the subtitles tab changes the subtitle style,
 // and the tracks picked in the tabs carry over to the next episode.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -35,6 +36,7 @@ class _Harness {
   _Harness({
     this.tv = false,
     this.loadNext,
+    this.pickSubtitleFile,
     this.request = const PlayRequest(
       uri: '/tv/e1.mkv',
       title: 'E1',
@@ -45,6 +47,7 @@ class _Harness {
 
   final bool tv;
   final Future<UpNextItem?> Function()? loadNext;
+  final Future<String?> Function()? pickSubtitleFile;
   final PlayRequest request;
   final engine = FakePlayerEngine();
   final settings = ValueNotifier(const SubtitleSettings());
@@ -56,6 +59,7 @@ class _Harness {
       onProgress: (_, _) {},
       engineFactory: ({bool video = true}) => engine,
       loadNext: loadNext,
+      pickSubtitleFile: pickSubtitleFile,
       captionStyleLoader: () async => null,
       subtitleSettings: settings,
       onSubtitleSettings: (s) => settings.value = s,
@@ -460,6 +464,60 @@ void main() {
     expect(s.osd.panel, OsdPanel.subtitles);
     await _key(t, LogicalKeyboardKey.escape);
     expect(s.osd.panel, OsdPanel.none);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('BUG-729: a subtitle file from the window of the system', (
+    t,
+  ) async {
+    _surface(t, const Size(1280, 720));
+    Future<String?> Function() answer = () async => null;
+    final h = await _open(t, _Harness(pickSubtitleFile: () => answer()));
+    final s = h.state(t);
+    Future<void> press() async {
+      s.osd.openPanel(OsdPanel.subtitles);
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.byKey(const ValueKey('sub-file')));
+      await t.tap(find.byKey(const ValueKey('sub-file')));
+      await t.pump();
+      await t.pump();
+    }
+
+    bool loaded() => h.engine.calls.any((c) => c.startsWith('subfile:'));
+
+    // Closed without a choice: the panel stays as it was.
+    await press();
+    expect(s.osd.panel, OsdPanel.subtitles);
+    expect(s.feedback.value, isNull);
+
+    answer = () async => '/tmp/Photo.jpg';
+    await press();
+    expect(find.text('Not a subtitle file'), findsOneWidget);
+    answer = () async => throw PlatformException(code: 'busy');
+    await press();
+    expect(find.text('The file did not open'), findsOneWidget);
+    expect(loaded(), isFalse);
+
+    answer = () async => '/tmp/E1.SRT';
+    await press();
+    expect(h.engine.calls, contains('subfile:/tmp/E1.SRT'));
+    expect(s.osd.panel, OsdPanel.none);
+
+    // The next episode started behind the window.
+    final chosen = Completer<String?>();
+    answer = () => chosen.future;
+    await press();
+    s.playNext(
+      UpNextItem(
+        request: const PlayRequest(uri: '/tv/e2.mkv', title: 'E2'),
+        onProgress: (_, _) {},
+      ),
+    );
+    await t.pump();
+    chosen.complete('/tmp/E1.ass');
+    await t.pump();
+    await t.pump();
+    expect(h.engine.calls, isNot(contains('subfile:/tmp/E1.ass')));
     await t.pumpWidget(const SizedBox());
   });
 

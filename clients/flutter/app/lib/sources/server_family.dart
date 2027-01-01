@@ -17,6 +17,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart'
+    show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 
 import '../integration/library.dart';
 import '../library/library_queries.dart';
@@ -360,6 +362,7 @@ class ServerFamily extends ChangeNotifier {
   final _loading = <ItemKind, Future<void>>{};
   List<FamilyServer> _servers = const [];
   Timer? _timer;
+  AppLifecycleListener? _lifecycle;
   bool _disposed = false;
 
   /// The active profile is limited (a child, an age, a list of folders).
@@ -512,10 +515,21 @@ class ServerFamily extends ChangeNotifier {
     await Future.wait([refresh(ItemKind.movie), refresh(ItemKind.show)]);
   }
 
-  /// Refreshes every [period] (the app; tests call [refreshAll]).
+  /// Refreshes every [period] (the app; tests call [refreshAll]) while the
+  /// app is on the screen, and when it comes back to it: music goes on with
+  /// the phone locked, and nobody looks at the catalog then (BUG-731).
   void startAutoRefresh([Duration period = const Duration(minutes: 1)]) {
     _timer?.cancel();
-    _timer = Timer.periodic(period, (_) => unawaited(refreshAll()));
+    _timer = Timer.periodic(period, (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.paused) {
+        return;
+      }
+      unawaited(refreshAll());
+    });
+    // Not onResume: a computer resumes on every click into the window.
+    _lifecycle ??= AppLifecycleListener(onShow: () => unawaited(refreshAll()));
   }
 
   static bool _sameTitles(List<FamilyTitle> a, List<FamilyTitle> b) {
@@ -668,6 +682,7 @@ class ServerFamily extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _lifecycle?.dispose();
     super.dispose();
   }
 }
@@ -700,6 +715,7 @@ class FamilyLibraryQueries implements LibraryQueries {
         f.categories.isNotEmpty ||
         f.tags.isNotEmpty ||
         f.ratings.isNotEmpty ||
+        f.people.isNotEmpty ||
         f.favorites) {
       return const [];
     }

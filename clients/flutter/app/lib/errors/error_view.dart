@@ -70,12 +70,8 @@ Future<void> runErrorFix(
   }
 }
 
-void _openSettings(BuildContext context) {
-  final shell = context.findAncestorStateOfType<AppShellState>();
-  if (shell == null) return;
-  shell.select(Section.settings);
-  shell.navigatorOf(Section.settings)?.popUntil((r) => r.isFirst);
-}
+void _openSettings(BuildContext context) =>
+    context.findAncestorStateOfType<AppShellState>()?.settingsRoot();
 
 /// An error in plain words with its one action.
 class FriendlyErrorView extends StatelessWidget {

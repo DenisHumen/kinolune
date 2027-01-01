@@ -5,6 +5,9 @@
 // layout change, then the new page comes out of the light. The lamp of the
 // room never goes out, and nobody sees the layout jump.
 //
+// The first time on a screen the trial scene is drawn under it (DSN-062), so
+// that a slow computer has its own materials before the page is seen.
+//
 // A film is not covered: it fills the window already and must not blink.
 
 import 'dart:async';
@@ -12,16 +15,26 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaCrescent, PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaCrescent, PaGlassMode, PaGlassSettings, PaMotion;
 
 import '../../integration/player.dart' show PlayerScreen;
 import '../parts/tv_parts.dart' show TvColours;
 import '../tv_mode.dart';
+import 'tv_trial.dart';
 
 class TvCurtain extends StatefulWidget {
-  const TvCurtain({super.key, required this.mode, required this.child});
+  const TvCurtain({
+    super.key,
+    required this.mode,
+    this.trial = false,
+    required this.child,
+  });
 
   final TvMode mode;
+
+  /// Tries this computer out. Off in tests: nothing times a frame there.
+  final bool trial;
 
   /// The whole app, in both of its layouts.
   final Widget child;
@@ -56,13 +69,16 @@ class TvCurtainState extends State<TvCurtain>
 
   /// The page, a few points wide: what is left of it is its light.
   ui.Image? _melted;
-  bool _closed = false, _moon = false;
+  bool _closed = false, _moon = false, _trying = false;
   Timer? _moonLater;
 
   @override
   void initState() {
     super.initState();
-    widget.mode.curtain = _change;
+    widget.mode
+      ..curtain = _change
+      ..addListener(_opened);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _opened());
   }
 
   @override
@@ -70,23 +86,96 @@ class TvCurtainState extends State<TvCurtain>
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.mode, widget.mode)) return;
     if (oldWidget.mode.curtain == _change) oldWidget.mode.curtain = null;
-    widget.mode.curtain = _change;
+    oldWidget.mode.removeListener(_opened);
+    widget.mode
+      ..curtain = _change
+      ..addListener(_opened);
   }
 
   @override
   void dispose() {
     if (widget.mode.curtain == _change) widget.mode.curtain = null;
+    widget.mode.removeListener(_opened);
     _moonLater?.cancel();
     _dark.dispose();
     _melted?.dispose();
     super.dispose();
   }
 
+  static const _softWidth = 480.0, _softHeight = 270.0;
+
+  /// The mode is on without a curtain: the app starts in it.
+  void _opened() {
+    final mode = widget.mode;
+    if (!widget.trial || !mounted || _closed || !mode.on) return;
+    if (PlayerScreen.anyOpen.value) return;
+    // The screen is known with the first frame of the mode.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _closed || !mode.on || !mode.quality.untried) return;
+      setState(() => _closed = _moon = true);
+      _dark.value = 1;
+      unawaited(
+        _still().then((_) => _tryOut()).then((_) => _open(calm: false)),
+      );
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  Future<void> _tryOut() async {
+    final quality = widget.mode.quality;
+    if (!mounted || !widget.trial || !quality.untried) return;
+    // There is no glass to time.
+    if (PaGlassSettings.modeOf(context) == PaGlassMode.opaque) return;
+    setState(() => _trying = true);
+    await quality.tryOut();
+    if (mounted) setState(() => _trying = false);
+  }
+
+  Future<void> _open({required bool calm, bool entering = true}) async {
+    _moonLater?.cancel();
+    if (!mounted) return;
+    await _go(
+      0,
+      calm
+          ? TvCurtain.calm
+          : entering
+          ? TvCurtain.picture
+          : TvCurtain.pictureInWindow,
+    );
+    if (!mounted) return;
+    setState(() {
+      _closed = _moon = false;
+      _melted?.dispose();
+      _melted = null;
+    });
+  }
+
   ui.Image? _melt() {
     final page = _page.currentContext?.findRenderObject();
     if (page is! RenderRepaintBoundary || page.size.isEmpty) return null;
     try {
-      return page.toImageSync(pixelRatio: 32 / page.size.longestSide);
+      final small = page.toImageSync(pixelRatio: 32 / page.size.longestSide);
+      // Softened once: a blur over the whole screen would be drawn with every
+      // frame, and would be what the trial times.
+      final recorder = ui.PictureRecorder();
+      final box = const Offset(0, 0) & const Size(_softWidth, _softHeight);
+      Canvas(recorder).drawImageRect(
+        small,
+        Offset.zero & Size(small.width * 1.0, small.height * 1.0),
+        box,
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..imageFilter = ui.ImageFilter.blur(
+            sigmaX: 48 * _softWidth / page.size.width,
+            sigmaY: 48 * _softHeight / page.size.height,
+            tileMode: TileMode.clamp,
+          ),
+      );
+      final picture = recorder.endRecording();
+      final soft = picture.toImageSync(_softWidth.round(), _softHeight.round());
+      picture.dispose();
+      small.dispose();
+      return soft;
     } catch (e) {
       // Nothing is painted yet: the light is neutral then.
       debugPrint('TV mode: no picture for the curtain: $e');
@@ -123,22 +212,8 @@ class TvCurtainState extends State<TvCurtain>
       debugPrint('TV mode: the window did not answer');
     }
     await _still();
-    _moonLater?.cancel();
-    if (!mounted) return;
-    await _go(
-      0,
-      calm
-          ? TvCurtain.calm
-          : entering
-          ? TvCurtain.picture
-          : TvCurtain.pictureInWindow,
-    );
-    if (!mounted) return;
-    setState(() {
-      _closed = _moon = false;
-      _melted?.dispose();
-      _melted = null;
-    });
+    if (entering) await _tryOut();
+    await _open(calm: calm, entering: entering);
   }
 
   Future<void> _go(double to, Duration duration) async {
@@ -176,6 +251,7 @@ class TvCurtainState extends State<TvCurtain>
     textDirection: TextDirection.ltr,
     children: [
       RepaintBoundary(key: _page, child: widget.child),
+      if (_trying) TvTrialScene(picture: _melted),
       if (_closed)
         ExcludeSemantics(
           key: const ValueKey('tv-curtain'),
@@ -191,17 +267,10 @@ class TvCurtainState extends State<TvCurtain>
                     if (_melted case final image?)
                       Opacity(
                         opacity: TvCurtain.light,
-                        child: ImageFiltered(
-                          imageFilter: ui.ImageFilter.blur(
-                            sigmaX: 48,
-                            sigmaY: 48,
-                            tileMode: TileMode.clamp,
-                          ),
-                          child: RawImage(
-                            image: image,
-                            fit: BoxFit.fill,
-                            filterQuality: FilterQuality.medium,
-                          ),
+                        child: RawImage(
+                          image: image,
+                          fit: BoxFit.fill,
+                          filterQuality: FilterQuality.medium,
                         ),
                       ),
                     if (_moon)

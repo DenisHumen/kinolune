@@ -25,6 +25,9 @@ class FakeNextcloudLink implements NextcloudLink {
   /// The server has no Login Flow v2: an app password is needed.
   final bool browserOff;
   final bool notNextcloud;
+
+  /// So many polls do not reach the server.
+  int lostPolls = 0;
   int _polls = 0;
   int _handles = 0;
 
@@ -78,6 +81,10 @@ class FakeNextcloudLink implements NextcloudLink {
   @override
   Future<NextcloudAccount?> poll(BigInt handle) async {
     calls.add('poll');
+    if (lostPolls > 0) {
+      lostPolls--;
+      throw const SourceException(SourceErrorCode.unreachable, 'no network');
+    }
     return ++_polls >= pollsUntilGranted ? account : null;
   }
 

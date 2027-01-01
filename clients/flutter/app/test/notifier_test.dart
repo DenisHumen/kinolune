@@ -501,6 +501,8 @@ void main() {
       InAppNoticeKind.repair: 'lib/notices/notice_feeds.dart',
       // SRV-029: access away from home is on by default now.
       InAppNoticeKind.remoteDefault: 'lib/notices/remote_default_notice.dart',
+      // UI-048: a disc in a drive.
+      InAppNoticeKind.disc: 'lib/screens/drive_disc.dart',
       // TWI-038: the phone's «on “TV”» and link cards.
       InAppNoticeKind.twitchChat: 'lib/twitch/twitch_watch_host.dart',
       // BUG-687: a message with an action, on a TV.

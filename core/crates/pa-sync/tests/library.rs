@@ -458,3 +458,36 @@ fn rows_of_the_version_before_keep_their_time() {
         .unwrap();
     assert_eq!(get(&db, 1), (false, 100_000));
 }
+
+/// BUG-725: an op the library could not take the first time is written when
+/// it comes again, though the state in memory knows it already.
+#[test]
+fn a_follow_the_library_refused_is_written_the_second_time() {
+    let db = pa_library::open_in_memory().unwrap();
+    let (mut phone, mut tv) = (Replica::new("phone").unwrap(), Replica::new("tv").unwrap());
+    let profile: String = db
+        .query_row("SELECT sync_id FROM profiles WHERE id = 1", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let body = OpBody::TwitchFollow {
+        profile,
+        channel_id: "12345".into(),
+        followed: true,
+    };
+    let other = pa_library::open_in_memory().unwrap();
+    let op = phone.record(&other, body, 1_763_000_000_000).unwrap();
+    db.execute_batch(
+        "CREATE TEMP TRIGGER held BEFORE INSERT ON twitch_favorites
+         BEGIN SELECT RAISE(ABORT, 'held'); END;",
+    )
+    .unwrap();
+    assert!(tv.receive_into(&db, &op, 1_763_000_000_100).is_err());
+    db.execute_batch("DROP TRIGGER held").unwrap();
+    assert!(tv.receive_into(&db, &op, 1_763_000_000_200).unwrap());
+    let n: i64 = db
+        .query_row("SELECT count(*) FROM twitch_favorites", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 1);
+    assert!(!tv.receive_into(&db, &op, 1_763_000_000_300).unwrap());
+}
