@@ -1,17 +1,19 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # macos
 
-Пульс: 2027-01-01 14:34 UTC
+Пульс: 2027-01-01 16:16 UTC
 
-**Делаю:** #1693, один большой PR по Apple: BUG-723…735, BUG-753, SUB-053. Собран на iPhone, Mac и Apple TV, тесты прошли. Живая проверка нашла зависание интерфейса до 30 с (BUG-735): Связка ключей отвечает через поток интерфейса, а её ждали с занятой медиатекой. Исправляю в том же PR.
+**Делаю:** BUG-737 (телефон снова стоит после фильма, проверено в симуляторе) и DSN-076 (подписка строкой в карточке аккаунта) одним PR. Потом сразу TestFlight (iPhone, Apple TV) и alpha.33 из того же коммита main.
+
+**Вошло сегодня:** #1693, #1698, #1699.
 
 **Правило BUG-735 для всех:** `SecretStore`, сеть и `join` потока не вызывать под мьютексом или в транзакции, которую может ждать функция `#[frb(sync)]`.
 
 | Ветка | Что | Состояние |
 |---|---|---|
-| `fix/BUG-723-after-sign-in` | Большой PR по Apple | #1693, вливаю сегодня |
+| `fix/BUG-737-upright-again` | BUG-737, DSN-076 | тесты, затем PR |
 | `feat/SUB-044-screens` | «Подтвердите на …»: вопрос на веб-странице сервера | код готов, поверх #1619, после отправки в App Store |
 
-**Общие файлы, которые правлю:** `pa-sources/src/{sync,manager}.rs`, `pa-catalog/src/{sync,cloud_state}.rs`, `pa-frb` (Twitch, Plex, Jellyfin, кэш картинок), `pa_player` (экран плеера), `home_screen`, `search_screen`, `app_*.arb`.
+**Общие файлы, которые правлю:** `pa_player/src/system/phone_turn.dart`, `player_screen.dart`, `twitch_embed_screen.dart`, `clip_player.dart`, `account_entry.dart`, `kinolune_plus.dart`, `app_*.arb`.
 
-**Выпуски:** TestFlight и alpha.33 — из main, когда войдут #1693 и `train/windows-1`.
+**Выпуски:** TestFlight и alpha.33 — мои, начинаю, как только войдёт этот PR.
