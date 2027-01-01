@@ -125,6 +125,8 @@ type Server struct {
 	Storage Accounts
 	// Backups: copies through the backup helper (DIST-027).
 	Backups Accounts
+	// Apps: containers through the apps helper (DIST-050).
+	Apps Accounts
 	// Notices: disk failures, SMART, scrub, free space (DIST-016).
 	Notices *notify.Store
 	// Metrics: the last hour of load for the summary graphs (DIST-040).
@@ -274,6 +276,15 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/restore/file", s.admin(s.restoreFile))
 	m.HandleFunc("POST /api/v1/restore/subvolume", s.admin(s.rollbackSubvolume))
 	m.HandleFunc("POST /api/v1/restore/backup", s.admin(s.restoreBackup))
+
+	m.HandleFunc("GET /api/v1/apps", s.admin(s.apps))
+	m.HandleFunc("POST /api/v1/apps", s.admin(s.installApp))
+	m.HandleFunc("GET /api/v1/apps/catalog", s.admin(s.appCatalog))
+	m.HandleFunc("POST /api/v1/apps/compose", s.admin(s.readCompose))
+	m.HandleFunc("PUT /api/v1/apps/{id}", s.admin(s.setApp))
+	m.HandleFunc("DELETE /api/v1/apps/{id}", s.admin(s.removeApp))
+	m.HandleFunc("POST /api/v1/apps/{id}/{action}", s.admin(s.appAction))
+	m.HandleFunc("GET /api/v1/apps/{id}/log", s.admin(s.appLog))
 
 	m.HandleFunc("GET /api/v1/backups", s.admin(s.backups))
 	m.HandleFunc("POST /api/v1/backups", s.admin(s.createBackup))

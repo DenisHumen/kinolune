@@ -63,6 +63,8 @@ type PoolContents struct {
 	Versions int `json:"versions"`
 	// Copies: backups that include this pool.
 	Copies []string `json:"copies"`
+	// Apps that have their data or a folder here (DIST-050).
+	Apps []string `json:"apps"`
 }
 
 // Part of a pool.
@@ -175,7 +177,10 @@ func (h *Helper) wish(ctx context.Context, req Request) (storage.Wish, error) {
 // --- what is on a pool -------------------------------------------------------------------
 
 func (h *Helper) poolContents(ctx context.Context, pool string) *PoolContents {
-	out := &PoolContents{Folders: []string{}, Copies: []string{}}
+	out := &PoolContents{Folders: []string{}, Copies: []string{}, Apps: []string{}}
+	if m, err := h.Apps(); err == nil {
+		out.Apps = m.OnPool(pool)
+	}
 	if s, err := samba.LoadSettings(h.Paths.Settings); err == nil {
 		for _, f := range s.Folders {
 			if f.Pool == pool || f.MoveTo == pool {
@@ -305,6 +310,11 @@ func (h *Helper) takeOff(ctx context.Context, c *storage.Creator, pool string, e
 	}()
 	undone := context.WithoutCancel(ctx)
 
+	back, err := h.appsOffPool(ctx, pool)
+	if err != nil {
+		return err
+	}
+	undo = append(undo, back)
 	copies, err := b.ForgetPool(ctx, pool)
 	undo = append(undo, func() { b.RememberPool(pool, copies) })
 	if errors.Is(err, backup.ErrBusy) {
@@ -419,6 +429,9 @@ func (h *Helper) bringIn(ctx context.Context, c *storage.Creator, uuid, name str
 	if err := h.locked(func() error { return h.foldersOfPool(ctx, name, folders, home) }); err != nil {
 		// The files are there; the folders can be made anew over them.
 		h.log().Error("shared folders of the pool", "pool", name, "err", err)
+	}
+	if m, err := h.Apps(); err == nil {
+		m.PoolBack(ctx, name)
 	}
 	h.log().Info("pool connected", "pool", name, "folders", len(folders), "same_computer", home)
 	return nil

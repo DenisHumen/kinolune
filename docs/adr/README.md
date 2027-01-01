@@ -331,4 +331,4 @@
 | [NNNN](NNNN-app-store-straight.md) | Kinolune+ в App Store — напрямую через StoreKit 2, без RevenueCat; купить можно без аккаунта, привязка при входе; уточняет ADR-0220 | Принят | SUB-016 |
 | [NNNN](NNNN-system-disk-encryption.md) | Шифрование системного диска Kinolune OS: LUKS2, ключ в TPM (PCR 7), запасной ключ показывается один раз; по умолчанию выключено | Предложен | DIST-022 |
 | NNNN | [Аккаунт — участник семьи устройств; его ключи лежат у нашего бэкенда](NNNN-account-key.md) | Предложен | SUB-051 |
-| [NNNN](NNNN-kinolune-os-apps-podman-quadlet.md) | Приложения Kinolune OS: Podman и Quadlet, права по одному | Предложен | DIST-050 |
+| NNNN | [Приложения Kinolune OS: Podman и Quadlet, права по одному](NNNN-kinolune-os-apps-podman-quadlet.md) | Предложен | DIST-050 |

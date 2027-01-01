@@ -1551,3 +1551,80 @@ func (m *Manager) LookForNewer(ctx context.Context) {
 		}
 	}
 }
+
+// uses tells whether an app has its data or a folder on the pool.
+func (m *Manager) uses(a App, pool string) bool {
+	if a.Pool == pool || a.MoveTo == pool {
+		return true
+	}
+	return slices.ContainsFunc(a.Folders(), func(f string) bool {
+		return strings.HasPrefix(f, filepath.Join(m.Render.Pools, pool)+"/")
+	})
+}
+
+// OnPool: the titles of the apps that use the pool.
+func (m *Manager) OnPool(pool string) []string {
+	out := []string{}
+	for _, a := range m.All() {
+		if m.uses(a, pool) {
+			out = append(out, a.Title)
+		}
+	}
+	return out
+}
+
+// OffPool stops the apps of a pool that is about to go; back starts them
+// again when it stays.
+func (m *Manager) OffPool(ctx context.Context, pool string) (back func(), err error) {
+	var stopped []App
+	back = func() {
+		for _, a := range stopped {
+			if err := m.up(context.WithoutCancel(ctx), a); err != nil {
+				m.log().Error("an app does not start again", "app", a.ID, "err", err)
+			}
+		}
+	}
+	for _, a := range m.All() {
+		if !m.uses(a, pool) {
+			continue
+		}
+		if a.Phase != "" {
+			back()
+			return func() {}, refuse("app_busy", a.Title)
+		}
+		// Not through the record: it is on, and starts when the pool is back.
+		if _, err := m.Run.Run(ctx, "", "systemctl", append([]string{"stop", a.Target(), a.foldersUnit()}, m.serviceUnits(a)...)...); err != nil {
+			back()
+			return func() {}, err
+		}
+		if !a.Stopped {
+			stopped = append(stopped, a)
+		}
+	}
+	return back, nil
+}
+
+// PoolBack starts the apps of a pool that was connected, maybe under another
+// name.
+func (m *Manager) PoolBack(ctx context.Context, pool string) {
+	for _, l := range m.Leftovers() {
+		if l.Pool != pool {
+			continue
+		}
+		if a, err := m.Load(l.ID); err != nil || a.Phase != "" || !a.Created.Equal(l.Created) || m.there(a.Pool) {
+			continue
+		}
+		if a, err := m.change(l.ID, func(a *App) error { a.Pool = pool; return nil }); err != nil {
+			m.log().Error("apps", "err", err)
+		} else if err := m.write(ctx, a); err != nil {
+			m.log().Error("units of an app", "app", a.ID, "err", err)
+		}
+	}
+	for _, a := range m.All() {
+		if m.uses(a, pool) && !a.Stopped && a.Phase == "" {
+			if err := m.up(ctx, a); err != nil {
+				m.log().Error("an app does not start", "app", a.ID, "err", err)
+			}
+		}
+	}
+}
