@@ -1053,6 +1053,16 @@ def account_key(r: Run) -> None:
     check("one family", sorted(phone("family")) == ["KeyPC", "KeyPhone"], phone("family"))
     phone("watch", film=1, ms=1111000)
     phone("round")
+
+    # A third one, the first is still off: it and the second know each other.
+    tv = r.device("KeyTV")
+    tv.sign_in(login)
+    until("the TV has what was watched on the phone", lambda: tv("progress", film=1) == 1111000, 40)
+    until("the TV knows both", lambda: sorted(tv("family")) == ["KeyPC", "KeyPhone", "KeyTV"], 30)
+    until("the phone knows the TV", lambda: phone("round") and "KeyTV" in phone("family"), 40, 1)
+    tv("watch", film=0, ms=2600000)
+    until("and hears from it", lambda: phone("progress", film=0) == 2600000, 40)
+    tv.stop()
     phone.stop()
 
     # And back, still never on one network.
