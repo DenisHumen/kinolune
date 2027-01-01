@@ -5,7 +5,10 @@
 # file (SRV-035): the number in the file changes and nothing else, the data
 # stay; a version that does not start, one that ruins the data and an update
 # that was killed give the old server and the old file back; a file changed by
-# hand since the start is left alone; `latest` stays `latest`.
+# hand since the start is left alone; `latest` stays `latest`. And at night
+# (--nightly on): the timer's service installs a signed release, leaves an
+# unsigned one, a server that is in use and one switched off in the app alone,
+# and tries a version that did not start only once.
 #
 #   packaging/server/test/compose-update-smoke.sh <server image> [name-prefix]
 #
@@ -144,3 +147,46 @@ file | grep -q "image: $repo:latest" || fail "latest became a number"
 [[ $(sums) == "$before" ]] || fail "the data changed"
 clean
 echo "OK: latest stays latest"
+
+echo "--- 6. at night"
+# GitHub and cosign are played by files: this computer has no internet.
+release() { # <number>
+    root sh -c "mkdir -p /srv/releases && cd /srv/releases && cp /srv/install-server.sh . && echo sig > SHA256SUMS.cosign.bundle &&
+        sha256sum install-server.sh > SHA256SUMS && printf '  \"tag_name\": \"%s\",\n' v99.0.0 server-v8.0.0 server-v$1 server-v9.9.9-alpha.1 > 'releases?per_page=100'"
+    root sh -c "mkdir -p /etc/systemd/system/kinolune-server-night.service.d && printf '[Service]\nEnvironment=KINOLUNE_RELEASES=/srv/releases KINOLUNE_COSIGN=/srv/cosign KINOLUNE_NIGHT_WAIT=0 KINOLUNE_HEALTH_TIMEOUT=20 KINOLUNE_IMAGE=$repo:$1\n' > /etc/systemd/system/kinolune-server-night.service.d/test.conf && systemctl daemon-reload"
+}
+night() { root systemctl start kinolune-server-night.service || true; root journalctl -u kinolune-server-night.service -n 40 --no-pager -o cat > "$work/log"; }
+says() { root docker run --rm --volumes-from kinolune-server:ro --entrypoint cat "$repo:9.0.2" /var/lib/kinolune-server/night-update.json; }
+# shellcheck disable=SC2016 # expands there
+root sh -c 'printf "%s\n" "#!/bin/sh" "[ ! -e /srv/unsigned ] || exit 1" "echo {\\\"docker-manifest-digest\\\":\\\"sha256:0\\\"}" > /srv/cosign; chmod +x /srv/cosign'
+root sh /srv/install-server.sh --nightly on > "$work/log" 2>&1 || fail "--nightly on"
+root systemctl -q is-active kinolune-server-night.timer || fail "no timer"
+[[ $(says) == '{"result":"on","from":"9.0.2",'* ]] || fail "the server cannot say that it is on: $(says)"
+release 9.0.2; night
+[[ $(says) == '{"result":"current",'* && $(runs) == "$repo:latest" ]] || fail "an old or a test version looked newer"
+release 9.0.3
+root touch /srv/unsigned; night
+[[ $(says) == '{"result":"unverified","from":"9.0.2","to":"9.0.3"'* ]] || fail "an unsigned release: $(says)"
+root rm /srv/unsigned
+root docker pause kinolune-server >/dev/null; night; root docker unpause kinolune-server >/dev/null
+[[ $(says) == '{"result":"busy",'* ]] || fail "did not wait for a server that is in use: $(says)"
+root docker exec kinolune-server touch /var/lib/kinolune-server/night-update.off; night
+grep -q 'switched off in the app' "$work/log" || fail "the switch does nothing"
+root docker exec kinolune-server rm /var/lib/kinolune-server/night-update.off
+night
+[[ $(says) == '{"result":"failed","from":"9.0.2","to":"9.0.3"'* ]] || fail "a bad version at night: $(says)"
+wait_health
+[[ $(sums) == "$before" ]] || fail "the data changed"
+night
+grep -q '9.0.3 did not start here' "$work/log" || fail "tried a bad version again"
+version 9.0.6
+docker save "$repo:9.0.6" | docker exec -i "$ctr" docker load -q >/dev/null
+docker rmi "$repo:9.0.6" >/dev/null
+release 9.0.6; night
+[[ $(says) == '{"result":"updated","from":"9.0.2","to":"9.0.6"'* ]] || fail "no update at night: $(says)"
+wait_health
+[[ $(sums) == "$before" ]] || fail "the data changed"
+clean
+root sh /srv/install-server.sh --nightly off > "$work/log" 2>&1 || fail "--nightly off"
+[[ -z $(root sh -c 'ls -d /etc/systemd/system/kinolune-server-night.timer /usr/local/lib/kinolune-server-night 2>/dev/null' || true) ]] || fail "--nightly off left something"
+echo "OK: signed, free and switched on, or nothing"
