@@ -32,6 +32,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gamepads/gamepads.dart';
 
 import '../platform/key_press.dart';
+import 'gamepad_battery.dart';
 import 'tv_input_signal.dart';
 
 /// One change of a button (0 or 1), a trigger (0…1) or a stick (−1…1).
@@ -90,6 +91,9 @@ abstract class PadActions {
   /// A gamepad that was used is gone; [drove]: the last thing the person
   /// pressed was on it.
   void padLost({required bool drove});
+
+  /// The battery of a gamepad that is used runs out.
+  void padLow();
 }
 
 /// A gamepad is in the hands: it was what the person pressed last (DSN-068).
@@ -122,11 +126,21 @@ class _Pad {
 }
 
 class GamepadInput {
-  GamepadInput({required this.actions, this._input, this._lost, this.focused});
+  GamepadInput({
+    required this.actions,
+    this._input,
+    this._lost,
+    this._runsOut,
+    this.focused,
+  });
 
   final PadActions actions;
   final Stream<PadInput>? _input;
   final Stream<String>? _lost;
+
+  /// Whether the battery of some gamepad runs out; null: the system tells,
+  /// unless the input is a test's.
+  final Future<bool> Function()? _runsOut;
 
   /// Whether the window is in front; by default the app's lifecycle.
   final bool Function()? focused;
@@ -147,6 +161,16 @@ class GamepadInput {
   String? _latest;
   final _used = <String>{};
   Timer? _scroll;
+
+  /// Asks for the battery from the first press on.
+  Timer? _battery;
+
+  /// Answers «low» in a row: a gamepad that has just come may say so first and
+  /// think better of it, so the second one counts.
+  int _low = 0;
+
+  /// How often the battery is asked for.
+  static const batteryEvery = Duration(minutes: 2);
 
   static const firstRepeat = Duration(milliseconds: 400);
   static const nextRepeat = Duration(milliseconds: 110);
@@ -203,6 +227,11 @@ class GamepadInput {
     _lostSub = lost?.listen((gamepad) {
       _padLost(gamepad);
       if (!_used.remove(gamepad)) return;
+      if (_used.isEmpty) {
+        _battery?.cancel();
+        _battery = null;
+        _low = 0;
+      }
       // The remote or the phone may have taken over since.
       final drove =
           _latest == gamepad &&
@@ -221,6 +250,8 @@ class GamepadInput {
 
   void stop() {
     _letAllGo();
+    _battery?.cancel();
+    _battery = null;
     TvInputSignal.instance.removeListener(_otherInput);
     gamepadDrives.value = false;
     unawaited(_sub?.cancel());
@@ -292,6 +323,18 @@ class GamepadInput {
     _latest = pad.id;
     _used.add(pad.id);
     gamepadDrives.value = true;
+    final ask = _runsOut ?? (_input == null ? systemPadRunsOut : null);
+    if (ask == null || _battery != null) return;
+    _battery = Timer.periodic(batteryEvery, (_) => unawaited(_askBattery(ask)));
+    unawaited(_askBattery(ask));
+  }
+
+  /// Said once, and again only after the battery was changed.
+  Future<void> _askBattery(Future<bool> Function() ask) async {
+    final low = await ask();
+    if (_battery == null) return;
+    _low = low ? _low + 1 : 0;
+    if (_low == 2) actions.padLow();
   }
 
   void _button(_Pad pad, GamepadButton button) {

@@ -40,6 +40,8 @@ class _Actions implements PadActions {
   @override
   void padLost({required bool drove}) => calls.add('lost $drove');
   @override
+  void padLow() => calls.add('low');
+  @override
   void scroll(double by) => scrolled += by;
 }
 
@@ -49,7 +51,7 @@ void main() {
   late GamepadInput input;
   late List<String> keys;
   late _Actions actions;
-  var front = true, take = true;
+  var front = true, take = true, low = false;
 
   void down(GamepadButton b, [String id = '']) =>
       pad.add(PadInput.button(b, 1, gamepad: id));
@@ -61,6 +63,7 @@ void main() {
 
   void listen({bool playing = false}) {
     front = true;
+    low = false;
     actions = _Actions(playing: playing);
     pad = StreamController<PadInput>.broadcast(sync: true);
     lost = StreamController<String>.broadcast(sync: true);
@@ -68,6 +71,7 @@ void main() {
       actions: actions,
       input: pad.stream,
       lost: lost.stream,
+      runsOut: () async => low,
       focused: () => front,
     )..start();
     addTearDown(input.stop);
@@ -231,6 +235,46 @@ void main() {
     down(GamepadButton.b);
     up(GamepadButton.b);
     expect(actions.calls, ['back']);
+  });
+
+  testWidgets('a battery that runs out is said once', (t) async {
+    await start(t);
+    Future<void> ask([int times = 1]) async {
+      for (var i = 0; i < times; i++) {
+        await t.pump(GamepadInput.batteryEvery);
+      }
+    }
+
+    low = true;
+    await ask(3);
+    expect(actions.calls, isEmpty, reason: 'nobody holds a gamepad');
+
+    low = false;
+    down(GamepadButton.x);
+    up(GamepadButton.x);
+    await ask();
+    actions.calls.clear();
+    low = true;
+    await ask();
+    expect(actions.calls, isEmpty, reason: 'one answer may be a mistake');
+    await ask(5);
+    expect(actions.calls, ['low']);
+
+    // Another battery, and it runs out too.
+    low = false;
+    await ask();
+    low = true;
+    await ask(3);
+    expect(actions.calls, ['low', 'low']);
+
+    // Gone: nobody is asked.
+    lost.add('');
+    actions.calls.clear();
+    low = false;
+    await ask();
+    low = true;
+    await ask(3);
+    expect(actions.calls, isEmpty);
   });
 
   testWidgets('a lost gamepad lets go of all it held', (t) async {

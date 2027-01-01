@@ -93,6 +93,14 @@ class ShellPadActions implements PadActions {
   }
 
   @override
+  void padLow() {
+    final root = tv?.call();
+    if (_tvMode().on && root != null) {
+      showTvWords(root, 'pad-low', (l) => l.tvPadLow);
+    }
+  }
+
+  @override
   void toggleTvMode() => _tvMode().toggle();
 
   @override
