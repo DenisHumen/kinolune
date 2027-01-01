@@ -156,6 +156,8 @@ RUN set -eux; \
     dnf clean all; \
     rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/*
 
+# openh264 is Cisco's build, not for an image of ours (LEGAL-010): noopenh264 of Fedora has the
+# same library without the codec, and dnf takes either of them (BUG-773).
 # hadolint ignore=DL3041
 RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
     set -eux; \
@@ -163,6 +165,7 @@ RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
     cp -a "${subs}" /tmp/subs_dist.base; \
     dnf -y install --setopt=install_weak_deps=False \
         --exclude='kde-settings*' --exclude=plasma-lookandfeel-fedora --exclude='fedora-logos*' \
+        --exclude=openh264 \
         /run/settings/noarch/*.rpm \
         $(grep -Ev '^\s*(#|$|iwl)' /usr/share/alpha/packages.txt); \
     # As on Server: keep the path substitutions of the bootc base (DIST-008).
@@ -197,7 +200,7 @@ RUN --mount=type=bind,from=app-rpm,source=/,target=/run/app-rpm \
             > /etc/yum.repos.d/kinolune-build.repo; \
         app="kinolune${KINOLUNE_VERSION:+-${KINOLUNE_VERSION}}"; \
     fi; \
-    dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' "${app}"; \
+    dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' --exclude=openh264 "${app}"; \
     # The app is updated together with the image, not by dnf.
     rm -f /etc/yum.repos.d/kinolune-build.repo /etc/yum.repos.d/kinolune.repo; \
     test -x /opt/kinolune/kinolune; \
