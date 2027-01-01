@@ -40,7 +40,8 @@
 # firewalld is active, waits until the server answers and prints the address
 # of the page where the rest is done. Nothing is opened to the internet.
 #
-# Running it again updates the server and keeps the data. If the new version
+# Running it again updates the server and keeps the data; a server in a compose
+# file of your own gets the new number there. If the new version
 # does not start, or the update is interrupted, the old server comes back with
 # its data as they were; an install that fails takes back what it added.
 # Without a terminal to ask at, a first install needs --yes. Options:
@@ -60,6 +61,8 @@
 #   --with-vaapi       service: also install VA-API drivers (Intel/AMD video)
 #   --no-firewall      do not touch firewalld/ufw
 #   --no-open          do not open the page in the browser
+#   --nightly on|off   the server updates itself at night when nobody uses it
+#                      (systemd; only releases with our signature)
 #   --uninstall        remove the server; keeps the data and the settings
 #   --purge            with --uninstall: also delete all data
 #   -y, --yes          do not ask
@@ -170,7 +173,7 @@ usage() {
     if script_is_file; then
         sed -n '4,/^set -eu$/p' "$0" | sed -e '/^set -eu$/d' -e '/^#\( shellcheck.*\)\{0,1\}$/{/shellcheck/d;}' -e 's/^# \{0,1\}//'
     else
-        echo "Options: --media PATH, --whole-computer, --port N, --docker, --service, --version X.Y.Z, --from-file PATH, --from-image REF, --with-vaapi, --no-firewall, --no-open, --uninstall [--purge], --yes."
+        echo "Options: --media PATH, --whole-computer, --port N, --docker, --service, --version X.Y.Z, --from-file PATH, --from-image REF, --with-vaapi, --no-firewall, --no-open, --nightly on|off, --uninstall [--purge], --yes."
         echo "Details: https://github.com/$REPO/blob/main/packaging/server/install-server.sh"
     fi
 }
@@ -212,6 +215,9 @@ parse_args() {
         --from-image=*) from_image=${1#*=} ;;
         --with-vaapi) with_vaapi=1 ;;
         --no-firewall) firewall= ;;
+        --nightly) action=nightly; nightly=${2:?}; shift ;;
+        --nightly=*) action=nightly; nightly=${1#*=} ;;
+        --night-run) action=night ;; # internal: the timer of --nightly
         --uninstall) action=uninstall ;;
         --purge) purge=1 ;;
         -y | --yes) yes=1 ;;
@@ -221,6 +227,7 @@ parse_args() {
         shift
     done
     [ -z "$media" ] || whole=${whole:-0}
+    case ${nightly:-on} in on | off) ;; *) die "--nightly is on or off" "--nightly: on или off" "--nightly: on або off" ;; esac
 }
 
 # ---------------------------------------------------------------- questions
@@ -1420,6 +1427,9 @@ docker_image() {
     fi
     image=$IMAGE_REPO:${version:-latest}
     $DOCKER pull -q "$image" >/dev/null 2>"$work/pull" || cannot_download
+    # At night: exactly the image whose signature was checked.
+    [ -z "${KINOLUNE_IMAGE_DIGEST:-}" ] || $DOCKER image inspect -f '{{join .RepoDigests " "}}' "$image" | grep -qF "$KINOLUNE_IMAGE_DIGEST" ||
+        die "the image is not the one that was signed: not installing" "образ не тот, что был подписан: не устанавливаю" "образ не той, що був підписаний: не встановлюю"
     # A release from before the web page: the newest build has it.
     if [ -z "$version" ] && [ "$($DOCKER image inspect -f '{{index .Config.Labels "app.kinolune.web-setup"}}' "$image" 2>/dev/null)" != 1 ]; then
         image=$IMAGE_REPO:edge
@@ -1438,7 +1448,10 @@ in_data() {
     run=$2
     shift 2
     # As the server itself: root without a right could not read its data.
-    $DOCKER run --rm --network none --user "$IMAGE_USER:$IMAGE_USER" --cap-drop ALL --security-opt no-new-privileges -v "$NAME-data:/data" --entrypoint /bin/sh "$img" -c "$run" sh /data "$@"
+    set -- --entrypoint /bin/sh "$img" -c "$run" sh /data "$@"
+    # A folder of a person instead of a volume: SELinux would hide it.
+    case ${data_mount:-} in /*) set -- --security-opt label=disable "$@" ;; esac
+    $DOCKER run --rm --network none --user "${data_user:-$IMAGE_USER}:${data_user:-$IMAGE_USER}" --cap-drop ALL --security-opt no-new-privileges -v "${data_mount:-$NAME-data}:/data" "$@"
 }
 
 # The copy of the data lies in the volume itself: .before-update, complete or
@@ -1528,6 +1541,252 @@ docker_undo() {
     data_back=1
     [ -n "$new_id" ] && ! never_started "$new_id" || data_back=
     docker_back || true
+}
+
+# ------------------------------------------------------- Docker Compose
+
+# A server that stands in somebody's own compose file (SRV-035): only the
+# number of the version in that file changes. The data and the file are copied
+# first, and both come back when the new version does not start.
+
+# docker compose for the project of the server, as it was started.
+compose() {
+    n=$#
+    for a in -p "$project_name" --project-directory "$project"; do set -- "$@" "$a"; done
+    old_ifs=$IFS
+    IFS=,
+    for f in $project_files; do set -- "$@" -f "$f"; done
+    IFS=$old_ifs
+    # What was asked goes behind the options.
+    while [ "$n" -gt 0 ]; do
+        set -- "$@" "$1"
+        shift
+        n=$((n - 1))
+    done
+    # A compose file may use $HOME: see compose_home.
+    # shellcheck disable=SC2086 # «sudo docker» is two words
+    HOME=${project_home:-$HOME} $DOCKER compose "$@"
+}
+
+# What the service would be now is what the server was started with.
+compose_unchanged() {
+    now=$(compose config --hash "$project_service" 2>/dev/null | sed 's/.* //') || now=
+    [ -n "$now" ] && [ "$now" = "$(label "$NAME" com.docker.compose.config-hash)" ]
+}
+
+# Whose $HOME the file was started with: ours, or that of its owner when
+# somebody else (root, at night) runs this.
+compose_home() {
+    project_home=
+    ! compose_unchanged || return 0
+    project_home=$(getent passwd "$(stat -c %u "${project_files%%,*}" 2>/dev/null)" 2>/dev/null | cut -d : -f 6) || project_home=
+    compose_unchanged
+}
+
+# The file with the line «image: $1»; nothing unless there is exactly one.
+compose_file_of() {
+    found=
+    old_ifs=$IFS
+    IFS=,
+    for f in $project_files; do
+        IFS=$old_ifs
+        n=$(grep -cE "^[[:space:]]*image:[[:space:]]*[\"']?$(printf '%s' "$1" | sed 's/[.[\*^$/]/\\&/g')[\"']?[[:space:]]*(#.*)?\$" "$f") || n=0
+        case $n in
+        0) ;;
+        1) [ -z "$found" ] || { found=; break; }; found=$f ;;
+        *) found=; break ;;
+        esac
+        IFS=,
+    done
+    IFS=$old_ifs
+    printf '%s' "$found"
+}
+
+# Where the server listens, seen from this computer.
+compose_listens() {
+    listen=$($DOCKER container inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$NAME" | sed -n 's/^ALPHA_MEDIA_LISTEN=//p')
+    port=${listen##*:}
+    case $port in '' | *[!0-9]*) port=$PORT ;; esac
+    host=${listen%:*}
+    if [ "$(of .HostConfig.NetworkMode "$NAME")" = host ]; then
+        case $host in '' | "$listen" | 0.0.0.0 | '[::]') ;; *) at=$host ;; esac
+        return 0
+    fi
+    out=$($DOCKER container port "$NAME" "$port/tcp" 2>/dev/null | head -n 1)
+    [ -n "$out" ] || die "port $port of the container $NAME is not published, so this script cannot see whether the server works. Nothing was changed" \
+        "порт $port контейнера $NAME не опубликован, и этот скрипт не увидит, работает ли сервер. Ничего не изменено" \
+        "порт $port контейнера $NAME не опубліковано, і цей скрипт не побачить, чи працює сервер. Нічого не змінено"
+    port=${out##*:}
+    case ${out%:*} in 0.0.0.0 | '[::]' | '') ;; *) at=${out%:*} ;; esac
+}
+
+# The volume or the folder with the data of the server, and whose they are.
+data_place() { $DOCKER container inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/kinolune-server"}}{{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}}{{end}}{{end}}' "$NAME"; }
+data_owner() {
+    u=$(of .Config.User "$NAME")
+    u=${u%%:*}
+    case $u in '' | 0 | root) u=$IMAGE_USER ;; esac
+    echo "$u"
+}
+
+compose_by_hand() {
+    die "$1. Update it yourself: cd $project && docker compose pull && docker compose up -d. Nothing was changed" \
+        "$2. Обновите сами: cd $project && docker compose pull && docker compose up -d. Ничего не изменено" \
+        "$3. Оновіть самі: cd $project && docker compose pull && docker compose up -d. Нічого не змінено"
+}
+
+# A compose file from before alpha.5 (BUG-752) takes every right away and gives
+# none back. Since then the image starts as root, to start the keeper that
+# deletes films and to become the server's own user: there it cannot, and
+# restarts for ever. Such a file gets the user it had before.
+compose_needs_user() {
+    case $(of .HostConfig.CapDrop "$NAME") in *ALL*) ;; *) return 1 ;; esac
+    case $(of .HostConfig.CapAdd "$NAME") in *SETUID*) return 1 ;; esac
+    ! compose config "$project_service" 2>/dev/null | grep -q '^    user:'
+}
+
+# Puts the file and, if the new server has worked on them, the data back.
+compose_undo() {
+    [ ! -f "$compose_file$COMPOSE_KEPT" ] || { cat "$compose_file$COMPOSE_KEPT" > "$compose_file" && rm -f "$compose_file$COMPOSE_KEPT"; }
+    if [ -n "$data_back" ]; then
+        compose stop "$project_service" >/dev/null 2>&1 || true
+        in_data "$old_image" "$BRING_BACK" "$(failed_name)" "$SET_ASIDE" || {
+            say "The data could not be put back: is the disk full? The copy is safe beside them (.before-update). Free some space and run this command again." \
+                "Не удалось вернуть данные: диск заполнен? Копия цела, она лежит рядом с ними (.before-update). Освободите место и повторите команду." \
+                "Не вдалося повернути дані: диск заповнено? Копія ціла, вона лежить поруч із ними (.before-update). Звільніть місце й повторіть команду." >&2
+            return 1
+        }
+    fi
+    # The name may mean the new image by now (latest): the old server starts
+    # from the image it had.
+    [ -z "$moving" ] || $DOCKER image tag "$old_image" "$old_ref" >/dev/null 2>&1 || true
+    in_data "$old_image" "$DROP_KEPT" || true
+    compose up -d --no-deps --pull never "$project_service" >/dev/null 2>&1 || true
+    old_is_back docker_alive
+}
+
+# The copy of the compose file while an update runs.
+COMPOSE_KEPT=.before-kinolune-update
+
+compose_update() {
+    project_name=$(label "$NAME" com.docker.compose.project)
+    project_service=$(label "$NAME" com.docker.compose.service)
+    project_files=$(label "$NAME" com.docker.compose.project.config_files)
+    $DOCKER compose version >/dev/null 2>&1 || compose_by_hand "there is no docker compose here" "здесь нет docker compose" "тут немає docker compose"
+    old_ifs=$IFS
+    IFS=,
+    for f in $project_files; do
+        [ -f "$f" ] || { IFS=$old_ifs; compose_by_hand "the compose file of the server is not there any more ($f)" "файла compose, из которого запущен сервер, больше нет ($f)" "файлу compose, з якого запущено сервер, більше немає ($f)"; }
+    done
+    IFS=$old_ifs
+    old_image=$(of .Image "$NAME")
+    old_ref=$(of .Config.Image "$NAME")
+    compose_listens
+    data_mount=$(data_place)
+    [ -n "$data_mount" ] || compose_by_hand "the data of the server are not in a volume or a folder (/var/lib/kinolune-server)" \
+        "данные сервера не вынесены в том или папку (/var/lib/kinolune-server)" \
+        "дані сервера не винесено в том або теку (/var/lib/kinolune-server)"
+    data_user=$(data_owner)
+
+    # Cut short last time: a server that works goes on, else the old one.
+    data_back=1
+    moving=
+    compose_file=
+    old_ifs=$IFS
+    IFS=,
+    for f in $project_files; do [ ! -f "$f$COMPOSE_KEPT" ] || compose_file=$f; done
+    IFS=$old_ifs
+    # shellcheck disable=SC2016 # expands in the container
+    state=$(in_data "$old_image" 'cat "$1/.update" 2>/dev/null' || true)
+    if [ -n "$state$compose_file" ]; then
+        step "The last update was interrupted: looking whether the server works" "Прошлое обновление прервалось: проверяю, работает ли сервер" "Минуле оновлення перервалося: перевіряю, чи працює сервер"
+        if [ "$state" != restoring ] && wait_health docker_alive 120; then
+            in_data "$old_image" "$DROP_KEPT" || true
+            [ -z "$compose_file" ] || rm -f "$compose_file$COMPOSE_KEPT"
+        else
+            [ -n "$compose_file" ] || compose_file=${project_files%%,*}
+            [ -n "$state" ] || data_back=
+            compose_undo || exit 1
+            old_image=$(of .Image "$NAME")
+            old_ref=$(of .Config.Image "$NAME")
+        fi
+    fi
+
+    step "Downloading the server" "Скачиваю сервер" "Завантажую сервер"
+    docker_image
+    new_image=$($DOCKER image inspect -f '{{.Id}}' "$image")
+    if [ "$new_image" = "$old_image" ]; then
+        say "Kinolune server is up to date." "Сервер Kinolune уже последней версии." "Сервер Kinolune вже останньої версії."
+        return 0
+    fi
+    # What the file says now and will say: a name that always means the last
+    # version stays.
+    old_tag=${old_ref##*:}
+    new_ref=$old_ref
+    case $old_tag in
+    latest | edge) moving=1 ;;
+    *)
+        number=$($DOCKER image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image" 2>/dev/null) || number=
+        [ -n "$number" ] || compose_by_hand "the new image does not say its version" "новый образ не называет свою версию" "новий образ не називає свою версію"
+        new_ref=${KINOLUNE_IMAGE:-${old_ref%:*}:$number}
+        compose_file=$(compose_file_of "$old_ref")
+        [ -n "$compose_file" ] || compose_by_hand "there is no single line «image: $old_ref» in the compose file" \
+            "в файле compose нет одной строки «image: $old_ref»" \
+            "у файлі compose немає одного рядка «image: $old_ref»"
+        [ -w "$compose_file" ] || compose_by_hand "the compose file cannot be written ($compose_file)" "в файл compose нельзя писать ($compose_file)" "у файл compose не можна писати ($compose_file)" ;;
+    esac
+    # Whoever changed the file, or its settings in .env, has not applied that
+    # yet: an update must not do it for them.
+    compose_home || compose_by_hand "the compose file or its settings are not those the server was started with" \
+        "файл compose или его настройки уже не те, с которыми запущен сервер" \
+        "файл compose або його налаштування вже не ті, з якими запущено сервер"
+
+    still_free
+    step "Updating" "Обновляю" "Оновлюю"
+    data_back=
+    undo=compose_undo
+    user_line=
+    if compose_needs_user; then
+        [ -n "$compose_file" ] || compose_file=$(compose_file_of "$old_ref")
+        # Without the line the new version will not start, and the old one
+        # comes back.
+        [ -z "$compose_file" ] || [ ! -w "$compose_file" ] || user_line=1
+    fi
+    edit=1
+    [ -z "$moving" ] || [ -n "$user_line" ] || edit=
+    [ -z "$edit" ] || cp -p "$compose_file" "$compose_file$COMPOSE_KEPT"
+    compose stop "$project_service" >/dev/null 2>&1
+    in_data "$old_image" "$KEEP_DATA" "$(started "$NAME")" prune "$PRUNE_FAILED" || no_copy $?
+    if [ -n "$moving" ]; then
+        $DOCKER image tag "$image" "$old_ref"
+    else
+        $DOCKER image inspect "$new_ref" >/dev/null 2>&1 || $DOCKER image tag "$image" "$new_ref"
+    fi
+    if [ -n "$edit" ]; then
+        sed "/^[[:space:]]*image:/s|$(printf '%s' "$old_ref" | sed 's/[.[\*^$|]/\\&/g')|$new_ref|" "$compose_file$COMPOSE_KEPT" > "$work/compose"
+        [ -z "$user_line" ] || {
+            sed "s|^\\([[:space:]]*\\)image:[[:space:]]*[\"']\\{0,1\\}$(printf '%s' "$new_ref" | sed 's/[.[\*^$|]/\\&/g')[\"']\\{0,1\\}\\([[:space:]].*\\)\\{0,1\\}\$|&\\
+\\1user: \"$IMAGE_USER:$IMAGE_USER\"|" "$work/compose" > "$work/compose.user" && mv "$work/compose.user" "$work/compose"
+        }
+        # The same file, with its owner and rights.
+        cat "$work/compose" > "$compose_file"
+    fi
+    data_back=1
+    if ! compose up -d --no-deps --pull never "$project_service" >"$work/up" 2>&1 || ! wait_health docker_alive; then
+        cat "$work/up" >&2
+        $DOCKER logs --tail 30 "$NAME" >&2 || true
+        did_not_start
+        die "the new version did not start: see the log above" "новая версия не запустилась: журнал выше" "нова версія не запустилася: журнал вище"
+    fi
+    undo=
+    in_data "$new_image" "$DROP_KEPT" || true
+    [ -z "$edit" ] || rm -f "$compose_file$COMPOSE_KEPT"
+    echo
+    say "Kinolune server is updated and running: $new_ref" "Сервер Kinolune обновлён и работает: $new_ref" "Сервер Kinolune оновлено, він працює: $new_ref"
+    [ -n "$moving" ] || say "  The number of the version in $compose_file is changed too." "  Номер версии в $compose_file тоже изменён." "  Номер версії в $compose_file теж змінено."
+    [ -z "$user_line" ] || say "  The line user: \"$IMAGE_USER:$IMAGE_USER\" is added there: the file gives the server no rights to change its user by itself." \
+        "  Туда добавлена строка user: \"$IMAGE_USER:$IMAGE_USER\": файл не даёт серверу прав сменить пользователя самому." \
+        "  Туди додано рядок user: \"$IMAGE_USER:$IMAGE_USER\": файл не дає серверу прав змінити користувача самому."
 }
 
 foreign_previous() {
@@ -1625,9 +1884,10 @@ docker_main() {
     if [ -z "$docker_from" ] && docker_in_vm; then in_vm=1; fi
     if [ -z "$docker_from" ] && exists "$NAME"; then
         project=$(label "$NAME" com.docker.compose.project.working_dir)
-        [ -z "$project" ] || die "this server was started with Docker Compose; update it there: cd $project && docker compose pull && docker compose up -d" \
-            "этот сервер запущен через Docker Compose; обновите его там: cd $project && docker compose pull && docker compose up -d" \
-            "цей сервер запущено через Docker Compose; оновіть його там: cd $project && docker compose pull && docker compose up -d"
+        if [ -n "$project" ]; then
+            compose_update
+            return 0
+        fi
         ours "$NAME" || die "a container named $NAME exists and is not ours: rename or remove it first" \
             "контейнер с именем $NAME уже есть, и он не наш: сначала переименуйте или удалите его" \
             "контейнер з іменем $NAME вже є, і він не наш: спершу перейменуйте або видаліть його"
@@ -1738,6 +1998,12 @@ $extra"
         if [ -e /dev/dri/renderD128 ]; then
             set -- "$@" --device /dev/dri --group-add "$(group_of /dev/dri/renderD128)"
         fi
+        # A disc in the drive plays on the devices of the family (PLAY-020).
+        for drive in /dev/sr[0-9]*; do
+            [ -b "$drive" ] || continue
+            harmless_group "$(group_of "$drive")" || continue
+            set -- "$@" --device "$drive:$drive:r" --group-add "$(group_of "$drive")"
+        done
     fi
     # The server can give up the right to change files (Landlock), so that a
     # disk plugged in later is not writable for it either. Where it cannot,
@@ -1819,6 +2085,7 @@ $extra"
         --label "app.kinolune.acls=$(printf '%s' "$acls")" \
         --label "app.kinolune.passes=$(printf '%s\n' "$passes" | sed '/^$/d' | tr '\n' ':' | sed 's/:$//')"
     if [ -n "$old" ]; then
+        still_free
         step "Updating" "Обновляю" "Оновлюю"
         old_id=$(of .Id "$NAME")
         old_image=$(of .Image "$NAME")
@@ -1843,6 +2110,7 @@ $extra"
     [ -z "$old" ] || $DOCKER update --restart no "$old_id" >/dev/null
     if ! $DOCKER start "$NAME" >/dev/null || ! wait_health docker_alive; then
         $DOCKER logs --tail 30 "$NAME" >&2 || true
+        [ -z "$old" ] || did_not_start
         [ -z "$old" ] || die "the new version did not start: see the log above" "новая версия не запустилась: журнал выше" "нова версія не запустилася: журнал вище"
         die "the server did not start: see the log above" "сервер не запустился: журнал выше" "сервер не запустився: журнал вище"
     fi
@@ -1938,6 +2206,8 @@ docker_uninstall() {
         docker_recover
     fi
     step "Removing the Kinolune server" "Удаляю сервер Kinolune" "Видаляю сервер Kinolune"
+    mode=docker
+    nightly_off
     pass_user=$IMAGE_USER
     TMPFILES=/etc/tmpfiles.d/$NAME.conf
     passes=$(label "$NAME" app.kinolune.passes | tr ':' '\n')
@@ -2014,6 +2284,16 @@ choose_mode() {
             mode=docker
         fi
     fi
+    case $action in
+    night)
+        night_run
+        exit
+        ;;
+    nightly)
+        night_main
+        exit
+        ;;
+    esac
     if [ "$mode" = docker ]; then
         docker_main
         exit 0
@@ -2049,9 +2329,18 @@ service_as_root() {
         "Для системної служби потрібні права адміністратора: sudo може запитати ваш пароль."
     work=$(mktemp -d)
     keep_proxy
+    self_file
+    # sudo clears the environment: what concerns us goes along by name.
+    as_root env LC_ALL="$locale" KINOLUNE_REPO="$REPO" KINOLUNE_INSTALLER_URL="$SELF_URL" \
+        KINOLUNE_HEALTH_TIMEOUT="${KINOLUNE_HEALTH_TIMEOUT:-300}" WSL_DISTRO_NAME="${WSL_DISTRO_NAME:-}" \
+        sh "$self" ${version:+--version "$version"} "$@" --service --planned
+    exit 0
+}
+
+# $self: this script as a file, in $work when it came from a pipe.
+self_file() {
     self=$0
     if ! script_is_file; then
-        # Read from a pipe: the same script once more, as a file for sudo.
         self=$work/install.sh
         curl -fsSL "$SELF_URL" -o "$self" 2>/dev/null || curl -fsSL "$SELF_URL_2" -o "$self" 2>/dev/null || : > "$self"
         # The whole of it: the last line is there.
@@ -2059,11 +2348,6 @@ service_as_root() {
             "не удалось скачать установщик: проверьте интернет и повторите команду" \
             "не вдалося завантажити інсталятор: перевірте інтернет і повторіть команду"
     fi
-    # sudo clears the environment: what concerns us goes along by name.
-    as_root env LC_ALL="$locale" KINOLUNE_REPO="$REPO" KINOLUNE_INSTALLER_URL="$SELF_URL" \
-        KINOLUNE_HEALTH_TIMEOUT="${KINOLUNE_HEALTH_TIMEOUT:-300}" WSL_DISTRO_NAME="${WSL_DISTRO_NAME:-}" \
-        sh "$self" ${version:+--version "$version"} "$@" --service --planned
-    exit 0
 }
 
 service_checks() {
@@ -2110,6 +2394,8 @@ deps() {
 # GitHub release downloads sometimes answer an error such as 618 jwt:expired
 # that plain --retry does not repeat: retry every error where curl (7.71+) can.
 fetch() {
+    # A folder with the files of a release, for the tests.
+    [ -z "${KINOLUNE_RELEASES:-}" ] || { cp "$KINOLUNE_RELEASES/${1##*/}" "$2"; return; }
     retry_all=
     curl --help all 2>/dev/null | grep -q -- '--retry-all-errors' && retry_all=--retry-all-errors
     # shellcheck disable=SC2086 # $retry_all is one option or nothing
@@ -2134,9 +2420,11 @@ get_from_release() {
     base=https://github.com/$REPO/releases/download/server-v$version
     step "Downloading Kinolune server $version ($target)" "Скачиваю сервер Kinolune $version ($target)" "Завантажую сервер Kinolune $version ($target)"
     fetch "$base/$name.tar.gz" "$work/$name.tar.gz"
-    fetch "$base/SHA256SUMS" "$work/SHA256SUMS"
+    if [ -n "${KINOLUNE_SUMS:-}" ]; then cp "$KINOLUNE_SUMS" "$work/SHA256SUMS"; else fetch "$base/SHA256SUMS" "$work/SHA256SUMS"; fi
     # Every release has a signature: one that is not there is as bad as a wrong one.
-    if command -v cosign >/dev/null 2>&1; then
+    if [ -n "${KINOLUNE_SUMS:-}" ]; then
+        : # At night the signature was checked already.
+    elif command -v cosign >/dev/null 2>&1; then
         fetch "$base/SHA256SUMS.cosign.bundle" "$work/SHA256SUMS.cosign.bundle" ||
             die "the signature of SHA256SUMS cannot be downloaded: not installing" "не удалось скачать подпись SHA256SUMS: не устанавливаю" "не вдалося завантажити підпис SHA256SUMS: не встановлюю"
         cosign verify-blob --bundle "$work/SHA256SUMS.cosign.bundle" \
@@ -2255,6 +2543,7 @@ as_server() {
 # The service, the program and what was opened for it; not the data, and not
 # the drop-ins the person wrote.
 service_remove() {
+    nightly_off
     systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
     firewall_close
     pass_user=$SVC_USER
@@ -2671,7 +2960,7 @@ service_install() {
         getent group "$SVC_USER" >/dev/null || groupadd --system "$SVC_USER"
         getent passwd "$SVC_USER" >/dev/null ||
             useradd --system --gid "$SVC_USER" --home-dir "$DATA_DIR" --shell /usr/sbin/nologin --comment "Kinolune media server" "$SVC_USER"
-        for g in video render; do getent group "$g" >/dev/null && usermod -aG "$g" "$SVC_USER" || true; done
+        for g in video render cdrom; do getent group "$g" >/dev/null && usermod -aG "$g" "$SVC_USER" || true; done
     fi
     install -d -m 0750 -o "$SVC_USER" -g "$SVC_USER" "$DATA_DIR"
     install -d -m 0750 -o root -g "$SVC_USER" "$CONF_DIR"
@@ -2723,6 +3012,7 @@ ENV
     [ -z "$media" ] || printf '%s' "$media" > "$NAMED"
     media_rights
     if [ -n "$old_version" ]; then
+        still_free
         step "Updating" "Обновляю" "Оновлюю"
         systemctl stop "$SERVICE"
         systemctl stop "$SERVICE-keeper" >/dev/null 2>&1 || true
@@ -2788,6 +3078,7 @@ DROPIN
     step "Waiting for the server to answer" "Жду, пока сервер ответит" "Чекаю, поки сервер відповість"
     if ! wait_health service_alive; then
         journalctl -u "$SERVICE" --no-pager -n 30 >&2 || true
+        [ -z "$old_version" ] || did_not_start
         [ -z "$old_version" ] || die "the new version did not start: see the log above" "новая версия не запустилась: журнал выше" "нова версія не запустилася: журнал вище"
         die "the server did not start: see the log above" "сервер не запустился: журнал выше" "сервер не запустився: журнал вище"
     fi
@@ -2833,6 +3124,277 @@ $named_before"; else meant=$media; fi
         say "A disk that you plug in later is seen after a restart of the server: sudo systemctl restart $SERVICE" \
             "Диск, который вы подключите позже, сервер увидит после перезапуска: sudo systemctl restart $SERVICE" \
             "Диск, який ви під’єднаєте пізніше, сервер побачить після перезапуску: sudo systemctl restart $SERVICE"
+}
+
+# ---------------------------------------------------------------- at night
+
+# `--nightly on` (SRV-035): a timer of this computer runs a copy of this
+# script every night. The server cannot do it: it has no right to replace
+# itself, and must not have one. Nobody is asked at night, so what it installs
+# has to be signed by our release, and nobody may be watching.
+NIGHT=/usr/local/lib/kinolune-server-night
+NIGHT_UNIT=/etc/systemd/system/kinolune-server-night
+# What the server shows about it, in its data, and the switch it sets there.
+NIGHT_STATE=night-update.json
+NIGHT_OFF=night-update.off
+# sigstore/cosign v2.6.5, the one that signs our releases.
+COSIGN_URL=https://github.com/sigstore/cosign/releases/download/v2.6.5/cosign-linux
+COSIGN_AMD64=c3b4f5410e608af03a5eb0aaac84a4313d8da131248e08ff1759ac70c79d1644
+COSIGN_ARM64=426193b4c5da4d4d643e822f48fe0cc8a476ca1782a272704831f5a0cef716d7
+SIGNER="^https://github.com/$REPO/\.github/workflows/server\.yml@"
+
+nightly_on() {
+    systemd_here || die "there is no systemd here, and the nightly update needs its timer" \
+        "здесь нет systemd, а ночному обновлению нужен его таймер" \
+        "тут немає systemd, а нічному оновленню потрібен його таймер"
+    night_arch >/dev/null
+    night_server || die "there is no Kinolune server here yet: install it first" "сервера Kinolune здесь ещё нет: сначала установите его" "сервера Kinolune тут ще немає: спершу встановіть його"
+    install -d -m 0755 "$NIGHT"
+    cat "$1" > "$NIGHT/install-server.sh.new"
+    mv -f "$NIGHT/install-server.sh.new" "$NIGHT/install-server.sh"
+    cat > "$NIGHT_UNIT.service" <<UNIT
+# Written by install-server.sh --nightly on (SRV-035); --nightly off removes it.
+[Unit]
+Description=Nightly update of the Kinolune server
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+Environment=LC_ALL=$locale KINOLUNE_NAME=$NAME
+ExecStart=/bin/sh $NIGHT/install-server.sh --$mode --night-run
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=idle
+UNIT
+    cat > "$NIGHT_UNIT.timer" <<'UNIT'
+# Written by install-server.sh --nightly on (SRV-035); --nightly off removes it.
+[Unit]
+Description=Nightly update of the Kinolune server
+
+[Timer]
+# Not everybody at once.
+OnCalendar=*-*-* 03:00
+RandomizedDelaySec=2h
+
+[Install]
+WantedBy=timers.target
+UNIT
+    systemctl daemon-reload
+    systemctl enable --now "${NIGHT_UNIT##*/}.timer" >/dev/null 2>&1
+    in_server_data "rm -f \"\$1/$NIGHT_OFF\"" || true
+    night_says on "$(night_version)" ""
+    say "The server updates itself from now on, between 3 and 5 at night, when nobody is watching. Turn it off: the same command with  --nightly off" \
+        "Теперь сервер обновляется сам, между 3 и 5 часами ночи, когда никто не смотрит. Выключить: та же команда с  --nightly off" \
+        "Тепер сервер оновлюється сам, між 3 і 5 годинами ночі, коли ніхто не дивиться. Вимкнути: та сама команда з  --nightly off"
+}
+
+# --nightly: the timer belongs to root.
+night_main() {
+    work=$(mktemp -d)
+    self_file
+    if [ "$(id -u)" -ne 0 ]; then
+        can_be_root
+        as_root env LC_ALL="$locale" KINOLUNE_NAME="$NAME" sh "$self" --nightly "$nightly" "--$mode"
+        return 0
+    fi
+    [ "$mode" != docker ] || docker_ready
+    lock
+    if [ "$nightly" = on ]; then
+        nightly_on "$self"
+    else
+        nightly_off
+        say "The server does not update itself at night any more." "Ночью сервер больше сам не обновляется." "Вночі сервер більше сам не оновлюється."
+    fi
+}
+
+# Also a part of --uninstall: quiet when there was nothing.
+nightly_off() {
+    [ -e "$NIGHT_UNIT.timer" ] || [ -d "$NIGHT" ] || return 0
+    as_root systemctl disable --now "${NIGHT_UNIT##*/}.timer" >/dev/null 2>&1 || true
+    as_root rm -rf "$NIGHT" "$NIGHT_UNIT.timer" "$NIGHT_UNIT.service" || true
+    as_root systemctl daemon-reload >/dev/null 2>&1 || true
+    ! night_server || in_server_data "rm -f \"\$1/$NIGHT_STATE\" \"\$1/$NIGHT_OFF\"" || true
+}
+
+night_arch() {
+    case $(uname -m) in
+    x86_64) echo amd64 "$COSIGN_AMD64" ;;
+    aarch64) echo arm64 "$COSIGN_ARM64" ;;
+    *) die "the nightly update works on x86_64 and aarch64 only" "ночное обновление работает только на x86_64 и aarch64" "нічне оновлення працює лише на x86_64 і aarch64" ;;
+    esac
+}
+
+# The server is there; for Docker, where its data are.
+night_server() {
+    if [ "$mode" = service ]; then
+        [ -x "$BIN" ] && [ -e "$UNIT" ]
+        return
+    fi
+    exists "$NAME" || return 1
+    data_mount=$(data_place)
+    data_user=$(data_owner)
+    [ -n "$data_mount" ]
+}
+
+# Runs $1 with the data folder as its $1, as the user of the server.
+in_server_data() {
+    if [ "$mode" = service ]; then as_server sh -c "$1" sh "$DATA_DIR"; else in_data "$(of .Image "$NAME")" "$1"; fi
+}
+
+# The number of the installed release; nothing for other builds.
+night_version() {
+    if [ "$mode" = service ]; then
+        v=$(sed -n 's/^install-server.sh //p' "$STAMP" 2>/dev/null) || v=
+    else
+        v=$($DOCKER image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$(of .Image "$NAME")" 2>/dev/null) || v=
+    fi
+    case $v in [0-9]*.[0-9]*.[0-9]*) printf '%s' "$v" | tr -cd '0-9A-Za-z.-' ;; esac
+}
+
+# $1: on, current, updated, failed, busy, unverified or unreachable, $2: the
+# version before, $3: the other one. The server shows it.
+night_says() {
+    in_server_data "umask 027; printf '{\"result\":\"%s\",\"from\":\"%s\",\"to\":\"%s\",\"at\":%s}\n' '$1' '$2' '$3' '$(date +%s)' > \"\$1/$NIGHT_STATE.new\" && mv -f \"\$1/$NIGHT_STATE.new\" \"\$1/$NIGHT_STATE\"" || true
+}
+
+# Nobody is watching, recording or downloading, and the library is not being
+# read. A server that does not say so counts as busy.
+night_free() {
+    where=/api/v1/system/activity
+    if [ "$mode" = service ]; then
+        where_it_listens
+        said=$(local_curl -fs --max-time 5 "http://$at:$port$where" 2>/dev/null) || said=
+    else
+        # From inside: behind a bridge the server answers nobody else.
+        # shellcheck disable=SC2016 # expands in the container
+        said=$($DOCKER exec "$NAME" /bin/sh -c 'a=${ALPHA_MEDIA_LISTEN:-:8487}; h=${a%:*}; case $h in ""|0.0.0.0|"[::]") h=127.0.0.1 ;; esac; wget -q -T 5 -O - "http://$h:${a##*:}$1"' sh "$where" 2>/dev/null) || said=
+    fi
+    printf '%s' "$said" | grep -q '"busy":false'
+}
+
+# The last look, right before the server stops: at night only.
+still_free() {
+    [ -n "${KINOLUNE_NIGHT:-}" ] || return 0
+    night_free || {
+        say "Somebody uses the server now: another night." "Сервером сейчас пользуются: в другую ночь." "Сервером зараз користуються: іншої ночі."
+        exit 75
+    }
+}
+
+# For the nightly run: it does not try this version again.
+did_not_start() { [ -z "${KINOLUNE_NIGHT:-}" ] || : > "$NIGHT/did-not-start"; }
+
+# The newest release, if it is newer than $1. A released version does not go
+# over to test versions.
+night_newer() {
+    fetch "https://api.github.com/repos/$REPO/releases?per_page=100" "$work/releases" 2>/dev/null || return 1
+    only=.
+    case $1 in *-*) ;; *) only='^[0-9.]*$' ;; esac
+    # «~» sorts before the end of a line: 0.1.0~alpha.5 is older than 0.1.0.
+    newest=$(sed -n 's/.*"tag_name": *"server-v\([0-9][0-9A-Za-z.-]*\)".*/\1/p' "$work/releases" | grep -- "$only" | tr - '~' | sort -V | tail -n 1)
+    [ "$(printf '%s\n%s\n' "$(printf %s "$1" | tr - '~')" "$newest" | sort -V | tail -n 1 | tr '~' -)" != "$1" ] || newest=
+    version=$(printf %s "$newest" | tr '~' -)
+}
+
+# cosign, of a known checksum, beside this script.
+night_cosign() {
+    COSIGN=${KINOLUNE_COSIGN:-$NIGHT/cosign}
+    [ -z "${KINOLUNE_COSIGN:-}" ] || return 0
+    # shellcheck disable=SC2046 # two words
+    set -- $(night_arch)
+    echo "$2  $COSIGN" | sha256sum -c - >/dev/null 2>&1 && return 0
+    rm -f "$COSIGN"
+    if ! fetch "$COSIGN_URL-$1" "$COSIGN.new" 2>/dev/null || ! echo "$2  $COSIGN.new" | sha256sum -c - >/dev/null 2>&1; then
+        rm -f "$COSIGN.new"
+        return 1
+    fi
+    chmod 0755 "$COSIGN.new"
+    mv -f "$COSIGN.new" "$COSIGN"
+}
+
+# $1: how (verify, verify-blob), the rest: what. Signed by our release?
+signed() {
+    how=$1
+    shift
+    TUF_ROOT=$NIGHT/tuf "$COSIGN" "$how" --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+        --certificate-identity-regexp "$SIGNER" "$@" 2>/dev/null
+}
+
+# The files in $work and, for Docker, the image $version: sets $digest.
+night_signed() {
+    digest=
+    signed verify-blob --bundle "$work/SHA256SUMS.cosign.bundle" "$work/SHA256SUMS" >/dev/null || return 1
+    (cd "$work" && grep ' install-server\.sh$' SHA256SUMS | sha256sum -c - >/dev/null 2>&1) || return 1
+    [ "$mode" = docker ] || return 0
+    digest=$(signed verify "$IMAGE_REPO:$version" | grep -o '"docker-manifest-digest":"sha256:[0-9a-f]*"' | head -n 1 | grep -o 'sha256:[0-9a-f]*') || return 1
+    [ -n "$digest" ]
+}
+
+night_run() {
+    [ "$(id -u)" -eq 0 ] || die "--night-run is for the timer" "--night-run — для таймера" "--night-run — для таймера"
+    work=$(mktemp -d /var/tmp/kinolune-night.XXXXXX)
+    night_server || { echo "no server here"; return 0; }
+    if in_server_data "[ -e \"\$1/$NIGHT_OFF\" ]"; then
+        echo "switched off in the app"
+        return 0
+    fi
+    have=$(night_version)
+    [ -n "$have" ] || { echo "not a release: left alone"; return 0; }
+    version=
+    night_newer "$have" || { night_says unreachable "$have" ""; echo "GitHub does not answer"; return 0; }
+    [ -n "$version" ] || { night_says current "$have" ""; echo "$have is the newest"; return 0; }
+    # One that did not start here is not tried every night.
+    if grep -qxF -- "$version" "$NIGHT/failed" 2>/dev/null; then
+        echo "$version did not start here: waiting for the next one"
+        return 0
+    fi
+
+    echo "$have -> $version"
+    base=https://github.com/$REPO/releases/download/server-v$version
+    for f in SHA256SUMS SHA256SUMS.cosign.bundle install-server.sh; do
+        fetch "$base/$f" "$work/$f" 2>/dev/null || { night_says unverified "$have" "$version"; echo "no $f in the release"; return 0; }
+    done
+    night_cosign || { night_says unreachable "$have" "$version"; echo "cosign cannot be downloaded"; return 0; }
+    if ! night_signed; then
+        night_says unverified "$have" "$version"
+        echo "the signature does not verify: not installing"
+        return 1
+    fi
+    # The long download comes first, the server works meanwhile.
+    [ "$mode" != docker ] || [ -n "${KINOLUNE_RELEASES:-}" ] || $DOCKER pull -q "$IMAGE_REPO:$version" >/dev/null 2>&1 || {
+        night_says unreachable "$have" "$version"
+        echo "the image cannot be downloaded"
+        return 0
+    }
+
+    rm -f "$NIGHT/did-not-start"
+    left=${KINOLUNE_NIGHT_WAIT:-10800}
+    until night_free; do
+        [ "$left" -gt 0 ] || { night_says busy "$have" "$version"; echo "somebody uses the server all night"; return 0; }
+        sleep "$((left < 600 ? left : 600))"
+        left=$((left - 600))
+    done
+
+    # The installer of that release: it knows its server best.
+    rc=0
+    KINOLUNE_NIGHT=1 KINOLUNE_IMAGE_DIGEST=$digest KINOLUNE_SUMS=$work/SHA256SUMS sh "$work/install-server.sh" "--$mode" --version "$version" --yes --no-open --no-firewall || rc=$?
+    case $rc in
+    0)
+        night_server || true
+        night_says updated "$have" "$version"
+        # The next night with the script of this release.
+        cat "$work/install-server.sh" > "$NIGHT/install-server.sh.new"
+        mv -f "$NIGHT/install-server.sh.new" "$NIGHT/install-server.sh"
+        rm -f "$NIGHT/failed" ;;
+    75) night_says busy "$have" "$version" ;;
+    *)
+        # Only what was installed and did not work is given up on.
+        [ ! -e "$NIGHT/did-not-start" ] || echo "$version" >> "$NIGHT/failed"
+        night_says failed "$have" "$version" ;;
+    esac
+    rm -f "$NIGHT/did-not-start"
+    [ "$rc" = 0 ] || [ "$rc" = 75 ]
 }
 
 # ---------------------------------------------------------------- start

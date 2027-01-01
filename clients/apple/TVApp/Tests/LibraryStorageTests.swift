@@ -319,6 +319,91 @@ final class LibraryStorageTests: XCTestCase {
         XCTAssertEqual(cache.data(for: url.absoluteString), FakeImageSource.picture(url.absoluteString))
     }
 
+    /// BUG-734: a frame of a live stream is fetched each time and never kept
+    /// on disk; the avatar of the channel is.
+    func testALivePreviewDoesNotTouchTheDisk() async throws {
+        let cache = ImageCache(directory: layout.imagesDirectory)
+        let source = FakeImageSource()
+        let loader = CachedImageLoader(cache: cache, source: source)
+        let preview = "https://img.invalid/previews-ttv/live_user_sample-640x360.jpg"
+        let first = try XCTUnwrap(LivePreview.url(preview, fetchedAt: Date(timeIntervalSince1970: 6000)))
+        let next = try XCTUnwrap(LivePreview.url(preview, fetchedAt: Date(timeIntervalSince1970: 6060)))
+        XCTAssertEqual(first.absoluteString, preview + "?v=100")
+        XCTAssertEqual(next.absoluteString, preview + "?v=101")
+        try cache.store(FakeImageSource.png, for: first.absoluteString)
+        for url in [first, next] {
+            let image = await loader.image(url)
+            XCTAssertNotNil(image)
+        }
+        XCTAssertEqual(source.requests, [first.absoluteString, next.absoluteString])
+        XCTAssertFalse(cache.contains(next.absoluteString))
+
+        let avatar = try XCTUnwrap(LivePreview.url("https://img.invalid/avatar.png", fetchedAt: Date()))
+        XCTAssertEqual(avatar.absoluteString, "https://img.invalid/avatar.png")
+        let image = await loader.image(avatar)
+        XCTAssertNotNil(image)
+        XCTAssertTrue(cache.contains(avatar.absoluteString))
+    }
+
+    func testTheFrameBeforeStaysOnlyForTheSameStream() throws {
+        func url(_ text: String) throws -> URL { try XCTUnwrap(URL(string: text)) }
+        let a = try url("https://img.invalid/previews-ttv/live_user_a-640x360.jpg?v=1")
+        XCTAssertTrue(LivePreview.same(a, try url("https://img.invalid/previews-ttv/live_user_a-640x360.jpg?v=2")))
+        XCTAssertFalse(LivePreview.same(a, try url("https://img.invalid/previews-ttv/live_user_b-640x360.jpg?v=2")))
+        let poster = try url("https://img.invalid/poster.jpg?v=1")
+        XCTAssertFalse(LivePreview.same(poster, try url("https://img.invalid/poster.jpg?v=2")))
+        XCTAssertEqual(
+            LivePreview.url("https://img.invalid/previews-ttv/a.jpg?x=1", fetchedAt: Date(timeIntervalSince1970: 60))?.absoluteString,
+            "https://img.invalid/previews-ttv/a.jpg?x=1&v=1"
+        )
+    }
+
+    /// BUG-734: a small card does not hold the cover of Now Playing.
+    func testASmallCardGetsASmallPicture() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let cover = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 600), format: format).pngData {
+            UIColor.blue.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 1200, height: 600))
+        }
+        let url = try XCTUnwrap(URL(string: "https://img.invalid/cover.png"))
+        let loader = CachedImageLoader(
+            cache: ImageCache(directory: layout.imagesDirectory), source: FakeImageSource(bodies: [cover])
+        )
+        let small = await loader.image(url, pixels: 128)
+        // The shorter side fills the square card.
+        XCTAssertEqual(small?.cgImage?.height, 128)
+        XCTAssertEqual(small?.cgImage?.width, 256)
+        XCTAssertNotNil(loader.ready(url, pixels: 128))
+        XCTAssertNil(loader.ready(url), "Now Playing asks for the whole one")
+        let whole = await loader.image(url)
+        XCTAssertEqual(whole?.cgImage?.width, 1200)
+        let larger = await loader.image(url, pixels: 800)
+        XCTAssertEqual(larger?.cgImage?.width, 1200, "never enlarged")
+    }
+
+    /// BUG-734: the page of an album opens with the picture of its card.
+    @MainActor
+    func testAPageShowsTheCardsPictureUntilTheWholeOneIsThere() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let cover = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200), format: format).pngData {
+            UIColor.blue.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 1200, height: 1200))
+        }
+        let url = try XCTUnwrap(URL(string: "https://img.invalid/album.png"))
+        let loader = CachedImageLoader(
+            cache: ImageCache(directory: layout.imagesDirectory), source: FakeImageSource(bodies: [cover])
+        )
+        XCTAssertNil(loader.atOnce(url))
+        _ = await loader.image(url, pixels: Int(MusicCard.width * 2))
+        XCTAssertEqual(loader.atOnce(url)?.cgImage?.width, CachedImageLoader.cardPixels)
+        XCTAssertNil(loader.ready(url), "the whole one is still loaded")
+        XCTAssertNil(loader.atOnce(url, pixels: 128), "only for the whole picture")
+        _ = await loader.image(url)
+        XCTAssertEqual(loader.atOnce(url)?.cgImage?.width, 1200)
+    }
+
     // MARK: layout
 
     /// BUG-489: an Apple TV lets an app write nowhere else.

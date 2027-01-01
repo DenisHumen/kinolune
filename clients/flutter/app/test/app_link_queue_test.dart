@@ -34,6 +34,8 @@ import 'support/test_app.dart';
 
 final _en = lookupAppLocalizations(const Locale('en'));
 
+final _fileWaits = find.byKey(const ValueKey('onboarding-file-waits'));
+
 AppShellState _shell(WidgetTester t) =>
     t.state<AppShellState>(find.byType(AppShell));
 
@@ -348,7 +350,8 @@ void main() {
       expect(find.byType(OnboardingScreen), findsOneWidget);
       AppLinkQueue.instance.add(const SearchLink('second'));
       await settle(t);
-      expect(AppLinkQueue.instance.pending, hasLength(1));
+      expect(AppLinkQueue.instance.pending, hasLength(2));
+      expect(_fileWaits, findsNothing);
 
       await t.tap(find.byKey(const ValueKey('onboarding-next')));
       await settle(t, 6);
@@ -360,11 +363,45 @@ void main() {
         for (final s in t.widgetList<SearchScreen>(find.byType(SearchScreen)))
           s.initialQuery,
       ];
-      // Both were taken in order (the intent kept in the queue, then the
-      // first-start argument); each search opens over the section's root,
-      // so the last one stays on screen.
-      expect(queries, contains('orbit'));
+      // Both were taken in order (the first-start argument, then the
+      // intent); each search opens over the section's root, so the last one
+      // stays on screen.
+      expect(queries, contains('second'));
       expect(AppLinkQueue.instance.pending, isEmpty);
+    });
+
+    testWidgets('a file opened during the first setup is not silent '
+        '(BUG-733)', (t) async {
+      setSurface(t, const Size(1280, 900));
+      const channel = MethodChannel('app.kinolune/links');
+      final messenger = t.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'take' ? ['/elsewhere/film.mkv'] : null,
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final services = await demoServices(
+        empty: true,
+        preferences: MemoryPreferences(),
+      );
+      await t.pumpWidget(testApp(services));
+      await settle(t);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(_fileWaits, findsOneWidget);
+      expect(AppLinkQueue.instance.pending.single, isA<FileLink>());
+
+      // The film would need a player: who takes it after the setup is enough.
+      AppLinkQueue.instance.reset();
+      final taken = <AppLink>[];
+      AppLinkQueue.instance
+        ..attach((l) async {
+          taken.add(l);
+          return true;
+        })
+        ..add(const FileLink('/elsewhere/film.mkv'));
+      await settle(t);
+      expect(taken.single, isA<FileLink>());
+      expect(_fileWaits, findsNothing);
     });
   });
 }

@@ -83,6 +83,10 @@ class AndroidExclusiveDevice implements ExclusiveDevice {
     }
   }
 
+  /// DSD goes out as PCM here: DoP is for the desktops.
+  @override
+  List<int> takesRates(List<int> wanted) => const [];
+
   @override
   Duration get linger => const Duration(milliseconds: 300);
 }

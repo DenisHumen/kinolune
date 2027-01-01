@@ -26,19 +26,16 @@
 //! ```
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use pa_audio::{
     AudioError, AudioSettings, DecoderFactory, Engine, FfmpegDecoders, HostOutput, HostPull,
     OutputFormat, QueueEdit, Repeat, ReplayGainMode, Track, TrackDecoder,
 };
-use pa_vfs::{ByteSource, LocalFs, Vfs, VfsPath};
-use pa_vfs_http::{HttpClient, LinkPolicy};
+use pa_vfs::ByteSource;
 use serde_json::{Value, json};
-use url::Url;
 
 /// The command was carried out (or queued for the decoding thread).
 pub const OK: i32 = 0;
@@ -90,54 +87,17 @@ impl ByteSource for Unopened {
     }
 }
 
-/// Opens tracks by address with our FFmpeg, both on first use.
+/// Opens tracks by address with our FFmpeg.
 struct UriDecoders {
     uris: Arc<Uris>,
-    http: OnceLock<Arc<HttpClient>>,
-}
-
-impl UriDecoders {
-    fn source(&self, uri: &str) -> Result<Arc<dyn ByteSource>, AudioError> {
-        let failed = |e: pa_vfs::VfsError| AudioError::Decode(e.to_string());
-        // A network source: straight from the proxy of this process.
-        if let Some(opened) = pa_proxy::open_local(uri) {
-            return opened.map_err(failed);
-        }
-        if uri.starts_with("http://") || uri.starts_with("https://") {
-            let url =
-                Url::parse(uri).map_err(|_| AudioError::Decode("a broken link".to_owned()))?;
-            let http = self
-                .http
-                .get_or_init(|| Arc::new(HttpClient::new(LinkPolicy::typed())));
-            let size = http.probe(&url).map_err(failed)?.size;
-            let size =
-                size.ok_or_else(|| AudioError::Decode("a stream without a length".to_owned()))?;
-            return Ok(Arc::new(http.open(url, size).map_err(failed)?));
-        }
-        let path = match uri.strip_prefix("file://") {
-            Some(p) => pa_proxy::decode_path(p),
-            None if uri.contains("://") => None,
-            None => Some(uri.to_owned()),
-        };
-        let path = path.ok_or_else(|| AudioError::Decode("not a file or a link".to_owned()))?;
-        let path = Path::new(&path);
-        let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str()))
-        else {
-            return Err(AudioError::Decode("not a file".to_owned()));
-        };
-        let open = || {
-            let fs = LocalFs::new(dir)?;
-            fs.open(&VfsPath::root().join(name)?)
-        };
-        open().map(Arc::from).map_err(failed)
-    }
 }
 
 impl DecoderFactory for UriDecoders {
     fn open(&self, track: &Track) -> Result<Box<dyn TrackDecoder>, AudioError> {
         let uri = self.uris.lock().get(&track.id).cloned();
         let uri = uri.ok_or_else(|| AudioError::Decode("not in the queue".to_owned()))?;
-        let source = self.source(&uri)?;
+        let source =
+            crate::uri_source::open(&uri).map_err(|e| AudioError::Decode(e.to_string()))?;
         FfmpegDecoders::shared()?.open(&Track::new(track.id.clone(), source))
     }
 }
@@ -149,7 +109,6 @@ impl MusicEngine {
         let pull = output.pull_handle();
         let factory = UriDecoders {
             uris: Arc::clone(&uris),
-            http: OnceLock::new(),
         };
         let engine = Engine::new(Arc::new(factory), settings(&Value::Null), Box::new(output))?;
         Ok(Self { engine, pull, uris })

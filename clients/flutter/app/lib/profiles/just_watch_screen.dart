@@ -16,7 +16,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing;
+import 'package:pa_design/pa_design.dart' show PaMoonRing, PaWaiting;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -36,6 +36,7 @@ import '../widgets/focusable.dart';
 import '../widgets/moon.dart';
 import '../widgets/format.dart';
 import '../widgets/local_pictures.dart';
+import '../widgets/waiting.dart';
 import 'just_watch_pick_screen.dart';
 import 'profile_avatar.dart';
 import 'profile_controller.dart';
@@ -284,6 +285,10 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                             action: canPick ? pick(primary: true) : null,
                           ),
                         ),
+                      if (empty && loading)
+                        const _BigRowsWaiting(
+                          key: ValueKey('just-watch-waiting'),
+                        ),
                       if (cont.isNotEmpty)
                         _BigRow(
                           key: const ValueKey('just-watch-continue'),
@@ -456,6 +461,43 @@ class _BigRow extends StatelessWidget {
       );
     }
     return (d.landscapeWidth * 1.8).clamp(320.0, screen * 0.6);
+  }
+}
+
+/// Two [_BigRow]s that are being read.
+class _BigRowsWaiting extends StatelessWidget {
+  const _BigRowsWaiting({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final width = _BigRow._cardWidth(context);
+    return PaWaiting(
+      label: context.l10n.libraryWaiting,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < 2; i++) ...[
+            Padding(
+              padding: d.pageSides.copyWith(bottom: 12),
+              child: WaitingLine(
+                width: 180,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+            ),
+            WaitingRow(
+              titled: false,
+              width: width,
+              aspect: 16 / 9,
+              captioned: false,
+              gap: d.gap * 1.5,
+              height: width * 9 / 16 + (d.isTv ? 20 : 8),
+              bottom: d.isTv ? 24 : 28,
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

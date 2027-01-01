@@ -4,6 +4,8 @@
 // * the core index (pa-catalog, LIB-008): movies, shows, episodes, tracks —
 //   filtered by the core for the active profile (LIB-012: ratings, folder
 //   white lists), under 100 ms on 50 000 items;
+// * the people of the library by name (UI-087), only of titles the profile
+//   may see;
 // * the music index the Music section builds (MUS-004): artists and albums,
 //   matched by name in memory; left out when music is hidden for the
 //   profile (UI-015);
@@ -90,6 +92,18 @@ SearchSource librarySearchSource(
           cutHits(sectionOfKind(g.kind), g.items, limit),
     ];
   },
+);
+
+/// The actors and the crew of the titles the active profile may see (UI-087).
+SearchSource peopleSearchSource(LibraryPeople library) => SearchSource(
+  sections: {SearchSection.people},
+  search: (q, limit) async => [
+    cutHits(
+      SearchSection.people,
+      await library.people(q, limit: limit + 1),
+      limit,
+    ),
+  ],
 );
 
 /// How long the search waits for the user's servers (SRV-025) before it
@@ -307,6 +321,8 @@ List<SearchSource> searchSources(
             )
           : librarySearchSource(services.library, music: musicShown),
     ),
+    if (services.library case final LibraryPeople people)
+      peopleSearchSource(people),
     if (music != null) musicSearchSource(music, shown: musicShown),
     audiobookSearchSource(() => services.audiobooks.books),
     if (personal != null) personalSearchSource(personal),

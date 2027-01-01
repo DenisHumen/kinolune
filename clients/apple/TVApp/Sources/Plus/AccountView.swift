@@ -13,6 +13,7 @@ struct AccountView: View {
     @State private var deleting = false
     @FocusState private var exitFocus: Exit?
     private enum Exit { case signOut, delete }
+    @FocusState private var cloudFocused: Bool
     private var p: RedesignPalette { V2.palette }
 
     var body: some View {
@@ -40,6 +41,11 @@ struct AccountView: View {
         .v2Background()
         .task { await account.refreshIfOlder(than: 60) }
         .onDisappear { account.cancelSignIn() }
+        .onChange(of: account.phase == .signedIn) { _, signedIn in
+            // BUG-723: the button that had the focus is gone. Without this it
+            // lands on «Sign out», and one more press undoes the sign-in.
+            if signedIn { cloudFocused = true }
+        }
         .onChange(of: cloud.step) { _, step in
             if Self.leadsHome(step) { router.close(.account, in: .home, visit: router.visit(of: .account)) }
         }
@@ -127,6 +133,16 @@ struct AccountView: View {
                 .focusSection()
             } else if cloud.step == .waiting {
                 note("Open Kinolune once on another device of yours, with the latest version. Then everything comes by itself.")
+            } else if let why = Self.held(cloud.step, synced: cloud.status.enabled) {
+                VStack(alignment: .leading, spacing: 22) {
+                    line(Text(why)).accessibilityIdentifier("account-step-note")
+                    if cloud.step == .removed {
+                        Button("Join again") { Task { await cloud.signedIn() } }
+                            .buttonStyle(PillButtonStyle(kind: .primary))
+                            .accessibilityIdentifier("account-step-again")
+                    }
+                }
+                .focusSection()
             }
             VStack(alignment: .leading, spacing: 16) {
                 Toggle("Sync through the cloud", isOn: Binding(
@@ -134,6 +150,7 @@ struct AccountView: View {
                     set: { on in Task { await cloud.setEnabled(on) } }
                 ))
                 .frame(maxWidth: 1000)
+                .focused($cloudFocused)
                 .accessibilityIdentifier("account-cloud")
                 if cloud.status.enabled {
                     Text(Self.text(of: cloud.status, blocked: cloud.blocked, busy: cloud.busy))
@@ -167,6 +184,36 @@ struct AccountView: View {
         }
     }
 
+    /// BUG-727: why nothing comes from the person's other devices, when it
+    /// is no question. `synced`: the switch of the cloud sync is on here;
+    /// switched off, it is a reason for ``FamilyAccount/off``, too.
+    static func held(_ step: FamilyAccount?, synced: Bool) -> String? {
+        switch step {
+        case .off where !synced:
+            String(localized: "Joining by sign-in is off. Turn on “Sync through the cloud” or set up this Apple TV from your phone.")
+        case .off: String(localized: "Joining by sign-in is off. Set up this Apple TV from your phone.")
+        case .removed: String(localized: "This Apple TV was removed from your devices.")
+        case .unsupported: String(localized: "Joining by sign-in is not available now.")
+        default: nil
+        }
+    }
+
+    /// Whether this page has something to answer or to press about `step`.
+    static func isAsked(_ step: FamilyAccount?, later: Bool, synced: Bool) -> Bool {
+        switch step {
+        case .off: !synced
+        case .ask, .separate: !later
+        case .removed: true
+        default: false
+        }
+    }
+
+    /// The same for an empty Home.
+    static func homeLine(_ step: FamilyAccount?, later: Bool, synced: Bool) -> String? {
+        if let why = held(step, synced: synced) { return why }
+        return isAsked(step, later: later, synced: synced) ? String(localized: "Your account needs an answer.") : nil
+    }
+
     private struct Question {
         let title: LocalizedStringKey
         let body: LocalizedStringKey
@@ -191,8 +238,10 @@ struct AccountView: View {
         }
     }
 
-    private func note(_ text: LocalizedStringKey) -> some View {
-        Text(text).font(.system(size: 27)).foregroundStyle(p.textMuted)
+    private func note(_ text: LocalizedStringKey) -> some View { line(Text(text)) }
+
+    private func line(_ text: Text) -> some View {
+        text.font(.system(size: 27)).foregroundStyle(p.textMuted)
             .frame(maxWidth: 1200, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -201,6 +250,8 @@ struct AccountView: View {
 
     private var planText: String {
         guard account.entitlements.allows(.cloudSync) else {
+            // BUG-727: no answer yet is not "no subscription".
+            if !account.checked, !account.plus.cloudReadOnly { return String(localized: "Checking the subscription…") }
             return account.plus.cloudReadOnly
                 ? String(localized: "The subscription ended: the cloud copy is read-only")
                 : String(localized: "No Kinolune+ subscription")

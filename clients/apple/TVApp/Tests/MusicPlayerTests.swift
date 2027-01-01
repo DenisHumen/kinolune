@@ -3,6 +3,7 @@
 // is told to play stays in step with the queue through jumps, shuffle and
 // edits, plays are counted once, a video silences the music, and a source
 // that asks for a password gets one.
+import Combine
 import PACore
 import XCTest
 @testable import TVApp
@@ -298,8 +299,16 @@ final class MusicPlayerTests: XCTestCase {
         make(asksPassword: true)
         player.play(tracks("a"))
         try await wait("asked") { player.passwordRequest != nil }
-        await player.submitPassword("wrong")
-        XCTAssertEqual(player.passwordRequest?.refused, true)
+        // BUG-734: the second refusal is shown anew too.
+        for _ in 0 ..< 2 {
+            var checked = false
+            let requests = player.$passwordRequest.sink { if $0?.checking == true { checked = true } }
+            await player.submitPassword("wrong")
+            requests.cancel()
+            XCTAssertTrue(checked)
+            XCTAssertEqual(player.passwordRequest?.refused, true)
+            XCTAssertEqual(player.passwordRequest?.checking, false)
+        }
         await player.submitPassword("right")
         XCTAssertNil(player.passwordRequest)
         try await wait("plays") { engine.opens == 1 }
@@ -334,6 +343,14 @@ final class MusicPlayerTests: XCTestCase {
             try await wait("b opens") { engine.opens == 2 }
             XCTAssertEqual(engine.uris, ["file:///b"])
         }
+    }
+
+    /// BUG-734: English words of the core are not for the screen.
+    func testTheWordsOfTheCoreStayOffTheScreen() async throws {
+        library.answer("a", .failed(details: "raw words"))
+        player.play(tracks("a"))
+        try await wait("told") { player.errorText != nil }
+        XCTAssertEqual(player.errorText, "This track can't be played")
     }
 
     // BUG-261: another profile whose music cannot be read sees none.

@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS rounds (
     state TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS laid (source_id INTEGER PRIMARY KEY) STRICT;
+-- Files laid out that are not on the shelves yet.
+CREATE TABLE IF NOT EXISTS unshown (
+    source_id INTEGER PRIMARY KEY,
+    files     INTEGER NOT NULL
+) STRICT;
 ";
 
 pub(super) struct Store(Connection);
@@ -146,6 +151,38 @@ impl Store {
             "DELETE FROM laid WHERE source_id = ?1"
         };
         self.0.execute(sql, [source_id])?;
+        if !laid {
+            self.set_shown(source_id)?;
+        }
+        Ok(())
+    }
+
+    /// `files` more of the source are laid out and not recognized yet.
+    pub(super) fn add_unshown(&self, source_id: i64, files: usize) -> Result<(), Error> {
+        self.0.execute(
+            "INSERT INTO unshown (source_id, files) VALUES (?1, ?2)
+             ON CONFLICT (source_id) DO UPDATE SET files = files + excluded.files",
+            params![source_id, i64::try_from(files).unwrap_or(i64::MAX)],
+        )?;
+        Ok(())
+    }
+
+    /// How many files of the source wait to be recognized.
+    pub(super) fn unshown(&self, source_id: i64) -> Result<usize, Error> {
+        let files: Option<i64> = self
+            .0
+            .query_row(
+                "SELECT files FROM unshown WHERE source_id = ?1",
+                [source_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(usize::try_from(files.unwrap_or(0)).unwrap_or(0))
+    }
+
+    pub(super) fn set_shown(&self, source_id: i64) -> Result<(), Error> {
+        self.0
+            .execute("DELETE FROM unshown WHERE source_id = ?1", [source_id])?;
         Ok(())
     }
 

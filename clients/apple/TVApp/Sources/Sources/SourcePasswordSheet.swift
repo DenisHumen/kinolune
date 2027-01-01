@@ -12,6 +12,9 @@ struct SourcePasswordSheet: View {
     let username: String?
     /// The password just entered was refused.
     var refused = false
+    /// The password just entered is being tried: a refusal shows anew after
+    /// it, also a second one (BUG-734).
+    var checking = false
     let onSubmit: (String) -> Void
     let onCancel: () -> Void
 
@@ -31,13 +34,24 @@ struct SourcePasswordSheet: View {
                     .foregroundStyle(palette.text)
                     .accessibilityIdentifier("source-password-title")
             }
-            Text(refused
-                ? "The source did not accept this password. Try again."
-                : "This library came from another device. Its passwords stay there, so Apple TV asks once and keeps the password in its Keychain.")
-                .font(.system(size: 26))
-                .foregroundStyle(refused ? palette.danger : palette.accent2)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier(refused ? "source-password-refused" : "source-password-note")
+            if checking {
+                HStack(spacing: 16) {
+                    ProgressView()
+                    Text("Checking…")
+                        .font(.system(size: 26))
+                        .foregroundStyle(palette.accent2)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("source-password-checking")
+            } else {
+                Text(refused
+                    ? "The source did not accept this password. Try again."
+                    : "This library came from another device. Its passwords stay there, so Apple TV asks once and keeps the password in its Keychain.")
+                    .font(.system(size: 26))
+                    .foregroundStyle(refused ? palette.danger : palette.accent2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(refused ? "source-password-refused" : "source-password-note")
+            }
             if let username, !username.isEmpty {
                 Text("User: \(username)")
                     .font(.system(size: 26, weight: .medium))
@@ -51,7 +65,7 @@ struct SourcePasswordSheet: View {
             HStack(spacing: 24) {
                 Button("Save", action: submit)
                     .buttonStyle(PillButtonStyle(kind: .primary))
-                    .disabled(password.isEmpty)
+                    .disabled(password.isEmpty || checking)
                     .accessibilityIdentifier("source-password-save")
                 Button("Cancel", role: .cancel, action: onCancel)
                     .buttonStyle(PillButtonStyle(kind: .secondary))
@@ -62,13 +76,17 @@ struct SourcePasswordSheet: View {
         .frame(width: 1200, alignment: .leading)
         .glass(.thick)
         .onAppear { field = true }
+        // Refused: the next password is typed at once.
+        .onChange(of: checking) { _, checking in
+            if !checking { field = true }
+        }
         .onExitCommand(perform: onCancel)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("source-password")
     }
 
     private func submit() {
-        guard !password.isEmpty else { return }
+        guard !password.isEmpty, !checking else { return }
         let typed = password
         password = ""
         onSubmit(typed)

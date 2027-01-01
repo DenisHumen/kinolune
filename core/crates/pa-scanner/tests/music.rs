@@ -205,7 +205,7 @@ fn m4a(alac: bool) -> Vec<u8> {
 }
 
 fn dsf(id3: &[u8]) -> Vec<u8> {
-    let data = vec![0u8; 8192];
+    let data = vec![0x96u8; 2 * 9 * 4096];
     let meta = 28 + 52 + 12 + data.len();
     let total = meta + id3.len();
     let mut out = b"DSD ".to_vec();
@@ -225,6 +225,30 @@ fn dsf(id3: &[u8]) -> Vec<u8> {
     out.extend_from_slice(&data);
     out.extend_from_slice(id3);
     out
+}
+
+fn dff(id3: &[u8]) -> Vec<u8> {
+    let chunk = |id: &[u8; 4], body: &[u8]| {
+        let mut out = id.to_vec();
+        out.extend_from_slice(&u64::try_from(body.len()).unwrap().to_be_bytes());
+        out.extend_from_slice(body);
+        out.resize(out.len().next_multiple_of(2), 0);
+        out
+    };
+    let prop = cat(&[
+        b"SND ",
+        &chunk(b"FS  ", &2_822_400u32.to_be_bytes()),
+        &chunk(b"CHNL", b"\0\x02SLFTSRGT"),
+        &chunk(b"CMPR", b"DSD \x0enot compressed\0"),
+    ]);
+    let body = cat(&[
+        b"DSD ",
+        &chunk(b"FVER", &[1, 5, 0, 0]),
+        &chunk(b"PROP", &prop),
+        &chunk(b"DSD ", &[0x69; 70_560]), // 0.1 s
+        &chunk(b"ID3 ", id3),
+    ]);
+    chunk(b"FRM8", &body)
 }
 
 // --- Tagging ---------------------------------------------------------------------
@@ -290,12 +314,13 @@ fn fill_tag(tag: &mut Tag, m: &Meta) {
 /// Writes an audio file of format `ext` with tags `m` at `path`.
 fn write_track(path: &Path, ext: &str, m: &Meta) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    if ext == "dsf" {
+    if ext == "dsf" || ext == "dff" {
         let mut tag = Tag::new(TagType::Id3v2);
         fill_tag(&mut tag, m);
         let mut id3 = Vec::new();
         tag.dump_to(&mut id3, WriteOptions::default()).unwrap();
-        std::fs::write(path, dsf(&id3)).unwrap();
+        let file = if ext == "dsf" { dsf(&id3) } else { dff(&id3) };
+        std::fs::write(path, file).unwrap();
         return;
     }
     let bytes = match ext {
@@ -348,6 +373,7 @@ fn reads_tags_of_every_format() {
         ("ogg", "ogg", "vorbis", false),
         ("wav", "wav", "pcm", true),
         ("dsf", "dsf", "dsd", true),
+        ("dff", "dff", "dsd", true),
     ];
     let vfs = LocalFs::new(dir.path()).unwrap();
     for (generator, ext, codec, lossless) in formats {
@@ -379,10 +405,13 @@ fn reads_tags_of_every_format() {
         assert_eq!(art.data, JPEG, "{name}");
     }
 
-    let dsd = read_tags(&vfs, &vpath("/dsf.dsf")).unwrap();
-    assert_eq!(dsd.audio.sample_rate_hz, Some(2_822_400));
-    assert_eq!(dsd.audio.duration_ms, Some(100));
-    assert_eq!(dsd.audio.bit_depth, Some(1));
+    for name in ["/dsf.dsf", "/dff.dff"] {
+        let dsd = read_tags(&vfs, &vpath(name)).unwrap();
+        assert_eq!(dsd.audio.sample_rate_hz, Some(2_822_400));
+        assert_eq!(dsd.audio.duration_ms, Some(100));
+        assert_eq!(dsd.audio.bit_depth, Some(1));
+        assert_eq!(dsd.audio.channels, Some(2));
+    }
     let flac = read_tags(&vfs, &vpath("/flac.flac")).unwrap();
     assert_eq!(
         (

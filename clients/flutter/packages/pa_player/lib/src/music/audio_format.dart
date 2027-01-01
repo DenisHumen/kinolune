@@ -8,6 +8,8 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../engine/dsd_output.dart';
+
 /// What the stream of a track is: codec, sample rate, bit depth.
 @immutable
 class AudioFormat {
@@ -105,15 +107,25 @@ abstract interface class BitPerfectEngine {
 /// The technical term, the same in every language.
 const bitPerfectLabel = 'bit-perfect'; // l10n-ignore
 
-/// «FLAC · 24/96 · bit-perfect», «MP3 · 320 kbps», «DSD64»; null when the
-/// codec is unknown. [bitPerfect] adds the last part.
-String? audioFormatLine(AudioFormat? f, {bool bitPerfect = false}) {
+/// «FLAC · 24/96 · bit-perfect», «MP3 · 320 kbps», «DSD64 → PCM 176.4 kHz»,
+/// «DSD64 · DoP · bit-perfect»; null when the codec is unknown. [dsd] is how
+/// a DSD file goes out, [bitPerfect] adds the last part.
+String? audioFormatLine(
+  AudioFormat? f, {
+  bool bitPerfect = false,
+  DsdStream? dsd,
+}) {
   final codec = f?.codec?.toLowerCase();
   if (f == null || codec == null || codec.isEmpty) return null;
   final parts = <String>[];
   if (codec == 'dsd') {
     final rate = f.sampleRateHz ?? 0;
-    parts.add(rate > 0 ? 'DSD${(rate / 44100).round()}' : 'DSD');
+    final name = rate > 0 ? 'DSD${(rate / 44100).round()}' : 'DSD';
+    if (dsd == null || dsd.dop) {
+      parts.addAll([name, if (dsd != null) 'DoP']); // l10n-ignore
+    } else {
+      parts.add('$name → PCM ${_khz(dsd.pcmRateHz)} kHz'); // l10n-ignore
+    }
   } else {
     parts.add(switch (codec) {
       'pcm' || 'wav' => 'PCM',

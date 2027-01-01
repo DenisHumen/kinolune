@@ -881,7 +881,10 @@ async fn a_folder_added_on_one_device_is_on_the_other() {
                 ..WatchOptions::default()
             },
             Box::new(move |e| {
-                let _ = tx.send(e);
+                // PLAY-020: every line that opens asks for the discs.
+                if e.reason != WatchReason::Discs {
+                    let _ = tx.send(e);
+                }
             }),
         )
         .unwrap();

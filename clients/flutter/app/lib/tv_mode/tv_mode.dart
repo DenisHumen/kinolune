@@ -62,7 +62,16 @@ class TvMode extends ChangeNotifier {
   /// The television of the mode was switched off: the film waits.
   VoidCallback? onDisplayGone;
 
+  /// The monitors there were when they were last looked at.
+  Set<String> _known = const {};
+
+  Future<void> _learnDisplays() async {
+    final all = await displays?.list();
+    if (all != null) _known = {for (final d in all) d.id};
+  }
+
   Future<void> _displaysChanged() async {
+    if (!_on && openOnDevice.value) return _displayCame();
     final shown = _shownOn;
     if (!_on || shown == null) return;
     final now = await displays!.list();
@@ -71,6 +80,20 @@ class TvMode extends ChangeNotifier {
     if (!_on || _shownOn != shown) return;
     onDisplayGone?.call();
     set(false);
+  }
+
+  Future<void> _displayCame() async {
+    final before = _known;
+    await _learnDisplays();
+    // All of them were away: the computer woke up, nobody brought a television.
+    if (_on || !_known.any(before.contains)) return;
+    final came = _known.difference(before);
+    if (_display == null ? came.isNotEmpty : came.contains(_display)) enter();
+  }
+
+  /// A gamepad was just connected.
+  void padFound() {
+    if (openOnDevice.value) enter();
   }
 
   Future<void> _moveWindow() async {
@@ -134,6 +157,41 @@ class TvMode extends ChangeNotifier {
     return preferences.write(Preferences.tvLivingStills, on ? null : 'false');
   }
 
+  /// DSN-073: «Personal» is a tab of the top bar; otherwise it opens from the
+  /// screen of the profiles.
+  final ValueNotifier<bool> personalTab = ValueNotifier(false);
+
+  Future<void> setPersonalTab(bool on) {
+    personalTab.value = on;
+    return preferences.write(Preferences.tvPersonalTab, on ? 'true' : null);
+  }
+
+  /// DSN-073: a gamepad or a television that was just connected opens the mode.
+  final ValueNotifier<bool> openOnDevice = ValueNotifier(false);
+
+  Future<void> setOpenOnDevice(bool on) async {
+    openOnDevice.value = on;
+    if (on) unawaited(_learnDisplays());
+    await preferences.write(Preferences.tvOpenOnDevice, on ? 'true' : null);
+  }
+
+  /// DSN-073: «OK» is the right button of a gamepad, as on some of them, and
+  /// Back the lower one.
+  final ValueNotifier<bool> padOkRight = ValueNotifier(false);
+
+  Future<void> setPadOkRight(bool right) {
+    padOkRight.value = right;
+    return preferences.write(Preferences.tvPadOkRight, right ? 'true' : null);
+  }
+
+  /// DSN-073: the hints of what the remote can do besides.
+  final ValueNotifier<bool> hints = ValueNotifier(true);
+
+  Future<void> setHints(bool on) {
+    hints.value = on;
+    return preferences.write(Preferences.tvHints, on ? null : 'false');
+  }
+
   /// DSN-075: a line not heard is read after a skip back.
   final ValueNotifier<bool> captionsAfterSkip = ValueNotifier(false);
 
@@ -195,6 +253,9 @@ class TvMode extends ChangeNotifier {
         await preferences.read(Preferences.tvLivingStills) != 'false';
     captionsAfterSkip.value =
         await preferences.read(Preferences.tvCaptionsAfterSkip) == 'true';
+    personalTab.value =
+        await preferences.read(Preferences.tvPersonalTab) == 'true';
+    hints.value = await preferences.read(Preferences.tvHints) != 'false';
     await _loadRaised();
     await quality.load();
     final ambient = int.tryParse(
@@ -204,6 +265,11 @@ class TvMode extends ChangeNotifier {
     if (!supported) return;
     _display = await preferences.read(Preferences.tvDisplay);
     onStart.value = await preferences.read(Preferences.tvModeOnStart) == 'true';
+    padOkRight.value =
+        await preferences.read(Preferences.tvPadOkRight) == 'true';
+    openOnDevice.value =
+        await preferences.read(Preferences.tvOpenOnDevice) == 'true';
+    if (openOnDevice.value) unawaited(_learnDisplays());
     _tellStart();
     if (onStart.value || arguments.contains(kTvModeArgument)) set(true);
   }
@@ -317,6 +383,10 @@ class TvMode extends ChangeNotifier {
     livingStills.dispose();
     captionsAfterSkip.dispose();
     denseHome.dispose();
+    personalTab.dispose();
+    openOnDevice.dispose();
+    padOkRight.dispose();
+    hints.dispose();
     quality.dispose();
     super.dispose();
   }

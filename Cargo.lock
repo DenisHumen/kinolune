@@ -4088,6 +4088,7 @@ name = "pa-audio"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "pa-dsd",
  "pa-probe",
  "pa-vfs",
  "ringbuf",
@@ -4095,6 +4096,20 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "pa-away"
+version = "0.1.0"
+dependencies = [
+ "pa-iroh",
+ "pa-remote",
+ "pa-runtime",
+ "pa-secrets",
+ "pa-sources",
+ "pa-vfs",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4108,6 +4123,7 @@ dependencies = [
  "pa-achievements",
  "pa-ai",
  "pa-anime-mappings",
+ "pa-disc-drive",
  "pa-discovery",
  "pa-imagecache",
  "pa-jobs",
@@ -4157,6 +4173,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-disc-drive"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "pa-vfs",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "pa-discovery"
 version = "0.1.0"
 dependencies = [
@@ -4179,6 +4205,14 @@ dependencies = [
  "quick-xml",
  "socket2",
  "url",
+]
+
+[[package]]
+name = "pa-dsd"
+version = "0.1.0"
+dependencies = [
+ "pa-vfs",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4206,6 +4240,7 @@ dependencies = [
 name = "pa-ffi"
 version = "0.1.0"
 dependencies = [
+ "pa-away",
  "pa-catalog",
  "pa-discovery",
  "pa-flavor",
@@ -4246,12 +4281,13 @@ dependencies = [
  "flutter_rust_bridge",
  "log",
  "pa-audio",
+ "pa-away",
  "pa-catalog",
  "pa-discovery",
+ "pa-dsd",
  "pa-ffi",
  "pa-flavor",
  "pa-imagecache",
- "pa-iroh",
  "pa-jobs",
  "pa-library",
  "pa-log",
@@ -4287,6 +4323,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -4308,6 +4345,7 @@ dependencies = [
  "hkdf",
  "iroh",
  "iroh-relay",
+ "pa-proxy",
  "pa-remote",
  "sha2",
  "thiserror 2.0.21",
@@ -4520,6 +4558,7 @@ version = "0.1.0"
 dependencies = [
  "pa-vfs",
  "tempfile",
+ "tokio",
  "uuid",
 ]
 
@@ -4595,6 +4634,7 @@ name = "pa-scanner"
 version = "0.1.0"
 dependencies = [
  "lofty",
+ "pa-dsd",
  "pa-library",
  "pa-model",
  "pa-vfs",

@@ -1,0 +1,11 @@
+[
+  ["x-login", "#login", 1440, 900, []],
+  ["x-login-wrong", "#login/wrong", 1440, 900, []],
+  ["x-login-wait", "#login/wait", 1440, 900, []],
+  ["x-login-out", "#login/out", 1440, 900, []],
+  ["x-login-code", "#login/code", 1440, 900, []],
+  ["x-login-off", "#login/off", 1440, 900, []],
+  ["x-login-forgot", "#login", 1440, 900, ["[data-do=\"dialog:login/forgot\"]"]],
+  ["xp-login", "#login/wrong", 390, 844, []],
+  ["x-login-empty", "#login", 1440, 900, [".main[type=submit]"]]
+]

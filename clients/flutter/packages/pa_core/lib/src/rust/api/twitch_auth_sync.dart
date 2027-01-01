@@ -48,8 +48,9 @@ abstract class CoreTwitchAuthSync implements RustOpaqueInterface {
   /// until the user signs in here again.
   Future<CoreTwitchSharedState> signOutHere();
 
-  /// The shared sign-in as this device sees it (no network).
-  CoreTwitchSharedState state();
+  /// The shared sign-in as this device sees it (no network). Not `sync`:
+  /// a sync round may hold the family state through a write (BUG-735).
+  Future<CoreTwitchSharedState> state();
 }
 
 /// One device of the family in Settings → Devices.

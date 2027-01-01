@@ -15,7 +15,6 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/secret_storage_text.dart';
 import '../widgets/settings_field.dart';
 import '../widgets/settings_tiles.dart';
@@ -104,12 +103,7 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
       subtitle: l.settingsAiHint,
       children: [
         if (_services == null)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(
-              child: KWaiting(key: ValueKey('settings-ai-waits'), size: 24),
-            ),
-          )
+          const SettingsWaiting(key: ValueKey('settings-ai-waits'), rows: 1)
         else
           SettingsChoiceTile<AiFallbackMode>(
             key: const ValueKey('settings-ai-mode'),

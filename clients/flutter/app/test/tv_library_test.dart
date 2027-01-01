@@ -159,6 +159,25 @@ void main() {
     expect(count(), inExclusiveRange(0, all));
     await capture(t, 'dsn-066-sheet-filter');
 
+    // BUG-686: to the first line, its heading is in sight.
+    final glass = t.getRect(_key('tv-sheet'));
+    for (var i = 0; i < 30 && _button() != 'tv-choice-filter-clear'; i++) {
+      await _press(t, LogicalKeyboardKey.arrowUp);
+      await settle(t, 12);
+      expect(_focus.rect.top, greaterThan(glass.top + 16));
+    }
+    expect(_button(), 'tv-choice-filter-clear');
+    await capture(t, 'bug-686-sheet-clear');
+    // All the filters go at once.
+    await _press(t, LogicalKeyboardKey.select);
+    await settle(t);
+    expect(_key('tv-sheet'), findsNothing);
+    expect(words(), isNot(contains(' · ')));
+    expect(count(), all);
+    expect(_button(), 'tv-library-choice');
+    await _press(t, LogicalKeyboardKey.select);
+    expect(_key('tv-choice-filter-clear'), findsNothing);
+
     await _press(t, LogicalKeyboardKey.escape);
     expect(_key('tv-sheet'), findsNothing);
     expect(_button(), 'tv-library-choice');

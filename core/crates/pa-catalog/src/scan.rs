@@ -252,7 +252,7 @@ impl Catalog {
         on_update: &mut dyn FnMut(ScanUpdate),
     ) -> Result<(), Error> {
         self.daily_check();
-        match self.scan_once(source_id, cancel, on_update) {
+        let done = match self.scan_once(source_id, cancel, on_update) {
             Err(e) if e.is_corrupt() => {
                 tracing::warn!(target: "pa_catalog::scan", "scan met a damaged database: {e}");
                 match self.check_integrity(true) {
@@ -261,7 +261,14 @@ impl Catalog {
                 }
             }
             r => r,
+        };
+        // BUG-725: what other devices sent meanwhile waited for the scan.
+        if !cancel.is_cancelled()
+            && let Err(e) = self.ready_show_due()
+        {
+            tracing::warn!(target: "pa_catalog::ready", "not laid out: {e}");
         }
+        done
     }
 
     /// The daily integrity check (BUG-076); a failure only goes to the log.
@@ -332,12 +339,7 @@ impl Catalog {
             // before the source answers, and also when it does not.
             let laid = crate::guard::per_source(|| -> Result<usize, Error> {
                 self.ready_await_first(&conn, src.id, cancel)?;
-                let n = self.ready_lay_out(&mut conn, src.id)?;
-                if n > 0 {
-                    crate::recognize::run(&mut conn, src.id, &mut |_, _| {})?;
-                    pa_library::search::sync(&conn)?;
-                }
-                Ok(n)
+                self.ready_lay_out(&mut conn, src.id)
             });
             match laid {
                 Ok(Ok(0)) => {}
@@ -460,6 +462,9 @@ impl Catalog {
                 // UI-025: personal media is not music either.
                 if pa_library::personal::content_type(&conn, src.id)?
                     != Some(pa_library::personal::ContentType::Personal)
+                    // BUG-750: the songs wait for the end of a film that is
+                    // watched outside the home.
+                    && !(pa_sources::film_first::link_is_taken(src.id) && src.kind != "local")
                 {
                     pa_scanner::index_music(
                         &mut conn,

@@ -4,6 +4,27 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  /// Where the window was left, in the user defaults.
+  private static let frameName = "main"
+
+  /// The frame of the last time; the first time a large window in the middle
+  /// (BUG-733).
+  private func place() {
+    // Not contentMinSize: it would beat the smaller minSize of ``MiniWindow``.
+    minSize = frameRect(forContentRect: NSRect(x: 0, y: 0, width: 375, height: 500)).size
+    if !setFrameUsingName(Self.frameName), let screen = screen ?? NSScreen.main {
+      setFrame(Self.firstFrame(in: screen.visibleFrame), display: true)
+    }
+    setFrameAutosaveName(Self.frameName)
+  }
+
+  static func firstFrame(in area: NSRect) -> NSRect {
+    let size = NSSize(width: min(1280, area.width), height: min(800, area.height))
+    return NSRect(
+      x: area.midX - size.width / 2, y: area.midY - size.height / 2,
+      width: size.width, height: size.height)
+  }
+
   override func awakeFromNib() {
     // One window: no «Show Tab Bar» in the View menu (BUG-251).
     NSWindow.allowsAutomaticWindowTabbing = false
@@ -18,7 +39,6 @@ class MainFlutterWindow: NSWindow {
     #endif
 
     let flutterViewController = FlutterViewController()
-    let windowFrame = self.frame
     // PLAY-DSK-003: a view around Flutter's own, so that the video can lie
     // below it.
     let content = NSViewController()
@@ -29,7 +49,7 @@ class MainFlutterWindow: NSWindow {
     content.view.addSubview(flutterViewController.view)
     self.contentViewController = content
     self.initialFirstResponder = flutterViewController.view
-    self.setFrame(windowFrame, display: true)
+    self.place()
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
@@ -129,6 +149,8 @@ final class MiniWindow: NSObject {
   private weak var window: NSWindow?
   private var channel: FlutterMethodChannel?
   private var saved: Saved?
+  /// The window's own autosave name.
+  private var frameName = ""
   private(set) var shades: [NSWindow] = []
   private var dimmed = false
   private var closed = false
@@ -142,7 +164,7 @@ final class MiniWindow: NSObject {
   /// Going in and out of full screen is an animation: a window can neither
   /// change nor turn back under it.
   private enum Stage { case window, entering, full, leaving }
-  private var stage = Stage.window
+  private var stage = Stage.window { didSet { keepFrame() } }
   private var observers: [NSObjectProtocol] = []
 
   /// An `enter` that waits for the window: its shape and who is to be told.
@@ -160,6 +182,7 @@ final class MiniWindow: NSObject {
 
   func attach(_ messenger: FlutterBinaryMessenger, window: NSWindow) {
     self.window = window
+    frameName = window.frameAutosaveName
     let channel = FlutterMethodChannel(
       name: "app.kinolune/pip", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -221,6 +244,12 @@ final class MiniWindow: NSObject {
         [weak self] _ in
         if let self { work(self) }
       })
+  }
+
+  /// The next start opens the usual window: the frames of the mini window and
+  /// of full screen are not saved (BUG-733).
+  private func keepFrame() {
+    window?.setFrameAutosaveName(stage == .window && saved == nil ? frameName : "")
   }
 
   private func moved(to next: Stage) {
@@ -370,6 +399,7 @@ final class MiniWindow: NSObject {
     saved = Saved(
       frame: window.frame, level: window.level, style: window.styleMask,
       behavior: window.collectionBehavior, minSize: window.minSize)
+    keepFrame()
     window.styleMask.insert(.fullSizeContentView)
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
@@ -401,6 +431,7 @@ final class MiniWindow: NSObject {
     window.titleVisibility = .visible
     setButtons(window, hidden: false)
     window.setFrame(saved.frame, display: true, animate: true)
+    keepFrame()
     window.makeKeyAndOrderFront(nil)
     if let goal { setFullscreen(goal) }
   }

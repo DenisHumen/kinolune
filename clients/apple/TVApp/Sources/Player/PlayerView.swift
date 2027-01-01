@@ -43,11 +43,12 @@ struct PlayerView: View {
                     sourceName: request.sourceName,
                     username: request.username,
                     refused: request.refused,
+                    checking: request.checking,
                     onSubmit: { password in Task { await model.submitPassword(password) } },
                     onCancel: { close() }
                 )
             case let .failed(message):
-                FailureCard(message: message, palette: palette) { close() }
+                FailureCard(message: message, palette: palette, onRetry: { Task { await model.retry() } }) { close() }
             case .playing:
                 playing
             }
@@ -56,7 +57,14 @@ struct PlayerView: View {
             model.onClose = { close() }
             await model.start()
         }
-        .onDisappear { model.stop() }
+        .onDisappear {
+            model.stop()
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        // BUG-734: a paused film still lets the screen saver come.
+        .onChange(of: model.keepsAwake, initial: true) { _, on in
+            UIApplication.shared.isIdleTimerDisabled = on
+        }
         .onAppear { videoStarted() }
         .quietInterfaceSounds()
         // The TV button, the screensaver or another app: pause and save
@@ -166,6 +174,7 @@ struct PlayerView: View {
             if panel == nil { catcherFocused = true }
         }
         .accessibilityIdentifier("player-surface")
+        .accessibilityLabel(Text(verbatim: model.heading))
         .accessibilityValue(model.playing ? "playing" : "paused")
     }
 }
@@ -328,6 +337,7 @@ private struct Scrubber: View {
         .animation(.easeOut(duration: 0.15), value: model.scrubMs == nil)
         .accessibilityElement()
         .accessibilityIdentifier("player-scrubber")
+        .accessibilityLabel("Position")
         .accessibilityValue(TimeText.clock(model.scrubMs ?? model.positionMs))
     }
 
@@ -488,7 +498,9 @@ private struct PreparingCard: View {
 private struct FailureCard: View {
     let message: String
     let palette: RedesignPalette
+    let onRetry: () -> Void
     let onClose: () -> Void
+    @FocusState private var retryFocused: Bool
 
     var body: some View {
         VStack(spacing: 24) {
@@ -501,13 +513,20 @@ private struct FailureCard: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 1000)
                 .accessibilityIdentifier("player-error")
-            Button("Back", action: onClose)
-                .buttonStyle(PillButtonStyle(kind: .primary))
-                .accessibilityIdentifier("player-error-back")
-                .padding(.top, 20)
+            HStack(spacing: 24) {
+                Button("Try again", action: onRetry)
+                    .buttonStyle(PillButtonStyle(kind: .primary))
+                    .focused($retryFocused)
+                    .accessibilityIdentifier("player-error-retry")
+                Button("Back", action: onClose)
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .accessibilityIdentifier("player-error-back")
+            }
+            .padding(.top, 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { Color.black.opacity(0.7).ignoresSafeArea() }
+        .onAppear { retryFocused = true }
         .onExitCommand(perform: onClose)
     }
 }
